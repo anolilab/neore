@@ -256,6 +256,9 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
 
     if (catalogUnread) {
         accountPlaceholder = t`Could not load your accounts`;
+    } else if (catalog === undefined) {
+        // Not answered yet: neither "none" nor an error.
+        accountPlaceholder = t`Loading accounts…`;
     } else if (accounts.length === 0) {
         accountPlaceholder = t`Connect Gmail in Connectors first`;
     }

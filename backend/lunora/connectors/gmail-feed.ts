@@ -227,6 +227,33 @@ const itemsOf = (messages: z.infer<typeof messageSchema>[], now: number): InboxI
 };
 
 /**
+ * Whether the answer says part of it was left out. The field's shape is not confirmed against a live server, so only what plainly
+ * says so counts: an empty summary (`null`, `{}`, or counts that are all zero or none) means nothing was omitted, and anything else does.
+ */
+const saysOmitted = (omitted: unknown): boolean => {
+    // Nothing at all (absent, `null`, `false`, an empty string, zero) says nothing was left out.
+    if (!omitted) {
+        return false;
+    }
+
+    if (Array.isArray(omitted)) {
+        return omitted.length > 0;
+    }
+
+    if (typeof omitted === "object") {
+        const { omittedReasonCounts } = omitted as { omittedReasonCounts?: unknown };
+
+        if (Array.isArray(omittedReasonCounts)) {
+            return omittedReasonCounts.some((entry) => (entry as { count?: unknown } | null)?.count !== 0);
+        }
+
+        return Object.keys(omitted).length > 0;
+    }
+
+    return true;
+};
+
+/**
  * One page of an answer: every message the search gave, the threads that it did not give all of (read whole afterwards), and
  * where the next page starts. A reply with no `threads` is an empty inbox only when it says nothing else about results.
  */
@@ -255,7 +282,7 @@ export const parseSearchThreads = (
     const { nextPageToken, omittedContent, resultCountEstimate, threads } = parsed.data;
 
     // The tool says some of its answer was left out: whether or not threads came with it, the list is not the whole inbox.
-    if (omittedContent !== undefined || (threads === undefined && resultCountEstimate !== undefined && Number(resultCountEstimate) !== 0)) {
+    if (saysOmitted(omittedContent) || (threads === undefined && resultCountEstimate !== undefined && Number(resultCountEstimate) !== 0)) {
         throw new EventCheckError(INCOMPLETE);
     }
 

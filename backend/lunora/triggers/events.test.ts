@@ -1396,6 +1396,13 @@ describe("a mail watcher", () => {
             expect(await outstanding(waiting, NOW + CONNECTOR_HOLD_TTL_MS)).toBe(true);
         });
 
+        it("is so while the queue has not taken the run only for as long as a run can wait, so a hand-off that never settled does not hold the mail for ever", async () => {
+            const waiting = await firedWatcher(false);
+
+            expect(await outstanding(waiting, NOW + CONNECTOR_RUN_GRACE_MS - 1)).toBe(true);
+            expect(await outstanding(waiting, NOW + CONNECTOR_RUN_GRACE_MS + 1)).toBe(false);
+        });
+
         it("is so when the queue has taken the run but nothing has started it, until the longest a run can take", async () => {
             const accepted = await firedWatcher();
 

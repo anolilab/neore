@@ -2211,7 +2211,7 @@ msgstr "モードはここからではなく、コンピューター上で変更
 msgid "A model with a system prompt"
 msgstr "システムプロンプト付きのモデル"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:425
+#: src/features/settings/components/chat/event-trigger-fields.tsx:428
 msgid "A model's answer to your own message counts as a reply. In a thread you are chatting in, the wait after it fires is what keeps this to one run per wait."
 msgstr "自分のメッセージに対するモデルの回答も返信として扱われます。チャット中のスレッドでは、実行後の待機時間によって、待機ごとに 1 回の実行に抑えられます。"
 
@@ -2291,7 +2291,7 @@ msgstr "1 つのプロジェクトに入れられるルールファイルは最�
 msgid "A project you cannot see"
 msgstr "表示できないプロジェクト"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:307
+#: src/features/settings/components/chat/event-trigger-fields.tsx:310
 msgid "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
 msgstr "公開されている http または https のアドレス。最初のチェックではページの見た目を記録するだけです。ページの先頭 1 MiB のみが読み取られます。"
 
@@ -2390,7 +2390,7 @@ msgstr ""
 #~ msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read."
 #~ msgstr ""
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:318
+#: src/features/settings/components/chat/event-trigger-fields.tsx:321
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty to watch the whole page."
 msgstr "タグ、#id、.class、tag.class、または tag#id。空のままにするとページ全体を監視します。"
 
@@ -4870,7 +4870,7 @@ msgstr "アシスタントの返信:"
 msgid "At {0}"
 msgstr "{0} に"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:420
+#: src/features/settings/components/chat/event-trigger-fields.tsx:423
 msgid "At least {EVENT_MIN_INTERVAL_MINUTES} minutes between checks."
 msgstr "チェックの間隔は最低 {EVENT_MIN_INTERVAL_MINUTES} 分です。"
 
@@ -6960,7 +6960,7 @@ msgstr "チェック {0} の種類"
 msgid "Check {0} value"
 msgstr "チェック {0} の値"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:399
+#: src/features/settings/components/chat/event-trigger-fields.tsx:402
 msgid "Check every (minutes)"
 msgstr "チェック間隔（分）"
 
@@ -8540,7 +8540,7 @@ msgstr "Feishu / Lark を接続"
 msgid "Connect GitHub in Settings → Connectors to import from a repository."
 msgstr "リポジトリからインポートするには、設定 → コネクタで GitHub を接続してください。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:260
+#: src/features/settings/components/chat/event-trigger-fields.tsx:263
 msgid "Connect Gmail in Connectors first"
 msgstr ""
 
@@ -12552,7 +12552,7 @@ msgstr "各実行は区切り線の後に前回の実行のスレッドへ追加
 msgid "Each run is added to the last run's thread, and the agent sees the earlier runs."
 msgstr "各実行は前回の実行のスレッドに追加され、エージェントは以前の実行を参照できます。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:392
+#: src/features/settings/components/chat/event-trigger-fields.tsx:395
 msgid "Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat."
 msgstr ""
 
@@ -15982,7 +15982,7 @@ msgstr "フィンランド語（フィンランド）"
 msgid "Firefox works too, and may ask the same question."
 msgstr "Firefox でも動作し、同じ確認が表示される場合があります。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:352
+#: src/features/settings/components/chat/event-trigger-fields.tsx:355
 msgid "Fires when a message lands in it from a sub-agent, a model or another person. Your own messages do not count."
 msgstr "サブエージェント、モデル、または他のユーザーからメッセージが届いたときに実行されます。自分のメッセージは対象外です。"
 
@@ -16187,7 +16187,7 @@ msgstr "例: データベースのマイグレーションの書き方"
 msgid "For example: look hard at error handling, skip the generated files."
 msgstr "例：エラー処理を重点的に確認し、生成されたファイルは省略する。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:422
+#: src/features/settings/components/chat/event-trigger-fields.tsx:425
 msgid "For mail, both are at most {EVENT_MAX_CONNECTOR_PERIOD_MINUTES} minutes, so no message ages out of the two days that are searched before it is seen."
 msgstr ""
 
@@ -17059,7 +17059,7 @@ msgstr "グローバルなアナリストリサーチ、市場分析、投資デ
 msgid "Gmail"
 msgstr ""
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:359
+#: src/features/settings/components/chat/event-trigger-fields.tsx:362
 msgid "Gmail account"
 msgstr ""
 
@@ -18894,7 +18894,7 @@ msgstr "設定 > API キーで、「メッセンジャーボットキー」に A
 msgid "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
 msgstr "設定 > API キーで、「メッセンジャーボットキー」に AppID、AppSecret、Token、EncodingAESKey を追加してください。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:326
+#: src/features/settings/components/chat/event-trigger-fields.tsx:329
 msgid "In stock"
 msgstr "在庫あり"
 
@@ -20767,6 +20767,10 @@ msgstr "{1, plural, other {# 個のファイル}}のうち {0} 個を読み込�
 #: src/features/develop/components/watched-repositories.tsx:171
 msgid "Loading"
 msgstr "読み込み中"
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:261
+msgid "Loading accounts…"
+msgstr ""
 
 #: src/features/auth/components/settings/api-key/api-keys-card.tsx:45
 msgid "Loading API keys…"
@@ -25364,7 +25368,7 @@ msgstr "`neore login --device` を今実行して開始した場合で、上記�
 msgid "Only continue if you started this just now by running `neore-host pair` on a machine you own, and the code above matches the one it shows. The machine tells you where it actually stored the secret when it is done."
 msgstr "所有するコンピューターで `neore-host pair` を今実行して開始した場合で、上記のコードがそのコンピューターに表示されたものと一致する場合にのみ続行してください。完了するとコンピューターが、シークレットを実際にどこに保存したかを知らせます。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:390
+#: src/features/settings/components/chat/event-trigger-fields.tsx:393
 msgid "Only from: and subject:, joined with OR and parentheses; as in Gmail, an OR binds tighter than the space around it, and the terms are saved with every group in parentheses. The first check only records what is in your inbox now; mail from the last two days is looked at. A search that matches more than 200 messages in that time, or has more than {EVENT_MAX_MAIL_THREAD_READS} threads of over five messages to read, stops the trigger: narrow it with a sender or a subject."
 msgstr ""
 
@@ -25380,7 +25384,7 @@ msgstr "一方の実行のみ"
 msgid "Only listed tools"
 msgstr "一覧のツールのみ"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:382
+#: src/features/settings/components/chat/event-trigger-fields.tsx:385
 msgid "Only mail matching (optional)"
 msgstr ""
 
@@ -25494,7 +25498,7 @@ msgstr ""
 msgid "Only use providers that guarantee zero data retention — your prompts are never stored."
 msgstr "データを一切保持しないことを保証するプロバイダーのみを使用します。プロンプトが保存されることはありません。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:321
+#: src/features/settings/components/chat/event-trigger-fields.tsx:324
 msgid "Only when it contains (optional)"
 msgstr "含む場合のみ（任意）"
 
@@ -26603,7 +26607,7 @@ msgid "Page added. It is being fetched and indexed."
 msgstr "ページを追加しました。取得とインデックス作成を行っています。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1118
-#: src/features/settings/components/chat/event-trigger-fields.tsx:297
+#: src/features/settings/components/chat/event-trigger-fields.tsx:300
 #: src/features/settings/components/chat/precheck-fields.tsx:133
 msgid "Page address"
 msgstr "ページのアドレス"
@@ -30551,7 +30555,7 @@ msgstr "再試行"
 #: src/features/settings/components/chat/agent-settings.tsx:213
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:309
 #: src/features/settings/components/chat/bot-tool-selection.tsx:499
-#: src/features/settings/components/chat/event-trigger-fields.tsx:376
+#: src/features/settings/components/chat/event-trigger-fields.tsx:379
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:485
 #: src/features/tasks/components/task-detail-dialog.tsx:108
 #: src/features/tasks/components/task-suggestions.tsx:194
@@ -31079,7 +31083,7 @@ msgstr "{2} で、スケジュール {0}{1} に従って実行します。"
 msgid "Runs on your computer"
 msgstr "お使いのコンピューターで実行"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:344
+#: src/features/settings/components/chat/event-trigger-fields.tsx:347
 msgid "Runs once, then switches itself off. For a repeating time, use a schedule."
 msgstr "1 回実行した後、自動的にオフになります。繰り返し実行するには、スケジュールを使用してください。"
 
@@ -36459,7 +36463,7 @@ msgstr "貼り付けの準備ができる前に入力欄がロックされたた
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
 msgstr "コンピューターからの応答を読み取れませんでした。もう一度試すか、{name} のデスクトップアプリを更新してください。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:291
+#: src/features/settings/components/chat/event-trigger-fields.tsx:294
 msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers and routines that check first switched on at a time."
 msgstr ""
 
@@ -38209,7 +38213,7 @@ msgid "thread"
 msgstr "スレッド"
 
 #: src/features/chat/sidebar/thread-sidebar.tsx:349
-#: src/features/settings/components/chat/event-trigger-fields.tsx:350
+#: src/features/settings/components/chat/event-trigger-fields.tsx:353
 #: src/features/settings/components/chat/precheck-fields.tsx:163
 #: src/features/settings/components/chat/trigger-settings.tsx:1065
 msgid "Thread"
@@ -41091,7 +41095,7 @@ msgctxt "width abbreviation"
 msgid "W"
 msgstr "幅"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:410
+#: src/features/settings/components/chat/event-trigger-fields.tsx:413
 msgid "Wait after it fires (minutes)"
 msgstr "実行後の待機時間（分）"
 
@@ -41207,7 +41211,7 @@ msgstr "監視"
 msgid "Watch live"
 msgstr "ライブで見る"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:310
+#: src/features/settings/components/chat/event-trigger-fields.tsx:313
 msgid "Watch only this part (optional)"
 msgstr "この部分のみ監視（任意）"
 
@@ -41523,7 +41527,7 @@ msgstr "マスク領域に生成する内容..."
 msgid "What to send, and how to tell a good answer from a bad one."
 msgstr "何を送るか、そして良い回答と悪い回答をどう見分けるか。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:268
+#: src/features/settings/components/chat/event-trigger-fields.tsx:271
 msgid "What to watch"
 msgstr "監視する対象"
 
@@ -41576,7 +41580,7 @@ msgstr "WhatsApp Phone Number ID"
 msgid "WhatsApp Verify Token"
 msgstr "WhatsApp Verify Token"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:336
+#: src/features/settings/components/chat/event-trigger-fields.tsx:339
 msgid "When"
 msgstr "条件"
 
@@ -41766,7 +41770,7 @@ msgstr "管理者権限あり"
 msgid "With email/password"
 msgstr "メールアドレス/パスワード"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:329
+#: src/features/settings/components/chat/event-trigger-fields.tsx:332
 msgid "With this, it fires when the text starts to contain the phrase, not on every change."
 msgstr "これを使うと、変更のたびにではなく、テキストにそのフレーズが含まれ始めたときに実行されます。"
 
@@ -42475,7 +42479,7 @@ msgstr "お使いのコンピュータはオフラインです。そこで Neore
 msgid "Your computers could not be loaded."
 msgstr "コンピューターを読み込めませんでした。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:374
+#: src/features/settings/components/chat/event-trigger-fields.tsx:377
 msgid "Your connected accounts could not be loaded."
 msgstr ""
 

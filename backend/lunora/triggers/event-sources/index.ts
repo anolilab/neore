@@ -304,8 +304,6 @@ export const eventExcerptCut = (text: string): { shown: number; total: number } 
     return undefined;
 };
 
-/** Whether `text`, escaped, is all that `buildEventPayload` keeps of it: nothing is cut. */
-
 /** The user message of an event run: what fired, then the owner's instruction (or a default). */
 export const eventInputMessage = (payload: string | undefined, inputTemplate: string | undefined): string =>
     [payload || MANUAL_EVENT_PAYLOAD, inputTemplate?.trim() || "Tell me what happened and anything I should do about it."].join("\n\n");

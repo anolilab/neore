@@ -95,6 +95,15 @@ describe("parseSearchThreads", () => {
         );
     });
 
+    it.each([
+        ["null", null],
+        ["an empty object", {}],
+        ["no reasons", { omittedReasonCounts: [] }],
+        ["reasons that all count none", { omittedReasonCounts: [{ count: 0 }] }],
+    ])("does not take %s as content left out, so a server that always sends the field is not failed", (_name, omittedContent) => {
+        expect(parseSearchThreads({ omittedContent, threads: [thread("t1", [message("m1")])] }, NOW).items).toHaveLength(1);
+    });
+
     it("reads a blank internal date as no time, so the date header decides and the message is not hidden as very old", () => {
         const { items } = parseSearchThreads({ threads: [thread("t1", [message("m1", { date: "2026-12-06T08:00:00Z", internalDate: "" })])] }, NOW);
 

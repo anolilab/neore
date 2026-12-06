@@ -81,6 +81,14 @@ describe("the Gmail account of a mail trigger", () => {
         expect(catalog.refetch).toHaveBeenCalledTimes(1);
     });
 
+    it("says the accounts are loading until the query has answered, not that Gmail is missing", () => {
+        render(<EventTriggerFields event={MAIL} onChange={vi.fn()} />);
+
+        expect(screen.getByText("Loading accounts…")).toBeTruthy();
+        expect(screen.queryByText("Connect Gmail in Connectors first")).toBeNull();
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
     it("asks to connect Gmail only after the accounts came back with none", () => {
         catalog.data = [];
 

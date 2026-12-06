@@ -637,7 +637,9 @@ export const isEventRunOutstanding = internalQuery
     .query(async ({ args: { firing, now, triggerId }, ctx }) => {
         const trigger = await ctx.db.get("triggers", triggerId);
 
-        if (trigger?.eventState?.pendingRun?.firing === firing) {
+        // Waiting for the queue only counts for as long as a run can wait and then take (`CONNECTOR_RUN_GRACE_MS`): a firing whose hand-off
+        // never settled would otherwise keep its mail held for ever, and no new firing could take the place of its pending run.
+        if (trigger?.eventState?.pendingRun?.firing === firing && now - firing < CONNECTOR_RUN_GRACE_MS) {
             return true;
         }
 
