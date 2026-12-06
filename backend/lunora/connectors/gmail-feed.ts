@@ -511,10 +511,17 @@ const readWith = async (server: MCPServerConfig, filter: string | undefined, now
     assertSafeMcpUrl(server.url);
 
     const headers = headersToRecord(server.headers);
-    const client = await withinDeadline(
-        createMCPClient({ transport: { type: server.protocol, url: server.url, ...(headers && { headers }) } }),
-        timeLeftBefore(deadline),
-    );
+    const creating = createMCPClient({ transport: { type: server.protocol, url: server.url, ...(headers && { headers }) } });
+    let client: Awaited<typeof creating>;
+
+    try {
+        client = await withinDeadline(creating, timeLeftBefore(deadline));
+    } catch (error) {
+        // The wait is over but the client may still come up: it is closed when it does, so a slow connection does not stay open.
+        creating.then(async (late) => await late.close()).catch(() => undefined);
+
+        throw error;
+    }
 
     try {
         assertBefore(deadline);
@@ -632,9 +639,20 @@ const readGmailInboxUnbounded = async (
         outcome.accessToken,
     );
     const now = config.now ?? Date.now();
+    const renew = renewBearer(oauth);
 
     try {
-        return await retryOnUnauthorized(oauth, server, async (target) => await readWith(target, config.filter, now, deadline), renewBearer(oauth));
+        return await retryOnUnauthorized(
+            oauth,
+            server,
+            async (target) => await readWith(target, config.filter, now, deadline),
+            // A renewal is not started for a check whose time is already used.
+            async (failed) => {
+                assertBefore(deadline);
+
+                return await renew(failed);
+            },
+        );
     } catch (error) {
         if (dead) {
             throw new EventCheckError(CONNECTION_GONE, { cause: error, permanent: true });

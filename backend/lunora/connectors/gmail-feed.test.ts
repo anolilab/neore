@@ -695,6 +695,48 @@ describe("readGmailInbox", () => {
         }
     });
 
+    it("closes a client that finishes coming up after the wait for it was given up, so a slow connection is not left open", async () => {
+        const grants = [await grantFor()];
+        const close = vi.fn(async () => {});
+
+        mcp.createMCPClient.mockImplementation(
+            async () =>
+                await new Promise((resolve) => {
+                    setTimeout(() => resolve({ close, tools: vi.fn() }), 150);
+                }),
+        );
+
+        const error = await readGmailInbox(ctxWith(grants), "user-a", { connectionId: "conn-1", now: NOW }).catch((error_: unknown) => error_);
+
+        expect((error as Error).message).toContain("did not answer in time");
+        await vi.waitFor(() => {
+            expect(close).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    it("does not start a token renewal for a check whose time is already used, when a call is refused after it", async () => {
+        const grants = [await grantFor()];
+
+        vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+
+        try {
+            clientAnswering(
+                vi.fn(async () => {
+                    vi.setSystemTime(NOW + GMAIL_READ_BUDGET_MS + 1);
+
+                    throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
+                }),
+            );
+
+            const error = await readGmailInbox(ctxWith(grants), "user-a", { connectionId: "conn-1", now: NOW }).catch((error_: unknown) => error_);
+
+            expect((error as Error).message).toContain("too slowly");
+            expect(mcp.createMCPClient).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("does not search once the tool list came back after the time was used, and closes the client", async () => {
         const grants = [await grantFor()];
         const searched = vi.fn(async () => {
