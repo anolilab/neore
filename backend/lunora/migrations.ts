@@ -537,3 +537,15 @@ export const backfillMemoryRetiredAt = defineMigration({
         return { ...document, retiredAt: (document.updatedAt as number | undefined) ?? (document._creationTime as number) };
     },
 });
+
+/**
+ * An event trigger's saved state gained `seen` and `inFlight` (`triggers/validators.ts`): the cursor of a mail watcher. A row
+ * written before them has no cursor, which is what a watcher that has not had its first look has, so nothing is filled.
+ * A no-op, so `lunora prepare` records the added optional keys in the baseline.
+ */
+export const addConnectorEventCursor = defineMigration({
+    id: "add-connector-event-cursor",
+    table: "triggers",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

@@ -9,6 +9,7 @@
     "add-approval-project-id",
     "add-approval-run-turn",
     "add-approval-tool-origins",
+    "add-connector-event-cursor",
     "add-group-pause-file-ids",
     "add-headless-approved",
     "add-headless-resume-bounds",
@@ -34134,6 +34135,52 @@
               "optional": false,
               "unique": false,
               "fields": {
+                "connectionId": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                },
+                "cooldownMinutes": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                },
+                "filter": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                },
+                "intervalMinutes": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                },
+                "kind": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"connector\""
+                },
+                "provider": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"gmail\""
+                }
+              }
+            },
+            {
+              "kind": "object",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "fields": {
                 "contains": {
                   "kind": "string",
                   "nullable": false,
@@ -34250,6 +34297,32 @@
               "optional": true,
               "unique": false
             },
+            "inFlight": {
+              "kind": "object",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "fields": {
+                "firing": {
+                  "kind": "number",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false
+                },
+                "ids": {
+                  "kind": "array",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "of": {
+                    "kind": "string",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false
+                  }
+                }
+              }
+            },
             "lastOrder": {
               "kind": "number",
               "nullable": false,
@@ -34298,6 +34371,18 @@
                   "optional": false,
                   "unique": false
                 }
+              }
+            },
+            "seen": {
+              "kind": "array",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "of": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
               }
             }
           }

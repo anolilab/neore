@@ -10,6 +10,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
+import { CONNECTOR_CATALOG } from "../connectors/seed";
 import schema from "../schema";
 import { CLAIM_PREFIX_BATCH, purgeClaimsWithPrefix, TRIGGER_DELIVERY_CLAIM_TTL_MS, TRIGGER_DELIVERY_SCOPE } from "../lib/claim-once";
 import {
@@ -1517,5 +1518,74 @@ describe("deleteTrigger", () => {
 
         await harness.run(async (ctx: any) => await ctx.runMutation(purgeClaimsWithPrefix, { prefix: `${triggerId}:`, scope: TRIGGER_DELIVERY_SCOPE }));
         expect(await claimKeys()).toEqual([]);
+    });
+});
+
+describe("a mail watcher's account", () => {
+    const as = () => harness.withIdentity({ userId: "user-a" } as never);
+    const create = async (eventSource: unknown): Promise<string> => {
+        const created = (await as().mutation(createTrigger as never, { eventSource, model: "m", name: "Mail", type: "event" } as never)) as {
+            triggerId: string;
+        };
+
+        return created.triggerId;
+    };
+    const connect = async (slug: string, overrides: Record<string, unknown> = {}): Promise<string> =>
+        (await harness.run(async (ctx: any) => {
+            const seed = CONNECTOR_CATALOG.find((entry) => entry.slug === slug)!;
+            const definition =
+                (await ctx.db.connectorDefinitions.findFirst({ where: { slug } })) ??
+                (await ctx.db.get("connectorDefinitions", await ctx.db.insert("connectorDefinitions", seed)));
+
+            return await ctx.db.insert("userConnectors", {
+                connectedAt: 1,
+                connectorDefinitionId: definition._id,
+                scopes: [],
+                status: "connected",
+                userId: "user-a",
+                ...overrides,
+            });
+        })) as string;
+    const mail = (connectionId: string) => {
+        return { connectionId, kind: "connector", provider: "gmail" };
+    };
+
+    it("is saved for the caller's own connected Gmail, with the defaults filled in", async () => {
+        const connectionId = await connect("gmail");
+
+        expect(await readTrigger(await create({ ...mail(connectionId), filter: " from:client@example.com " }))).toMatchObject({
+            enabled: false,
+            eventSource: { connectionId, cooldownMinutes: 60, filter: "from:client@example.com", intervalMinutes: 15, kind: "connector", provider: "gmail" },
+            type: "event",
+        });
+    });
+
+    it.each([
+        ["an account that does not exist", async () => "no-such-connection"],
+        ["another person's Gmail", async () => await connect("gmail", { userId: "user-b" })],
+        ["a connected account of another provider", async () => await connect("notion")],
+        ["a Gmail connection that has been signed out", async () => await connect("gmail", { status: "disconnected" })],
+    ])("is refused for %s", async (_name, connection) => {
+        await expect(create(mail(await connection()))).rejects.toThrow("Connected Gmail account not found");
+    });
+
+    it("keeps its cursor through an edit that only changes the pace", async () => {
+        const connectionId = await connect("gmail");
+        const triggerId = await create(mail(connectionId));
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("triggers", triggerId, { eventState: { seen: ["m1"] } }));
+        await as().mutation(updateTrigger as never, { eventSource: { ...mail(connectionId), intervalMinutes: 30 }, triggerId } as never);
+
+        expect(await readTrigger(triggerId)).toMatchObject({ eventState: { seen: ["m1"] } });
+    });
+
+    it("never gets the bot's computer, since text from other people reaches its run", async () => {
+        const connectionId = await connect("gmail");
+        const triggerId = await create(mail(connectionId));
+
+        expect(() => assertBotRoutineOptions({ botComputer: true, botId: "bot-a", quietWhenEmpty: false, type: "event" })).toThrow(
+            "Only a scheduled routine can use the bot's computer",
+        );
+        await expect(as().mutation(updateTrigger as never, { botComputer: true, triggerId } as never)).rejects.toThrow("Only a routine with a bot");
     });
 });

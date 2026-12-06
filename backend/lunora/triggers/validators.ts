@@ -35,6 +35,16 @@ export const vEventSource = v.union(
         kind: v.literal("thread"),
         threadId: v.string(),
     }),
+    // New mail in one of the person's own connected accounts (`connectors/gmail-feed.ts`): `connectionId` is their `userConnectors` row,
+    // `filter` the search terms they added (a sender, a label).
+    v.object({
+        connectionId: v.string(),
+        cooldownMinutes: v.optional(v.number()),
+        filter: v.optional(v.string()),
+        intervalMinutes: v.optional(v.number()),
+        kind: v.literal("connector"),
+        provider: v.literal("gmail"),
+    }),
 );
 
 export type EventSourceConfig = Infer<typeof vEventSource>;
@@ -54,6 +64,9 @@ export const vEventState = v.object({
     checkRetries: v.optional(v.number()),
     firedAt: v.optional(v.number()),
     hash: v.optional(v.string()),
+    // The connector source's hold on the items its running firing was given: they join `seen` only when that run completes
+    // (`settleConnectorHold`), and meanwhile no further firing starts. A hold nobody settled lapses (`CONNECTOR_HOLD_TTL_MS`).
+    inFlight: v.optional(v.object({ firing: v.number(), ids: v.array(v.string()) })),
     lastOrder: v.optional(v.number()),
     lastStepOrder: v.optional(v.number()),
     // When the check now in flight was dispatched; `recordEventCheck` clears it. Found still set at the next dispatch, that check never reported.
@@ -62,6 +75,8 @@ export const vEventState = v.object({
     // A firing whose run the jobs queue has not accepted yet; kept so a send that fails is tried again (`startEventRun`) and never lost.
     // `coalesced`: later occurrences folded into it while it waited.
     pendingRun: v.optional(v.object({ coalesced: v.optional(v.number()), firing: v.number(), payload: v.string() })),
+    // The connector source's cursor: the ids of the mail already given to a completed run, or present at the first look. Absent = no first look yet.
+    seen: v.optional(v.array(v.string())),
 });
 
 export type EventState = Infer<typeof vEventState>;

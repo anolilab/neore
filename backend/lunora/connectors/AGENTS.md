@@ -11,3 +11,6 @@
   top-level redirect carries no bearer JWT. Connected grants join chat as MCP
   servers keyed `connector:<slug>:<tool>`. GitHub Actions reserves secret names
   starting `GITHUB_`, so `GITHUB_CONNECTOR_*` is fed from `CONNECTOR_GITHUB_*`.
+- **Inbound mail** (`gmail-feed.ts`): the one read tool a watcher may call is the constant `GMAIL_INBOX_TOOL` (unverified against a
+  live authenticated server; its response schema is strict, so a drift fails the check instead of reading as empty). The client
+  is asked for that tool alone. `event-key.ts` is the `provider:account:object:id:event` key. See `docs/agents/triggers-connector-events.md`.

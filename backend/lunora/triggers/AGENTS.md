@@ -32,3 +32,12 @@
   there is no DOM parser in the Worker; it is ONE forward pass, because a hostile page of unclosed tags made the
   earlier regex scan quadratic). A thread on another user's shard is scanned with `callOnShard` and access
   is re-read on every check. The excerpt reaches the run as `<event-data>` data, never as instructions.
+- **Mail source** (`event-sources/connector.ts`, `connectors/gmail-feed.ts`; reasoning in
+  [docs/agents/triggers-connector-events.md](../../../docs/agents/triggers-connector-events.md)): polls the owner's OWN Gmail
+  connection (the grant is re-read every check; gone or refused after one forced refresh = a permanent failure that pauses at
+  once with a notice, `EventCheckError.permanent`). The cursor is the set of message ids a COMPLETED run was given
+  (`eventState.seen`); a firing holds its ids as `eventState.inFlight` and `settleConnectorHold` (from `updateExecution`, the
+  give-up of `settleEventRun`, `switchOffConsumedMoment`) commits them, or lets them go on a failed run. No second firing starts
+  while a hold stands, and the commit moves `checkedAt` so a check that read the old cursor is dropped. A tool error, a bad shape or a
+  search past the page budget is a failed check, never "nothing new". The run sees sender, subject and a short excerpt
+  (redacted) only inside `<event-data>`, never the body; event runs have `tools: "none"` and `botComputer` is for schedules only.

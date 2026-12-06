@@ -29,6 +29,9 @@ const contextFor = (pages: string[], scans: ThreadScan[] = []): EventCheckContex
             return { text, truncated: false };
         },
         now: NOW,
+        readInbox: async () => {
+            throw new Error("not used");
+        },
         scanThread: async () => {
             const result = scans[Math.min(scan, scans.length - 1)]!;
 

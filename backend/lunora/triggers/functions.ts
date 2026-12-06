@@ -50,7 +50,7 @@ import { chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, taskAccessProblem } 
 import { isTaskModelAllowed } from "../tasks/logic";
 import { advanceStreak, modelUnavailableMessage, pausedNoticeBody, runOutcome } from "./failure-streak";
 import type { RunOutcome } from "./failure-streak";
-import { armEventTrigger, assertThreadWatchable, assertWatcherCapacity } from "./events";
+import { armEventTrigger, assertConnectionWatchable, assertThreadWatchable, assertWatcherCapacity, settleConnectorHold } from "./events";
 import { normalizeEventSource, sameEventSource, watchesSomethingElse } from "./event-sources";
 import type { EventSourceConfig, WebhookSignatureScheme } from "./validators";
 import { vEventSource, vWebhookSignatureScheme } from "./validators";
@@ -103,6 +103,14 @@ const vEventSourceInput = v.union(
         kind: v.literal("thread"),
         threadId: v.string().max(MAX_LENGTH.id),
     }),
+    v.object({
+        connectionId: v.string().max(MAX_LENGTH.id),
+        cooldownMinutes: v.optional(v.number()),
+        filter: v.optional(v.string().max(MAX_LENGTH.short)),
+        intervalMinutes: v.optional(v.number()),
+        kind: v.literal("connector"),
+        provider: v.literal("gmail"),
+    }),
 );
 
 type EventSourceInputMatchesTable = Equal<Infer<typeof vEventSourceInput>, Infer<typeof vEventSource>>;
@@ -141,13 +149,15 @@ const checkedEventSource = async (
     }
 
     if (source === undefined) {
-        throw new LunoraError("INVALID_ARGUMENT", "An event trigger needs something to watch: a page, a time or a thread.");
+        throw new LunoraError("INVALID_ARGUMENT", "An event trigger needs something to watch: a page, a time, a thread or a connected account.");
     }
 
     const normalized = normalizeEventSource(source, now);
 
     if (normalized.kind === "thread") {
         await assertThreadWatchable(context, normalized.threadId, userId);
+    } else if (normalized.kind === "connector") {
+        await assertConnectionWatchable(context, normalized.connectionId, userId);
     }
 
     return normalized;
@@ -1131,6 +1141,8 @@ export const switchOffConsumedMoment = internalMutation
 
         if (trigger) {
             await switchOffFiredMoment(ctx, trigger, firing);
+            // The delivery lapsed with no run: a connector source's mail it held is offered again.
+            await settleConnectorHold(ctx, trigger, firing, false);
         }
 
         return null;
@@ -1548,6 +1560,8 @@ export const updateExecution = internalMutation
         // The run it started is its last: switch it off, now that it no longer needs to be admitted.
         if (settling) {
             await switchOffFiredMoment(ctx, trigger, execution.firing);
+            // A connector source's mail joins its cursor only when the run that was given it completed.
+            await settleConnectorHold(ctx, trigger, execution.firing, settled.status === "completed");
         }
 
         // Sent again on a redelivery: `notify` is idempotent on the key, so this only restores a notice that was lost.

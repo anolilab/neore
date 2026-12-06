@@ -24,6 +24,7 @@ import { internalAction, internalMutation, internalQuery } from "../_generated/s
 import { grantOwnerForThread } from "../agent/sharing";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import { STREAM_TTL_MS } from "../chat/streaming/persistent/library";
+import { readGmailInbox } from "../connectors/gmail-feed";
 import { claimOnce } from "../lib/claim-once";
 import { callOnShard } from "../lib/cross-shard";
 import { enqueueJob } from "../lib/job-queue";
@@ -34,6 +35,7 @@ import { notifyQuietly } from "../notifications/notify";
 import { advanceStreak } from "./failure-streak";
 import { buildEventPayload, checkEvent, checkIntervalMs, cooldownMs, firstCheckAt, watchesSomethingElse } from "./event-sources";
 import { EventCheckError, isOwnerFixableCheckFailure } from "./event-sources/check-failure";
+import { settleHold } from "./event-sources/connector";
 import { fetchWatchedPage } from "./event-sources/fetch-page";
 import { scanThreadRows } from "./event-sources/thread-scan";
 import type { ScanRow } from "./event-sources/thread-scan";
@@ -120,6 +122,19 @@ export const assertThreadWatchable = async (ctx: Pick<MutationCtx, "db">, thread
     throw new LunoraError("NOT_FOUND", "Thread not found");
 };
 
+/**
+ * A mail watcher is for one of the caller's OWN connected Gmail accounts: the row is theirs, signed in and a Gmail grant. Each
+ * check reads the grant again (`readGmailInbox`), so a connection revoked later pauses the watcher; this is the save-time refusal.
+ */
+export const assertConnectionWatchable = async (ctx: Pick<MutationCtx, "db">, connectionId: string, userId: string): Promise<void> => {
+    const connection = await ctx.db.get("userConnectors", connectionId as Id<"userConnectors">).catch(() => null);
+    const definition = connection ? await ctx.db.connectorDefinitions.findFirst({ where: { _id: connection.connectorDefinitionId } }) : null;
+
+    if (connection?.userId !== userId || connection.status !== "connected" || definition?.slug !== "gmail") {
+        throw new LunoraError("NOT_FOUND", "Connected Gmail account not found. Connect it in Settings → Connectors.");
+    }
+};
+
 /** The baseline without the run waiting for the queue, which {@link settleEventRun} alone ends. */
 const withoutPendingRun = (state: EventState | undefined): EventState => {
     const kept = { ...state };
@@ -162,11 +177,13 @@ const nextCheckAfterSuccess = (
  * (and the third in a row switches the watcher off and tells its owner), an outage backs the next check off instead.
  * Shared by a check that reported a failure and by a lease that lapsed without any report.
  */
-const failCheck = async (ctx: MutationCtx, trigger: Doc<"triggers">, error: string, transient: boolean): Promise<void> => {
+const failCheck = async (ctx: MutationCtx, trigger: Doc<"triggers">, error: string, transient: boolean, permanent = false): Promise<void> => {
     const { now } = ctx;
     const interval = Math.max(checkIntervalMs(trigger.eventSource!), EVENT_CHECK_LEASE_MS);
     const retries = transient ? (trigger.eventState?.checkRetries ?? 0) + 1 : 0;
-    const { pause, streak } = advanceStreak(trigger.eventState?.checkFailures ?? 0, transient ? "transient" : "user-fixable");
+    // `permanent`: nothing but the owner can make a later check work (a connection that was revoked), so the first one pauses the watcher.
+    const outcome = transient ? "transient" : "user-fixable";
+    const { pause, streak } = advanceStreak(trigger.eventState?.checkFailures ?? 0, permanent ? "permanent" : outcome);
     // An outage waits twice as long after each check it spoils, up to a cap; a failure the owner must fix keeps the usual pace until the pause.
     const wait = retries > 0 ? Math.min(interval * 2 ** (retries - 1), Math.max(EVENT_MAX_BACKOFF_MS, interval)) : interval;
     const counters = { ...(streak > 0 && { checkFailures: streak }), ...(retries > 0 && { checkRetries: retries }) };
@@ -187,7 +204,7 @@ const failCheck = async (ctx: MutationCtx, trigger: Doc<"triggers">, error: stri
 
     console.info(`[Triggers] Event trigger ${trigger._id} paused after ${streak} failed checks in a row`);
     await notifyQuietly(ctx, {
-        body: pausedWatcherNoticeBody(error),
+        body: permanent ? `Stopped watching. ${error}` : pausedWatcherNoticeBody(error),
         dedupeKey: `trigger-paused:${trigger._id}:${now}`,
         link: "/dashboard/settings/chat/triggers",
         outcome: "failure",
@@ -195,6 +212,23 @@ const failCheck = async (ctx: MutationCtx, trigger: Doc<"triggers">, error: stri
         type: "trigger",
         userId: trigger.userId,
     });
+};
+
+/**
+ * The run of `firing` ended: a connector source's mail it held is seen when the run completed (`commit`), or let go to be offered
+ * again. `checkedAt` moves and the lease is cleared in the same write, so a check that read the cursor before this and reports
+ * after it is dropped (`recordEventCheck`) instead of writing the old cursor back over the commit.
+ */
+export const settleConnectorHold = async (ctx: MutationCtx, trigger: Doc<"triggers">, firing: number | undefined, commit: boolean): Promise<void> => {
+    const settled = trigger.eventSource?.kind === "connector" ? settleHold(trigger.eventState, firing, commit) : undefined;
+
+    if (settled === undefined) {
+        return;
+    }
+
+    delete settled.leasedAt;
+    // Strictly later than the check that read the old cursor, even within one millisecond of it.
+    await patchRow(ctx.db, "triggers", trigger, { eventState: { ...settled, checkedAt: Math.max(ctx.now, (trigger.eventState?.checkedAt ?? 0) + 1) } });
 };
 
 // ─── Dispatch ────────────────────────────────────────────────────────────────
@@ -373,7 +407,14 @@ export const performEventCheck = async (
         const result = await checkEvent(checkContext, trigger.eventSource!, trigger.eventState ?? {});
 
         await ctx.runMutation(internal.triggers.events.recordEventCheck, {
-            ...(result.fired && { fire: { key: result.fireKey, summary: result.summary, ...(result.excerpt !== undefined && { excerpt: result.excerpt }) } }),
+            ...(result.fired && {
+                fire: {
+                    key: result.fireKey,
+                    summary: result.summary,
+                    ...(result.excerpt !== undefined && { excerpt: result.excerpt }),
+                    ...(result.holds !== undefined && { holds: result.holds }),
+                },
+            }),
             read,
             state: result.state,
             triggerId,
@@ -382,6 +423,7 @@ export const performEventCheck = async (
         console.warn(`[Triggers] Check of trigger ${triggerId} failed:`, error);
         await ctx.runMutation(internal.triggers.events.recordEventCheck, {
             error: (error instanceof Error ? error.message : "The check failed.").slice(0, 300),
+            ...(error instanceof EventCheckError && error.permanent && { permanent: true }),
             read,
             // Only a cause the owner can fix counts toward pausing; the rest is tried again later.
             transient: !isOwnerFixableCheckFailure(error),
@@ -406,6 +448,8 @@ export const runEventCheck = internalAction
         const checkContext: EventCheckContext = {
             fetchPage: fetchWatchedPage,
             now,
+            // The grant is read again inside, on every check.
+            readInbox: async (config) => await readGmailInbox(ctx, userId, config),
             scanThread: async (threadId, after) => {
                 const args = { after, now, threadId, userId };
                 // A thread somebody shared with the owner lives on that person's shard.
@@ -557,7 +601,8 @@ export const settleEventRun = internalMutation
         const error = "A run of this trigger could not be queued and was dropped.";
 
         await patchRow(ctx.db, "triggers", trigger, {
-            eventState: rest,
+            // A run that never started completes nothing: a connector source's mail is offered again, not lost.
+            eventState: settleHold(rest, firing, false) ?? rest,
             lastError: error,
             updatedAt: now,
             ...(trigger.eventSource?.kind === "time" && { enabled: false }),
@@ -587,10 +632,14 @@ export const recordEventCheck = internalMutation
         fire: v.optional(
             v.object({
                 excerpt: v.optional(v.string().max(MAX_LENGTH.long)),
+                // What the run takes with it (a connector source's mail ids): held as `eventState.inFlight` until that run completes.
+                holds: v.optional(v.array(v.string().max(MAX_LENGTH.id))),
                 key: v.string().max(MAX_LENGTH.key),
                 summary: v.string().max(MAX_LENGTH.long),
             }),
         ),
+        // The failure is one only the owner can cure and nothing else will: the watcher pauses now, not on the third.
+        permanent: v.optional(v.boolean()),
         // What the check read: the arming, the condition and the time of the check before it. An answer is kept only if all still hold.
         read: v.object({ armedAt: v.optional(v.number()), checkedAt: v.optional(v.number()), source: vEventSource }),
         state: v.optional(vEventState),
@@ -599,7 +648,7 @@ export const recordEventCheck = internalMutation
         triggerId: v.id("triggers"),
     })
     .output(v.object({ fired: v.boolean() }))
-    .mutation(async ({ args: { error, fire, read, state, transient, triggerId }, ctx }) => {
+    .mutation(async ({ args: { error, fire, permanent, read, state, transient, triggerId }, ctx }) => {
         const trigger = await ctx.db.get("triggers", triggerId);
 
         // Switched off, edited, deleted or overtaken by another check while this one ran: its answer is about something else now.
@@ -617,7 +666,7 @@ export const recordEventCheck = internalMutation
         }
 
         if (error !== undefined) {
-            await failCheck(ctx, trigger, error, transient === true);
+            await failCheck(ctx, trigger, error, transient === true, permanent === true);
 
             return { fired: false };
         }
@@ -640,12 +689,15 @@ export const recordEventCheck = internalMutation
         // is folded into it (counted in `coalesced`); only one presumed dead (past the horizon) is replaced.
         const foldIntoPending = payload !== undefined && pendingRun !== undefined && now - pendingRun.firing < EVENT_PENDING_RUN_HORIZON_MS;
         const nextPendingRun = payload === undefined ? pendingRun : nextPending(pendingRun, foldIntoPending, { firing: now, payload });
+        // The mail a firing was given stays held until its run completes. A folded occurrence starts no run of its own, so it holds nothing.
+        const holds = payload !== undefined && !foldIntoPending ? fire?.holds : undefined;
 
         await patchRow(ctx.db, "triggers", trigger, {
             eventState: {
                 ...kept,
                 checkedAt: now,
                 ...(claimed && { firedAt: now }),
+                ...(holds !== undefined && { inFlight: { firing: now, ids: holds } }),
                 ...(nextPendingRun && { pendingRun: nextPendingRun }),
             },
             nextTriggerAt,

@@ -6,6 +6,7 @@ import { LunoraError } from "lunorash/server";
 
 import { isSafeUrl } from "../../chat/tools/utilities";
 import type { EventSourceConfig, EventState } from "../validators";
+import { connectorSource } from "./connector";
 import { parsePageSelector } from "./page-extract";
 import { pageSource } from "./page";
 import { threadSource } from "./thread";
@@ -14,6 +15,7 @@ import type { EventCheckContext, EventCheckResult } from "./types";
 import {
     EVENT_DEFAULT_COOLDOWN_MINUTES,
     EVENT_DEFAULT_INTERVAL_MINUTES,
+    EVENT_MAX_CONNECTOR_INTERVAL_MINUTES,
     EVENT_MAX_COOLDOWN_MINUTES,
     EVENT_MAX_INTERVAL_MINUTES,
     EVENT_MAX_TIME_AHEAD_MS,
@@ -30,12 +32,17 @@ export const checkEvent = async (ctx: EventCheckContext, config: EventSourceConf
         return await threadSource.check(ctx, config, state);
     }
 
+    if (config.kind === "connector") {
+        return await connectorSource.check(ctx, config, state);
+    }
+
     return await timeSource.check(ctx, config, state);
 };
 
 const MAX_URL_LENGTH = 2048;
 const MAX_SELECTOR_LENGTH = 200;
 const MAX_CONTAINS_LENGTH = 500;
+const MAX_MAIL_FILTER_LENGTH = 200;
 
 const minutesIn = (value: number | undefined, fallback: number, min: number, max: number, label: string): number => {
     const minutes = value ?? fallback;
@@ -50,6 +57,7 @@ const minutesIn = (value: number | undefined, fallback: number, min: number, max
 type PageConfig = Extract<EventSourceConfig, { kind: "page" }>;
 type ThreadConfig = Extract<EventSourceConfig, { kind: "thread" }>;
 type TimeConfig = Extract<EventSourceConfig, { kind: "time" }>;
+type ConnectorConfig = Extract<EventSourceConfig, { kind: "connector" }>;
 
 const normalizePage = (source: PageConfig): PageConfig => {
     const url = source.url.trim();
@@ -105,6 +113,35 @@ const normalizeThread = (source: ThreadConfig): ThreadConfig => {
     };
 };
 
+const normalizeConnector = (source: ConnectorConfig): ConnectorConfig => {
+    const connectionId = source.connectionId.trim();
+
+    if (connectionId.length === 0) {
+        throw new LunoraError("BAD_REQUEST", "Pick a connected account to watch.");
+    }
+
+    const filter = source.filter?.trim() || undefined;
+
+    if (filter !== undefined && filter.length > MAX_MAIL_FILTER_LENGTH) {
+        throw new LunoraError("BAD_REQUEST", `The search terms can be at most ${String(MAX_MAIL_FILTER_LENGTH)} characters.`);
+    }
+
+    return {
+        connectionId,
+        cooldownMinutes: minutesIn(source.cooldownMinutes, EVENT_DEFAULT_COOLDOWN_MINUTES, 0, EVENT_MAX_COOLDOWN_MINUTES, "cooldown"),
+        ...(filter !== undefined && { filter }),
+        intervalMinutes: minutesIn(
+            source.intervalMinutes,
+            EVENT_DEFAULT_INTERVAL_MINUTES,
+            EVENT_MIN_INTERVAL_MINUTES,
+            EVENT_MAX_CONNECTOR_INTERVAL_MINUTES,
+            "check interval",
+        ),
+        kind: "connector",
+        provider: source.provider,
+    };
+};
+
 const normalizeTime = (source: TimeConfig, now: number): TimeConfig => {
     if (!Number.isSafeInteger(source.at) || source.at <= now) {
         throw new LunoraError("BAD_REQUEST", "Pick a moment in the future.");
@@ -131,6 +168,10 @@ export const normalizeEventSource = (source: EventSourceConfig, now: number): Ev
         return normalizeThread(source);
     }
 
+    if (source.kind === "connector") {
+        return normalizeConnector(source);
+    }
+
     return normalizeTime(source, now);
 };
 
@@ -148,6 +189,12 @@ export const watchesSomethingElse = (before: EventSourceConfig | undefined, afte
 
     if (after.kind === "thread") {
         return (before as ThreadConfig).threadId !== after.threadId;
+    }
+
+    if (after.kind === "connector") {
+        const old = before as ConnectorConfig;
+
+        return old.connectionId !== after.connectionId || old.provider !== after.provider || old.filter !== after.filter;
     }
 
     return (before as TimeConfig).at !== after.at;
