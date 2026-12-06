@@ -35,6 +35,7 @@ const DeliverToSelect: FC<DeliverToSelectProps> = ({ onSaved, value, ...target }
     const { t } = useLingui();
     const crpc = useCRPC();
     const selectId = useId();
+    const descriptionId = `${selectId}-description`;
     const { data, isError, refetch } = useMessengerConnections();
     const [chosen, setChosen] = useState<{ connectionId: Id<"messengerConnections"> | null; from: Id<"messengerConnections"> | null } | null>(null);
     const saved = {
@@ -117,7 +118,7 @@ const DeliverToSelect: FC<DeliverToSelectProps> = ({ onSaved, value, ...target }
                         onValueChange={save}
                         value={current ?? NONE}
                     >
-                        <SelectTrigger id={selectId}>
+                        <SelectTrigger aria-describedby={descriptionId} id={selectId}>
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -132,6 +133,7 @@ const DeliverToSelect: FC<DeliverToSelectProps> = ({ onSaved, value, ...target }
                 </div>
             }
             description={t`Sends a short note and a link to your own chat when a run finishes with a result. The result itself never leaves the app.`}
+            descriptionId={descriptionId}
             htmlFor={selectId}
             title={t`Deliver to my messenger`}
         />

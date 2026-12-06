@@ -62,7 +62,9 @@ vi.mock("@neore/ui/components/select", () => {
         ),
         SelectContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
         SelectItem: ({ children, value }: { children: React.ReactNode; value: string }) => <option value={value}>{children}</option>,
-        SelectTrigger: () => null,
+        SelectTrigger: ({ "aria-describedby": describedBy, id }: { "aria-describedby"?: string; id?: string }) => (
+            <span aria-describedby={describedBy} data-testid="select-trigger" id={id} />
+        ),
         SelectValue: () => null,
     };
 });
@@ -183,6 +185,20 @@ describe("DeliverToSelect", () => {
 
         expect(screen.getByText("Deliver to my messenger")).toBeTruthy();
         expect(chosen()).toBe("__none__");
+    });
+
+    it("describes the select with what an announcement holds, so a screen reader reads that the result stays in the app", () => {
+        state.connections = [connection({})];
+
+        render(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={null} />);
+
+        const describedBy = screen.getByTestId("select-trigger").getAttribute("aria-describedby");
+        const description = screen.getByText(
+            "Sends a short note and a link to your own chat when a run finishes with a result. The result itself never leaves the app.",
+        );
+
+        expect(describedBy).toBeTruthy();
+        expect(description.id).toBe(describedBy);
     });
 
     it("keeps the chosen connection visible even when it can no longer receive, so it can be switched off", () => {
