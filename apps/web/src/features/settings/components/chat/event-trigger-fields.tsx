@@ -392,7 +392,7 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
                         />
                         <p className="text-muted-foreground text-xs">{t`Only from: and subject:, joined with OR and parentheses; as in Gmail, an OR binds tighter than the space around it, and the terms are saved with every group in parentheses. The first check only records what is in your inbox now; mail from the last two days is looked at. A search that matches more than 200 messages in that time, or has more than ${EVENT_MAX_MAIL_THREAD_READS} threads of over five messages to read, stops the trigger: narrow it with a sender or a subject.`}</p>
                     </div>
-                    <p className="text-muted-foreground text-xs">{t`Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat.`}</p>
+                    <p className="text-muted-foreground text-xs">{t`Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat. Before the run it is also held for a short time while the run is queued, and a run that cannot be delivered can keep a copy that the 28-day clean-up does not remove.`}</p>
                 </>
             )}
 
