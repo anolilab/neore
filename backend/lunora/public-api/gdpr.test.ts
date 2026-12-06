@@ -28,14 +28,56 @@ describe("collectEventWebhooksForExport", () => {
                     url: "https://hooks.example.com/neore",
                     userId: "user",
                 });
+                await context.db.insert("eventWebhookDeliveries", {
+                    attempts: 1,
+                    createdAt: 4,
+                    eventId: "evt-1",
+                    firstAttemptAt: 0,
+                    keyHash: "hash-1",
+                    kind: "event",
+                    lastError: "",
+                    leaseUntil: 0,
+                    name: "run.completed",
+                    nextAttemptAt: 4,
+                    seq: 7,
+                    status: "pending",
+                    timestamp: 4,
+                    updatedAt: 5,
+                    userId: "user",
+                    webhookId: "msg_1",
+                });
+                await context.db.insert("eventWebhookVerifications", {
+                    createdAt: 6,
+                    principal: "key-1",
+                    url: "https://hooks.example.com/neore",
+                    userId: "user",
+                    verifiedUntil: 9,
+                });
             });
 
             const exported = await harness.run(async (context: any) => await context.runQuery(collectEventWebhooksForExport, { userId: "user" }));
 
             expect(exported).toStrictEqual({
+                deliveries: [
+                    {
+                        attempts: 1,
+                        createdAt: 4,
+                        eventId: "evt-1",
+                        kind: "event",
+                        lastError: "",
+                        name: "run.completed",
+                        seq: 7,
+                        status: "pending",
+                        timestamp: 4,
+                        updatedAt: 5,
+                    },
+                ],
+                deliveriesTruncated: false,
                 hosts: [{ createdAt: 1, host: "hooks.example.com" }],
                 hostsTruncated: false,
                 subscriptions: [{ argumentsKey: "{}", createdAt: 2, expiresAt: 3, name: "run.completed", url: "https://hooks.example.com/neore" }],
+                verifications: [{ createdAt: 6, principal: "key-1", url: "https://hooks.example.com/neore", verifiedUntil: 9 }],
+                verificationsTruncated: false,
             });
         } finally {
             harness.close();
