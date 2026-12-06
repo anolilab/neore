@@ -495,16 +495,30 @@ const withinDeadline = async <T>(promise: Promise<T>, ms: number, reason = "Gmai
 };
 
 /** One connection, two read tools: reads the inbox with `server`'s bearer token. */
+/** The time one call may take: its own limit, or what is left of the check's, whichever is less. */
+const timeLeftBefore = (deadline: number): number => Math.max(1, Math.min(FETCH_TIMEOUT_MS, deadline - Date.now()));
+
+/** Stops with an ordinary error once the check's time is used: a step that comes back late must not start more work for a check already answered. */
+const assertBefore = (deadline: number): void => {
+    if (Date.now() >= deadline) {
+        throw new Error(TOO_SLOW);
+    }
+};
+
 const readWith = async (server: MCPServerConfig, filter: string | undefined, now: number, deadline: number): Promise<InboxItem[]> => {
+    // A retry after a token renewal that came back late starts here: it must not open a client for a check that has already been answered.
+    assertBefore(deadline);
     assertSafeMcpUrl(server.url);
 
     const headers = headersToRecord(server.headers);
     const client = await withinDeadline(
         createMCPClient({ transport: { type: server.protocol, url: server.url, ...(headers && { headers }) } }),
-        FETCH_TIMEOUT_MS,
+        timeLeftBefore(deadline),
     );
 
     try {
+        assertBefore(deadline);
+
         const tools = await withinDeadline(
             client.tools({
                 schemas: {
@@ -512,8 +526,11 @@ const readWith = async (server: MCPServerConfig, filter: string | undefined, now
                     [GMAIL_INBOX_TOOL.readThreadTool]: { inputSchema: readThreadArgumentsSchema },
                 },
             }),
-            FETCH_TIMEOUT_MS,
+            timeLeftBefore(deadline),
         );
+
+        assertBefore(deadline);
+
         const search = tools[GMAIL_INBOX_TOOL.name]?.execute;
         const readThread = tools[GMAIL_INBOX_TOOL.readThreadTool]?.execute;
 
@@ -523,7 +540,7 @@ const readWith = async (server: MCPServerConfig, filter: string | undefined, now
 
         // Each call is also raced against a timer of its own: an abort signal alone can miss its deadline in a Worker, and a call that
         // never answers would hold the check past its lease before the next time check could run.
-        const timeLeft = () => Math.max(1, Math.min(FETCH_TIMEOUT_MS, deadline - Date.now()));
+        const timeLeft = () => timeLeftBefore(deadline);
         const options = () => {
             return {
                 abortSignal: AbortSignal.timeout(timeLeft()),

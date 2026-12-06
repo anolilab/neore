@@ -669,6 +669,55 @@ describe("readGmailInbox", () => {
         }
     });
 
+    it("does not list the tools of a client that came up after the time was used, and closes it", async () => {
+        const grants = [await grantFor()];
+        const close = vi.fn(async () => {});
+        const tools = vi.fn(async () => ({}));
+
+        vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+
+        try {
+            mcp.createMCPClient.mockImplementation(async () => {
+                vi.setSystemTime(NOW + GMAIL_READ_BUDGET_MS + 1);
+
+                return { close, tools };
+            });
+
+            const error = await readGmailInbox(ctxWith(grants), "user-a", { connectionId: "conn-1", now: NOW }).catch((error_: unknown) => error_);
+
+            expect((error as Error).message).toContain("too slowly");
+            expect(tools).not.toHaveBeenCalled();
+            expect(close).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("does not search once the tool list came back after the time was used, and closes the client", async () => {
+        const grants = [await grantFor()];
+        const search = vi.fn(async () => ({ structuredContent: { threads: [] } }));
+        const close = vi.fn(async () => {});
+        const tools = vi.fn(async () => {
+            vi.setSystemTime(NOW + GMAIL_READ_BUDGET_MS + 1);
+
+            return { [GMAIL_INBOX_TOOL.name]: { execute: search }, [GMAIL_INBOX_TOOL.readThreadTool]: { execute: vi.fn() } };
+        });
+
+        vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+
+        try {
+            mcp.createMCPClient.mockResolvedValue({ close, tools });
+
+            const error = await readGmailInbox(ctxWith(grants), "user-a", { connectionId: "conn-1", now: NOW }).catch((error_: unknown) => error_);
+
+            expect((error as Error).message).toContain("too slowly");
+            expect(search).not.toHaveBeenCalled();
+            expect(close).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("ends a read whose sign-in never answers when the whole read's time is used, with an ordinary error", async () => {
         const stalled = { runMutation: vi.fn(async () => null), runQuery: vi.fn(() => new Promise(() => {})) } as never;
 
