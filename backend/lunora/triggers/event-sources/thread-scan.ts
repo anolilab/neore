@@ -67,6 +67,8 @@ export const scanThreadRows = (
         settledBaseline !== undefined &&
         (baseline === undefined || settledBaseline.order !== baseline.order || settledBaseline.stepOrder !== baseline.stepOrder);
 
+    const replyText = reply?.text ?? "";
+
     return {
         ...(baseline && { baseline }),
         ...(differs && { settledBaseline }),
@@ -74,8 +76,8 @@ export const scanThreadRows = (
             reply: {
                 id: reply._id,
                 // Only a reply that was cut says how long it was: the event watchers, which show the same excerpt, are unchanged for a short one.
-                ...((reply.text ?? "").length > REPLY_EXCERPT_CHARS && { length: (reply.text ?? "").length }),
-                text: (reply.text ?? "").slice(0, REPLY_EXCERPT_CHARS),
+                ...(replyText.length > REPLY_EXCERPT_CHARS && { length: replyText.length }),
+                text: replyText.slice(0, REPLY_EXCERPT_CHARS),
             },
         }),
     };
