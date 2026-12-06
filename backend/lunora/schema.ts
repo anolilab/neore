@@ -3752,7 +3752,8 @@ export const schema = defineSchema({
         .index("by_user_and_goal", ["userId", "goalId"])
         // A person's recurring tasks, bounded by `MAX_RECURRING_TASKS_PER_USER` (`chat/follow-ups.ts` counts the agent's).
         .index("by_user_and_recurring", ["userId", "recurring"])
-        .index("by_user_and_source_call", ["userId", "sourceToolCallId"])
+        // The automation a tool call made, found by the person, the chat and the call (`chat/follow-ups.ts#createdByCall`): two chats may share a call id.
+        .index("by_user_and_source_thread_call", ["userId", "sourceThreadId", "sourceToolCallId"])
         .index("by_recurring_and_nextRunAt", ["recurring", "nextRunAt"])
         .index("by_status_and_updatedAt", ["status", "updatedAt"])
         .index("by_status_and_stuckCheckAt", ["status", "stuckCheckAt"]),
@@ -4582,7 +4583,7 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_userId_organizationId", ["userId", "organizationId"])
-        .index("by_userId_sourceToolCallId", ["userId", "sourceToolCallId"])
+        .index("by_userId_sourceThreadId_sourceToolCallId", ["userId", "sourceThreadId", "sourceToolCallId"])
         .index("by_type_enabled", ["type", "enabled"])
         .index("by_enabled_nextTriggerAt", ["enabled", "nextTriggerAt"])
         // The active-watcher cap counts one user's switched-on event triggers; the dispatcher reads the due ones in order. Both stop at a bound.

@@ -249,3 +249,38 @@ const parseCronField = (field: string, min: number, max: number): number[] => {
 
     return values;
 };
+
+/** Every recurrence fires at least this far apart, whatever the expression says — each firing is a full agent run. */
+export const MIN_RECURRENCE_INTERVAL_MS = 15 * 60_000;
+
+/**
+ * The next time a recurring task should re-run after `after`. The sweep passes
+ * its own `now`, never the slot it is serving: a sweep that was down for several
+ * slots then runs ONE catch-up and moves on to the next future slot, never a
+ * burst of the missed ones (`tasks/AGENTS.md`).
+ */
+export const nextRecurrenceAt = (cronExpression: string, after: number): number => {
+    let next = getNextCronTime(cronExpression, after);
+
+    // Skip firings closer than the floor ("* * * * *" becomes every 15 minutes).
+    for (let guard = 0; next - after < MIN_RECURRENCE_INTERVAL_MS && guard < 60; guard += 1) {
+        next = getNextCronTime(cronExpression, next);
+    }
+
+    return next;
+};
+
+/**
+ * The slot the scheduler would run next after `after` (the same floor as {@link nextRecurrenceAt}), or
+ * `undefined` when the expression matches no date. Unlike `nextRecurrenceAt` it never falls back to "an hour
+ * later": that fallback keeps a schedule ticking but is not a slot that was ever due.
+ */
+export const findNextRecurrenceAt = (cronExpression: string, after: number): number | undefined => {
+    let next = findNextCronTime(cronExpression, after);
+
+    for (let guard = 0; next !== undefined && next - after < MIN_RECURRENCE_INTERVAL_MS && guard < 60; guard += 1) {
+        next = findNextCronTime(cronExpression, next);
+    }
+
+    return next;
+};

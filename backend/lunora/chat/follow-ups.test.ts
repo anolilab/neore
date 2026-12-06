@@ -2,6 +2,7 @@
  * Follow-ups the agent proposes: off by default, created only through the one write that checks the setting, the chat, the text and the
  * cap, with the stored prompt equal to the one on the card, and created once however often an approval is redelivered.
  */
+import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -92,8 +93,45 @@ const proposal = (overrides: Record<string, unknown> = {}) => {
     };
 };
 
-const create = async (userId: string, threadId: string, fields: Record<string, unknown> = {}): Promise<any> =>
-    await harness.run(async (ctx: any) => await ctx.runMutation(createFollowUp, { ...proposal(fields), threadId, userId }));
+/** The proposals saved as rows, by chat and call: the write judges the chat as of the row of the call it answers. */
+const proposals = new Set<string>();
+
+const saveProposal = async (threadId: string, toolCallId: string): Promise<void> => {
+    if (proposals.has(`${threadId}:${toolCallId}`)) {
+        return;
+    }
+
+    proposals.add(`${threadId}:${toolCallId}`);
+    await harness.run(async (ctx: any) => {
+        const rows: unknown[] = await ctx.db
+            .query("messages")
+            .withIndex("by_threadId_order_stepOrder", (q: any) => q.eq("threadId", threadId))
+            .collect();
+
+        await ctx.db.insert("messages", {
+            message: {
+                content: [
+                    { text: "remind me", type: "text" },
+                    { input: {}, toolCallId, toolName: "scheduleFollowUp", type: "tool-call" },
+                ],
+                role: "assistant",
+            },
+            order: rows.length + 1,
+            status: "success",
+            stepOrder: 0,
+            threadId,
+            tool: true,
+        });
+    });
+};
+
+const create = async (userId: string, threadId: string, fields: Record<string, unknown> = {}): Promise<any> => {
+    const call = proposal(fields);
+
+    await saveProposal(threadId, call.toolCallId);
+
+    return await harness.run(async (ctx: any) => await ctx.runMutation(createFollowUp, { ...call, threadId, userId }));
+};
 
 /** The status of one call's answer. */
 const statusOf = async (userId: string, threadId: string, fields: Record<string, unknown> = {}): Promise<string> => {
@@ -119,6 +157,7 @@ beforeEach(() => {
     users.set(A, {});
     users.set(B, {});
     calls = 0;
+    proposals.clear();
     routeWrites.length = 0;
 });
 
@@ -190,6 +229,30 @@ describe("createFollowUp", () => {
             title: "Weekly notes",
         });
         expect(await rowsOf("triggers", A)).toHaveLength(0);
+    });
+
+    it("runs a reminder on the chat's model, and after an agent switch on the model the switch made active", async () => {
+        await seedSettings(A, true);
+
+        const unswitched = await seedThread(A, { model: "custom:first" });
+        // The switch leaves the creation model in `model` and caches the path's agent in `activeAgent`.
+        const switched = await seedThread(A, { activeAgent: { kind: "model", model: "custom:second" }, model: "custom:first" });
+        const refused = await seedThread(A, { activeAgent: { kind: "model", model: "not-a-model" }, model: "custom:first" });
+
+        expect(await statusOf(A, unswitched, { toolCallId: "call-unswitched" })).toBe("created");
+        expect(await statusOf(A, switched, { toolCallId: "call-switched" })).toBe("created");
+        expect(await statusOf(A, refused, { toolCallId: "call-refused" })).toBe("created");
+
+        const modelOf = async (threadId: string): Promise<string | undefined> => {
+            const rows = await rowsOf("triggers", A);
+
+            return rows.find((row) => row.sourceThreadId === threadId)?.model;
+        };
+
+        expect(await modelOf(unswitched)).toBe("custom:first");
+        expect(await modelOf(switched)).toBe("custom:second");
+        // The active agent decides, and a model that automations may not run falls back to the default, never to the creation model.
+        expect(await modelOf(refused)).toBe(DEFAULT_CHAT_MODEL);
     });
 
     it("a redelivered approval creates once", async () => {
@@ -521,6 +584,57 @@ describe("createFollowUp retried after its claim expired", () => {
         expect(await statusOf(A, threadId, task)).toBe("already_handled");
         expect(await rowsOf("triggers", A)).toHaveLength(1);
         expect(await rowsOf("tasks", A)).toHaveLength(1);
+    });
+
+    it("finds the row of this chat's call behind many rows of other chats that share the call id", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+        const other = await seedThread(A);
+
+        // 25 automations of another chat made by calls that happened to use the same id, older than this chat's: a read of the call id
+        // alone that stops at 20 rows never reaches the one that names this chat.
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 25; index += 1) {
+                const named = { createdBy: "agent", sourceThreadId: other, sourceToolCallId: "call-shared", userId: A };
+
+                await ctx.db.insert("triggers", {
+                    createdAt: 1,
+                    enabled: false,
+                    eventSource: { at: NOW + DAY_MS, kind: "time" },
+                    model: "m",
+                    name: `Other ${String(index)}`,
+                    triggerCount: 0,
+                    type: "event",
+                    updatedAt: 1,
+                    ...named,
+                });
+                await ctx.db.insert("tasks", {
+                    attemptCount: 0,
+                    createdAt: 1,
+                    cronExpression: "0 9 * * 1",
+                    dependsOn: [],
+                    instructions: "x",
+                    maxRepairRounds: 1,
+                    nextRunAt: NOW + DAY_MS,
+                    status: "done",
+                    title: `Other task ${String(index)}`,
+                    updatedAt: 1,
+                    ...named,
+                });
+            }
+        });
+
+        const reminder = { toolCallId: "call-shared", when: reminderIn(5) };
+
+        expect(await statusOf(A, threadId, reminder)).toBe("created");
+
+        vi.setSystemTime(NOW + CLAIM_LIFE_MS + MINUTE_MS);
+
+        expect(await statusOf(A, threadId, reminder)).toBe("already_handled");
+        const made = await rowsOf("triggers", A);
+
+        expect(made.filter((row) => row.sourceThreadId === threadId)).toHaveLength(1);
     });
 
     it("still creates the same call id in another chat, and a different call in this one", async () => {

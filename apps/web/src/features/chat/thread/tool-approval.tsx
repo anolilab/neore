@@ -19,6 +19,7 @@ import { Plural, useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import type { FollowUpInput } from "@neore/backend/follow-up-input";
 import { FOLLOW_UP_MIN_AHEAD_MS, parseFollowUpInstant } from "@neore/backend/follow-up-time";
+import { MIN_RECURRENCE_INTERVAL_MS } from "@neore/backend/triggers/cron";
 import type { ToolPart } from "@neore/chat-ui/types";
 import { resolveDeviceToolName } from "@neore/chat-ui/utils/device-tool-name";
 import { resolveMcpToolName } from "@neore/chat-ui/utils/mcp-tool-name";
@@ -224,7 +225,8 @@ interface FollowUpApprovalProps {
 const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, input, isOwner, threadId, tool }) => {
     const { t } = useLingui();
     const { data: settings, isSuccess } = useUserSettings();
-    // The card shows the first run after NOW, which is when the approval creates it, so the time it is read at moves on while the card waits.
+    // The card shows the first run the approval will set, which is read at NOW and moves on while the card waits: the first firing that is
+    // far enough ahead (`nextFiring`), so a run that comes within the minimum interval is replaced by the one after it before it passes.
     const [now, setNow] = useState(() => Date.now());
     const nextRun = followUp.kind === "task" ? nextFiring(followUp.cron ?? "", now) : null;
     const reminderAt = followUp.kind === "reminder" ? parseFollowUpInstant(followUp.when ?? "") : undefined;
@@ -239,9 +241,11 @@ const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, inp
                 refresh();
             }
         };
-        // Just after the shown run passes, or just after the reminder gets too close, and at least every ten minutes; a tab in the
-        // background may hold the timer back, which the visibility event and the check on Approve cover.
-        const changesAt = nextRun ?? (reminderAt !== undefined && !tooClose ? reminderAt - FOLLOW_UP_MIN_AHEAD_MS : null);
+        // Just after the shown run gets within the minimum interval (the first run then moves to the next firing), or just after the
+        // reminder gets too close, and at least every ten minutes; a tab in the background may hold the timer back, which the
+        // visibility event and the check on Approve cover.
+        const reminderChangesAt = reminderAt !== undefined && !tooClose ? reminderAt - FOLLOW_UP_MIN_AHEAD_MS : null;
+        const changesAt = nextRun === null ? reminderChangesAt : nextRun - MIN_RECURRENCE_INTERVAL_MS;
         const delay = changesAt === null ? REFRESH_MAX_MS : Math.min(Math.max(changesAt - now + 1000, 1000), REFRESH_MAX_MS);
         const timer = setTimeout(refresh, delay);
 
@@ -253,11 +257,14 @@ const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, inp
         };
     }, [now, nextRun, reminderAt, tooClose]);
 
-    // An approval creates from the time it is sent: a shown run that has passed, or a reminder that has got too close, since the card
-    // was last read is refreshed first, and the person looks again.
+    // An approval creates from the time it is sent: a first run that is no longer the one shown (it came within the minimum interval or
+    // passed), or a reminder that has got too close, since the card was last read is refreshed first, and the person looks again.
     const approveIfCurrent = (): boolean => {
         const current = Date.now();
-        const stale = nextRun === null ? reminderAt !== undefined && reminderAt < current + FOLLOW_UP_MIN_AHEAD_MS : nextRun <= current;
+        const stale =
+            followUp.kind === "task"
+                ? nextFiring(followUp.cron ?? "", current) !== nextRun
+                : reminderAt !== undefined && reminderAt < current + FOLLOW_UP_MIN_AHEAD_MS;
 
         if (stale) {
             setNow(current);

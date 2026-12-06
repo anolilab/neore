@@ -1,3 +1,4 @@
+import { nextRecurrenceAt } from "@neore/backend/triggers/cron";
 import { describe, expect, it } from "vitest";
 
 import { formatMoment, nextFiring, usableTimeZone } from "./follow-up-schedule";
@@ -23,6 +24,22 @@ describe(nextFiring, () => {
         expect(nextFiring("30 * * * *", NOW)).toBe(Date.UTC(2026, 11, 2, 12, 30));
         expect(nextFiring("0 * * * *", NOW)).toBe(Date.UTC(2026, 11, 2, 13, 0));
         expect(nextFiring("0 9 * * 1-5", Date.UTC(2026, 11, 4, 12, 0))).toBe(Date.UTC(2026, 11, 7, 9, 0));
+    });
+
+    it("skips a firing closer than the backend's minimum interval, as the one that creates the task does", () => {
+        // Daily at 09:00: 16 minutes ahead is the first run, exactly 15 minutes ahead too, 10 minutes ahead is skipped for the next day's.
+        expect(nextFiring("0 9 * * *", Date.UTC(2026, 11, 2, 8, 44))).toBe(Date.UTC(2026, 11, 2, 9, 0));
+        expect(nextFiring("0 9 * * *", Date.UTC(2026, 11, 2, 8, 45))).toBe(Date.UTC(2026, 11, 2, 9, 0));
+        expect(nextFiring("0 9 * * *", Date.UTC(2026, 11, 2, 8, 50))).toBe(Date.UTC(2026, 11, 3, 9, 0));
+        expect(nextFiring("0 9 * * *", Date.UTC(2026, 11, 2, 9, 0))).toBe(Date.UTC(2026, 11, 3, 9, 0));
+    });
+
+    it("gives the same instant as the rule insertTask applies, for any minute near a firing", () => {
+        for (let minute = 0; minute < 60; minute += 5) {
+            const now = Date.UTC(2026, 11, 2, 8, minute);
+
+            expect(nextFiring("0 9 * * *", now)).toBe(nextRecurrenceAt("0 9 * * *", now));
+        }
     });
 
     it("skips a month that has no such day", () => {

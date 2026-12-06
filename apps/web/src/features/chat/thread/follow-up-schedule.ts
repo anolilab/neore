@@ -3,14 +3,15 @@
  * firing instant, in their own zone WITH its day: a schedule at 23:00 UTC on a Monday runs on a Tuesday for someone in Berlin, and
  * the time of day alone would say Monday.
  */
-import { findNextCronTime } from "@neore/backend/triggers/cron";
+import { findNextRecurrenceAt } from "@neore/backend/triggers/cron";
 
 /**
- * The first instant after `now` a UTC schedule fires at, by the code that runs it (`triggers/cron.ts`), so every shape the backend
- * accepts for a follow-up is read: lists, ranges, steps. `null` when it never fires or is not a cron expression at all, which the
- * card shows as a schedule it cannot approve.
+ * The first run a task created at `now` gets, by the code that sets it (`findNextRecurrenceAt`, the same rule `insertTask` applies,
+ * which skips a firing closer than its minimum interval): the first firing of a UTC schedule that is far enough ahead, not simply
+ * the next one. Every shape the backend accepts for a follow-up is read: lists, ranges, steps. `null` when it never fires or is not a
+ * cron expression at all, which the card shows as a schedule it cannot approve.
  */
-export const nextFiring = (cron: string, now: number): number | null => findNextCronTime(cron, now) ?? null;
+export const nextFiring = (cron: string, now: number): number | null => findNextRecurrenceAt(cron, now) ?? null;
 
 /** A zone name the runtime can format with, else the browser's own: for a setting that has loaded and holds none, or an unknown one. */
 export const usableTimeZone = (zone: string | null | undefined): string => {

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { formatGoalReviewNote } from "../goals/shared";
 import { documentTextPart } from "./attached-text";
 import { formatTaintLine, SUMMARY_HEADER } from "./compressed-history";
-import { historyProblem } from "./follow-up-context";
+import { historyProblem, holdsToolCall } from "./follow-up-context";
 
 const toolResult = (toolName: string) => {
     return { content: [{ output: { type: "text", value: "…" }, toolCallId: "t", toolName, type: "tool-result" }], role: "tool" };
@@ -55,5 +55,23 @@ describe(historyProblem, () => {
 
     it("refuses a file attached to a message of the person's, which the saved row names and its parts do not show", () => {
         expect(historyProblem([typed], true)).toContain("attached text or content");
+    });
+});
+
+describe(holdsToolCall, () => {
+    const call = {
+        content: [
+            { text: "ok", type: "text" },
+            { input: {}, toolCallId: "call-1", toolName: "scheduleFollowUp", type: "tool-call" },
+        ],
+        role: "assistant",
+    };
+
+    it("is true only for the assistant message that holds that call", () => {
+        expect(holdsToolCall(call, "call-1")).toBe(true);
+        expect(holdsToolCall(call, "call-2")).toBe(false);
+        expect(holdsToolCall({ ...call, role: "user" }, "call-1")).toBe(false);
+        expect(holdsToolCall({ content: "text", role: "assistant" }, "call-1")).toBe(false);
+        expect(holdsToolCall({ content: [{ output: {}, toolCallId: "call-1", type: "tool-result" }], role: "tool" }, "call-1")).toBe(false);
     });
 });

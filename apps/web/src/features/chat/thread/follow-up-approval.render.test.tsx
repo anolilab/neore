@@ -198,26 +198,52 @@ describe("the follow-up approval card", () => {
         expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(true);
     });
 
-    describe("a card left open while its first run passes", () => {
-        // Daily at 09:00 UTC is 18:00 in Tokyo. At 08:59 UTC on December 2 the first run is that day's.
+    describe("a card left open while its first run changes", () => {
+        // Daily at 09:00 UTC is 18:00 in Tokyo. A run closer than the backend's minimum interval (15 minutes) is skipped when the task is
+        // made, so at 08:30 UTC the first run is that day's 09:00 and from 08:45 on it is the next day's.
         const DAILY = { ...TASK, cron: "0 9 * * *" };
-        const OPENED_AT = Date.UTC(2026, 11, 2, 8, 59);
+        const OPENED_AT = Date.UTC(2026, 11, 2, 8, 30);
 
-        it("shows the next run after the one that passed once its time has come, without the person doing anything", () => {
+        it("shows the first run the backend would set: a run under its minimum interval away is skipped for the next one", () => {
+            vi.useFakeTimers({ now: Date.UTC(2026, 11, 2, 8, 44) });
+
+            const { unmount } = render(<ToolApproval part={part(DAILY)} />);
+
+            // 16 minutes ahead: today's run.
+            expect(screen.getByText(FIRST_RUN_DEC_2)).toBeTruthy();
+            unmount();
+
+            vi.setSystemTime(Date.UTC(2026, 11, 2, 8, 50));
+            render(<ToolApproval part={part(DAILY)} />);
+
+            // 10 minutes ahead: creation would skip it, so the card shows tomorrow's.
+            expect(screen.queryByText(FIRST_RUN_DEC_2)).toBeNull();
+            expect(screen.getByText(NEXT_RUN_DEC_3)).toBeTruthy();
+        });
+
+        it("shows the next run once the shown one comes within the minimum interval, without the person doing anything", () => {
             vi.useFakeTimers({ now: OPENED_AT });
             render(<ToolApproval part={part(DAILY)} />);
 
             expect(screen.getByText(FIRST_RUN_DEC_2)).toBeTruthy();
 
-            // Two minutes later the shown run is past: creation would schedule the first run after NOW, which is the next day's.
             act(() => {
-                vi.advanceTimersByTime(2 * 60_000);
+                vi.advanceTimersByTime(14 * 60_000);
             });
 
+            // 08:44: still 16 minutes ahead.
+            expect(screen.getByText(FIRST_RUN_DEC_2)).toBeTruthy();
+
+            // The timer is capped at ten minutes and re-armed after each refresh, so the one set for the cutoff fires within a few more.
+            act(() => {
+                vi.advanceTimersByTime(8 * 60_000);
+            });
+
+            // 08:52: creation would now set tomorrow's.
             expect(screen.queryByText(FIRST_RUN_DEC_2)).toBeNull();
             expect(screen.getByText(NEXT_RUN_DEC_3)).toBeTruthy();
 
-            // A day on, past the next one too (the timer is re-armed after each refresh, so one tick later it shows).
+            // A day on, within the interval of the next one too (the timer is re-armed after each refresh, so one tick later it shows).
             vi.setSystemTime(Date.UTC(2026, 11, 3, 9, 5));
             act(() => {
                 vi.advanceTimersByTime(10 * 60_000);
@@ -239,12 +265,12 @@ describe("the follow-up approval card", () => {
             expect(screen.getByText(NEXT_RUN_DEC_3)).toBeTruthy();
         });
 
-        it("does not send an approval of a first run that has passed: it refreshes the card and waits for another click", () => {
+        it("does not send an approval of a first run that changed since it was shown: it refreshes the card and waits for another click", () => {
             vi.useFakeTimers({ now: OPENED_AT });
             render(<ToolApproval part={part(DAILY)} />);
 
-            // Time passes the shown run with no timer having fired yet.
-            vi.setSystemTime(Date.UTC(2026, 11, 2, 9, 0, 5));
+            // The shown run came within the minimum interval with no timer having fired yet: 08:50 is 10 minutes before 09:00.
+            vi.setSystemTime(Date.UTC(2026, 11, 2, 8, 50));
             fireEvent.click(screen.getByRole("button", { name: APPROVE_BUTTON }));
 
             expect(mutate).not.toHaveBeenCalled();
@@ -253,6 +279,17 @@ describe("the follow-up approval card", () => {
             fireEvent.click(screen.getByRole("button", { name: APPROVE_BUTTON }));
 
             expect(mutate).toHaveBeenCalledTimes(1);
+        });
+
+        it("does not send an approval of a first run that has passed either", () => {
+            vi.useFakeTimers({ now: OPENED_AT });
+            render(<ToolApproval part={part(DAILY)} />);
+
+            vi.setSystemTime(Date.UTC(2026, 11, 2, 9, 0, 5));
+            fireEvent.click(screen.getByRole("button", { name: APPROVE_BUTTON }));
+
+            expect(mutate).not.toHaveBeenCalled();
+            expect(screen.getByText(NEXT_RUN_DEC_3)).toBeTruthy();
         });
     });
 

@@ -12,7 +12,7 @@ import { MODEL_LOOKUP } from "@neore/ai/models";
 import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { listMessagesPage } from "../agent/messages";
@@ -26,7 +26,7 @@ import { loadTaskAccount, taskAccessProblem } from "../tasks/account";
 import { insertTask } from "../tasks/functions";
 import { isTaskModelAllowed } from "../tasks/logic";
 import { insertTrigger } from "../triggers/functions";
-import { historyProblem } from "./lib/follow-up-context";
+import { historyProblem, holdsToolCall } from "./lib/follow-up-context";
 import { followUpProblem, MAX_AGENT_AUTOMATIONS, parseFollowUpInstant } from "./lib/follow-up-input";
 import { requestedChatRefusal } from "./lib/private-chat";
 
@@ -78,7 +78,45 @@ export const followUpOffered = internalQuery
         return (await followUpRefusal(ctx, thread, userId, ctx.now)) === undefined;
     });
 
-/** Rows read for the rows a call created: a call id names few, though two chats may share one. */
+/**
+ * The row the call being approved was proposed in, found among the thread's newest tool rows by the call's id (a call id is the model's
+ * SDK's own, never its to choose), whatever its status. The model's read of the run ended at or below it: a continuation after an
+ * earlier approval of the same reply saves its rows ABOVE the prompt the run's snapshot still names, so the prompt is no anchor.
+ */
+const proposalRow = async (ctx: MutationCtx, threadId: Id<"threads">, toolCallId: string): Promise<Doc<"messages"> | undefined> => {
+    const { page } = await listMessagesPage(
+        ctx,
+        { order: "desc", paginationOpts: { cursor: null, numItems: DEFAULT_RECENT_MESSAGES }, threadId },
+        { toolOnly: true },
+    );
+
+    return page.find((row) => holdsToolCall(row.message, toolCallId));
+};
+
+/**
+ * A superset of the rows the model's recent context held when it proposed the call, from server-owned rows only. The model reads the
+ * newest `DEFAULT_RECENT_MESSAGES` successful rows up to its own latest row with tool-result rows and the rest MERGED by position, so a
+ * row it saw can rank below 100 once the proposal's own rows are saved (the proposal shares the prompt's position). A row in the merged
+ * top N is in the top N of its own kind, so reading the newest N of each kind apart (never more than twice N rows) can only add rows.
+ * The limits: it judges up to 2N rows, so it may refuse for a row the model did not see, never the other way round; it assumes the run's
+ * context is the default N (`contextOptions.recentMessages`, which the interactive chat run does not change, and no run turns on the
+ * context's text or vector search, whose hits would sit outside both reads); and it reads every branch of the chat, not only the path.
+ */
+const rowsTheModelCouldHaveRead = async (ctx: MutationCtx, threadId: Id<"threads">, proposal: Doc<"messages">): Promise<Doc<"messages">[]> => {
+    const args = {
+        order: "desc" as const,
+        paginationOpts: { cursor: null, numItems: DEFAULT_RECENT_MESSAGES },
+        statuses: ["success" as const],
+        threadId,
+        upToAndIncludingMessageId: proposal._id,
+    };
+    const { page: plain } = await listMessagesPage(ctx, { ...args, excludeToolMessages: true });
+    const { page: tool } = await listMessagesPage(ctx, args, { toolOnly: true });
+
+    return [...plain, ...tool].toSorted((a, b) => a.order - b.order || a.stepOrder - b.stepOrder);
+};
+
+/** Rows read for the rows one call made in one chat (one expected): the index names the person, the chat and the call, so no other chat's row is in the way. */
 const CALL_LOOKUP_ROWS = 20;
 
 /**
@@ -89,14 +127,14 @@ const CALL_LOOKUP_ROWS = 20;
 const createdByCall = async (ctx: MutationCtx, userId: string, threadId: string, toolCallId: string): Promise<boolean> => {
     const tasks = await ctx.db
         .query("tasks")
-        .withIndex("by_user_and_source_call", (q) => q.eq("userId", userId).eq("sourceToolCallId", toolCallId))
+        .withIndex("by_user_and_source_thread_call", (q) => q.eq("userId", userId).eq("sourceThreadId", threadId).eq("sourceToolCallId", toolCallId))
         .take(CALL_LOOKUP_ROWS);
     const triggers = await ctx.db
         .query("triggers")
-        .withIndex("by_userId_sourceToolCallId", (q) => q.eq("userId", userId).eq("sourceToolCallId", toolCallId))
+        .withIndex("by_userId_sourceThreadId_sourceToolCallId", (q) => q.eq("userId", userId).eq("sourceThreadId", threadId).eq("sourceToolCallId", toolCallId))
         .take(CALL_LOOKUP_ROWS);
 
-    return [...tasks, ...triggers].some((row) => row.createdBy === "agent" && row.sourceThreadId === threadId);
+    return [...tasks, ...triggers].some((row) => row.createdBy === "agent");
 };
 
 /**
@@ -194,14 +232,15 @@ export const createFollowUp = internalMutation
         }
 
         // What the run READ. An approved call runs with no messages (`agent/client/tool-approval.ts`), so the evidence is the thread's
-        // saved rows, which the model cannot alter: the newest `DEFAULT_RECENT_MESSAGES` SUCCESSFUL ones (the very read the model's recent
-        // context makes, so a pending or failed row cannot push one it sees out of the window; other branches' rows are read too, which only asks more), with a file attached to a message the person sent counted as untrusted text.
-        const { page: rows } = await listMessagesPage(ctx, {
-            order: "desc",
-            paginationOpts: { cursor: null, numItems: DEFAULT_RECENT_MESSAGES },
-            statuses: ["success"],
-            threadId: args.threadId,
-        });
+        // saved rows, which the model cannot alter, judged as of the row the call was proposed in (rows saved after it, while the card
+        // waited, move nothing): see `rowsTheModelCouldHaveRead`. A file attached to a message the person sent counts as untrusted text.
+        const proposed = await proposalRow(ctx, args.threadId, args.toolCallId);
+
+        if (proposed === undefined) {
+            return refused("What this chat held when the follow-up was proposed could not be read, so it cannot be judged. Ask the person to set it up again.");
+        }
+
+        const rows = await rowsTheModelCouldHaveRead(ctx, args.threadId, proposed);
 
         // Words someone else typed in this chat (a collaborator of a chat shared for editing, private again since) could have written the
         // request, and the owner's own check of the chat cannot see them: the row names its author (as `quickCheckAllowed` reads it).
@@ -264,8 +303,10 @@ export const createFollowUp = internalMutation
         }
 
         const at = parseFollowUpInstant(args.when ?? "") ?? 0;
-        // The chat's own model when automations may run it, else the platform default.
-        const model = thread.model !== undefined && isTaskModelAllowed(thread.model, (id) => MODEL_LOOKUP.get(id)) ? thread.model : DEFAULT_CHAT_MODEL;
+        // The model the chat now runs on when automations may run it, else the platform default. A switched chat keeps its creation
+        // model in `model` and caches the active path's agent in `activeAgent` (`agent/agent-switch.ts`), which decides.
+        const chatModel = thread.activeAgent?.model ?? thread.model;
+        const model = chatModel !== undefined && isTaskModelAllowed(chatModel, (id) => MODEL_LOOKUP.get(id)) ? chatModel : DEFAULT_CHAT_MODEL;
         const { triggerId } = await insertTrigger(
             ctx,
             { ...identity, armed: true },

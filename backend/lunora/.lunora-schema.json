@@ -30041,9 +30041,10 @@
           ],
           "unique": false
         },
-        "by_user_and_source_call": {
+        "by_user_and_source_thread_call": {
           "fields": [
             "userId",
+            "sourceThreadId",
             "sourceToolCallId"
           ],
           "unique": false
@@ -34645,9 +34646,10 @@
           ],
           "unique": false
         },
-        "by_userId_sourceToolCallId": {
+        "by_userId_sourceThreadId_sourceToolCallId": {
           "fields": [
             "userId",
+            "sourceThreadId",
             "sourceToolCallId"
           ],
           "unique": false

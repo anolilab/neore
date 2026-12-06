@@ -101,4 +101,12 @@ export const checkDueTriggers = internalMutation
         return null;
     });
 
-export { findNextCronTime, getNextCronTime, isHourlyOrSlowerCronExpression, isValidCronExpression } from "./cron";
+export {
+    findNextCronTime,
+    findNextRecurrenceAt,
+    getNextCronTime,
+    isHourlyOrSlowerCronExpression,
+    isValidCronExpression,
+    MIN_RECURRENCE_INTERVAL_MS,
+    nextRecurrenceAt,
+} from "./cron";

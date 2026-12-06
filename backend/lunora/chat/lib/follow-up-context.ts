@@ -58,3 +58,14 @@ export const historyProblem = (messages: ReadonlyArray<unknown>, attachedFiles =
 
     return undefined;
 };
+
+/** Whether a saved message is the assistant's one that holds the tool call `toolCallId`. */
+export const holdsToolCall = (message: unknown, toolCallId: string): boolean => {
+    const { content, role } = message as { content?: unknown; role?: unknown };
+
+    return (
+        role === "assistant" &&
+        Array.isArray(content) &&
+        content.some((part: { toolCallId?: unknown; type?: unknown }) => part.type === "tool-call" && part.toolCallId === toolCallId)
+    );
+};
