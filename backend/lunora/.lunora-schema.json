@@ -30000,6 +30000,12 @@
         }
       },
       "indexes": {
+        "by_deliverTo": {
+          "fields": [
+            "deliverTo"
+          ],
+          "unique": false
+        },
         "by_recurring_and_nextRunAt": {
           "fields": [
             "recurring",
@@ -33926,6 +33932,19 @@
           "optional": true,
           "unique": false
         },
+        "deliverTo": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "messengerConnections"
+        },
+        "deliveryQueued": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "error": {
           "kind": "string",
           "nullable": false,
@@ -34584,6 +34603,12 @@
         }
       },
       "indexes": {
+        "by_deliverTo": {
+          "fields": [
+            "deliverTo"
+          ],
+          "unique": false
+        },
         "by_enabled_nextTriggerAt": {
           "fields": [
             "enabled",

@@ -649,7 +649,8 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                 )}
                             </div>
 
-                            {editingTask && preset !== "none" && !isCodingAgent && (
+                            {/* Offered for a recurring task no coding agent works; kept while one has a destination, so it can be seen and cleared. */}
+                            {editingTask && ((preset !== "none" && !isCodingAgent) || editingTask.deliverTo !== null) && (
                                 <DeliverToSelect kind="task" taskId={editingTask._id} value={editingTask.deliverTo} />
                             )}
 

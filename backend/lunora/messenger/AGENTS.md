@@ -41,7 +41,11 @@
   the platform table in `docs/agents/messenger-delivery.md`): a routine or task names one of the owner's own connections
   (`deliverTo`) and gets ONE generic text and a link per finished run, to that connection's paired chat only, only while
   `direct` is true and the platform is Telegram or Slack. Never a result or chat text; a locked, passcode, deleted or
-  archived chat's run is never named. The action re-reads the connection before and after the keys and sends nothing if
-  the pairing changed; failures are logged by a fixed reason, never the token or the platform's words; one retry for a
-  rate limit, 5xx or timeout. `claimOnce` on the run, then a per-owner cap, in the mutation that schedules the send.
-  Unpairing or deleting a connection clears every `deliverTo` naming it.
+  archived chat's run is never named. Before every attempt, retries included, the action re-reads the routine or task's
+  CURRENT `deliverTo` and the owner's erasure state (`readDeliveryTarget`), then the connection before and after the keys;
+  any change sends nothing. Failures are logged by a fixed reason, never the token or the platform's words; one retry for a
+  rate limit, 5xx or timeout. The mutation claims the run (`claimFence`), applies a per-owner cap and schedules; a schedule
+  that throws gives the claim back. A routine's run remembers at its FIRST settlement what it owes (`deliverTo`,
+  `deliveryQueued`), so a redelivery neither follows a later setting nor sends twice. Text goes to Slack escaped, `mrkdwn`
+  off; Telegram counts only `ok: true`. Unpairing or deleting a connection clears every `deliverTo` naming it, by index.
+  Only a recurring task no coding agent works can announce; `updateTask` drops the setting from one that stops being.

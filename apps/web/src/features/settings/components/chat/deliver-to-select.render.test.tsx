@@ -1,10 +1,16 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import DeliverToSelect from "./deliver-to-select";
 
 const state = vi.hoisted(() => {
-    return { connections: [] as Record<string, unknown>[] };
+    return {
+        connections: [] as Record<string, unknown>[],
+        error: vi.fn(),
+        mutate: vi.fn(),
+        /** What the server answers to a save: its success or its failure callback is run. */
+        saves: "success" as "failure" | "success",
+    };
 });
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
@@ -19,6 +25,21 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
+// A native select stands in for the popup one, whose positioning needs a browser.
+vi.mock("@neore/ui/components/select", () => {
+    return {
+        Select: ({ children, onValueChange, value }: { children: React.ReactNode; onValueChange: (value: string) => void; value: string }) => (
+            <select aria-label="Deliver to" onChange={(event) => onValueChange(event.target.value)} value={value}>
+                {children}
+            </select>
+        ),
+        SelectContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+        SelectItem: ({ children, value }: { children: React.ReactNode; value: string }) => <option value={value}>{children}</option>,
+        SelectTrigger: () => null,
+        SelectValue: () => null,
+    };
+});
+
 vi.mock("@/features/settings/connectors/messenger/hooks/use-messenger-connections", () => {
     return {
         useMessengerConnections: () => {
@@ -30,7 +51,7 @@ vi.mock("@/features/settings/connectors/messenger/hooks/use-messenger-connection
 vi.mock("@tanstack/react-query", () => {
     return {
         useMutation: () => {
-            return { mutate: vi.fn() };
+            return { mutate: state.mutate };
         },
     };
 });
@@ -50,15 +71,27 @@ vi.mock("@/lib/lunora/crpc", () => {
 });
 
 vi.mock("sonner", () => {
-    return { toast: { error: vi.fn() } };
+    return { toast: { error: state.error } };
 });
 
 const connection = (overrides: Record<string, unknown>) => {
     return { _id: "c1", deliverable: true, displayName: null, platform: "telegram", platformUsername: "daniel", ...overrides };
 };
 
+const chosen = () => (screen.getByLabelText("Deliver to") as HTMLSelectElement).value;
+
 beforeEach(() => {
     state.connections = [];
+    state.error.mockClear();
+    state.saves = "success";
+    state.mutate.mockReset();
+    state.mutate.mockImplementation((_variables: unknown, options: { onError: () => void; onSuccess: () => void }) => {
+        if (state.saves === "success") {
+            options.onSuccess();
+        } else {
+            options.onError();
+        }
+    });
 });
 
 describe("DeliverToSelect", () => {
@@ -76,14 +109,48 @@ describe("DeliverToSelect", () => {
         render(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={null} />);
 
         expect(screen.getByText("Deliver to my messenger")).toBeTruthy();
-        expect(screen.getByText("Not sent")).toBeTruthy();
+        expect(chosen()).toBe("__none__");
     });
 
     it("keeps the chosen connection visible even when it can no longer receive, so it can be switched off", () => {
-        state.connections = [connection({ deliverable: false, platform: "slack", platformUsername: null, displayName: "Team" })];
+        state.connections = [connection({ deliverable: false, displayName: "Team", platform: "slack", platformUsername: null })];
 
         render(<DeliverToSelect kind="task" taskId={"k1" as never} value={"c1" as never} />);
 
-        expect(screen.getAllByText("Slack (Team)").length).toBeGreaterThan(0);
+        expect(screen.getByRole("option", { name: "Slack (Team)" })).toBeTruthy();
+        expect(chosen()).toBe("c1");
+    });
+
+    it("shows the saved choice even while the parent still holds the row it opened with", () => {
+        state.connections = [connection({}), connection({ _id: "c2", platform: "slack", platformUsername: "team" })];
+
+        render(<DeliverToSelect kind="task" taskId={"k1" as never} value={null} />);
+        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "c2" } });
+
+        expect(state.mutate).toHaveBeenCalledWith({ connectionId: "c2", taskId: "k1" }, expect.anything());
+        expect(chosen()).toBe("c2");
+        expect(state.error).not.toHaveBeenCalled();
+    });
+
+    it("leaves the shown choice as saved when a save fails, and says so", () => {
+        state.connections = [connection({}), connection({ _id: "c2", platform: "slack", platformUsername: "team" })];
+        state.saves = "failure";
+
+        render(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={"c1" as never} />);
+        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "c2" } });
+
+        expect(state.mutate).toHaveBeenCalledWith({ connectionId: "c2", triggerId: "t1" }, expect.anything());
+        expect(chosen()).toBe("c1");
+        expect(state.error).toHaveBeenCalledOnce();
+    });
+
+    it("saves switching it off as no connection", () => {
+        state.connections = [connection({})];
+
+        render(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={"c1" as never} />);
+        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "__none__" } });
+
+        expect(state.mutate).toHaveBeenCalledWith({ connectionId: null, triggerId: "t1" }, expect.anything());
+        expect(chosen()).toBe("__none__");
     });
 });

@@ -752,7 +752,7 @@ for a schema table that is neither policed nor listed:
 | `system_prompts_functions.deletePreset` | mutation | authMutation | — | row.userId == caller | accepted — own rows; no rate limit |
 | `system_prompts_functions.listPresets` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `system_prompts_functions.updatePreset` | mutation | authMutation | — | row.userId == caller | accepted — own rows; no rate limit |
-| `tasks_delivery.setTaskDelivery` | mutation | authMutation + RL | tasks | row.userId == caller; a named connection must be the caller's own, active, paired to a one-to-one chat, on Telegram or Slack; it is re-read before every send | ok — new; what leaves is generic text and a link (`notifications/messenger-delivery.ts`) |
+| `tasks_delivery.setTaskDelivery` | mutation | authMutation + RL | tasks | row.userId == caller; a recurring task no coding agent works; a named connection must be the caller's own, active, paired to a one-to-one chat, on Telegram or Slack; it is re-read before every send | ok — new; what leaves is generic text and a link (`notifications/messenger-delivery.ts`) |
 | `tasks_functions.cancelTask` | mutation | authMutation + RL | tasks | owner helper | ok |
 | `tasks_functions.createGoal` | mutation | authMutation + RL | goals | caller-scoped (ctx.user) | ok |
 | `tasks_functions.createTask` | mutation | authMutation + RL | goals, skills, tasks | caller-scoped (ctx.user) | ok |

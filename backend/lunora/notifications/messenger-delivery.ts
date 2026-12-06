@@ -10,11 +10,11 @@ import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
-import { internalAction } from "../_generated/server";
+import { internalAction, internalQuery } from "../_generated/server";
 import type { ActionCtx, MutationCtx } from "../_generated/server";
 import { SITE_URL } from "../env";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
-import { claimOnce } from "../lib/claim-once";
+import { claimFence, releaseClaim } from "../lib/claim-once";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { isDeliverable, isDeliveryPlatform } from "../messenger/delivery-target";
 import type { PairedChat } from "../messenger/outbound";
@@ -44,19 +44,32 @@ export interface DeliveryRun {
     name: string;
     /** The run's own key (its execution or round id): the same run is sent once. */
     runKey: string;
+    /** The routine or task that named the connection: read again at send time, so turning it off stops a queued message. */
+    sourceId: string;
     threadId: string;
     userId: string;
 }
 
 /**
+ * `queued`: the send is scheduled. `skipped`: nothing is owed now (not deliverable, claimed before, over the cap) and
+ * asking again would not change that. `failed`: the schedule itself failed and its claim was given back, so asking
+ * again may succeed.
+ */
+export type QueueOutcome = "failed" | "queued" | "skipped";
+
+/**
  * Called from the mutation that records a run as finished with a result. Sends nothing, and never fails the caller,
  * unless the connection is still deliverable, the app's address is known, the run was not claimed before and the owner
- * is under their hourly cap.
+ * is under their hourly cap. The claim and the schedule stand or fall together: a schedule that throws gives the claim
+ * back.
  */
-export const queueMessengerDelivery = async (ctx: MutationCtx, run: DeliveryRun): Promise<void> => {
+export const queueMessengerDelivery = async (ctx: MutationCtx, run: DeliveryRun): Promise<QueueOutcome> => {
+    const claimKey = `${run.kind}:${run.runKey}`;
+    let claimedAt: number | null = null;
+
     try {
         if (!SITE_URL || (await isAccountDeletionUnderway(ctx, run.userId))) {
-            return;
+            return "skipped";
         }
 
         const connection = await ctx.db.get("messengerConnections", run.connectionId);
@@ -69,36 +82,66 @@ export const queueMessengerDelivery = async (ctx: MutationCtx, run: DeliveryRun)
             !connection.platformChatId ||
             !connection.platformUserId
         ) {
-            return;
+            return "skipped";
         }
 
-        if (!(await claimOnce(ctx, "messenger-delivery", `${run.kind}:${run.runKey}`, DELIVERY_CLAIM_TTL_MS, run.userId))) {
-            return;
+        claimedAt = await claimFence(ctx, "messenger-delivery", claimKey, { ttlMs: DELIVERY_CLAIM_TTL_MS, userId: run.userId });
+
+        if (claimedAt === null) {
+            return "skipped";
         }
 
         const withinCap = await checkRateLimit(ctx, "messenger/delivery:free", { key: run.userId, throws: false });
 
         if (!withinCap.ok) {
-            return;
+            return "skipped";
         }
 
         await ctx.scheduler.runAfter(0, internal.notifications.messenger_delivery.sendMessengerDelivery, {
             connectionId: connection._id,
+            kind: run.kind,
             name: run.name,
             platform: connection.platform,
             platformChatId: connection.platformChatId,
             platformUserId: connection.platformUserId,
+            sourceId: run.sourceId,
             threadId: run.threadId,
             userId: run.userId,
         });
+
+        return "queued";
     } catch (error) {
         console.warn("[messenger-delivery] Could not queue the message:", error instanceof Error ? error.name : "unknown");
+
+        // Nothing was scheduled, so the claim must not stand: a redelivered settlement may try again.
+        if (claimedAt !== null) {
+            await releaseClaim(ctx, "messenger-delivery", claimKey, claimedAt);
+        }
+
+        return "failed";
     }
 };
 
+/**
+ * The routine or task's CURRENT destination and whether its owner's account is being erased, read right before a send:
+ * an owner who turned delivery off, picked another chat or began erasure after the send was queued stops it.
+ */
+export const readDeliveryTarget = internalQuery
+    .input({ kind: v.union(v.literal("task"), v.literal("trigger")), sourceId: v.string(), userId: v.string() })
+    .output(v.object({ connectionId: v.union(v.id("messengerConnections"), v.null()), deleting: v.boolean() }))
+    .query(async ({ args, ctx }) => {
+        const deleting = await isAccountDeletionUnderway(ctx, args.userId);
+        const row =
+            args.kind === "trigger" ? await ctx.db.get("triggers", args.sourceId as Id<"triggers">) : await ctx.db.get("tasks", args.sourceId as Id<"tasks">);
+
+        return { connectionId: row?.userId === args.userId ? (row.deliverTo ?? null) : null, deleting };
+    });
+
 export interface Announcement extends PairedChat {
     attempt?: number;
+    kind: "task" | "trigger";
     name: string;
+    sourceId: string;
     threadId: string;
 }
 
@@ -114,6 +157,18 @@ export const announceRun = async (ctx: Pick<ActionCtx, "runQuery" | "scheduler">
 
     const lock = await ctx.runQuery(internal.notifications.phone_content.readThreadLockState, { threadId: args.threadId, userId: args.userId });
     const text = deliveryText(lock === "open" ? args.name : undefined, new URL(`/chat/${args.threadId}`, SITE_URL).href);
+
+    // Right before the send, on every attempt: the setting may have been turned off or moved, or erasure begun, since it was queued.
+    const target = await ctx.runQuery(internal.notifications.messenger_delivery.readDeliveryTarget, {
+        kind: args.kind,
+        sourceId: args.sourceId,
+        userId: args.userId,
+    });
+
+    if (target.deleting || target.connectionId !== args.connectionId) {
+        return;
+    }
+
     const outcome = await sendToPairedChat(ctx, args, text);
 
     if (outcome.status === "sent") {
@@ -135,10 +190,12 @@ export const sendMessengerDelivery = internalAction
     .input({
         attempt: v.optional(v.number()),
         connectionId: v.id("messengerConnections"),
+        kind: v.union(v.literal("task"), v.literal("trigger")),
         name: v.string(),
         platform: v.union(v.literal("slack"), v.literal("telegram")),
         platformChatId: v.string(),
         platformUserId: v.string(),
+        sourceId: v.string(),
         threadId: v.string(),
         userId: v.string(),
     })

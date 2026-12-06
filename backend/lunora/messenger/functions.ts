@@ -235,8 +235,8 @@ export const regeneratePairingCode = authMutation
         });
 
         // A new contact may pair next: nothing announced to the old one carries over.
-        await clearTriggerDelivery(context, connection.userId, connection._id);
-        await clearTaskDelivery(context, connection.userId, connection._id);
+        await clearTriggerDelivery(context, connection._id);
+        await clearTaskDelivery(context, connection._id);
 
         context.log.event("messenger.regenerate_pairing_code", { connectionId });
 
@@ -318,8 +318,8 @@ export const deleteConnection = authMutation
 
         await context.db.delete("messengerConnections", connection._id);
         await deleteShardRoute(context, "messenger", connection._id);
-        await clearTriggerDelivery(context, userId, connection._id);
-        await clearTaskDelivery(context, userId, connection._id);
+        await clearTriggerDelivery(context, connection._id);
+        await clearTaskDelivery(context, connection._id);
 
         context.log.event("messenger.delete_connection", { platform: connection.platform });
     });

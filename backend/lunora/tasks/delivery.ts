@@ -5,12 +5,17 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { requireDeliveryTarget } from "../messenger/delivery-target";
-import { MAX_TASKS_PER_USER } from "./logic";
+
+/** Tasks cleared per read; the loop runs until none names the connection, so no row is left behind. */
+export const CLEAR_BATCH = 200;
+
+/** Whether a task can announce its finished runs: a recurring one that no coding agent works. */
+export const isAnnouncedTask = (task: { codingAgent?: unknown; recurring?: boolean }): boolean => task.recurring === true && !task.codingAgent;
 
 export const setTaskDelivery = authMutation
     .use(rateLimit("tasks/update"))
@@ -24,6 +29,11 @@ export const setTaskDelivery = authMutation
         }
 
         if (args.connectionId !== null) {
+            // Only what the form offers: a recurring task that no coding agent works (`updateTask` drops the setting from one that stops being).
+            if (!isAnnouncedTask(task)) {
+                throw new LunoraError("BAD_REQUEST", "Only a recurring task can announce its runs");
+            }
+
             await requireDeliveryTarget(ctx, ctx.user.userId, args.connectionId);
         }
 
@@ -35,16 +45,18 @@ export const setTaskDelivery = authMutation
         return null;
     });
 
-/** Write surface for the messenger module: stops every task of `userId` that delivers to a connection that is going away. */
-export const clearTaskDelivery = async (ctx: Pick<MutationCtx, "db">, userId: string, connectionId: Id<"messengerConnections">): Promise<void> => {
-    const rows = await ctx.db
-        .query("tasks")
-        .withIndex("by_user_and_status", (q) => q.eq("userId", userId))
-        .take(MAX_TASKS_PER_USER);
+/** Write surface for the messenger module: stops every task that delivers to a connection that is going away or being re-paired. */
+export const clearTaskDelivery = async (ctx: Pick<MutationCtx, "db">, connectionId: Id<"messengerConnections">): Promise<void> => {
+    let rows: Doc<"tasks">[];
 
-    for (const row of rows) {
-        if (row.deliverTo === connectionId) {
+    do {
+        rows = await ctx.db
+            .query("tasks")
+            .withIndex("by_deliverTo", (q) => q.eq("deliverTo", connectionId))
+            .take(CLEAR_BATCH);
+
+        for (const row of rows) {
             await patchRow(ctx.db, "tasks", row, { deliverTo: undefined });
         }
-    }
+    } while (rows.length === CLEAR_BATCH);
 };

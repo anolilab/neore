@@ -1567,16 +1567,33 @@ export const updateExecution = internalMutation
             ...(paused ? { body: pausedNoticeBody(settled.error, pausedPermanently) } : settled.error && { body: settled.error }),
         });
 
-        // Like the mail: a finished run with a chat, once per execution (redelivery claims the same key).
-        if (settled.status === "completed" && settled.threadId && trigger.deliverTo) {
-            await queueMessengerDelivery(ctx, {
-                connectionId: trigger.deliverTo,
+        // The announcement is owed to the destination the routine named when the run FIRST settled with a result and a chat, and is
+        // remembered on the run: a redelivered settlement retries one that was not scheduled, never one enabled since, and never
+        // sends again after its claim expired.
+        let announceTo = execution.deliverTo;
+
+        if (settling) {
+            announceTo = settled.status === "completed" && settled.threadId ? trigger.deliverTo : undefined;
+        }
+
+        if (announceTo !== undefined && settled.threadId && execution.deliveryQueued !== true) {
+            if (settling) {
+                await ctx.db.patch("triggerExecutions", executionId, { deliverTo: announceTo });
+            }
+
+            const outcome = await queueMessengerDelivery(ctx, {
+                connectionId: announceTo,
                 kind: "trigger",
                 name: trigger.name,
                 runKey: executionId,
+                sourceId: trigger._id,
                 threadId: settled.threadId,
                 userId: trigger.userId,
             });
+
+            if (outcome === "queued") {
+                await ctx.db.patch("triggerExecutions", executionId, { deliveryQueued: true });
+            }
         }
 
         return null;

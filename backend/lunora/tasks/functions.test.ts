@@ -254,6 +254,38 @@ describe("recurring tasks", () => {
     });
 });
 
+describe("a task's messenger announcement", () => {
+    const deliverToOf = async (taskId: string) => {
+        const row: any = await harness.run(async (ctx: any) => await ctx.db.get("tasks", taskId));
+
+        return row.deliverTo;
+    };
+
+    const announcing = async () => {
+        const { taskId } = (await as(USER).mutation(createTask as never, definition({ cronExpression: "0 9 * * *" }) as never)) as { taskId: string };
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("tasks", taskId, { deliverTo: "conn-1" }));
+
+        return taskId;
+    };
+
+    it("is kept while the task stays recurring and is dropped when it stops being, or a coding agent takes it", async () => {
+        const taskId = await announcing();
+
+        await as(USER).mutation(updateTask as never, definition({ cronExpression: "0 10 * * *", taskId, title: "Renamed" }) as never);
+        expect(await deliverToOf(taskId)).toBe("conn-1");
+
+        await as(USER).mutation(updateTask as never, definition({ taskId }) as never);
+        expect(await deliverToOf(taskId)).toBeUndefined();
+
+        const again = await announcing();
+        const codingAgent = { agent: "codex", repoUrl: "anolilab/neore" };
+
+        await as(USER).mutation(updateTask as never, definition({ codingAgent, cronExpression: "0 9 * * *", taskId: again }) as never);
+        expect(await deliverToOf(again)).toBeUndefined();
+    });
+});
+
 describe("review decisions and waiting dependents", () => {
     const DAY = 24 * 60 * 60_000;
     const T0 = Date.UTC(2026, 10, 1, 9);

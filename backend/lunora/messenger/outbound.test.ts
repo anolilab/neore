@@ -97,12 +97,32 @@ describe("sendToPairedChat", () => {
         reads = [paired(SLACK)];
         await expect(sendToPairedChat(ctx(), SLACK, "hello")).resolves.toEqual({ status: "sent" });
         expect(fetchCalls[0]).toMatchObject({
-            body: { channel: "D123", text: "hello", unfurl_links: false, unfurl_media: false },
+            body: { channel: "D123", mrkdwn: false, text: "hello", unfurl_links: false, unfurl_media: false },
             url: "https://slack.com/api/chat.postMessage",
         });
 
         fetchImpl = async () => new Response('{"ok":false,"error":"channel_not_found"}', { status: 200 });
         await expect(sendToPairedChat(ctx(), SLACK, "hello")).resolves.toEqual({ reason: "rejected", status: "failed" });
+    });
+
+    it("does not call a Telegram answer of ok: false a delivery, and keeps its words out of the outcome", async () => {
+        fetchImpl = async () => new Response(`{"ok":false,"description":"Forbidden: ${TOKEN}"}`, { status: 200 });
+
+        const outcome = await sendToPairedChat(ctx(), TELEGRAM, "hello");
+
+        expect(outcome).toEqual({ reason: "rejected", status: "failed" });
+        expect(JSON.stringify([outcome, logged])).not.toContain("SECRET");
+    });
+
+    it("sends a hostile name to Slack as entities, so it cannot become a link or a mention", async () => {
+        reads = [paired(SLACK)];
+
+        await sendToPairedChat(ctx(), SLACK, '"<https://evil.example|Open> <!here> & co" has a result.\nhttps://app.example/chat/t1');
+
+        expect(fetchCalls[0]?.body).toMatchObject({
+            mrkdwn: false,
+            text: '"&lt;https://evil.example|Open&gt; &lt;!here&gt; &amp; co" has a result.\nhttps://app.example/chat/t1',
+        });
     });
 
     it.each([

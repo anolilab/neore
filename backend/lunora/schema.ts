@@ -3753,7 +3753,9 @@ export const schema = defineSchema({
         .index("by_user_and_goal", ["userId", "goalId"])
         .index("by_recurring_and_nextRunAt", ["recurring", "nextRunAt"])
         .index("by_status_and_updatedAt", ["status", "updatedAt"])
-        .index("by_status_and_stuckCheckAt", ["status", "stuckCheckAt"]),
+        .index("by_status_and_stuckCheckAt", ["status", "stuckCheckAt"])
+        // Finds every task announcing to one connection when it is unpaired or deleted (`tasks/delivery.ts`).
+        .index("by_deliverTo", ["deliverTo"]),
 
     /**
      * A scheduled task proposed from the user's own messages (`tasks/suggestions.ts`), waiting for an accept or a
@@ -4480,6 +4482,11 @@ export const schema = defineSchema({
 
     triggerExecutions: defineTable({
         completedAt: v.optional(v.number()),
+        // Messenger announcement (`notifications/messenger-delivery.ts`): the connection the routine named when this run
+        // FIRST settled with a result and a chat, and whether the announcement was scheduled. A redelivered settlement
+        // announces only what was owed then, never to a destination enabled later or twice.
+        deliverTo: v.optional(v.id("messengerConnections")),
+        deliveryQueued: v.optional(v.boolean()),
         error: v.optional(v.string()),
         // The firing of an event trigger that started this run (its `eventState.firedAt`); absent on every other run, a manual one included.
         // A moment in time is switched off only by the run of its own firing (`switchOffFiredMoment`).
@@ -4581,7 +4588,9 @@ export const schema = defineSchema({
         .index("by_enabled_nextTriggerAt", ["enabled", "nextTriggerAt"])
         // The active-watcher cap counts one user's switched-on event triggers; the dispatcher reads the due ones in order. Both stop at a bound.
         .index("by_userId_type_enabled", ["userId", "type", "enabled"])
-        .index("by_type_enabled_nextTriggerAt", ["type", "enabled", "nextTriggerAt"]),
+        .index("by_type_enabled_nextTriggerAt", ["type", "enabled", "nextTriggerAt"])
+        // Finds every routine announcing to one connection when it is unpaired or deleted (`triggers/delivery.ts`).
+        .index("by_deliverTo", ["deliverTo"]),
 
     twoFactor: defineTable({
         backupCodes: v.string(),

@@ -39,14 +39,24 @@ const sendTelegram = async (token: string, chatId: string, text: string): Promis
         timeoutMs: FETCH_TIMEOUT_SHORT_MS,
     });
 
-    await response.body?.cancel();
+    if (!response.ok) {
+        await response.body?.cancel();
 
-    return response.ok ? { status: "sent" } : classify(response.status);
+        return classify(response.status);
+    }
+
+    // The Bot API can answer 200 with `ok: false`: only `ok` is read, never its description.
+    const result = (await response.json().catch(() => null)) as { ok?: boolean } | null;
+
+    return result?.ok === true ? { status: "sent" } : { reason: "rejected", status: "failed" };
 };
+
+/** Slack reads `&`, `<` and `>` in `text` as markup (`<https://x|y>` is a link, `<!here>` a mention): they go out as entities. */
+const escapeSlack = (text: string): string => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 const sendSlack = async (token: string, chatId: string, text: string): Promise<SendOutcome> => {
     const response = await fetchWithDeadline("https://slack.com/api/chat.postMessage", {
-        body: JSON.stringify({ channel: chatId, text, unfurl_links: false, unfurl_media: false }),
+        body: JSON.stringify({ channel: chatId, mrkdwn: false, text: escapeSlack(text), unfurl_links: false, unfurl_media: false }),
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         method: "POST",
         timeoutMs: FETCH_TIMEOUT_SHORT_MS,

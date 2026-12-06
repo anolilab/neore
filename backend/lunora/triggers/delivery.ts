@@ -4,14 +4,14 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { requireDeliveryTarget } from "../messenger/delivery-target";
 
-/** Routines one connection's removal looks through; a person has far fewer. */
-const CLEAR_LIMIT = 500;
+/** Routines cleared per read; the loop runs until none names the connection, so no row is left behind. */
+export const CLEAR_BATCH = 200;
 
 export const setTriggerDelivery = authMutation
     .use(rateLimit("triggers/update"))
@@ -35,16 +35,21 @@ export const setTriggerDelivery = authMutation
         return null;
     });
 
-/** Write surface for the messenger module: stops every routine of `userId` that delivers to a connection that is going away. */
-export const clearTriggerDelivery = async (ctx: Pick<MutationCtx, "db">, userId: string, connectionId: Id<"messengerConnections">): Promise<void> => {
-    const rows = await ctx.db
-        .query("triggers")
-        .withIndex("by_userId_organizationId", (q) => q.eq("userId", userId))
-        .take(CLEAR_LIMIT);
+/**
+ * Write surface for the messenger module: stops every routine that delivers to a connection that is going away or being
+ * re-paired. Found by index, all of them, so none can follow a later contact of the same connection.
+ */
+export const clearTriggerDelivery = async (ctx: Pick<MutationCtx, "db">, connectionId: Id<"messengerConnections">): Promise<void> => {
+    let rows: Doc<"triggers">[];
 
-    for (const row of rows) {
-        if (row.deliverTo === connectionId) {
+    do {
+        rows = await ctx.db
+            .query("triggers")
+            .withIndex("by_deliverTo", (q) => q.eq("deliverTo", connectionId))
+            .take(CLEAR_BATCH);
+
+        for (const row of rows) {
             await patchRow(ctx.db, "triggers", row, { deliverTo: undefined });
         }
-    }
+    } while (rows.length === CLEAR_BATCH);
 };

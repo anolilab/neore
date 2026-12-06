@@ -748,7 +748,15 @@ const notifyTaskRound = async (
 
     // Only a finished run that has a chat; the link and name are generic (`notifications/messenger-delivery.ts`).
     if (outcome === "success" && threadId && task.deliverTo) {
-        await queueMessengerDelivery(ctx, { connectionId: task.deliverTo, kind: "task", name: task.title, runKey: run._id, threadId, userId: task.userId });
+        await queueMessengerDelivery(ctx, {
+            connectionId: task.deliverTo,
+            kind: "task",
+            name: task.title,
+            runKey: run._id,
+            sourceId: task._id,
+            threadId,
+            userId: task.userId,
+        });
     }
 };
 

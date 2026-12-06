@@ -229,7 +229,7 @@ describe("repair loop", () => {
 
         await verified(claimed.runId, "answer", PASS, "thread-2");
         expect(announcements).toEqual([
-            { connectionId: "conn-1", kind: "task", name: "Weekly report", runKey: claimed.runId, threadId: "thread-2", userId: USER },
+            { connectionId: "conn-1", kind: "task", name: "Weekly report", runKey: claimed.runId, sourceId: taskId, threadId: "thread-2", userId: USER },
         ]);
     });
 

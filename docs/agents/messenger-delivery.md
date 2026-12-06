@@ -19,15 +19,29 @@ Rules live in `backend/lunora/messenger/AGENTS.md`; this is the reasoning and th
 ## Sending
 
 - `queueMessengerDelivery` runs in the mutation that settles the run: it checks the owner's own deliverable connection,
-  claims the run (`claimOnce`, scope `messenger-delivery`), applies the per-owner cap (`messenger/delivery`, 30 an hour),
-  and schedules the action. A redelivered settle claims the same key and sends nothing.
-- `announceRun` (the action) reads the connection, then the bot token (existing decrypted-keys query), then the connection
-  again, and sends only when owner, platform, contact and chat still match what was scheduled. Plain text only.
+  claims the run (`claimFence`, scope `messenger-delivery`), applies the per-owner cap (`messenger/delivery`, 30 an hour),
+  and schedules the action. A redelivered settle claims the same key and sends nothing; a schedule that throws releases the
+  claim, so a redelivery can try again.
+- A routine's run records at its first settlement the connection it owes (`triggerExecutions.deliverTo`) and whether it was
+  scheduled (`deliveryQueued`). A redelivered settlement retries only an unscheduled one, to that connection: not one
+  enabled after the run, and not a second one once the 7-day claim has expired. Task rounds settle once (`completeRound`
+  ignores a redelivery), so a task has no such record and a failed schedule is not retried.
+- `announceRun` (the action) first reads the routine or task's current `deliverTo` and the owner's erasure state
+  (`readDeliveryTarget`) and sends nothing unless it still names the scheduled connection, then the connection, the bot
+  token (existing decrypted-keys query) and the connection again, and sends only when owner, platform, contact and chat
+  still match what was scheduled. This runs on every attempt, a delayed retry included. Plain text only; Slack gets the
+  text escaped (`&`, `<`, `>`) with `mrkdwn` off, so a routine's name cannot become a link or a mention.
 - A failure is logged by a fixed reason (`http_429`, `timeout`, `rejected`, ...) and nothing else: Telegram's URL carries
   the token and a platform's answer can quote the request. Only a rate limit, a 5xx or a timeout is retried, once,
   after 30 s; the action never throws once a send was attempted.
-- Unpairing (`regeneratePairingCode`) and deleting a connection clear every `deliverTo` that names it. An account's
-  erasure deletes its triggers and tasks with the setting.
+- Unpairing (`regeneratePairingCode`) and deleting a connection clear every `deliverTo` that names it: found by the
+  `by_deliverTo` index on routines and tasks and cleared in batches until none is left, so a later pairing of the same
+  connection can never inherit an old setting. An account's erasure deletes its triggers and tasks with the setting.
+- A task can announce only while it is recurring and no coding agent works it (what the form offers): `setTaskDelivery`
+  refuses any other with `BAD_REQUEST`, and `updateTask` drops the setting from one that stops being eligible. The form keeps
+  the control visible while a destination is set, so it can be seen and cleared.
+- Not done: a pairing generation on the connection. The clearing above covers every setting; the one case left is a run
+  that settled but was not yet scheduled, redelivered after its connection was re-paired to a new contact.
 
 ## What each platform allows (read 2026-12-06)
 

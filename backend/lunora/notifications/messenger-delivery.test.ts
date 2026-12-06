@@ -21,6 +21,8 @@ const state = vi.hoisted(() => {
         rateOk: true,
         sendOutcome: { status: "sent" } as { reason?: string; status: string },
         sent: [] as string[],
+        /** What the routine or task names right now, and whether the owner's erasure has begun (`readDeliveryTarget`). */
+        target: { connectionId: "conn-1" as null | string, deleting: false },
     };
 });
 
@@ -31,16 +33,19 @@ vi.mock("../gdpr/deletion-guard", () => {
 vi.mock("../lib/claim-once", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../lib/claim-once")>()),
-        claimOnce: async (_ctx: unknown, scope: string, key: string) => {
+        claimFence: async (_ctx: unknown, scope: string, key: string) => {
             const id = `${scope}:${key}`;
 
             if (state.claimed.has(id)) {
-                return false;
+                return null;
             }
 
             state.claimed.add(id);
 
-            return true;
+            return 1;
+        },
+        releaseClaim: async (_ctx: unknown, scope: string, key: string) => {
+            state.claimed.delete(`${scope}:${key}`);
         },
     };
 });
@@ -68,7 +73,15 @@ const { announceRun, deliveryText, queueMessengerDelivery } = await import("./me
 
 const OWNER = "user-a";
 const CONNECTION = { _id: "conn-1", direct: true, platform: "telegram", platformChatId: "555", platformUserId: "555", status: "active", userId: OWNER };
-const RUN = { connectionId: "conn-1" as never, kind: "trigger" as const, name: "Morning brief", runKey: "exec-1", threadId: "thread-1", userId: OWNER };
+const RUN = {
+    connectionId: "conn-1" as never,
+    kind: "trigger" as const,
+    name: "Morning brief",
+    runKey: "exec-1",
+    sourceId: "trigger-1",
+    threadId: "thread-1",
+    userId: OWNER,
+};
 
 let connection: Record<string, unknown> | null;
 let scheduled: { args: Record<string, unknown>; delay: number; path: string }[];
@@ -89,6 +102,7 @@ beforeEach(() => {
     state.rateOk = true;
     state.sendOutcome = { status: "sent" };
     state.sent = [];
+    state.target = { connectionId: "conn-1", deleting: false };
 });
 
 afterEach(() => {
@@ -114,10 +128,12 @@ describe("queueMessengerDelivery", () => {
         expect(scheduled[0]).toMatchObject({
             args: {
                 connectionId: "conn-1",
+                kind: "trigger",
                 name: "Morning brief",
                 platform: "telegram",
                 platformChatId: "555",
                 platformUserId: "555",
+                sourceId: "trigger-1",
                 threadId: "thread-1",
                 userId: OWNER,
             },
@@ -162,7 +178,9 @@ describe("queueMessengerDelivery", () => {
         expect(scheduled).toEqual([]);
     });
 
-    it("never fails the run it reports on", async () => {
+    it("never fails the run it reports on, and a schedule that throws gives its claim back so a redelivery can try again", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+
         const failing = {
             db: { get: async () => CONNECTION },
             scheduler: {
@@ -172,13 +190,22 @@ describe("queueMessengerDelivery", () => {
             },
         } as never;
 
-        await expect(queueMessengerDelivery(failing, RUN)).resolves.toBeUndefined();
+        await expect(queueMessengerDelivery(failing, RUN)).resolves.toBe("failed");
+        expect(state.claimed.size).toBe(0);
+
+        await expect(queueMessengerDelivery(mutationCtx(), RUN)).resolves.toBe("queued");
+        await expect(queueMessengerDelivery(mutationCtx(), RUN)).resolves.toBe("skipped");
+        expect(scheduled).toHaveLength(1);
     });
 });
 
 describe("announceRun", () => {
     const announcement = { ...RUN, platform: "telegram" as const, platformChatId: "555", platformUserId: "555" };
-    const withLock = (lock: string) => ({ runQuery: async () => lock, scheduler }) as never;
+    const withLock = (lock: string) =>
+        ({
+            runQuery: async (path: string) => (path === "notifications_messenger_delivery:readDeliveryTarget" ? state.target : lock),
+            scheduler,
+        }) as never;
 
     it("names the routine while its chat is open", async () => {
         await announceRun(withLock("open"), announcement);
@@ -203,6 +230,32 @@ describe("announceRun", () => {
         expect(scheduled).toHaveLength(1);
         expect(scheduled[0]).toMatchObject({ args: { attempt: 1 }, delay: 30_000 });
         expect(warn).toHaveBeenCalledWith("[messenger-delivery] telegram message not sent (http_429)");
+    });
+
+    it.each([
+        ["the owner turned delivery off", { connectionId: null, deleting: false }],
+        ["the owner chose another chat", { connectionId: "conn-2", deleting: false }],
+        ["the owner's erasure has begun", { connectionId: "conn-1", deleting: true }],
+    ])("sends nothing when %s after it was queued, on the first attempt or a delayed retry", async (_name, target) => {
+        state.target = target;
+
+        await announceRun(withLock("open"), announcement);
+        await announceRun(withLock("open"), { ...announcement, attempt: 1 });
+
+        expect(state.sent).toEqual([]);
+    });
+
+    it("a delayed retry stops when the owner opted out after the first attempt failed", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        state.sendOutcome = { reason: "http_429", status: "retry" };
+
+        await announceRun(withLock("open"), announcement);
+        expect(state.sent).toHaveLength(1);
+
+        state.target = { connectionId: null, deleting: false };
+        await announceRun(withLock("open"), { ...announcement, attempt: 1 });
+
+        expect(state.sent).toHaveLength(1);
     });
 
     it("does not retry a final failure or a refusal", async () => {
