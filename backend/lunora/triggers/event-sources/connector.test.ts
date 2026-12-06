@@ -4,12 +4,13 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { GMAIL_INBOX_MAX_ITEMS } from "../../connectors/gmail-feed";
+import { GMAIL_INBOX_MAX_ITEMS, GMAIL_INBOX_TOOL } from "../../connectors/gmail-feed";
 import type { InboxItem } from "../../connectors/gmail-feed";
 import type { EventState } from "../validators";
 import { CONNECTOR_HOLD_TTL_MS, CONNECTOR_MAX_PER_FIRING, CONNECTOR_SEEN_CAP, settleHold } from "./connector";
 import { buildEventPayload, checkEvent, normalizeEventSource, watchesSomethingElse } from "./index";
 import type { EventCheckContext } from "./types";
+import { EVENT_MAX_CONNECTOR_PERIOD_MINUTES } from "./types";
 
 const NOW = 1_800_000_000_000;
 const CONFIG = { connectionId: "conn-1", kind: "connector", provider: "gmail" } as const;
@@ -98,6 +99,19 @@ describe("the mail source", () => {
     it("fails the check when the inbox cannot be read, never reading it as nothing new", async () => {
         await expect(check(new Error("Gmail answered in a form this trigger does not understand."), { seen: ["m1"] })).rejects.toThrow("does not understand");
         await expect(check(new Error("fetch failed"), {})).rejects.toThrow("fetch failed");
+    });
+
+    it("hands out everything one search window can hold before the oldest of it leaves the window", () => {
+        const firingsInWindow = GMAIL_INBOX_TOOL.windowMinutes / EVENT_MAX_CONNECTOR_PERIOD_MINUTES;
+
+        expect(firingsInWindow * CONNECTOR_MAX_PER_FIRING).toBeGreaterThanOrEqual(GMAIL_INBOX_MAX_ITEMS);
+    });
+
+    it("hands out the oldest waiting mail first", async () => {
+        const inbox = [mail("new", { date: "2026-12-06T10:00:00Z" }), mail("old", { date: "2026-12-05T10:00:00Z" })];
+        const result = await check(inbox, { seen: [] });
+
+        expect(result.fired && result.holds).toEqual(["old", "new"]);
     });
 
     it("remembers more ids than one check can read, so a message that stays never looks new", () => {
@@ -194,7 +208,8 @@ describe("saving a mail source", () => {
         expect(() => normalizeEventSource({ ...CONFIG, connectionId: " " }, NOW)).toThrow("Pick a connected account");
         expect(() => normalizeEventSource({ ...CONFIG, filter: "x".repeat(201) }, NOW)).toThrow("at most 200");
         expect(() => normalizeEventSource({ ...CONFIG, intervalMinutes: 2 }, NOW)).toThrow("between 5");
-        expect(() => normalizeEventSource({ ...CONFIG, intervalMinutes: 24 * 60 + 1 }, NOW)).toThrow("between 5");
+        expect(() => normalizeEventSource({ ...CONFIG, intervalMinutes: EVENT_MAX_CONNECTOR_PERIOD_MINUTES + 1 }, NOW)).toThrow("between 5");
+        expect(() => normalizeEventSource({ ...CONFIG, cooldownMinutes: EVENT_MAX_CONNECTOR_PERIOD_MINUTES + 1 }, NOW)).toThrow("cooldown");
     });
 
     it("counts a changed account or search as watching something else, and a changed pace as the same", () => {

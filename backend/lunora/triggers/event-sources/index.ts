@@ -15,7 +15,7 @@ import type { EventCheckContext, EventCheckResult } from "./types";
 import {
     EVENT_DEFAULT_COOLDOWN_MINUTES,
     EVENT_DEFAULT_INTERVAL_MINUTES,
-    EVENT_MAX_CONNECTOR_INTERVAL_MINUTES,
+    EVENT_MAX_CONNECTOR_PERIOD_MINUTES,
     EVENT_MAX_COOLDOWN_MINUTES,
     EVENT_MAX_INTERVAL_MINUTES,
     EVENT_MAX_TIME_AHEAD_MS,
@@ -128,13 +128,13 @@ const normalizeConnector = (source: ConnectorConfig): ConnectorConfig => {
 
     return {
         connectionId,
-        cooldownMinutes: minutesIn(source.cooldownMinutes, EVENT_DEFAULT_COOLDOWN_MINUTES, 0, EVENT_MAX_COOLDOWN_MINUTES, "cooldown"),
+        cooldownMinutes: minutesIn(source.cooldownMinutes, EVENT_DEFAULT_COOLDOWN_MINUTES, 0, EVENT_MAX_CONNECTOR_PERIOD_MINUTES, "cooldown"),
         ...(filter !== undefined && { filter }),
         intervalMinutes: minutesIn(
             source.intervalMinutes,
             EVENT_DEFAULT_INTERVAL_MINUTES,
             EVENT_MIN_INTERVAL_MINUTES,
-            EVENT_MAX_CONNECTOR_INTERVAL_MINUTES,
+            EVENT_MAX_CONNECTOR_PERIOD_MINUTES,
             "check interval",
         ),
         kind: "connector",

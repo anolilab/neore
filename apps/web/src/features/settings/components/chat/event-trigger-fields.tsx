@@ -6,6 +6,7 @@ import { useLingui } from "@lingui/react/macro";
 import {
     EVENT_DEFAULT_COOLDOWN_MINUTES,
     EVENT_DEFAULT_INTERVAL_MINUTES,
+    EVENT_MAX_CONNECTOR_PERIOD_MINUTES,
     EVENT_MIN_INTERVAL_MINUTES,
     MAX_ACTIVE_EVENT_WATCHERS,
 } from "@neore/backend/triggers/event-limits";
@@ -408,6 +409,9 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
                         />
                     </div>
                     <p className="text-muted-foreground col-span-2 text-xs">{t`At least ${EVENT_MIN_INTERVAL_MINUTES} minutes between checks.`}</p>
+                    {event.kind === "connector" && (
+                        <p className="text-muted-foreground col-span-2 text-xs">{t`For mail, both are at most ${EVENT_MAX_CONNECTOR_PERIOD_MINUTES} minutes, so no message ages out of the two days that are searched before it is seen.`}</p>
+                    )}
                     {event.kind === "thread" && (
                         <p className="text-muted-foreground col-span-2 text-xs">{t`A model's answer to your own message counts as a reply. In a thread you are chatting in, the wait after it fires is what keeps this to one run per wait.`}</p>
                     )}

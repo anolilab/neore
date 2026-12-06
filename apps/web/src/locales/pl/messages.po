@@ -2207,7 +2207,7 @@ msgstr "tryb jest zmieniany na komputerze, nie tutaj"
 msgid "A model with a system prompt"
 msgstr "Model z promptem systemowym"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:400
+#: src/features/settings/components/chat/event-trigger-fields.tsx:416
 msgid "A model's answer to your own message counts as a reply. In a thread you are chatting in, the wait after it fires is what keeps this to one run per wait."
 msgstr "Odpowiedź modelu na Twoją wiadomość liczy się jako odpowiedź. W wątku, w którym rozmawiasz, to oczekiwanie po uruchomieniu sprawia, że przypada jedno uruchomienie na jedno oczekiwanie."
 
@@ -2215,7 +2215,7 @@ msgstr "Odpowiedź modelu na Twoją wiadomość liczy się jako odpowiedź. W w�
 msgid "A modern AI chat application supporting Claude, GPT, Gemini and more with document canvas, deep research, and workflow tools."
 msgstr "Nowoczesna aplikacja czatu AI obsługująca Claude, GPT, Gemini i inne, z kanwą dokumentów, dogłębnym researchem i narzędziami do workflow."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:66
+#: src/features/settings/components/chat/event-trigger-fields.tsx:67
 msgid "A moment arrives"
 msgstr "Nadchodzi moment"
 
@@ -2251,7 +2251,7 @@ msgstr "Zainstalowano nową wersję aplikacji. Przeładuj stronę, aby kontynuow
 msgid "A new version of the app is available."
 msgstr "Dostępna jest nowa wersja aplikacji."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:64
+#: src/features/settings/components/chat/event-trigger-fields.tsx:65
 msgid "A page changes"
 msgstr "Strona się zmienia"
 
@@ -2283,7 +2283,7 @@ msgstr "Projekt może mieć najwyżej {limit} plików reguł. Najpierw usuń jed
 msgid "A project you cannot see"
 msgstr "Projekt, którego nie widzisz"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:279
+#: src/features/settings/components/chat/event-trigger-fields.tsx:292
 msgid "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
 msgstr "Publiczny adres http lub https. Pierwsze sprawdzenie tylko zapisuje wygląd strony. Odczytywany jest tylko pierwszy 1 MiB strony."
 
@@ -2366,7 +2366,7 @@ msgstr "Czatu bez stanu nie można udostępnić Twojej organizacji."
 msgid "A suggestion only. Add the label on {hostLabel} yourself if you agree."
 msgstr "Tylko sugestia. Jeśli się zgadzasz, dodaj etykietę w {hostLabel} samodzielnie."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:290
+#: src/features/settings/components/chat/event-trigger-fields.tsx:303
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty to watch the whole page."
 msgstr "Tag, #id, .class, tag.class lub tag#id. Zostaw puste, aby obserwować całą stronę."
 
@@ -2382,7 +2382,7 @@ msgstr "Szablon dodaje swoich uczestników do Twoich umiejętności, gdzie może
 msgid "A temporary chat cannot be shared with your organization."
 msgstr "Czatu tymczasowego nie można udostępnić Twojej organizacji."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:65
+#: src/features/settings/components/chat/event-trigger-fields.tsx:66
 msgid "A thread gets a reply"
 msgstr "Wątek otrzymuje odpowiedź"
 
@@ -4822,11 +4822,11 @@ msgid "Assistant Reply:"
 msgstr "Odpowiedź asystenta:"
 
 #. placeholder {0}: formatDateTime(source.at, i18n.locale)
-#: src/features/settings/components/chat/event-trigger-fields.tsx:194
+#: src/features/settings/components/chat/event-trigger-fields.tsx:195
 msgid "At {0}"
 msgstr "O {0}"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:398
+#: src/features/settings/components/chat/event-trigger-fields.tsx:411
 msgid "At least {EVENT_MIN_INTERVAL_MINUTES} minutes between checks."
 msgstr "Co najmniej {EVENT_MIN_INTERVAL_MINUTES} min między sprawdzeniami."
 
@@ -6916,7 +6916,7 @@ msgstr "Typ sprawdzenia {0}"
 msgid "Check {0} value"
 msgstr "Wartość sprawdzenia {0}"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:377
+#: src/features/settings/components/chat/event-trigger-fields.tsx:390
 msgid "Check every (minutes)"
 msgstr "Sprawdzaj co (minuty)"
 
@@ -8492,7 +8492,7 @@ msgstr "Połącz Feishu / Lark"
 msgid "Connect GitHub in Settings → Connectors to import from a repository."
 msgstr "Połącz GitHub w Ustawienia → Konektory, aby importować z repozytorium."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:348
+#: src/features/settings/components/chat/event-trigger-fields.tsx:361
 msgid "Connect Gmail in Connectors first"
 msgstr ""
 
@@ -12500,7 +12500,7 @@ msgstr "Każde uruchomienie trafia do wątku poprzedniego po separatorze. Histor
 msgid "Each run is added to the last run's thread, and the agent sees the earlier runs."
 msgstr "Każde uruchomienie trafia do wątku poprzedniego, a agent widzi wcześniejsze uruchomienia."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:370
+#: src/features/settings/components/chat/event-trigger-fields.tsx:383
 msgid "Each run is shown the sender, subject and a short excerpt of the new mail, never the whole message. The excerpt may contain private mail, and it is kept with the run for 28 days."
 msgstr ""
 
@@ -15925,7 +15925,7 @@ msgstr "Fiński (Finlandia)"
 msgid "Firefox works too, and may ask the same question."
 msgstr "Firefox też działa i może zadać to samo pytanie."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:338
+#: src/features/settings/components/chat/event-trigger-fields.tsx:351
 msgid "Fires when a message lands in it from a sub-agent, a model or another person. Your own messages do not count."
 msgstr "Uruchamia się, gdy trafi do niego wiadomość od sub-agenta, modelu lub innej osoby. Twoje własne wiadomości się nie liczą."
 
@@ -16129,6 +16129,10 @@ msgstr "Na przykład: jak piszemy migracje bazy danych"
 #: src/features/develop/components/guide-tab.tsx:162
 msgid "For example: look hard at error handling, skip the generated files."
 msgstr "Na przykład: przyjrzyj się uważnie obsłudze błędów, pomiń wygenerowane pliki."
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:413
+msgid "For mail, both are at most {EVENT_MAX_CONNECTOR_PERIOD_MINUTES} minutes, so no message ages out of the two days that are searched before it is seen."
+msgstr ""
 
 #: src/features/marketing/components/gateway-landing-page.tsx:119
 msgid "For production applications."
@@ -16994,15 +16998,15 @@ msgstr "Daj innym dostęp do tej strony lub opublikuj link tylko do odczytu."
 msgid "Global analyst research, market analysis, and investment data"
 msgstr "Globalne analizy analityków, analizy rynku i dane inwestycyjne"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:230
+#: src/features/settings/components/chat/event-trigger-fields.tsx:243
 msgid "Gmail"
 msgstr ""
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:345
+#: src/features/settings/components/chat/event-trigger-fields.tsx:358
 msgid "Gmail account"
 msgstr ""
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:368
+#: src/features/settings/components/chat/event-trigger-fields.tsx:381
 msgid "Gmail search terms. The first check only records what is in your inbox now; mail from the last two days is looked at."
 msgstr ""
 
@@ -18837,7 +18841,7 @@ msgstr "W Ustawienia > Klucze API dodaj App ID, App Secret, Verification Token i
 msgid "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
 msgstr "W Ustawienia > Klucze API dodaj AppID, AppSecret, Token i EncodingAESKey w sekcji „Klucze botów komunikatorów”."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:298
+#: src/features/settings/components/chat/event-trigger-fields.tsx:311
 msgid "In stock"
 msgstr "Na stanie"
 
@@ -23561,7 +23565,7 @@ msgstr "Nowy eksport"
 msgid "New first"
 msgstr "Najnowsze najpierw"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:191
+#: src/features/settings/components/chat/event-trigger-fields.tsx:192
 msgid "New Gmail mail"
 msgstr ""
 
@@ -23589,7 +23593,7 @@ msgstr "Nowy wiersz w wiadomości"
 msgid "New login"
 msgstr "Nowy login"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:63
+#: src/features/settings/components/chat/event-trigger-fields.tsx:64
 msgid "New mail arrives"
 msgstr ""
 
@@ -25298,7 +25302,7 @@ msgstr "Tylko w jednym przebiegu"
 msgid "Only listed tools"
 msgstr "Tylko wymienione narzędzia"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:360
+#: src/features/settings/components/chat/event-trigger-fields.tsx:373
 msgid "Only mail matching (optional)"
 msgstr ""
 
@@ -25408,7 +25412,7 @@ msgstr "Tylko ta kontrola jest uruchamiana ponownie w {hostLabel}, a nie reszta 
 msgid "Only use providers that guarantee zero data retention — your prompts are never stored."
 msgstr "Korzystaj tylko z dostawców gwarantujących zerowe przechowywanie danych — twoje prompty nigdy nie są zapisywane."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:293
+#: src/features/settings/components/chat/event-trigger-fields.tsx:306
 msgid "Only when it contains (optional)"
 msgstr "Tylko gdy zawiera (opcjonalnie)"
 
@@ -26517,7 +26521,7 @@ msgid "Page added. It is being fetched and indexed."
 msgstr "Dodano stronę. Trwa jej pobieranie i indeksowanie."
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1118
-#: src/features/settings/components/chat/event-trigger-fields.tsx:269
+#: src/features/settings/components/chat/event-trigger-fields.tsx:282
 msgid "Page address"
 msgstr "Adres strony"
 
@@ -26552,7 +26556,7 @@ msgid "Page Up"
 msgstr "Page Up"
 
 #. placeholder {0}: source.url
-#: src/features/settings/components/chat/event-trigger-fields.tsx:183
+#: src/features/settings/components/chat/event-trigger-fields.tsx:184
 msgid "Page: {0}"
 msgstr "Strona: {0}"
 
@@ -27141,11 +27145,11 @@ msgstr "Wybierz umiejętność do oceny."
 msgid "Pick a starting point or jump straight into chat."
 msgstr "Wybierz punkt wyjścia lub od razu przejdź do czatu."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:325
+#: src/features/settings/components/chat/event-trigger-fields.tsx:338
 msgid "Pick a thread"
 msgstr "Wybierz wątek"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:348
+#: src/features/settings/components/chat/event-trigger-fields.tsx:361
 msgid "Pick an account"
 msgstr ""
 
@@ -30003,7 +30007,7 @@ msgstr "Odpowiedzi i wydatki dziennie w ciągu ostatnich 53 tygodni"
 msgid "Replies can search and more, charged to your account. Tools set to \"Ask\" are skipped — nobody can approve them in a messenger."
 msgstr "Odpowiedzi mogą wyszukiwać i więcej – na koszt twojego konta. Narzędzia ustawione na „Pytaj” są pomijane: w komunikatorze nikt nie może ich zatwierdzić."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:187
+#: src/features/settings/components/chat/event-trigger-fields.tsx:188
 msgid "Replies in a thread"
 msgstr "Odpowiedzi w wątku"
 
@@ -30982,7 +30986,7 @@ msgstr "Uruchamia się według harmonogramu {0}{1}, na {2}."
 msgid "Runs on your computer"
 msgstr "Działa na Twoim komputerze"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:316
+#: src/features/settings/components/chat/event-trigger-fields.tsx:329
 msgid "Runs once, then switches itself off. For a repeating time, use a schedule."
 msgstr "Uruchamia się raz, a potem sam się wyłącza. Dla powtarzającego się czasu użyj harmonogramu."
 
@@ -32043,7 +32047,7 @@ msgstr "Wybierz swoją wiadomość"
 msgid "Selected {requestNoun}"
 msgstr "Wybrany {requestNoun}"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:233
+#: src/features/settings/components/chat/event-trigger-fields.tsx:246
 msgid "Selected account"
 msgstr ""
 
@@ -32051,8 +32055,8 @@ msgstr ""
 msgid "Selected reference"
 msgstr "Wybrana referencja"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:222
-#: src/features/settings/components/chat/event-trigger-fields.tsx:329
+#: src/features/settings/components/chat/event-trigger-fields.tsx:233
+#: src/features/settings/components/chat/event-trigger-fields.tsx:342
 msgid "Selected thread"
 msgstr "Wybrany wątek"
 
@@ -36341,7 +36345,7 @@ msgstr "Pole wiadomości zostało zablokowane, zanim wklejenie było gotowe, wi�
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
 msgstr "Nie udało się odczytać odpowiedzi komputera. Spróbuj ponownie lub zaktualizuj aplikację desktopową na {name}."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:263
+#: src/features/settings/components/chat/event-trigger-fields.tsx:276
 msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers switched on at a time."
 msgstr "Warunek jest sprawdzany bez pytania modelu; agent uruchamia się tylko wtedy, gdy się spełni. Możesz mieć włączonych jednocześnie {MAX_ACTIVE_EVENT_WATCHERS} wyzwalaczy zdarzeń."
 
@@ -38079,7 +38083,7 @@ msgid "thread"
 msgstr "wątek"
 
 #: src/features/chat/sidebar/thread-sidebar.tsx:349
-#: src/features/settings/components/chat/event-trigger-fields.tsx:322
+#: src/features/settings/components/chat/event-trigger-fields.tsx:335
 #: src/features/settings/components/chat/trigger-settings.tsx:1019
 msgid "Thread"
 msgstr "Wątek"
@@ -39527,8 +39531,8 @@ msgstr "Dopóki czat nie zostanie sparowany, bot odpowiada tylko, że jest prywa
 #: src/features/pages/components/pages-sidebar.tsx:216
 #: src/features/pages/components/pages-sidebar.tsx:277
 #: src/features/pages/components/public-page-view.tsx:53
-#: src/features/settings/components/chat/event-trigger-fields.tsx:224
-#: src/features/settings/components/chat/event-trigger-fields.tsx:333
+#: src/features/settings/components/chat/event-trigger-fields.tsx:235
+#: src/features/settings/components/chat/event-trigger-fields.tsx:346
 msgid "Untitled"
 msgstr "Bez tytułu"
 
@@ -40952,7 +40956,7 @@ msgctxt "width abbreviation"
 msgid "W"
 msgstr "Szer."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:388
+#: src/features/settings/components/chat/event-trigger-fields.tsx:401
 msgid "Wait after it fires (minutes)"
 msgstr "Odczekaj po uruchomieniu (minuty)"
 
@@ -41068,7 +41072,7 @@ msgstr "Obserwuj"
 msgid "Watch live"
 msgstr "Oglądaj na żywo"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:282
+#: src/features/settings/components/chat/event-trigger-fields.tsx:295
 msgid "Watch only this part (optional)"
 msgstr "Obserwuj tylko tę część (opcjonalnie)"
 
@@ -41380,7 +41384,7 @@ msgstr "Co wygenerować w zamaskowanym obszarze..."
 msgid "What to send, and how to tell a good answer from a bad one."
 msgstr "Co wysłać i jak odróżnić dobrą odpowiedź od złej."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:240
+#: src/features/settings/components/chat/event-trigger-fields.tsx:253
 msgid "What to watch"
 msgstr "Co obserwować"
 
@@ -41433,7 +41437,7 @@ msgstr "WhatsApp Phone Number ID"
 msgid "WhatsApp Verify Token"
 msgstr "WhatsApp Verify Token"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:308
+#: src/features/settings/components/chat/event-trigger-fields.tsx:321
 msgid "When"
 msgstr "Kiedy"
 
@@ -41619,7 +41623,7 @@ msgstr "Z uprawnieniami administratora"
 msgid "With email/password"
 msgstr "Z e-mailem/hasłem"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:301
+#: src/features/settings/components/chat/event-trigger-fields.tsx:314
 msgid "With this, it fires when the text starts to contain the phrase, not on every change."
 msgstr "Przy tym ustawieniu uruchamia się, gdy tekst zaczyna zawierać frazę, a nie przy każdej zmianie."
 

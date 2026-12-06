@@ -56,7 +56,12 @@ export const connectorSource: EventSource<{ connectionId: string; filter?: strin
         }
 
         const known = new Set(state.seen);
-        const fresh = held ? [] : items.filter((item) => !item.own && !known.has(item.id));
+        // Oldest first: the mail closest to leaving the search window goes first. By date when every message has one; otherwise the
+        // listing reversed (Gmail lists newest first, which is not verified).
+        const unseen = items.filter((item) => !item.own && !known.has(item.id));
+        const dated = unseen.every((item) => item.date !== undefined);
+        const oldestFirst = dated ? unseen.toSorted((a, b) => a.date!.localeCompare(b.date!)) : unseen.toReversed();
+        const fresh = held ? [] : oldestFirst;
         const batch = fresh.slice(0, CONNECTOR_MAX_PER_FIRING);
         const newest = batch[0];
 
@@ -72,7 +77,7 @@ export const connectorSource: EventSource<{ connectionId: string; filter?: strin
             fireKey: normalizedEventKey({ account: config.connectionId, event: "received", id: newest.id, object: "message", provider: config.provider }),
             holds: batch.map((item) => item.id),
             state: rest,
-            summary: `${String(batch.length)} new message${batch.length === 1 ? "" : "s"} in your ${config.provider === "gmail" ? "Gmail" : "mail"} inbox${waiting > 0 ? ` (${String(waiting)} more waiting)` : ""}.`,
+            summary: `${String(batch.length)} new message${batch.length === 1 ? "" : "s"} in your Gmail inbox${waiting > 0 ? ` (${String(waiting)} more waiting)` : ""}.`,
         };
     },
 };

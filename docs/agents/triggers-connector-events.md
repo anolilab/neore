@@ -5,7 +5,7 @@ Reference for `backend/lunora/triggers/AGENTS.md` and `backend/lunora/connectors
 ## What it is
 
 An event trigger with `eventSource.kind === "connector"` polls one of the owner's own connected accounts (Gmail only) on the
-usual watcher schedule: minimum interval 5 minutes, at most 10 switched-on watchers, a check that costs no model call. A check
+usual watcher schedule: minimum interval 5 minutes, at most 10 switched-on watchers, a check that costs no model call. Both the interval and the wait after a firing are at most `EVENT_MAX_CONNECTOR_PERIOD_MINUTES` (60). A check
 reads the inbox of the last two days through the connector's hosted MCP server and fires when a message appears whose id the
 watcher has not handed to a run.
 
@@ -30,7 +30,7 @@ minimum interval, so a re-polled message would fire again. The firing therefore 
   read the cursor before the commit would otherwise write the old one back. Dropping it this way is not counted as a check that
   never reported.
 
-A firing carries at most 5 messages (`CONNECTOR_MAX_PER_FIRING`); the rest wait for the next firing, so none is committed unseen.
+A firing carries at most 5 messages (`CONNECTOR_MAX_PER_FIRING`), the OLDEST waiting ones first; the rest wait for the next firing, so none is committed unseen. The search looks back two days and one check reads up to 200 messages, so handing everything out before the oldest leaves the window needs a firing at least every 72 minutes: that is why the interval and the cooldown are capped at 60 (a test pins the arithmetic). A slower pace would let mail age out unseen with no failed check.
 A folded occurrence holds nothing.
 
 ## Fail closed

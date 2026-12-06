@@ -21,6 +21,7 @@ import {
     performEventRun,
     recordEventCheck,
     queueEventRun,
+    runEventCheck,
 } from "./events";
 import { EventCheckError } from "./event-sources/check-failure";
 import { CONNECTOR_HOLD_TTL_MS } from "./event-sources/connector";
@@ -29,9 +30,10 @@ import { MAX_ACTIVE_EVENT_WATCHERS } from "./event-sources/types";
 import { assertWatcherCapacity } from "./events";
 import { TRIGGER_PAUSE_AFTER_FAILURES } from "./failure-streak";
 
-const { enqueueJob, noteShardDue, registry } = vi.hoisted(() => {
+const { enqueueJob, mailbox, noteShardDue, registry } = vi.hoisted(() => {
     return {
         enqueueJob: vi.fn(async (..._arguments: unknown[]) => undefined),
+        mailbox: { read: vi.fn(async (..._arguments: unknown[]): Promise<unknown[]> => []) },
         noteShardDue: vi.fn(async () => undefined),
         registry: new Map<string, unknown>(),
     };
@@ -42,6 +44,15 @@ vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await 
 
 beforeAll(async () => {
     registerModule(registry, "triggers_events", await import("./events"));
+    // Only the read the check action makes: the rest of the module stays a plain reference, as the other tests here use it.
+    const { getTriggerInternal } = await import("./functions");
+
+    registerModule(registry, "triggers_functions", { getTriggerInternal });
+});
+
+// The inbox read talks to a provider; the check around it (the row it reads, what it records) is what these tests run.
+vi.mock("../connectors/gmail-feed", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../connectors/gmail-feed")>()), readGmailInbox: mailbox.read };
 });
 
 vi.mock("../lib/job-queue", async (importOriginal) => {
@@ -1275,5 +1286,25 @@ describe("a mail watcher", () => {
         }
 
         expect(await readTrigger(id)).toMatchObject({ enabled: true, eventState: { seen: ["m1"] } });
+    });
+});
+
+describe("the check action of a mail watcher", () => {
+    const MAIL = { connectionId: "conn-1", cooldownMinutes: 0, intervalMinutes: 5, kind: "connector", provider: "gmail" } as const;
+
+    it("reads the stored watcher with its cursor and records what the check found, through the real action", async () => {
+        const id = await insertWatcher({
+            eventSource: MAIL,
+            eventState: { inFlight: { firing: NOW - 1, ids: ["m2"] }, seen: ["m1"] },
+        });
+
+        mailbox.read.mockResolvedValueOnce([{ id: "m2", own: false, sender: "a@b.c", snippet: "", subject: "" }]);
+        await harness.run(
+            async (ctx: any) =>
+                await (runEventCheck as unknown as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { triggerId: id }),
+        );
+
+        expect(mailbox.read).toHaveBeenCalledWith(expect.anything(), USER, { connectionId: "conn-1" });
+        expect(await stateOf(id)).toMatchObject({ checkedAt: NOW, inFlight: { firing: NOW - 1, ids: ["m2"] }, seen: ["m1"] });
     });
 });

@@ -21,8 +21,11 @@ export const MAX_ACTIVE_EVENT_WATCHERS = 10;
 /** A time watcher may be set at most this far ahead. */
 export const EVENT_MAX_TIME_AHEAD_MS = 5 * 365 * 24 * 60 * 60 * 1000;
 export const MINUTE_MS = 60_000;
-/** A mail search looks back two days, so a mail watcher must look again within one. */
-export const EVENT_MAX_CONNECTOR_INTERVAL_MINUTES = 24 * 60;
+/**
+ * The longest a mail watcher waits between checks, and after a firing. A search looks back two days and a firing carries five
+ * messages, so a full window (200 messages) needs 40 firings: at most 72 minutes apart. Anything slower lets mail age out unseen.
+ */
+export const EVENT_MAX_CONNECTOR_PERIOD_MINUTES = 60;
 
 /** What the page source fetches, behind a port so a test never touches the network. */
 export interface FetchedPage {

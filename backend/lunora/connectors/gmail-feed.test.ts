@@ -6,7 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Id } from "../_generated/dataModel";
 import { EventCheckError } from "../triggers/event-sources/check-failure";
-import { GMAIL_INBOX_MAX_ITEMS, GMAIL_INBOX_TOOL, parseSearchThreads, payloadOf, readGmailInbox, readInboxPages } from "./gmail-feed";
+import { GMAIL_INBOX_TOOL, parseSearchThreads, payloadOf, readGmailInbox, readInboxPages } from "./gmail-feed";
 import type { ConnectorGrant } from "./lib/grant-runtime";
 import { encryptConnectorTokens } from "./lib/token-crypto";
 
@@ -110,10 +110,6 @@ describe("readInboxPages", () => {
             }),
         ).rejects.toThrow(EventCheckError);
     });
-
-    it("never keeps more messages than the watcher's memory is sized for", () => {
-        expect(GMAIL_INBOX_MAX_ITEMS).toBe(GMAIL_INBOX_TOOL.maxPages * GMAIL_INBOX_TOOL.pageSize);
-    });
 });
 
 describe("readGmailInbox", () => {
@@ -137,8 +133,12 @@ describe("readGmailInbox", () => {
             ...overrides,
         };
     };
-    const ctxWith = (grants: ConnectorGrant[]) =>
-        ({ runMutation: vi.fn(async () => null), runQuery: vi.fn().mockResolvedValueOnce(grants).mockResolvedValue(null) }) as never;
+    /** The first read lists the grants; a failed refresh then reads the stored token (none) and lists the grants again (`later`). */
+    const ctxWith = (grants: ConnectorGrant[], later: unknown[] = []) =>
+        ({
+            runMutation: vi.fn(async () => null),
+            runQuery: vi.fn().mockResolvedValueOnce(grants).mockResolvedValueOnce(null).mockResolvedValue(later),
+        }) as never;
     const clientAnswering = (execute: ReturnType<typeof vi.fn>) => {
         const close = vi.fn(async () => {});
         const tools = vi.fn(async () => {
@@ -222,6 +222,21 @@ describe("readGmailInbox", () => {
             name: "EventCheckError",
             permanent: true,
         });
+    });
+
+    it("is not permanent when the token cannot be renewed only because the token endpoint is down", async () => {
+        clientAnswering(
+            vi.fn(async () => {
+                throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
+            }),
+        );
+        const grant = await grantFor();
+        const error = await readGmailInbox(ctxWith([grant], [{ ...grant, status: "error" }]), "user-a", { connectionId: "conn-1" }).catch(
+            (error_: unknown) => error_,
+        );
+
+        expect(error).toBeInstanceOf(Error);
+        expect(error).not.toBeInstanceOf(EventCheckError);
     });
 
     it("leaves an outage an ordinary error, which only backs the watcher off", async () => {

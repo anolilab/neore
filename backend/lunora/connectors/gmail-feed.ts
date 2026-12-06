@@ -44,6 +44,8 @@ export const GMAIL_INBOX_TOOL = {
     query: "in:inbox newer_than:2d",
     /** One entry per thread: its newest message. */
     view: "THREAD_VIEW_SUMMARY",
+    /** How far back `query` looks. A watcher must hand out everything it can see within this long (`EVENT_MAX_CONNECTOR_PERIOD_MINUTES`). */
+    windowMinutes: 2 * 24 * 60,
 } as const;
 
 /** Every message one check can see: what the watcher keeps as its cursor must hold at least this many ids. */
@@ -254,7 +256,13 @@ export const readGmailInbox = async (
         refresh: async () => {
             const token = await hooks.refresh();
 
-            dead ||= token === null;
+            // No token is either a grant that is dead or a token endpoint that is down (the grant then stays usable, as `error`).
+            if (token === null) {
+                const current = (await ctx.runQuery(internal.connectors.store.listConnectorGrants, { userId })) as (ConnectorGrant & { status?: string })[];
+                const row = current.find((candidate) => String(candidate.ref.id) === config.connectionId);
+
+                dead ||= row === undefined || row.status === "expired";
+            }
 
             return token;
         },
