@@ -9,9 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { approxRowBytes } from "../admin/shard-footprint-logic";
 import { approveToolCallFor } from "../agent/client/tool-approval";
+import { foldedTaint } from "../agent/thread-summaries";
 import schema from "../schema";
 import { createFollowUp } from "./follow-ups";
-import { HISTORY_READ_BYTES } from "./follow-up-history";
+import { HISTORY_READ_BYTES, readHistory } from "./follow-up-history";
 import { documentTextPart } from "./lib/attached-text";
 import scheduleFollowUpTool from "./tools/schedule-follow-up";
 
@@ -737,6 +738,76 @@ describe("an approved follow-up in a chat too large to read within the transacti
         const { afterLast } = await lastFetchChat(1000);
 
         expect(afterLast).toBeLessThanOrEqual(HISTORY_READ_BYTES);
+        expect(await statusOfApproval()).toBe("created");
+    });
+});
+
+describe("an approved follow-up after a summary folded a question's answer", () => {
+    /**
+     * A question the assistant asked, answered; then more than a hundred newer tool rows, which push the answer out of the window the
+     * approval reads; and the summary the idle job would store over the rows up to the answer. The summary's row is written here (the
+     * summarising job needs a model call, and is covered in `agent/thread-summaries.test.ts`), but its taint is what the real
+     * `foldedTaint` makes of the stored rows it folds: nothing is seeded by hand.
+     */
+    const answerThenSummary = async (value: unknown): Promise<string> => {
+        const answerId = await insertRow(
+            { content: [{ output: { type: "json", value }, toolCallId: "ask-1", toolName: "askUser", type: "tool-result" }], role: "tool" },
+            { tool: true },
+        );
+
+        await cleanToolRows(101);
+
+        const folded = (await harness.run(async (ctx: any) => await ctx.db.query("messages").collect())) as { _id: string; message: unknown; order: number }[];
+        const slice = folded.filter((row) => row.order <= (folded.find((each) => each._id === answerId)?.order ?? 0));
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("threadContextSummaries", {
+                coveredCount: slice.length,
+                coveredUpToMessageId: answerId,
+                createdAt: 1,
+                summary: "Earlier the person answered a question.",
+                taintedBy: foldedTaint(slice.map((row) => row.message as { content?: unknown; role?: unknown })),
+                threadId,
+                userId: OWNER,
+            });
+        });
+
+        return answerId;
+    };
+
+    /** Whether the history the approval reads still holds the row: it must not, or the window and not the summary would decide. */
+    const windowHolds = async (rowId: string): Promise<boolean> => {
+        await proposeCall();
+
+        const rows = await harness.run(async (ctx: any) => {
+            const thread = await ctx.db.get("threads", threadId);
+
+            return await readHistory(ctx, thread, "call-1", runPromptId as never);
+        });
+
+        return rows?.some((row) => row._id === rowId) ?? false;
+    };
+
+    it("is refused for a file the person answered with, though the answer lies outside the window: the summary that folded it carries `files`", async () => {
+        const answerId = await answerThenSummary({
+            answer: "see the attached brief",
+            answered: true,
+            attachedFiles: [{ filename: "brief.pdf", mediaType: "application/pdf" }],
+        });
+
+        expect(await windowHolds(answerId)).toBe(false);
+
+        const outcome = await approve();
+
+        expect(outcome.status).toBe("refused");
+        expect(outcome.text).toContain("summarised");
+        expect(await triggers()).toHaveLength(0);
+    });
+
+    it("is created for a text-only answer folded the same way", async () => {
+        const answerId = await answerThenSummary({ answer: "Friday at nine", answered: true });
+
+        expect(await windowHolds(answerId)).toBe(false);
         expect(await statusOfApproval()).toBe("created");
     });
 });
