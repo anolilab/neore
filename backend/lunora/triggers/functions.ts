@@ -42,6 +42,7 @@ import { resolveTimeZone } from "../memory/reflection-logic";
 import { findNextCronTime, isHourlyOrSlowerCronExpression } from "./schedule";
 import { deleteShardRoute, setShardRoute } from "../lib/shard-routes";
 import { noteShardActivity, noteShardDue } from "../lib/shard-housekeeping";
+import { queueMessengerDelivery } from "../notifications/messenger-delivery";
 import { notifyQuietly } from "../notifications/notify";
 import { MAX_LENGTH } from "../lib/validators";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
@@ -282,6 +283,7 @@ const vGetTriggersOutput = v.array(
         botId: v.union(v.string(), v.null()),
         createdAt: v.number(),
         cronExpression: v.union(v.string(), v.null()),
+        deliverTo: v.union(v.id("messengerConnections"), v.null()),
         description: v.union(v.string(), v.null()),
         enabled: v.boolean(),
         eventSource: v.union(vEventSource, v.null()),
@@ -340,6 +342,7 @@ export const getTriggers = authQuery.output(v.from(vGetTriggersOutput)).query(as
             botId: t.botId ?? null,
             createdAt: t.createdAt,
             cronExpression: t.cronExpression ?? null,
+            deliverTo: t.deliverTo ?? null,
             description: t.description ?? null,
             enabled: t.enabled === true,
             eventSource: t.eventSource ?? null,
@@ -1563,6 +1566,18 @@ export const updateExecution = internalMutation
             userId: trigger.userId,
             ...(paused ? { body: pausedNoticeBody(settled.error, pausedPermanently) } : settled.error && { body: settled.error }),
         });
+
+        // Like the mail: a finished run with a chat, once per execution (redelivery claims the same key).
+        if (settled.status === "completed" && settled.threadId && trigger.deliverTo) {
+            await queueMessengerDelivery(ctx, {
+                connectionId: trigger.deliverTo,
+                kind: "trigger",
+                name: trigger.name,
+                runKey: executionId,
+                threadId: settled.threadId,
+                userId: trigger.userId,
+            });
+        }
 
         return null;
     });

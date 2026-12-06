@@ -27,6 +27,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { enqueueJob } from "../lib/job-queue";
+import { queueMessengerDelivery } from "../notifications/messenger-delivery";
 import { notify, notifyQuietly } from "../notifications/notify";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { patchById, withoutUndefined } from "../lib/patch";
@@ -744,6 +745,11 @@ const notifyTaskRound = async (
         userId: task.userId,
         ...(detail && { body: detail }),
     });
+
+    // Only a finished run that has a chat; the link and name are generic (`notifications/messenger-delivery.ts`).
+    if (outcome === "success" && threadId && task.deliverTo) {
+        await queueMessengerDelivery(ctx, { connectionId: task.deliverTo, kind: "task", name: task.title, runKey: run._id, threadId, userId: task.userId });
+    }
 };
 
 /**

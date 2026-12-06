@@ -25,6 +25,9 @@ import { isStorageRef, STORAGE_REF_PREFIX } from "../lib/storage-ref";
 import { MESSENGER_MAX_OUTBOUND_FILES } from "./lib/media";
 import { MESSENGER_REPLY_TOOL_GROUPS, normalizeReplyToolGroups } from "./lib/reply-tools";
 import { MAX_LENGTH } from "../lib/validators";
+import { clearTaskDelivery } from "../tasks/delivery";
+import { clearTriggerDelivery } from "../triggers/delivery";
+import { isDeliverable } from "./delivery-target";
 import { isThreadLocked } from "../lib/thread-lock";
 
 const messengerPlatformSchema = v.union(
@@ -64,6 +67,8 @@ export const getConnections = authQuery
                 _creationTime: v.number(),
                 _id: v.id("messengerConnections"),
                 connectedAt: v.number(),
+                /** Whether a finished run can be announced in this connection's chat (`delivery-target.ts`). */
+                deliverable: v.boolean(),
                 displayName: v.union(v.string(), v.null()),
                 lastMessageAt: v.union(v.number(), v.null()),
                 metadata: v.any(),
@@ -104,6 +109,7 @@ export const getConnections = authQuery
                 _creationTime: c._creationTime,
                 _id: c._id,
                 connectedAt: c.connectedAt,
+                deliverable: isDeliverable(c),
                 displayName: c.displayName ?? null,
                 lastMessageAt: c.lastMessageAt ?? null,
                 metadata: c.metadata ?? null,
@@ -222,10 +228,15 @@ export const regeneratePairingCode = authMutation
         await patchRow(context.db, "messengerConnections", connection, {
             pairingCodeExpiresAt: pairing.expiresAt,
             pairingCodeHash: pairing.hash,
+            direct: undefined,
             platformChatId: undefined,
             platformUserId: undefined,
             platformUsername: undefined,
         });
+
+        // A new contact may pair next: nothing announced to the old one carries over.
+        await clearTriggerDelivery(context, connection.userId, connection._id);
+        await clearTaskDelivery(context, connection.userId, connection._id);
 
         context.log.event("messenger.regenerate_pairing_code", { connectionId });
 
@@ -307,6 +318,8 @@ export const deleteConnection = authMutation
 
         await context.db.delete("messengerConnections", connection._id);
         await deleteShardRoute(context, "messenger", connection._id);
+        await clearTriggerDelivery(context, userId, connection._id);
+        await clearTaskDelivery(context, userId, connection._id);
 
         context.log.event("messenger.delete_connection", { platform: connection.platform });
     });
@@ -386,13 +399,15 @@ export const pairConnection = internalMutation
     .input({
         codeHash: v.string(),
         connectionId: v.id("messengerConnections"),
+        /** The pairing message came from a one-to-one chat. */
+        direct: v.optional(v.boolean()),
         displayName: v.optional(v.string()),
         platformChatId: v.string(),
         platformUserId: v.string(),
         platformUsername: v.optional(v.string()),
     })
     .output(v.boolean())
-    .mutation(async ({ args: { codeHash, connectionId, displayName, platformChatId, platformUserId, platformUsername }, ctx }) => {
+    .mutation(async ({ args: { codeHash, connectionId, direct, displayName, platformChatId, platformUserId, platformUsername }, ctx }) => {
         const connection = await ctx.db.get("messengerConnections", connectionId);
 
         if (
@@ -411,6 +426,7 @@ export const pairConnection = internalMutation
             pairingCodeHash: undefined,
             platformChatId,
             platformUserId,
+            ...(direct !== undefined && { direct }),
             ...(platformUsername && { platformUsername }),
             ...(displayName && { displayName }),
         });
@@ -420,10 +436,15 @@ export const pairConnection = internalMutation
 
 export const touchConnection = internalMutation
     .input({
+        /** The chat a one-to-one message came from: it marks the connection `direct` only while it is the paired chat. */
+        directChatId: v.optional(v.string()),
         connectionId: v.id("messengerConnections"),
     })
-    .mutation(async ({ args: { connectionId }, ctx }) => {
-        await ctx.db.patch("messengerConnections", connectionId, { lastMessageAt: ctx.now });
+    .mutation(async ({ args: { connectionId, directChatId }, ctx }) => {
+        const connection = directChatId === undefined ? null : await ctx.db.get("messengerConnections", connectionId);
+        const learnsDirect = connection !== null && connection.direct !== true && connection.platformChatId === directChatId;
+
+        await ctx.db.patch("messengerConnections", connectionId, { lastMessageAt: ctx.now, ...(learnsDirect && { direct: true }) });
     });
 
 export const findOrCreateMessengerThread = internalMutation

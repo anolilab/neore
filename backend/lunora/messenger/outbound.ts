@@ -1,0 +1,105 @@
+/**
+ * An owner-initiated message to the chat a connection was paired in (`notifications/messenger-delivery.ts`).
+ *
+ * Unlike a reply (`respond.ts`), nothing here answers an inbound message, so every rule is re-read at send time: the
+ * connection must still be the owner's, active, one-to-one and paired to the same contact and chat the send was
+ * scheduled for. The senders are plain text only and report a fixed reason; they never log or return what the platform
+ * said (it can quote the request) or the bot token (Telegram carries it in the URL).
+ */
+import { internal } from "../_generated/internal";
+import type { Id } from "../_generated/dataModel";
+import type { ActionCtx } from "../_generated/server";
+import { FETCH_TIMEOUT_SHORT_MS, fetchWithDeadline } from "../lib/fetch-timeout";
+import type { DeliveryPlatform } from "./delivery-target";
+import { isDeliverable, isDeliveryPlatform } from "./delivery-target";
+
+/** The paired chat a send was scheduled for; a changed pairing refuses it. */
+export interface PairedChat {
+    connectionId: Id<"messengerConnections">;
+    platform: DeliveryPlatform;
+    platformChatId: string;
+    platformUserId: string;
+    userId: string;
+}
+
+export type SendOutcome = { reason: string; status: "failed" | "refused" | "retry" } | { status: "sent" };
+
+const TOKEN_KEYS: Record<DeliveryPlatform, string> = { slack: "slack_bot_token", telegram: "telegram_bot_token" };
+
+/** Rate limits and server errors are worth one more try; anything else the platform answered is final. */
+const classify = (status: number): SendOutcome =>
+    status === 429 || status >= 500 ? { reason: `http_${status}`, status: "retry" } : { reason: `http_${status}`, status: "failed" };
+
+const sendTelegram = async (token: string, chatId: string, text: string): Promise<SendOutcome> => {
+    const response = await fetchWithDeadline(`https://api.telegram.org/bot${token}/sendMessage`, {
+        body: JSON.stringify({ chat_id: chatId, text }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+        timeoutMs: FETCH_TIMEOUT_SHORT_MS,
+    });
+
+    await response.body?.cancel();
+
+    return response.ok ? { status: "sent" } : classify(response.status);
+};
+
+const sendSlack = async (token: string, chatId: string, text: string): Promise<SendOutcome> => {
+    const response = await fetchWithDeadline("https://slack.com/api/chat.postMessage", {
+        body: JSON.stringify({ channel: chatId, text }),
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        method: "POST",
+        timeoutMs: FETCH_TIMEOUT_SHORT_MS,
+    });
+
+    if (!response.ok) {
+        await response.body?.cancel();
+
+        return classify(response.status);
+    }
+
+    // Slack answers 200 with `ok: false` for its own refusals; the error name is not kept.
+    const result = (await response.json().catch(() => null)) as { ok?: boolean } | null;
+
+    return result?.ok === true ? { status: "sent" } : { reason: "rejected", status: "failed" };
+};
+
+/** Whether the connection is still the one the send was scheduled for. */
+const samePairing = (connection: Awaited<ReturnType<typeof readConnection>>, target: PairedChat): boolean =>
+    connection !== null &&
+    connection.userId === target.userId &&
+    connection.platform === target.platform &&
+    connection.platformUserId === target.platformUserId &&
+    connection.platformChatId === target.platformChatId &&
+    isDeliverable(connection);
+
+const readConnection = async (ctx: Pick<ActionCtx, "runQuery">, connectionId: Id<"messengerConnections">) =>
+    await ctx.runQuery(internal.messenger.functions.getConnectionById, { connectionId });
+
+/**
+ * Sends `text` to the paired chat. The connection is read before the keys and again after them, right before the send;
+ * either read that no longer matches refuses it. Never throws for a failed send: the outcome carries a fixed reason.
+ */
+export const sendToPairedChat = async (ctx: Pick<ActionCtx, "runQuery">, target: PairedChat, text: string): Promise<SendOutcome> => {
+    if (!isDeliveryPlatform(target.platform) || !samePairing(await readConnection(ctx, target.connectionId), target)) {
+        return { reason: "pairing_changed", status: "refused" };
+    }
+
+    const keys = await ctx.runQuery(internal.auth.functions.getDecryptedMessengerKeysQuery, { userId: target.userId });
+    const token = keys[TOKEN_KEYS[target.platform]];
+
+    if (!token) {
+        return { reason: "no_key", status: "refused" };
+    }
+
+    // Reading the keys takes a moment: a pairing reset or a new contact in between sends nothing.
+    if (!samePairing(await readConnection(ctx, target.connectionId), target)) {
+        return { reason: "pairing_changed", status: "refused" };
+    }
+
+    try {
+        return await (target.platform === "slack" ? sendSlack : sendTelegram)(token, target.platformChatId, text);
+    } catch (error) {
+        // The error's name only: a failed fetch can name the URL, which holds the Telegram token.
+        return { reason: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "network", status: "retry" };
+    }
+};

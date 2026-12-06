@@ -752,6 +752,7 @@ for a schema table that is neither policed nor listed:
 | `system_prompts_functions.deletePreset` | mutation | authMutation | — | row.userId == caller | accepted — own rows; no rate limit |
 | `system_prompts_functions.listPresets` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `system_prompts_functions.updatePreset` | mutation | authMutation | — | row.userId == caller | accepted — own rows; no rate limit |
+| `tasks_delivery.setTaskDelivery` | mutation | authMutation + RL | tasks | row.userId == caller; a named connection must be the caller's own, active, paired to a one-to-one chat, on Telegram or Slack; it is re-read before every send | ok — new; what leaves is generic text and a link (`notifications/messenger-delivery.ts`) |
 | `tasks_functions.cancelTask` | mutation | authMutation + RL | tasks | owner helper | ok |
 | `tasks_functions.createGoal` | mutation | authMutation + RL | goals | caller-scoped (ctx.user) | ok |
 | `tasks_functions.createTask` | mutation | authMutation + RL | goals, skills, tasks | caller-scoped (ctx.user) | ok |
@@ -767,6 +768,7 @@ for a schema table that is neither policed nor listed:
 | `tasks_suggestions.acceptTaskSuggestion` | mutation | authMutation + RL | taskSuggestions, goals, skills, tasks | row.userId == caller (else NOT_FOUND); refused while the switch or memory is off or the row is not pending; creates the task through `insertTask` | ok — new |
 | `tasks_suggestions.dismissTaskSuggestion` | mutation | authMutation + RL | taskSuggestions | row.userId == caller (else NOT_FOUND); pending rows only | ok — new |
 | `tasks_suggestions.listTaskSuggestions` | query | authQuery | taskSuggestions | caller-scoped (ctx.user); pending rows only, at most 20; empty while the switch or memory is off | ok — new |
+| `triggers_delivery.setTriggerDelivery` | mutation | authMutation + RL | triggers | row.userId == caller; the connection rule of `tasks_delivery.setTaskDelivery` | ok — new; same generic text and link |
 | `triggers_functions.createTrigger` | mutation | authMutation + RL | triggers | caller-scoped (ctx.user); botId must be a bot the caller owns; an event page source must pass the SSRF URL check and a thread source must be a thread the caller can read (owner or grant) | ok |
 | `triggers_functions.deleteTrigger` | mutation | authMutation + RL | triggers | row.userId == caller | ok |
 | `triggers_functions.getTriggerExecutions` | query | authQuery | triggers | row.userId == caller | ok |

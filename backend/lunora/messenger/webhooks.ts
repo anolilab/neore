@@ -201,6 +201,7 @@ export const acceptInbound = async (
         connection,
         {
             chatId: message.chatId,
+            direct: message.direct === true,
             displayName: message.senderName,
             senderId: message.senderId,
             text: message.kind === "text" ? message.text : undefined,
@@ -258,7 +259,10 @@ export const acceptInbound = async (
         }));
     }
 
-    await context.runMutation(internal.messenger.functions.touchConnection, { connectionId: connection._id });
+    await context.runMutation(internal.messenger.functions.touchConnection, {
+        connectionId: connection._id,
+        ...(message.direct === true && connection.direct !== true && { directChatId: message.chatId }),
+    });
 
     const media = hasMedia ? { attachments: message.attachments, caption: message.text } : {};
 

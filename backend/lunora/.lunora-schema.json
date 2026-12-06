@@ -13188,6 +13188,12 @@
           "optional": false,
           "unique": false
         },
+        "direct": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "displayName": {
           "kind": "string",
           "nullable": false,
@@ -29650,6 +29656,13 @@
           "optional": true,
           "unique": false
         },
+        "deliverTo": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "messengerConnections"
+        },
         "dependsOn": {
           "kind": "array",
           "nullable": false,
@@ -34064,6 +34077,13 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "deliverTo": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "messengerConnections"
         },
         "description": {
           "kind": "string",

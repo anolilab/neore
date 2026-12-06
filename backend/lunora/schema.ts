@@ -2122,6 +2122,11 @@ export const schema = defineSchema({
 
     messengerConnections: defineTable({
         connectedAt: v.number(),
+        /**
+         * The paired chat is one-to-one: set when the pairing message (or a later one from the paired chat) said so.
+         * Only a one-to-one chat is ever sent an owner-initiated message (`messenger/outbound.ts`); absent = not known, refused.
+         */
+        direct: v.optional(v.boolean()),
         displayName: v.optional(v.string()),
         lastMessageAt: v.optional(v.number()),
         metadata: v.optional(v.any()),
@@ -3701,6 +3706,9 @@ export const schema = defineSchema({
         createdAt: v.number(),
         // Recurrence, in the trigger schedule format (5-field UTC cron).
         cronExpression: v.optional(v.string()),
+        // One of the owner's own paired messenger connections that is told, in generic text and a link, when a run
+        // finishes with a result (`notifications/messenger-delivery.ts`). Unset = off.
+        deliverTo: v.optional(v.id("messengerConnections")),
         dependsOn: v.array(v.id("tasks")),
         goalId: v.optional(v.id("goals")),
         instructions: v.string(),
@@ -4507,6 +4515,9 @@ export const schema = defineSchema({
         botId: v.optional(v.id("bots")),
         createdAt: v.number(),
         cronExpression: v.optional(v.string()),
+        // One of the owner's own paired messenger connections that is told, in generic text and a link, when a run
+        // finishes with a result (`notifications/messenger-delivery.ts`). Unset = off.
+        deliverTo: v.optional(v.id("messengerConnections")),
         description: v.optional(v.string()),
         enabled: v.boolean(),
         // When the owner last turned the trigger on from off; a run that started earlier is not counted toward the failure streak.

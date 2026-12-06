@@ -37,3 +37,11 @@
   digest. It shares the download's `memory/export` limit. The action re-reads the connection before it reads and again
   before it sends, and answers nothing if the pairing changed since the command was queued. A memory whose source chat
   is locked, in the trash or gone is left out of the digest (`readHiddenSourceThreads`), unlike the download.
+- **Delivery of a finished run** (`outbound.ts`, `delivery-target.ts`, `notifications/messenger-delivery.ts`; reasoning and
+  the platform table in `docs/agents/messenger-delivery.md`): a routine or task names one of the owner's own connections
+  (`deliverTo`) and gets ONE generic text and a link per finished run, to that connection's paired chat only, only while
+  `direct` is true and the platform is Telegram or Slack. Never a result or chat text; a locked, passcode, deleted or
+  archived chat's run is never named. The action re-reads the connection before and after the keys and sends nothing if
+  the pairing changed; failures are logged by a fixed reason, never the token or the platform's words; one retry for a
+  rate limit, 5xx or timeout. `claimOnce` on the run, then a per-owner cap, in the mutation that schedules the send.
+  Unpairing or deleting a connection clears every `deliverTo` naming it.

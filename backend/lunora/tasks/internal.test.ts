@@ -47,6 +47,19 @@ const { noticeWrites } = vi.hoisted(() => {
     return { noticeWrites: { failing: false } };
 });
 
+// The announcement itself is `notifications/messenger-delivery.test.ts`; here only whether a finished round asks for one.
+const { announcements } = vi.hoisted(() => {
+    return { announcements: [] as Record<string, unknown>[] };
+});
+
+vi.mock("../notifications/messenger-delivery", () => {
+    return {
+        queueMessengerDelivery: async (_ctx: unknown, run: Record<string, unknown>) => {
+            announcements.push(run);
+        },
+    };
+});
+
 vi.mock("../notifications/notify", async (importOriginal) => {
     const actual = await importOriginal<typeof import("../notifications/notify")>();
 
@@ -141,6 +154,7 @@ const verified = (runId: string, finalAnswer: string, verdict: typeof FAIL | typ
     complete({ outcome: { finalAnswer, kind: "verified", verdict }, runId, ...(threadId && { threadId }) });
 
 beforeEach(() => {
+    announcements.length = 0;
     jobsQueueMessages.length = 0;
     harness = lunoraTest(schema as never);
     users.clear();
@@ -207,6 +221,27 @@ describe("repair loop", () => {
         // A retried completion of an already-finished run is a no-op.
         expect(await verified(last.runId, "late", PASS)).toBeNull();
         expect(await statusOf(taskId)).toBe("needs_review");
+    });
+
+    it("announces a passed round in the chat it ran in when the task names a connection", async () => {
+        const taskId = await insertTask({ activeCycle: "c1", deliverTo: "conn-1", status: "queued", title: "Weekly report" });
+        const claimed = await claim(taskId, 0);
+
+        await verified(claimed.runId, "answer", PASS, "thread-2");
+        expect(announcements).toEqual([
+            { connectionId: "conn-1", kind: "task", name: "Weekly report", runKey: claimed.runId, threadId: "thread-2", userId: USER },
+        ]);
+    });
+
+    it("announces nothing for a passed round of a task with no connection, or for a failed one", async () => {
+        const quiet = await insertTask({ activeCycle: "c1", status: "queued" });
+
+        await verified((await claim(quiet, 0)).runId, "answer", PASS, "thread-1");
+
+        const failing = await insertTask({ activeCycle: "c2", deliverTo: "conn-1", status: "queued" });
+
+        await complete({ outcome: { error: "The agent run failed.", kind: "error" }, runId: (await claim(failing, 0, "c2")).runId, threadId: "thread-3" });
+        expect(announcements).toEqual([]);
     });
 
     it("skips repairs when the verifier itself could not run, and records no verdict", async () => {

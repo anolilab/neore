@@ -1,0 +1,156 @@
+/**
+ * An owner-initiated message to the paired chat: the pairing is re-read before the send, a group chat or a changed
+ * pairing sends nothing, and a failure never carries the bot token or the platform's words. The platforms' HTTP is
+ * faked; the pairing rules and the outcome mapping are real.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { mappedReferences } from "../../test/registered-api";
+
+import type { PairedChat } from "./outbound";
+
+vi.mock("../_generated/api", async (importOriginal) => mappedReferences(await importOriginal(), (reference) => reference.__lunoraRef));
+vi.mock("../_generated/internal", async (importOriginal) => mappedReferences(await importOriginal(), (reference) => reference.__lunoraRef));
+
+const { sendToPairedChat } = await import("./outbound");
+
+const TOKEN = "123456:SECRET-bot-token";
+
+const TELEGRAM: PairedChat = { connectionId: "conn-1" as never, platform: "telegram", platformChatId: "555", platformUserId: "555", userId: "user-a" };
+const SLACK: PairedChat = { connectionId: "conn-2" as never, platform: "slack", platformChatId: "D123", platformUserId: "U123", userId: "user-a" };
+
+const paired = (target: PairedChat, changes: Record<string, unknown> = {}) => {
+    return {
+        direct: true,
+        platform: target.platform,
+        platformChatId: target.platformChatId,
+        platformUserId: target.platformUserId,
+        status: "active",
+        userId: target.userId,
+        ...changes,
+    };
+};
+
+/** The rows `getConnectionById` answers with, one per read; the last one repeats. */
+let reads: (Record<string, unknown> | null)[];
+let fetchCalls: { body: unknown; url: string }[];
+let fetchImpl: () => Promise<Response>;
+
+const ctx = () => {
+    let read = 0;
+
+    return {
+        runQuery: async (path: string) => {
+            if (path === "messenger_functions:getConnectionById") {
+                return reads[Math.min(read++, reads.length - 1)];
+            }
+
+            if (path === "auth_functions:getDecryptedMessengerKeysQuery") {
+                return { slack_bot_token: "xoxb-SECRET", telegram_bot_token: TOKEN };
+            }
+
+            throw new Error(`unexpected query ${path}`);
+        },
+    } as never;
+};
+
+/** Everything the code under test wrote to the console. */
+let logged: unknown[][];
+
+beforeEach(() => {
+    reads = [paired(TELEGRAM)];
+    fetchCalls = [];
+    fetchImpl = async () => new Response('{"ok":true}', { status: 200 });
+    logged = [];
+
+    for (const method of ["error", "info", "log", "warn"] as const) {
+        vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+            logged.push(args);
+        });
+    }
+
+    vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
+        fetchCalls.push({ body: JSON.parse(init.body), url });
+
+        return await fetchImpl();
+    });
+});
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
+
+describe("sendToPairedChat", () => {
+    it("sends plain text to the paired Telegram chat", async () => {
+        await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ status: "sent" });
+        expect(fetchCalls).toEqual([{ body: { chat_id: "555", text: "hello" }, url: `https://api.telegram.org/bot${TOKEN}/sendMessage` }]);
+    });
+
+    it("sends to the paired Slack chat, and a Slack refusal is a final failure", async () => {
+        reads = [paired(SLACK)];
+        await expect(sendToPairedChat(ctx(), SLACK, "hello")).resolves.toEqual({ status: "sent" });
+        expect(fetchCalls[0]).toMatchObject({ body: { channel: "D123", text: "hello" }, url: "https://slack.com/api/chat.postMessage" });
+
+        fetchImpl = async () => new Response('{"ok":false,"error":"channel_not_found"}', { status: 200 });
+        await expect(sendToPairedChat(ctx(), SLACK, "hello")).resolves.toEqual({ reason: "rejected", status: "failed" });
+    });
+
+    it.each([
+        ["a group chat (not known to be one-to-one)", { direct: undefined }],
+        ["a chat of another contact", { platformUserId: "someone-else" }],
+        ["another chat", { platformChatId: "999" }],
+        ["a paused connection", { status: "paused" }],
+        ["another owner's connection", { userId: "user-b" }],
+        ["a platform with no rule for it", { platform: "discord" }],
+    ])("refuses %s, and nothing is sent", async (_name, changes) => {
+        reads = [paired(TELEGRAM, changes)];
+
+        await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toMatchObject({ status: "refused" });
+        expect(fetchCalls).toEqual([]);
+    });
+
+    it("refuses a connection that is gone", async () => {
+        reads = [null];
+
+        await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toMatchObject({ status: "refused" });
+        expect(fetchCalls).toEqual([]);
+    });
+
+    it("refuses when the pairing changed while the keys were read", async () => {
+        reads = [paired(TELEGRAM), paired(TELEGRAM, { platformUserId: "new-contact" })];
+
+        await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ reason: "pairing_changed", status: "refused" });
+        expect(fetchCalls).toEqual([]);
+    });
+
+    it("retries only for a rate limit, a server error or a timeout", async () => {
+        fetchImpl = async () => new Response("", { status: 429 });
+        await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ reason: "http_429", status: "retry" });
+
+        fetchImpl = async () => new Response("", { status: 502 });
+        await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ reason: "http_502", status: "retry" });
+
+        fetchImpl = async () => new Response("", { status: 403 });
+        await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ reason: "http_403", status: "failed" });
+
+        fetchImpl = async () => {
+            throw new DOMException("The operation timed out", "TimeoutError");
+        };
+        await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ reason: "timeout", status: "retry" });
+    });
+
+    it("leaves the bot token and the platform's words out of the outcome and the logs", async () => {
+        fetchImpl = async () => new Response(`{"description":"Forbidden: ${TOKEN} blocked"}`, { status: 403 });
+        const refused = await sendToPairedChat(ctx(), TELEGRAM, "hello");
+
+        fetchImpl = async () => {
+            throw new TypeError(`fetch failed: https://api.telegram.org/bot${TOKEN}/sendMessage`);
+        };
+        const thrown = await sendToPairedChat(ctx(), TELEGRAM, "hello");
+
+        expect(thrown).toEqual({ reason: "network", status: "retry" });
+        expect(JSON.stringify([refused, thrown, logged])).not.toContain("SECRET");
+        expect(JSON.stringify([refused, thrown, logged])).not.toContain("Forbidden");
+    });
+});
