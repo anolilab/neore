@@ -2123,10 +2123,14 @@ export const schema = defineSchema({
     // A deleted connection whose settings are not all cleared yet (`messenger/delivery-clearing.ts`): the row is gone, so this is
     // what the housekeeping sweep finds to finish the job. Removed with the last setting; erased with the account.
     messengerClearings: defineTable({
+        // When the sweep last looked at this record (0 before it did, which every insert sets): it reads the least recently looked at
+        // first, so a record that keeps being skipped or failing cannot starve the ones behind it.
+        attemptedAt: v.optional(v.number()),
         connectionId: v.id("messengerConnections"),
         userId: v.string(),
     })
         .shardBy("userId")
+        .index("by_attemptedAt", ["attemptedAt"])
         .index("by_connectionId", ["connectionId"])
         .index("by_userId", ["userId"]),
     messengerConnections: defineTable({

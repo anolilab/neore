@@ -122,6 +122,13 @@ const jsonOf = async (pending: Promise<Response>): Promise<unknown> => {
     return await response.json();
 };
 
+/** Whether the connection has been learned to be paired in a one-to-one chat. */
+const isDirect = async (connectionId: string): Promise<boolean> => {
+    const stored: { direct?: boolean } = await harness.run(async (ctx: any) => await ctx.db.get("messengerConnections", connectionId));
+
+    return stored.direct === true;
+};
+
 const savedTexts = async (): Promise<string[]> =>
     await harness.run(async (ctx: any) => {
         const rows = await ctx.db.query("messages").collect();
@@ -258,19 +265,40 @@ describe("Telegram through acceptInbound", () => {
             },
             update_id: 5,
         });
-        const isDirect = async () => {
-            const stored: { direct?: boolean } = await harness.run(async (ctx: any) => await ctx.db.get("messengerConnections", connectionId));
-
-            return stored.direct === true;
-        };
 
         // A group, which is not the paired chat, makes nothing deliverable.
         expect(await statusOf(send(context, connectionId, inGroup))).toBe(200);
-        expect(await isDirect()).toBe(false);
+        expect(await isDirect(connectionId)).toBe(false);
 
         // A direct `/memory` returns before the rest of the pipeline, yet still teaches it.
         expect(await statusOf(send(context, connectionId, update(6, NOW_SECONDS, "/memory")))).toBe(200);
-        expect(await isDirect()).toBe(true);
+        expect(await isDirect(connectionId)).toBe(true);
+    });
+
+    it("marks the paired chat one-to-one from a direct message the rate limits refuse, and never from a group or another chat", async () => {
+        const connectionId = await connection("telegram", { platformChatId: "77", platformUserId: SENDER });
+        const { context } = httpContext(KEYS);
+        const inGroup = JSON.stringify({
+            message: {
+                chat: { id: -100, type: "group" },
+                date: NOW_SECONDS,
+                from: { first_name: "Ada", id: Number(SENDER), is_bot: false },
+                message_id: 7,
+                text: "hello",
+            },
+            update_id: 7,
+        });
+
+        rateLimit.ok = false;
+
+        // A group, which is not the paired chat, never makes it deliverable, limited or not.
+        expect(await statusOf(send(context, connectionId, inGroup))).toBe(200);
+        expect(await isDirect(connectionId)).toBe(false);
+
+        // The direct message is refused by the limit, and still counts: it came from the paired contact in the paired chat.
+        expect(await statusOf(send(context, connectionId, update(8, NOW_SECONDS, "hello")))).toBe(200);
+        expect(rateLimit.operations).toContain("messenger/connection:free");
+        expect(await isDirect(connectionId)).toBe(true);
     });
 
     it("gives a group that is the paired chat only the notice, never the digest", async () => {

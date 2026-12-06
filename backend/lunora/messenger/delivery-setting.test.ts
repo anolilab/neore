@@ -729,6 +729,102 @@ describe("a connection that goes away", () => {
         expect(state.followUps).toHaveLength(1);
     });
 
+    /** A connection left marked by a clearing job that gave up long ago: no chain of jobs is alive (its claim lapsed). */
+    const staleMarked = async (fields: Record<string, unknown> = {}) =>
+        await connection({
+            deliveryClearing: true,
+            deliveryClearingEpisode: 7,
+            direct: undefined,
+            platformChatId: undefined,
+            platformUserId: undefined,
+            ...fields,
+        });
+
+    it("restarts a stale clearing from the owner's next unpairing, which succeeds, and answers CONFLICT only while a chain is alive", async () => {
+        const connectionId = await staleMarked();
+        const ids = await naming(connectionId, COUNT);
+
+        // Nothing is running for it: this request is not turned away, it starts the clearing again, as a new episode.
+        await expect(as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never)).resolves.toMatchObject({ pairingCode: expect.any(String) });
+        expect(state.followUps).toHaveLength(1);
+        expect(await episodeOf(connectionId)).not.toBe(7);
+        expect(await isMarked(connectionId)).toBe(true);
+
+        // Its chain is alive now, so another request waits.
+        await expect(as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never)).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(state.followUps).toHaveLength(1);
+
+        await finishInBackground(ids);
+
+        expect(await left(ids)).toEqual({ tasks: 0, triggers: 0 });
+        expect(await isMarked(connectionId)).toBe(false);
+    });
+
+    it("restarts a stale clearing from a pairing attempt, which is still refused, and adds nothing while its chain is alive", async () => {
+        const connectionId = await staleMarked({ pairingCodeExpiresAt: Date.now() + 60_000, pairingCodeHash: await hashPairingCode("AAAA-BBBB") });
+        const ids = await naming(connectionId, COUNT);
+        const redeem = async () =>
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.runMutation(pairConnection, {
+                        codeHash: await hashPairingCode("AAAA-BBBB"),
+                        connectionId,
+                        direct: true,
+                        platformChatId: "chat-9",
+                        platformUserId: "contact-9",
+                    }),
+            );
+
+        await expect(redeem()).resolves.toBe(false);
+        expect(state.followUps).toEqual([{ args: { connectionId, episode: 7, userId: OWNER }, delayMs: 0, retry: CLEARING_RETRY, shardKey: OWNER }]);
+
+        await expect(redeem()).resolves.toBe(false);
+        expect(state.followUps).toHaveLength(1);
+
+        await finishInBackground(ids);
+        await expect(redeem()).resolves.toBe(true);
+    });
+
+    it("reaches every record of a deleted connection's cleanup, however many are skipped before it: the least recently looked at first", async () => {
+        const LIVE = 110;
+        const DEAD = 20;
+        const created: string[] = await harness.run(
+            async (ctx: any) =>
+                await ctx.db.messengerConnections.insertMany(
+                    Array.from({ length: LIVE + DEAD }, () => {
+                        return { connectedAt: 1, platform: "telegram", status: "active", userId: OWNER };
+                    }),
+                    { limit: LIVE + DEAD },
+                ),
+        );
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.messengerClearings.insertMany(
+                created.map((connectionId, index) => {
+                    // The ones with a live chain were looked at longest ago, in order; the others were never looked at after them.
+                    return { attemptedAt: index < LIVE ? index + 1 : 1000, connectionId, userId: OWNER };
+                }),
+                { limit: LIVE + DEAD },
+            );
+
+            // The first LIVE of them have a chain that is alive, so the sweep skips them (and stays out of the way of a failing one).
+            await ctx.db.idempotencyClaims.insertMany(
+                created.slice(0, LIVE).map((key) => {
+                    return { claimedAt: Date.now(), expiresAt: Date.now() + 3_600_000, key, scope: "messenger-clearing-job", userId: OWNER };
+                }),
+                { limit: LIVE },
+            );
+        });
+
+        // One sweep looks at 100 records: all alive, so none is scheduled, and each goes to the back of the line.
+        await sweepOnce();
+        expect(state.followUps).toEqual([]);
+
+        // The next reaches the rest: the last ten that are alive, and every one of those that need a job.
+        await sweepOnce();
+        expect(state.followUps.map((followUp) => String(followUp.args.connectionId)).toSorted(byText)).toEqual(created.slice(LIVE).toSorted(byText));
+    });
+
     it("resumes a clearing job that used up its retries, from the shard's housekeeping, and never lifts the marker before the last batch", async () => {
         const connectionId = await connection();
         const other = await connection({ platform: "slack", status: "active" });

@@ -10,7 +10,7 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 import type { MutationCtx } from "../_generated/server";
-import { claimFence, releaseClaim } from "../lib/claim-once";
+import { claimFence, hasClaim, releaseClaim } from "../lib/claim-once";
 import { patchRow } from "../lib/patch";
 import type { RetryPolicy } from "../lib/shard-scheduler";
 import { runAfterOnShard } from "../lib/shard-scheduler";
@@ -59,6 +59,10 @@ export const startDeliveryClearing = async (ctx: MutationCtx, job: ClearingJob):
     await scheduleDeliveryClearing(ctx, job);
 };
 
+/** Whether a chain of clearing jobs for the connection was started within the hour and has not ended. */
+export const isClearingChainAlive = async (ctx: Pick<MutationCtx, "db">, connectionId: Id<"messengerConnections">): Promise<boolean> =>
+    await hasClaim(ctx, CLEARING_JOB_SCOPE, connectionId);
+
 /** The sweep's start: only when no chain is alive for the connection, and then in a job of its own. */
 const scheduleUnlessChainAlive = async (ctx: MutationCtx, job: ClearingJob): Promise<void> => {
     if ((await claimFence(ctx, CLEARING_JOB_SCOPE, job.connectionId, { ttlMs: CLEARING_JOB_LIVE_MS, userId: job.userId })) !== null) {
@@ -68,7 +72,7 @@ const scheduleUnlessChainAlive = async (ctx: MutationCtx, job: ClearingJob): Pro
 
 /** A deleted connection whose settings are not all cleared: what the sweep finds when the row is gone. */
 export const recordDeletedConnectionClearing = async (ctx: Pick<MutationCtx, "db">, job: ClearingJob): Promise<void> => {
-    await ctx.db.insert("messengerClearings", { connectionId: job.connectionId, userId: job.userId });
+    await ctx.db.insert("messengerClearings", { attemptedAt: 0, connectionId: job.connectionId, userId: job.userId });
 };
 
 const forgetDeletedConnectionClearing = async (ctx: Pick<MutationCtx, "db">, connectionId: Id<"messengerConnections">): Promise<void> => {
@@ -143,9 +147,15 @@ export const resumeDeliveryClearing = internalMutation
             }
         }
 
-        const deleted = await ctx.db.query("messengerClearings").take(SWEEP_CONNECTIONS);
+        // The least recently looked at first, each stamped as it is: a record that is skipped (its chain is alive) or fails goes to the
+        // back, so however many there are, every one is reached.
+        const deleted = await ctx.db
+            .query("messengerClearings")
+            .withIndex("by_attemptedAt", (q) => q.gte("attemptedAt", 0))
+            .take(SWEEP_CONNECTIONS);
 
         for (const record of deleted) {
+            await ctx.db.patch("messengerClearings", record._id, { attemptedAt: ctx.now });
             await scheduleUnlessChainAlive(ctx, { connectionId: record.connectionId, userId: record.userId });
         }
 

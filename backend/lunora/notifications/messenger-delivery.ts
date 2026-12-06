@@ -59,16 +59,35 @@ export interface DeliveryRun {
  */
 export type QueueOutcome = "failed" | "queued" | "skipped";
 
+/** The owner's hourly cap on announcements. */
+const CAP = "messenger/delivery:free";
+
+/**
+ * Takes the one unit of the cap an announcement costs, after it is scheduled. It never fails the caller: the send is already
+ * queued and its claim is held, so a unit the limiter could not take means at worst one more announcement fits the hour.
+ */
+const spendCapUnit = async (ctx: MutationCtx, userId: string): Promise<void> => {
+    try {
+        const spent = await checkRateLimit(ctx, CAP, { key: userId, throws: false });
+
+        if (spent.limiterFailed === true) {
+            console.warn("[messenger-delivery] Could not count the message against the cap");
+        }
+    } catch (error) {
+        console.warn("[messenger-delivery] Could not count the message against the cap:", error instanceof Error ? error.name : "unknown");
+    }
+};
+
 /**
  * Called from the mutation that records a run as finished with a result. Sends nothing, and never fails the caller,
  * unless the connection is still deliverable, the app's address is known, the run was not claimed before and the owner
- * is under their hourly cap. The claim, the cap's unit and the schedule stand or fall together: a schedule that throws
- * gives back the claim and the one unit this attempt took, and no other run's.
+ * is under their hourly cap. The order is: look at the cap, take the run's claim, schedule, and only then spend the cap's unit.
+ * A schedule that throws gives the claim back and has spent nothing, so no failure (the scheduler's, or a refund's) can leave a
+ * charge for a run that was never queued, and a redelivery is not charged twice.
  */
 export const queueMessengerDelivery = async (ctx: MutationCtx, run: DeliveryRun): Promise<QueueOutcome> => {
     const claimKey = `${run.kind}:${run.runKey}`;
     let claimedAt: number | null = null;
-    let tookUnit = false;
 
     try {
         if (!SITE_URL || (await isAccountDeletionUnderway(ctx, run.userId))) {
@@ -94,20 +113,14 @@ export const queueMessengerDelivery = async (ctx: MutationCtx, run: DeliveryRun)
             return "skipped";
         }
 
-        const withinCap = await checkRateLimit(ctx, "messenger/delivery:free", { key: run.userId, throws: false });
+        // Looked at, not spent: a unit is taken only once the send is scheduled, so a schedule that fails (or a refund that could not
+        // run) never leaves a charge behind. A reached cap closes the run; a limiter that cannot answer throws, which gives the claim
+        // back below, so a later try can ask again.
+        const { remaining } = await createRatelimit(CAP, ctx.db as never).getRemaining(run.userId);
 
-        // A reached cap closes the run. A limiter that could not answer owes it a later try, so the claim goes back.
-        if (withinCap.limiterFailed === true) {
-            await releaseClaim(ctx, "messenger-delivery", claimKey, claimedAt);
-
-            return "failed";
-        }
-
-        if (!withinCap.ok) {
+        if (remaining < 1) {
             return "skipped";
         }
-
-        tookUnit = true;
 
         // On the owner's shard, named: the action reads the owner's rows (setting, connection, keys) where they live.
         await runAfterOnShard(
@@ -128,6 +141,8 @@ export const queueMessengerDelivery = async (ctx: MutationCtx, run: DeliveryRun)
             run.userId,
         );
 
+        await spendCapUnit(ctx, run.userId);
+
         return "queued";
     } catch (error) {
         console.warn("[messenger-delivery] Could not queue the message:", error instanceof Error ? error.name : "unknown");
@@ -135,15 +150,6 @@ export const queueMessengerDelivery = async (ctx: MutationCtx, run: DeliveryRun)
         // Nothing was scheduled, so the claim must not stand: a redelivered settlement may try again.
         if (claimedAt !== null) {
             await releaseClaim(ctx, "messenger-delivery", claimKey, claimedAt);
-        }
-
-        // Scheduler down and the settlement redelivered: each attempt would otherwise spend a unit and send nothing.
-        if (tookUnit) {
-            await createRatelimit("messenger/delivery:free", ctx.db as never)
-                .refund(run.userId)
-                .catch((refundError: unknown) => {
-                    console.warn("[messenger-delivery] Could not give back the cap unit:", refundError instanceof Error ? refundError.name : "unknown");
-                });
         }
 
         return "failed";

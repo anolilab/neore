@@ -25,7 +25,7 @@ import { isStorageRef, STORAGE_REF_PREFIX } from "../lib/storage-ref";
 import { MESSENGER_MAX_OUTBOUND_FILES } from "./lib/media";
 import { MESSENGER_REPLY_TOOL_GROUPS, normalizeReplyToolGroups } from "./lib/reply-tools";
 import { MAX_LENGTH } from "../lib/validators";
-import { clearDeliveryBatch, recordDeletedConnectionClearing, startDeliveryClearing } from "./delivery-clearing";
+import { clearDeliveryBatch, isClearingChainAlive, recordDeletedConnectionClearing, startDeliveryClearing } from "./delivery-clearing";
 import { isDeliverable } from "./delivery-target";
 import { isThreadLocked } from "../lib/thread-lock";
 
@@ -222,9 +222,10 @@ export const regeneratePairingCode = authMutation
             throw new LunoraError("NOT_FOUND", "Connection not found");
         }
 
-        // The last unpairing is still stopping the routines and tasks that named this connection.
-        if (connection.deliveryClearing === true) {
-            // A clearing job that gave up is resumed by the shard's housekeeping, so this ends without anything more from the owner.
+        // The last unpairing is still stopping the routines and tasks that named this connection, and a chain of jobs is on it.
+        // One that has ended without finishing (it gave up) is not waited for: this unpairing starts the clearing again below, as a
+        // new episode, which a request that threw could not (a thrown error rolls back what it scheduled).
+        if (connection.deliveryClearing === true && (await isClearingChainAlive(context, connection._id))) {
             throw new LunoraError("CONFLICT", "This connection is still being unpaired. Try again in a moment.");
         }
 
@@ -425,9 +426,19 @@ export const pairConnection = internalMutation
     .mutation(async ({ args: { codeHash, connectionId, direct, displayName, platformChatId, platformUserId, platformUsername }, ctx }) => {
         const connection = await ctx.db.get("messengerConnections", connectionId);
 
+        // Pairing waits for the cleanup of the last unpairing. If the chain of jobs doing it has ended without finishing, this attempt
+        // (the owner's own, with a valid code) starts it again, in the same episode: it does not pair this time, and returns, so the
+        // restart is kept.
+        if (connection?.deliveryClearing === true) {
+            if (!(await isClearingChainAlive(ctx, connection._id))) {
+                await startDeliveryClearing(ctx, { connectionId: connection._id, episode: connection.deliveryClearingEpisode, userId: connection.userId });
+            }
+
+            return false;
+        }
+
         if (
             !connection ||
-            connection.deliveryClearing === true ||
             connection.platformUserId ||
             !connection.pairingCodeHash ||
             !connection.pairingCodeExpiresAt ||

@@ -12,7 +12,8 @@ Rules live in `backend/lunora/messenger/AGENTS.md`; this is the reasoning and th
   it, because nothing holds the chat across the send, so a lock committed after that read still gets the name out.
 - The destination is only the chat the connection was paired in, and only while that chat is one-to-one. `direct` on the
   connection is learned from the pairing message, or from a later one-to-one message in the paired chat (any, a `/memory`
-  included: learned before that command returns, `markConnectionDirect`). Absent means not known. A Telegram or Slack
+  included: learned once the sender is verified, before the rate limits and before that command returns, so a message they
+  refuse still counts: `markConnectionDirect`). Absent means not known. A Telegram or Slack
   connection paired before this field existed becomes deliverable once its owner writes to the bot in a direct chat. A
   Discord connection never does: Discord is not supported (see the table below, and `DELIVERY_PLATFORMS`).
 - The routine's name is cut to 80 CODE POINTS, never UTF-16 units, so the message never ends in half of an emoji.
@@ -26,9 +27,10 @@ Rules live in `backend/lunora/messenger/AGENTS.md`; this is the reasoning and th
   claims the run (`claimFence`, scope `messenger-delivery`), applies the per-owner cap (`messenger/delivery`, 30 an hour),
   and schedules the action. A redelivered settle claims the same key and sends nothing; a schedule that throws releases the
   claim, so a redelivery can try again. So does a limiter that could not answer (`limiterFailed`, a storage failure): only a
-  reached cap keeps the claim and closes the run. The cap's unit is taken before the schedule, so a schedule that throws gives
-  back that one unit too (`refund`: this attempt's own, no other run's), or a scheduler outage with the settlement redelivered
-  would spend the owner's hourly cap on nothing.
+  reached cap keeps the claim and closes the run. The cap is looked at (`getRemaining`, which spends nothing) before the claim and its unit
+  is spent only after the send is scheduled, so no failure (the scheduler's, or a refund's) can leave a charge for a run that
+  was never queued, and a redelivery is not charged twice. A unit the limiter cannot take after the schedule is logged and
+  ignored: at worst one more announcement fits the hour.
 - A routine's run records at its first settlement the connection it owes (`triggerExecutions.deliverTo`) and whether it was
   scheduled (`deliveryQueued`). A redelivered settlement retries only an unscheduled one, to that connection: not one
   enabled after the run, and not a second one once the 7-day claim has expired. Task rounds settle once (`completeRound`
@@ -59,7 +61,7 @@ Rules live in `backend/lunora/messenger/AGENTS.md`; this is the reasoning and th
   budget, not tens of MB. The first batch runs in the unpair or delete; the rest runs in `clearConnectionDelivery`, scheduled on the owner's
   shard with `CLEARING_RETRY`, so a batch that fails rolls back and is run again. Until the last batch is done an
   unpaired connection carries `deliveryClearing`: it is not deliverable, a pairing code cannot be redeemed against it and a
-  second unpairing answers CONFLICT, so a new contact can never inherit a setting. `deliveryClearingEpisode` holds when that
+  second unpairing answers CONFLICT while a chain of jobs is alive, so a new contact can never inherit a setting. `deliveryClearingEpisode` holds when that
   unpairing began, which names the clearing episode, and every job carries it: a job clears an existing connection only while the connection
   still holds that marker (checked in the same transaction, before any row is touched), so a job that outlived its episode
   (the sweep finished it, the owner paired again and chose the connection once more) clears nothing. A deleted connection has no
@@ -70,8 +72,13 @@ Rules live in `backend/lunora/messenger/AGENTS.md`; this is the reasoning and th
   their budgets up), and not for a connection whose chain is alive: the unpair or delete takes a claim for an hour, past the
   whole backoff of `CLEARING_RETRY`, and the chain releases it with its last batch. A clearing job that used up its retries
   would leave the marker on for good, so the shard's housekeeping (`resumeDeliveryClearing`, in `shardSweeps()`) runs the batches
-  again for every connection still marked, and lifts the marker only with the last one. It was chosen over resuming from the
-  owner's next unpair: that mutation has to answer CONFLICT, and a thrown error rolls back whatever it scheduled. A deleted connection needs no marker:
+  again for every connection still marked, and lifts the marker only with the last one. The sweep alone is not enough for an owner
+  inactive past the 30-day horizon, which housekeeping no longer visits, so the owner's own next attempt restarts a stale
+  clearing too: an unpairing finding the marker with no live chain (its claim lapsed) is not turned away but starts the clearing
+  again as a new episode, and a pairing attempt does the same in the same episode and is itself still refused. Only a live chain
+  answers CONFLICT (a thrown error would roll back what a refused request scheduled). The sweep reads the deleted connections'
+  records least recently looked at first (`attemptedAt`, stamped as it goes), so records that are skipped or keep failing cannot
+  starve those behind them. A deleted connection needs no marker:
   its id is never reused, and a setting left naming it is refused at queue time and at send time. An account's erasure
   deletes its triggers and tasks with the setting.
 - A task can announce only while it is recurring and no coding agent works it (what the form offers): `setTaskDelivery`

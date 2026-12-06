@@ -49,16 +49,19 @@
   `deliveryQueued`), so a redelivery neither follows a later setting nor sends twice. Text goes to Slack escaped, `mrkdwn`
   off; Telegram counts only `ok: true`; an unreadable answer body is a retry, not a refusal. The text is composed from the thread
   lock read just before the send (a narrower window, not a closed one). A task round settles once, so its announcement is dropped
-  when its schedule fails; a routine's run keeps it owed. A limiter that fails (not a reached cap) gives the claim back; a schedule that fails gives back the claim AND the one cap unit
-  it took (`createRatelimit(...).refund`), so a scheduler outage cannot spend the owner's cap. A read that fails before the send (the
+  when its schedule fails; a routine's run keeps it owed. The cap is looked at (`getRemaining`) before the run is claimed and its unit spent only AFTER the schedule, so a failed schedule
+  or limiter leaves no charge and gives the claim back, and a unit that cannot be taken afterwards is only logged. A read that fails before the send (the
   setting, the connection, the keys, the thread lock) is the fixed reason `read_failed` and takes the one bounded retry; its text is never logged.
-  A direct message in the paired chat, `/memory` included, marks the connection `direct` (`markConnectionDirect`). The send is scheduled with `runAfterOnShard` on the OWNER's shard, so every read in
+  A direct message in the paired chat marks the connection `direct` (`markConnectionDirect`) once the sender is verified, before the
+  rate limits and a `/memory`. The send is scheduled with `runAfterOnShard` on the OWNER's shard, so every read in
   the action (setting, connection, keys, erasure state) runs where those rows live. Unpairing or deleting a connection clears
   every `deliverTo` naming it (`by_deliverTo` index) in batches bounded by rows and bytes (`clearWithinBudget`): the first runs
   in the mutation, the rest in `clearConnectionDelivery`, scheduled on the owner's shard with a retry policy. Until the last
   one is done an unpaired connection carries `deliveryClearing`: not deliverable, `pairConnection` refuses it, and
-  `regeneratePairingCode` answers CONFLICT; a job that gave up is resumed by the shard sweep `resumeDeliveryClearing`, which only schedules (one job a connection, none beside a live
-  chain: a one-hour claim) and also finds a deleted connection's leftover settings through its `messengerClearings` record. `deliveryClearingEpisode` is when
+  `regeneratePairingCode` answers CONFLICT while a chain of jobs is alive (a one-hour claim); a marker with no live chain is restarted by the
+  owner's next unpairing or pairing attempt, or by the shard sweep `resumeDeliveryClearing`, which only schedules (one job a connection,
+  none beside a live chain) and finds a deleted connection's leftover settings through its `messengerClearings` record, least recently
+  looked at first (`attemptedAt`). `deliveryClearingEpisode` is when
   the unpairing began and every job carries it: a job clears an existing connection only while it still holds that episode (a stale job
   clears nothing); a deleted connection's references are cleared regardless. Only a recurring task no coding agent works can announce; `updateTask` drops the
   setting from one that stops being.

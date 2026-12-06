@@ -24,6 +24,9 @@ const state = vi.hoisted(() => {
         rateOk: true,
         sendOutcome: { status: "sent" } as { reason?: string; status: string },
         sent: [] as string[],
+        /** Units the cap was asked to spend, and whether spending one fails (the limiter's storage). */
+        spendFails: false,
+        spends: 0,
         /** What the routine or task names right now, and whether the owner's erasure has begun (`readDeliveryTarget`). */
         target: { connectionId: "conn-1" as null | string, deleting: false },
         /** Reads of the routine or task's setting that reject once each before one answers, as a transient failure does. */
@@ -55,10 +58,26 @@ vi.mock("../lib/claim-once", async (importOriginal) => {
     };
 });
 
+// The cap is looked at (`getRemaining`) before the run is scheduled and spent (`checkRateLimit`) after.
 vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../lib/rate-limiter")>()),
-        checkRateLimit: async () => (state.limiterFailed ? { limiterFailed: true, ok: false } : { ok: state.rateOk }),
+        checkRateLimit: async () => {
+            state.spends += 1;
+
+            return state.spendFails ? { limiterFailed: true, ok: false } : { ok: true };
+        },
+        createRatelimit: () => {
+            return {
+                getRemaining: async () => {
+                    if (state.limiterFailed) {
+                        throw new Error("the limiter's storage failed");
+                    }
+
+                    return { remaining: state.rateOk ? 1 : 0, reset: 0 };
+                },
+            };
+        },
     };
 });
 
@@ -104,6 +123,8 @@ beforeEach(() => {
     state.deleting = false;
     state.rateOk = true;
     state.limiterFailed = false;
+    state.spendFails = false;
+    state.spends = 0;
     state.targetFails = 0;
     state.lock = "open";
     state.sendOutcome = { status: "sent" };
@@ -215,6 +236,55 @@ describe("queueMessengerDelivery", () => {
         state.limiterFailed = false;
         state.rateOk = true;
         await expect(queueMessengerDelivery(mutationCtx(), RUN)).resolves.toBe("queued");
+
+        // Neither the held-back run nor the one the limiter could not answer for spent a unit; the queued one did.
+        expect(state.spends).toBe(1);
+    });
+
+    it("spends the cap's unit only once the send is scheduled: a schedule that throws spends nothing, and a redelivery is charged once", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+
+        const failing = {
+            db: { get: async () => CONNECTION },
+            scheduler: {
+                runAfter: async () => {
+                    throw new Error("queue down");
+                },
+            },
+        } as never;
+
+        await expect(queueMessengerDelivery(failing, RUN)).resolves.toBe("failed");
+        await expect(queueMessengerDelivery(failing, RUN)).resolves.toBe("failed");
+        expect(state.spends).toBe(0);
+        expect(state.claimed.size).toBe(0);
+
+        await expect(queueMessengerDelivery(mutationCtx(), RUN)).resolves.toBe("queued");
+        await expect(queueMessengerDelivery(mutationCtx(), RUN)).resolves.toBe("skipped");
+        expect(state.spends).toBe(1);
+    });
+
+    it("keeps a run queued and claimed when spending its unit fails after the schedule, and a redelivery does not charge again", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+        state.spendFails = true;
+
+        await expect(queueMessengerDelivery(mutationCtx(), RUN)).resolves.toBe("queued");
+        expect(scheduled).toHaveLength(1);
+        expect(state.claimed.size).toBe(1);
+        expect(warn).toHaveBeenCalledWith("[messenger-delivery] Could not count the message against the cap");
+
+        // At worst one more announcement fits the hour; the run is not queued or charged a second time.
+        await expect(queueMessengerDelivery(mutationCtx(), RUN)).resolves.toBe("skipped");
+        expect(scheduled).toHaveLength(1);
+        expect(state.spends).toBe(1);
+    });
+
+    it("skips a run at a reached cap without spending anything", async () => {
+        state.rateOk = false;
+
+        await expect(queueMessengerDelivery(mutationCtx(), RUN)).resolves.toBe("skipped");
+        expect(state.spends).toBe(0);
+        expect(scheduled).toEqual([]);
     });
 
     it("never fails the run it reports on, and a schedule that throws gives its claim back so a redelivery can try again", async () => {

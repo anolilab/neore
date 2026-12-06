@@ -13182,6 +13182,12 @@
     "messengerClearings": {
       "commitOrdered": false,
       "fields": {
+        "attemptedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "connectionId": {
           "kind": "id",
           "nullable": false,
@@ -13197,6 +13203,12 @@
         }
       },
       "indexes": {
+        "by_attemptedAt": {
+          "fields": [
+            "attemptedAt"
+          ],
+          "unique": false
+        },
         "by_connectionId": {
           "fields": [
             "connectionId"
