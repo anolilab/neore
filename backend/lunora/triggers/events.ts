@@ -250,8 +250,11 @@ const failCheck = async (ctx: MutationCtx, trigger: Doc<"triggers">, error: stri
     const wait = retries > 0 ? Math.min(interval * 2 ** (retries - 1), Math.max(EVENT_MAX_BACKOFF_MS, interval)) : interval;
     const counters = { ...(streak > 0 && { checkFailures: streak }), ...(retries > 0 && { checkRetries: retries }) };
 
+    const nextState: EventState = { ...withoutCheckMarks(trigger.eventState), checkedAt: now, ...counters };
+
     await patchRow(ctx.db, "triggers", trigger, {
-        eventState: { ...withoutCheckMarks(trigger.eventState), checkedAt: now, ...counters },
+        // A watcher this pauses runs no more checks, so the text of a run waiting for the queue goes with the pause (`eventStateSwitchedOff`).
+        eventState: pause ? (eventStateSwitchedOff(nextState)?.eventState ?? nextState) : nextState,
         lastError: error,
         nextTriggerAt: pause ? undefined : now + wait,
         updatedAt: now,

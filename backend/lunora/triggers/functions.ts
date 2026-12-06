@@ -1691,7 +1691,13 @@ const settleFailureStreak = async (ctx: MutationCtx, trigger: Doc<"triggers">, s
     const { pause, streak } = advanceStreak(current, outcome);
 
     if (pause) {
-        await patchRow(ctx.db, "triggers", trigger, { enabled: false, failureStreak: streak, updatedAt: ctx.now });
+        await patchRow(ctx.db, "triggers", trigger, {
+            enabled: false,
+            failureStreak: streak,
+            updatedAt: ctx.now,
+            // A paused watcher runs no more checks to clear the text of a run waiting for the queue.
+            ...(trigger.type === "event" && eventStateSwitchedOff(trigger.eventState)),
+        });
         console.info(`[Triggers] Trigger ${trigger._id} paused after ${streak} consecutive failures its owner can fix`);
     } else if (outcome === "success") {
         await patchRow(ctx.db, "triggers", trigger, { failureStreak: streak, lastSuccessStartedAt: startedAt });

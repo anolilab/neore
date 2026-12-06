@@ -1333,6 +1333,36 @@ describe("a mail watcher", () => {
         expect(CONNECTOR_HOLD_TTL_MS).toBeGreaterThan(EVENT_PENDING_RUN_HORIZON_MS);
     });
 
+    it("drops the text of a run waiting for the queue when a failed check pauses the watcher, since no check will clear it", async () => {
+        const id = await firedWatcher(false);
+
+        const waiting = await readTrigger(id);
+
+        expect(waiting.eventState.pendingRun.payload).not.toBe("");
+
+        await mailCheck(id, new EventCheckError("This Gmail connection is no longer connected.", { permanent: true }), NOW + 1000);
+
+        const row = await readTrigger(id);
+
+        expect(row.enabled).toBe(false);
+        expect(row.eventState.pendingRun).toEqual({ firing: NOW, payload: "", sensitive: true });
+    });
+
+    it("drops the text of a run waiting for the queue when repeated failed runs pause the watcher", async () => {
+        const id = await firedWatcher(false);
+
+        for (let index = 0; index < TRIGGER_PAUSE_AFTER_FAILURES; index += 1) {
+            const executionId = await harness.run(async (ctx: any) => await ctx.runMutation(createExecution, { firing: NOW + index + 1, triggerId: id }));
+
+            await harness.run(async (ctx: any) => await ctx.runMutation(updateExecution, { error: "boom", executionId, status: "failed", userFixable: true }));
+        }
+
+        const row = await readTrigger(id);
+
+        expect(row.enabled).toBe(false);
+        expect(row.eventState.pendingRun).toEqual({ firing: NOW, payload: "", sensitive: true });
+    });
+
     it("pauses at once and tells its owner when the connection is revoked", async () => {
         const id = await insertWatcher({ eventSource: MAIL, eventState: { seen: ["m1"] } });
 

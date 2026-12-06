@@ -111,7 +111,7 @@ schedule (`assertBotRoutineOptions`).
 
 The excerpt is kept in two places after a run, and the form says both. Before the run it is also held elsewhere, for a short time: on the watcher
 as `eventState.pendingRun.payload` until the queue accepts the run (`settleEventRun` removes it; a check that fires nothing blanks the text of
-one whose settlement was lost, once it is past `EVENT_PENDING_RUN_HORIZON_MS`, and keeps its firing; until that check the copy stays, even when the run was delivered; switching the watcher off blanks it too, since no check runs then, `eventStateSwitchedOff`), and as the arguments of the scheduled job and
+one whose settlement was lost, once it is past `EVENT_PENDING_RUN_HORIZON_MS`, and keeps its firing; until that check the copy stays, even when the run was delivered; switching the watcher off, or a pause after repeated failed checks or runs, blanks it too, since no check runs then, `eventStateSwitchedOff`), and as the arguments of the scheduled job and
 of the jobs queue. A job the platform gives up on after its retries is parked with its arguments, and that copy is outside the 28-day sweep.
 The two after a run:
 
