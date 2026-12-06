@@ -132,8 +132,10 @@ export const resolveTypedSelector = (typed: string, servers: ReadonlyArray<Known
     return matches.length === 0 ? null : selectorsFor(matches);
 };
 
-/** What tells a server apart from another of its name, from its key: a user server's host and path (never its query or
- * credentials), a computer's id. */
+/**
+ * What tells a server apart from another of its name, from its key: a user server's host and path (never its query or
+ * credentials), a computer's id.
+ */
 const serverPlaceOf = (key: string): string | undefined => {
     try {
         if (key.startsWith("device=")) {

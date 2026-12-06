@@ -98,6 +98,8 @@ export const collectTriggersForExport = internalQuery
                     model: trigger.model,
                     name: trigger.name,
                     nextTriggerAt: trigger.nextTriggerAt ?? null,
+                    // What the routine checks first is the owner's own setting; where it last looked (`precheckState`) is system bookkeeping and stays out.
+                    precheck: trigger.precheck ?? null,
                     quietWhenEmpty: trigger.quietWhenEmpty ?? null,
                     searchMode: trigger.searchMode ?? null,
                     systemPrompt: trigger.systemPrompt,
@@ -135,6 +137,9 @@ export const collectTriggerRunsForExport = internalQuery
             .withIndex("by_triggerId_startedAt", (q) => q.eq("triggerId", triggerId))
             .order("desc")
             .paginate({ cursor: cursor ?? null, numItems: EXPORT_RUN_PAGE });
+        // A thread watcher's run quotes the thread, and so does a routine that checks a thread first. A check-first run says so itself
+        // (`quotesThread`, recorded with its prompt), so a source added or removed later changes nothing about runs already made. A run that
+        // did not say (an event watcher's, which records none) falls back to the watched thread.
         const watchesThread = trigger.eventSource?.kind === "thread";
 
         return {
@@ -144,7 +149,8 @@ export const collectTriggerRunsForExport = internalQuery
             runs: page.page.map((run) => {
                 // A thread watcher's run quotes the watched thread in its payload and prompt, and the owner may no longer
                 // have access to that thread: neither is exported, as with a pending run (`withoutPendingPayload`).
-                const payload = watchesThread ? null : (run.payload ?? null);
+                const quotes = run.quotesThread ?? watchesThread;
+                const payload = quotes ? null : (run.payload ?? null);
 
                 return {
                     completedAt: run.completedAt ?? null,
@@ -153,7 +159,7 @@ export const collectTriggerRunsForExport = internalQuery
                     // Cut on a code point, so an emoji at the boundary is kept whole or left out, never halved.
                     payload: payload === null ? null : sliceUnits(payload, MAX_PAYLOAD_LENGTH),
                     payloadTruncated: payload !== null && payload.length > MAX_PAYLOAD_LENGTH,
-                    prompt: watchesThread ? null : (run.prompt ?? null),
+                    prompt: quotes ? null : (run.prompt ?? null),
                     startedAt: run.startedAt,
                     status: run.status,
                     threadId: run.threadId ?? null,

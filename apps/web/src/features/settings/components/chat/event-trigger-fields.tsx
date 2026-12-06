@@ -11,14 +11,12 @@ import {
 } from "@neore/backend/triggers/event-limits";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
-import { skipToken, useQuery } from "@tanstack/react-query";
 import { Clock, FileText, MessageSquare } from "lucide-react";
 import type { FC } from "react";
 import { useId, useState } from "react";
 
-import { useCRPC } from "@/lib/lunora/crpc";
+import ThreadSelect from "./thread-select";
 
 /** What an event trigger watches, as the server stores it (`vEventSource`). */
 export type EventSource =
@@ -165,29 +163,9 @@ interface EventTriggerFieldsProps {
     onChange: (event: EventFormState) => void;
 }
 
-const THREAD_CHOICES = 30;
-
 const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) => {
     const { i18n, t } = useLingui();
-    const crpc = useCRPC();
     const ids = { at: useId(), contains: useId(), cooldown: useId(), interval: useId(), selector: useId(), thread: useId(), url: useId() };
-    // The thread list is the picker's: recent chats, fetched only when the thread source is chosen.
-    const { data: threads } = useQuery(
-        crpc.chat.functions.searchThreads.queryOptions(
-            event.kind === "thread"
-                ? { excludeTemporary: true, paginationOpts: { cursor: null, endCursor: null, numItems: THREAD_CHOICES }, searchQuery: "" }
-                : skipToken,
-            { live: false },
-        ),
-    );
-    const choices = threads?.page ?? [];
-    // A thread the list no longer holds keeps a row of its own, so the trigger names it instead of its id.
-    const threadItems = [
-        ...(event.threadId !== "" && choices.every((thread) => thread._id !== event.threadId) ? [{ label: t`Selected thread`, value: event.threadId }] : []),
-        ...choices.map((thread) => {
-            return { label: thread.title || t`Untitled`, value: thread._id };
-        }),
-    ];
     const set = (patch: Partial<EventFormState>) => onChange({ ...event, ...patch });
     const [minTime] = useState(() => toLocalInput(Date.now() + 60_000));
 
@@ -215,7 +193,7 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
             </div>
 
             <p className="text-muted-foreground text-xs">
-                {t`The condition is checked without asking a model; the agent runs only when it comes true. You can keep ${MAX_ACTIVE_EVENT_WATCHERS} event triggers switched on at a time.`}
+                {t`The condition is checked without asking a model; the agent runs only when it comes true. You can keep ${MAX_ACTIVE_EVENT_WATCHERS} event triggers and routines that check first switched on at a time.`}
             </p>
 
             {event.kind === "page" && (
@@ -275,21 +253,7 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
             {event.kind === "thread" && (
                 <div className="space-y-1.5">
                     <Label htmlFor={ids.thread}>{t`Thread`}</Label>
-                    <Select items={threadItems} onValueChange={(value) => set({ threadId: value ?? "" })} value={event.threadId}>
-                        <SelectTrigger id={ids.thread}>
-                            <SelectValue placeholder={t`Pick a thread`} />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {event.threadId !== "" && choices.every((thread) => thread._id !== event.threadId) && (
-                                <SelectItem value={event.threadId}>{t`Selected thread`}</SelectItem>
-                            )}
-                            {choices.map((thread) => (
-                                <SelectItem key={thread._id} value={thread._id}>
-                                    {thread.title || t`Untitled`}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                    <ThreadSelect id={ids.thread} onChange={(threadId) => set({ threadId })} value={event.threadId} />
                     <p className="text-muted-foreground text-xs">{t`Fires when a message lands in it from a sub-agent, a model or another person. Your own messages do not count.`}</p>
                 </div>
             )}
