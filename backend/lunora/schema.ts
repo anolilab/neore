@@ -82,7 +82,7 @@ import {
     vTaskStatus,
     vVerdict,
 } from "./tasks/validators";
-import { vEventSource, vEventState, vWebhookSignatureScheme } from "./triggers/validators";
+import { vEventSource, vEventState, vPrecheck, vPrecheckSeen, vPrecheckState, vPrecheckUnreadable, vWebhookSignatureScheme } from "./triggers/validators";
 
 /** Hoisted so `streamDeltasFields` is readable as a value, not just a type. */
 export const streamDeltasFields = {
@@ -4498,6 +4498,9 @@ export const schema = defineSchema({
         prompt: v.optional(v.string()),
         // When the saved prompt is cleared (`pruneExpiredRunPrompts`): 28 days after the run settled. Set with the prompt.
         promptExpiresAt: v.optional(v.number()),
+        // Whether the saved prompt quoted text another person wrote in a thread a routine checks first (set with the prompt). The export blanks
+        // such a prompt and its payload by this, whatever the routine checks later; a row without it falls back to the routine as it is now.
+        quotesThread: v.optional(v.boolean()),
         startedAt: v.number(),
         // "filtered": a run that was skipped and ran nothing: a verified delivery whose payload failed the
         // trigger's filters, or a quiet routine's scheduled run with nothing to report. `error` holds the reason.
@@ -4516,6 +4519,8 @@ export const schema = defineSchema({
         // With `botComputer` too, the run may use the bot's shell and file tools (scheduled routines only).
         botComputer: v.optional(v.boolean()),
         botId: v.optional(v.id("bots")),
+        // Set exactly while `precheck` is, so the cap on switched-on watchers counts the routines that check first by index (`triggers/precheck.ts`).
+        checksFirst: v.optional(v.boolean()),
         createdAt: v.number(),
         // "agent" when the chat agent proposed this trigger and the person approved it (`chat/follow-ups.ts`); unset for one the person made.
         createdBy: v.optional(v.literal("agent")),
@@ -4560,6 +4565,17 @@ export const schema = defineSchema({
         nextTriggerAt: v.optional(v.number()),
         organizationId: v.optional(v.string()),
         payloadTemplate: v.optional(v.string()),
+        // Scheduled routines: look at these sources first and run the agent only when something changed (`triggers/precheck.ts`). Absent = off.
+        precheck: v.optional(vPrecheck),
+        // Where the check last looked, per source, and the run that holds the cursors. Never sent to a client.
+        // When each source of that check was last observed, so a report that arrives late is told from a current one (`triggers/precheck.ts`).
+        // The token of the run that holds those cursors (`precheckState.inFlight`): two runs can start in the same millisecond, so the start time alone
+        // cannot tell whose hold it is. A column of its own, because a field added inside `precheckState` is a changed shape (`triggers/precheck.ts`).
+        precheckHolder: v.optional(v.string()),
+        precheckSeen: v.optional(v.array(vPrecheckSeen)),
+        precheckState: v.optional(vPrecheckState),
+        // The sources of that check which could not be read, in a row (`triggers/precheck.ts`). Never sent to a client.
+        precheckUnreadable: v.optional(v.array(vPrecheckUnreadable)),
         // A bot routine that only posts when there is something to report (`triggers/quiet.ts`). Absent = off. Only with a botId.
         quietWhenEmpty: v.optional(v.boolean()),
         searchMode: v.optional(v.string()),
@@ -4588,6 +4604,7 @@ export const schema = defineSchema({
         .index("by_enabled_nextTriggerAt", ["enabled", "nextTriggerAt"])
         // The active-watcher cap counts one user's switched-on event triggers; the dispatcher reads the due ones in order. Both stop at a bound.
         .index("by_userId_type_enabled", ["userId", "type", "enabled"])
+        .index("by_userId_checksFirst_enabled", ["userId", "checksFirst", "enabled"])
         .index("by_type_enabled_nextTriggerAt", ["type", "enabled", "nextTriggerAt"]),
 
     twoFactor: defineTable({

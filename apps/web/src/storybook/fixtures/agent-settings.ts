@@ -103,6 +103,7 @@ const TRIGGER_BASE = {
     inputTemplate: "Summarize my inbox and highlight urgent items.",
     lastError: null,
     nextTriggerAt: null,
+    precheck: null,
     quietWhenEmpty: false,
     searchMode: null,
     systemPrompt: null,
