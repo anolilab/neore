@@ -61,7 +61,7 @@ describe("scheduleFollowUp", () => {
         await expect(run(context)).resolves.toMatchObject({ status: "created" });
         expect(context.runMutation).toHaveBeenCalledWith(
             expect.anything(),
-            expect.objectContaining({ ...REMINDER, threadId: "thread-1", toolCallId: "call-1", userId: "user-1" }),
+            expect.objectContaining({ ...REMINDER, promptMessageId: "prompt-1", threadId: "thread-1", toolCallId: "call-1", userId: "user-1" }),
         );
     });
 

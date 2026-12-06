@@ -122,6 +122,9 @@ export const createFollowUp = internalMutation
         cron: v.optional(v.string()),
         instructions: v.string(),
         kind: v.union(v.literal("reminder"), v.literal("task")),
+        // The run's own prompt (`runTurn`, recorded by the server): where the model's window ended. Everything on the path after it, up to
+        // the proposal, is judged too (`readHistory`).
+        promptMessageId: v.id("messages"),
         threadId: v.id("threads"),
         title: v.string(),
         // A call id names one call: an empty one would be shared by every call, so none is taken.
@@ -169,7 +172,7 @@ export const createFollowUp = internalMutation
         // What the run READ. An approved call runs with no messages (`agent/client/tool-approval.ts`), so the evidence is the thread's
         // saved rows, which the model cannot alter, as of the row the call was proposed in and on the path it read (`readHistory`). A file
         // attached to a message the person sent counts as untrusted text.
-        const rows = await readHistory(ctx, thread, args.toolCallId);
+        const rows = await readHistory(ctx, thread, args.toolCallId, args.promptMessageId);
 
         if (rows === undefined) {
             return refused(

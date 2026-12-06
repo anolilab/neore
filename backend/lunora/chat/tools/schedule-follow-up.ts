@@ -145,6 +145,7 @@ const scheduleFollowUpTool = createTool<z.infer<typeof inputSchema>, FollowUpRes
         try {
             return await context.runMutation(internal.chat.follow_ups.createFollowUp, {
                 ...input,
+                promptMessageId: context.runTurn?.promptMessageId as Id<"messages">,
                 threadId: context.threadId as Id<"threads">,
                 toolCallId: options.toolCallId,
                 userId: context.userId as string,

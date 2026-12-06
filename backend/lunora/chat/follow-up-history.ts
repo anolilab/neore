@@ -34,11 +34,11 @@ type Page = { continueCursor: string | null; isDone: boolean; page: Doc<"message
 
 /**
  * Up to `wanted` rows, newest first, in pages sized to the budget left, each row charged as read. Ends early at `stopAt` (the row that
- * satisfied it is the last). `undefined` when a row read takes the budget past its limit (checked as each row is charged, before it
- * can complete the read), or the budget is spent before `wanted` rows or the end of the rows: what was read cannot be trusted to be
- * all there is.
+ * satisfied it is the last). `undefined` when a page read takes the budget past its limit (the whole page is charged first, before any
+ * of it can complete the read), or the budget is spent before `wanted` rows or the end of the rows: what was read cannot be trusted to
+ * be all there is.
  */
-const readNewest = async (
+export const readNewest = async (
     meter: ByteMeter,
     wanted: number,
     readPage: (cursor: string | null, pageSize: number) => Promise<Page>,
@@ -57,15 +57,16 @@ const readNewest = async (
         const pageSize = Math.max(Math.min(wanted - rows.length, Math.floor((meter.limit - meter.used) / ROW_MAX_BYTES)), 1);
         const { continueCursor, isDone, page } = await readPage(cursor, pageSize);
 
+        // Every row of the page was read, whichever one satisfies the read: all are charged before any is judged, and a page that takes the
+        // budget past its limit ends the read. The page bound only keeps one row from being far too much; what is left of the
+        // transaction's reads belongs to the writes that follow.
+        meter.used += page.reduce((sum, row) => sum + approxRowBytes(row), 0);
+
+        if (meter.used > meter.limit) {
+            return undefined;
+        }
+
         for (const row of page) {
-            meter.used += approxRowBytes(row);
-
-            // A row that takes the budget past its limit ends the read, whatever it was for: the page bound only keeps one row from being
-            // far too much, and what is left of the transaction's reads belongs to the writes that follow.
-            if (meter.used > meter.limit) {
-                return undefined;
-            }
-
             if (!takes(row)) {
                 continue;
             }
@@ -107,12 +108,12 @@ const findProposal = async (ctx: MutationCtx, meter: ByteMeter, threadId: Id<"th
     return last !== undefined && holdsToolCall(last.message, toolCallId) ? last : undefined;
 };
 
-/** The newest `DEFAULT_RECENT_MESSAGES` successful rows of one kind (tool rows, or the rest) at or below the proposal's order. */
+/** The newest `DEFAULT_RECENT_MESSAGES` successful rows of one kind (tool rows, or the rest) at or below `anchor`'s position. */
 const newestOfKind = async (
     ctx: MutationCtx,
     meter: ByteMeter,
     threadId: Id<"threads">,
-    proposal: Doc<"messages">,
+    anchor: Doc<"messages">,
     tool: boolean,
 ): Promise<Doc<"messages">[] | undefined> =>
     await readNewest(
@@ -122,80 +123,82 @@ const newestOfKind = async (
             await ctx.db
                 .query("messages")
                 .withIndex("threadId_status_tool_order_stepOrder", (q) =>
-                    q.eq("threadId", threadId).eq("status", "success").eq("tool", tool).lte("order", proposal.order),
+                    q.eq("threadId", threadId).eq("status", "success").eq("tool", tool).lte("order", anchor.order),
                 )
                 .order("desc")
                 .paginate({ cursor, numItems: pageSize }),
         undefined,
-        // The index bounds `order` only: a later step of the same reply (a result another tool saved while the card waited) shares the
-        // proposal's order, and the model that proposed it never read that row. Position is `compareBranchRows`' (order, step, creation, id).
-        (row) => compareBranchRows(row, proposal) <= 0,
+        // The index bounds `order` only: a later step of the same reply shares the anchor's order, and the model never read it at the
+        // anchor. Position is `compareBranchRows`' (order, step, creation, id).
+        (row) => compareBranchRows(row, anchor) <= 0,
     );
 
 /**
- * The candidates that lie on the path the run read: the proposal's ancestors (the prompt's and the chain of the reply that led to the
- * proposal), as the model's own read filters its page (`agent/client/search.ts`, `contextPathIds`). A chat that was never branched has
- * every row on its one path. Rows of an edited-away or regenerated branch are not on it, so what an abandoned branch fetched or who
- * wrote there cannot refuse a follow-up proposed on the branch the person kept. `undefined` when the path cannot be established (the
- * proposal is not found at the top of the walk, or the walk was cut by its row cap or the shared budget before the oldest candidate).
+ * Everything the proposing run read that could be untrusted, on the path it read, from server-owned rows only:
+ *
+ * 1. its WINDOW, the one `agent/client/search.ts` read when the run began: the newest `DEFAULT_RECENT_MESSAGES` successful rows at or
+ *    below the run's prompt, tool rows and the rest MERGED by position. A row in the merged top N is in the top N of its own kind, so
+ *    the newest N of each kind apart (anchored at the prompt) can only add rows;
+ * 2. every successful row the run saved on the proposal's path after the prompt, up to the proposal: the steps of its own reply, which
+ *    the model held in memory rather than read again. These are NOT counted against a window: how many a reply saves is not bounded, and
+ *    a web result the model read must not drop out of a newest-100 ranking because later steps pushed it down.
+ *
+ * Rows saved after the proposal (while the card waited, or a later step of the same reply) are in neither. Rows of an edited-away or
+ * regenerated branch are not on the path (`walkPath` from the proposal, as the model's read filters its page by `contextPathIds`).
+ *
+ * `promptMessageId` is the run's own (`runTurn`, recorded by the server; a continuation's snapshot still names the reply's first prompt,
+ * and everything after it on the path is judged). It must be a row of this chat before the proposal and on the proposal's path.
+ *
+ * Limits: up to 2N rows of the window are judged, so it may refuse for a row the model did not see, never the other way round; it
+ * assumes the run's context is the default N (`contextOptions.recentMessages`, which the interactive chat run does not change, and no run
+ * turns on the context's text or vector search, whose hits would sit outside both reads); and a chat whose window, or whose rows
+ * between the prompt and the proposal, or whose path, cannot be read within `HISTORY_READ_BYTES` answers `undefined`: the caller refuses,
+ * never judges part of it.
  */
-const candidatesOnPath = async (
+export const readHistory = async (
     ctx: MutationCtx,
-    meter: ByteMeter,
     thread: Doc<"threads">,
-    proposal: Doc<"messages">,
-    candidates: Doc<"messages">[],
+    toolCallId: string,
+    promptMessageId: Id<"messages">,
 ): Promise<Doc<"messages">[] | undefined> => {
-    if (!thread.activeLeafMessageId || candidates.length === 0) {
-        return candidates;
-    }
+    const meter: ByteMeter = { limit: HISTORY_READ_BYTES, used: 0 };
+    const prompt = await ctx.db.get("messages", promptMessageId);
 
-    const stopBelowOrder = Math.min(...candidates.map((row) => row.order));
-
-    // The walk charges the row it starts from, which it does not fetch: the proposal was read, and charged, by `findProposal`.
-    meter.used = Math.max(meter.used - approxRowBytes(proposal), 0);
-
-    const { next, rows } = await walkPath(ctx, thread._id, proposal, { limit: PATH_WALK_ROWS, meter, stopBelowOrder });
-
-    if (rows[0]?._id !== proposal._id || (next !== null && next.order >= stopBelowOrder)) {
+    if (prompt === null || prompt.threadId !== thread._id) {
         return undefined;
     }
 
-    const onPath = new Set(rows.map((row) => row._id as string));
+    meter.used += approxRowBytes(prompt);
 
-    return candidates.filter((row) => onPath.has(row._id as string));
-};
-
-/**
- * A superset of the rows the model's recent context held when it proposed the call, on the path it read, from server-owned rows only.
- * The model reads the newest `DEFAULT_RECENT_MESSAGES` successful rows up to its own latest row with tool-result rows and the rest
- * MERGED by position, so a row it saw can rank below 100 once the proposal's own rows are saved (the proposal shares the prompt's
- * position). A row in the merged top N is in the top N of its own kind, so reading the newest N of each kind apart can only add rows.
- * Limits: up to 2N rows are judged, so it may refuse for a row the model did not see, never the other way round; it assumes the run's
- * context is the default N (`contextOptions.recentMessages`, which the interactive chat run does not change, and no run turns on the
- * context's text or vector search, whose hits would sit outside both reads); and a chat whose rows, or whose path, cannot be read
- * within `HISTORY_READ_BYTES` (a few hundred long pastes) answers `undefined`: the caller refuses, never judges part of it.
- */
-export const readHistory = async (ctx: MutationCtx, thread: Doc<"threads">, toolCallId: string): Promise<Doc<"messages">[] | undefined> => {
-    const meter: ByteMeter = { limit: HISTORY_READ_BYTES, used: 0 };
     const proposal = await findProposal(ctx, meter, thread._id, toolCallId);
 
-    if (proposal === undefined) {
+    if (proposal === undefined || compareBranchRows(prompt, proposal) >= 0 || meter.used > meter.limit) {
         return undefined;
     }
 
-    const plain = await newestOfKind(ctx, meter, thread._id, proposal, false);
-    const tool = plain === undefined ? undefined : await newestOfKind(ctx, meter, thread._id, proposal, true);
+    const plain = await newestOfKind(ctx, meter, thread._id, prompt, false);
+    const tool = plain === undefined ? undefined : await newestOfKind(ctx, meter, thread._id, prompt, true);
 
     if (plain === undefined || tool === undefined) {
         return undefined;
     }
 
-    return await candidatesOnPath(
-        ctx,
-        meter,
-        thread,
-        proposal,
-        [...plain, ...tool].toSorted((a, b) => a.order - b.order || a.stepOrder - b.stepOrder),
-    );
+    const window = [...plain, ...tool];
+    const stopBelowOrder = Math.min(prompt.order, ...window.map((row) => row.order));
+
+    // The walk charges the row it starts from, which it does not fetch: the proposal was read, and charged, by `findProposal`.
+    meter.used = Math.max(meter.used - approxRowBytes(proposal), 0);
+
+    const { next, rows: path } = await walkPath(ctx, thread._id, proposal, { limit: PATH_WALK_ROWS, meter, stopBelowOrder });
+
+    // The path must start at the proposal, reach the prompt, and go down to the oldest row of the window: a walk cut by its row cap or the
+    // budget before that has not shown which rows are on it.
+    if (path[0]?._id !== proposal._id || (next !== null && next.order >= stopBelowOrder) || path.every((row) => row._id !== prompt._id)) {
+        return undefined;
+    }
+
+    const onPath = new Set(path.map((row) => row._id as string));
+    const ownSteps = path.filter((row) => row.status === "success" && compareBranchRows(row, prompt) > 0);
+
+    return [...window.filter((row) => onPath.has(row._id as string)), ...ownSteps];
 };

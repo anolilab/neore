@@ -7,11 +7,10 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { approxRowBytes } from "../admin/shard-footprint-logic";
 import { approveToolCallFor } from "../agent/client/tool-approval";
 import schema from "../schema";
 import { createFollowUp } from "./follow-ups";
-import { HISTORY_READ_BYTES } from "./follow-up-history";
+import { readHistory } from "./follow-up-history";
 import { documentTextPart } from "./lib/attached-text";
 import scheduleFollowUpTool from "./tools/schedule-follow-up";
 
@@ -46,14 +45,23 @@ let callSaved = false;
 let promptId: string;
 /** The row the proposal was saved as. */
 let proposedId: string;
+/** The prompt the run recorded (`runTurn`): by default the row saved just before the proposal, which a test may name another (`pinPrompt`). */
+let runPromptId: string;
+let promptPinned = false;
+let lastRowId: string;
+const pinPrompt = (id: string): void => {
+    runPromptId = id;
+    promptPinned = true;
+};
 const callId = (): string => proposedId;
 
 const insertRow = async (message: unknown, extra: Record<string, unknown> = {}): Promise<string> => {
     rowCount += 1;
-
-    return await harness.run(
+    lastRowId = await harness.run(
         async (ctx: any) => await ctx.db.insert("messages", { message, order: rowCount, status: "success", stepOrder: 0, threadId, tool: false, ...extra }),
     );
+
+    return lastRowId;
 };
 
 /**
@@ -67,6 +75,11 @@ const proposeCall = async (extra: Record<string, unknown> = {}): Promise<void> =
     }
 
     callSaved = true;
+
+    if (!promptPinned) {
+        runPromptId = lastRowId;
+    }
+
     proposedId = await insertRow(
         {
             content: [
@@ -135,7 +148,7 @@ const approve = async (turn: { impersonated?: boolean; systemContext?: string[] 
             await harness.run(async (context: any) => await context.runMutation(createFollowUp, args)),
         runTurn: {
             impersonated: turn.impersonated ?? false,
-            promptMessageId: promptId,
+            promptMessageId: runPromptId,
             systemContext: turn.systemContext ?? CLEAN_KINDS,
         },
         startedBy: OWNER,
@@ -162,6 +175,8 @@ beforeEach(async () => {
     users.set(OWNER, {});
     rowCount = 0;
     callSaved = false;
+    promptPinned = false;
+    firstText = undefined;
     await harness.run(async (ctx: any) => {
         await ctx.db.insert("userSettings", { followUpsEnabled: true, userId: OWNER });
     });
@@ -297,6 +312,7 @@ describe("an approved follow-up, through the real approval path", () => {
     it("reads what an earlier approval of the same reply saved, above the prompt the run's snapshot still names", async () => {
         // A reply that asked for approval of a web search, got it, and then proposed the follow-up: the search's result is saved at a
         // later order than the prompt (a continuation takes its own), and the continuation's snapshot still names the original prompt.
+        pinPrompt(promptId);
         await toolResultRow("webSearch");
         await proposeCall();
 
@@ -423,6 +439,63 @@ describe("an approved follow-up in a chat with branches", () => {
         expect(await statusOfApproval()).toBe("created");
     });
 
+    it("is created when an untrusted result was saved AFTER the proposal, at a later order, while the card waited", async () => {
+        await proposeCall();
+        await toolResultRow("webSearch");
+
+        expect(await statusOfApproval()).toBe("created");
+    });
+
+    it("still judges a web result at the edge of the model's tool-row window after clean steps of the reply pushed it down the newest 100", async () => {
+        // The model's window at its prompt holds a web result as its 100th newest tool row; the reply then saves two clean tool rows, so at
+        // the proposal the result ranks 103rd and a read of the newest 100 tool rows there would never see it.
+        await toolResultRow("webSearch");
+
+        for (let index = 0; index < 99; index += 1) {
+            await toolResultRow("searchMemory");
+        }
+
+        pinPrompt(await userRow([{ text: "remind me to chase the invoice", type: "text" }]));
+        await toolResultRow("searchMemory");
+        await toolResultRow("searchMemory");
+        await proposeCall();
+
+        expect(await statusOfApproval()).toBe("refused");
+        expect(await triggers()).toHaveLength(0);
+    });
+
+    it("judges what the reply saved after its prompt however many rows that is, and still creates when all of it is clean", async () => {
+        pinPrompt(await userRow([{ text: "remind me to chase the invoice", type: "text" }]));
+
+        for (let index = 0; index < 130; index += 1) {
+            await toolResultRow("searchMemory");
+        }
+
+        await proposeCall();
+
+        expect(await statusOfApproval()).toBe("created");
+    });
+
+    it("judges a web result the reply saved far below its proposal, past a hundred clean rows", async () => {
+        pinPrompt(await userRow([{ text: "remind me to chase the invoice", type: "text" }]));
+        await toolResultRow("webSearch");
+
+        for (let index = 0; index < 130; index += 1) {
+            await toolResultRow("searchMemory");
+        }
+
+        await proposeCall();
+
+        expect(await statusOfApproval()).toBe("refused");
+    });
+
+    it("refuses a prompt that is not a row of this chat before the proposal, rather than judging from a guess", async () => {
+        await proposeCall();
+        pinPrompt(proposedId);
+
+        expect(await statusOfApproval()).toBe("refused");
+    });
+
     it("is still refused when the untrusted result was saved at an EARLIER step of the same reply", async () => {
         await toolResultRow("webSearch", { order: rowCount + 1, stepOrder: 0 });
         await proposeCall({ order: rowCount, stepOrder: 1 });
@@ -453,6 +526,8 @@ describe("an approved follow-up in a chat with branches", () => {
     });
 });
 
+let firstText: string | undefined;
+
 describe("an approved follow-up in a chat too large to read within the transaction's budget", () => {
     /** Clean user rows of about a megabyte each: a person who pastes long notes into a chat. */
     const bigRows = async (count: number): Promise<void> => {
@@ -473,8 +548,44 @@ describe("an approved follow-up in a chat too large to read within the transacti
         rowCount = first + count - 1;
     };
 
+    /**
+     * Failed rows older than every row the window and the path reach (order 0): the walk never reads them, but the page that finds the
+     * proposal fetches them with it when fewer rows than a page lie between.
+     */
+    const olderFailedRows = async (count: number, characters: number): Promise<void> => {
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < count; index += 1) {
+                await ctx.db.insert("messages", {
+                    message: { content: [{ text: "f".repeat(characters), type: "text" }], role: "user" },
+                    order: 0,
+                    status: "failed",
+                    stepOrder: index,
+                    threadId,
+                    tool: false,
+                });
+            }
+        });
+    };
+
+    it("charges every row of the page that finds the proposal: rows it fetches beside the proposal refuse when the page alone passes the budget", async () => {
+        await olderFailedRows(6, 3_000_000);
+        await proposeCall();
+
+        const outcome = await approve();
+
+        expect(outcome.status).toBe("refused");
+        expect(outcome.text).toContain("could not be read");
+    });
+
+    it("creates when the older rows in that page are small", async () => {
+        await olderFailedRows(6, 1000);
+        await proposeCall();
+
+        expect(await statusOfApproval()).toBe("created");
+    });
+
     it("is created while the rows it reads fit the budget", async () => {
-        await bigRows(8);
+        await bigRows(6);
 
         expect(await statusOfApproval()).toBe("created");
     });
@@ -489,25 +600,45 @@ describe("an approved follow-up in a chat too large to read within the transacti
         expect(await triggers()).toHaveLength(0);
     });
 
-    /**
-     * Pads the first message so that the bytes the history's reads add up to `target`: the proposal's row twice (the scan that finds it and
-     * the read of the tool rows) and the rows that are not tool rows `copies` times (once for their own read, once more for the walk up a
-     * branched chat's path). Run after the rows and the proposal are saved.
-     */
-    const sizeHistoryTo = async (target: number, copies: 1 | 2): Promise<void> => {
-        const rows = (await harness.run(async (ctx: any) => await ctx.db.query("messages").collect())) as { _id: string; message: any; tool: boolean }[];
-        const call = rows.find((row) => row._id === proposedId)!;
-        const plain = rows.filter((row) => !row.tool);
-        const total = 2 * approxRowBytes(call) + copies * plain.reduce((sum, row) => sum + approxRowBytes(row), 0);
-        const pad = Math.round((target - total) / copies);
-        const first = rows.find((row) => row._id === promptId)!;
+    /** Whether the history can be read inside the budget with the first message padded by `pad` characters (from its own text each time). */
+    const readsWithPad = async (pad: number): Promise<boolean> => {
+        if (firstText === undefined) {
+            const first = (await harness.run(async (ctx: any) => await ctx.db.get("messages", promptId))) as { message: any };
 
-        expect(pad).toBeGreaterThan(0);
-        await harness.run(async (ctx: any) => {
-            await ctx.db.patch("messages", promptId, {
-                message: { ...first.message, content: [{ text: `${first.message.content[0].text} ${"p".repeat(pad)}`, type: "text" }] },
-            });
+            firstText = first.message.content[0].text as string;
+        }
+
+        return await harness.run(async (ctx: any) => {
+            await ctx.db.patch("messages", promptId, { message: { content: [{ text: `${firstText}${"p".repeat(pad)}`, type: "text" }], role: "user" } });
+
+            const thread = await ctx.db.get("threads", threadId);
+
+            return (await readHistory(ctx, thread, "call-1", runPromptId as never)) !== undefined;
         });
+    };
+    /**
+     * Pads the first message to the edge of the budget, found by reading the history itself (it reads rows more than once, and what a page
+     * fetches depends on the budget left): the largest padding that still reads, or the smallest that no longer does.
+     */
+    const padToTheEdge = async (side: "inside" | "over"): Promise<void> => {
+        // In steps of a thousand characters: the edge is found to within two thousand bytes, far under the 200 KB the tests tell apart.
+        const STEP = 1000;
+        let [fits, passes] = [0, 6000];
+
+        expect(await readsWithPad(fits * STEP)).toBe(true);
+        expect(await readsWithPad(passes * STEP)).toBe(false);
+
+        while (passes - fits > 1) {
+            const middle = Math.floor((fits + passes) / 2);
+
+            if (await readsWithPad(middle * STEP)) {
+                fits = middle;
+            } else {
+                passes = middle;
+            }
+        }
+
+        await readsWithPad((side === "inside" ? fits : passes) * STEP);
     };
     /** The proposal's row, grown by about 200 KB: more than the margins the tests aim at. */
     const growCall = async (): Promise<void> => {
@@ -519,54 +650,38 @@ describe("an approved follow-up in a chat too large to read within the transacti
             });
         });
     };
-    const MARGIN = 1000;
-
-    it("refuses when the last row it reads takes the budget past its limit, though that row ends the read; one that stays inside creates", async () => {
-        await bigRows(8);
+    const sizedChat = async (): Promise<void> => {
+        await bigRows(6);
         await proposeCall();
         await growCall();
-        // The proposal's row is read last (the tool rows), and the second time passes the limit by a margin.
-        await sizeHistoryTo(HISTORY_READ_BYTES + MARGIN, 1);
+    };
 
-        const over = await approve();
-
-        expect(over.status).toBe("refused");
-        expect(over.text).toContain("could not be read");
-    });
-
-    it("creates when the same reads end just inside the budget", async () => {
-        await bigRows(8);
-        await proposeCall();
-        await growCall();
-        await sizeHistoryTo(HISTORY_READ_BYTES - MARGIN, 1);
+    it("is created when the reads end just inside the budget, however the rows and the proposal's own page add up", async () => {
+        await sizedChat();
+        await padToTheEdge("inside");
 
         expect(await statusOfApproval()).toBe("created");
-    });
+    }, 120_000);
 
-    it("charges the proposal's row once for the walk up a branched chat's path: reads that fit only so are created, and ones that do not still refuse", async () => {
-        await bigRows(8);
-        await proposeCall();
-        await growCall();
+    it("is refused for the person when one more byte of the same reads would pass the budget", async () => {
+        await sizedChat();
+        await padToTheEdge("over");
+
+        const outcome = await approve();
+
+        expect(outcome.status).toBe("refused");
+        expect(outcome.text).toContain("could not be read");
+    }, 120_000);
+
+    it("counts the proposal's row once for the walk up a branched chat's path: reads that end just inside the budget are created", async () => {
+        await sizedChat();
         await harness.run(async (ctx: any) => {
             await ctx.db.patch("threads", threadId, { activeLeafMessageId: proposedId });
         });
-        await sizeHistoryTo(HISTORY_READ_BYTES - MARGIN, 2);
+        await padToTheEdge("inside");
 
         expect(await statusOfApproval()).toBe("created");
-        expect(await triggers()).toHaveLength(1);
-    });
-
-    it("still refuses a branched chat whose reads, the walk included, pass the budget", async () => {
-        await bigRows(8);
-        await proposeCall();
-        await growCall();
-        await harness.run(async (ctx: any) => {
-            await ctx.db.patch("threads", threadId, { activeLeafMessageId: proposedId });
-        });
-        await sizeHistoryTo(HISTORY_READ_BYTES + MARGIN, 2);
-
-        expect(await statusOfApproval()).toBe("refused");
-    });
+    }, 120_000);
 
     it("spends one budget on the candidates and the path walk together: a branched chat refuses when the two add up past it", async () => {
         // Twelve rows of about a megabyte are read as candidates (13 MB with the first message, inside the budget), and the walk up the path

@@ -93,44 +93,54 @@ const proposal = (overrides: Record<string, unknown> = {}) => {
     };
 };
 
-/** The proposals saved as rows, by chat and call: the write judges the chat as of the row of the call it answers. */
-const proposals = new Set<string>();
+/** The proposals saved as rows, by chat and call, with the prompt each answers: the write judges the chat from the call's row and the run's prompt. */
+const proposals = new Map<string, string>();
 
-const saveProposal = async (threadId: string, toolCallId: string): Promise<void> => {
-    if (proposals.has(`${threadId}:${toolCallId}`)) {
-        return;
+/** Saves the person's prompt and the assistant's call under it, once per chat and call; answers the prompt's id. */
+const saveProposal = async (threadId: string, toolCallId: string): Promise<string> => {
+    const known = proposals.get(`${threadId}:${toolCallId}`);
+
+    if (known !== undefined) {
+        return known;
     }
 
-    proposals.add(`${threadId}:${toolCallId}`);
-    await harness.run(async (ctx: any) => {
+    const promptId: string = await harness.run(async (ctx: any) => {
         const rows: unknown[] = await ctx.db
             .query("messages")
             .withIndex("by_threadId_order_stepOrder", (q: any) => q.eq("threadId", threadId))
             .collect();
-
-        await ctx.db.insert("messages", {
-            message: {
-                content: [
-                    { text: "remind me", type: "text" },
-                    { input: {}, toolCallId, toolName: "scheduleFollowUp", type: "tool-call" },
-                ],
-                role: "assistant",
-            },
-            order: rows.length + 1,
+        const order = rows.length + 1;
+        const id = await ctx.db.insert("messages", {
+            message: { content: [{ text: "remind me", type: "text" }], role: "user" },
+            order,
             status: "success",
             stepOrder: 0,
             threadId,
+            tool: false,
+        });
+
+        await ctx.db.insert("messages", {
+            message: { content: [{ input: {}, toolCallId, toolName: "scheduleFollowUp", type: "tool-call" }], role: "assistant" },
+            order,
+            status: "success",
+            stepOrder: 1,
+            threadId,
             tool: true,
         });
+
+        return id;
     });
+
+    proposals.set(`${threadId}:${toolCallId}`, promptId);
+
+    return promptId;
 };
 
 const create = async (userId: string, threadId: string, fields: Record<string, unknown> = {}): Promise<any> => {
     const call = proposal(fields);
+    const promptMessageId = await saveProposal(threadId, call.toolCallId);
 
-    await saveProposal(threadId, call.toolCallId);
-
-    return await harness.run(async (ctx: any) => await ctx.runMutation(createFollowUp, { ...call, threadId, userId }));
+    return await harness.run(async (ctx: any) => await ctx.runMutation(createFollowUp, { ...call, promptMessageId, threadId, userId }));
 };
 
 /** The status of one call's answer. */
