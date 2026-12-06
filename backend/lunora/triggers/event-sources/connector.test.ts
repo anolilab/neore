@@ -141,6 +141,25 @@ describe("the mail source", () => {
         await expect(check(new Error("fetch failed"), {})).rejects.toThrow("fetch failed");
     });
 
+    it("holds a full firing of mail that mixes emoji (two characters each in what a run receives) with `<`, counting both as the payload does", async () => {
+        const inbox = Array.from({ length: CONNECTOR_MAX_PER_FIRING }, (_unused, index) =>
+            mail(`e${String(index)}`, {
+                receivedAt: NOW - (CONNECTOR_MAX_PER_FIRING - index) * 1000,
+                sender: "😀".repeat(40),
+                snippet: "<".repeat(160),
+                subject: "<".repeat(120),
+            }),
+        );
+        const result = await check(inbox, { seen: [] });
+
+        if (!result.fired) {
+            throw new Error("expected a firing");
+        }
+
+        expect(result.holds).toHaveLength(CONNECTOR_MAX_PER_FIRING);
+        expect(fitsEventExcerpt(result.excerpt ?? "")).toBe(true);
+    });
+
     it("hands out a full window of mail whose descriptions are full of `<` within the firings the window allows, five at a firing", async () => {
         const heavy = "<".repeat(200);
         const inbox = Array.from({ length: GMAIL_INBOX_MAX_ITEMS }, (_unused, index) =>

@@ -42,13 +42,14 @@ const oneLine = (value: string, max: number): string => redactSecrets(value).rep
  */
 const MAX_ESCAPED_PER_MESSAGE = Math.floor((MAX_INPUT_EXCERPT - 2 * (CONNECTOR_MAX_PER_FIRING - 1)) / CONNECTOR_MAX_PER_FIRING);
 
-/** `text` cut so that it is no longer than `max` once its `<` are escaped. */
+/** `text` cut so that it is no longer than `max` once its `<` are escaped, counted as the payload counts (UTF-16 units). */
 const cutEscaped = (text: string, max: number): string => {
     let room = max;
     let kept = 0;
 
     for (const character of text) {
-        room -= character === "<" ? 4 : 1;
+        // In the units the budget is counted in (`String#length`): a `<` is four, and a character outside the basic plane (an emoji) is two.
+        room -= character === "<" ? 4 : character.length;
 
         if (room < 0) {
             break;
