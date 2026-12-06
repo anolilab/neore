@@ -35,12 +35,22 @@ const paired = (target: PairedChat, changes: Record<string, unknown> = {}) => {
 let reads: (Record<string, unknown> | null)[];
 let fetchCalls: { body: unknown; url: string }[];
 let fetchImpl: () => Promise<Response>;
+/** Reads (by query path) that reject once, as a transient failure does. */
+let failing: string[];
 
 const ctx = () => {
     let read = 0;
 
     return {
         runQuery: async (path: string) => {
+            const failure = failing.indexOf(path);
+
+            if (failure !== -1) {
+                failing.splice(failure, 1);
+
+                throw new Error(`the read failed: https://api.telegram.org/bot${TOKEN}/getMe`);
+            }
+
             if (path === "messenger_functions:getConnectionById") {
                 const row = reads[Math.min(read, reads.length - 1)];
 
@@ -63,6 +73,7 @@ let logged: unknown[][];
 
 beforeEach(() => {
     reads = [paired(TELEGRAM)];
+    failing = [];
     fetchCalls = [];
     fetchImpl = async () => new Response('{"ok":true}', { status: 200 });
     logged = [];
@@ -207,6 +218,37 @@ describe("sendToPairedChat", () => {
         reads = [paired(TELEGRAM, { platformUserId: "someone-else" })];
         await sendToPairedChat(ctx(), TELEGRAM, compose);
         expect(order).toHaveLength(1);
+    });
+
+    it.each(["messenger_functions:getConnectionById", "auth_functions:getDecryptedMessengerKeysQuery"])(
+        "turns a read of %s that rejects into a retryable failure with a fixed reason, and the next attempt sends",
+        async (path) => {
+            failing = [path];
+
+            const outcome = await sendToPairedChat(ctx(), TELEGRAM, "hello");
+
+            expect(outcome).toEqual({ reason: "read_failed", status: "retry" });
+            expect(fetchCalls).toEqual([]);
+            expect(JSON.stringify([outcome, logged])).not.toContain("SECRET");
+
+            await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ status: "sent" });
+        },
+    );
+
+    it("treats a text that cannot be composed as the same retryable failure, and sends nothing", async () => {
+        const outcome = await sendToPairedChat(ctx(), TELEGRAM, async () => {
+            throw new Error(`the lock read failed: https://x/bot${TOKEN}`);
+        });
+
+        expect(outcome).toEqual({ reason: "read_failed", status: "retry" });
+        expect(fetchCalls).toEqual([]);
+        expect(JSON.stringify([outcome, logged])).not.toContain("SECRET");
+    });
+
+    it("keeps a refusal final: a pairing that no longer matches is not a read failure and is not retried", async () => {
+        reads = [paired(TELEGRAM, { platformUserId: "someone-else" })];
+
+        await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ reason: "pairing_changed", status: "refused" });
     });
 
     it("leaves the bot token and the platform's words out of the outcome and the logs", async () => {

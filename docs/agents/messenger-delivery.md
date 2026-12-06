@@ -25,7 +25,9 @@ Rules live in `backend/lunora/messenger/AGENTS.md`; this is the reasoning and th
   claims the run (`claimFence`, scope `messenger-delivery`), applies the per-owner cap (`messenger/delivery`, 30 an hour),
   and schedules the action. A redelivered settle claims the same key and sends nothing; a schedule that throws releases the
   claim, so a redelivery can try again. So does a limiter that could not answer (`limiterFailed`, a storage failure): only a
-  reached cap keeps the claim and closes the run.
+  reached cap keeps the claim and closes the run. The cap's unit is taken before the schedule, so a schedule that throws gives
+  back that one unit too (`refund`: this attempt's own, no other run's), or a scheduler outage with the settlement redelivered
+  would spend the owner's hourly cap on nothing.
 - A routine's run records at its first settlement the connection it owes (`triggerExecutions.deliverTo`) and whether it was
   scheduled (`deliveryQueued`). A redelivered settlement retries only an unscheduled one, to that connection: not one
   enabled after the run, and not a second one once the 7-day claim has expired. Task rounds settle once (`completeRound`
@@ -35,7 +37,10 @@ Rules live in `backend/lunora/messenger/AGENTS.md`; this is the reasoning and th
 - `announceRun` (the action) first reads the routine or task's current `deliverTo` and the owner's erasure state
   (`readDeliveryTarget`) and sends nothing unless it still names the scheduled connection, then the connection, the bot
   token (existing decrypted-keys query) and the connection again, and sends only when owner, platform, contact and chat
-  still match what was scheduled. This runs on every attempt, a delayed retry included. Plain text only; Slack gets the
+  still match what was scheduled. This runs on every attempt, a delayed retry included. A read that fails on the way (the setting,
+  the connection, the keys, the thread lock) is the outcome `read_failed`, retried once like a transient send failure, and its
+  exception text is never logged (it can carry a URL or a credential); a read that says the setting or pairing changed is a
+  final refusal, never retried. Plain text only; Slack gets the
   text escaped (`&`, `<`, `>`) with `mrkdwn` off, so a routine's name cannot become a link or a mention. A failure to READ an
   answer's body (a timeout, a reset) is retried like a failure to get one; only an answer that says it was refused is final.
 - A failure is logged by a fixed reason (`http_429`, `timeout`, `rejected`, ...) and nothing else: Telegram's URL carries

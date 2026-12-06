@@ -24,6 +24,8 @@ const state = vi.hoisted(() => {
         rateOk: true,
         sendOutcome: { status: "sent" } as { reason?: string; status: string },
         sent: [] as string[],
+        /** Reads of the routine or task's setting that reject once each before one answers, as a transient failure does. */
+        targetFails: 0,
         /** What the routine or task names right now, and whether the owner's erasure has begun (`readDeliveryTarget`). */
         target: { connectionId: "conn-1" as null | string, deleting: false },
     };
@@ -102,6 +104,7 @@ beforeEach(() => {
     state.deleting = false;
     state.rateOk = true;
     state.limiterFailed = false;
+    state.targetFails = 0;
     state.lock = "open";
     state.sendOutcome = { status: "sent" };
     state.sent = [];
@@ -231,6 +234,12 @@ describe("announceRun", () => {
         ({
             runQuery: async (path: string) => {
                 if (path === "notifications_messenger_delivery:readDeliveryTarget") {
+                    if (state.targetFails > 0) {
+                        state.targetFails -= 1;
+
+                        throw new Error("the read failed: https://api.telegram.org/botSECRET/getMe");
+                    }
+
                     // The lock can commit after the setting was read and before the send.
                     state.lock = lock === "locked-after-target" ? "locked" : state.lock;
 
@@ -283,6 +292,41 @@ describe("announceRun", () => {
         await announceRun(withLock("open"), announcement);
         await announceRun(withLock("open"), { ...announcement, attempt: 1 });
 
+        expect(state.sent).toEqual([]);
+    });
+
+    it("retries once when the setting cannot be read, then sends; and ends with a fixed reason when it keeps failing", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+        state.targetFails = 1;
+        await announceRun(withLock("open"), announcement);
+
+        expect(state.sent).toEqual([]);
+        expect(scheduled).toHaveLength(1);
+        expect(scheduled[0]).toMatchObject({ args: { attempt: 1 }, delay: 30_000, options: { shardKey: OWNER } });
+
+        // The retry runs: the read works now, and the announcement goes out.
+        await announceRun(withLock("open"), { ...announcement, attempt: 1 });
+        expect(state.sent).toHaveLength(1);
+
+        // A read that keeps failing: the retry has none left, so it ends there, logged by its reason alone.
+        scheduled.length = 0;
+        state.targetFails = 2;
+        await announceRun(withLock("open"), announcement);
+        await announceRun(withLock("open"), { ...announcement, attempt: 1 });
+
+        expect(scheduled).toHaveLength(1);
+        expect(state.sent).toHaveLength(1);
+        expect(warn).toHaveBeenCalledWith("[messenger-delivery] telegram message not sent (read_failed)");
+        expect(JSON.stringify(warn.mock.calls)).not.toContain("SECRET");
+    });
+
+    it("does not retry a refusal: a setting that no longer names the connection is final", async () => {
+        state.target = { connectionId: null, deleting: false };
+
+        await announceRun(withLock("open"), announcement);
+
+        expect(scheduled).toEqual([]);
         expect(state.sent).toEqual([]);
     });
 

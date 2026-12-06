@@ -15,10 +15,10 @@ import type { ActionCtx, MutationCtx } from "../_generated/server";
 import { SITE_URL } from "../env";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { claimFence, releaseClaim } from "../lib/claim-once";
-import { checkRateLimit } from "../lib/rate-limiter";
+import { checkRateLimit, createRatelimit } from "../lib/rate-limiter";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { isDeliverable, isDeliveryPlatform } from "../messenger/delivery-target";
-import type { PairedChat } from "../messenger/outbound";
+import type { PairedChat, SendOutcome } from "../messenger/outbound";
 import { sendToPairedChat } from "../messenger/outbound";
 
 /** A redelivered settle or a retried job inside this window sends once. */
@@ -61,12 +61,13 @@ export type QueueOutcome = "failed" | "queued" | "skipped";
 /**
  * Called from the mutation that records a run as finished with a result. Sends nothing, and never fails the caller,
  * unless the connection is still deliverable, the app's address is known, the run was not claimed before and the owner
- * is under their hourly cap. The claim and the schedule stand or fall together: a schedule that throws gives the claim
- * back.
+ * is under their hourly cap. The claim, the cap's unit and the schedule stand or fall together: a schedule that throws
+ * gives back the claim and the one unit this attempt took, and no other run's.
  */
 export const queueMessengerDelivery = async (ctx: MutationCtx, run: DeliveryRun): Promise<QueueOutcome> => {
     const claimKey = `${run.kind}:${run.runKey}`;
     let claimedAt: number | null = null;
+    let tookUnit = false;
 
     try {
         if (!SITE_URL || (await isAccountDeletionUnderway(ctx, run.userId))) {
@@ -105,6 +106,8 @@ export const queueMessengerDelivery = async (ctx: MutationCtx, run: DeliveryRun)
             return "skipped";
         }
 
+        tookUnit = true;
+
         // On the owner's shard, named: the action reads the owner's rows (setting, connection, keys) where they live.
         await runAfterOnShard(
             ctx.scheduler,
@@ -133,6 +136,15 @@ export const queueMessengerDelivery = async (ctx: MutationCtx, run: DeliveryRun)
             await releaseClaim(ctx, "messenger-delivery", claimKey, claimedAt);
         }
 
+        // Scheduler down and the settlement redelivered: each attempt would otherwise spend a unit and send nothing.
+        if (tookUnit) {
+            await createRatelimit("messenger/delivery:free", ctx.db as never)
+                .refund(run.userId)
+                .catch((refundError: unknown) => {
+                    console.warn("[messenger-delivery] Could not give back the cap unit:", refundError instanceof Error ? refundError.name : "unknown");
+                });
+        }
+
         return "failed";
     }
 };
@@ -151,6 +163,25 @@ export const readDeliveryTarget = internalQuery
 
         return { connectionId: row?.userId === args.userId ? (row.deliverTo ?? null) : null, deleting };
     });
+
+/**
+ * Whether the routine or task still names the queued connection and its owner is not being erased (`current`), no longer does
+ * (`changed`: a final refusal), or could not be read (`unreadable`: a transient failure, retried like a send's). The failure is
+ * not logged: its text can carry a URL or a credential.
+ */
+const settingNow = async (ctx: Pick<ActionCtx, "runQuery">, args: Announcement): Promise<"changed" | "current" | "unreadable"> => {
+    try {
+        const target = await ctx.runQuery(internal.notifications.messenger_delivery.readDeliveryTarget, {
+            kind: args.kind,
+            sourceId: args.sourceId,
+            userId: args.userId,
+        });
+
+        return target.deleting || target.connectionId !== args.connectionId ? "changed" : "current";
+    } catch {
+        return "unreadable";
+    }
+};
 
 export interface Announcement extends PairedChat {
     attempt?: number;
@@ -173,23 +204,22 @@ export const announceRun = async (ctx: Pick<ActionCtx, "runQuery" | "scheduler">
     const url = new URL(`/chat/${args.threadId}`, SITE_URL).href;
 
     // Right before the send, on every attempt: the setting may have been turned off or moved, or erasure begun, since it was queued.
-    const target = await ctx.runQuery(internal.notifications.messenger_delivery.readDeliveryTarget, {
-        kind: args.kind,
-        sourceId: args.sourceId,
-        userId: args.userId,
-    });
+    const target = await settingNow(ctx, args);
 
-    if (target.deleting || target.connectionId !== args.connectionId) {
+    if (target === "changed") {
         return;
     }
 
     // The chat is named only if it is open when the text is composed, which `sendToPairedChat` does after its last check, just
     // before the send. A lock committed after that read still gets the name out: nothing holds the chat across the send.
-    const outcome = await sendToPairedChat(ctx, args, async () => {
-        const lock = await ctx.runQuery(internal.notifications.phone_content.readThreadLockState, { threadId: args.threadId, userId: args.userId });
+    const outcome: SendOutcome =
+        target === "unreadable"
+            ? { reason: "read_failed", status: "retry" }
+            : await sendToPairedChat(ctx, args, async () => {
+                  const lock = await ctx.runQuery(internal.notifications.phone_content.readThreadLockState, { threadId: args.threadId, userId: args.userId });
 
-        return deliveryText(lock === "open" ? args.name : undefined, url);
-    });
+                  return deliveryText(lock === "open" ? args.name : undefined, url);
+              });
 
     if (outcome.status === "sent") {
         return;

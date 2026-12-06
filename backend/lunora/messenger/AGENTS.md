@@ -49,7 +49,9 @@
   `deliveryQueued`), so a redelivery neither follows a later setting nor sends twice. Text goes to Slack escaped, `mrkdwn`
   off; Telegram counts only `ok: true`; an unreadable answer body is a retry, not a refusal. The text is composed from the thread
   lock read just before the send (a narrower window, not a closed one). A task round settles once, so its announcement is dropped
-  when its schedule fails; a routine's run keeps it owed. A limiter that fails (not a reached cap) gives the claim back.
+  when its schedule fails; a routine's run keeps it owed. A limiter that fails (not a reached cap) gives the claim back; a schedule that fails gives back the claim AND the one cap unit
+  it took (`createRatelimit(...).refund`), so a scheduler outage cannot spend the owner's cap. A read that fails before the send (the
+  setting, the connection, the keys, the thread lock) is the fixed reason `read_failed` and takes the one bounded retry; its text is never logged.
   A direct message in the paired chat, `/memory` included, marks the connection `direct` (`markConnectionDirect`). The send is scheduled with `runAfterOnShard` on the OWNER's shard, so every read in
   the action (setting, connection, keys, erasure state) runs where those rows live. Unpairing or deleting a connection clears
   every `deliverTo` naming it (`by_deliverTo` index) in batches bounded by rows and bytes (`clearWithinBudget`): the first runs

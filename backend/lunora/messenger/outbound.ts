@@ -96,11 +96,13 @@ const samePairing = (connection: Awaited<ReturnType<typeof readConnection>>, tar
 const readConnection = async (ctx: Pick<ActionCtx, "runQuery">, connectionId: Id<"messengerConnections">) =>
     await ctx.runQuery(internal.messenger.functions.getConnectionById, { connectionId });
 
-/**
- * Sends `text` to the paired chat. The connection is read before the keys and again after them, right before the send;
- * either read that no longer matches refuses it. Never throws for a failed send: the outcome carries a fixed reason.
- */
-export const sendToPairedChat = async (ctx: Pick<ActionCtx, "runQuery">, target: PairedChat, text: (() => Promise<string>) | string): Promise<SendOutcome> => {
+interface Prepared {
+    message: string;
+    token: string;
+}
+
+/** Every read a send needs, ending in the text; a refusal when the pairing or the key is not as scheduled. A failed read rejects. */
+const prepare = async (ctx: Pick<ActionCtx, "runQuery">, target: PairedChat, text: (() => Promise<string>) | string): Promise<Prepared | SendOutcome> => {
     if (!isDeliveryPlatform(target.platform) || !samePairing(await readConnection(ctx, target.connectionId), target)) {
         return { reason: "pairing_changed", status: "refused" };
     }
@@ -119,10 +121,31 @@ export const sendToPairedChat = async (ctx: Pick<ActionCtx, "runQuery">, target:
 
     // A text that depends on the world (whether a chat may still be named) is composed here, after the last check, so it reads
     // as late as it can before the send.
-    const message = typeof text === "string" ? text : await text();
+    return { message: typeof text === "string" ? text : await text(), token };
+};
+
+/**
+ * Sends `text` to the paired chat. The connection is read before the keys and again after them, right before the send;
+ * either read that no longer matches refuses it (final). A read that fails, or a send that fails, never throws: the outcome
+ * carries a fixed reason, and only a transient one is worth the one retry.
+ */
+export const sendToPairedChat = async (ctx: Pick<ActionCtx, "runQuery">, target: PairedChat, text: (() => Promise<string>) | string): Promise<SendOutcome> => {
+    let ready: Prepared | SendOutcome;
 
     try {
-        return await (target.platform === "slack" ? sendSlack : sendTelegram)(token, target.platformChatId, message);
+        ready = await prepare(ctx, target, text);
+    } catch {
+        // A read that failed (the connection, the keys, the thread lock): transient, so it takes the one bounded retry. Its text is
+        // not kept: it can carry a URL or a credential.
+        return { reason: "read_failed", status: "retry" };
+    }
+
+    if ("status" in ready) {
+        return ready;
+    }
+
+    try {
+        return await (target.platform === "slack" ? sendSlack : sendTelegram)(ready.token, target.platformChatId, ready.message);
     } catch (error) {
         // The error's name only: a failed fetch can name the URL, which holds the Telegram token.
         return { reason: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "network", status: "retry" };
