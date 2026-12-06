@@ -78,7 +78,15 @@ const connection = (overrides: Record<string, unknown>) => {
     return { _id: "c1", deliverable: true, displayName: null, platform: "telegram", platformUsername: "daniel", ...overrides };
 };
 
-const chosen = () => (screen.getByLabelText("Deliver to") as HTMLSelectElement).value;
+const chosen = (): string => {
+    const field = screen.getByLabelText("Deliver to");
+
+    if (!(field instanceof HTMLSelectElement)) {
+        throw new TypeError("The Deliver to field is not a select");
+    }
+
+    return field.value;
+};
 
 beforeEach(() => {
     state.connections = [];
