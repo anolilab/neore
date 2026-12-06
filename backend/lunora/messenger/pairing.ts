@@ -20,6 +20,8 @@ import { hashPairingCode, PAIRED_NOTICE, parsePairCommand, PRIVATE_BOT_NOTICE } 
 
 export interface PairingSender {
     chatId: string;
+    /** The message came from a one-to-one chat (`InboundMessage.direct`). */
+    direct?: boolean;
     displayName?: string;
     senderId: string;
     text?: string;
@@ -91,6 +93,7 @@ export const checkSenderPairing = async (
     const paired = await context.runMutation(internal.messenger.functions.pairConnection, {
         codeHash: await hashPairingCode(code),
         connectionId: connection._id,
+        ...(sender.direct === true && { direct: true }),
         displayName: sender.displayName,
         platformChatId: sender.chatId,
         platformUserId: sender.senderId,

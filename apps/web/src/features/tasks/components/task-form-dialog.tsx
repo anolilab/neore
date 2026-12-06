@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { ReasoningEffortSelector } from "@/features/chat/model-settings/reasoning-effort-selector";
 import ProjectRepoPicker from "@/features/projects/components/project-repo-picker";
 import PromptModelSelector from "@/features/prompts/components/prompt-model-selector";
+import DeliverToSelect from "@/features/settings/components/chat/deliver-to-select";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -69,6 +70,8 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
     // A text over the limit (a long chat draft) shows its error on open: it is never cut, and the person sees at once why it cannot be saved.
     const [submitted, setSubmitted] = useState(() => exceedsInstructionsLimit(prefill?.instructions));
     const [isSubmitting, setIsSubmitting] = useState(false);
+    // The destination is saved by its own control, not with the form: this keeps what it saved, as the task row opened here is a snapshot.
+    const [deliverTo, setDeliverTo] = useState(editingTask?.deliverTo ?? null);
 
     const { data: skills = [] } = useQuery(crpc.tasks.functions.listTaskSkillOptions.queryOptions({}));
     const {
@@ -647,6 +650,11 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                     </div>
                                 )}
                             </div>
+
+                            {/* Offered from what is SAVED, not the draft (the server checks the saved task): a recurring task no coding agent works; kept while one has a destination, so it can be seen and cleared. */}
+                            {editingTask && ((editingTask.cronExpression !== null && editingTask.codingAgent === null) || deliverTo !== null) && (
+                                <DeliverToSelect kind="task" onSaved={setDeliverTo} taskId={editingTask._id} value={deliverTo} />
+                            )}
 
                             <div className="space-y-2">
                                 <Label htmlFor={ids.repairs}>{t`Repair rounds`}</Label>

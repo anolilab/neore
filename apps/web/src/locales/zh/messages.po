@@ -9634,6 +9634,10 @@ msgstr "无法加载你的活动。"
 msgid "Could not load your computers."
 msgstr "无法加载你的电脑。"
 
+#: src/features/settings/components/chat/deliver-to-select.tsx:56
+msgid "Could not load your messenger connections. Try again."
+msgstr "无法加载你的即时通讯连接。请重试。"
+
 #: src/features/auth/components/organization/billing-settings-card.tsx:332
 msgid "Could not load your organization's billing details. Try again later."
 msgstr "无法加载你所在组织的账单详情。请稍后重试。"
@@ -11378,6 +11382,10 @@ msgstr "删除 /drafts 中的 3 个文件"
 #: src/features/chat/thread-list/thread-node.tsx:712
 msgid "Deleting..."
 msgstr "正在删除..."
+
+#: src/features/settings/components/chat/deliver-to-select.tsx:81
+msgid "Deliver to my messenger"
+msgstr "发送到我的即时通讯"
 
 #: src/features/sub-agents/components/worker-run-log.tsx:37
 msgid "Delivered to the lead"
@@ -15197,6 +15205,10 @@ msgstr "更新触发器失败"
 #: src/features/admin/components/update-user-role-dialog.tsx:42
 msgid "Failed to update user role"
 msgstr "更新用户角色失败"
+
+#: src/features/settings/components/chat/deliver-to-select.tsx:49
+msgid "Failed to update where results are sent"
+msgstr "无法更新结果的发送位置"
 
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:370
 msgid "Failed to upload avatar"
@@ -24868,6 +24880,11 @@ msgstr "未重新运行"
 msgid "Not read yet."
 msgstr "尚未读取。"
 
+#: src/features/settings/components/chat/deliver-to-select.tsx:62
+#: src/features/settings/components/chat/deliver-to-select.tsx:70
+msgid "Not sent"
+msgstr "不发送"
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:348
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:353
 #: src/features/settings/components/privacy/data-access.tsx:36
@@ -32355,6 +32372,10 @@ msgstr "正在发送你的消息并等待回复"
 #: src/features/feedback/components/send-feedback-dialog.tsx:389
 msgid "Sending…"
 msgstr "正在发送…"
+
+#: src/features/settings/components/chat/deliver-to-select.tsx:79
+msgid "Sends a short note and a link to your own chat when a run finishes with a result. The result itself never leaves the app."
+msgstr "当一次运行产生结果时，会向你自己的聊天发送一条简短通知和链接。结果本身不会离开应用。"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx:283
 #: src/features/chat/guest-links/guest-link-panel.tsx:411

@@ -24,6 +24,7 @@ const task = (id: string, overrides: Partial<BoardTask> = {}): BoardTask => {
         createdAt: 1,
         createdBy: null,
         cronExpression: null,
+        deliverTo: null,
         dependsOn: [],
         goalId: null,
         instructions: "Do it",

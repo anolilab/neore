@@ -214,6 +214,7 @@ const OWNER_TABLES = [
     "memoryImportBatches",
     "memoryImportJobs",
     "memoryReflectionState",
+    "messengerClearings",
     "messengerConnections",
     "notifications",
     "oauthStates",
