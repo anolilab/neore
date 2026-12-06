@@ -79,6 +79,7 @@ describe("matchesMailFilter", () => {
     it("matches an address or a domain against the sender's address, never its display name, which the sender writes", () => {
         expect(matches("from:ada@example.com", { sender: '"ada@example.com" <evil@x.com>', subject: "" })).toBe(false);
         expect(matches("from:example.com", { sender: "example.com <evil@x.com>", subject: "" })).toBe(false);
+        expect(matches("from:ada@example.com", { sender: "Ada Example Com <attacker@evil.org>", subject: "" })).toBe(false);
         expect(matches("from:ada@example.com", { sender: "Ada <ada@example.com>", subject: "" })).toBe(true);
         expect(matches("from:example.com", { sender: "Bob <bob@mail.example.com>", subject: "" })).toBe(true);
         expect(matches("from:ada", { sender: "Ada Lovelace <x@y.org>", subject: "" })).toBe(true);
