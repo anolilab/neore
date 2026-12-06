@@ -643,6 +643,31 @@ describe("an occurrence that fires while an earlier one is still waiting for the
         expect(enqueueJob).toHaveBeenCalledTimes(1);
     });
 
+    it("retries a late job's refused send with the text that job was given, not the copy a later check blanked", async () => {
+        const id = await insertWatcher();
+
+        await check(id, "<p>v1</p>");
+        await check(id, "<p>v2</p>");
+
+        const [first] = scheduledRuns();
+
+        await changeAt(id, "<p>v2</p>", NOW + EVENT_PENDING_RUN_HORIZON_MS + MINUTE);
+
+        const blanked = await readTrigger(id);
+
+        expect(blanked.eventState.pendingRun).toEqual({ firing: NOW, payload: "" });
+
+        const before = harness.scheduler.list().length;
+
+        enqueueJob.mockRejectedValueOnce(new Error("queue unavailable"));
+        await harness.run(async (ctx: any) => await performEventRun(ctx, first));
+
+        const [retry] = harness.scheduler.list().slice(before);
+
+        expect(first.payload).not.toBe("");
+        expect(retry!.args).toMatchObject({ attempt: 1, firing: NOW, payload: first.payload });
+    });
+
     it("replaces a pending run that is past the horizon, which no retry can still be settling", async () => {
         const id = await insertWatcher();
 

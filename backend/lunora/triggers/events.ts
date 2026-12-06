@@ -564,7 +564,15 @@ export const performEventRun = async (ctx: Pick<ActionCtx, "runMutation" | "runQ
         await queueEventRun(args);
     } catch (error) {
         console.error(`[Triggers] Could not queue the run of trigger ${triggerId} (attempt ${String(attempt + 1)})`, error);
-        await ctx.runMutation(internal.triggers.events.settleEventRun, { attempt, firing, sent: false, triggerId });
+        // The retry is built from what this send was given, not from the watcher's stored copy, which a later check may have blanked.
+        await ctx.runMutation(internal.triggers.events.settleEventRun, {
+            attempt,
+            firing,
+            payload: args.payload,
+            ...(args.sensitive === true && { sensitive: true }),
+            sent: false,
+            triggerId,
+        });
 
         return;
     }
@@ -633,9 +641,17 @@ export const isEventRunPending = internalQuery
  * does not hold one of its owner's watcher slots with nothing left to do — and the owner is told.
  */
 export const settleEventRun = internalMutation
-    .input({ attempt: v.number(), firing: v.number(), sent: v.boolean(), triggerId: v.id("triggers") })
+    .input({
+        attempt: v.number(),
+        firing: v.number(),
+        // What the refused send was given: a retry uses it, because the stored copy may have been blanked (`recordEventCheck`).
+        payload: v.optional(v.string().max(MAX_LENGTH.text)),
+        sensitive: v.optional(v.boolean()),
+        sent: v.boolean(),
+        triggerId: v.id("triggers"),
+    })
     .output(v.null())
-    .mutation(async ({ args: { attempt, firing, sent, triggerId }, ctx }) => {
+    .mutation(async ({ args: { attempt, firing, payload, sensitive, sent, triggerId }, ctx }) => {
         const trigger = await ctx.db.get("triggers", triggerId);
         const pending = trigger?.eventState?.pendingRun;
 
@@ -659,8 +675,8 @@ export const settleEventRun = internalMutation
             await ctx.scheduler.runAfter(EVENT_RUN_RETRY_MS * 2 ** attempt, internal.triggers.events.startEventRun, {
                 attempt: attempt + 1,
                 firing,
-                payload: pending.payload,
-                ...(pending.sensitive === true && { sensitive: true }),
+                payload: payload ?? pending.payload,
+                ...((sensitive ?? pending.sensitive) === true && { sensitive: true }),
                 triggerId,
                 userId: trigger.userId,
             });
