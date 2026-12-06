@@ -34,6 +34,14 @@ const addressOf = (sender: string): string | undefined => {
     return BARE_ADDRESS.test(candidate) ? candidate : undefined;
 };
 
+const SUBJECT_WORD_BREAK = /[^\p{L}\p{N}]+/u;
+
+const subjectWords = (text: string): string[] =>
+    text
+        .toLowerCase()
+        .split(SUBJECT_WORD_BREAK)
+        .filter((word) => word !== "");
+
 const senderParts = (text: string): string[] =>
     text
         .toLowerCase()
@@ -80,7 +88,11 @@ const tokenize = (terms: string): Token[] => {
                 const value = terms.slice(quoted ? start + 1 : start, end).trim();
 
                 // `from:me` is the owner's own alias: Gmail resolves it, and a message does not say it.
-                if (value === "" || (field === "from" && (value.toLowerCase() === "me" || senderParts(value).length === 0))) {
+                if (
+                    value === "" ||
+                    (field === "from" && (value.toLowerCase() === "me" || senderParts(value).length === 0)) ||
+                    (field === "subject" && subjectWords(value).length === 0)
+                ) {
                     throw new Unverifiable();
                 }
 
@@ -175,8 +187,6 @@ export const formatMailFilter = (filter: MailFilter): string => {
     return `(${filter.nodes.map((node) => formatMailFilter(node)).join(filter.kind === "or" ? " OR " : " ")})`;
 };
 
-const escaped = (value: string): string => value.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
-
 /** Whether one message matches: a sender contains the value; a subject has the value as whole words, in either case. */
 export const matchesMailFilter = (filter: MailFilter, message: { sender: string; subject: string }): boolean => {
     if (filter.kind === "and") {
@@ -205,5 +215,9 @@ export const matchesMailFilter = (filter: MailFilter, message: { sender: string;
         return parts.some((_, start) => wanted.every((part, offset) => parts[start + offset] === part));
     }
 
-    return new RegExp(String.raw`(?<![\p{L}\p{N}])${escaped(filter.value)}(?![\p{L}\p{N}])`, "iu").test(message.subject);
+    // Gmail reads a subject by its words and ignores the spacing and punctuation between them: the value's words must be a run of the subject's.
+    const wanted = subjectWords(filter.value);
+    const words = subjectWords(message.subject);
+
+    return wanted.length > 0 && words.some((_, start) => wanted.every((word, offset) => words[start + offset] === word));
 };

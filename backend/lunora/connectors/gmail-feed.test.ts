@@ -199,6 +199,18 @@ describe("parseSearchThreads", () => {
     });
 });
 
+describe("a thread count that does not match", () => {
+    it("sends a thread whose count is not the number of messages given to be read whole, and refuses a count that cannot be one", () => {
+        const given = [message("a"), message("b")];
+
+        expect(parseSearchThreads({ threads: [thread("t1", given, 2)] }, NOW).incomplete).toEqual([]);
+        expect(parseSearchThreads({ threads: [thread("t1", given, 3)] }, NOW).incomplete).toEqual(["t1"]);
+        expect(parseSearchThreads({ threads: [thread("t1", given, 1)] }, NOW).incomplete).toEqual(["t1"]);
+        expect(() => parseSearchThreads({ threads: [thread("t1", given, -1)] }, NOW)).toThrow(EventCheckError);
+        expect(() => parseSearchThreads({ threads: [thread("t1", given, 1.5)] }, NOW)).toThrow(EventCheckError);
+    });
+});
+
 describe("parseThreadRead", () => {
     it("gives every message of the thread in the window", () => {
         const items = parseThreadRead({ id: "t1", messages: [message("a"), message("b", { labelIds: ["INBOX", "SENT"] })] }, NOW);
@@ -211,6 +223,11 @@ describe("parseThreadRead", () => {
 
     it("fails for an answer in another shape", () => {
         expect(() => parseThreadRead({ error: "x" }, NOW)).toThrow(EventCheckError);
+    });
+
+    it("fails a whole read that holds fewer messages than its own count, rather than taking it for the whole thread", () => {
+        expect(() => parseThreadRead({ id: "t1", messageCount: 3, messages: [message("a"), message("b")] }, NOW)).toThrow(EventCheckError);
+        expect(parseThreadRead({ id: "t1", messageCount: 2, messages: [message("a"), message("b")] }, NOW)).toHaveLength(2);
     });
 });
 

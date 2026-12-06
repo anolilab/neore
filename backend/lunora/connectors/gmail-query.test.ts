@@ -88,6 +88,19 @@ describe("matchesMailFilter", () => {
         expect(matches("from:ada@example.com", { sender: "ada@example.com", subject: "" })).toBe(true);
     });
 
+    it("matches a subject by its words, ignoring the spacing and punctuation between them, as Gmail does", () => {
+        const subject = (text: string) => {
+            return { sender: "a@b.c", subject: text };
+        };
+
+        expect(matches('subject:"weekly report"', subject("Weekly-report"))).toBe(true);
+        expect(matches('subject:"weekly report"', subject("Re: Weekly:  report (draft)"))).toBe(true);
+        expect(matches("subject:report", subject("Weekly report"))).toBe(true);
+        expect(matches('subject:"weekly report"', subject("Report weekly"))).toBe(false);
+        expect(matches("subject:port", subject("Weekly report"))).toBe(false);
+        expect(parseMailFilter("subject:...")).toBeUndefined();
+    });
+
     it("cannot verify a sender value that has no part to match", () => {
         expect(parseMailFilter("from:@")).toBeUndefined();
         expect(parseMailFilter('from:" . "')).toBeUndefined();

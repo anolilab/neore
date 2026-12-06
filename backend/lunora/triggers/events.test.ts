@@ -615,6 +615,27 @@ describe("an occurrence that fires while an earlier one is still waiting for the
         expect(Object.hasOwn(settled.eventState, "pendingRun")).toBe(false);
     });
 
+    it("lets go of a pending run past the horizon at a check that fires nothing, and keeps one a retry can still settle", async () => {
+        const id = await insertWatcher();
+
+        await check(id, "<p>v1</p>");
+        await check(id, "<p>v2</p>");
+
+        // Within the horizon the same page changes nothing and the pending run stays.
+        await changeAt(id, "<p>v2</p>", NOW + EVENT_PENDING_RUN_HORIZON_MS - MINUTE);
+
+        const within = await readTrigger(id);
+
+        expect(within.eventState.pendingRun).toMatchObject({ firing: NOW });
+
+        // Past it, the settlement was lost: the text it holds does not stay on the idle watcher.
+        await changeAt(id, "<p>v2</p>", NOW + EVENT_PENDING_RUN_HORIZON_MS + MINUTE);
+
+        const past = await readTrigger(id);
+
+        expect(Object.hasOwn(past.eventState, "pendingRun")).toBe(false);
+    });
+
     it("replaces a pending run that is past the horizon, which no retry can still be settling", async () => {
         const id = await insertWatcher();
 

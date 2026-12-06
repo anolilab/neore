@@ -105,7 +105,7 @@ const searchResponseSchema = z.strictObject({
         .array(
             z.strictObject({
                 id: z.string().min(1),
-                messageCount: z.number().optional(),
+                messageCount: z.int().nonnegative().optional(),
                 messages: z.array(messageSchema).min(1),
                 viewUrl: z.string().optional(),
             }),
@@ -115,7 +115,7 @@ const searchResponseSchema = z.strictObject({
 
 const threadResponseSchema = z.strictObject({
     id: z.string().min(1),
-    messageCount: z.number().optional(),
+    messageCount: z.int().nonnegative().optional(),
     messages: z.array(messageSchema),
     viewUrl: z.string().optional(),
 });
@@ -252,7 +252,8 @@ export const parseSearchThreads = (raw: unknown, now: number): { incomplete: str
 
         // The tool documents `messageCount` as the thread's total, and its messages as "a subset of up to 5 related messages" without saying
         // which: only a count that the given messages reach proves a thread whole. Their times prove nothing about the ones left out.
-        if (thread.messageCount === undefined || thread.messages.length < thread.messageCount) {
+        // A count that is not the number given (more or fewer) is not proof either way: the thread is read whole.
+        if (thread.messageCount !== thread.messages.length) {
             incomplete.push(thread.id);
         }
     }
@@ -266,6 +267,11 @@ export const parseThreadRead = (raw: unknown, now: number): InboxItem[] => {
 
     if (!parsed.success) {
         throw new EventCheckError(BAD_SHAPE);
+    }
+
+    // A whole read that holds fewer messages than its own count is still partial: failed, never taken for the whole thread.
+    if (parsed.data.messageCount !== undefined && parsed.data.messages.length < parsed.data.messageCount) {
+        throw new EventCheckError(INCOMPLETE);
     }
 
     return itemsOf(parsed.data.messages, now);
