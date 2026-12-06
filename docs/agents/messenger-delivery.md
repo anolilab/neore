@@ -58,7 +58,11 @@ Rules live in `backend/lunora/messenger/AGENTS.md`; this is the reasoning and th
   budget, not tens of MB. The first batch runs in the unpair or delete; the rest runs in `clearConnectionDelivery`, scheduled on the owner's
   shard with `CLEARING_RETRY`, so a batch that fails rolls back and is run again. Until the last batch is done an
   unpaired connection carries `deliveryClearing`: it is not deliverable, a pairing code cannot be redeemed against it and a
-  second unpairing answers CONFLICT, so a new contact can never inherit a setting. A clearing job that used up its retries
+  second unpairing answers CONFLICT, so a new contact can never inherit a setting. `deliveryClearingEpisode` holds when that
+  unpairing began, which names the clearing episode, and every job carries it: a job clears an existing connection only while the connection
+  still holds that marker (checked in the same transaction, before any row is touched), so a job that outlived its episode
+  (the sweep finished it, the owner paired again and chose the connection once more) clears nothing. A deleted connection has no
+  marker and no episode, so its references are cleared whatever else has happened. A clearing job that used up its retries
   would leave the marker on for good, so the shard's housekeeping (`resumeDeliveryClearing`, in `shardSweeps()`) runs the batches
   again for every connection still marked, and lifts the marker only with the last one. It was chosen over resuming from the
   owner's next unpair: that mutation has to answer CONFLICT, and a thrown error rolls back whatever it scheduled. A deleted connection needs no marker:

@@ -352,7 +352,11 @@ describe("a connection that goes away", () => {
 
         // The unpair's own batch cleared the first CLEAR_MAX_ROWS routines and asked for the rest on the owner's shard.
         expect(await left(ids)).toEqual({ tasks: COUNT, triggers: EXTRA });
-        expect(state.followUps).toEqual([{ args: { connectionId, userId: OWNER }, delayMs: 0, retry: CLEARING_RETRY, shardKey: OWNER }]);
+        // The job names the episode: when this unpairing began, which is also what the connection's marker holds.
+        const episode = (await row("messengerConnections", connectionId)).deliveryClearingEpisode;
+
+        expect(episode).toEqual(expect.any(Number));
+        expect(state.followUps).toEqual([{ args: { connectionId, episode, userId: OWNER }, delayMs: 0, retry: CLEARING_RETRY, shardKey: OWNER }]);
         expect(await isMarked(connectionId)).toBe(true);
 
         const steps = await finishInBackground(ids);
@@ -494,6 +498,102 @@ describe("a connection that goes away", () => {
 
         expect(await left(ids)).toEqual({ tasks: 0, triggers: 0 });
         expect(await isMarked(connectionId)).toBe(false);
+    });
+
+    /** The shard's housekeeping, run until it and the batches it asks for have nothing more to do. */
+    const sweepUntilDone = async (): Promise<void> => {
+        await harness.run(async (ctx: any) => await ctx.runMutation(resumeDeliveryClearing, {}));
+
+        while (state.followUps.length > 0) {
+            await runNext();
+        }
+    };
+
+    /** The owner pairs a new contact and picks the connection for a routine and a task. */
+    const pairAgainAndChoose = async (connectionId: string) => {
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.patch("messengerConnections", connectionId, { direct: true, platformChatId: "chat-2", platformUserId: "contact-2" }),
+        );
+
+        const chosenTrigger = await trigger();
+        const chosenTask = await task();
+
+        await as(OWNER).mutation(setTriggerDelivery as never, { connectionId, triggerId: chosenTrigger } as never);
+        await as(OWNER).mutation(setTaskDelivery as never, { connectionId, taskId: chosenTask } as never);
+
+        return { chosenTask, chosenTrigger };
+    };
+
+    it("leaves a new choice alone when a clearing job queued earlier runs after the cleanup finished and the contact paired again", async () => {
+        const connectionId = await connection();
+        const ids = await naming(connectionId, COUNT);
+
+        await as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never);
+
+        // The unpair queued a job; before it runs the housekeeping sweep finishes the cleanup, and the owner pairs again and chooses.
+        const stale = state.followUps.shift()!;
+
+        await sweepUntilDone();
+        expect(await left(ids)).toEqual({ tasks: 0, triggers: 0 });
+        expect(await isMarked(connectionId)).toBe(false);
+
+        const { chosenTask, chosenTrigger } = await pairAgainAndChoose(connectionId);
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(clearConnectionDelivery, stale.args));
+
+        expect(await row("triggers", chosenTrigger)).toMatchObject({ deliverTo: connectionId });
+        expect(await row("tasks", chosenTask)).toMatchObject({ deliverTo: connectionId });
+        expect(state.followUps).toEqual([]);
+    });
+
+    it("leaves a later unpairing alone when a job of an earlier one runs: each clearing is its own episode", async () => {
+        const connectionId = await connection();
+        const first = await naming(connectionId, COUNT);
+
+        await as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never);
+
+        const stale = state.followUps.shift()!;
+        const firstEpisode = (await row("messengerConnections", connectionId)).deliveryClearingEpisode;
+
+        await sweepUntilDone();
+        await pairAgainAndChoose(connectionId);
+
+        // Another unpairing, with more than a batch to clear, is under way under its own marker.
+        const second = await naming(connectionId, COUNT);
+
+        await as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never);
+
+        const secondEpisode = (await row("messengerConnections", connectionId)).deliveryClearingEpisode;
+        const before = await left(second);
+
+        expect(secondEpisode).not.toBeUndefined();
+        expect(secondEpisode).not.toBe(firstEpisode);
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(clearConnectionDelivery, stale.args));
+
+        // Nothing moved, and the later episode keeps its marker and its own queued job.
+        expect(await left(second)).toEqual(before);
+        expect((await row("messengerConnections", connectionId)).deliveryClearingEpisode).toBe(secondEpisode);
+        expect(state.followUps).toHaveLength(1);
+
+        await finishInBackground(second);
+
+        expect(await left(second)).toEqual({ tasks: 0, triggers: 0 });
+        expect(await left(first)).toEqual({ tasks: 0, triggers: 0 });
+        expect(await isMarked(connectionId)).toBe(false);
+    });
+
+    it("does nothing for a job that names no episode when its connection still exists, and still clears a deleted connection's references", async () => {
+        const connectionId = await connection();
+        const ids = await naming(connectionId, 2);
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(clearConnectionDelivery, { connectionId, userId: OWNER }));
+        expect(await left(ids)).toEqual({ tasks: 2, triggers: 2 });
+
+        await harness.run(async (ctx: any) => await ctx.db.delete("messengerConnections", connectionId));
+        await harness.run(async (ctx: any) => await ctx.runMutation(clearConnectionDelivery, { connectionId, userId: OWNER }));
+        expect(await left(ids)).toEqual({ tasks: 0, triggers: 0 });
     });
 
     it("resumes a clearing job that used up its retries, from the shard's housekeeping, and never lifts the marker before the last batch", async () => {

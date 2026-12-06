@@ -13194,6 +13194,12 @@
           "optional": true,
           "unique": false
         },
+        "deliveryClearingEpisode": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "direct": {
           "kind": "boolean",
           "nullable": false,

@@ -235,6 +235,7 @@ export const regeneratePairingCode = authMutation
 
         await patchRow(context.db, "messengerConnections", connection, {
             deliveryClearing: cleared ? undefined : true,
+            deliveryClearingEpisode: cleared ? undefined : context.now,
             direct: undefined,
             pairingCodeExpiresAt: pairing.expiresAt,
             pairingCodeHash: pairing.hash,
@@ -244,7 +245,7 @@ export const regeneratePairingCode = authMutation
         });
 
         if (!cleared) {
-            await scheduleDeliveryClearing(context, { connectionId: connection._id, userId: connection.userId });
+            await scheduleDeliveryClearing(context, { connectionId: connection._id, episode: context.now, userId: connection.userId });
         }
 
         context.log.event("messenger.regenerate_pairing_code", { connectionId });
