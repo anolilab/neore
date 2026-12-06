@@ -65,3 +65,74 @@ export const vEventState = v.object({
 });
 
 export type EventState = Infer<typeof vEventState>;
+
+/**
+ * What a scheduled routine looks at before its agent runs (`triggers/precheck.ts`): a page (optionally one element of it)
+ * or a thread. One object per kind, so a mismatched set of fields cannot be stored.
+ */
+export const vPrecheckSource = v.union(
+    v.object({ kind: v.literal("page"), selector: v.optional(v.string()), url: v.string() }),
+    v.object({ kind: v.literal("thread"), threadId: v.string() }),
+);
+
+export type PrecheckSource = Infer<typeof vPrecheckSource>;
+
+/** "Check first": the sources to look at, and whether one utility-model call may also answer "nothing new". */
+export const vPrecheck = v.object({
+    model: v.optional(v.boolean()),
+    sources: v.array(vPrecheckSource),
+});
+
+export type PrecheckConfig = Infer<typeof vPrecheck>;
+
+/**
+ * Where a routine last looked at one source. `at` is when a run that read it settled. `judged` is the signature of
+ * content the model gate found nothing to do for, so the same content is not judged (and paid for) again.
+ */
+export const vPrecheckCursor = v.object({
+    at: v.number(),
+    hash: v.optional(v.string()),
+    judged: v.optional(v.string()),
+    key: v.string(),
+    lastOrder: v.optional(v.number()),
+    lastStepOrder: v.optional(v.number()),
+});
+
+export type PrecheckCursor = Infer<typeof vPrecheckCursor>;
+
+/**
+ * A source (a page or a thread) of a routine that checks first which could not be read, for a reason the owner can fix, `slots` times in a row since `since`.
+ * The owner is told at the limit (`recordPrecheckReadability`). Kept beside the cursors, not in them: it is not what a run read.
+ */
+export const vPrecheckUnreadable = v.object({
+    key: v.string(),
+    since: v.number(),
+    slots: v.number(),
+});
+
+export type PrecheckUnreadable = Infer<typeof vPrecheckUnreadable>;
+
+/**
+ * When a source of a routine that checks first was last observed, by a slot that read it or failed in a way the owner can fix. A
+ * report older than this is ignored (`readabilityState`): checks can overlap and report out of order, and an older failure must not recreate a
+ * streak a newer success ended, nor an older success erase a newer failure. A column of its own, beside the counts, which hold only a streak.
+ */
+export const vPrecheckSeen = v.object({
+    at: v.number(),
+    key: v.string(),
+});
+
+export type PrecheckSeen = Infer<typeof vPrecheckSeen>;
+
+/**
+ * What the checks left behind. `rev` counts committed cursors: a run that read the cursors at `rev` may take them only
+ * while it is still `rev`. `inFlight` marks the run that holds the cursors until it settles, so an overlapping run cannot
+ * deliver the same change twice; a run that died is replaced after `PRECHECK_IN_FLIGHT_HORIZON_MS`.
+ */
+export const vPrecheckState = v.object({
+    cursors: v.array(vPrecheckCursor),
+    inFlight: v.optional(v.object({ startedAt: v.number() })),
+    rev: v.optional(v.number()),
+});
+
+export type PrecheckState = Infer<typeof vPrecheckState>;

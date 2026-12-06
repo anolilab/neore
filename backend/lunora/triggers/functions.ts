@@ -52,8 +52,10 @@ import { advanceStreak, modelUnavailableMessage, pausedNoticeBody, runOutcome } 
 import type { RunOutcome } from "./failure-streak";
 import { armEventTrigger, assertThreadWatchable, assertWatcherCapacity } from "./events";
 import { normalizeEventSource, sameEventSource, watchesSomethingElse } from "./event-sources";
-import type { EventSourceConfig, WebhookSignatureScheme } from "./validators";
-import { vEventSource, vWebhookSignatureScheme } from "./validators";
+import { PRECHECK_MAX_SOURCES } from "./event-sources/types";
+import { invalidatedState, normalizePrecheck, prunedUnreadable, samePrecheck, sourceKey, standingPrecheckReason, UNREADABLE_SOURCE_REASON } from "./precheck";
+import type { EventSourceConfig, PrecheckConfig, WebhookSignatureScheme } from "./validators";
+import { vEventSource, vPrecheck, vWebhookSignatureScheme } from "./validators";
 
 // "event" stays in the union because existing rows carry it; removing a member is a breaking schema change.
 const triggerTypeSchema = v.union(v.literal("schedule"), v.literal("webhook"), v.literal("event"));
@@ -111,6 +113,55 @@ const eventSourceInputMatchesTable: EventSourceInputMatchesTable = true;
 
 // eslint-disable-next-line sonarjs/void-use -- type-level assertion; `void` only marks the binding as used.
 void eventSourceInputMatchesTable;
+
+/** What a scheduled routine checks first, as a client sends it. Written out because every string input is capped inline. */
+const vPrecheckInput = v.object({
+    model: v.optional(v.boolean()),
+    sources: v
+        .array(
+            v.union(
+                v.object({ kind: v.literal("page"), selector: v.optional(v.string().max(MAX_LENGTH.short)), url: v.string().max(MAX_LENGTH.url) }),
+                v.object({ kind: v.literal("thread"), threadId: v.string().max(MAX_LENGTH.id) }),
+            ),
+        )
+        .check((value) => value.length <= PRECHECK_MAX_SOURCES, { message: `at most ${String(PRECHECK_MAX_SOURCES)} sources` }),
+});
+
+type PrecheckInputMatchesTable = Equal<Infer<typeof vPrecheckInput>, PrecheckConfig>;
+
+const precheckInputMatchesTable: PrecheckInputMatchesTable = true;
+
+// eslint-disable-next-line sonarjs/void-use -- type-level assertion; `void` only marks the binding as used.
+void precheckInputMatchesTable;
+
+/**
+ * The option as it is stored: normalized, and every thread new to it one the caller may read. A thread the routine already checks
+ * (`stored`) is not asked again: the form sends the whole option back with every save, and a thread that was deleted or unshared since
+ * must not make an unrelated edit fail.
+ */
+const checkedPrecheck = async (
+    context: Pick<MutationCtx, "db">,
+    config: PrecheckConfig,
+    type: Doc<"triggers">["type"],
+    userId: string,
+    stored?: PrecheckConfig,
+): Promise<PrecheckConfig> => {
+    const normalized = normalizePrecheck(config, type);
+    const known = new Set((stored?.sources ?? []).map((source) => sourceKey(source)));
+
+    for (const source of normalized.sources) {
+        if (source.kind === "thread" && !known.has(sourceKey(source))) {
+            await assertThreadWatchable(context, source.threadId, userId);
+        }
+    }
+
+    return normalized;
+};
+
+/** The columns that say a routine checks first: the option, and the marker the cap on switched-on watchers counts by index. Written together, always. */
+const precheckColumns = (precheck: PrecheckConfig | undefined): { checksFirst: true | undefined; precheck: PrecheckConfig | undefined } => {
+    return { checksFirst: precheck === undefined ? undefined : true, precheck };
+};
 
 /** A `custom:<provider>/<model>` names one of the caller's own endpoints; a missing, disabled or browser-only one would fail every run. */
 const assertCustomModelRunnable = async (context: Pick<MutationCtx, "runQuery">, model: string, userId: string): Promise<void> => {
@@ -255,7 +306,14 @@ const webhookSetup = (
  */
 export const assertBotRoutineOptions = (routine: {
     botComputer: boolean;
+    /**
+     * The routine's bot has its computer on, so the flag can do something. A flag the bot can no longer use is not a conflict with check first:
+     * the owner cannot see or turn off the switch of a computer the bot does not have. Defaults to `botComputer`.
+     */
+    botComputerUsable?: boolean;
     botId: string | undefined;
+    /** The routine checks sources first (`triggers/precheck.ts`). */
+    precheck?: boolean;
     quietWhenEmpty: boolean;
     type: Doc<"triggers">["type"];
 }): void => {
@@ -266,6 +324,23 @@ export const assertBotRoutineOptions = (routine: {
         if (requested && !canBeQuiet(routine)) {
             throw new LunoraError("INVALID_ARGUMENT", routine.botId ? `Only a scheduled routine can ${ability}.` : `Only a routine with a bot can ${ability}.`);
         }
+    }
+
+    // What a check reads from a page, or from a thread another person wrote in, reaches the run as data. A run with the bot's computer has
+    // shell and file tools and no one to approve them, so that text must never reach it: a webhook payload never drives a shell for the same reason.
+    // A quiet routine skips a slot when the workspace was quiet, whatever its sources did: a change in one would wait for a busy day.
+    if (routine.quietWhenEmpty && routine.precheck === true) {
+        throw new LunoraError(
+            "BAD_REQUEST",
+            "A routine that checks first cannot be quiet when it has nothing to report: its sources already decide when it runs. Turn one of them off.",
+        );
+    }
+
+    if ((routine.botComputerUsable ?? routine.botComputer) && routine.precheck === true) {
+        throw new LunoraError(
+            "BAD_REQUEST",
+            "A routine that checks first cannot use the bot's computer: text from a page or a shared thread must never drive a shell. Turn one of them off.",
+        );
     }
 };
 
@@ -310,6 +385,8 @@ const vGetTriggersOutput = v.array(
         model: v.string(),
         name: v.string(),
         nextTriggerAt: v.union(v.number(), v.null()),
+        // "Check first" (`triggers/precheck.ts`): the sources and the model gate. The cursors (`precheckState`) are never returned.
+        precheck: v.union(vPrecheck, v.null()),
         quietWhenEmpty: v.boolean(),
         searchMode: v.union(v.string(), v.null()),
         systemPrompt: v.union(v.string(), v.null()),
@@ -356,6 +433,7 @@ export const getTriggers = authQuery.output(v.from(vGetTriggersOutput)).query(as
             model: t.model,
             name: t.name,
             nextTriggerAt: t.nextTriggerAt ?? null,
+            precheck: t.precheck ?? null,
             quietWhenEmpty: t.quietWhenEmpty === true,
             searchMode: t.searchMode ?? null,
             systemPrompt: t.systemPrompt ?? null,
@@ -430,6 +508,8 @@ export const createTrigger = authMutation
         inputTemplate: v.optional(v.string().max(MAX_LENGTH.document)),
         model: v.string().max(MAX_LENGTH.short),
         name: v.string().max(MAX_LENGTH.short),
+        // Scheduled routines only. Looks at these sources first and runs the agent only when one changed (`triggers/precheck.ts`); unset means off.
+        precheck: v.optional(vPrecheckInput),
         // Bot routines only. Skips a run that has nothing to report (`triggers/quiet.ts`); unset means off.
         quietWhenEmpty: v.optional(v.boolean()),
         searchMode: v.optional(v.string().max(MAX_LENGTH.short)),
@@ -476,10 +556,18 @@ export const createTrigger = authMutation
         // The bot's model is the one the run uses, so it is checked like the trigger's own.
         if (createBot) await assertCustomModelRunnable(context, createBot.model, userId);
 
-        assertBotRoutineOptions({ botComputer: args.botComputer === true, botId: args.botId, quietWhenEmpty: args.quietWhenEmpty === true, type: triggerType });
+        assertBotRoutineOptions({
+            botComputer: args.botComputer === true,
+            botComputerUsable: args.botComputer === true && createBot?.computerEnabled === true,
+            botId: args.botId,
+            precheck: args.precheck !== undefined,
+            quietWhenEmpty: args.quietWhenEmpty === true,
+            type: triggerType,
+        });
 
         const { filters, webhookSignatureScheme } = webhookSetup(args, triggerType);
         const eventSource = await checkedEventSource(context, args.eventSource, triggerType, userId, now);
+        const precheck = args.precheck === undefined ? undefined : await checkedPrecheck(context, args.precheck, triggerType, userId);
 
         // Checked as stored: removing hidden characters can join a placeholder (`{{pay\u{200B}load}}`) that was not one before.
         const inputTemplate = cleanPromptField(args.inputTemplate, "The input");
@@ -487,7 +575,8 @@ export const createTrigger = authMutation
         assertWebhookTemplateFits(triggerType, inputTemplate);
 
         const inserted = await context.db.insert("triggers", {
-            botComputer: args.botComputer === true ? true : undefined,
+            // A routine that checks first never keeps the flag: if the bot can use its computer the two are refused above, and if it cannot the flag is stale.
+            botComputer: args.botComputer === true && precheck === undefined ? true : undefined,
             botId: args.botId as Id<"bots"> | undefined,
             createdAt: now,
             cronExpression: args.cronExpression,
@@ -501,6 +590,7 @@ export const createTrigger = authMutation
             // The creator's verified active organization caps the runs' tools. Triggers created before this column was written have
             // none and run in the personal space.
             organizationId: context.user.activeOrganization?.id,
+            ...precheckColumns(precheck),
             quietWhenEmpty: args.quietWhenEmpty === true ? true : undefined,
             searchMode: args.searchMode,
             systemPrompt: cleanPromptField(args.systemPrompt, "The system prompt"),
@@ -567,6 +657,8 @@ export const updateTrigger = authMutation
         inputTemplate: v.optional(v.string().max(MAX_LENGTH.document)),
         model: v.optional(v.string().max(MAX_LENGTH.short)),
         name: v.optional(v.string().max(MAX_LENGTH.short)),
+        // Scheduled routines only. `null` turns the check off and forgets where it last looked; `undefined` leaves it as it is.
+        precheck: v.optional(v.union(vPrecheckInput, v.null())),
         quietWhenEmpty: v.optional(v.boolean()),
         // Set by callers that must not edit a live trigger (the public API): refused inside this transaction when the row is enabled.
         requireDisabled: v.optional(v.boolean()),
@@ -705,9 +797,59 @@ export const updateTrigger = authMutation
 
         if (newBot) await assertCustomModelRunnable(context, newBot.model, userId);
 
-        assertBotRoutineOptions({ botComputer: nextComputer === true, botId: nextBotId, quietWhenEmpty: nextQuiet === true, type: trigger.type });
+        // `null` turns the check off; an edit that leaves it out keeps what is stored.
+        const nextPrecheck = args.precheck === null ? undefined : (args.precheck ?? trigger.precheck);
+        // Whether the flag can do anything: it is a conflict with check first only while the bot has its computer on. Read the bot only when it matters.
+        const botForComputer =
+            nextPrecheck !== undefined && nextComputer === true && nextBotId
+                ? (newBot ?? (await context.runQuery(internal.bots.functions.getBotForRun, { botId: nextBotId, userId })))
+                : null;
+        const computerUsable = nextComputer === true && (nextPrecheck === undefined || botForComputer?.computerEnabled === true);
+        // A routine that checks first keeps no flag the bot cannot use: turning the computer back on later must not give the routine one.
+        const staleComputer = nextPrecheck !== undefined && nextComputer === true && !computerUsable;
+
+        assertBotRoutineOptions({
+            botComputer: nextComputer === true,
+            botComputerUsable: computerUsable,
+            botId: nextBotId,
+            precheck: nextPrecheck !== undefined,
+            quietWhenEmpty: nextQuiet === true,
+            type: trigger.type,
+        });
 
         const filters = checkedFilters(args.filters, trigger.type);
+        const precheck =
+            args.precheck === undefined || args.precheck === null
+                ? undefined
+                : await checkedPrecheck(context, args.precheck, trigger.type, userId, trigger.precheck);
+
+        // Adding the check to a routine that is already switched on takes a place under the cap, as switching one on does.
+        if (trigger.enabled === true && precheck !== undefined && trigger.precheck === undefined) {
+            await assertWatcherCapacity(context, userId);
+        }
+
+        // What the model gate judged was judged against this routine's text and these sources: once either changes, it is judged afresh.
+        // The bot's instructions are part of that text (`executeTrigger` hands them to the gate), so a different bot is a different routine.
+        const routineChanged =
+            nextBotId !== trigger.botId ||
+            (patch.model !== undefined && patch.model !== trigger.model) ||
+            (patch.systemPrompt !== undefined && (patch.systemPrompt || undefined) !== (trigger.systemPrompt || undefined)) ||
+            (patch.inputTemplate !== undefined && (patch.inputTemplate || undefined) !== (trigger.inputTemplate || undefined)) ||
+            (precheck !== undefined && !samePrecheck(precheck, trigger.precheck));
+
+        // A routine that checks first and has not been checked yet has no state: the edit makes one, so a run that read it before is refused.
+        // The cursors of sources the routine no longer has go with it.
+        const nextKeys = precheck?.sources.map((source) => sourceKey(source));
+        const editedState =
+            routineChanged && args.precheck !== null && (trigger.precheck !== undefined || precheck !== undefined)
+                ? invalidatedState(trigger.precheckState, nextKeys)
+                : undefined;
+        // So do the counts of unreadable sources, and the reason they stood for: an edit that drops the source, or the check, ends it.
+        const editedUnreadable = nextKeys === undefined ? trigger.precheckUnreadable : prunedUnreadable(trigger.precheckUnreadable, nextKeys);
+        const editedSeen = nextKeys === undefined ? trigger.precheckSeen : prunedUnreadable(trigger.precheckSeen, nextKeys);
+        const standingAfter =
+            args.precheck === null ? undefined : standingPrecheckReason({ precheck: precheck ?? trigger.precheck, precheckUnreadable: editedUnreadable });
+        const reasonGone = trigger.lastError === UNREADABLE_SOURCE_REASON && standingAfter === undefined && args.precheck !== undefined;
 
         // `patchRow` removes a field set to `undefined`, which a plain patch cannot do.
         await patchRow(context.db, "triggers", trigger, {
@@ -727,7 +869,20 @@ export const updateTrigger = authMutation
             ...(args.botId !== undefined && { botId: nextBotId }),
             // An empty array removes the filters; leaving the argument out leaves them as they are.
             ...(args.filters !== undefined && { filters }),
-            ...((args.botId !== undefined || args.botComputer !== undefined || cannotHaveFlags) && { botComputer: nextComputer === true ? true : undefined }),
+            // `null` removes the option and the cursors with it; a new set of sources keeps the cursors of the ones that stay (keyed by source).
+            ...(args.precheck !== undefined && precheckColumns(precheck)),
+            ...(args.precheck === null && { precheckSeen: undefined, precheckUnreadable: undefined }),
+            // Clearing the check keeps the revision and moves it: a re-add then starts past every claim taken before the clear.
+            ...(args.precheck === null && trigger.precheck !== undefined && { precheckState: invalidatedState(trigger.precheckState, []) }),
+            ...(args.precheck !== undefined && args.precheck !== null && { precheckSeen: editedSeen, precheckUnreadable: editedUnreadable }),
+            ...(editedState && { precheckState: editedState }),
+            // The reason a source was unreadable goes when the source does (or the check does); a different error is never touched.
+            ...(reasonGone && { lastError: undefined }),
+            // One writer of the flag: a flag the bot cannot use on a routine that checks first is dropped whatever the request carried (the form sends the
+            // bot and the flag with every save), so nothing later restores it, and removing the check or turning the computer on does not give one.
+            ...((args.botId !== undefined || args.botComputer !== undefined || cannotHaveFlags || staleComputer) && {
+                botComputer: nextComputer === true && !staleComputer ? true : undefined,
+            }),
             ...((args.botId !== undefined || args.quietWhenEmpty !== undefined || cannotHaveFlags) && {
                 quietWhenEmpty: nextQuiet === true ? true : undefined,
             }),
@@ -771,7 +926,10 @@ export const setTriggerEnabled = authMutation
         const switchingEventOn = args.enabled && trigger.type === "event" && trigger.enabled !== true;
         const eventArm = switchingEventOn ? armEventTrigger(trigger, context.now) : undefined;
 
-        if (switchingEventOn) {
+        // A routine that checks first reads its sources every slot: it counts against the same cap as a watcher.
+        const switchingCheckOn = args.enabled && trigger.type === "schedule" && trigger.enabled !== true && trigger.precheck !== undefined;
+
+        if (switchingEventOn || switchingCheckOn) {
             await assertWatcherCapacity(context, userId);
         }
 
@@ -1051,7 +1209,9 @@ export const updateTriggerStats = internalMutation
         const advancesWindow = lastTriggeredAt !== undefined && lastTriggeredAt > (trigger.lastTriggeredAt ?? -Infinity);
 
         await patchRow(ctx.db, "triggers", trigger, {
-            lastError: error,
+            // A success clears the last failure, but not the standing reason a source of a check-first routine is unreadable
+            // (`recordPrecheckReadability`): the routine still runs without it, so every completed run, a manual one included, would wipe it.
+            lastError: error ?? standingPrecheckReason(trigger),
             triggerCount: (trigger.triggerCount ?? 0) + 1,
             updatedAt: ctx.now,
             ...withoutUndefined({ lastTriggeredAt: advancesWindow ? lastTriggeredAt : undefined, nextTriggerAt }),
@@ -1483,12 +1643,14 @@ export const updateExecution = internalMutation
         permanent: v.optional(v.boolean()),
         // The prompt the run was given, for the run log. Written only by the settle that changes the row.
         prompt: v.optional(v.string().max(MAX_LENGTH.long)),
+        // With the prompt: it quoted a thread a routine checks first, which the export leaves out (`collectTriggerRunsForExport`).
+        quotesThread: v.optional(v.boolean()),
         status: v.string(),
         threadId: v.optional(v.string()),
         userFixable: v.optional(v.boolean()),
     })
     .output(v.null())
-    .mutation(async ({ args: { error, executionId, permanent, prompt, status, threadId, userFixable }, ctx }) => {
+    .mutation(async ({ args: { error, executionId, permanent, prompt, quotesThread, status, threadId, userFixable }, ctx }) => {
         const execution = await ctx.db.get("triggerExecutions", executionId);
 
         if (!execution) {
@@ -1504,7 +1666,11 @@ export const updateExecution = internalMutation
                 status,
                 ...(threadId && { threadId }),
                 ...(error && { error }),
-                ...(prompt !== undefined && { prompt, promptExpiresAt: ctx.now + RUN_PROMPT_RETENTION_MS }),
+                ...(prompt !== undefined && {
+                    prompt,
+                    promptExpiresAt: ctx.now + RUN_PROMPT_RETENTION_MS,
+                    ...(quotesThread !== undefined && { quotesThread }),
+                }),
                 completedAt: ctx.now,
             });
 
