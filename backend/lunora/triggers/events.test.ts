@@ -650,6 +650,7 @@ describe("re-arming a watcher", () => {
             fetchPage: async () => {
                 return { text: "<p>old look</p>", truncated: false };
             },
+            holdLive: async () => false,
             now: NOW,
             readInbox: async () => [],
             scanThread: async () => {
@@ -680,6 +681,7 @@ describe("a check that finishes after the watcher was edited", () => {
             fetchPage: async () => {
                 return { text: "<p>old page</p>", truncated: false };
             },
+            holdLive: async () => false,
             now: NOW,
             readInbox: async () => [],
             scanThread: async () => {
@@ -703,6 +705,7 @@ describe("a check that finishes after the watcher was edited", () => {
             fetchPage: async () => {
                 return { text: "<p>v2</p>", truncated: false };
             },
+            holdLive: async () => false,
             now: NOW,
             readInbox: async () => [],
             scanThread: async () => {
