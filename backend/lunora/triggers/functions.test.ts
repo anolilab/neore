@@ -47,7 +47,7 @@ import {
     SETTLE_LOST_REASON,
     settlePrecheck,
     sourceKey,
-    UNREADABLE_THREAD_REASON,
+    UNREADABLE_SOURCE_REASON,
 } from "./precheck";
 import { findNextCronTime } from "./schedule";
 import { longestWebhookPrompt, MAX_PAYLOAD_LENGTH, MAX_RENDERED_PROMPT_LENGTH } from "./webhook-template";
@@ -1543,6 +1543,7 @@ describe("deleteTrigger", () => {
 describe("a routine that checks first", () => {
     const NOW = 1_800_000_000_000;
     const PAGE = { kind: "page", url: "https://example.com/invoices" } as const;
+    const TOKEN = "run-token-a";
     const as = () => harness.withIdentity({ userId: "user-a" } as never);
     const create = async (extra: Record<string, unknown> = {}): Promise<string> => {
         const created = (await as().mutation(
@@ -1568,7 +1569,7 @@ describe("a routine that checks first", () => {
     it("is stored normalised, and listed without the cursors", async () => {
         const triggerId = await create({ precheck: { model: true, sources: [{ ...PAGE, selector: " #list " }] } });
 
-        await run(claimPrecheck, { startedAt: NOW, triggerId });
+        await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId });
 
         const stored = await readTrigger(triggerId);
         const listing = (await as().query(getTriggers as never, {} as never)) as Record<string, unknown>[];
@@ -1619,8 +1620,8 @@ describe("a routine that checks first", () => {
     it("null removes the option and its cursors, and an edit that leaves it out keeps both", async () => {
         const triggerId = await create({ precheck: { sources: [PAGE] } });
 
-        await run(claimPrecheck, { startedAt: NOW, triggerId });
-        await run(settlePrecheck, { commit: [{ at: NOW, hash: "h", key: sourceKey(PAGE) }], keys: [sourceKey(PAGE)], startedAt: NOW, triggerId });
+        await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId });
+        await run(settlePrecheck, { commit: [{ at: NOW, hash: "h", key: sourceKey(PAGE) }], keys: [sourceKey(PAGE)], startedAt: NOW, token: TOKEN, triggerId });
         await as().mutation(updateTrigger as never, { name: "Renamed", triggerId } as never);
 
         const kept = await readTrigger(triggerId);
@@ -1812,41 +1813,87 @@ describe("a routine that checks first", () => {
         const triggerId = await create({ precheck: { sources: [PAGE] } });
         const key = sourceKey(PAGE);
 
-        expect(await run(claimPrecheck, { startedAt: NOW, triggerId })).toBe(true);
-        expect(await run(claimPrecheck, { startedAt: NOW + 1, triggerId })).toBe(false);
+        expect(await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId })).toBe(true);
+        expect(await run(claimPrecheck, { startedAt: NOW + 1, token: TOKEN, triggerId })).toBe(false);
         const row3 = await readTrigger(triggerId);
 
         expect(row3.precheckState.inFlight).toEqual({ startedAt: NOW });
 
-        await run(settlePrecheck, { commit: [{ at: NOW, hash: "h1", key }], keys: [key], startedAt: NOW, triggerId });
+        await run(settlePrecheck, { commit: [{ at: NOW, hash: "h1", key }], keys: [key], startedAt: NOW, token: TOKEN, triggerId });
 
         const row4 = await readTrigger(triggerId);
         const committed = row4.precheckState;
 
         expect(committed).toEqual({ cursors: [{ at: NOW, hash: "h1", key }], rev: 1 });
         // A run that read the cursors before that commit is refused; one that read them after is not.
-        expect(await run(claimPrecheck, { startedAt: NOW + 2, triggerId })).toBe(false);
-        expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 2, triggerId })).toBe(true);
+        expect(await run(claimPrecheck, { startedAt: NOW + 2, token: TOKEN, triggerId })).toBe(false);
+        expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 2, token: TOKEN, triggerId })).toBe(true);
     });
 
     it("is told again by the run that made it: a claim whose answer was lost does not block that run", async () => {
         const triggerId = await create({ precheck: { sources: [PAGE] } });
 
-        expect(await run(claimPrecheck, { startedAt: NOW, triggerId })).toBe(true);
+        expect(await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId })).toBe(true);
         // The same run asks again (its first answer never arrived): the hold is its own.
-        expect(await run(claimPrecheck, { startedAt: NOW, triggerId })).toBe(true);
+        expect(await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId })).toBe(true);
         const held = await readTrigger(triggerId);
 
         expect(held.precheckState.inFlight).toEqual({ startedAt: NOW });
         // Another run is still refused.
-        expect(await run(claimPrecheck, { startedAt: NOW + 1, triggerId })).toBe(false);
+        expect(await run(claimPrecheck, { startedAt: NOW + 1, token: TOKEN, triggerId })).toBe(false);
+    });
+
+    it("refuses a second execution that started in the same millisecond: the start is not who holds the cursors", async () => {
+        const triggerId = await create({ precheck: { sources: [PAGE] } });
+        const key = sourceKey(PAGE);
+
+        expect(await run(claimPrecheck, { startedAt: NOW, token: "run-a", triggerId })).toBe(true);
+        expect(await run(claimPrecheck, { startedAt: NOW, token: "run-b", triggerId })).toBe(false);
+
+        // The other execution cannot settle the hold it was refused, nor lose the first one its own.
+        await run(settlePrecheck, { commit: [{ at: NOW, hash: "b", key }], keys: [key], startedAt: NOW, token: "run-b", triggerId });
+
+        const held = await readTrigger(triggerId);
+
+        expect(held.precheckState).toEqual({ cursors: [], inFlight: { startedAt: NOW } });
+        expect(held.precheckHolder).toBe("run-a");
+
+        await run(settlePrecheck, { commit: [{ at: NOW, hash: "a", key }], keys: [key], startedAt: NOW, token: "run-a", triggerId });
+
+        const settled = await readTrigger(triggerId);
+
+        expect(settled.precheckState).toEqual({ cursors: [{ at: NOW, hash: "a", key }], rev: 1 });
+        expect(settled.precheckHolder).toBeUndefined();
+    });
+
+    it("refuses an edit's old verdict when the edit only changed the bot", async () => {
+        const triggerId = await create({ precheck: { model: true, sources: [PAGE] } });
+        const key = sourceKey(PAGE);
+
+        expect(await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId })).toBe(true);
+        // The owner clears the bot while the model is judging: the verdict was about the instructions it had.
+        await harness.run(async (ctx: any) => await patchRow(ctx.db, "triggers", await ctx.db.get("triggers", triggerId), { botId: "bot-a" }));
+        await as().mutation(updateTrigger as never, { botId: null, triggerId } as never);
+
+        const accepted = await run(settlePrecheck, {
+            expectedRev: 0,
+            judged: [{ key, signature: "page:old" }],
+            keys: [key],
+            startedAt: NOW,
+            token: TOKEN,
+            triggerId,
+        });
+        const row = await readTrigger(triggerId);
+
+        expect(accepted).toBe(false);
+        expect(row.precheckState).toEqual({ cursors: [], rev: 1 });
     });
 
     describe("a completed run that could not save its cursors", () => {
         it("writes the plain reason, leaves the hold and the cursors alone, and keeps a reason already shown", async () => {
             const triggerId = await create({ precheck: { sources: [PAGE] } });
 
-            await run(claimPrecheck, { startedAt: NOW, triggerId });
+            await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId });
             await run(recordPrecheckSettleFailure, { triggerId });
 
             const row = await readTrigger(triggerId);
@@ -1893,15 +1940,15 @@ describe("a routine that checks first", () => {
         const triggerId = await create({ precheck: { sources: [PAGE] } });
         const key = sourceKey(PAGE);
 
-        await run(claimPrecheck, { startedAt: NOW, triggerId });
-        await run(settlePrecheck, { keys: [key], startedAt: NOW, triggerId });
+        await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId });
+        await run(settlePrecheck, { keys: [key], startedAt: NOW, token: TOKEN, triggerId });
 
         const row5 = await readTrigger(triggerId);
 
         expect(row5.precheckState).toEqual({ cursors: [] });
         // A settle that no longer holds the claim (replaced after the horizon) changes nothing.
-        await run(claimPrecheck, { startedAt: NOW + 1, triggerId });
-        await run(settlePrecheck, { commit: [{ at: 1, hash: "late", key }], keys: [key], startedAt: NOW, triggerId });
+        await run(claimPrecheck, { startedAt: NOW + 1, token: TOKEN, triggerId });
+        await run(settlePrecheck, { commit: [{ at: 1, hash: "late", key }], keys: [key], startedAt: NOW, token: TOKEN, triggerId });
 
         const row6 = await readTrigger(triggerId);
 
@@ -1914,15 +1961,15 @@ describe("a routine that checks first", () => {
         const cursor = { ...first, lastOrder: 9 };
 
         // A thread cursor exists once a run that was given the thread has committed it.
-        await run(claimPrecheck, { startedAt: NOW, triggerId });
-        await run(settlePrecheck, { commit: [first], keys: ["thread:t"], startedAt: NOW, triggerId });
+        await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId });
+        await run(settlePrecheck, { commit: [first], keys: ["thread:t"], startedAt: NOW, token: TOKEN, triggerId });
         await run(advancePrecheck, { cursors: [cursor], expectedRev: 1, keys: ["thread:t"], triggerId });
 
         const row7 = await readTrigger(triggerId);
 
         expect(row7.precheckState).toEqual({ cursors: [cursor], rev: 1 });
 
-        await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 1, triggerId });
+        await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 1, token: TOKEN, triggerId });
         await run(advancePrecheck, { cursors: [{ ...cursor, lastOrder: 50 }], expectedRev: 1, keys: ["thread:t"], triggerId });
 
         const row8 = await readTrigger(triggerId);
@@ -1948,15 +1995,16 @@ describe("a routine that checks first", () => {
         expect(await charge("user-b")).toBe(true);
     });
 
-    it("exports no quoted text for a routine that checks a thread first, as for a thread watcher, and keeps it for one that checks a page", async () => {
+    it("exports no quoted text for a run of a routine that checked a thread, as for a thread watcher, and keeps it for one that checked a page", async () => {
         const threadId = (await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "T", userId: "user-a" }))) as string;
         const quoting = await create({ name: "Thread", precheck: { sources: [{ kind: "thread", threadId }] } });
         const plain = await create({ name: "Page", precheck: { sources: [PAGE] } });
-        const exportedRuns = async (triggerId: string): Promise<{ payload: string | null; prompt: string | null; status: string }[]> =>
+        const exportedRuns = async (triggerId: string, quotesThread: boolean): Promise<{ payload: string | null; prompt: string | null; status: string }[]> =>
             (await harness.run(async (ctx: any) => {
                 await ctx.db.insert("triggerExecutions", {
                     payload: "a reply, quoted",
                     prompt: "a reply, quoted",
+                    quotesThread,
                     startedAt: 5,
                     status: "completed",
                     triggerId,
@@ -1967,8 +2015,8 @@ describe("a routine that checks first", () => {
                 return exported.runs;
             })) as { payload: string | null; prompt: string | null; status: string }[];
 
-        const [threadRun] = await exportedRuns(quoting);
-        const [pageRun] = await exportedRuns(plain);
+        const [threadRun] = await exportedRuns(quoting, true);
+        const [pageRun] = await exportedRuns(plain, false);
 
         expect(threadRun).toMatchObject({ payload: null, prompt: null, status: "completed" });
         expect(pageRun).toMatchObject({ payload: "a reply, quoted", prompt: "a reply, quoted", status: "completed" });
@@ -2023,18 +2071,25 @@ describe("a routine that checks first", () => {
             expect(await exportedRun(triggerId)).toMatchObject({ payload: "a reply, quoted", prompt: "a reply, quoted" });
         });
 
-        it("falls back to what the routine checks now for a run recorded before the run said", async () => {
+        it("leaves a run that did not say alone when a thread is added to the routine later: older exports are not blanked", async () => {
             const threadId = (await harness.run(
                 async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "T", userId: "user-a" }),
             )) as string;
-            const watching = await create({ precheck: { sources: [{ kind: "thread", threadId }] } });
-            const paging = await create({ name: "Page", precheck: { sources: [PAGE] } });
+            const triggerId = await create({ precheck: { sources: [PAGE] } });
 
-            await insertRun(watching, {});
-            await insertRun(paging, {});
+            await insertRun(triggerId, {});
+            await as().mutation(updateTrigger as never, { precheck: { sources: [PAGE, { kind: "thread", threadId }] }, triggerId } as never);
 
-            expect(await exportedRun(watching)).toMatchObject({ payload: null, prompt: null });
-            expect(await exportedRun(paging)).toMatchObject({ payload: "a reply, quoted", prompt: "a reply, quoted" });
+            expect(await exportedRun(triggerId)).toMatchObject({ payload: "a reply, quoted", prompt: "a reply, quoted" });
+        });
+
+        it("falls back to the watched thread for an event watcher's run, which records none", async () => {
+            const triggerId = await create({});
+
+            await harness.run(async (ctx: any) => await ctx.db.patch("triggers", triggerId, { eventSource: { kind: "thread", threadId: "t-watched" } }));
+            await insertRun(triggerId, {});
+
+            expect(await exportedRun(triggerId)).toMatchObject({ payload: null, prompt: null });
         });
 
         it("is recorded when the prompt is saved, and only with a prompt", async () => {
@@ -2062,10 +2117,10 @@ describe("a routine that checks first", () => {
         const judgedRoutine = async (): Promise<string> => {
             const triggerId = await create({ inputTemplate: "Pay the invoices", precheck: { model: true, sources: [PAGE] }, systemPrompt: "Be brief" });
 
-            await run(claimPrecheck, { startedAt: NOW, triggerId });
-            await run(settlePrecheck, { commit: [{ at: NOW, hash: "h1", key }], keys: [key], startedAt: NOW, triggerId });
-            await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 1, triggerId });
-            await run(settlePrecheck, { expectedRev: 1, judged: [{ key, signature: "page:h2" }], keys: [key], startedAt: NOW + 1, triggerId });
+            await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId });
+            await run(settlePrecheck, { commit: [{ at: NOW, hash: "h1", key }], keys: [key], startedAt: NOW, token: TOKEN, triggerId });
+            await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 1, token: TOKEN, triggerId });
+            await run(settlePrecheck, { expectedRev: 1, judged: [{ key, signature: "page:h2" }], keys: [key], startedAt: NOW + 1, token: TOKEN, triggerId });
 
             return triggerId;
         };
@@ -2142,7 +2197,7 @@ describe("a routine that checks first", () => {
                 advance: async () => undefined,
                 chargeModel: async () => true,
                 check: eventCheckContextFor(actionContext as never, "user-a", NOW),
-                claim: async ({ expectedRev, startedAt }) => (await run(claimPrecheck, { expectedRev, startedAt, triggerId })) as boolean,
+                claim: async ({ expectedRev, startedAt }) => (await run(claimPrecheck, { expectedRev, startedAt, token: TOKEN, triggerId })) as boolean,
                 judge: async () => {
                     return {};
                 },
@@ -2163,7 +2218,13 @@ describe("a routine that checks first", () => {
             const decision = await precheckRun(portsFor(triggerId), row, "Triage replies", NOW + clock);
 
             if (decision.run && decision.claim) {
-                await run(settlePrecheck, { expectedRev: decision.claim.rev, keys: decision.claim.keys, startedAt: decision.claim.startedAt, triggerId });
+                await run(settlePrecheck, {
+                    expectedRev: decision.claim.rev,
+                    keys: decision.claim.keys,
+                    startedAt: decision.claim.startedAt,
+                    token: TOKEN,
+                    triggerId,
+                });
             }
 
             return decision;
@@ -2201,6 +2262,29 @@ describe("a routine that checks first", () => {
             vi.spyOn(console, "warn").mockImplementation(() => undefined);
         });
 
+        it("tells the owner once after three slots in a row for a page that stays gone too, and a transient failure counts for nothing", async () => {
+            const triggerId = await create({ name: "Prices", precheck: { sources: [PAGE] } });
+            const key = sourceKey(PAGE);
+
+            for (let count = 1; count <= PRECHECK_UNREADABLE_SLOTS; count += 1) {
+                await run(recordPrecheckReadability, { at: NOW + count * 100, readable: [], triggerId, unreadable: [key] });
+            }
+
+            const row = await readTrigger(triggerId);
+            const sent = await notices();
+
+            expect(row.lastError).toBe(UNREADABLE_SOURCE_REASON);
+            expect(sent).toHaveLength(1);
+            expect(sent[0]?.title).toBe("Prices");
+            // The page answering again ends the streak and the reason.
+            await run(recordPrecheckReadability, { at: NOW + 1000, readable: [key], triggerId, unreadable: [] });
+
+            const healed = await readTrigger(triggerId);
+
+            expect(healed.precheckUnreadable).toBeUndefined();
+            expect(healed.lastError).toBeUndefined();
+        });
+
         it("notifies the owner once after three slots in a row, for a thread that was deleted", async () => {
             const threadId = await insertThread();
             const triggerId = await watching(threadId);
@@ -2224,7 +2308,7 @@ describe("a routine that checks first", () => {
             expect(atLimit.run).toBe(true);
             expect(sent).toHaveLength(1);
             expect(sent[0]?.title).toBe("Triage");
-            expect(row.lastError).toBe(UNREADABLE_THREAD_REASON);
+            expect(row.lastError).toBe(UNREADABLE_SOURCE_REASON);
             expect(row.enabled).toBe(true);
             expect(row.precheck).toBeDefined();
 
@@ -2368,7 +2452,7 @@ describe("a routine that checks first", () => {
 
             const standing = await readTrigger(triggerId);
 
-            expect(standing.lastError).toBe(UNREADABLE_THREAD_REASON);
+            expect(standing.lastError).toBe(UNREADABLE_SOURCE_REASON);
 
             await setLocked(threadId, false);
             // A slot that reads it and finds nothing new is a skip, which writes no stats: the reason goes with the count.
@@ -2444,7 +2528,7 @@ describe("a routine that checks first", () => {
 
             const before = await readTrigger(triggerId);
 
-            expect(before.lastError).toBe(UNREADABLE_THREAD_REASON);
+            expect(before.lastError).toBe(UNREADABLE_SOURCE_REASON);
 
             const other = await insertThread();
 
@@ -2487,7 +2571,7 @@ describe("a routine that checks first", () => {
             // What was seen is kept beside the cursors: they, their revision and the claim are as they were.
             expect(row.precheckState).toBeUndefined();
             expect(row.precheckUnreadable).toHaveLength(1);
-            expect(await run(claimPrecheck, { startedAt: NOW, triggerId })).toBe(true);
+            expect(await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId })).toBe(true);
         });
 
         it("counts only the sources the routine still has, whatever the caller names", async () => {
@@ -2515,7 +2599,7 @@ describe("a routine that checks first", () => {
         it("keeps the claim, so the next slot still cannot deliver the same change, and the run's verdict is not recorded", async () => {
             const triggerId = await create({ inputTemplate: "Pay the invoices", precheck: { model: true, sources: [PAGE] }, systemPrompt: "Be brief" });
 
-            expect(await run(claimPrecheck, { startedAt: NOW, triggerId })).toBe(true);
+            expect(await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId })).toBe(true);
 
             await as().mutation(updateTrigger as never, { systemPrompt: "Be thorough", triggerId } as never);
 
@@ -2525,8 +2609,8 @@ describe("a routine that checks first", () => {
             expect(edited.rev).toBe(1);
             expect(edited.inFlight).toEqual({ startedAt: NOW });
             // The run underway still holds the cursors: no other run takes them, before or after the edit's revision.
-            expect(await run(claimPrecheck, { startedAt: NOW + 1, triggerId })).toBe(false);
-            expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 1, triggerId })).toBe(false);
+            expect(await run(claimPrecheck, { startedAt: NOW + 1, token: TOKEN, triggerId })).toBe(false);
+            expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 1, token: TOKEN, triggerId })).toBe(false);
 
             // It settles against the revision it claimed: its verdict and its commit are dropped, the claim is let go, and it is told so.
             const accepted = await run(settlePrecheck, {
@@ -2535,6 +2619,7 @@ describe("a routine that checks first", () => {
                 judged: [{ key, signature: "page:old" }],
                 keys: [key],
                 startedAt: NOW,
+                token: TOKEN,
                 triggerId,
             });
 
@@ -2543,11 +2628,18 @@ describe("a routine that checks first", () => {
 
             expect(accepted).toBe(false);
             expect(settled).toEqual({ cursors: [], rev: 1 });
-            expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 2, triggerId })).toBe(true);
+            expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 2, token: TOKEN, triggerId })).toBe(true);
             // The run that holds it now, settling against the revision it claimed, is accepted.
-            expect(await run(settlePrecheck, { expectedRev: 1, judged: [{ key, signature: "page:new" }], keys: [key], startedAt: NOW + 2, triggerId })).toBe(
-                true,
-            );
+            expect(
+                await run(settlePrecheck, {
+                    expectedRev: 1,
+                    judged: [{ key, signature: "page:new" }],
+                    keys: [key],
+                    startedAt: NOW + 2,
+                    token: TOKEN,
+                    triggerId,
+                }),
+            ).toBe(true);
         });
 
         it("is not undone by a run that read the routine before its first cursor existed", async () => {
@@ -2563,8 +2655,8 @@ describe("a routine that checks first", () => {
 
             expect(edited.precheckState).toEqual({ cursors: [], rev: 1 });
             // The run that read the routine before the edit asks for the revision it saw (none): refused.
-            expect(await run(claimPrecheck, { startedAt: NOW, triggerId })).toBe(false);
-            expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW, triggerId })).toBe(true);
+            expect(await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId })).toBe(false);
+            expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW, token: TOKEN, triggerId })).toBe(true);
         });
 
         it("is not claimed once the check was removed, and a later re-add starts at a revision the old run does not match", async () => {
@@ -2572,25 +2664,26 @@ describe("a routine that checks first", () => {
 
             await as().mutation(updateTrigger as never, { precheck: null, triggerId } as never);
 
-            expect(await run(claimPrecheck, { startedAt: NOW, triggerId })).toBe(false);
+            expect(await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId })).toBe(false);
 
             await as().mutation(updateTrigger as never, { precheck: { sources: [PAGE] }, triggerId } as never);
 
             // Removed (revision 1), then added again (revision 2): a run that read it before either is refused.
-            expect(await run(claimPrecheck, { startedAt: NOW, triggerId })).toBe(false);
-            expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW, triggerId })).toBe(false);
-            expect(await run(claimPrecheck, { expectedRev: 2, startedAt: NOW, triggerId })).toBe(true);
+            expect(await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId })).toBe(false);
+            expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW, token: TOKEN, triggerId })).toBe(false);
+            expect(await run(claimPrecheck, { expectedRev: 2, startedAt: NOW, token: TOKEN, triggerId })).toBe(true);
         });
 
         it("cannot be claimed by a slot that read the routine before the check was cleared and added again", async () => {
             const triggerId = await create({ precheck: { sources: [PAGE] } });
 
-            await run(claimPrecheck, { startedAt: NOW, triggerId });
+            await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId });
             await run(settlePrecheck, {
                 commit: [{ at: NOW, hash: "h1", key: sourceKey(PAGE) }],
                 expectedRev: 0,
                 keys: [sourceKey(PAGE)],
                 startedAt: NOW,
+                token: TOKEN,
                 triggerId,
             });
 
@@ -2598,18 +2691,18 @@ describe("a routine that checks first", () => {
             await as().mutation(updateTrigger as never, { precheck: null, triggerId } as never);
             await as().mutation(updateTrigger as never, { precheck: { sources: [{ kind: "page", url: "https://example.com/other" }] }, triggerId } as never);
 
-            expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 1, triggerId })).toBe(false);
+            expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 1, token: TOKEN, triggerId })).toBe(false);
         });
 
         it("refuses a run that read the routine before the edit", async () => {
             const triggerId = await create({ precheck: { model: true, sources: [PAGE] }, systemPrompt: "Be brief" });
 
-            await run(claimPrecheck, { startedAt: NOW, triggerId });
-            await run(settlePrecheck, { commit: [{ at: NOW, hash: "h1", key }], expectedRev: 0, keys: [key], startedAt: NOW, triggerId });
+            await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId });
+            await run(settlePrecheck, { commit: [{ at: NOW, hash: "h1", key }], expectedRev: 0, keys: [key], startedAt: NOW, token: TOKEN, triggerId });
             await as().mutation(updateTrigger as never, { systemPrompt: "Be thorough", triggerId } as never);
 
-            expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 1, triggerId })).toBe(false);
-            expect(await run(claimPrecheck, { expectedRev: 2, startedAt: NOW + 1, triggerId })).toBe(true);
+            expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 1, token: TOKEN, triggerId })).toBe(false);
+            expect(await run(claimPrecheck, { expectedRev: 2, startedAt: NOW + 1, token: TOKEN, triggerId })).toBe(true);
         });
     });
 
@@ -2720,7 +2813,7 @@ describe("a routine that checks first", () => {
     it("is erased with the trigger", async () => {
         const triggerId = await create({ precheck: { sources: [PAGE] } });
 
-        await run(claimPrecheck, { startedAt: NOW, triggerId });
+        await run(claimPrecheck, { startedAt: NOW, token: TOKEN, triggerId });
         await as().mutation(deleteTrigger as never, { triggerId } as never);
 
         expect(await readTrigger(triggerId)).toBeNull();

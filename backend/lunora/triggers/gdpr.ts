@@ -136,10 +136,10 @@ export const collectTriggerRunsForExport = internalQuery
             .withIndex("by_triggerId_startedAt", (q) => q.eq("triggerId", triggerId))
             .order("desc")
             .paginate({ cursor: cursor ?? null, numItems: EXPORT_RUN_PAGE });
-        // A thread watcher's run quotes the thread, and so does a routine that checks a thread first. That is judged by the run where it says
-        // (`quotesThread`, recorded with its prompt), so a source removed later does not bring the quoted text back; a run recorded before it
-        // said falls back to what the routine watches now.
-        const watchesThread = trigger.eventSource?.kind === "thread" || trigger.precheck?.sources.some((source) => source.kind === "thread") === true;
+        // A thread watcher's run quotes the thread, and so does a routine that checks a thread first. A check-first run says so itself
+        // (`quotesThread`, recorded with its prompt), so a source added or removed later changes nothing about runs already made. A run that
+        // did not say (an event watcher's, which records none) falls back to the watched thread.
+        const watchesThread = trigger.eventSource?.kind === "thread";
 
         return {
             cursor: page.isDone ? null : page.continueCursor,

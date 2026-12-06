@@ -34532,6 +34532,12 @@
             }
           }
         },
+        "precheckHolder": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "precheckSeen": {
           "kind": "array",
           "nullable": false,

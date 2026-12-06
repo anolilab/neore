@@ -158,14 +158,14 @@ const ctx = () =>
 
             // The cursors, moved by the real rules (`claimedState`, `settledState`), atomically as the real mutations do.
             if (name === "claimPrecheck") {
-                const { expectedRev, startedAt } = args as { expectedRev?: number; startedAt: number };
-                const next = claimedState(state.trigger?.precheckState as never, expectedRev, startedAt, Date.now());
+                const { expectedRev, startedAt, token } = args as { expectedRev?: number; startedAt: number; token: string };
+                const next = claimedState(state.trigger?.precheckState as never, expectedRev, startedAt, Date.now(), state.trigger?.precheckHolder === token);
 
                 if (!next) {
                     return false;
                 }
 
-                state.trigger = { ...state.trigger, precheckState: next };
+                state.trigger = { ...state.trigger, precheckHolder: token, precheckState: next };
 
                 return true;
             }
@@ -178,12 +178,13 @@ const ctx = () =>
                     throw new Error("settle unavailable");
                 }
 
-                const settle = args as { commit?: never[]; expectedRev?: number; judged?: never[]; keys: string[]; startedAt: number };
-                const accepted = settlementAccepted(state.trigger?.precheckState as never, settle);
-                const next = settledState(state.trigger?.precheckState as never, { ...settle, now: Date.now() });
+                const settle = args as { commit?: never[]; expectedRev?: number; judged?: never[]; keys: string[]; startedAt: number; token: string };
+                const own = state.trigger?.precheckHolder === settle.token;
+                const accepted = settlementAccepted(state.trigger?.precheckState as never, { ...settle, own });
+                const next = settledState(state.trigger?.precheckState as never, { ...settle, now: Date.now(), own });
 
                 if (next) {
-                    state.trigger = { ...state.trigger, precheckState: next };
+                    state.trigger = { ...state.trigger, precheckHolder: undefined, precheckState: next };
                 }
 
                 return accepted;

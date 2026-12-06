@@ -25,11 +25,12 @@ import {
     readabilityState,
     reviewPrecheckInput,
     standingPrecheckReason,
-    UNREADABLE_THREAD_REASON,
+    UNREADABLE_SOURCE_REASON,
     PRECHECK_IN_FLIGHT_HORIZON_MS,
     precheckRun,
     samePrecheck,
     settledState,
+    settlementAccepted,
     settleWithRetry,
     SETTLE_RETRY_DELAYS_MS,
     sourceKey,
@@ -62,11 +63,11 @@ const pageCursor = async (text: string, source: PrecheckSource = PAGE): Promise<
 
 interface Harness {
     advanced: PrecheckCursor[][];
-    claimed: { expectedRev: number | undefined; startedAt: number }[];
+    claimed: { expectedRev: number | undefined; startedAt: number; token: string }[];
     judged: string[];
     ports: PrecheckPorts;
     reports: { at: number; readable: string[]; unreadable: string[] }[];
-    settledSkips: { advance: PrecheckCursor[]; judged: { key: string; signature: string }[]; startedAt: number }[];
+    settledSkips: { advance: PrecheckCursor[]; judged: { key: string; signature: string }[]; startedAt: number; token: string }[];
     systems: string[];
 }
 
@@ -260,7 +261,7 @@ describe("the claim", () => {
         const decision = await precheckRun(run.ports, routine({ sources: [PAGE] }, [await pageCursor("Invoice 1")], 3), "Pay invoices", NOW);
 
         expect(decision).toEqual({ reason: ANOTHER_RUN_REASON, run: false });
-        expect(run.claimed).toEqual([{ expectedRev: 3, startedAt: NOW }]);
+        expect(run.claimed).toEqual([{ expectedRev: 3, startedAt: NOW, token: expect.any(String) }]);
     });
 
     it("tries the claim once more, and runs normally when the second try is taken", async () => {
@@ -297,18 +298,19 @@ describe("the claim", () => {
         vi.spyOn(console, "error").mockImplementation(() => undefined);
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
-        const state: { current: PrecheckState } = { current: { cursors: [await pageCursor("Invoice 1")] } };
+        const state: { current: PrecheckState; holder?: string } = { current: { cursors: [await pageCursor("Invoice 1")] } };
         const slotWith = async (failing: boolean, startedAt: number) => {
             const run = harness({ pages: { [URL_A]: "Invoice 2" } });
 
-            run.ports.claim = async ({ expectedRev }) => {
+            run.ports.claim = async ({ expectedRev, token }) => {
                 if (failing) {
                     throw new Error("unavailable");
                 }
 
-                const next = claimedState(state.current, expectedRev, startedAt, startedAt);
+                const next = claimedState(state.current, expectedRev, startedAt, startedAt, state.holder === token);
 
                 state.current = next ?? state.current;
+                state.holder = next === undefined ? state.holder : token;
 
                 return next !== undefined;
             };
@@ -341,7 +343,12 @@ describe("the model gate", () => {
 
         expect(decision).toEqual({ reason: "Nothing to do: Only the year changed.", run: false });
         expect(run.settledSkips).toEqual([
-            { advance: [], judged: [{ key: sourceKey(PAGE), signature: await signatureOf("Footer year 2026", "Pay invoices") }], startedAt: NOW },
+            {
+                advance: [],
+                judged: [{ key: sourceKey(PAGE), signature: await signatureOf("Footer year 2026", "Pay invoices") }],
+                startedAt: NOW,
+                token: expect.any(String),
+            },
         ]);
     });
 
@@ -613,6 +620,7 @@ describe("who holds the cursors", () => {
             commit: [{ at: NOW, hash: "h", key: "k" }],
             keys: ["k"],
             now: NOW + 5,
+            own: true,
             startedAt: NOW,
         });
 
@@ -631,7 +639,7 @@ describe("who holds the cursors", () => {
     it("lets a failed run go without moving any cursor", () => {
         const before = state({ cursors: [{ at: 1, hash: "old", key: "k" }] });
         const held = claimedState(before, undefined, NOW, NOW);
-        const settled = settledState(held, { keys: ["k"], now: NOW + 5, startedAt: NOW });
+        const settled = settledState(held, { keys: ["k"], now: NOW + 5, own: true, startedAt: NOW });
 
         expect(settled).toEqual({ cursors: [{ at: 1, hash: "old", key: "k" }] });
         expect(settled?.inFlight).toBeUndefined();
@@ -648,6 +656,7 @@ describe("who holds the cursors", () => {
             commit: [{ at: NOW, hash: "new", key: "k" }],
             keys: ["k"],
             now: NOW + 5,
+            own: true,
             startedAt: NOW,
         });
 
@@ -661,6 +670,7 @@ describe("who holds the cursors", () => {
             judged: [{ key: "k", signature: "page:new" }],
             keys: ["k"],
             now: NOW + 5,
+            own: true,
             startedAt: NOW,
         });
 
@@ -675,7 +685,7 @@ describe("who holds the cursors", () => {
             NOW + PRECHECK_IN_FLIGHT_HORIZON_MS,
         );
 
-        expect(settledState(replaced, { commit: [{ at: 2, hash: "late", key: "k" }], keys: ["k"], now: NOW + 1, startedAt: NOW })).toBeUndefined();
+        expect(settledState(replaced, { commit: [{ at: 2, hash: "late", key: "k" }], keys: ["k"], now: NOW + 1, own: true, startedAt: NOW })).toBeUndefined();
     });
 });
 
@@ -867,7 +877,7 @@ describe("a first look at a thread with a reply still being written", () => {
     });
 });
 
-describe("a thread source that cannot be read", () => {
+describe("a source that cannot be read", () => {
     const threadKey = sourceKey(THREAD);
     const known: PrecheckCursor = { at: 1, key: threadKey, lastOrder: 4, lastStepOrder: 0 };
 
@@ -898,14 +908,29 @@ describe("a thread source that cannot be read", () => {
         expect(decision.run).toBe(true);
     });
 
-    it("is not reported for a page, which is not the owner's thread to lose", async () => {
+    it("is reported for a page too when the owner can fix it: it is gone or the part no longer matches", async () => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
-        const run = harness({ pages: { [URL_A]: new Error("down") } });
+        const run = harness({ pages: { [URL_A]: "Invoice 1" } });
+        const source: PrecheckSource = { kind: "page", selector: "#gone", url: URL_A };
+        const decision = await precheckRun(run.ports, routine({ sources: [source] }, [await pageCursor("Invoice 1", source)]), "Pay invoices", NOW);
 
-        await precheckRun(run.ports, routine({ sources: [PAGE] }, [await pageCursor("Invoice 1")]), "Pay invoices", NOW);
+        expect(run.reports).toEqual([{ at: NOW, readable: [], unreadable: [sourceKey(source)] }]);
+        expect(decision.run && decision.input).toContain(UNREADABLE_NOTE);
+    });
 
-        expect(run.reports).toEqual([]);
+    it("is not counted for a page when the failure heals on its own, and a page that reads is reported as readable", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+        const down = harness({ pages: { [URL_A]: new Error("down") } });
+
+        await precheckRun(down.ports, routine({ sources: [PAGE] }, [await pageCursor("Invoice 1")]), "Pay invoices", NOW);
+        expect(down.reports).toEqual([]);
+
+        const up = harness({ pages: { [URL_A]: "Invoice 1" } });
+
+        await precheckRun(up.ports, routine({ sources: [PAGE] }, [await pageCursor("Invoice 1")]), "Pay invoices", NOW);
+        expect(up.reports).toEqual([{ at: NOW, readable: [sourceKey(PAGE)], unreadable: [] }]);
     });
 
     it("is reported as readable on every look that reads it, with a count or without, so a late failure of an older slot cannot make one", async () => {
@@ -1014,7 +1039,7 @@ describe("the count of unreadable slots", () => {
         const at: PrecheckUnreadable[] = [{ key: threadKey, since: 5, slots: PRECHECK_UNREADABLE_SLOTS }];
         const below: PrecheckUnreadable[] = [{ key: threadKey, since: 5, slots: PRECHECK_UNREADABLE_SLOTS - 1 }];
 
-        expect(standingPrecheckReason({ precheck: { sources: [THREAD] }, precheckUnreadable: at })).toBe(UNREADABLE_THREAD_REASON);
+        expect(standingPrecheckReason({ precheck: { sources: [THREAD] }, precheckUnreadable: at })).toBe(UNREADABLE_SOURCE_REASON);
         expect(standingPrecheckReason({ precheck: { sources: [THREAD] }, precheckUnreadable: below })).toBeUndefined();
         // A count of a source the routine no longer has says nothing.
         expect(standingPrecheckReason({ precheck: { sources: [PAGE] }, precheckUnreadable: at })).toBeUndefined();
@@ -1064,7 +1089,7 @@ describe("a skip on a page verdict", () => {
             run.ports.settleSkip = async (args) => {
                 run.settledSkips.push(args);
 
-                const next = settledState(state, { ...args, keys: [sourceKey(PAGE), threadKey], now: NOW });
+                const next = settledState(state, { ...args, keys: [sourceKey(PAGE), threadKey], now: NOW, own: true });
 
                 state = next ?? state;
 
@@ -1109,6 +1134,7 @@ describe("a skip on a page verdict", () => {
             judged: [{ key: "page:a", signature: "page:new:x" }],
             keys: ["page:a", "thread:t"],
             now: 9,
+            own: true,
             startedAt: 5,
         });
 
@@ -1228,7 +1254,13 @@ describe("a thread cursor never moves backward", () => {
 
     it("keeps the position in a skip's advance and in a run's commit alike, while a page cursor is replaced whole", () => {
         const held: PrecheckState = { ...state(), inFlight: { startedAt: 7 } };
-        const skipped = settledState(held, { advance: [{ at: 5, key, lastOrder: 40, lastStepOrder: 0 }], keys: [key, "page:a"], now: NOW, startedAt: 7 });
+        const skipped = settledState(held, {
+            advance: [{ at: 5, key, lastOrder: 40, lastStepOrder: 0 }],
+            keys: [key, "page:a"],
+            now: NOW,
+            own: true,
+            startedAt: 7,
+        });
         const committed = settledState(held, {
             commit: [
                 { at: 5, key, lastOrder: 40, lastStepOrder: 0 },
@@ -1236,6 +1268,7 @@ describe("a thread cursor never moves backward", () => {
             ],
             keys: [key, "page:a"],
             now: NOW,
+            own: true,
             startedAt: 7,
         });
 
@@ -1246,7 +1279,7 @@ describe("a thread cursor never moves backward", () => {
 
     it("takes a first position for a cursor that has none", () => {
         const bare: PrecheckState = { cursors: [{ at: 1, key }], inFlight: { startedAt: 7 } };
-        const next = settledState(bare, { commit: [{ at: 5, key, lastOrder: 3, lastStepOrder: 0 }], keys: [key], now: NOW, startedAt: 7 });
+        const next = settledState(bare, { commit: [{ at: 5, key, lastOrder: 3, lastStepOrder: 0 }], keys: [key], now: NOW, own: true, startedAt: 7 });
 
         expect(next?.cursors[0]).toMatchObject({ lastOrder: 3 });
     });
@@ -1305,34 +1338,46 @@ describe("a thread's text at the point of use", () => {
 });
 
 describe("a claim whose answer was lost", () => {
-    it("is taken again by the run that made it: the same start and revision give the state back as it is", () => {
+    it("is taken again by the run that made it: its own hold, at the same start and revision, comes back as it is", () => {
         const first = claimedState({ cursors: [], rev: 2 }, 2, NOW, NOW);
 
-        expect(claimedState(first, 2, NOW, NOW + 1)).toEqual(first);
+        expect(claimedState(first, 2, NOW, NOW + 1, true)).toEqual(first);
         // Before the horizon check: the run's own hold is its own however long ago it was made.
-        expect(claimedState(first, 2, NOW, NOW + PRECHECK_IN_FLIGHT_HORIZON_MS * 2)).toEqual(first);
+        expect(claimedState(first, 2, NOW, NOW + PRECHECK_IN_FLIGHT_HORIZON_MS * 2, true)).toEqual(first);
     });
 
-    it("is still refused to a different run, and to the same start under another revision", () => {
+    it("is still refused to a different run, to the same start of another run, and to the same run under another revision", () => {
         const first = claimedState({ cursors: [] }, undefined, NOW, NOW);
 
         expect(claimedState(first, undefined, NOW + 1, NOW + 1)).toBeUndefined();
-        expect(claimedState(first, 1, NOW, NOW)).toBeUndefined();
+        // Two runs can start in the same millisecond: the start alone is not whose hold it is.
+        expect(claimedState(first, undefined, NOW, NOW)).toBeUndefined();
+        expect(claimedState(first, 1, NOW, NOW, true)).toBeUndefined();
+    });
+
+    it("refuses a settlement that is not its run's, though its start is the same", () => {
+        const held = claimedState({ cursors: [] }, undefined, NOW, NOW);
+
+        expect(settlementAccepted(held, { own: false, startedAt: NOW })).toBe(false);
+        expect(settledState(held, { commit: [{ at: NOW, hash: "h", key: "k" }], keys: ["k"], now: NOW, own: false, startedAt: NOW })).toBeUndefined();
     });
 
     it("lets the run go ahead when the first try committed and only its answer was lost", async () => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
-        const state: { current: PrecheckState } = { current: { cursors: [await pageCursor("Invoice 1")] } };
+        const state: { current: PrecheckState; holder?: string } = { current: { cursors: [await pageCursor("Invoice 1")] } };
         const run = harness({ pages: { [URL_A]: "Invoice 2" } });
+        const tokens = new Set<string>();
         let tries = 0;
 
-        run.ports.claim = async ({ expectedRev, startedAt }) => {
+        run.ports.claim = async ({ expectedRev, startedAt, token }) => {
             tries += 1;
+            tokens.add(token);
 
-            const next = claimedState(state.current, expectedRev, startedAt, startedAt);
+            const next = claimedState(state.current, expectedRev, startedAt, startedAt, state.holder === token);
 
             state.current = next ?? state.current;
+            state.holder = next === undefined ? state.holder : token;
 
             if (tries === 1) {
                 throw new Error("the answer was lost");
@@ -1345,6 +1390,37 @@ describe("a claim whose answer was lost", () => {
 
         expect(tries).toBe(2);
         expect(decision).toMatchObject({ claim: { startedAt: NOW }, run: true });
+        // Both tries were the same run's.
+        expect(tokens.size).toBe(1);
+    });
+
+    it("gives two executions that start in the same millisecond a token each, so the second is refused", async () => {
+        const state: { current: PrecheckState; holder?: string } = { current: { cursors: [await pageCursor("Invoice 1")] } };
+        const slot = async () => {
+            const run = harness({ pages: { [URL_A]: "Invoice 2" } });
+
+            run.ports.claim = async ({ expectedRev, startedAt, token }) => {
+                const next = claimedState(state.current, expectedRev, startedAt, NOW, state.holder === token);
+
+                state.current = next ?? state.current;
+                state.holder = next === undefined ? state.holder : token;
+
+                return next !== undefined;
+            };
+
+            return await precheckRun(
+                run.ports,
+                { precheck: { sources: [PAGE] }, precheckState: { cursors: [await pageCursor("Invoice 1")] } },
+                "Pay invoices",
+                NOW,
+            );
+        };
+
+        const first = await slot();
+        const second = await slot();
+
+        expect(first.run).toBe(true);
+        expect(second).toEqual({ reason: ANOTHER_RUN_REASON, run: false });
     });
 });
 

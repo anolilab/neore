@@ -16,11 +16,16 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
+// The chats the picker is offered: a locked one comes as a stub, with no title.
+const offered = vi.hoisted(() => {
+    return { page: [{ _id: "thread-1", title: "Weekly sync" }] as { _id: string; lockedAt?: number; title: string }[] };
+});
+
 vi.mock("@tanstack/react-query", () => {
     return {
         skipToken: Symbol("skipToken"),
         useQuery: () => {
-            return { data: { page: [{ _id: "thread-1", title: "Weekly sync" }] } };
+            return { data: { page: offered.page } };
         },
     };
 });
@@ -51,8 +56,10 @@ const EVENT_TRIGGER_HINT = /use an event trigger instead/u;
 const COSTS_NOTHING = /costs nothing/u;
 const MODEL_SWITCH = /Let a model decide too/u;
 const REMOVE_SOURCE = /Remove source/u;
+const THREAD_FIELD = /Thread/u;
 
 beforeEach(() => {
+    offered.page = [{ _id: "thread-1", title: "Weekly sync" }];
     // The select positions its popup with a ResizeObserver, which jsdom lacks.
     vi.stubGlobal(
         "ResizeObserver",
@@ -135,6 +142,26 @@ describe("PrecheckFields", () => {
 
         expect(screen.getByText(SELECTOR_HINT).textContent).toContain("first 2,000 characters");
         expect(screen.getByText(SELECTOR_HINT).textContent).toContain("narrow it with a selector");
+    });
+
+    it("does not offer a locked chat as a thread to check, and still names one that is already selected", () => {
+        offered.page = [
+            { _id: "thread-1", title: "Weekly sync" },
+            { _id: "thread-locked", lockedAt: 5, title: "" },
+        ];
+
+        const thread = { kind: "thread" as const, selector: "", threadId: "", url: "" };
+        const { rerender } = render(<PrecheckFields onChange={vi.fn()} precheck={on({ sources: [thread] })} />);
+
+        fireEvent.click(screen.getByRole("combobox", { name: THREAD_FIELD }));
+
+        expect(screen.getByRole("option", { name: "Weekly sync" })).toBeTruthy();
+        expect(screen.getAllByRole("option")).toHaveLength(1);
+
+        // An edit keeps showing the locked chat the routine already has, under a name of its own.
+        rerender(<PrecheckFields onChange={vi.fn()} precheck={on({ sources: [{ ...thread, threadId: "thread-locked" }] })} />);
+
+        expect(screen.getByRole("combobox", { name: THREAD_FIELD }).textContent).toContain("Selected thread");
     });
 
     it("adds sources up to the limit and removes one but never the last", () => {

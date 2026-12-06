@@ -4555,10 +4555,13 @@ export const schema = defineSchema({
         // Scheduled routines: look at these sources first and run the agent only when something changed (`triggers/precheck.ts`). Absent = off.
         precheck: v.optional(vPrecheck),
         // Where the check last looked, per source, and the run that holds the cursors. Never sent to a client.
-        // When each thread source of that check was last observed, so a report that arrives late is told from a current one (`triggers/precheck.ts`).
+        // When each source of that check was last observed, so a report that arrives late is told from a current one (`triggers/precheck.ts`).
+        // The token of the run that holds those cursors (`precheckState.inFlight`): two runs can start in the same millisecond, so the start time alone
+        // cannot tell whose hold it is. A column of its own, because a field added inside `precheckState` is a changed shape (`triggers/precheck.ts`).
+        precheckHolder: v.optional(v.string()),
         precheckSeen: v.optional(v.array(vPrecheckSeen)),
         precheckState: v.optional(vPrecheckState),
-        // The thread sources of that check which could not be read, in a row (`triggers/precheck.ts`). Never sent to a client.
+        // The sources of that check which could not be read, in a row (`triggers/precheck.ts`). Never sent to a client.
         precheckUnreadable: v.optional(v.array(vPrecheckUnreadable)),
         // A bot routine that only posts when there is something to report (`triggers/quiet.ts`). Absent = off. Only with a botId.
         quietWhenEmpty: v.optional(v.boolean()),

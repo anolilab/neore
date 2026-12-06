@@ -101,7 +101,7 @@ export const vPrecheckCursor = v.object({
 export type PrecheckCursor = Infer<typeof vPrecheckCursor>;
 
 /**
- * A thread source of a routine that checks first which could not be read, for a reason the owner can fix, `slots` times in a row since `since`.
+ * A source (a page or a thread) of a routine that checks first which could not be read, for a reason the owner can fix, `slots` times in a row since `since`.
  * The owner is told at the limit (`recordPrecheckReadability`). Kept beside the cursors, not in them: it is not what a run read.
  */
 export const vPrecheckUnreadable = v.object({
@@ -113,7 +113,7 @@ export const vPrecheckUnreadable = v.object({
 export type PrecheckUnreadable = Infer<typeof vPrecheckUnreadable>;
 
 /**
- * When a thread source of a routine that checks first was last observed, by a slot that read it or failed in a way the owner can fix. A
+ * When a source of a routine that checks first was last observed, by a slot that read it or failed in a way the owner can fix. A
  * report older than this is ignored (`readabilityState`): checks can overlap and report out of order, and an older failure must not recreate a
  * streak a newer success ended, nor an older success erase a newer failure. A column of its own, beside the counts, which hold only a streak.
  */

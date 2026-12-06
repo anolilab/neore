@@ -121,7 +121,7 @@ export const executeTrigger = internalAction
         };
 
         // The check-first cursors this run holds (`precheck.ts`).
-        let precheckHold: { cursors: PrecheckCursor[]; keys: string[]; rev: number | undefined; startedAt: number } | undefined;
+        let precheckHold: { cursors: PrecheckCursor[]; keys: string[]; rev: number | undefined; startedAt: number; token: string } | undefined;
 
         /**
          * Lets go of the cursors this run holds, in the `finally` that ends the run: a completed run commits what it was given, any
@@ -142,6 +142,7 @@ export const executeTrigger = internalAction
                         expectedRev: hold.rev,
                         keys: hold.keys,
                         startedAt: hold.startedAt,
+                        token: hold.token,
                         triggerId,
                     }),
                 async (ms) => {

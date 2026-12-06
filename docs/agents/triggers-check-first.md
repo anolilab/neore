@@ -46,9 +46,9 @@ The reasoning behind the rules in `backend/lunora/triggers/AGENTS.md`. Code: `ba
   back with every save, and a deleted or unshared thread must not fail an unrelated edit.
 - **The save-time thread check can only see the grant.** A mutation cannot reach the sharer's shard (`callOnShard` is for actions), so it cannot
   see that a shared thread was locked, deleted or unshared since; the scheduled scan (`latestThreadReply`, on the owner's shard) is the authority.
-  The backstop is `recordPrecheckReadability`: a thread source unreadable for a reason the owner can fix (`isOwnerFixableCheckFailure`; an outage
+  The backstop is `recordPrecheckReadability`, for a thread and for a page alike (a page can go away or stop matching its selector; a thread's access is the one the save cannot see): a source unreadable for a reason the owner can fix (`isOwnerFixableCheckFailure`; an outage
   neither counts nor clears) for `PRECHECK_UNREADABLE_SLOTS` slots in a row sets the trigger's `lastError` to a plain reason and sends ONE
-  notice per episode (routine name only, never thread text; dedupe on the episode's start). The count lives per source in
+  notice per episode (routine name only, never thread or page text; dedupe on the episode's start). The count lives per source in
   `triggers.precheckUnreadable` (`key`, `since`, `slots`), next to the cursors rather than in them. A readable look clears it, and `updateTrigger`
   drops it with the source or the check (`prunedUnreadable`, or cleared when the check is removed).
   It never pauses the routine, and the routine still runs with the note. `updateTriggerStats` keeps the reason on a completed run
@@ -79,7 +79,7 @@ The reasoning behind the rules in `backend/lunora/triggers/AGENTS.md`. Code: `ba
   true when the prompt kept a thread's text after the point-of-use read. A source removed later brings nothing back. A run recorded before it said (and an
   event watcher's run) falls back to what the routine watches now (`collectTriggerRunsForExport`). The in-app run list hides a prompt by its own rule
   (the run's thread is locked), not by this.
-- **Reports of readability are ordered by when the slot looked** (`at`; `triggers.precheckSeen` holds each thread source's latest look). Checks can overlap and
+- **Reports of readability are ordered by when the slot looked** (`at`; `triggers.precheckSeen` holds each source's latest look). Checks can overlap and
   reach `recordPrecheckReadability` out of order: a report at or before the latest look is ignored (so a retry counts once), an older failure cannot
   recreate a streak a newer success ended, and an older success cannot erase a newer failure. A readable look is reported on every slot, with a streak or
   without, so a late failure has something to be older than. A column of its own, beside the counts: a field added inside their objects would be a changed shape.
@@ -93,5 +93,13 @@ The reasoning behind the rules in `backend/lunora/triggers/AGENTS.md`. Code: `ba
   `settleWithRetry` tries it three times with short waits. A completed run that still cannot save leaves the hold as it is (it lapses by itself) and writes
   `SETTLE_LOST_REASON` to `lastError`: the cursor is behind, and a later slot may report the same change again, which the owner is told rather than shown a
   clean run. A run that did not complete has nothing to commit, so a hold it cannot let go of only delays the next slot and is logged.
-- **A claim is idempotent per run.** A first `claimPrecheck` that committed but lost its answer is retried with the same `startedAt` and `rev`, and
+- **A claim is idempotent per run, and a run is a token, not a start time.** `precheckRun` makes one random token per execution, used by every try of its
+  claim and by its settlement. A first `claimPrecheck` that committed but lost its answer is retried with the same token, `startedAt` and `rev`, and
   `claimedState` gives the state back as it is, before the horizon check, so the run goes ahead instead of being skipped as "another run" behind its own hold.
+  Two executions can start in the same millisecond, so the start alone would let the second take (or settle) the first's hold: it stays for expiry
+  only. The holder lives in its own column (`triggers.precheckHolder`), written with the claim and cleared with the settle: a field added inside
+  `precheckState.inFlight` is a changed shape, which the schema gate refuses.
+- **An edit that changes the bot is a changed routine** (`updateTrigger`: a different or cleared bot moves `rev` like a change of text or model), because the
+  bot's instructions are part of what the gate judges against; a settlement claimed before it is refused.
+- **The export blanks by what the run said, and only an event watcher's run falls back.** A check-first run records `quotesThread`; one that did not (an event
+  watcher's) is blanked when the trigger watches a thread. A thread added to a routine later changes nothing about runs already made.
