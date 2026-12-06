@@ -580,15 +580,10 @@ const readGmailInboxUnbounded = async (
     deadline: number,
 ): Promise<InboxItem[]> => {
     // The check is answered as failed when the deadline passes, but this work is not cancelled: a step that comes back after that must
-    // not go on to sign in or start a read for a check that has already reported.
-    const stillTime = () => {
-        if (Date.now() >= deadline) {
-            throw new Error(TOO_SLOW);
-        }
-    };
+    // not go on to sign in or start a read for a check that has already reported (`assertBefore`).
     const grants = (await ctx.runQuery(internal.connectors.store.listConnectorGrants, { userId })) as ConnectorGrant[];
 
-    stillTime();
+    assertBefore(deadline);
 
     const grant = grants.find((candidate) => String(candidate.ref.id) === config.connectionId && candidate.slug === "gmail");
 
@@ -620,7 +615,7 @@ const readGmailInboxUnbounded = async (
     };
     const outcome = await obtainAccessToken(ctx, grant);
 
-    stillTime();
+    assertBefore(deadline);
 
     if ("error" in outcome) {
         if (outcome.expired) {

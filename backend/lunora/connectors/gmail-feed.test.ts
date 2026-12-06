@@ -672,7 +672,9 @@ describe("readGmailInbox", () => {
     it("does not list the tools of a client that came up after the time was used, and closes it", async () => {
         const grants = [await grantFor()];
         const close = vi.fn(async () => {});
-        const tools = vi.fn(async () => ({}));
+        const tools = vi.fn(async () => {
+            return {};
+        });
 
         vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
 
@@ -695,12 +697,14 @@ describe("readGmailInbox", () => {
 
     it("does not search once the tool list came back after the time was used, and closes the client", async () => {
         const grants = [await grantFor()];
-        const search = vi.fn(async () => ({ structuredContent: { threads: [] } }));
+        const searched = vi.fn(async () => {
+            return { structuredContent: { threads: [] } };
+        });
         const close = vi.fn(async () => {});
         const tools = vi.fn(async () => {
             vi.setSystemTime(NOW + GMAIL_READ_BUDGET_MS + 1);
 
-            return { [GMAIL_INBOX_TOOL.name]: { execute: search }, [GMAIL_INBOX_TOOL.readThreadTool]: { execute: vi.fn() } };
+            return { [GMAIL_INBOX_TOOL.name]: { execute: searched }, [GMAIL_INBOX_TOOL.readThreadTool]: { execute: vi.fn() } };
         });
 
         vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
@@ -711,7 +715,7 @@ describe("readGmailInbox", () => {
             const error = await readGmailInbox(ctxWith(grants), "user-a", { connectionId: "conn-1", now: NOW }).catch((error_: unknown) => error_);
 
             expect((error as Error).message).toContain("too slowly");
-            expect(search).not.toHaveBeenCalled();
+            expect(searched).not.toHaveBeenCalled();
             expect(close).toHaveBeenCalledTimes(1);
         } finally {
             vi.useRealTimers();
