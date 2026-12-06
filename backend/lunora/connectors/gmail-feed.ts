@@ -292,7 +292,7 @@ export const parseSearchThreads = (
     raw: unknown,
     now: number,
     { firstPage = true }: { firstPage?: boolean } = {},
-): { incomplete: string[]; items: InboxItem[]; nextPageToken?: string; threads: SearchedThread[] } => {
+): { incomplete: string[]; items: InboxItem[]; nextPageToken?: string; reportsMatches: boolean; threads: SearchedThread[] } => {
     const parsed = searchResponseSchema.safeParse(raw);
 
     if (!parsed.success) {
@@ -341,7 +341,7 @@ export const parseSearchThreads = (
         searched.push({ complete, count, id: thread.id, ids: thread.messages.map((message) => message.id), items: own });
     }
 
-    return { incomplete, items, ...(nextPageToken && { nextPageToken }), threads: searched };
+    return { incomplete, items, ...(nextPageToken && { nextPageToken }), reportsMatches, threads: searched };
 };
 
 /** Every message of a thread read whole, within the search window. */
@@ -405,6 +405,8 @@ export const readInboxPages = async (
     const items = new Map<string, InboxItem>();
     let pageToken: string | undefined;
     let threadReads = 0;
+    let sawMatches = false;
+    let sawThreads = false;
     // What each thread read whole showed, and what each thread has put in `items`: a thread that comes up again is judged against the first,
     // and when it is read again its earlier entries are replaced by what that read gives.
     const wholeIds = new Map<string, Set<string>>();
@@ -468,7 +470,15 @@ export const readInboxPages = async (
             throw new EventCheckError(TOO_MUCH_MAIL);
         }
 
+        sawMatches ||= parsed.reportsMatches;
+        sawThreads ||= parsed.threads.length > 0;
+
         if (parsed.nextPageToken === undefined) {
+            // The search said it matched something and not one page listed a thread: that is no empty inbox, whichever page was the empty one.
+            if (sawMatches && !sawThreads) {
+                throw new EventCheckError(INCOMPLETE);
+            }
+
             return [...items.values()];
         }
 

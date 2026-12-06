@@ -126,7 +126,7 @@ describe("parseSearchThreads", () => {
     });
 
     it("reads an empty envelope as no mail, which Google documents for zero matches", () => {
-        expect(parseSearchThreads({}, NOW)).toEqual({ incomplete: [], items: [], threads: [] });
+        expect(parseSearchThreads({}, NOW)).toEqual({ incomplete: [], items: [], reportsMatches: false, threads: [] });
         expect(parseSearchThreads({ resultCountEstimate: "0" }, NOW).items).toEqual([]);
         expect(parseSearchThreads({ threads: [] }, NOW).items).toEqual([]);
     });
@@ -326,6 +326,14 @@ describe("readInboxPages", () => {
         const noList = readers([search(full, { nextPageToken: "p2", resultCountEstimate: "2" }), { structuredContent: { resultCountEstimate: "2" } }]);
 
         await expect(readInboxPages(noList, { now: NOW })).rejects.toBeInstanceOf(EventCheckError);
+    });
+
+    it("fails a search that reports matches when no page of it listed a thread, though its first page gave a token to go on", async () => {
+        const calls = readers([search([], { nextPageToken: "p2", resultCountEstimate: "12" }), search([], { resultCountEstimate: "12" })]);
+
+        await expect(readInboxPages(calls, { now: NOW })).rejects.toBeInstanceOf(EventCheckError);
+        // Matches never reported, or threads listed somewhere, is no failure.
+        await expect(readInboxPages(readers([search([], { nextPageToken: "p2" }), search([])]), { now: NOW })).resolves.toEqual([]);
     });
 
     it("reads past an empty page that still has a next token", async () => {
