@@ -55,7 +55,8 @@ const sendTelegram = async (token: string, chatId: string, text: string): Promis
     });
 
     if (!response.ok) {
-        await response.body?.cancel();
+        // Letting go of the body is best effort: the status is known, and a body that cannot be cancelled must not change what it means.
+        await response.body?.cancel().catch(() => undefined);
 
         return classify(response.status);
     }
@@ -76,7 +77,8 @@ const sendSlack = async (token: string, chatId: string, text: string): Promise<S
     });
 
     if (!response.ok) {
-        await response.body?.cancel();
+        // Letting go of the body is best effort: the status is known, and a body that cannot be cancelled must not change what it means.
+        await response.body?.cancel().catch(() => undefined);
 
         return classify(response.status);
     }

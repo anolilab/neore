@@ -181,6 +181,28 @@ describe("sendToPairedChat", () => {
         await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ reason: "timeout", status: "failed" });
     });
 
+    it("keeps the retry a rate limit or a server error asks for when the body of that answer cannot be cancelled, on both platforms", async () => {
+        const stuck = (status: number) =>
+            new Response(
+                new ReadableStream({
+                    cancel() {
+                        throw new Error("cannot cancel");
+                    },
+                }),
+                { status },
+            );
+
+        fetchImpl = async () => stuck(429);
+        await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ reason: "http_429", status: "retry" });
+
+        reads = [paired(SLACK)];
+        fetchImpl = async () => stuck(503);
+        await expect(sendToPairedChat(ctx(), SLACK, "hello")).resolves.toEqual({ reason: "http_503", status: "retry" });
+
+        fetchImpl = async () => stuck(403);
+        await expect(sendToPairedChat(ctx(), SLACK, "hello")).resolves.toEqual({ reason: "http_403", status: "failed" });
+    });
+
     it("does not retry when the answer's body cannot be read for a timeout or a reset, on both platforms: the message may have been taken", async () => {
         const unreadable = () =>
             new Response(
