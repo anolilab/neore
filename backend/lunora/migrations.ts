@@ -537,3 +537,27 @@ export const backfillMemoryRetiredAt = defineMigration({
         return { ...document, retiredAt: (document.updatedAt as number | undefined) ?? (document._creationTime as number) };
     },
 });
+
+/**
+ * An event trigger's saved state gained `acceptedFiring`, and its pending run `sensitive` (`triggers/validators.ts`). A row written
+ * before them has neither, which is what a run the queue has not taken, or one that holds no mail, has. Nothing is filled. A no-op, so
+ * `lunora prepare` records the added optional keys in the baseline.
+ */
+export const addConnectorDeliveryMarks = defineMigration({
+    id: "add-connector-delivery-marks",
+    table: "triggers",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * An event trigger's saved state gained `seen` and `inFlight` (`triggers/validators.ts`): the cursor of a mail watcher. A row
+ * written before them has no cursor, which is what a watcher that has not had its first look has, so nothing is filled.
+ * A no-op, so `lunora prepare` records the added optional keys in the baseline.
+ */
+export const addConnectorEventCursor = defineMigration({
+    id: "add-connector-event-cursor",
+    table: "triggers",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

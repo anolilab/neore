@@ -10,16 +10,19 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
+import { CONNECTOR_CATALOG } from "../connectors/seed";
 import schema from "../schema";
 import { CLAIM_PREFIX_BATCH, purgeClaimsWithPrefix, TRIGGER_DELIVERY_CLAIM_TTL_MS, TRIGGER_DELIVERY_SCOPE } from "../lib/claim-once";
 import {
     assertBotRoutineOptions,
+    createExecution,
     createTrigger,
     deleteTrigger,
     getTriggerExecutions,
     getTriggers,
     pruneExpiredRunPrompts,
     releaseQuietWindow,
+    RUN_PROMPT_RETENTION_MS,
     reserveQuietWindow,
     setTriggerEnabled,
     testRunTrigger,
@@ -2926,5 +2929,182 @@ describe("a routine that checks first", () => {
         await as().mutation(deleteTrigger as never, { triggerId } as never);
 
         expect(await readTrigger(triggerId)).toBeNull();
+    });
+});
+
+describe("a mail watcher's account", () => {
+    const as = () => harness.withIdentity({ userId: "user-a" } as never);
+    const create = async (eventSource: unknown): Promise<string> => {
+        const created = (await as().mutation(createTrigger as never, { eventSource, model: "m", name: "Mail", type: "event" } as never)) as {
+            triggerId: string;
+        };
+
+        return created.triggerId;
+    };
+    const connect = async (slug: string, overrides: Record<string, unknown> = {}): Promise<string> =>
+        (await harness.run(async (ctx: any) => {
+            const seed = CONNECTOR_CATALOG.find((entry) => entry.slug === slug)!;
+            const definition =
+                (await ctx.db.connectorDefinitions.findFirst({ where: { slug } })) ??
+                (await ctx.db.get("connectorDefinitions", await ctx.db.insert("connectorDefinitions", seed)));
+
+            return await ctx.db.insert("userConnectors", {
+                connectedAt: 1,
+                connectorDefinitionId: definition._id,
+                scopes: [],
+                status: "connected",
+                userId: "user-a",
+                ...overrides,
+            });
+        })) as string;
+    const mail = (connectionId: string) => {
+        return { connectionId, kind: "connector", provider: "gmail" };
+    };
+
+    it("is saved for the caller's own connected Gmail, with the defaults filled in", async () => {
+        const connectionId = await connect("gmail");
+
+        expect(await readTrigger(await create({ ...mail(connectionId), filter: " from:client@example.com " }))).toMatchObject({
+            enabled: false,
+            eventSource: { connectionId, cooldownMinutes: 60, filter: "from:client@example.com", intervalMinutes: 15, kind: "connector", provider: "gmail" },
+            type: "event",
+        });
+    });
+
+    it.each([
+        ["an account that does not exist", async () => "no-such-connection"],
+        ["another person's Gmail", async () => await connect("gmail", { userId: "user-b" })],
+        ["a connected account of another provider", async () => await connect("notion")],
+        ["a Gmail connection that has been signed out", async () => await connect("gmail", { status: "disconnected" })],
+    ])("is refused for %s", async (_name, connection) => {
+        await expect(create(mail(await connection()))).rejects.toThrow("Connected Gmail account not found");
+    });
+
+    it("is refused for an account whose token lapsed with no way to renew it, though no check has marked it expired", async () => {
+        const lapsed = await connect("gmail", { hasRefreshToken: false, tokenExpiresAt: 1 });
+
+        await expect(create(mail(lapsed))).rejects.toThrow("sign-in has expired");
+    });
+
+    it("is saved for an account whose token lapsed but can be renewed, or has not lapsed", async () => {
+        const renewable = await connect("gmail", { hasRefreshToken: true, tokenExpiresAt: 1 });
+        const fresh = await connect("gmail", { hasRefreshToken: false, tokenExpiresAt: 4_102_444_800_000 });
+
+        expect(await create(mail(renewable))).toBeTruthy();
+        expect(await create(mail(fresh))).toBeTruthy();
+    });
+
+    it("keeps its cursor through an edit that only changes the pace", async () => {
+        const connectionId = await connect("gmail");
+        const triggerId = await create(mail(connectionId));
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("triggers", triggerId, { eventState: { seen: ["m1"] } }));
+        await as().mutation(updateTrigger as never, { eventSource: { ...mail(connectionId), intervalMinutes: 30 }, triggerId } as never);
+
+        expect(await readTrigger(triggerId)).toMatchObject({ eventState: { seen: ["m1"] } });
+    });
+
+    it("never gets the bot's computer, since text from other people reaches its run", async () => {
+        const connectionId = await connect("gmail");
+        const triggerId = await create(mail(connectionId));
+
+        expect(() => assertBotRoutineOptions({ botComputer: true, botId: "bot-a", quietWhenEmpty: false, type: "event" })).toThrow(
+            "Only a scheduled routine can use the bot's computer",
+        );
+        await expect(as().mutation(updateTrigger as never, { botComputer: true, triggerId } as never)).rejects.toThrow("Only a routine with a bot");
+    });
+});
+
+describe("the run log of a mail watcher", () => {
+    const NOW = 1_800_000_000_000;
+    const MAIL = { connectionId: "conn-1", intervalMinutes: 15, kind: "connector", provider: "gmail" };
+    const EXCERPT = "From: Ada\nSubject: Contract\nExcerpt: the private figures";
+    const payload = `1 new message.\n<event-data>\n${EXCERPT}\n</event-data>`;
+    const executionOf = async (id: string): Promise<any> => await harness.run(async (ctx: any) => await ctx.db.get("triggerExecutions", id));
+    const run = async (triggerId: string): Promise<string> =>
+        await harness.run(async (ctx: any) => {
+            const executionId = (await ctx.runMutation(createExecution, { firing: NOW, payload, sensitive: true, triggerId })) as string;
+
+            await ctx.runMutation(updateExecution, { executionId, prompt: payload, status: "completed" });
+
+            return executionId;
+        });
+
+    beforeEach(() => {
+        vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("keeps no copy of the mail in the execution's payload, and clears the prompt it does keep after the retention period", async () => {
+        const triggerId = await insertTrigger({ eventSource: MAIL, type: "event" });
+        const executionId = await run(triggerId);
+
+        expect(JSON.stringify(await executionOf(executionId))).toContain("Contract");
+        expect(await executionOf(executionId)).not.toHaveProperty("payload");
+
+        vi.setSystemTime(NOW + RUN_PROMPT_RETENTION_MS + 1);
+        await harness.run(async (ctx: any) => await ctx.runMutation(pruneExpiredRunPrompts, {}));
+
+        const expired = JSON.stringify(await executionOf(executionId));
+
+        expect(expired).not.toContain("Contract");
+        expect(expired).not.toContain("private figures");
+    });
+
+    it("keeps no copy of the mail even when the watcher was edited to watch something else after the run was queued", async () => {
+        const triggerId = await insertTrigger({ eventSource: { kind: "page", url: "https://example.com/" }, type: "event" });
+        const executionId = await run(triggerId);
+
+        expect(await executionOf(executionId)).not.toHaveProperty("payload");
+    });
+
+    it("keeps no copy of the mail of a watcher that watches mail now even when its firing carries no mark", async () => {
+        const triggerId = await insertTrigger({ eventSource: MAIL, type: "event" });
+        const executionId = await harness.run(async (ctx: any) => await ctx.runMutation(createExecution, { firing: NOW, payload, triggerId }));
+
+        expect(await executionOf(executionId)).not.toHaveProperty("payload");
+    });
+
+    it("keeps the payload of a run that is not about mail, as before", async () => {
+        const triggerId = await insertTrigger({ eventSource: { kind: "page", url: "https://example.com/" }, type: "event" });
+        const executionId = await harness.run(
+            async (ctx: any) => await ctx.runMutation(createExecution, { firing: NOW, payload: "The page changed.", triggerId }),
+        );
+
+        expect(await executionOf(executionId)).toMatchObject({ payload: "The page changed." });
+    });
+
+    it("starts a new baseline when the account or the search it watches is edited", async () => {
+        const as = harness.withIdentity({ userId: "user-a" } as never);
+        const connectionId = await harness.run(async (ctx: any) => {
+            const seed = CONNECTOR_CATALOG.find((entry) => entry.slug === "gmail")!;
+            const definition = await ctx.db.get("connectorDefinitions", await ctx.db.insert("connectorDefinitions", seed));
+
+            return await ctx.db.insert("userConnectors", {
+                connectedAt: 1,
+                connectorDefinitionId: definition._id,
+                scopes: [],
+                status: "connected",
+                userId: "user-a",
+            });
+        });
+        const source = { connectionId, kind: "connector", provider: "gmail" };
+        const triggerId = await insertTrigger({
+            enabled: true,
+            eventSource: source,
+            eventState: { armedAt: 1, seen: ["m1"] },
+            nextTriggerAt: NOW,
+            type: "event",
+        });
+
+        await as.mutation(updateTrigger as never, { eventSource: { ...source, filter: "from:a@b.c" }, triggerId } as never);
+
+        expect(await readTrigger(triggerId)).toMatchObject({ eventState: { armedAt: NOW } });
+        const row = await readTrigger(triggerId);
+
+        expect(row.eventState).not.toHaveProperty("seen");
     });
 });

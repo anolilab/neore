@@ -16,20 +16,25 @@ import {
     EVENT_PENDING_RUN_HORIZON_MS,
     EVENT_RUN_MAX_ATTEMPTS,
     dispatchDueEventTriggers,
+    isEventRunOutstanding,
     latestThreadReply,
     performEventCheck,
     performEventRun,
     recordEventCheck,
     queueEventRun,
+    runEventCheck,
 } from "./events";
+import { EventCheckError } from "./event-sources/check-failure";
+import { CONNECTOR_HOLD_TTL_MS, CONNECTOR_RUN_GRACE_MS } from "./event-sources/connector";
 import type { EventCheckContext } from "./event-sources/types";
 import { MAX_ACTIVE_EVENT_WATCHERS } from "./event-sources/types";
 import { assertWatcherCapacity } from "./events";
 import { TRIGGER_PAUSE_AFTER_FAILURES } from "./failure-streak";
 
-const { enqueueJob, noteShardDue, registry } = vi.hoisted(() => {
+const { enqueueJob, mailbox, noteShardDue, registry } = vi.hoisted(() => {
     return {
         enqueueJob: vi.fn(async (..._arguments: unknown[]) => undefined),
+        mailbox: { read: vi.fn(async (..._arguments: unknown[]): Promise<unknown[]> => []) },
         noteShardDue: vi.fn(async () => undefined),
         registry: new Map<string, unknown>(),
     };
@@ -40,6 +45,15 @@ vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await 
 
 beforeAll(async () => {
     registerModule(registry, "triggers_events", await import("./events"));
+    // Only the read the check action makes: the rest of the module stays a plain reference, as the other tests here use it.
+    const { getTriggerInternal } = await import("./functions");
+
+    registerModule(registry, "triggers_functions", { getTriggerInternal });
+});
+
+// The inbox read talks to a provider; the check around it (the row it reads, what it records) is what these tests run.
+vi.mock("../connectors/gmail-feed", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../connectors/gmail-feed")>()), readGmailInbox: mailbox.read };
 });
 
 vi.mock("../lib/job-queue", async (importOriginal) => {
@@ -82,6 +96,12 @@ const nextCheckOf = (trigger: { nextTriggerAt: number }): number => trigger.next
 
 const readTrigger = async (id: string): Promise<any> => await harness.run(async (ctx: any) => await ctx.db.get("triggers", id));
 
+const stateOf = async (id: string): Promise<any> => {
+    const row = await readTrigger(id);
+
+    return row.eventState;
+};
+
 /** The runs a check scheduled for its firings: they are sent to the queue only after the claiming mutation committed. */
 const scheduledRuns = (): any[] =>
     harness.scheduler
@@ -109,7 +129,11 @@ const check = async (triggerId: string, html: string, now = NOW): Promise<void> 
 
             return { text: html, truncated: false };
         },
+        holdLive: async () => false,
         now,
+        readInbox: async () => {
+            throw new Error("not used");
+        },
         scanThread: async () => {
             throw new Error("not used");
         },
@@ -591,6 +615,59 @@ describe("an occurrence that fires while an earlier one is still waiting for the
         expect(Object.hasOwn(settled.eventState, "pendingRun")).toBe(false);
     });
 
+    it("lets go of the text of a pending run past the horizon at a check that fires nothing, keeps its firing, and keeps one a retry can still settle", async () => {
+        const id = await insertWatcher();
+
+        await check(id, "<p>v1</p>");
+        await check(id, "<p>v2</p>");
+
+        const [first] = scheduledRuns();
+
+        // Within the horizon the same page changes nothing and the pending run stays.
+        await changeAt(id, "<p>v2</p>", NOW + EVENT_PENDING_RUN_HORIZON_MS - MINUTE);
+
+        const within = await readTrigger(id);
+
+        expect(within.eventState.pendingRun).toMatchObject({ firing: NOW });
+
+        // Past it, the settlement was lost: the text it holds does not stay on the idle watcher, but the firing does, so a job the
+        // scheduler delivers late still finds it pending.
+        await changeAt(id, "<p>v2</p>", NOW + EVENT_PENDING_RUN_HORIZON_MS + MINUTE);
+
+        const past = await readTrigger(id);
+
+        expect(past.eventState.pendingRun).toEqual({ firing: NOW, payload: "" });
+
+        await harness.run(async (ctx: any) => await performEventRun(ctx, first));
+
+        expect(enqueueJob).toHaveBeenCalledTimes(1);
+    });
+
+    it("retries a late job's refused send with the text that job was given, not the copy a later check blanked", async () => {
+        const id = await insertWatcher();
+
+        await check(id, "<p>v1</p>");
+        await check(id, "<p>v2</p>");
+
+        const [first] = scheduledRuns();
+
+        await changeAt(id, "<p>v2</p>", NOW + EVENT_PENDING_RUN_HORIZON_MS + MINUTE);
+
+        const blanked = await readTrigger(id);
+
+        expect(blanked.eventState.pendingRun).toEqual({ firing: NOW, payload: "" });
+
+        const before = harness.scheduler.list().length;
+
+        enqueueJob.mockRejectedValueOnce(new Error("queue unavailable"));
+        await harness.run(async (ctx: any) => await performEventRun(ctx, first));
+
+        const [retry] = harness.scheduler.list().slice(before);
+
+        expect(first.payload).not.toBe("");
+        expect(retry!.args).toMatchObject({ attempt: 1, firing: NOW, payload: first.payload });
+    });
+
     it("replaces a pending run that is past the horizon, which no retry can still be settling", async () => {
         const id = await insertWatcher();
 
@@ -626,7 +703,9 @@ describe("re-arming a watcher", () => {
             fetchPage: async () => {
                 return { text: "<p>old look</p>", truncated: false };
             },
+            holdLive: async () => false,
             now: NOW,
+            readInbox: async () => [],
             scanThread: async () => {
                 return {};
             },
@@ -655,7 +734,9 @@ describe("a check that finishes after the watcher was edited", () => {
             fetchPage: async () => {
                 return { text: "<p>old page</p>", truncated: false };
             },
+            holdLive: async () => false,
             now: NOW,
+            readInbox: async () => [],
             scanThread: async () => {
                 return {};
             },
@@ -677,7 +758,9 @@ describe("a check that finishes after the watcher was edited", () => {
             fetchPage: async () => {
                 return { text: "<p>v2</p>", truncated: false };
             },
+            holdLive: async () => false,
             now: NOW,
+            readInbox: async () => [],
             scanThread: async () => {
                 return {};
             },
@@ -1050,5 +1133,583 @@ describe("the thread scan", () => {
         const threadId = await insertThread();
 
         expect(await scan(threadId, undefined, "a-stranger")).toEqual({ accessible: false });
+    });
+});
+
+describe("a mail watcher", () => {
+    const MAIL = { connectionId: "conn-1", cooldownMinutes: 0, intervalMinutes: 5, kind: "connector", provider: "gmail" } as const;
+    const message = (id: string, extra: Record<string, unknown> = {}) => {
+        return { id, own: false, receivedAt: NOW, sender: "ada@example.com", snippet: "Hi", subject: "Hello", ...extra };
+    };
+    const contextFor = (inbox: unknown[] | Error, now: number): EventCheckContext => {
+        return {
+            fetchPage: async () => {
+                throw new Error("not used");
+            },
+            holdLive: async () => false,
+            now,
+            readInbox: async () => {
+                if (inbox instanceof Error) {
+                    throw inbox;
+                }
+
+                return inbox as never;
+            },
+            scanThread: async () => {
+                throw new Error("not used");
+            },
+        };
+    };
+    /** One check as the action performs it, against what `trigger` held when the check began. */
+    const checkWith = async (trigger: unknown, inbox: unknown[] | Error, now = NOW): Promise<void> => {
+        await harness.run(async (ctx: any) => await performEventCheck(ctx, trigger as never, contextFor(inbox, now)));
+    };
+    const mailCheck = async (id: string, inbox: unknown[] | Error, now = NOW): Promise<void> => {
+        vi.setSystemTime(now);
+        await checkWith(await readTrigger(id), inbox, now);
+    };
+    const settle = async (id: string, status: "completed" | "failed", firing = NOW): Promise<void> => {
+        const executionId = await harness.run(async (ctx: any) => await ctx.runMutation(createExecution, { firing, triggerId: id }));
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(updateExecution, { executionId, status }));
+    };
+    /** The lease a check holds while it reads: set before a snapshot is taken, so that dropping the check has a lease to clear. */
+    const leased = async (id: string): Promise<void> => {
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db.get("triggers", id);
+
+            await ctx.db.patch("triggers", id, { eventState: { ...row.eventState, leasedAt: NOW } });
+        });
+    };
+    /** A watcher past its first look that has just been given `m2`. `sent`: the queue has taken its run, which now waits to be settled. */
+    const firedWatcher = async (sent = true): Promise<string> => {
+        const id = await insertWatcher({ eventSource: MAIL });
+
+        await mailCheck(id, [message("m1")]);
+        await mailCheck(id, [message("m2"), message("m1")]);
+
+        if (sent) {
+            const args = scheduledRuns().at(-1);
+
+            await harness.run(async (ctx: any) => await performEventRun(ctx, args));
+        }
+
+        return id;
+    };
+
+    it("logs only the message of a failed check, never the error behind it, which can quote the mail it was reading", async () => {
+        const id = await insertWatcher({ eventSource: MAIL });
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        const error = new Error("Gmail could not be read just now.", { cause: new Error("bad reply: From: ada@example.com Subject: private figures") });
+
+        try {
+            await mailCheck(id, error);
+
+            const logged = JSON.stringify(
+                warn.mock.calls.flat().map((part) => (part instanceof Error ? { cause: String(part.cause), message: part.message } : part)),
+            );
+
+            expect(logged).toContain("Gmail could not be read just now.");
+            expect(logged).not.toContain("private figures");
+        } finally {
+            warn.mockRestore();
+        }
+    });
+
+    it("records the inbox at the first look, and starts one run for a new message", async () => {
+        const id = await insertWatcher({ eventSource: MAIL });
+
+        await mailCheck(id, [message("m1")]);
+
+        expect(scheduledRuns()).toHaveLength(0);
+        expect(await stateOf(id)).toMatchObject({ seen: ["m1"] });
+
+        await mailCheck(id, [message("m2"), message("m1")]);
+
+        expect(scheduledRuns()).toEqual([
+            { firing: NOW, payload: expect.stringContaining("From: ada@example.com"), sensitive: true, triggerId: id, userId: USER },
+        ]);
+        expect(await stateOf(id)).toMatchObject({ inFlight: { firing: NOW, ids: ["m2"] }, seen: ["m1"] });
+    });
+
+    it("starts no second run for a message that is re-polled after the claim has lapsed, while its run is unsettled", async () => {
+        const id = await firedWatcher();
+
+        await mailCheck(id, [message("m2"), message("m1")], NOW + EVENT_FIRE_CLAIM_TTL_MS + 1);
+        await mailCheck(id, [message("m2"), message("m1")], NOW + 2 * EVENT_FIRE_CLAIM_TTL_MS + 2);
+
+        expect(scheduledRuns()).toHaveLength(1);
+    });
+
+    it("moves its cursor only when the run it was given completes", async () => {
+        const id = await firedWatcher();
+
+        expect(await stateOf(id)).toMatchObject({ seen: ["m1"] });
+
+        await settle(id, "completed");
+
+        const settled = await readTrigger(id);
+
+        expect(settled.eventState.seen).toEqual(["m2", "m1"]);
+        expect(settled.eventState.inFlight).toBeUndefined();
+
+        await mailCheck(id, [message("m2"), message("m1")], NOW + EVENT_FIRE_CLAIM_TTL_MS + 1);
+
+        expect(scheduledRuns()).toHaveLength(1);
+    });
+
+    it("offers the message again when its run failed", async () => {
+        const id = await firedWatcher();
+
+        await settle(id, "failed");
+
+        const settled = await readTrigger(id);
+
+        expect(settled.eventState.seen).toEqual(["m1"]);
+        expect(settled.eventState.inFlight).toBeUndefined();
+
+        await mailCheck(id, [message("m2"), message("m1")], NOW + EVENT_FIRE_CLAIM_TTL_MS + 1);
+
+        expect(scheduledRuns()).toHaveLength(2);
+    });
+
+    it("drops a check that read the cursor before the run settled, so it cannot write the old cursor back", async () => {
+        const id = await firedWatcher();
+
+        await leased(id);
+
+        const readBeforeSettle = await readTrigger(id);
+
+        expect(readBeforeSettle.eventState.leasedAt).toBe(NOW);
+
+        vi.setSystemTime(NOW + 500);
+        await settle(id, "completed");
+        await checkWith(readBeforeSettle, [message("m2"), message("m1")], NOW + 1000);
+
+        const row = await readTrigger(id);
+
+        expect(row.eventState.seen).toEqual(["m2", "m1"]);
+        expect(row.eventState.inFlight).toBeUndefined();
+        // The lease that check took is cleared with the commit, so dropping it is not counted as a check that never reported.
+        expect(row.eventState.leasedAt).toBeUndefined();
+    });
+
+    it("lets go of its message when the queue gives the run up, and when the queued delivery lapses", async () => {
+        const gaveUp = await firedWatcher(false);
+        const [args] = scheduledRuns();
+
+        enqueueJob.mockRejectedValue(new Error("queue unavailable"));
+        await harness.run(async (ctx: any) => await performEventRun(ctx, { ...args, attempt: EVENT_RUN_MAX_ATTEMPTS - 1 }));
+        enqueueJob.mockReset();
+
+        expect(await stateOf(gaveUp)).toMatchObject({ seen: ["m1"] });
+        expect(await stateOf(gaveUp)).not.toHaveProperty("inFlight");
+
+        const lapsed = await firedWatcher();
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(switchOffConsumedMoment, { claimKey: "k", firing: NOW, triggerId: lapsed }));
+
+        const row = await readTrigger(lapsed);
+
+        expect(row.enabled).toBe(true);
+        expect(row.eventState.inFlight).toBeUndefined();
+        expect(row.eventState.seen).toEqual(["m1"]);
+    });
+
+    it("drops the text of a run waiting for the queue when the watcher is switched off, since no check will clear a copy whose settlement was lost, and keeps its firing", async () => {
+        const id = await firedWatcher(false);
+        const waiting = await readTrigger(id);
+
+        expect(waiting.eventState.pendingRun.payload).not.toBe("");
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(setTriggerEnabledInternal, { enabled: false, triggerId: id }));
+
+        const off = await readTrigger(id);
+
+        expect(off.enabled).toBe(false);
+        expect(off.eventState.pendingRun).toEqual({ firing: NOW, payload: "", sensitive: true });
+        expect(off.eventState.inFlight).toMatchObject({ firing: NOW });
+    });
+
+    it("keeps the mail of the held firing when another occurrence is folded into a run still waiting for the queue", async () => {
+        const id = await firedWatcher(false);
+        const { eventState } = await readTrigger(id);
+
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(recordEventCheck, {
+                    fire: { holds: ["m9"], key: "gmail:conn-1:message:m9:received", summary: "x" },
+                    read: { armedAt: eventState.armedAt, checkedAt: eventState.checkedAt, source: MAIL },
+                    state: eventState,
+                    triggerId: id,
+                }),
+        );
+
+        expect(await stateOf(id)).toMatchObject({ inFlight: { firing: NOW, ids: ["m2"] } });
+    });
+
+    it("lets a hold outlive every wait a queued run can have", () => {
+        expect(CONNECTOR_HOLD_TTL_MS).toBeGreaterThan(EVENT_PENDING_RUN_HORIZON_MS);
+    });
+
+    it("drops the text of a run waiting for the queue when a failed check pauses the watcher, since no check will clear it", async () => {
+        const id = await firedWatcher(false);
+
+        const waiting = await readTrigger(id);
+
+        expect(waiting.eventState.pendingRun.payload).not.toBe("");
+
+        await mailCheck(id, new EventCheckError("This Gmail connection is no longer connected.", { permanent: true }), NOW + 1000);
+
+        const row = await readTrigger(id);
+
+        expect(row.enabled).toBe(false);
+        expect(row.eventState.pendingRun).toEqual({ firing: NOW, payload: "", sensitive: true });
+    });
+
+    it("keeps the text dropped when the failure that pauses the watcher is the run of the very firing that waited for the queue", async () => {
+        const id = await firedWatcher(false);
+
+        for (let index = 0; index < TRIGGER_PAUSE_AFTER_FAILURES - 1; index += 1) {
+            const earlier = await harness.run(async (ctx: any) => await ctx.runMutation(createExecution, { firing: NOW + index + 1, triggerId: id }));
+
+            await harness.run(
+                async (ctx: any) => await ctx.runMutation(updateExecution, { error: "boom", executionId: earlier, status: "failed", userFixable: true }),
+            );
+        }
+
+        // The pausing failure belongs to the firing whose pending copy is still on the row, and it settles that firing's hold too.
+        const last = await harness.run(async (ctx: any) => await ctx.runMutation(createExecution, { firing: NOW, triggerId: id }));
+
+        await harness.run(
+            async (ctx: any) => await ctx.runMutation(updateExecution, { error: "boom", executionId: last, status: "failed", userFixable: true }),
+        );
+
+        const row = await readTrigger(id);
+
+        expect(row.enabled).toBe(false);
+        expect(row.eventState.pendingRun.payload).toBe("");
+        expect(row.eventState).not.toHaveProperty("inFlight");
+    });
+
+    it("drops the text of a run waiting for the queue when repeated failed runs pause the watcher", async () => {
+        const id = await firedWatcher(false);
+
+        for (let index = 0; index < TRIGGER_PAUSE_AFTER_FAILURES; index += 1) {
+            const executionId = await harness.run(async (ctx: any) => await ctx.runMutation(createExecution, { firing: NOW + index + 1, triggerId: id }));
+
+            await harness.run(async (ctx: any) => await ctx.runMutation(updateExecution, { error: "boom", executionId, status: "failed", userFixable: true }));
+        }
+
+        const row = await readTrigger(id);
+
+        expect(row.enabled).toBe(false);
+        expect(row.eventState.pendingRun).toEqual({ firing: NOW, payload: "", sensitive: true });
+    });
+
+    it("pauses at once and tells its owner when the connection is revoked", async () => {
+        const id = await insertWatcher({ eventSource: MAIL, eventState: { seen: ["m1"] } });
+
+        await mailCheck(id, new EventCheckError("This Gmail connection is no longer connected.", { permanent: true }));
+
+        const row = await readTrigger(id);
+        const notices = await harness.run(async (ctx: any) => await ctx.db.query("notifications").collect());
+
+        expect(row.enabled).toBe(false);
+        expect(row.nextTriggerAt).toBeUndefined();
+        expect(notices).toHaveLength(1);
+        expect(notices[0].body).toContain("no longer connected");
+        expect(scheduledRuns()).toHaveLength(0);
+    });
+
+    it("counts a tool error or an unreadable answer as a failed check that changes nothing, and pauses on the third", async () => {
+        const id = await insertWatcher({ eventSource: MAIL, eventState: { seen: ["m1"] } });
+
+        for (let index = 1; index < TRIGGER_PAUSE_AFTER_FAILURES; index += 1) {
+            await mailCheck(id, new EventCheckError("Gmail reported an error for this check."), NOW + index);
+        }
+
+        const failing = await readTrigger(id);
+
+        expect(failing).toMatchObject({
+            enabled: true,
+            eventState: { checkFailures: TRIGGER_PAUSE_AFTER_FAILURES - 1, seen: ["m1"] },
+            lastError: "Gmail reported an error for this check.",
+        });
+        expect(scheduledRuns()).toHaveLength(0);
+
+        await mailCheck(id, new EventCheckError("Gmail reported an error for this check."), NOW + TRIGGER_PAUSE_AFTER_FAILURES);
+
+        expect(await readTrigger(id)).toMatchObject({ enabled: false });
+    });
+
+    it("backs off, and never pauses, for an outage", async () => {
+        const id = await insertWatcher({ eventSource: MAIL, eventState: { seen: ["m1"] } });
+
+        for (let index = 0; index < TRIGGER_PAUSE_AFTER_FAILURES + 1; index += 1) {
+            await mailCheck(id, new Error("fetch failed"), NOW + index);
+        }
+
+        expect(await readTrigger(id)).toMatchObject({ enabled: true, eventState: { seen: ["m1"] } });
+    });
+
+    it("drops a check that read the hold before the queue gave the run up, so the released hold does not come back", async () => {
+        const id = await firedWatcher(false);
+
+        await leased(id);
+
+        const readWhileHeld = await readTrigger(id);
+
+        expect(readWhileHeld.eventState.leasedAt).toBe(NOW);
+        const [args] = scheduledRuns();
+
+        enqueueJob.mockRejectedValue(new Error("queue unavailable"));
+        await harness.run(async (ctx: any) => await performEventRun(ctx, { ...args, attempt: EVENT_RUN_MAX_ATTEMPTS - 1 }));
+        enqueueJob.mockReset();
+        await checkWith(readWhileHeld, [message("m2"), message("m1")], NOW + 1000);
+
+        const state = await stateOf(id);
+
+        expect(state).not.toHaveProperty("inFlight");
+        expect(state.leasedAt).toBeUndefined();
+        expect(state.seen).toEqual(["m1"]);
+    });
+
+    it("offers the held mail again once the queue has given the run up, instead of waiting out the hold", async () => {
+        const id = await firedWatcher(false);
+        const [args] = scheduledRuns();
+
+        enqueueJob.mockRejectedValue(new Error("queue unavailable"));
+        await harness.run(async (ctx: any) => await performEventRun(ctx, { ...args, attempt: EVENT_RUN_MAX_ATTEMPTS - 1 }));
+        enqueueJob.mockReset();
+        await mailCheck(id, [message("m2"), message("m1")], NOW + EVENT_FIRE_CLAIM_TTL_MS + 1);
+
+        expect(scheduledRuns()).toHaveLength(2);
+    });
+
+    describe("whether a held firing can still settle", () => {
+        const outstanding = async (id: string, now: number, firing = NOW): Promise<boolean> =>
+            await harness.run(async (ctx: any) => await ctx.runQuery(isEventRunOutstanding, { firing, now, triggerId: id }));
+        const execution = async (id: string, status: string, startedAt: number, firing: number | undefined = NOW): Promise<void> => {
+            await harness.run(async (ctx: any) => await ctx.db.insert("triggerExecutions", { firing, startedAt, status, triggerId: id }));
+        };
+        /** A watcher whose firing is held and has no marker of the queue's: nothing says its run can still settle. */
+        const heldOnly = async (): Promise<string> =>
+            await insertWatcher({ eventSource: MAIL, eventState: { inFlight: { firing: NOW, ids: ["m2"] }, seen: ["m1"] } });
+
+        it("is so while the queue has not taken the run", async () => {
+            const waiting = await firedWatcher(false);
+
+            expect(await outstanding(waiting, NOW + CONNECTOR_HOLD_TTL_MS)).toBe(true);
+        });
+
+        it("is so while the queue has not taken the run only for as long as a run can wait, so a hand-off that never settled does not hold the mail for ever", async () => {
+            const waiting = await firedWatcher(false);
+
+            expect(await outstanding(waiting, NOW + CONNECTOR_RUN_GRACE_MS - 1)).toBe(true);
+            expect(await outstanding(waiting, NOW + CONNECTOR_RUN_GRACE_MS + 1)).toBe(false);
+        });
+
+        it("is so when the queue has taken the run but nothing has started it, until the longest a run can take", async () => {
+            const accepted = await firedWatcher();
+
+            expect(await stateOf(accepted)).toMatchObject({ acceptedFiring: NOW });
+            expect(await outstanding(accepted, NOW + CONNECTOR_HOLD_TTL_MS)).toBe(true);
+            expect(await outstanding(accepted, NOW + CONNECTOR_RUN_GRACE_MS + 1)).toBe(false);
+        });
+
+        it("is so while an execution of that firing runs", async () => {
+            const running = await heldOnly();
+
+            await execution(running, "running", NOW);
+
+            expect(await outstanding(running, NOW + CONNECTOR_HOLD_TTL_MS)).toBe(true);
+        });
+
+        it("is so for a running execution however many newer executions of other runs there are", async () => {
+            const running = await heldOnly();
+
+            await execution(running, "running", NOW);
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.triggerExecutions.insertMany(
+                        Array.from({ length: 12 }, (_unused, index) => {
+                            return { startedAt: NOW + 1000 + index, status: "completed", triggerId: running };
+                        }),
+                    ),
+            );
+
+            expect(await outstanding(running, NOW + CONNECTOR_HOLD_TTL_MS)).toBe(true);
+        });
+
+        it("is not so when the firing has nothing waiting or running, or only another firing's execution", async () => {
+            const idle = await heldOnly();
+
+            await execution(idle, "running", NOW, NOW - 5);
+
+            expect(await outstanding(idle, NOW + CONNECTOR_HOLD_TTL_MS)).toBe(false);
+            expect(await outstanding(idle, NOW + CONNECTOR_HOLD_TTL_MS, NOW + 1)).toBe(false);
+        });
+
+        it("is not so for an execution that has been running longer than any run can, or one that ended", async () => {
+            const stuck = await heldOnly();
+
+            await execution(stuck, "running", NOW - CONNECTOR_RUN_GRACE_MS - 1);
+            expect(await outstanding(stuck, NOW)).toBe(false);
+
+            const ended = await firedWatcher();
+
+            await settle(ended, "completed");
+            expect(await outstanding(ended, NOW)).toBe(false);
+        });
+
+        it("clears the mark of an accepted run when its run settles, whether it completed or failed", async () => {
+            const completed = await firedWatcher();
+            const failed = await firedWatcher();
+
+            await settle(completed, "completed");
+            await settle(failed, "failed");
+
+            expect(await stateOf(completed)).not.toHaveProperty("acceptedFiring");
+            expect(await stateOf(failed)).not.toHaveProperty("acceptedFiring");
+        });
+    });
+
+    it("sends the firing's mark that it holds mail through the queue, and again when the send is retried", async () => {
+        const id = await firedWatcher(false);
+        const [args] = scheduledRuns();
+
+        expect(args).toMatchObject({ sensitive: true });
+
+        enqueueJob.mockRejectedValueOnce(new Error("queue unavailable"));
+        await harness.run(async (ctx: any) => await performEventRun(ctx, args));
+
+        const retry = harness.scheduler.list().at(-1)!.args;
+
+        expect(retry).toMatchObject({ attempt: 1, firing: NOW, sensitive: true, triggerId: id });
+
+        await harness.run(async (ctx: any) => await performEventRun(ctx, retry as never));
+
+        expect(enqueueJob.mock.calls.at(-1)?.[1]).toMatchObject({ firing: NOW, sensitive: true, triggerId: id });
+    });
+
+    it("keeps its cursor and its hold when it is switched back on, so a run that is still going can commit", async () => {
+        const id = await insertWatcher({
+            enabled: false,
+            eventSource: MAIL,
+            eventState: { acceptedFiring: NOW - 1, checkFailures: 2, inFlight: { firing: NOW - 1, ids: ["m2"] }, seen: ["m1"] },
+            nextTriggerAt: undefined,
+        });
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(setTriggerEnabledInternal, { enabled: true, triggerId: id }));
+
+        expect(await stateOf(id)).toEqual({ acceptedFiring: NOW - 1, armedAt: NOW, inFlight: { firing: NOW - 1, ids: ["m2"] }, seen: ["m1"] });
+    });
+
+    it("offers its mail again when the watcher is switched off and on before the queued run is delivered and skipped", async () => {
+        const id = await firedWatcher();
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(setTriggerEnabledInternal, { enabled: false, triggerId: id }));
+        // The delivery finds the watcher off and ends without a run: it lets go of its firing (`executeTrigger`).
+        await harness.run(async (ctx: any) => await ctx.runMutation(switchOffConsumedMoment, { firing: NOW, triggerId: id }));
+        await harness.run(async (ctx: any) => await ctx.runMutation(setTriggerEnabledInternal, { enabled: true, triggerId: id }));
+
+        const state = await stateOf(id);
+
+        expect(state).not.toHaveProperty("inFlight");
+        expect(state).not.toHaveProperty("acceptedFiring");
+        expect(await harness.run(async (ctx: any) => await ctx.runQuery(isEventRunOutstanding, { firing: NOW, now: NOW + 1000, triggerId: id }))).toBe(false);
+
+        await mailCheck(id, [message("m2"), message("m1")], NOW + EVENT_FIRE_CLAIM_TTL_MS + 1);
+
+        expect(scheduledRuns()).toHaveLength(2);
+    });
+
+    it("hands the mail of a run that is still going to no second run when the watcher is switched off and on, and the run still commits", async () => {
+        const id = await firedWatcher();
+        // The run has started before the watcher is switched off: it is the one that settles after the poll.
+        const executionId = await harness.run(async (ctx: any) => await ctx.runMutation(createExecution, { firing: NOW, triggerId: id }));
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(setTriggerEnabledInternal, { enabled: false, triggerId: id }));
+        vi.setSystemTime(NOW + 1000);
+        await harness.run(async (ctx: any) => await ctx.runMutation(setTriggerEnabledInternal, { enabled: true, triggerId: id }));
+        await mailCheck(id, [message("m2"), message("m1")], NOW + EVENT_FIRE_CLAIM_TTL_MS + 1);
+
+        expect(scheduledRuns()).toHaveLength(1);
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(updateExecution, { executionId, status: "completed" }));
+
+        expect(await stateOf(id)).toMatchObject({ seen: ["m2", "m1"] });
+        expect(await stateOf(id)).not.toHaveProperty("inFlight");
+    });
+});
+
+describe("the check action of a mail watcher", () => {
+    const MAIL = { connectionId: "conn-1", cooldownMinutes: 0, intervalMinutes: 5, kind: "connector", provider: "gmail" } as const;
+
+    it("reads the stored watcher with its cursor and records what the check found, through the real action", async () => {
+        const id = await insertWatcher({
+            eventSource: MAIL,
+            eventState: { inFlight: { firing: NOW - 1, ids: ["m2"] }, seen: ["m1"] },
+        });
+
+        mailbox.read.mockResolvedValueOnce([
+            { id: "m2", own: false, receivedAt: NOW, sender: "a@b.c", snippet: "", subject: "" },
+            { id: "m1", own: false, receivedAt: NOW, sender: "a@b.c", snippet: "", subject: "" },
+        ]);
+        await harness.run(
+            async (ctx: any) =>
+                await (runEventCheck as unknown as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { triggerId: id }),
+        );
+
+        expect(mailbox.read).toHaveBeenCalledWith(expect.anything(), USER, { connectionId: "conn-1", now: NOW });
+        expect(await stateOf(id)).toMatchObject({ checkedAt: NOW, inFlight: { firing: NOW - 1, ids: ["m2"] }, seen: ["m1"] });
+    });
+});
+
+describe("the check action when a hold is old", () => {
+    const MAIL = { connectionId: "conn-1", cooldownMinutes: 0, intervalMinutes: 5, kind: "connector", provider: "gmail" } as const;
+    const runCheck = async (id: string): Promise<void> => {
+        await harness.run(
+            async (ctx: any) =>
+                await (runEventCheck as unknown as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { triggerId: id }),
+        );
+    };
+    const inbox = [
+        { id: "m2", own: false, receivedAt: NOW, sender: "a@b.c", snippet: "", subject: "" },
+        { id: "m1", own: false, receivedAt: NOW, sender: "a@b.c", snippet: "", subject: "" },
+    ];
+
+    it("keeps the hold of a run the queue has taken but not delivered, past the hold's lifetime", async () => {
+        const firing = NOW - CONNECTOR_HOLD_TTL_MS - 1;
+        const id = await insertWatcher({
+            eventSource: MAIL,
+            eventState: { acceptedFiring: firing, inFlight: { firing, ids: ["m2"] }, seen: ["m1"] },
+        });
+
+        mailbox.read.mockResolvedValue(inbox);
+        await runCheck(id);
+
+        expect(scheduledRuns()).toHaveLength(0);
+        expect(await stateOf(id)).toMatchObject({ acceptedFiring: firing, inFlight: { firing, ids: ["m2"] } });
+    });
+
+    it("keeps the hold while the firing's run is still waiting for the queue, and offers the mail again once nothing can settle it", async () => {
+        const firing = NOW - CONNECTOR_HOLD_TTL_MS - 1;
+        const id = await insertWatcher({
+            eventSource: MAIL,
+            eventState: { inFlight: { firing, ids: ["m2"] }, pendingRun: { firing, payload: "x" }, seen: ["m1"] },
+        });
+
+        mailbox.read.mockResolvedValue(inbox);
+        await runCheck(id);
+
+        expect(scheduledRuns()).toHaveLength(0);
+        expect(await stateOf(id)).toMatchObject({ inFlight: { firing, ids: ["m2"] } });
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("triggers", id, { eventState: { inFlight: { firing, ids: ["m2"] }, seen: ["m1"] } }));
+        await runCheck(id);
+
+        expect(scheduledRuns()).toHaveLength(1);
     });
 });

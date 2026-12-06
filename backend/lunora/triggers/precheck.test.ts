@@ -108,7 +108,11 @@ const harness = (
 
                 return { text: `<main>${page}</main>`, truncated: options.truncated?.includes(url) ?? false };
             },
+            holdLive: async () => false,
             now: NOW,
+            readInbox: async () => {
+                throw new Error("a routine's check reads no mail");
+            },
             scanThread: async () => {
                 if (options.threadFails === "fixable") {
                     throw new EventCheckError("You can no longer read the thread this trigger watches.");
@@ -1291,7 +1295,11 @@ describe("a thread's text at the point of use", () => {
             fetchPage: async () => {
                 return { text: "", truncated: false };
             },
+            holdLive: async () => false,
             now: NOW,
+            readInbox: async () => {
+                throw new Error("a routine's check reads no mail");
+            },
             scanThread: async (threadId: string) => {
                 if (answers[threadId] === "locked") {
                     throw new EventCheckError("You can no longer read the thread this trigger watches.");

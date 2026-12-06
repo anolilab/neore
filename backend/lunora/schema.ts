@@ -4543,6 +4543,8 @@ export const schema = defineSchema({
         triggerId: v.id("triggers"),
     })
         .index("by_triggerId_startedAt", ["triggerId", "startedAt"])
+        // Finds the executions of one firing of an event trigger, however many runs came after it (`isEventRunOutstanding`).
+        .index("by_triggerId_firing", ["triggerId", "firing"])
         // Finds a trigger's one "filtered" row however many runs followed it (`recordFilteredExecution`).
         .index("by_triggerId_status", ["triggerId", "status"])
         // Finds the prompts past their expiry, so the sweep never rescans rows it already cleared.

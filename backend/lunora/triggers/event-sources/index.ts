@@ -6,6 +6,8 @@ import { LunoraError } from "lunorash/server";
 
 import { isSafeUrl } from "../../chat/tools/utilities";
 import type { EventSourceConfig, EventState } from "../validators";
+import { formatMailFilter, parseMailFilter } from "../../connectors/gmail-query";
+import { connectorSource } from "./connector";
 import { parsePageSelector } from "./page-extract";
 import { pageSource } from "./page";
 import { threadSource } from "./thread";
@@ -14,12 +16,16 @@ import type { EventCheckContext, EventCheckResult } from "./types";
 import {
     EVENT_DEFAULT_COOLDOWN_MINUTES,
     EVENT_DEFAULT_INTERVAL_MINUTES,
+    EVENT_MAX_CONNECTOR_PERIOD_MINUTES,
     EVENT_MAX_COOLDOWN_MINUTES,
     EVENT_MAX_INTERVAL_MINUTES,
     EVENT_MAX_TIME_AHEAD_MS,
     EVENT_MIN_INTERVAL_MINUTES,
+    MAX_INPUT_EXCERPT,
     MINUTE_MS,
 } from "./types";
+
+export { fitsEventExcerpt } from "./types";
 
 export const checkEvent = async (ctx: EventCheckContext, config: EventSourceConfig, state: EventState): Promise<EventCheckResult> => {
     if (config.kind === "page") {
@@ -30,12 +36,17 @@ export const checkEvent = async (ctx: EventCheckContext, config: EventSourceConf
         return await threadSource.check(ctx, config, state);
     }
 
+    if (config.kind === "connector") {
+        return await connectorSource.check(ctx, config, state);
+    }
+
     return await timeSource.check(ctx, config, state);
 };
 
 const MAX_URL_LENGTH = 2048;
 const MAX_SELECTOR_LENGTH = 200;
 const MAX_CONTAINS_LENGTH = 500;
+const MAX_MAIL_FILTER_LENGTH = 200;
 
 const minutesIn = (value: number | undefined, fallback: number, min: number, max: number, label: string): number => {
     const minutes = value ?? fallback;
@@ -50,6 +61,7 @@ const minutesIn = (value: number | undefined, fallback: number, min: number, max
 type PageConfig = Extract<EventSourceConfig, { kind: "page" }>;
 type ThreadConfig = Extract<EventSourceConfig, { kind: "thread" }>;
 type TimeConfig = Extract<EventSourceConfig, { kind: "time" }>;
+type ConnectorConfig = Extract<EventSourceConfig, { kind: "connector" }>;
 
 /** The address and the part of a page to look at, trimmed and checked. Shared by event triggers and a routine's "check first". */
 export const normalizePageTarget = (source: { selector?: string; url: string }): { selector?: string; url: string } => {
@@ -118,6 +130,57 @@ const normalizeThread = (source: ThreadConfig): ThreadConfig => {
     };
 };
 
+const normalizeConnector = (source: ConnectorConfig): ConnectorConfig => {
+    const connectionId = source.connectionId.trim();
+
+    if (connectionId.length === 0) {
+        throw new LunoraError("BAD_REQUEST", "Pick a connected account to watch.");
+    }
+
+    const typed = source.filter?.trim() || undefined;
+
+    if (typed !== undefined && typed.length > MAX_MAIL_FILTER_LENGTH) {
+        throw new LunoraError("BAD_REQUEST", `The search terms can be at most ${String(MAX_MAIL_FILTER_LENGTH)} characters.`);
+    }
+
+    // A thread matches a search through any one of its messages, so each message is checked against the terms: only a sender or a subject can be.
+    const terms = typed === undefined ? undefined : parseMailFilter(typed);
+
+    if (typed !== undefined && terms === undefined) {
+        throw new LunoraError("BAD_REQUEST", "The search terms can use only from: and subject:, joined with OR and parentheses, with balanced quotes.");
+    }
+
+    // Saved with every group explicit, which is what Gmail is asked and each message is checked against, so an unparenthesised OR has one meaning.
+    const filter = terms === undefined ? undefined : formatMailFilter(terms);
+
+    // What is saved is read again later, so it must fit and must read back as the same terms: the grouping can add characters.
+    if (filter !== undefined) {
+        const readBack = parseMailFilter(filter);
+
+        if (readBack === undefined || filter.length > MAX_MAIL_FILTER_LENGTH || formatMailFilter(readBack) !== filter) {
+            throw new LunoraError(
+                "BAD_REQUEST",
+                `The search terms can be at most ${String(MAX_MAIL_FILTER_LENGTH)} characters once they are saved with their groups, and can use only from: and subject:, joined with OR and parentheses, with balanced quotes.`,
+            );
+        }
+    }
+
+    return {
+        connectionId,
+        cooldownMinutes: minutesIn(source.cooldownMinutes, EVENT_DEFAULT_COOLDOWN_MINUTES, 0, EVENT_MAX_CONNECTOR_PERIOD_MINUTES, "cooldown"),
+        ...(filter !== undefined && { filter }),
+        intervalMinutes: minutesIn(
+            source.intervalMinutes,
+            EVENT_DEFAULT_INTERVAL_MINUTES,
+            EVENT_MIN_INTERVAL_MINUTES,
+            EVENT_MAX_CONNECTOR_PERIOD_MINUTES,
+            "check interval",
+        ),
+        kind: "connector",
+        provider: source.provider,
+    };
+};
+
 const normalizeTime = (source: TimeConfig, now: number): TimeConfig => {
     if (!Number.isSafeInteger(source.at) || source.at <= now) {
         throw new LunoraError("BAD_REQUEST", "Pick a moment in the future.");
@@ -144,6 +207,10 @@ export const normalizeEventSource = (source: EventSourceConfig, now: number): Ev
         return normalizeThread(source);
     }
 
+    if (source.kind === "connector") {
+        return normalizeConnector(source);
+    }
+
     return normalizeTime(source, now);
 };
 
@@ -161,6 +228,12 @@ export const watchesSomethingElse = (before: EventSourceConfig | undefined, afte
 
     if (after.kind === "thread") {
         return (before as ThreadConfig).threadId !== after.threadId;
+    }
+
+    if (after.kind === "connector") {
+        const old = before as ConnectorConfig;
+
+        return old.connectionId !== after.connectionId || old.provider !== after.provider || old.filter !== after.filter;
     }
 
     return (before as TimeConfig).at !== after.at;
@@ -194,7 +267,6 @@ export const firstCheckAt = (config: EventSourceConfig, now: number): number => 
 
 const DATA_OPEN = "<event-data>";
 const DATA_CLOSE = "</event-data>";
-const MAX_INPUT_EXCERPT = 2000;
 
 /**
  * The run's input when a condition fired: what fired, then the watched text as DATA. The text comes from a web
@@ -231,9 +303,6 @@ export const eventExcerptCut = (text: string): { shown: number; total: number } 
 
     return undefined;
 };
-
-/** Whether `text`, escaped, is all that `buildEventPayload` keeps of it: nothing is cut. */
-export const fitsEventExcerpt = (text: string): boolean => text.replaceAll("<", "&lt;").trim().length <= MAX_INPUT_EXCERPT;
 
 /** The user message of an event run: what fired, then the owner's instruction (or a default). */
 export const eventInputMessage = (payload: string | undefined, inputTemplate: string | undefined): string =>

@@ -69,11 +69,13 @@ export const executeTrigger = internalAction
         payload: v.optional(v.string()), // Webhook payload or scheduled input
         // The claim is permanent (`gitlab-token`): every way this delivery ends without a run gives it back, so a redelivery can run.
         releaseUnlessRun: v.optional(v.boolean()),
+        // The payload holds the text of other people's mail (a mail watcher's firing): the run log keeps no copy of it.
+        sensitive: v.optional(v.boolean()),
         triggerId: v.id("triggers"),
         // A webhook delivery's prompt, rendered in `http.ts` from the Input Template, its headers and its query.
         webhookPrompt: v.optional(v.string().max(MAX_LENGTH.text)),
     })
-    .action(async ({ args: { claim, firing, ignoreDisabled, invalidUtf8, manual, payload, releaseUnlessRun, triggerId, webhookPrompt }, ctx }) => {
+    .action(async ({ args: { claim, firing, ignoreDisabled, invalidUtf8, manual, payload, releaseUnlessRun, sensitive, triggerId, webhookPrompt }, ctx }) => {
         /**
          * Gives a permanent claim back (admission refusals do their own, inside their transaction). A release
          * that fails is NOT dropped: the claim lasts years, so a lost release would refuse every redelivery of
@@ -118,6 +120,19 @@ export const executeTrigger = internalAction
                 console.error(`[Triggers] Could not give back the quiet window of trigger ${triggerId}; retrying:`, error);
                 await ctx.scheduler.runAfter(releaseRetryDelayMs(1), internal.triggers.functions.releaseQuietWindow, window);
             });
+        };
+
+        /**
+         * The run of this firing will not happen: lets go of what the firing holds (a mail watcher's hold of its messages, the queue's mark).
+         * A manual test run says nothing about a firing, which may still be on its way: it carries none. A moment in time fires once and
+         * this delivery is never re-run: leaving it on would hold its slot for good.
+         */
+        const releaseFiring = async (why: string): Promise<void> => {
+            if (firing !== undefined) {
+                await ctx
+                    .runMutation(internal.triggers.functions.switchOffConsumedMoment, { firing, triggerId })
+                    .catch((error: unknown) => console.error(`[Triggers] Could not let go of the firing of trigger ${triggerId} after its run ${why}:`, error));
+            }
         };
 
         // The check-first cursors this run holds (`precheck.ts`).
@@ -170,15 +185,9 @@ export const executeTrigger = internalAction
             try {
                 return await work();
             } catch (error) {
-                // A moment in time fires once and this delivery is never re-run: leaving it on would hold its slot for good.
-                // A manual test run says nothing about the firing, which may still be on its way: it carries none.
-                if (firing !== undefined) {
-                    await ctx
-                        .runMutation(internal.triggers.functions.switchOffConsumedMoment, { firing, triggerId })
-                        .catch((switchOffError: unknown) =>
-                            console.error(`[Triggers] Could not switch off trigger ${triggerId} after its run failed to start:`, switchOffError),
-                        );
-                }
+                // Its mail is let go, not kept: the job's own claim is completed even when this throws (`runJobOnce`), so nothing redelivers the run,
+                // and a hold kept for a delivery that never comes would only keep the mail from the next check until it lapses.
+                await releaseFiring("failed to start");
 
                 try {
                     await releaseWindow();
@@ -202,6 +211,8 @@ export const executeTrigger = internalAction
 
         if (trigger.enabled !== true && ignoreDisabled !== true) {
             console.warn(`[Triggers] Trigger ${triggerId} is disabled, skipping`);
+
+            await releaseFiring("was skipped because the trigger is off");
 
             const note = await giveBack();
 
@@ -326,6 +337,7 @@ export const executeTrigger = internalAction
                     await ctx.runMutation(internal.triggers.functions.createExecution, {
                         firing,
                         payload,
+                        ...(sensitive === true && { sensitive }),
                         triggerId,
                     }),
             );
@@ -385,6 +397,12 @@ export const executeTrigger = internalAction
                     }
 
                     console.info(`[Triggers] Trigger ${triggerId} ${why}, skipping`);
+
+                    // A delivery another delivery holds ran, or will run, under that one: its firing is still going. Any other skip ends this firing.
+                    if ("skipped" in refusal && refusal.skipped !== "duplicate") {
+                        await releaseFiring("was skipped before admission");
+                    }
+
                     await releaseWindow();
 
                     return;
