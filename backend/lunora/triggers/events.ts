@@ -767,9 +767,11 @@ export const recordEventCheck = internalMutation
         // A firing that holds mail says so, so its run log keeps no copy of the mail (`createExecution`), whatever the watcher watches by then.
         const sensitive = fire?.holds !== undefined;
         // A pending run past the horizon was sent or given up long ago, and no retry can still settle it: if its settlement was lost, a check
-        // that fires nothing lets go of it, so the text it holds (another person's mail, for a mail watcher) does not stay on an idle watcher.
-        const stalePending = pendingRun !== undefined && now - pendingRun.firing >= EVENT_PENDING_RUN_HORIZON_MS;
-        const keptPending = stalePending ? undefined : pendingRun;
+        // that fires nothing lets go of its text (another person's mail, for a mail watcher), so it does not stay on an idle watcher. The firing
+        // itself stays, so a job the scheduler delivers late still finds it pending and sends; that job carries its own text, and only a retry,
+        // which is inside the horizon, reads this one.
+        const stalePending = pendingRun !== undefined && pendingRun.payload !== "" && now - pendingRun.firing >= EVENT_PENDING_RUN_HORIZON_MS;
+        const keptPending = stalePending ? { ...pendingRun, payload: "" } : pendingRun;
         const nextPendingRun =
             payload === undefined ? keptPending : nextPending(pendingRun, foldIntoPending, { firing: now, payload, ...(sensitive && { sensitive }) });
         // The mail a firing was given stays held until its run completes. A folded occurrence starts no run of its own, so it holds nothing.

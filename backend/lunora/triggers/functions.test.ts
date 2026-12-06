@@ -1579,7 +1579,7 @@ describe("a mail watcher's account", () => {
 
     it("is saved for an account whose token lapsed but can be renewed, or has not lapsed", async () => {
         const renewable = await connect("gmail", { hasRefreshToken: true, tokenExpiresAt: 1 });
-        const fresh = await connect("gmail", { hasRefreshToken: false, tokenExpiresAt: Date.now() + 3_600_000 });
+        const fresh = await connect("gmail", { hasRefreshToken: false, tokenExpiresAt: 4_102_444_800_000 });
 
         expect(await create(mail(renewable))).toBeTruthy();
         expect(await create(mail(fresh))).toBeTruthy();

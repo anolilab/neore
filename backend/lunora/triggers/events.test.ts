@@ -615,11 +615,13 @@ describe("an occurrence that fires while an earlier one is still waiting for the
         expect(Object.hasOwn(settled.eventState, "pendingRun")).toBe(false);
     });
 
-    it("lets go of a pending run past the horizon at a check that fires nothing, and keeps one a retry can still settle", async () => {
+    it("lets go of the text of a pending run past the horizon at a check that fires nothing, keeps its firing, and keeps one a retry can still settle", async () => {
         const id = await insertWatcher();
 
         await check(id, "<p>v1</p>");
         await check(id, "<p>v2</p>");
+
+        const [first] = scheduledRuns();
 
         // Within the horizon the same page changes nothing and the pending run stays.
         await changeAt(id, "<p>v2</p>", NOW + EVENT_PENDING_RUN_HORIZON_MS - MINUTE);
@@ -628,12 +630,17 @@ describe("an occurrence that fires while an earlier one is still waiting for the
 
         expect(within.eventState.pendingRun).toMatchObject({ firing: NOW });
 
-        // Past it, the settlement was lost: the text it holds does not stay on the idle watcher.
+        // Past it, the settlement was lost: the text it holds does not stay on the idle watcher, but the firing does, so a job the
+        // scheduler delivers late still finds it pending.
         await changeAt(id, "<p>v2</p>", NOW + EVENT_PENDING_RUN_HORIZON_MS + MINUTE);
 
         const past = await readTrigger(id);
 
-        expect(Object.hasOwn(past.eventState, "pendingRun")).toBe(false);
+        expect(past.eventState.pendingRun).toEqual({ firing: NOW, payload: "" });
+
+        await harness.run(async (ctx: any) => await performEventRun(ctx, first));
+
+        expect(enqueueJob).toHaveBeenCalledTimes(1);
     });
 
     it("replaces a pending run that is past the horizon, which no retry can still be settling", async () => {
