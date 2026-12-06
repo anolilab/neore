@@ -248,12 +248,14 @@ export const parseSearchThreads = (raw: unknown, now: number): { incomplete: str
     const listed = threads ?? [];
 
     for (const thread of listed) {
-        items.push(...itemsOf(thread.messages, now));
-
         // The tool documents `messageCount` as the thread's total, and its messages as "a subset of up to 5 related messages" without saying
         // which: only a count that the given messages reach proves a thread whole. Their times prove nothing about the ones left out.
         // A count that is not the number given (more or fewer) is not proof either way: the thread is read whole.
-        if (thread.messageCount !== thread.messages.length) {
+        // A thread that is read whole offers only what that read gives: its search messages are not kept beside it, where one that has left the
+        // inbox since would still reach the firing.
+        if (thread.messageCount === thread.messages.length) {
+            items.push(...itemsOf(thread.messages, now));
+        } else {
             incomplete.push(thread.id);
         }
     }
@@ -262,10 +264,15 @@ export const parseSearchThreads = (raw: unknown, now: number): { incomplete: str
 };
 
 /** Every message of a thread read whole, within the search window. */
-export const parseThreadRead = (raw: unknown, now: number): InboxItem[] => {
+export const parseThreadRead = (raw: unknown, now: number, threadId?: string): InboxItem[] => {
     const parsed = threadResponseSchema.safeParse(raw);
 
     if (!parsed.success) {
+        throw new EventCheckError(BAD_SHAPE);
+    }
+
+    // The answer must be for the thread that was asked for: a well-formed answer for another one is not this thread's mail.
+    if (threadId !== undefined && parsed.data.id !== threadId) {
         throw new EventCheckError(BAD_SHAPE);
     }
 
@@ -313,6 +320,7 @@ export const readInboxPages = async (
     const items = new Map<string, InboxItem>();
     let pageToken: string | undefined;
     let threadReads = 0;
+    const readThreads = new Set<string>();
 
     for (let page = 0; page < GMAIL_INBOX_TOOL.maxPages; page += 1) {
         assertTime();
@@ -324,6 +332,12 @@ export const readInboxPages = async (
         }
 
         for (const threadId of parsed.incomplete) {
+            // A thread that moved across a page boundary while the pages were read is read once: it is neither counted again nor asked for again.
+            if (readThreads.has(threadId)) {
+                continue;
+            }
+
+            readThreads.add(threadId);
             threadReads += 1;
 
             if (threadReads > GMAIL_INBOX_TOOL.maxThreadReads) {
@@ -332,7 +346,7 @@ export const readInboxPages = async (
 
             assertTime();
 
-            const whole = qualifying(parseThreadRead(payloadOf(await getThread({ threadId })), now));
+            const whole = qualifying(parseThreadRead(payloadOf(await getThread({ threadId })), now, threadId));
 
             for (const item of whole) {
                 items.set(item.id, item);

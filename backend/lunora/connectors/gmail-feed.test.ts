@@ -374,8 +374,8 @@ describe("readInboxPages", () => {
         expect(GMAIL_INBOX_TOOL.maxThreadReads).toBe(GMAIL_INBOX_TOOL.maxPages * 10);
 
         const threads = (count: number) => Array.from({ length: count }, (_unused, index) => thread(`t${String(index)}`, [message(`m${String(index)}`)], 3));
-        const getThread = vi.fn(async () => {
-            return { structuredContent: thread("x", [message("y")]) };
+        const getThread = vi.fn(async ({ threadId }: { threadId: string }) => {
+            return { structuredContent: thread(threadId, [message(`${threadId}-read`)]) };
         });
 
         await expect(
@@ -401,6 +401,32 @@ describe("readInboxPages", () => {
         expect(calls.getThread).not.toHaveBeenCalled();
     });
 
+    it("keeps nothing of a partial thread but what its whole read gives, so a message that has left the inbox since does not reach the firing", async () => {
+        const archived = message("m2", { labelIds: ["INBOX"] });
+        const gone = message("m2", { labelIds: ["ARCHIVE"] });
+        const calls = readers([search([thread("t1", [message("m1"), archived], 3)])], { t1: thread("t1", [message("m1"), gone, message("m3")]) });
+
+        const items = await readInboxPages(calls, { now: NOW });
+
+        expect(items.map((item) => item.id)).toEqual(["m1", "m3"]);
+    });
+
+    it("fails a whole read that is for another thread than the one asked for", async () => {
+        const calls = readers([search([thread("t1", [message("m1")], 2)])], { t1: thread("t2", [message("m1"), message("m2")]) });
+
+        await expect(readInboxPages(calls, { now: NOW })).rejects.toBeInstanceOf(EventCheckError);
+    });
+
+    it("reads a thread once, and counts it once, when it comes up on two pages", async () => {
+        const partial = thread("t1", [message("m1")], 2);
+        const calls = readers([search([partial], { nextPageToken: "p2" }), search([partial])], { t1: thread("t1", [message("m1"), message("m2")]) });
+
+        const items = await readInboxPages(calls, { now: NOW });
+
+        expect(items.map((item) => item.id)).toEqual(["m1", "m2"]);
+        expect(calls.getThread).toHaveBeenCalledTimes(1);
+    });
+
     it("reads the whole thread when the search gave only some of its messages, so the owner's reply last hides nothing", async () => {
         const sent = message("m3", { labelIds: ["INBOX", "SENT"] });
         const whole = thread("t1", [message("m1"), message("m2"), sent]);
@@ -409,9 +435,9 @@ describe("readInboxPages", () => {
         const items = await readInboxPages(calls, { now: NOW });
 
         expect(items.map((item) => [item.id, item.own])).toEqual([
-            ["m3", true],
             ["m1", false],
             ["m2", false],
+            ["m3", true],
         ]);
         expect(calls.getThread).toHaveBeenCalledWith({ threadId: "t1" });
     });
@@ -427,8 +453,8 @@ describe("readInboxPages", () => {
         const threads = Array.from({ length: GMAIL_INBOX_TOOL.maxThreadReads + 1 }, (_unused, index) =>
             thread(`t${String(index)}`, [message(`m${String(index)}`)], 3),
         );
-        const getThread = vi.fn(async () => {
-            return { structuredContent: thread("x", [message("y")]) };
+        const getThread = vi.fn(async ({ threadId }: { threadId: string }) => {
+            return { structuredContent: thread(threadId, [message(`${threadId}-read`)]) };
         });
 
         await expect(readInboxPages({ getThread, searchThreads: vi.fn(async () => search(threads)) }, { now: NOW })).rejects.toThrow("More mail matched");
@@ -594,7 +620,7 @@ describe("readGmailInbox", () => {
 
         const items = await read();
 
-        expect(items.map((item) => item.id)).toEqual(["m2", "m1"]);
+        expect(items.map((item) => item.id)).toEqual(["m1", "m2"]);
         expect(readThread).toHaveBeenCalledWith(
             { messageFormat: GMAIL_INBOX_TOOL.messageFormat, threadId: "t1" },
             expect.objectContaining({ abortSignal: expect.anything() }),
