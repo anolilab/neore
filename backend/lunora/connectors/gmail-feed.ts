@@ -523,7 +523,7 @@ export const readInboxPages = async (
 };
 
 /** What a 403 says when it is a limit and not a refusal. */
-const RATE_LIMITED_403 = /rate.?limit|quota|too many requests|try again/iu;
+const RATE_LIMITED_403 = /rate.?limit|(?:daily|user).?limit|limit.?exceeded|quota|too many requests|try again/iu;
 /** HTTP statuses that say "later", not "this request is wrong". */
 const RETRYABLE_STATUSES = new Set([408, 425, 429]);
 /** How far down a wrapped error to look for the status or code of the call that failed. */
@@ -537,21 +537,22 @@ const MAX_CAUSE_DEPTH = 5;
  */
 export const refusedByGmail = (error: unknown): EventCheckError | undefined => {
     let current: unknown = error;
+    // What every error down the chain says, read before any status is judged: the 403 may be on the outer error and the limit in a wrapped one.
     const said: string[] = [];
 
-    for (let depth = 0; depth < MAX_CAUSE_DEPTH && typeof current === "object" && current !== null; depth += 1) {
-        const { cause, code, message, status, statusCode } = current as {
-            cause?: unknown;
-            code?: unknown;
-            message?: unknown;
-            status?: unknown;
-            statusCode?: unknown;
-        };
-        const http = [statusCode, status].find((value): value is number => typeof value === "number");
+    for (let depth = 0, link: unknown = error; depth < MAX_CAUSE_DEPTH && typeof link === "object" && link !== null; depth += 1) {
+        const { cause, message } = link as { cause?: unknown; message?: unknown };
 
         if (typeof message === "string") {
             said.push(message);
         }
+
+        link = cause;
+    }
+
+    for (let depth = 0; depth < MAX_CAUSE_DEPTH && typeof current === "object" && current !== null; depth += 1) {
+        const { cause, code, status, statusCode } = current as { cause?: unknown; code?: unknown; status?: unknown; statusCode?: unknown };
+        const http = [statusCode, status].find((value): value is number => typeof value === "number");
 
         if (http !== undefined) {
             // Google reports a rate limit or an exhausted quota as a 403: that heals, and says nothing the owner can fix by reconnecting.

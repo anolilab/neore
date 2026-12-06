@@ -698,10 +698,15 @@ describe("refusedByGmail", () => {
         ["a rate limit", "Rate Limit Exceeded"],
         ["a per-user limit", "userRateLimitExceeded"],
         ["an exhausted quota", "Quota exceeded for quota metric 'Queries'"],
+        ["a daily limit", "dailyLimitExceeded"],
     ])("leaves a 403 that says %s an outage, not a refusal the owner can fix", (_name, text) => {
         expect(refusedByGmail(Object.assign(new Error(text), { statusCode: 403 }))).toBeUndefined();
         // Said one level down, by the error that was wrapped.
         expect(refusedByGmail(new Error("failed", { cause: Object.assign(new Error(text), { status: 403 }) }))).toBeUndefined();
+        // The 403 on the outer error and the limit said only by the error it wraps.
+        const outer = Object.assign(new Error("failed", { cause: new Error(text) }), { statusCode: 403 });
+
+        expect(refusedByGmail(outer)).toBeUndefined();
         // The same words on another 4xx are not a limit.
         expect(refusedByGmail(Object.assign(new Error(text), { statusCode: 400 }))).toBeInstanceOf(EventCheckError);
     });
