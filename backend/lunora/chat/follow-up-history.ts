@@ -14,6 +14,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import type { ByteMeter } from "../agent/branch-rows";
 import { ROW_MAX_BYTES, walkPath } from "../agent/branch-rows";
+import { compareBranchRows } from "../agent/branch-tree";
 import { DEFAULT_RECENT_MESSAGES } from "../agent/shared";
 import { holdsToolCall } from "./lib/follow-up-context";
 
@@ -33,14 +34,17 @@ type Page = { continueCursor: string | null; isDone: boolean; page: Doc<"message
 
 /**
  * Up to `wanted` rows, newest first, in pages sized to the budget left, each row charged as read. Ends early at `stopAt` (the row that
- * satisfied it is the last). `undefined` when the budget is spent before `wanted` rows or the end of the rows: what was read cannot be
- * trusted to be all there is.
+ * satisfied it is the last). `undefined` when a row read takes the budget past its limit (checked as each row is charged, before it
+ * can complete the read), or the budget is spent before `wanted` rows or the end of the rows: what was read cannot be trusted to be
+ * all there is.
  */
 const readNewest = async (
     meter: ByteMeter,
     wanted: number,
     readPage: (cursor: string | null, pageSize: number) => Promise<Page>,
     stopAt?: (row: Doc<"messages">) => boolean,
+    /** Rows it does not take (charged all the same, they were read): they do not count toward `wanted`. */
+    takes: (row: Doc<"messages">) => boolean = () => true,
 ): Promise<Doc<"messages">[] | undefined> => {
     const rows: Doc<"messages">[] = [];
     let cursor: string | null = null;
@@ -55,6 +59,17 @@ const readNewest = async (
 
         for (const row of page) {
             meter.used += approxRowBytes(row);
+
+            // A row that takes the budget past its limit ends the read, whatever it was for: the page bound only keeps one row from being
+            // far too much, and what is left of the transaction's reads belongs to the writes that follow.
+            if (meter.used > meter.limit) {
+                return undefined;
+            }
+
+            if (!takes(row)) {
+                continue;
+            }
+
             rows.push(row);
 
             if (stopAt?.(row) === true) {
@@ -111,6 +126,10 @@ const newestOfKind = async (
                 )
                 .order("desc")
                 .paginate({ cursor, numItems: pageSize }),
+        undefined,
+        // The index bounds `order` only: a later step of the same reply (a result another tool saved while the card waited) shares the
+        // proposal's order, and the model that proposed it never read that row. Position is `compareBranchRows`' (order, step, creation, id).
+        (row) => compareBranchRows(row, proposal) <= 0,
     );
 
 /**
@@ -132,6 +151,10 @@ const candidatesOnPath = async (
     }
 
     const stopBelowOrder = Math.min(...candidates.map((row) => row.order));
+
+    // The walk charges the row it starts from, which it does not fetch: the proposal was read, and charged, by `findProposal`.
+    meter.used = Math.max(meter.used - approxRowBytes(proposal), 0);
+
     const { next, rows } = await walkPath(ctx, thread._id, proposal, { limit: PATH_WALK_ROWS, meter, stopBelowOrder });
 
     if (rows[0]?._id !== proposal._id || (next !== null && next.order >= stopBelowOrder)) {

@@ -7,9 +7,11 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { approxRowBytes } from "../admin/shard-footprint-logic";
 import { approveToolCallFor } from "../agent/client/tool-approval";
 import schema from "../schema";
 import { createFollowUp } from "./follow-ups";
+import { HISTORY_READ_BYTES } from "./follow-up-history";
 import { documentTextPart } from "./lib/attached-text";
 import scheduleFollowUpTool from "./tools/schedule-follow-up";
 
@@ -404,6 +406,31 @@ describe("an approved follow-up in a chat with branches", () => {
         expect(await triggers()).toHaveLength(0);
     });
 
+    // A reply's steps share one `order` and count up in `stepOrder`: a result another approved tool saved at a later step, while this card
+    // waited, was never read by the model that proposed the follow-up, though it shares the proposal's order.
+    it("is created when an untrusted result was saved at a LATER step of the same reply, while the card waited: the model never read it", async () => {
+        await proposeCall({ order: rowCount + 1, stepOrder: 1 });
+        await toolResultRow("webSearch", { order: rowCount, stepOrder: 2 });
+
+        expect(await statusOfApproval()).toBe("created");
+    });
+
+    it("is created for a later-step result in a chat that has branched too", async () => {
+        await proposeCall({ order: rowCount + 1, stepOrder: 1 });
+        await toolResultRow("webSearch", { order: rowCount, stepOrder: 2 });
+        await branchTo(callId());
+
+        expect(await statusOfApproval()).toBe("created");
+    });
+
+    it("is still refused when the untrusted result was saved at an EARLIER step of the same reply", async () => {
+        await toolResultRow("webSearch", { order: rowCount + 1, stepOrder: 0 });
+        await proposeCall({ order: rowCount, stepOrder: 1 });
+
+        expect(await statusOfApproval()).toBe("refused");
+        expect(await triggers()).toHaveLength(0);
+    });
+
     it("is refused when the branch it was proposed on holds the web result, or another's words", async () => {
         const edited = await editedPrompt();
         const found = await toolResultRow("webSearch", { parentMessageId: edited });
@@ -460,6 +487,85 @@ describe("an approved follow-up in a chat too large to read within the transacti
         expect(outcome.status).toBe("refused");
         expect(outcome.text).toContain("could not be read");
         expect(await triggers()).toHaveLength(0);
+    });
+
+    /**
+     * Pads the first message so that the bytes the history's reads add up to `target`: the proposal's row twice (the scan that finds it and
+     * the read of the tool rows) and the rows that are not tool rows `copies` times (once for their own read, once more for the walk up a
+     * branched chat's path). Run after the rows and the proposal are saved.
+     */
+    const sizeHistoryTo = async (target: number, copies: 1 | 2): Promise<void> => {
+        const rows = (await harness.run(async (ctx: any) => await ctx.db.query("messages").collect())) as { _id: string; message: any; tool: boolean }[];
+        const call = rows.find((row) => row._id === proposedId)!;
+        const plain = rows.filter((row) => !row.tool);
+        const total = 2 * approxRowBytes(call) + copies * plain.reduce((sum, row) => sum + approxRowBytes(row), 0);
+        const pad = Math.round((target - total) / copies);
+        const first = rows.find((row) => row._id === promptId)!;
+
+        expect(pad).toBeGreaterThan(0);
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("messages", promptId, {
+                message: { ...first.message, content: [{ text: `${first.message.content[0].text} ${"p".repeat(pad)}`, type: "text" }] },
+            });
+        });
+    };
+    /** The proposal's row, grown by about 200 KB: more than the margins the tests aim at. */
+    const growCall = async (): Promise<void> => {
+        await harness.run(async (ctx: any) => {
+            const call = await ctx.db.get("messages", proposedId);
+
+            await ctx.db.patch("messages", proposedId, {
+                message: { ...call.message, content: [...call.message.content, { text: "c".repeat(200_000), type: "text" }] },
+            });
+        });
+    };
+    const MARGIN = 1000;
+
+    it("refuses when the last row it reads takes the budget past its limit, though that row ends the read; one that stays inside creates", async () => {
+        await bigRows(8);
+        await proposeCall();
+        await growCall();
+        // The proposal's row is read last (the tool rows), and the second time passes the limit by a margin.
+        await sizeHistoryTo(HISTORY_READ_BYTES + MARGIN, 1);
+
+        const over = await approve();
+
+        expect(over.status).toBe("refused");
+        expect(over.text).toContain("could not be read");
+    });
+
+    it("creates when the same reads end just inside the budget", async () => {
+        await bigRows(8);
+        await proposeCall();
+        await growCall();
+        await sizeHistoryTo(HISTORY_READ_BYTES - MARGIN, 1);
+
+        expect(await statusOfApproval()).toBe("created");
+    });
+
+    it("charges the proposal's row once for the walk up a branched chat's path: reads that fit only so are created, and ones that do not still refuse", async () => {
+        await bigRows(8);
+        await proposeCall();
+        await growCall();
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("threads", threadId, { activeLeafMessageId: proposedId });
+        });
+        await sizeHistoryTo(HISTORY_READ_BYTES - MARGIN, 2);
+
+        expect(await statusOfApproval()).toBe("created");
+        expect(await triggers()).toHaveLength(1);
+    });
+
+    it("still refuses a branched chat whose reads, the walk included, pass the budget", async () => {
+        await bigRows(8);
+        await proposeCall();
+        await growCall();
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("threads", threadId, { activeLeafMessageId: proposedId });
+        });
+        await sizeHistoryTo(HISTORY_READ_BYTES + MARGIN, 2);
+
+        expect(await statusOfApproval()).toBe("refused");
     });
 
     it("spends one budget on the candidates and the path walk together: a branched chat refuses when the two add up past it", async () => {
