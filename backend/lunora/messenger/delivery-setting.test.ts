@@ -793,6 +793,28 @@ describe("a connection that goes away", () => {
         await expect(redeem()).resolves.toBe(true);
     });
 
+    it("starts nothing from a pairing attempt that does not hold the connection's valid code", async () => {
+        const live = await staleMarked({ pairingCodeExpiresAt: Date.now() + 60_000, pairingCodeHash: await hashPairingCode("AAAA-BBBB") });
+        const expired = await staleMarked({ pairingCodeExpiresAt: 1, pairingCodeHash: await hashPairingCode("AAAA-BBBB") });
+        const uncoded = await staleMarked();
+        const attempt = async (connectionId: string, code: string) =>
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.runMutation(pairConnection, {
+                        codeHash: await hashPairingCode(code),
+                        connectionId,
+                        direct: true,
+                        platformChatId: "chat-9",
+                        platformUserId: "contact-9",
+                    }),
+            );
+
+        await expect(attempt(live, "WRONG-CODE")).resolves.toBe(false);
+        await expect(attempt(expired, "AAAA-BBBB")).resolves.toBe(false);
+        await expect(attempt(uncoded, "AAAA-BBBB")).resolves.toBe(false);
+        expect(state.followUps).toEqual([]);
+    });
+
     it("reaches every record of a deleted connection's cleanup, however many are skipped before it: the least recently looked at first", async () => {
         const LIVE = 110;
         const DEAD = 20;

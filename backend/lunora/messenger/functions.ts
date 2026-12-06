@@ -426,17 +426,7 @@ export const pairConnection = internalMutation
     .mutation(async ({ args: { codeHash, connectionId, direct, displayName, platformChatId, platformUserId, platformUsername }, ctx }) => {
         const connection = await ctx.db.get("messengerConnections", connectionId);
 
-        // Pairing waits for the cleanup of the last unpairing. If the chain of jobs doing it has ended without finishing, this attempt
-        // (the owner's own, with a valid code) starts it again, in the same episode: it does not pair this time, and returns, so the
-        // restart is kept.
-        if (connection?.deliveryClearing === true) {
-            if (!(await isClearingChainAlive(ctx, connection._id))) {
-                await startDeliveryClearing(ctx, { connectionId: connection._id, episode: connection.deliveryClearingEpisode, userId: connection.userId });
-            }
-
-            return false;
-        }
-
+        // Only a valid, unexpired code for a connection nobody has paired yet goes further: a stranger's message to the bot starts nothing.
         if (
             !connection ||
             connection.platformUserId ||
@@ -445,6 +435,16 @@ export const pairConnection = internalMutation
             connection.pairingCodeExpiresAt < ctx.now ||
             !timingSafeEqual(connection.pairingCodeHash, codeHash)
         ) {
+            return false;
+        }
+
+        // Pairing waits for the cleanup of the last unpairing. If the chain of jobs doing it has ended without finishing, this attempt (the
+        // owner's own, with a valid code) starts it again, in the same episode: it does not pair this time, and returns, so the restart is kept.
+        if (connection.deliveryClearing === true) {
+            if (!(await isClearingChainAlive(ctx, connection._id))) {
+                await startDeliveryClearing(ctx, { connectionId: connection._id, episode: connection.deliveryClearingEpisode, userId: connection.userId });
+            }
+
             return false;
         }
 
