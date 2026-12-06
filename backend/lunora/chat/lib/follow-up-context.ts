@@ -7,7 +7,7 @@
  */
 import { computeTaint, standInTaint } from "../../devices/lib/taint";
 import { hasNotTypedMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
-import { messageCarriesOutsideAgentText, messagesCarryAttachedText } from "./attached-text";
+import { askUserShowedFiles, messageCarriesOutsideAgentText, messagesCarryAttachedText } from "./attached-text";
 
 /** Source kinds whose text the person did not write: any of them in the context refuses the call (page, tool output, attached text). */
 const UNTRUSTED_SOURCES: ReadonlySet<string> = new Set(["device", "files", "mcp", "web"]);
@@ -37,37 +37,6 @@ const knowledgeIsOwnMemory = (messages: ReadonlyArray<{ content?: unknown }>): b
 
     return names.length > 0 && names.every((name) => OWN_MEMORY_RESULTS.has(name));
 };
-
-/**
- * Whether an `askUser` answer in these messages carried a file the model was shown. The answer's files are read for the one continuation
- * that answers (`lib/ask-user-files.ts`) and handed to the model as input that is never saved, so what the row keeps is the tool's own
- * output, which names the files that were attached (`attachedFiles`) and those it could not read (`unreadFiles`): a file the model read
- * is one named in the first and not in the second. A saved answer whose output is only text, or whose files were all unread, carried
- * nothing the person did not type. Anything of another shape that names `attachedFiles` counts: fail closed.
- */
-const askUserShowedFiles = (messages: ReadonlyArray<{ content?: unknown; role?: unknown }>): boolean =>
-    messages.some(
-        (message) =>
-            message.role === "tool" &&
-            Array.isArray(message.content) &&
-            (message.content as ReadonlyArray<{ output?: unknown; toolName?: unknown; type?: unknown }>).some((part) => {
-                if (part.type !== "tool-result" || part.toolName !== "askUser") {
-                    return false;
-                }
-
-                const output = part.output as { value?: unknown } | undefined;
-                const value = (output?.value ?? output) as string | null | undefined | { attachedFiles?: unknown; unreadFiles?: unknown };
-
-                if (typeof value === "object" && value !== null) {
-                    const attached = Array.isArray(value.attachedFiles) ? value.attachedFiles.length : 0;
-                    const unread = Array.isArray(value.unreadFiles) ? value.unreadFiles.length : 0;
-
-                    return attached > unread;
-                }
-
-                return JSON.stringify(part.output ?? null).includes("attachedFiles");
-            }),
-    );
 
 /**
  * Why the person cannot be asked to approve a follow-up from this history, in words for the person, or `undefined` when it read
