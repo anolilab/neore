@@ -286,9 +286,10 @@ export interface DispatchEffects {
  * deliveries with it, and its `terminated` notice is queued.
  */
 export const dispatchOn = async (ctx: Db, now: number, effects: DispatchEffects): Promise<{ queued: number }> => {
-    const { page: subs } = await ctx.db.eventWebhookSubscriptions.findMany({ limit: MAX_SUBSCRIPTIONS, where: { expiresAt: { gt: now } } });
-    // A page that came back full may have more behind it: the shard is armed to come back for them, rather than waiting for a wake.
-    let morePending = subs.length === MAX_SUBSCRIPTIONS;
+    const { isDone: subsDone, page: subs } = await ctx.db.eventWebhookSubscriptions.findMany({ limit: MAX_SUBSCRIPTIONS, where: { expiresAt: { gt: now } } });
+    // Work the store reports as unfinished is armed to come back for it, rather than waiting for a wake. A page that is exactly
+    // full but done (a shard at the subscription cap) does not re-arm the shard.
+    let morePending = !subsDone;
 
     for (const sub of subs) {
         if (!(await isHostApproved(ctx, sub.userId, new URL(sub.url).hostname))) {
@@ -312,13 +313,13 @@ export const dispatchOn = async (ctx: Db, now: number, effects: DispatchEffects)
             scanSeq = oldest - 1;
         }
 
-        const { page: rows } = await ctx.db.mcpEvents.findMany({
+        const { isDone: rowsDone, page: rows } = await ctx.db.mcpEvents.findMany({
             limit: SCAN_BATCH,
             orderBy: [{ seq: "asc" }],
             where: { seq: { gt: scanSeq }, userId: sub.userId },
         });
 
-        morePending ||= rows.length === SCAN_BATCH;
+        morePending ||= !rowsDone;
 
         for (const row of rows) {
             scanSeq = row.seq;
@@ -337,11 +338,14 @@ export const dispatchOn = async (ctx: Db, now: number, effects: DispatchEffects)
         }
     }
 
-    const { page: due } = await ctx.db.eventWebhookDeliveries.findMany({ limit: DUE_BATCH, where: { nextAttemptAt: { lte: now }, status: "pending" } });
+    const { isDone: dueDone, page: due } = await ctx.db.eventWebhookDeliveries.findMany({
+        limit: DUE_BATCH,
+        where: { nextAttemptAt: { lte: now }, status: "pending" },
+    });
     let queued = 0;
     let leased = false;
 
-    morePending ||= due.length === DUE_BATCH;
+    morePending ||= !dueDone;
 
     for (const row of due) {
         if (row.leaseUntil > now) {
