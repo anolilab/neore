@@ -749,7 +749,9 @@ describe("a connection that goes away", () => {
         const restarted = await episodeOf(connectionId);
 
         // The code in the answer is the one the connection now holds, and the queued job carries the episode the marker holds.
-        expect((await row("messengerConnections", connectionId))?.pairingCodeHash).toBe(await hashPairingCode(issued.pairingCode));
+        const held = await row("messengerConnections", connectionId);
+
+        expect(held?.pairingCodeHash).toBe(await hashPairingCode(issued.pairingCode));
         expect(restarted).toEqual(expect.any(Number));
         expect(restarted).not.toBe(7);
         expect(state.followUps).toHaveLength(1);
