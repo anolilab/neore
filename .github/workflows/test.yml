@@ -227,10 +227,11 @@ jobs:
     # The Rust Worker is the one project with a `test` target and no `test:coverage`
     # (cargo test has no v8 coverage), so the coverage run in `test` skips it. Its own
     # job, in parallel: it needs no workspace build and was the tail of `test`.
-    # One job per mode (dark + violet in two shards), so each run stays well inside the runner's limit. Run as one job, the four
-    # modes took longer than the runner allowed and were cut off mid-suite, and the output only
+    # One job per mode and shard (each of light, dark + violet, mobile and RTL in two shards), so each run stays well inside the
+    # runner's limit. Run as one job, the modes took longer than the runner allowed and were cut off mid-suite, and the output only
     # appears at the end, so a cut-off run reports no story at all. `fail-fast: false` lets every
-    # mode report, not just the first to fail.
+    # mode report, not just the first to fail. The `reduced-motion` project of `vitest.storybook.config.ts` (tagged stories only)
+    # is not part of this job.
     storybook:
         name: "Storybook (stories, a11y)"
         if: "needs.files-changed.outputs.packages == 'true'"
@@ -240,18 +241,26 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                # Dark + violet is the largest mode, so it is split in two. Vitest's --shard divides the files of that mode.
+                # Light, dark + violet, mobile and RTL are each split in two: one browser page running a whole mode's files was closed by the runner partway through
+                # ("Browser connection was closed", on a different story each time), and the suite has grown since the modes were
+                # first split. Vitest's --shard divides the files of that mode.
                 include:
                     - mode: "light"
-                      shard: "1/1"
+                      shard: "1/2"
+                    - mode: "light"
+                      shard: "2/2"
                     - mode: "dark-violet"
                       shard: "1/2"
                     - mode: "dark-violet"
                       shard: "2/2"
                     - mode: "mobile"
-                      shard: "1/1"
+                      shard: "1/2"
+                    - mode: "mobile"
+                      shard: "2/2"
                     - mode: "rtl"
-                      shard: "1/1"
+                      shard: "1/2"
+                    - mode: "rtl"
+                      shard: "2/2"
         steps:
             - name: "Harden Runner"
               uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
@@ -315,7 +324,8 @@ jobs:
             # Vite's dependency optimizer cache, shared by every leg. The legs' Vitest projects differ only in their
             # `define` (VITE_STORYBOOK_MODE) and browser settings (viewport, reduced motion). Vite's optimizer applies
             # only `process.env.NODE_ENV` to dependencies and leaves `define` out of its cache hash, so the pre-bundled
-            # output is the same for every leg. One entry per ref replaces five identical ~48 MB ones (the repository's
+            # output is the same for every leg. One entry, keyed on the runner OS and the `pnpm-lock.yaml` hash, is shared by all legs and
+            # replaces one identical ~48 MB entry per leg (the repository's
             # Actions cache is capped at 10 GB, and per-leg entries pushed it over). Legs that finish together race to
             # save the same key; the first save wins and the others only log a warning.
             - name: "Cache the Storybook optimizer"

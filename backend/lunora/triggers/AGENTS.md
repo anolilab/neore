@@ -41,3 +41,36 @@
   while a hold stands, and the commit moves `checkedAt` so a check that read the old cursor is dropped. A tool error, a bad shape or a
   search past its budgets is a failed check, never "nothing new"; a refusal only the owner can cure (4xx, JSON-RPC protocol error) counts toward the pause (`refusedByGmail`), an outage backs off. A hold older than `CONNECTOR_HOLD_TTL_MS` is kept while its run waits for the queue, was taken by it and not started (`eventState.acceptedFiring`) or runs (`isEventRunOutstanding`, by `by_triggerId_firing`); switching the watcher back on keeps `seen` and the hold, and a delivery that finds the watcher off or paused lets go of its firing (`executeTrigger` → `switchOffConsumedMoment`); the release when the queue gives up invalidates stale checks like the commit (`withChecksInvalidated`). The run sees sender, subject and a short excerpt
   (redacted) only inside `<event-data>`, never the body, kept in the run log 28 days (not in `triggerExecutions.payload`: the firing carries `sensitive` to `createExecution`) and in the run's chat until the owner deletes it; event runs have `tools: "none"` and `botComputer` is for schedules only.
+
+## CHECK FIRST (SCHEDULED ROUTINES)
+
+Reasoning for every rule below: [docs/agents/triggers-check-first.md](../../../docs/agents/triggers-check-first.md). Read it before changing `precheck.ts`.
+
+- **What it is**: a scheduled routine (any, bot or not; never a webhook, event, manual "Run now" or task) looks at up to 3 pages or threads before its
+  agent runs; a skip is `filtered` with its reason (no thread, notice or charge). Off by default. A page watched for changes is better an event trigger.
+- **The cursor moves only when a run that was given the change completes** (`settlePrecheck`), never at check time. `executeTrigger` lets go of the
+  hold in ONE `finally` (`settlePrecheckHold`): add no per-exit releases. A thread cursor never moves backward (`isBehind`).
+- **The claim stops overlapping runs** (`claimPrecheck`: `inFlight` and `rev`). A claim that throws is retried once, then the slot is SKIPPED
+  (`CLAIM_FAILED_REASON`), never run without it. It is idempotent per run: the hold with this run's own token (`triggers.precheckHolder`; the start time
+  is for expiry only, two runs can share it) at its `rev` is its own, whatever its age (checked before the horizon), so a first try that committed and lost its answer is not "another run".
+- **A settlement that throws is tried again** (`settleWithRetry`, short bounded waits, the wait injected in tests). A COMPLETED run that still cannot
+  save leaves the hold as it is and writes `SETTLE_LOST_REASON` to `lastError` (`recordPrecheckSettleFailure`): a later slot may report the change twice.
+- **An edit moves `rev`** (`invalidatedState`; a text, model, bot or check change) and drops every verdict, keeping `inFlight`; a run settles against the `rev` it claimed or only lets go
+  (`settleSkip` answers `false` and the slot is SKIPPED, `EDITED_WHILE_CHECKING_REASON`: the run reads the routine it loaded at its start, which is the
+  edited one). Clearing the check keeps and moves `rev`.
+- **An unreadable source is never "nothing new"**: the routine runs with a note; its cursor stays. No cursor (or no page baseline) is a first look and runs.
+- **Model gate**: one utility-model call, fail-open, capped daily, over the purpose the agent gets (bot's included), redacted. It judges only a page
+  with a baseline, shown in full and not cut; a verdict is about content AND purpose.
+- **A thread's text is read again at the point of use** (`reviewPrecheckInput`); lost access drops it and its cursor from the commit.
+- **Never with the bot's computer or quiet mode** (`assertBotRoutineOptions`); a computer flag the bot cannot use is no conflict.
+- **Cap**: counts with event triggers against `MAX_ACTIVE_EVENT_WATCHERS` by the `checksFirst` marker and index; `precheckColumns` writes it with `precheck`.
+- **The save-time thread check only sees the grant** (a mutation cannot reach the sharer's shard): the scheduled scan is the authority, and
+  `recordPrecheckReadability` is the backstop, for a thread and a page alike (3 unreadable slots in a row: `lastError` + ONE notice, count in `triggers.precheckUnreadable`; never
+  pauses). A report carries when its slot looked (`at`); one at or before the source's latest look (`triggers.precheckSeen`) is ignored, so checks
+  that overlap and report out of order cannot undo each other. `updateTriggerStats` keeps that reason; only it is cleared by a readable look or an edit.
+- **What the agent is shown is cut (a page at 2,000 characters, a reply at 500) but its cursor covers all of it**, so the look says so in the run's input
+  and the run log (`pageLengthNote`, `replyLengthNote`: "first N of M characters", and a selector narrows the check); the form says it too. Never read
+  more than the fetch bounds, and never drop the note.
+- A scheduled run's input is the template as it is now; a first look at a thread takes `settledBaseline`; a skip's `advance` rides with the verdict.
+- Page reading and source normalisation are the event sources' own (`readPage`, `normalizePageTarget`, `normalizeThreadId`). What was seen reaches the
+  run only as `<event-data>`.

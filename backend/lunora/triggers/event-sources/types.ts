@@ -28,6 +28,8 @@ export const MINUTE_MS = 60_000;
 export const EVENT_MAX_CONNECTOR_PERIOD_MINUTES = 60;
 /** Threads of more than five messages (or of an unknown count) one mail check may read whole; a check that needs more fails. */
 export const EVENT_MAX_MAIL_THREAD_READS = 40;
+/** Sources one scheduled routine may check first (`triggers/precheck.ts`); each costs a read per run. */
+export const PRECHECK_MAX_SOURCES = 3;
 
 /** What the page source fetches, behind a port so a test never touches the network. */
 export interface FetchedPage {
@@ -41,7 +43,17 @@ export interface ThreadScan {
     /** The newest row that can no longer change: the next scan starts after it. Absent for an empty thread. */
     baseline?: { order: number; stepOrder: number };
     /** The newest reply past the baseline the caller passed; absent when nothing new landed (and on a first look). */
-    reply?: { id: string; text: string };
+    reply?: {
+        id: string;
+        /** The whole reply's length in characters, when `text` is cut from it. A reader that shows `text` says how much it left out. */
+        length?: number;
+        text: string;
+    };
+    /**
+     * A first look only, and only when its baseline passes a reply still being written: the newest settled row before that reply. A
+     * reader that must still report the reply once it has settled starts after this row instead of `baseline`.
+     */
+    settledBaseline?: { order: number; stepOrder: number };
 }
 
 export interface EventCheckContext {

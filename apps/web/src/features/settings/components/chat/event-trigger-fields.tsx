@@ -23,6 +23,8 @@ import { useId, useState } from "react";
 import { connectorDisplayStatus } from "@/features/settings/connectors/connector-status";
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import ThreadSelect from "./thread-select";
+
 /** What an event trigger watches, as the server stores it (`vEventSource`). */
 export type EventSource =
     | { contains?: string; cooldownMinutes?: number; intervalMinutes?: number; kind: "page"; selector?: string; url: string }
@@ -219,8 +221,6 @@ interface EventTriggerFieldsProps {
     onChange: (event: EventFormState) => void;
 }
 
-const THREAD_CHOICES = 30;
-
 const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) => {
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
@@ -235,23 +235,6 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
         thread: useId(),
         url: useId(),
     };
-    // The thread list is the picker's: recent chats, fetched only when the thread source is chosen.
-    const { data: threads } = useQuery(
-        crpc.chat.functions.searchThreads.queryOptions(
-            event.kind === "thread"
-                ? { excludeTemporary: true, paginationOpts: { cursor: null, endCursor: null, numItems: THREAD_CHOICES }, searchQuery: "" }
-                : skipToken,
-            { live: false },
-        ),
-    );
-    const choices = threads?.page ?? [];
-    // A thread the list no longer holds keeps a row of its own, so the trigger names it instead of its id.
-    const threadItems = [
-        ...(event.threadId !== "" && choices.every((thread) => thread._id !== event.threadId) ? [{ label: t`Selected thread`, value: event.threadId }] : []),
-        ...choices.map((thread) => {
-            return { label: thread.title || t`Untitled`, value: thread._id };
-        }),
-    ];
     const [openedAt] = useState(() => Date.now());
     // Only the person's own signed-in Gmail accounts, fetched when the mail source is chosen.
     const { data: catalog } = useQuery(
@@ -293,7 +276,7 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
             </div>
 
             <p className="text-muted-foreground text-xs">
-                {t`The condition is checked without asking a model; the agent runs only when it comes true. You can keep ${MAX_ACTIVE_EVENT_WATCHERS} event triggers switched on at a time.`}
+                {t`The condition is checked without asking a model; the agent runs only when it comes true. You can keep ${MAX_ACTIVE_EVENT_WATCHERS} event triggers and routines that check first switched on at a time.`}
             </p>
 
             {event.kind === "page" && (
@@ -353,21 +336,7 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
             {event.kind === "thread" && (
                 <div className="space-y-1.5">
                     <Label htmlFor={ids.thread}>{t`Thread`}</Label>
-                    <Select items={threadItems} onValueChange={(value) => set({ threadId: value ?? "" })} value={event.threadId}>
-                        <SelectTrigger id={ids.thread}>
-                            <SelectValue placeholder={t`Pick a thread`} />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {event.threadId !== "" && choices.every((thread) => thread._id !== event.threadId) && (
-                                <SelectItem value={event.threadId}>{t`Selected thread`}</SelectItem>
-                            )}
-                            {choices.map((thread) => (
-                                <SelectItem key={thread._id} value={thread._id}>
-                                    {thread.title || t`Untitled`}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                    <ThreadSelect id={ids.thread} onChange={(threadId) => set({ threadId })} value={event.threadId} />
                     <p className="text-muted-foreground text-xs">{t`Fires when a message lands in it from a sub-agent, a model or another person. Your own messages do not count.`}</p>
                 </div>
             )}

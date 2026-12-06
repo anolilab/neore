@@ -198,6 +198,14 @@ describe("scanThreadRows", () => {
         expect(scan.reply).toEqual({ id: "theirs", text: "theirs" });
     });
 
+    it("says how long a reply was only when it is cut, so a reader can tell the agent", () => {
+        const scan = (text: string) =>
+            scanThreadRows([row("a", 1), row("theirs", 2, { role: "user", text, userId: "them" })], { order: 1, stepOrder: 0 }, "me");
+
+        expect(scan("x".repeat(1200)).reply).toEqual({ id: "theirs", length: 1200, text: "x".repeat(500) });
+        expect(scan("x".repeat(500)).reply).toEqual({ id: "theirs", text: "x".repeat(500) });
+    });
+
     it("stops at a reply still being written, so it is seen once, when it has settled", () => {
         const rows = [row("a", 1), row("writing", 2, { status: "pending" }), row("later", 3)];
 
@@ -218,7 +226,19 @@ describe("scanThreadRows", () => {
     it("takes the newest settled row as the baseline of a first look, even behind a pending one, so what existed never fires", () => {
         const rows = [row("writing", 5, { status: "pending", stepOrder: 2 }), row("later", 6)];
 
-        expect(scanThreadRows(rows, undefined, "me")).toEqual({ baseline: { order: 6, stepOrder: 0 } });
+        // The watcher's baseline is unchanged; `settledBaseline` is what a reader that must not pass the unsettled row uses.
+        expect(scanThreadRows(rows, undefined, "me")).toEqual({ baseline: { order: 6, stepOrder: 0 }, settledBaseline: { order: 5, stepOrder: 1 } });
+    });
+
+    it("names the newest settled row before an unsettled one as the first-look baseline that never passes it", () => {
+        const rows = [row("a", 1), row("writing", 2, { status: "pending" }), row("later", 3)];
+
+        expect(scanThreadRows(rows, undefined, "me")).toEqual({ baseline: { order: 3, stepOrder: 0 }, settledBaseline: { order: 1, stepOrder: 0 } });
+    });
+
+    it("has no separate first-look baseline when nothing is unsettled, and none after a first look", () => {
+        expect(scanThreadRows([row("a", 1), row("writing", 2, { status: "pending" }), row("later", 3)], { order: 1, stepOrder: 0 }, "me")).toEqual({});
+        expect(scanThreadRows([row("a", 1), row("b", 2)], undefined, "me")).not.toHaveProperty("settledBaseline");
     });
 
     it("points just before the oldest row when a first look finds nothing settled", () => {
