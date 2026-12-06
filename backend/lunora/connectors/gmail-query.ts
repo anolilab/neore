@@ -23,6 +23,12 @@ const BARE_VALUE = /^[^\s()"]*/u;
 /** What Gmail splits an address or a name on, as far as is known: a value matches when its parts are a run of the sender's parts. */
 const SENDER_PART_BREAK = /[\s<>"',@.]+/u;
 
+const ADDRESS_IN_BRACKETS = /<([^<>]+)>\s*$/u;
+const ADDRESS_OR_DOMAIN = /[.@]/u;
+
+/** The address of a sender written `Name <address>`, or the sender as it is when it carries no angle brackets. */
+const addressOf = (sender: string): string => ADDRESS_IN_BRACKETS.exec(sender)?.[1] ?? sender;
+
 const senderParts = (text: string): string[] =>
     text
         .toLowerCase()
@@ -179,9 +185,11 @@ export const matchesMailFilter = (filter: MailFilter, message: { sender: string;
     // The sender is split the way Gmail splits it, and the value must be a run of its parts: `from:acme` finds `j@acme.com`, `from:john`
     // finds `john.smith@x.com`, `from:@acme.com` finds a subdomain's mail, and `from:alice` does not find `malice@other.com`. A check
     // stricter than the search would drop mail Gmail returned without a word.
+    // A value that is an address or a domain (it has an `@` or a `.`) is matched against the address alone: a display name is whatever its sender
+    // writes, so `"ada@example.com" <evil@x.com>` must not pass for `from:ada@example.com`. A bare word may also be a word of the display name.
     if (filter.field === "from") {
         const wanted = senderParts(filter.value);
-        const parts = senderParts(message.sender);
+        const parts = senderParts(ADDRESS_OR_DOMAIN.test(filter.value) ? addressOf(message.sender) : message.sender);
 
         return parts.some((_, start) => wanted.every((part, offset) => parts[start + offset] === part));
     }
