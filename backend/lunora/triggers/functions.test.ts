@@ -1638,6 +1638,13 @@ describe("the run log of a mail watcher", () => {
         expect(await executionOf(executionId)).not.toHaveProperty("payload");
     });
 
+    it("keeps no copy of the mail of a watcher that watches mail now even when its firing carries no mark", async () => {
+        const triggerId = await insertTrigger({ eventSource: MAIL, type: "event" });
+        const executionId = await harness.run(async (ctx: any) => await ctx.runMutation(createExecution, { firing: NOW, payload, triggerId }));
+
+        expect(await executionOf(executionId)).not.toHaveProperty("payload");
+    });
+
     it("keeps the payload of a run that is not about mail, as before", async () => {
         const triggerId = await insertTrigger({ eventSource: { kind: "page", url: "https://example.com/" }, type: "event" });
         const executionId = await harness.run(

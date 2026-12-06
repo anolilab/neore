@@ -93,7 +93,8 @@ The excerpt is kept in two places, and the form says both:
 - the run log, `triggerExecutions.prompt`, cleared 28 days after the run settled (`pruneExpiredRunPrompts`). `createExecution` does
   NOT copy it to `triggerExecutions.payload` for a firing that holds mail, where nothing would clear it. The firing says so itself
   (`sensitive` on its `pendingRun`, carried through `startEventRun` and the queued `executeTrigger` to `createExecution`), so an edit of
-  what the watcher watches between queuing and running changes nothing;
+  what the watcher watches between queuing and running changes nothing; a watcher that watches mail now is treated the same when a
+  firing carries no mark, so the default keeps nothing;
 - the run's own chat: a headless run saves its prompt as the first message of the chat it creates, and that chat is the person's until
   they delete it. It is not pruned, because the person may be reading it.
 

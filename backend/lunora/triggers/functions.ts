@@ -1351,15 +1351,18 @@ export const createExecution = internalMutation
         payload: v.optional(v.string()),
         // The payload is the text of other people's mail (the firing of a mail watcher says so, as it was queued): the run log already
         // holds what the agent was shown (`prompt`), which the retention sweep clears, so it is not kept a second time where nothing
-        // clears it. Read from the firing, never from what the watcher watches now: an edit after the run was queued changes neither.
+        // clears it. The firing's own mark decides, so an edit of what the watcher watches after the run was queued cannot make it store the
+        // text; a watcher that watches mail now is treated the same when the mark is missing, so the default is to keep nothing.
         sensitive: v.optional(v.boolean()),
         triggerId: v.id("triggers"),
     })
     .output(v.id("triggerExecutions"))
     .mutation(async ({ args: { firing, payload, sensitive, triggerId }, ctx }) => {
+        const trigger = await ctx.db.get("triggers", triggerId);
+        const keepsPayload = sensitive !== true && trigger?.eventSource?.kind !== "connector";
         const insertedId = await ctx.db.insert("triggerExecutions", {
             firing,
-            ...(sensitive !== true && { payload }),
+            ...(keepsPayload && { payload }),
             startedAt: ctx.now,
             status: "running",
             triggerId,
