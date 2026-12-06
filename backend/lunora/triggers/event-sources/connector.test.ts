@@ -237,7 +237,15 @@ describe("what the run is shown", () => {
         }
 
         expect(result.excerpt).not.toContain("A1b2C3d4");
-        expect(result.excerpt!.length).toBeLessThan(500);
+
+        // Each field is cut at its own bound, and the secret is gone from the one that held it.
+        const [from, subject, excerpt] = (result.excerpt ?? "").split("\n", 3);
+
+        expect(from).toBe("From: Ada <ada@example.com>");
+        expect(subject).toBe(`Subject: ${"y".repeat(120)}`);
+        expect(excerpt).toHaveLength("Excerpt: ".length + 160);
+        expect(excerpt?.startsWith("Excerpt: ")).toBe(true);
+        expect(excerpt?.endsWith("x")).toBe(true);
     });
 });
 
