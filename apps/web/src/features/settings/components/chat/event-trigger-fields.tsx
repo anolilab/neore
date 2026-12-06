@@ -146,10 +146,14 @@ const connectorSourceFromForm = (event: EventFormState): EventSource | undefined
     const interval = wholeMinutes(event.intervalMinutes);
     const cooldown = wholeMinutes(event.cooldownMinutes);
 
-    // The server refuses a mail period above the cap, so the form is not complete with one.
-    const tooLong = Math.max(interval ?? 0, cooldown ?? 0) > EVENT_MAX_CONNECTOR_PERIOD_MINUTES;
+    // A period that was typed but is not a whole number (`60.5`) must not be dropped for the server's default, and the server refuses one above the cap.
+    const typedButNotWhole = (text: string, minutes: number | undefined) => text.trim() !== "" && minutes === undefined;
+    const unusable =
+        typedButNotWhole(event.intervalMinutes, interval) ||
+        typedButNotWhole(event.cooldownMinutes, cooldown) ||
+        Math.max(interval ?? 0, cooldown ?? 0) > EVENT_MAX_CONNECTOR_PERIOD_MINUTES;
 
-    return event.connectionId === "" || tooLong
+    return event.connectionId === "" || unusable
         ? undefined
         : {
               connectionId: event.connectionId,

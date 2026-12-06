@@ -39,6 +39,10 @@ describe("the mail source of the event form", () => {
         expect(eventIsIncomplete({ ...mail, intervalMinutes: "60", cooldownMinutes: "60" })).toBe(false);
         expect(eventIsIncomplete({ ...mail, intervalMinutes: "61" })).toBe(true);
         expect(eventIsIncomplete({ ...mail, cooldownMinutes: "61" })).toBe(true);
+        // A period that is typed but not a whole number is not dropped for the server's default.
+        expect(eventIsIncomplete({ ...mail, intervalMinutes: "60.5" })).toBe(true);
+        expect(eventIsIncomplete({ ...mail, cooldownMinutes: "1e2" })).toBe(true);
+        expect(eventIsIncomplete({ ...mail, cooldownMinutes: "", intervalMinutes: "" })).toBe(false);
     });
 
     it("sends the account and the search terms, trimmed, and leaves an empty search out", () => {
