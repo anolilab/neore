@@ -745,9 +745,15 @@ describe("a connection that goes away", () => {
         const ids = await naming(connectionId, COUNT);
 
         // Nothing is running for it: this request is not turned away, it starts the clearing again, as a new episode.
-        await expect(as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never)).resolves.toMatchObject({ pairingCode: expect.any(String) });
+        const issued = (await as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never)) as { pairingCode: string };
+        const restarted = await episodeOf(connectionId);
+
+        // The code in the answer is the one the connection now holds, and the queued job carries the episode the marker holds.
+        expect((await row("messengerConnections", connectionId))?.pairingCodeHash).toBe(await hashPairingCode(issued.pairingCode));
+        expect(restarted).toEqual(expect.any(Number));
+        expect(restarted).not.toBe(7);
         expect(state.followUps).toHaveLength(1);
-        expect(await episodeOf(connectionId)).not.toBe(7);
+        expect(state.followUps[0]?.args).toEqual({ connectionId, episode: restarted, userId: OWNER });
         expect(await isMarked(connectionId)).toBe(true);
 
         // Its chain is alive now, so another request waits.
