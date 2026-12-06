@@ -1348,6 +1348,31 @@ describe("a mail watcher", () => {
         expect(row.eventState.pendingRun).toEqual({ firing: NOW, payload: "", sensitive: true });
     });
 
+    it("keeps the text dropped when the failure that pauses the watcher is the run of the very firing that waited for the queue", async () => {
+        const id = await firedWatcher(false);
+
+        for (let index = 0; index < TRIGGER_PAUSE_AFTER_FAILURES - 1; index += 1) {
+            const earlier = await harness.run(async (ctx: any) => await ctx.runMutation(createExecution, { firing: NOW + index + 1, triggerId: id }));
+
+            await harness.run(
+                async (ctx: any) => await ctx.runMutation(updateExecution, { error: "boom", executionId: earlier, status: "failed", userFixable: true }),
+            );
+        }
+
+        // The pausing failure belongs to the firing whose pending copy is still on the row, and it settles that firing's hold too.
+        const last = await harness.run(async (ctx: any) => await ctx.runMutation(createExecution, { firing: NOW, triggerId: id }));
+
+        await harness.run(
+            async (ctx: any) => await ctx.runMutation(updateExecution, { error: "boom", executionId: last, status: "failed", userFixable: true }),
+        );
+
+        const row = await readTrigger(id);
+
+        expect(row.enabled).toBe(false);
+        expect(row.eventState.pendingRun.payload).toBe("");
+        expect(row.eventState).not.toHaveProperty("inFlight");
+    });
+
     it("drops the text of a run waiting for the queue when repeated failed runs pause the watcher", async () => {
         const id = await firedWatcher(false);
 

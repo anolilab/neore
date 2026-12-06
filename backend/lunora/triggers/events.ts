@@ -285,10 +285,17 @@ const failCheck = async (ctx: MutationCtx, trigger: Doc<"triggers">, error: stri
  * after it is dropped (`recordEventCheck`) instead of writing the old cursor back over the commit.
  */
 export const settleConnectorHold = async (ctx: MutationCtx, trigger: Doc<"triggers">, firing: number | undefined, commit: boolean): Promise<void> => {
-    const settled = trigger.eventSource?.kind === "connector" ? settleHold(trigger.eventState, firing, commit) : undefined;
+    if (trigger.eventSource?.kind !== "connector") {
+        return;
+    }
+
+    // The row as it is now, not as the caller read it: a write made since (a pause that blanked the text of a pending run) must not be
+    // written back from the caller's older copy.
+    const current = (await ctx.db.get("triggers", trigger._id)) ?? trigger;
+    const settled = settleHold(current.eventState, firing, commit);
 
     if (settled !== undefined) {
-        await patchRow(ctx.db, "triggers", trigger, { eventState: withChecksInvalidated(settled, trigger.eventState, ctx.now) });
+        await patchRow(ctx.db, "triggers", current, { eventState: withChecksInvalidated(settled, current.eventState, ctx.now) });
     }
 };
 
