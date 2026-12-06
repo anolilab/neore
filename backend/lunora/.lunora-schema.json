@@ -29646,6 +29646,13 @@
           "optional": false,
           "unique": false
         },
+        "createdBy": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "\"agent\""
+        },
         "cronExpression": {
           "kind": "string",
           "nullable": false,
@@ -29880,6 +29887,18 @@
           "unique": false,
           "ref": "skills"
         },
+        "sourceThreadId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "sourceToolCallId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "status": {
           "kind": "union",
           "nullable": false,
@@ -30014,6 +30033,21 @@
           "fields": [
             "userId",
             "goalId"
+          ],
+          "unique": false
+        },
+        "by_user_and_recurring": {
+          "fields": [
+            "userId",
+            "recurring"
+          ],
+          "unique": false
+        },
+        "by_user_and_source_thread_call": {
+          "fields": [
+            "userId",
+            "sourceThreadId",
+            "sourceToolCallId"
           ],
           "unique": false
         },
@@ -34080,6 +34114,13 @@
           "optional": false,
           "unique": false
         },
+        "createdBy": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "\"agent\""
+        },
         "cronExpression": {
           "kind": "string",
           "nullable": false,
@@ -34791,6 +34832,18 @@
           "optional": true,
           "unique": false
         },
+        "sourceThreadId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "sourceToolCallId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "systemPrompt": {
           "kind": "string",
           "nullable": false,
@@ -34933,6 +34986,14 @@
           "fields": [
             "userId",
             "organizationId"
+          ],
+          "unique": false
+        },
+        "by_userId_sourceThreadId_sourceToolCallId": {
+          "fields": [
+            "userId",
+            "sourceThreadId",
+            "sourceToolCallId"
           ],
           "unique": false
         },
@@ -36393,6 +36454,12 @@
           }
         },
         "followUpSteer": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "followUpsEnabled": {
           "kind": "boolean",
           "nullable": false,
           "optional": true,

@@ -180,6 +180,63 @@ describe("task projects", () => {
     });
 });
 
+describe("a task the assistant made, given its schedule again", () => {
+    const AGENT_LIMIT = 10;
+
+    const agentTask = async (fields: Record<string, unknown>): Promise<string> =>
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("tasks", {
+                    attemptCount: 0,
+                    createdAt: 1,
+                    createdBy: "agent",
+                    dependsOn: [],
+                    instructions: "x",
+                    maxRepairRounds: 1,
+                    status: "todo",
+                    title: "Assistant task",
+                    updatedAt: 1,
+                    userId: USER,
+                    ...fields,
+                }),
+        );
+    const recurringAgentTasks = async (count: number): Promise<void> => {
+        for (let index = 0; index < count; index += 1) {
+            await agentTask({ cronExpression: "0 9 * * 1", nextRunAt: Date.now() + 86_400_000, recurring: true });
+        }
+    };
+    const restoreSchedule = async (taskId: string) =>
+        await as(USER).mutation(updateTask as never, definition({ cronExpression: "0 9 * * 1", instructions: "x", taskId, title: "Assistant task" }) as never);
+
+    it("is refused at the cap of the assistant's follow-ups, in words for the person", async () => {
+        await recurringAgentTasks(AGENT_LIMIT);
+
+        const paused = await agentTask({ recurring: false });
+
+        await expect(restoreSchedule(paused)).rejects.toThrow("You already have 10 follow-ups the assistant set up that are on or repeating");
+    });
+
+    it("is allowed while a place is left, and a task the person made is never counted against it", async () => {
+        await recurringAgentTasks(AGENT_LIMIT - 1);
+
+        const paused = await agentTask({ recurring: false });
+
+        await expect(restoreSchedule(paused)).resolves.toBeNull();
+
+        const own = (await as(USER).mutation(createTask as never, definition() as never)) as { taskId: string };
+
+        await expect(as(USER).mutation(updateTask as never, definition({ cronExpression: "0 9 * * 1", taskId: own.taskId }) as never)).resolves.toBeNull();
+    });
+
+    it("can still be edited without a change of schedule while the person holds the cap", async () => {
+        await recurringAgentTasks(AGENT_LIMIT);
+
+        const running = await agentTask({ cronExpression: "0 9 * * 1", nextRunAt: Date.now() + 86_400_000, recurring: true });
+
+        await expect(restoreSchedule(running)).resolves.toBeNull();
+    });
+});
+
 describe("locked chats", () => {
     it("refuse choosing to keep a thread whose chat is locked", async () => {
         const { taskId } = (await as(USER).mutation(createTask as never, definition({ cronExpression: "0 9 * * *" }) as never)) as { taskId: string };

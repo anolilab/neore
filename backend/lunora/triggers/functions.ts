@@ -50,6 +50,7 @@ import { chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, taskAccessProblem } 
 import { isTaskModelAllowed } from "../tasks/logic";
 import { advanceStreak, modelUnavailableMessage, pausedNoticeBody, runOutcome } from "./failure-streak";
 import type { RunOutcome } from "./failure-streak";
+import { assertAgentFollowUpPlace as assertFollowUpPlace } from "../chat/follow-up-cap";
 import { armEventTrigger, assertConnectionWatchable, assertThreadWatchable, assertWatcherCapacity, settleConnectorHold } from "./events";
 import { normalizeEventSource, sameEventSource, watchesSomethingElse } from "./event-sources";
 import { PRECHECK_MAX_SOURCES } from "./event-sources/types";
@@ -366,6 +367,7 @@ const vGetTriggersOutput = v.array(
         botComputer: v.boolean(),
         botId: v.union(v.string(), v.null()),
         createdAt: v.number(),
+        createdBy: v.union(v.literal("agent"), v.null()),
         cronExpression: v.union(v.string(), v.null()),
         description: v.union(v.string(), v.null()),
         enabled: v.boolean(),
@@ -399,6 +401,7 @@ const vGetTriggersOutput = v.array(
         precheck: v.union(vPrecheck, v.null()),
         quietWhenEmpty: v.boolean(),
         searchMode: v.union(v.string(), v.null()),
+        sourceThreadId: v.union(v.string(), v.null()),
         systemPrompt: v.union(v.string(), v.null()),
         timezone: v.union(v.string(), v.null()),
         triggerCount: v.number(),
@@ -426,6 +429,7 @@ export const getTriggers = authQuery.output(v.from(vGetTriggersOutput)).query(as
             botComputer: t.botComputer === true,
             botId: t.botId ?? null,
             createdAt: t.createdAt,
+            createdBy: t.createdBy ?? null,
             cronExpression: t.cronExpression ?? null,
             description: t.description ?? null,
             enabled: t.enabled === true,
@@ -446,6 +450,7 @@ export const getTriggers = authQuery.output(v.from(vGetTriggersOutput)).query(as
             precheck: t.precheck ?? null,
             quietWhenEmpty: t.quietWhenEmpty === true,
             searchMode: t.searchMode ?? null,
+            sourceThreadId: t.sourceThreadId ?? null,
             systemPrompt: t.systemPrompt ?? null,
             timezone: t.timezone ?? null,
             triggerCount: t.triggerCount ?? 0,
@@ -484,6 +489,166 @@ const assertWebhookTemplateFits = (type: string, template: string | undefined): 
     if (problem !== undefined) {
         throw new LunoraError("BAD_REQUEST", problem);
     }
+};
+
+/** What a trigger is created from: the fields `createTrigger` takes, with the type already read. */
+export interface TriggerDefinitionInput {
+    botComputer?: boolean;
+    botId?: string;
+    cronExpression?: string;
+    description?: string;
+    eventSource?: EventSourceConfig;
+    filters?: PayloadFilter[];
+    inputTemplate?: string;
+    model: string;
+    name: string;
+    precheck?: PrecheckConfig;
+    quietWhenEmpty?: boolean;
+    searchMode?: string;
+    systemPrompt?: string;
+    timezone?: string;
+    type: Doc<"triggers">["type"];
+    webhookPreset?: WebhookPreset;
+    webhookSignatureScheme?: WebhookSignatureScheme;
+}
+
+/**
+ * Switches on an event trigger `insertTrigger` just made, as `setTriggerEnabled` does for a person: the capacity check, a fresh
+ * baseline, the first look, and the shard's wake-up. Without it a reminder would sit disabled and never fire.
+ */
+const switchOnNewEventTrigger = async (context: MutationCtx, triggerId: Id<"triggers">, userId: string, now: number): Promise<void> => {
+    const trigger = await context.db.get("triggers", triggerId);
+
+    if (!trigger || trigger.userId !== userId || trigger.type !== "event") {
+        throw new LunoraError("NOT_FOUND", "Trigger not found");
+    }
+
+    await assertWatcherCapacity(context, userId);
+
+    const eventArm = armEventTrigger(trigger, now);
+
+    await context.db.patch("triggers", triggerId, { enabled: true, enabledAt: now, failureStreak: 0, updatedAt: now, ...eventArm });
+    await noteShardDue(context, eventArm.nextTriggerAt, userId);
+};
+
+/** Switching a reminder the assistant made back on takes one of the person's places for its follow-ups, as creating one does. */
+const assertAgentFollowUpPlace = async (context: Pick<MutationCtx, "db">, trigger: Doc<"triggers">): Promise<void> => {
+    if (trigger.createdBy === "agent") {
+        await assertFollowUpPlace(context, trigger.userId);
+    }
+};
+
+/**
+ * The one way a trigger is created: `createTrigger` and an agent's approved reminder (`chat/follow-ups.ts`) both come here, so
+ * the model, schedule, event source, prompt and bot rules cannot differ between them. The row starts DISABLED; `armed` (an event
+ * trigger only) switches it on in the same write.
+ */
+export const insertTrigger = async (
+    context: MutationCtx,
+    {
+        agentOrigin,
+        armed,
+        now,
+        organizationId,
+        userId,
+    }: { agentOrigin?: { sourceThreadId: string; sourceToolCallId: string }; armed?: boolean; now: number; organizationId?: string; userId: string },
+    args: TriggerDefinitionInput,
+): Promise<{ plaintextSecret: string | undefined; triggerId: Id<"triggers"> }> => {
+    const triggerType = args.type;
+
+    await assertCustomModelRunnable(context, args.model, userId);
+
+    const timezone = args.timezone?.trim() || undefined;
+
+    if (timezone !== undefined) assertTimeZone(timezone);
+
+    if (args.cronExpression !== undefined || triggerType === "schedule") {
+        assertCronExpression(args.cronExpression ?? "");
+    }
+
+    // Generate webhook secret for webhook triggers
+    const plaintextSecret = triggerType === "webhook" ? crypto.randomUUID() : undefined;
+    // Encrypt the secret before storing — only the encrypted form is persisted
+    const webhookSecret = plaintextSecret ? await encryptKey(plaintextSecret, "tool-keys") : undefined;
+
+    // A routine can only name a bot the caller owns; a foreign id is a refusal, not a silent plain routine.
+    const createBot = args.botId ? await context.runQuery(internal.bots.functions.getBotForRun, { botId: args.botId, userId }) : null;
+
+    if (args.botId && !createBot) {
+        throw new LunoraError("NOT_FOUND", "Bot not found");
+    }
+
+    // The bot's model is the one the run uses, so it is checked like the trigger's own.
+    if (createBot) await assertCustomModelRunnable(context, createBot.model, userId);
+
+    assertBotRoutineOptions({
+        botComputer: args.botComputer === true,
+        botComputerUsable: args.botComputer === true && createBot?.computerEnabled === true,
+        botId: args.botId,
+        precheck: args.precheck !== undefined,
+        quietWhenEmpty: args.quietWhenEmpty === true,
+        type: triggerType,
+    });
+
+    const { filters, webhookSignatureScheme } = webhookSetup(args, triggerType);
+    const eventSource = await checkedEventSource(context, args.eventSource, triggerType, userId, now);
+    const precheck = args.precheck === undefined ? undefined : await checkedPrecheck(context, args.precheck, triggerType, userId);
+
+    // Checked as stored: removing hidden characters can join a placeholder (`{{pay\u{200B}load}}`) that was not one before.
+    const inputTemplate = cleanPromptField(args.inputTemplate, "The input");
+
+    assertWebhookTemplateFits(triggerType, inputTemplate);
+
+    const inserted = await context.db.insert("triggers", {
+        // A routine that checks first never keeps the flag: if the bot can use its computer the two are refused above, and if it cannot the flag is stale.
+        botComputer: args.botComputer === true && precheck === undefined ? true : undefined,
+        botId: args.botId as Id<"bots"> | undefined,
+        createdAt: now,
+        cronExpression: args.cronExpression,
+        description: args.description,
+        // A person's trigger starts disabled and is switched on by `setTriggerEnabled`; an approved reminder asks for `armed` below.
+        enabled: false,
+        eventSource,
+        filters,
+        inputTemplate,
+        model: args.model,
+        name: args.name,
+        // The creator's verified active organization caps the runs' tools. Triggers created before this column was written have
+        // none and run in the personal space.
+        organizationId,
+        ...precheckColumns(precheck),
+        quietWhenEmpty: args.quietWhenEmpty === true ? true : undefined,
+        searchMode: args.searchMode,
+        systemPrompt: cleanPromptField(args.systemPrompt, "The system prompt"),
+        timezone,
+        triggerCount: 0,
+        type: triggerType,
+        updatedAt: now,
+        userId,
+        webhookSecret,
+        webhookSignatureScheme,
+        // The chat agent proposed it and the person approved it (`chat/follow-ups.ts`); the label and the source chat are all this marks.
+        ...(agentOrigin && { createdBy: "agent" as const, sourceThreadId: agentOrigin.sourceThreadId, sourceToolCallId: agentOrigin.sourceToolCallId }),
+    });
+
+    // `db.insert` returns the branded id STRING, not a row and not an array. The
+    // `Array.isArray(...)` narrowing produced an `any` branch, which is the only
+    // reason `.id` compiled — at runtime it read `.id` off a string, so
+    // `createTrigger` returned `{ triggerId: undefined }`. Fourth site with this
+    // shape (see also workflow/presence, system-prompts, messenger).
+    const triggerId = inserted;
+
+    // An approved reminder is switched on in the same transaction, as `setTriggerEnabled` does for a person. Its checks (the
+    // watcher capacity, the arming) can refuse, so they run BEFORE the route below.
+    if (armed === true) {
+        await switchOnNewEventTrigger(context, triggerId, userId, now);
+    }
+
+    // A webhook names only the trigger; this is how it finds the shard. The route is a GLOBAL write that no shard transaction can
+    // take back, so it is the last write and nothing that can refuse follows it.
+    await setShardRoute(context, "trigger", inserted as string, userId);
+
+    return { plaintextSecret, triggerId };
 };
 
 export const createTrigger = authMutation
@@ -534,93 +699,16 @@ export const createTrigger = authMutation
     .output(v.object({ triggerId: v.string(), webhookSecret: v.optional(v.string()) }))
     .mutation(async ({ args, ctx: context }) => {
         const { userId } = context.user;
-        const { now } = context;
 
         // `v.from(zodSchema)` surfaces the field as `unknown` on the args type, so
         // re-parse here to recover the `"schedule" | "webhook" | "event"` union the
         // `triggers` table declares.
         const triggerType = triggerTypeSchema.parse(args.type);
-
-        await assertCustomModelRunnable(context, args.model, userId);
-
-        const timezone = args.timezone?.trim() || undefined;
-
-        if (timezone !== undefined) assertTimeZone(timezone);
-
-        if (args.cronExpression !== undefined || triggerType === "schedule") {
-            assertCronExpression(args.cronExpression ?? "");
-        }
-
-        // Generate webhook secret for webhook triggers
-        const plaintextSecret = triggerType === "webhook" ? crypto.randomUUID() : undefined;
-        // Encrypt the secret before storing — only the encrypted form is persisted
-        const webhookSecret = plaintextSecret ? await encryptKey(plaintextSecret, "tool-keys") : undefined;
-
-        // A routine can only name a bot the caller owns; a foreign id is a refusal, not a silent plain routine.
-        const createBot = args.botId ? await context.runQuery(internal.bots.functions.getBotForRun, { botId: args.botId, userId }) : null;
-
-        if (args.botId && !createBot) {
-            throw new LunoraError("NOT_FOUND", "Bot not found");
-        }
-
-        // The bot's model is the one the run uses, so it is checked like the trigger's own.
-        if (createBot) await assertCustomModelRunnable(context, createBot.model, userId);
-
-        assertBotRoutineOptions({
-            botComputer: args.botComputer === true,
-            botComputerUsable: args.botComputer === true && createBot?.computerEnabled === true,
-            botId: args.botId,
-            precheck: args.precheck !== undefined,
-            quietWhenEmpty: args.quietWhenEmpty === true,
-            type: triggerType,
-        });
-
-        const { filters, webhookSignatureScheme } = webhookSetup(args, triggerType);
-        const eventSource = await checkedEventSource(context, args.eventSource, triggerType, userId, now);
-        const precheck = args.precheck === undefined ? undefined : await checkedPrecheck(context, args.precheck, triggerType, userId);
-
-        // Checked as stored: removing hidden characters can join a placeholder (`{{pay\u{200B}load}}`) that was not one before.
-        const inputTemplate = cleanPromptField(args.inputTemplate, "The input");
-
-        assertWebhookTemplateFits(triggerType, inputTemplate);
-
-        const inserted = await context.db.insert("triggers", {
-            // A routine that checks first never keeps the flag: if the bot can use its computer the two are refused above, and if it cannot the flag is stale.
-            botComputer: args.botComputer === true && precheck === undefined ? true : undefined,
-            botId: args.botId as Id<"bots"> | undefined,
-            createdAt: now,
-            cronExpression: args.cronExpression,
-            description: args.description,
-            enabled: false, // Start disabled — user must explicitly enable
-            eventSource,
-            filters,
-            inputTemplate,
-            model: args.model,
-            name: args.name,
-            // The creator's verified active organization caps the runs' tools. Triggers created before this column was written have
-            // none and run in the personal space.
-            organizationId: context.user.activeOrganization?.id,
-            ...precheckColumns(precheck),
-            quietWhenEmpty: args.quietWhenEmpty === true ? true : undefined,
-            searchMode: args.searchMode,
-            systemPrompt: cleanPromptField(args.systemPrompt, "The system prompt"),
-            timezone,
-            triggerCount: 0,
-            type: triggerType,
-            updatedAt: now,
-            userId,
-            webhookSecret,
-            webhookSignatureScheme,
-        });
-
-        // A webhook names only the trigger; this is how it finds the shard.
-        await setShardRoute(context, "trigger", inserted as string, userId);
-        // `db.insert` returns the branded id STRING, not a row and not an array. The
-        // `Array.isArray(...)` narrowing produced an `any` branch, which is the only
-        // reason `.id` compiled — at runtime it read `.id` off a string, so
-        // `createTrigger` returned `{ triggerId: undefined }`. Fourth site with this
-        // shape (see also workflow/presence, system-prompts, messenger).
-        const triggerId = inserted;
+        const { plaintextSecret, triggerId } = await insertTrigger(
+            context,
+            { now: context.now, organizationId: context.user.activeOrganization?.id, userId },
+            { ...args, type: triggerType },
+        );
 
         // Return the plaintext secret once so the user can configure their webhook sender.
         // It is never returned again — only the encrypted form is stored.
@@ -941,6 +1029,7 @@ export const setTriggerEnabled = authMutation
 
         if (switchingEventOn || switchingCheckOn) {
             await assertWatcherCapacity(context, userId);
+            await assertAgentFollowUpPlace(context, trigger);
         }
 
         if (args.enabled && trigger.type === "schedule" && trigger.nextTriggerAt === undefined && firstRun === undefined) {
@@ -1764,6 +1853,10 @@ export const setTriggerEnabledInternal = internalMutation
         const trigger = await ctx.db.get("triggers", triggerId);
         const firstRun = enabled && trigger ? firstRunOf(trigger, ctx.now) : undefined;
         const eventArm = enabled && trigger?.type === "event" && trigger.enabled !== true ? armEventTrigger(trigger, ctx.now, true) : undefined;
+
+        if (eventArm !== undefined && trigger) {
+            await assertAgentFollowUpPlace(ctx, trigger);
+        }
 
         await ctx.db.patch("triggers", triggerId, {
             enabled,

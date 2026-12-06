@@ -22,7 +22,11 @@ const deferred = <T>() => {
     return { promise, resolve: (value: T) => settle.resolve?.(value) };
 };
 
-const NOTES = { instructions: [] as { content: string; description: string; id: string; title: string }[], text: "Project notes" as string | null };
+const NOTES = {
+    foreignOwner: false,
+    instructions: [] as { content: string; description: string; id: string; title: string }[],
+    text: "Project notes" as string | null,
+};
 
 const makeCtx = (
     prefs: Promise<{ learnedSkillsEnabled?: boolean; memoryEnabled: boolean; timezone?: string }>,
@@ -266,9 +270,26 @@ describe(loadRunContext, () => {
         expect(result.untrustedContext).toBe(true);
     });
 
+    it("records the project as the person's own, or as another member's when someone else owns it", async () => {
+        for (const [foreignOwner, kind] of [
+            [false, "project"],
+            [true, "project-shared"],
+        ] as const) {
+            const { ctx } = makeCtx(Promise.resolve({ memoryEnabled: false }), Promise.resolve({ projectId: "p1" }), { ...NOTES, foreignOwner });
+            const result = await loadRunContext(ctx, { ...args, promptText: undefined });
+
+            expect(result.systemContext).toContain(kind);
+            expect(result.systemContext).not.toContain(kind === "project" ? "project-shared" : "project");
+        }
+    });
+
     it("hands back a project's auto files apart from its context, as untrusted context too", async () => {
         const instructions = [{ content: "Run the script.", description: "How to deploy", id: "d", title: "Deploy" }];
-        const { ctx } = makeCtx(Promise.resolve({ memoryEnabled: false }), Promise.resolve({ projectId: "p1" }), { instructions, text: null });
+        const { ctx } = makeCtx(Promise.resolve({ memoryEnabled: false }), Promise.resolve({ projectId: "p1" }), {
+            foreignOwner: false,
+            instructions,
+            text: null,
+        });
 
         const result = await loadRunContext(ctx, { ...args, promptText: undefined });
 
@@ -308,7 +329,7 @@ describe("learned procedures", () => {
         const made = makeCtx(
             on,
             Promise.resolve({ botId: "bot-1", projectId: "project-1" } as never),
-            { instructions: [], text: null },
+            { foreignOwner: false, instructions: [], text: null },
             undefined,
             null,
             rows,

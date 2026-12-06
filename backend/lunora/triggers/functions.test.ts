@@ -30,6 +30,7 @@ import {
     updateTrigger,
     updateTriggerStats,
 } from "./functions";
+import { MAX_AGENT_AUTOMATIONS } from "../chat/lib/follow-up-input";
 import { collectTriggerRunsForExport, collectTriggersForExport } from "./gdpr";
 import { collectAllTriggers } from "./export-pages";
 import { MAX_ACTIVE_EVENT_WATCHERS } from "./event-sources/types";
@@ -623,6 +624,86 @@ describe("event triggers", () => {
         }
 
         await expect(as().mutation(setTriggerEnabled as never, { enabled: true, triggerId: ids.at(-1) } as never)).rejects.toThrow("switched on at a time");
+    });
+
+    describe("a reminder the assistant made, switched back on", () => {
+        const agentReminder = async (enabled: boolean): Promise<string> =>
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert("triggers", {
+                        createdAt: 1,
+                        createdBy: "agent",
+                        enabled,
+                        eventSource: { at: Date.now() + 86_400_000, kind: "time" },
+                        model: "m",
+                        name: "Reminder",
+                        triggerCount: 0,
+                        type: "event",
+                        updatedAt: 1,
+                        userId: "user-a",
+                    }),
+            );
+        const agentTasks = async (count: number): Promise<void> => {
+            await harness.run(async (ctx: any) => {
+                for (let index = 0; index < count; index += 1) {
+                    await ctx.db.insert("tasks", {
+                        attemptCount: 0,
+                        createdAt: 1,
+                        createdBy: "agent",
+                        cronExpression: "0 9 * * 1",
+                        dependsOn: [],
+                        instructions: "x",
+                        maxRepairRounds: 1,
+                        nextRunAt: Date.now() + 86_400_000,
+                        recurring: true,
+                        status: "todo",
+                        title: `Task ${String(index)}`,
+                        updatedAt: 1,
+                        userId: "user-a",
+                    });
+                }
+            });
+        };
+        const switchOn = async (triggerId: string, enabled = true) => await as().mutation(setTriggerEnabled as never, { enabled, triggerId } as never);
+
+        it("is refused at the cap of agent-created follow-ups, which creating one would have refused, and says so", async () => {
+            await agentTasks(MAX_AGENT_AUTOMATIONS);
+
+            const triggerId = await agentReminder(false);
+
+            // Worded for the person at their screen, not for the model that set the follow-up up.
+            await expect(switchOn(triggerId)).rejects.toThrow(
+                "You already have 10 follow-ups the assistant set up that are on or repeating. Delete or switch one off first.",
+            );
+            expect(((await harness.run(async (ctx: any) => await ctx.db.get("triggers", triggerId))) as { enabled: boolean }).enabled).toBe(false);
+        });
+
+        it("is allowed while one place is left, and the cap then holds for the next", async () => {
+            await agentTasks(MAX_AGENT_AUTOMATIONS - 1);
+
+            const first = await agentReminder(false);
+            const second = await agentReminder(false);
+
+            await expect(switchOn(first)).resolves.toBeUndefined();
+            await expect(switchOn(second)).rejects.toThrow(String(MAX_AGENT_AUTOMATIONS));
+        });
+
+        it("can always be switched off, and a reminder that is already on can be switched on again without a new place", async () => {
+            await agentTasks(MAX_AGENT_AUTOMATIONS);
+
+            const on = await agentReminder(true);
+
+            await expect(switchOn(on)).resolves.toBeUndefined();
+            await expect(switchOn(on, false)).resolves.toBeUndefined();
+        });
+
+        it("does not count against a watcher the person made themselves", async () => {
+            await agentTasks(MAX_AGENT_AUTOMATIONS);
+
+            const own = await create(PAGE);
+
+            await expect(switchOn(own)).resolves.toBeUndefined();
+        });
     });
 
     it("keep their schedule when edited, and start over only when they watch something else", async () => {
@@ -1339,6 +1420,34 @@ describe("run prompts", () => {
         expect(exported.runs[0]).toMatchObject({ payload: '{"ref":"main"}', payloadTruncated: false, prompt: "Summarise the issue" });
         expect(exported.foreign.runs).toEqual([]);
         expect(trigger).not.toHaveProperty("webhookSecret");
+    });
+
+    it("exports where an assistant-created reminder came from: its chat and the call that made it, null for one the person made", async () => {
+        await as().mutation(createTrigger as never, { model: "m", name: "Mine", type: "webhook" } as never);
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("triggers", {
+                createdAt: 1,
+                createdBy: "agent",
+                enabled: true,
+                eventSource: { at: 5_000_000_000_000, kind: "time" },
+                model: "m",
+                name: "Reminder",
+                sourceThreadId: "thread-1",
+                sourceToolCallId: "call-1",
+                triggerCount: 0,
+                type: "event",
+                updatedAt: 1,
+                userId: "user-a",
+            });
+        });
+
+        const { triggers } = (await harness.run(async (ctx: any) => await ctx.runQuery(collectTriggersForExport, { userId: "user-a" }))) as {
+            triggers: { name: string; sourceThreadId: string | null; sourceToolCallId: string | null }[];
+        };
+        const byName = (name: string) => triggers.find((trigger) => trigger.name === name);
+
+        expect(byName("Reminder")).toMatchObject({ sourceThreadId: "thread-1", sourceToolCallId: "call-1" });
+        expect(byName("Mine")).toMatchObject({ sourceThreadId: null, sourceToolCallId: null });
     });
 
     it("exports every run of a trigger across the run pages, newest first", async () => {

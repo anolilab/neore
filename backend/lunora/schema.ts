@@ -3699,6 +3699,8 @@ export const schema = defineSchema({
         // Set when a coding agent, not the chat agent, works the task (`coding-agents/`).
         codingAgent: v.optional(vCodingAgentAssignment),
         createdAt: v.number(),
+        // "agent" when the chat agent proposed this task and the person approved it (`chat/follow-ups.ts`); unset for one the person made.
+        createdBy: v.optional(v.literal("agent")),
         // Recurrence, in the trigger schedule format (5-field UTC cron).
         cronExpression: v.optional(v.string()),
         dependsOn: v.array(v.id("tasks")),
@@ -3730,6 +3732,11 @@ export const schema = defineSchema({
         // Where a recurring run goes; unset is a new thread each run.
         runDestination: v.optional(vTaskRunDestination),
         skillId: v.optional(v.id("skills")),
+        // The chat an agent-created task was proposed in (`createdBy: "agent"`).
+        sourceThreadId: v.optional(v.string()),
+        // The tool call that created an agent-created task (`createdBy: "agent"`): the durable record that the call was handled,
+        // which outlives the once-only claim (`chat/follow-ups.ts`).
+        sourceToolCallId: v.optional(v.string()),
         status: vTaskStatus,
         // When the stuck sweep next looks at this task; unset once its episode has no notice left (`tasks/AGENTS.md`).
         stuckCheckAt: v.optional(v.number()),
@@ -3743,6 +3750,10 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_user_and_status", ["userId", "status"])
         .index("by_user_and_goal", ["userId", "goalId"])
+        // A person's recurring tasks, bounded by `MAX_RECURRING_TASKS_PER_USER` (`chat/follow-ups.ts` counts the agent's).
+        .index("by_user_and_recurring", ["userId", "recurring"])
+        // The automation a tool call made, found by the person, the chat and the call (`chat/follow-ups.ts#createdByCall`): two chats may share a call id.
+        .index("by_user_and_source_thread_call", ["userId", "sourceThreadId", "sourceToolCallId"])
         .index("by_recurring_and_nextRunAt", ["recurring", "nextRunAt"])
         .index("by_status_and_updatedAt", ["status", "updatedAt"])
         .index("by_status_and_stuckCheckAt", ["status", "stuckCheckAt"]),
@@ -4513,6 +4524,8 @@ export const schema = defineSchema({
         // Set exactly while `precheck` is, so the cap on switched-on watchers counts the routines that check first by index (`triggers/precheck.ts`).
         checksFirst: v.optional(v.boolean()),
         createdAt: v.number(),
+        // "agent" when the chat agent proposed this trigger and the person approved it (`chat/follow-ups.ts`); unset for one the person made.
+        createdBy: v.optional(v.literal("agent")),
         cronExpression: v.optional(v.string()),
         description: v.optional(v.string()),
         enabled: v.boolean(),
@@ -4568,6 +4581,10 @@ export const schema = defineSchema({
         // A bot routine that only posts when there is something to report (`triggers/quiet.ts`). Absent = off. Only with a botId.
         quietWhenEmpty: v.optional(v.boolean()),
         searchMode: v.optional(v.string()),
+        // The chat an agent-created trigger was proposed in (`createdBy: "agent"`).
+        sourceThreadId: v.optional(v.string()),
+        // The tool call that created an agent-created trigger (`createdBy: "agent"`); see `tasks.sourceToolCallId`.
+        sourceToolCallId: v.optional(v.string()),
         systemPrompt: v.optional(v.string()),
         timezone: v.optional(v.string()),
         triggerCount: v.number(),
@@ -4584,6 +4601,7 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_userId_organizationId", ["userId", "organizationId"])
+        .index("by_userId_sourceThreadId_sourceToolCallId", ["userId", "sourceThreadId", "sourceToolCallId"])
         .index("by_type_enabled", ["type", "enabled"])
         .index("by_enabled_nextTriggerAt", ["enabled", "nextTriggerAt"])
         // The active-watcher cap counts one user's switched-on event triggers; the dispatcher reads the due ones in order. Both stop at a bound.
@@ -4916,6 +4934,9 @@ export const schema = defineSchema({
         disableExternalLinkWarning: v.optional(v.boolean()),
         enableFollowupSuggestions: v.optional(v.boolean()),
         favoriteModels: v.optional(v.array(v.string())),
+        // Opt-in: the agent may propose a reminder or a recurring task from a chat, created only after the person approves it
+        // (`chat/follow-ups.ts`, `chat/tools/schedule-follow-up.ts`). Absent = off.
+        followUpsEnabled: v.optional(v.boolean()),
         // A message sent while a reply streams joins that reply at its next step, instead of queueing behind it. Absent = queue.
         followUpSteer: v.optional(v.boolean()),
         hidePersonalInfo: v.optional(v.boolean()),
