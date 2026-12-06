@@ -31,20 +31,51 @@ export const scheduleDeliveryClearing = async (
     await runAfterOnShard(ctx.scheduler, 0, internal.messenger.delivery_clearing.clearConnectionDelivery, args, args.userId, CLEARING_RETRY);
 };
 
+/**
+ * One more batch: asks for the next when settings are left, and only when none is does it take the connection's marker off, so
+ * the connection stays out of delivery and out of pairing until the cleanup is really done.
+ */
+const continueClearing = async (ctx: MutationCtx, args: { connectionId: Id<"messengerConnections">; userId: string }): Promise<void> => {
+    if (!(await clearDeliveryBatch(ctx, args.connectionId))) {
+        await scheduleDeliveryClearing(ctx, args);
+
+        return;
+    }
+
+    const connection = await ctx.db.get("messengerConnections", args.connectionId);
+
+    if (connection?.deliveryClearing === true) {
+        await patchRow(ctx.db, "messengerConnections", connection, { deliveryClearing: undefined });
+    }
+};
+
 export const clearConnectionDelivery = internalMutation
     .input({ connectionId: v.id("messengerConnections"), userId: v.string() })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        if (!(await clearDeliveryBatch(ctx, args.connectionId))) {
-            await scheduleDeliveryClearing(ctx, args);
+        await continueClearing(ctx, args);
 
-            return null;
-        }
+        return null;
+    });
 
-        const connection = await ctx.db.get("messengerConnections", args.connectionId);
+/** A shard is one person's: a handful of connections at most, so one read finds every marker. */
+const SWEEP_CONNECTIONS = 100;
 
-        if (connection?.deliveryClearing === true) {
-            await patchRow(ctx.db, "messengerConnections", connection, { deliveryClearing: undefined });
+/**
+ * Housekeeping sweep (`shardSweeps()`): a clearing job that used up its retries (`CLEARING_RETRY`) leaves the marker, and the
+ * connection could be neither delivered to nor paired, with nothing running to end that. Each connection still marked is
+ * cleared again here, on the owner's shard, until its last batch is done.
+ */
+export const resumeDeliveryClearing = internalMutation
+    .input({})
+    .output(v.null())
+    .mutation(async ({ ctx }) => {
+        const connections = await ctx.db.query("messengerConnections").take(SWEEP_CONNECTIONS);
+
+        for (const connection of connections) {
+            if (connection.deliveryClearing === true) {
+                await continueClearing(ctx, { connectionId: connection._id, userId: connection.userId });
+            }
         }
 
         return null;

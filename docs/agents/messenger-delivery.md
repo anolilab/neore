@@ -56,7 +56,10 @@ Rules live in `backend/lunora/messenger/AGENTS.md`; this is the reasoning and th
   written (counted in bytes, each row twice: removing a field replaces the row), whichever comes first. The first batch runs in the unpair or delete; the rest runs in `clearConnectionDelivery`, scheduled on the owner's
   shard with `CLEARING_RETRY`, so a batch that fails rolls back and is run again. Until the last batch is done an
   unpaired connection carries `deliveryClearing`: it is not deliverable, a pairing code cannot be redeemed against it and a
-  second unpairing answers CONFLICT, so a new contact can never inherit a setting. A deleted connection needs no marker:
+  second unpairing answers CONFLICT, so a new contact can never inherit a setting. A clearing job that used up its retries
+  would leave the marker on for good, so the shard's housekeeping (`resumeDeliveryClearing`, in `shardSweeps()`) runs the batches
+  again for every connection still marked, and lifts the marker only with the last one. It was chosen over resuming from the
+  owner's next unpair: that mutation has to answer CONFLICT, and a thrown error rolls back whatever it scheduled. A deleted connection needs no marker:
   its id is never reused, and a setting left naming it is refused at queue time and at send time. An account's erasure
   deletes its triggers and tasks with the setting.
 - A task can announce only while it is recurring and no coding agent works it (what the form offers): `setTaskDelivery`

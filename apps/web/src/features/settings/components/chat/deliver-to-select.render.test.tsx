@@ -11,7 +11,7 @@ const state = vi.hoisted(() => {
         refetch: vi.fn(),
         mutate: vi.fn(),
         /** The saves asked for, in order, with the callbacks a settled one runs. */
-        calls: [] as { options: { onError: () => void; onSettled: () => void; onSuccess: () => void }; variables: { connectionId: null | string } }[],
+        calls: [] as { settle: (outcome: "failure" | "success") => void; variables: { connectionId: null | string } }[],
         /** What the server answers to a save: its success or failure callback is run at once, or it stays pending until a test settles it. */
         saves: "success" as "failure" | "pending" | "success",
         /** The destination the server holds: each save lands when it settles, in the order they settle. */
@@ -75,10 +75,40 @@ vi.mock("@/features/settings/connectors/messenger/hooks/use-messenger-connection
     };
 });
 
-vi.mock("@tanstack/react-query", () => {
+// A mutation hook with the shape that matters: `isPending` while a save is out, and the hook-level callbacks run when it settles.
+vi.mock("@tanstack/react-query", async () => {
+    const { useState } = await import("react");
+
     return {
-        useMutation: () => {
-            return { mutate: state.mutate };
+        useMutation: (options: { onError: () => void; onSuccess: (result: unknown, variables: { connectionId: null | string }) => void }) => {
+            const [isPending, setPending] = useState(false);
+
+            return {
+                isPending,
+                mutate: (variables: { connectionId: null | string }) => {
+                    setPending(true);
+                    state.calls.push({
+                        settle: (outcome: "failure" | "success") => {
+                            act(() => {
+                                setPending(false);
+
+                                if (outcome === "success") {
+                                    state.server = variables.connectionId;
+                                    options.onSuccess(null, variables);
+                                } else {
+                                    options.onError();
+                                }
+                            });
+                        },
+                        variables,
+                    });
+                    state.mutate(variables);
+
+                    if (state.saves !== "pending") {
+                        state.calls.at(-1)?.settle(state.saves);
+                    }
+                },
+            };
         },
     };
 });
@@ -124,13 +154,6 @@ beforeEach(() => {
     state.calls = [];
     state.server = null;
     state.mutate.mockReset();
-    state.mutate.mockImplementation((variables: { connectionId: null | string }, options: (typeof state.calls)[number]["options"]) => {
-        state.calls.push({ options, variables });
-
-        if (state.saves !== "pending") {
-            settle(state.calls.length - 1, state.saves);
-        }
-    });
 });
 
 /** The server answers save number `index`: it lands on the server when it succeeds, then the component hears of it. */
@@ -141,16 +164,7 @@ const settle = (index: number, outcome: "failure" | "success"): void => {
         throw new Error("no such save");
     }
 
-    act(() => {
-        if (outcome === "success") {
-            state.server = call.variables.connectionId;
-            call.options.onSuccess();
-        } else {
-            call.options.onError();
-        }
-
-        call.options.onSettled();
-    });
+    call.settle(outcome);
 };
 
 describe("DeliverToSelect", () => {
@@ -186,7 +200,7 @@ describe("DeliverToSelect", () => {
         render(<DeliverToSelect kind="task" taskId={"k1" as never} value={null} />);
         fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "c2" } });
 
-        expect(state.mutate).toHaveBeenCalledWith({ connectionId: "c2", taskId: "k1" }, expect.anything());
+        expect(state.mutate).toHaveBeenCalledWith({ connectionId: "c2", taskId: "k1" });
         expect(chosen()).toBe("c2");
         expect(state.error).not.toHaveBeenCalled();
     });
@@ -198,7 +212,7 @@ describe("DeliverToSelect", () => {
         render(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={"c1" as never} />);
         fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "c2" } });
 
-        expect(state.mutate).toHaveBeenCalledWith({ connectionId: "c2", triggerId: "t1" }, expect.anything());
+        expect(state.mutate).toHaveBeenCalledWith({ connectionId: "c2", triggerId: "t1" });
         expect(chosen()).toBe("c1");
         expect(state.error).toHaveBeenCalledOnce();
     });
@@ -209,7 +223,7 @@ describe("DeliverToSelect", () => {
         render(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={"c1" as never} />);
         fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "__none__" } });
 
-        expect(state.mutate).toHaveBeenCalledWith({ connectionId: null, triggerId: "t1" }, expect.anything());
+        expect(state.mutate).toHaveBeenCalledWith({ connectionId: null, triggerId: "t1" });
         expect(chosen()).toBe("__none__");
     });
 
@@ -288,7 +302,9 @@ describe("DeliverToSelect", () => {
         state.connections = [connection({}), connection({ _id: "c2", platform: "slack", platformUsername: "team" })];
         state.saves = "pending";
 
-        render(<DeliverToSelect kind="trigger" onSaved={() => {}} triggerId={"t1" as never} value={null} />);
+        const onSaved = vi.fn();
+
+        render(<DeliverToSelect kind="trigger" onSaved={onSaved} triggerId={"t1" as never} value={null} />);
 
         fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "c2" } });
 
@@ -303,6 +319,9 @@ describe("DeliverToSelect", () => {
         expect(state.calls.map((call) => call.variables.connectionId)).toEqual(["c2", null]);
         expect(state.server).toBeNull();
         expect(chosen()).toBe("__none__");
+
+        // The parent heard of each save that the server accepted, in order, so a snapshot of the row ends on what the server holds.
+        expect(onSaved.mock.calls).toEqual([["c2"], [null]]);
     });
 
     it("lets the next choice through after a save failed, and shows the choice the server still has", () => {

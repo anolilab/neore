@@ -10,7 +10,7 @@ import { queueMessengerDelivery, readDeliveryTarget } from "../notifications/mes
 import schema from "../schema";
 import { setTaskDelivery } from "../tasks/delivery";
 import { setTriggerDelivery } from "../triggers/delivery";
-import { clearConnectionDelivery, CLEARING_RETRY } from "./delivery-clearing";
+import { clearConnectionDelivery, CLEARING_RETRY, resumeDeliveryClearing } from "./delivery-clearing";
 import { CLEAR_MAX_BYTES, CLEAR_MAX_ROWS, clearWithinBudget } from "./delivery-target";
 import { deleteConnection, markConnectionDirect, pairConnection, regeneratePairingCode } from "./functions";
 import { hashPairingCode } from "./lib/pairing";
@@ -263,39 +263,50 @@ describe("what makes a connection deliverable", () => {
 });
 
 describe("a connection that goes away", () => {
-    const manyNaming = async (connectionId: string, count = CLEAR_MAX_ROWS + 3) => {
+    /** Routines and tasks naming one connection, with the rows' ids so what is left can be counted. */
+    const naming = async (connectionId: string, count: number, fields: Record<string, unknown> = {}) => {
         const triggers: string[] = [];
         const tasks: string[] = [];
 
         for (let index = 0; index < count; index += 1) {
-            triggers.push(await trigger({ deliverTo: connectionId }));
+            triggers.push(await trigger({ deliverTo: connectionId, ...fields }));
             tasks.push(await task({ deliverTo: connectionId }));
         }
 
         return { tasks, triggers };
     };
 
-    const stillNaming = async (ids: { tasks: string[]; triggers: string[] }) => {
-        const rows = [
-            ...(await Promise.all(ids.triggers.map(async (id) => await row("triggers", id)))),
-            ...(await Promise.all(ids.tasks.map(async (id) => await row("tasks", id)))),
-        ];
+    /** How many routines and tasks of `ids` still name a connection. */
+    const left = async (ids: { tasks: string[]; triggers: string[] }) => {
+        const named = async (table: "tasks" | "triggers", rows: string[]) =>
+            (await Promise.all(rows.map(async (id) => await row(table, id)))).filter((entry) => entry.deliverTo !== undefined).length;
 
-        return rows.filter((entry) => entry.deliverTo !== undefined).length;
+        return { tasks: await named("tasks", ids.tasks), triggers: await named("triggers", ids.triggers) };
     };
 
-    /** The scheduled continuation, run the way the scheduler would, until none asks for another. */
-    const finishInBackground = async (): Promise<number> => {
-        let batches = 0;
+    const isMarked = async (connectionId: string): Promise<boolean> => (await row("messengerConnections", connectionId))?.deliveryClearing === true;
 
-        while (state.followUps.length > 0) {
-            const next = state.followUps.shift()!;
+    /** One scheduled continuation, run the way the scheduler would. */
+    const runNext = async (): Promise<void> => {
+        const next = state.followUps.shift();
 
-            await harness.run(async (ctx: any) => await ctx.runMutation(clearConnectionDelivery, next.args));
-            batches += 1;
+        if (next === undefined) {
+            throw new Error("no continuation is scheduled");
         }
 
-        return batches;
+        await harness.run(async (ctx: any) => await ctx.runMutation(clearConnectionDelivery, next.args));
+    };
+
+    /** The scheduled continuations, run until none asks for another; what each left behind, in order. */
+    const finishInBackground = async (ids: { tasks: string[]; triggers: string[] }) => {
+        const steps: { left: { tasks: number; triggers: number } }[] = [];
+
+        while (state.followUps.length > 0) {
+            await runNext();
+            steps.push({ left: await left(ids) });
+        }
+
+        return steps;
     };
 
     it("clears the setting of every routine and task naming it when the contact is unpaired, and the direct flag", async () => {
@@ -311,7 +322,7 @@ describe("a connection that goes away", () => {
         expect(await row("tasks", namedTask)).not.toHaveProperty("deliverTo");
         expect(await row("tasks", elsewhere)).toMatchObject({ deliverTo: other });
         expect(await row("messengerConnections", connectionId)).not.toHaveProperty("direct");
-        expect(await row("messengerConnections", connectionId)).not.toHaveProperty("deliveryClearing");
+        expect(await isMarked(connectionId)).toBe(false);
         expect(state.followUps).toEqual([]);
     });
 
@@ -326,67 +337,81 @@ describe("a connection that goes away", () => {
         expect(await row("tasks", namedTask)).not.toHaveProperty("deliverTo");
     });
 
-    it("clears more than one batch of them across scheduled batches on the owner's shard, on unpairing", async () => {
+    // CLEAR_MAX_ROWS routines and tasks plus three: the routines go first (the unpair's batch stops at the row cap before it
+    // reaches the tasks), then the rest of the routines with the first CLEAR_MAX_ROWS tasks, then the last three tasks.
+    const EXTRA = 3;
+    const COUNT = CLEAR_MAX_ROWS + EXTRA;
+
+    it("clears more than a batch of them across scheduled batches on the owner's shard, on unpairing, exactly", async () => {
         const connectionId = await connection();
         const keptTrigger = await trigger({ deliverTo: await connection({ platform: "slack" }) });
-        const ids = await manyNaming(connectionId);
+        const ids = await naming(connectionId, COUNT);
 
         await as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never);
 
-        // The first batch ran in the unpair itself; the rest is asked for on the owner's shard, with a retry policy.
-        expect(await stillNaming(ids)).toBeGreaterThan(0);
+        // The unpair's own batch cleared the first CLEAR_MAX_ROWS routines and asked for the rest on the owner's shard.
+        expect(await left(ids)).toEqual({ tasks: COUNT, triggers: EXTRA });
         expect(state.followUps).toEqual([{ args: { connectionId, userId: OWNER }, delayMs: 0, retry: CLEARING_RETRY, shardKey: OWNER }]);
-        expect(await row("messengerConnections", connectionId)).toMatchObject({ deliveryClearing: true });
+        expect(await isMarked(connectionId)).toBe(true);
 
-        expect(await finishInBackground()).toBeGreaterThan(0);
-        expect(await stillNaming(ids)).toBe(0);
-        expect(await row("messengerConnections", connectionId)).not.toHaveProperty("deliveryClearing");
+        const steps = await finishInBackground(ids);
+
+        expect(steps).toEqual([{ left: { tasks: EXTRA, triggers: 0 } }, { left: { tasks: 0, triggers: 0 } }]);
+        expect(await isMarked(connectionId)).toBe(false);
         expect(await row("triggers", keptTrigger)).toHaveProperty("deliverTo");
     });
 
-    it("clears more than one batch of them across scheduled batches, on deletion", async () => {
+    it("clears more than a batch of them across scheduled batches, on deletion, exactly", async () => {
         const connectionId = await connection();
-        const ids = await manyNaming(connectionId);
+        const ids = await naming(connectionId, COUNT);
 
         await as(OWNER).mutation(deleteConnection as never, { connectionId } as never);
 
+        expect(await left(ids)).toEqual({ tasks: COUNT, triggers: EXTRA });
         expect(state.followUps).toHaveLength(1);
-
-        await finishInBackground();
-
-        expect(await stillNaming(ids)).toBe(0);
+        expect(await finishInBackground(ids)).toEqual([{ left: { tasks: EXTRA, triggers: 0 } }, { left: { tasks: 0, triggers: 0 } }]);
     });
 
-    it("reads only a few huge routines per mutation: forty with 900,000-character prompts take many batches", async () => {
+    it("reads only a few huge routines per mutation: forty with 900,000-character prompts, exactly as the byte budget allows", async () => {
         const connectionId = await connection();
-        const ids: string[] = [];
+        const TOTAL = 40;
+        const ids = { tasks: [] as string[], triggers: [] as string[] };
 
-        for (let index = 0; index < 40; index += 1) {
-            ids.push(await trigger({ deliverTo: connectionId, systemPrompt: "x".repeat(900_000) }));
+        for (let index = 0; index < TOTAL; index += 1) {
+            ids.triggers.push(await trigger({ deliverTo: connectionId, systemPrompt: "x".repeat(900_000) }));
         }
 
-        const naming = async () => {
-            const rows = await Promise.all(ids.map(async (id) => await row("triggers", id)));
+        // A batch stops once it has read and written (each row twice) as many bytes as the budget: so many rows of this size.
+        const rowBytes = new TextEncoder().encode(JSON.stringify(await row("triggers", ids.triggers[0]!))).byteLength;
+        const perBatch = Math.ceil(CLEAR_MAX_BYTES / (2 * rowBytes));
+        const expected: number[] = [];
 
-            return rows.filter((entry) => entry.deliverTo !== undefined).length;
-        };
+        for (let remaining = TOTAL - perBatch; remaining > 0;) {
+            remaining = Math.max(0, remaining - perBatch);
+            expected.push(remaining);
+        }
+
+        // The last batch that stopped on the budget cannot know nothing is left, so one more finds none.
+        if ((TOTAL - perBatch) % perBatch === 0) {
+            expected.push(0);
+        }
 
         await as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never);
 
-        // One mutation touched a handful of them, not the forty.
-        const left = await naming();
+        expect(perBatch).toBe(5);
+        expect(await left(ids)).toEqual({ tasks: 0, triggers: TOTAL - perBatch });
 
-        expect(left).toBeGreaterThan(30);
-        expect(left).toBeLessThan(40);
+        const steps = (await finishInBackground(ids)).map((step) => step.left.triggers);
 
-        expect(await finishInBackground()).toBeGreaterThan(5);
-        expect(await naming()).toBe(0);
+        expect(steps).toEqual(expected);
+        expect(steps).toEqual([30, 25, 20, 15, 10, 5, 0, 0]);
+        expect(await isMarked(connectionId)).toBe(false);
     });
 
     it("is neither deliverable nor pairable while a batch is pending, so no new contact inherits a setting", async () => {
         const connectionId = await connection();
 
-        await manyNaming(connectionId);
+        await naming(connectionId, COUNT);
         await as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never);
 
         // A pairing code is out, but a contact redeeming it now is refused, and a second unpairing waits.
@@ -413,14 +438,14 @@ describe("a connection that goes away", () => {
         expect(await row("messengerConnections", connectionId)).not.toHaveProperty("platformUserId");
         await expect(as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never)).rejects.toMatchObject({ code: "CONFLICT" });
 
-        await finishInBackground();
+        await finishInBackground({ tasks: [], triggers: [] });
 
         await expect(redeem()).resolves.toBe(true);
     });
 
     it("keeps the marker and the remaining settings when a batch fails, and a retry finishes the job", async () => {
         const connectionId = await connection();
-        const ids = await manyNaming(connectionId);
+        const ids = await naming(connectionId, COUNT);
 
         await as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never);
 
@@ -428,14 +453,49 @@ describe("a connection that goes away", () => {
 
         state.failTaskClearing = true;
         await expect(harness.run(async (ctx: any) => await ctx.runMutation(clearConnectionDelivery, next.args))).rejects.toThrow("the batch failed");
-        expect(await row("messengerConnections", connectionId)).toMatchObject({ deliveryClearing: true });
+        expect(await isMarked(connectionId)).toBe(true);
 
         // The scheduler runs the same job again, as its retry policy says.
         state.followUps.push(next);
-        await finishInBackground();
+        await finishInBackground(ids);
 
-        expect(await stillNaming(ids)).toBe(0);
-        expect(await row("messengerConnections", connectionId)).not.toHaveProperty("deliveryClearing");
+        expect(await left(ids)).toEqual({ tasks: 0, triggers: 0 });
+        expect(await isMarked(connectionId)).toBe(false);
+    });
+
+    it("resumes a clearing job that used up its retries, from the shard's housekeeping, and never lifts the marker before the last batch", async () => {
+        const connectionId = await connection();
+        const other = await connection({ platform: "slack", status: "active" });
+        const ids = await naming(connectionId, COUNT);
+
+        await as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never);
+
+        // The scheduler gave up: nothing is running, and the marker is still on, so the connection is stuck.
+        state.followUps.length = 0;
+        expect(await isMarked(connectionId)).toBe(true);
+        expect(await left(ids)).toEqual({ tasks: COUNT, triggers: EXTRA });
+
+        const sweep = async () => await harness.run(async (ctx: any) => await ctx.runMutation(resumeDeliveryClearing, {}));
+        const seen: { left: { tasks: number; triggers: number }; marked: boolean }[] = [];
+
+        await sweep();
+        seen.push({ left: await left(ids), marked: await isMarked(connectionId) });
+
+        while (state.followUps.length > 0) {
+            await runNext();
+            seen.push({ left: await left(ids), marked: await isMarked(connectionId) });
+        }
+
+        // The marker stays on exactly as long as a setting is left, and comes off with the last batch.
+        expect(seen).toEqual([
+            { left: { tasks: EXTRA, triggers: 0 }, marked: true },
+            { left: { tasks: 0, triggers: 0 }, marked: false },
+        ]);
+        expect(await row("messengerConnections", other)).not.toHaveProperty("deliveryClearing");
+
+        // Nothing marked, nothing to do.
+        await sweep();
+        expect(state.followUps).toEqual([]);
     });
 });
 

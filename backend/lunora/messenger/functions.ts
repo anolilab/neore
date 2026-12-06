@@ -224,6 +224,7 @@ export const regeneratePairingCode = authMutation
 
         // The last unpairing is still stopping the routines and tasks that named this connection.
         if (connection.deliveryClearing === true) {
+            // A clearing job that gave up is resumed by the shard's housekeeping, so this ends without anything more from the owner.
             throw new LunoraError("CONFLICT", "This connection is still being unpaired. Try again in a moment.");
         }
 

@@ -57,5 +57,5 @@
   every `deliverTo` naming it (`by_deliverTo` index) in batches bounded by rows and bytes (`clearWithinBudget`): the first runs
   in the mutation, the rest in `clearConnectionDelivery`, scheduled on the owner's shard with a retry policy. Until the last
   one is done an unpaired connection carries `deliveryClearing`: not deliverable, `pairConnection` refuses it, and
-  `regeneratePairingCode` answers CONFLICT. Only a recurring task no coding agent works can announce; `updateTask` drops the
+  `regeneratePairingCode` answers CONFLICT; a job that gave up is resumed by the shard sweep `resumeDeliveryClearing`. Only a recurring task no coding agent works can announce; `updateTask` drops the
   setting from one that stops being.

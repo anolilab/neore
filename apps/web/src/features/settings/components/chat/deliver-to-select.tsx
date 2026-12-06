@@ -27,16 +27,25 @@ type DeliverToSelectProps = {
  * as `value` has not moved since: once the row catches up, or another tab changes it, `value` is shown again; a failed save
  * puts the old choice back. Lists only connections the server would send to (`deliverable`), plus the one already chosen so
  * it can be switched off. A failed read of the connections is shown with a retry, not as "none". The control is off while a
- * save is out, so saves reach the server one at a time and the last choice is the one it keeps.
+ * save is out, so saves reach the server one at a time and the last choice is the one it keeps; what a save did is reported by
+ * the mutation's own callbacks (`useMutation` options), which run for every save, not by a per-call callback that a newer call
+ * would suppress.
  */
 const DeliverToSelect: FC<DeliverToSelectProps> = ({ onSaved, value, ...target }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const selectId = useId();
     const { data, isError, refetch } = useMessengerConnections();
-    const setTrigger = useMutation(crpc.triggers.delivery.setTriggerDelivery.mutationOptions());
-    const setTask = useMutation(crpc.tasks.delivery.setTaskDelivery.mutationOptions());
-    const [saving, setSaving] = useState(false);
+    const saved = {
+        onError: () => {
+            setChosen(null);
+            toast.error(t`Failed to update where results are sent`);
+        },
+        onSuccess: (_result: unknown, variables: { connectionId: Id<"messengerConnections"> | null }) => onSaved?.(variables.connectionId),
+    };
+    const setTrigger = useMutation({ ...crpc.triggers.delivery.setTriggerDelivery.mutationOptions(), ...saved });
+    const setTask = useMutation({ ...crpc.tasks.delivery.setTaskDelivery.mutationOptions(), ...saved });
+    const saving = setTrigger.isPending || setTask.isPending;
     const [chosen, setChosen] = useState<{ connectionId: Id<"messengerConnections"> | null; from: Id<"messengerConnections"> | null } | null>(null);
 
     // The row moved on from what the save started from (it caught up, or another tab changed it): what was chosen is spent.
@@ -78,22 +87,13 @@ const DeliverToSelect: FC<DeliverToSelectProps> = ({ onSaved, value, ...target }
         }
 
         const connectionId = selected === null || selected === NONE ? null : (selected as Id<"messengerConnections">);
-        const options = {
-            onError: () => {
-                setChosen(null);
-                toast.error(t`Failed to update where results are sent`);
-            },
-            onSettled: () => setSaving(false),
-            onSuccess: () => onSaved?.(connectionId),
-        };
 
         setChosen({ connectionId, from: value });
-        setSaving(true);
 
         if (target.kind === "trigger") {
-            setTrigger.mutate({ connectionId, triggerId: target.triggerId }, options);
+            setTrigger.mutate({ connectionId, triggerId: target.triggerId });
         } else {
-            setTask.mutate({ connectionId, taskId: target.taskId }, options);
+            setTask.mutate({ connectionId, taskId: target.taskId });
         }
     };
 
