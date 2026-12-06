@@ -34,6 +34,28 @@ const addressOf = (sender: string): string | undefined => {
     return BARE_ADDRESS.test(candidate) ? candidate : undefined;
 };
 
+const inDomain = (domain: string, wanted: string): boolean => domain === wanted || domain.endsWith(`.${wanted}`);
+
+/** Whether the address `address` is what an address or domain `value` names (both in lower case). */
+const addressMatches = (value: string, address: string): boolean => {
+    const at = address.lastIndexOf("@");
+    const domain = address.slice(at + 1);
+
+    if (value.startsWith("@")) {
+        return inDomain(domain, value.slice(1));
+    }
+
+    if (value.includes("@")) {
+        return address === value;
+    }
+
+    // A dotted value with no `@`: a domain (or a subdomain of it), or a run of the parts of the name before the `@`.
+    const wanted = senderParts(value);
+    const local = senderParts(address.slice(0, at));
+
+    return inDomain(domain, value) || local.some((_, start) => wanted.every((part, offset) => local[start + offset] === part));
+};
+
 const SUBJECT_WORD_BREAK = /[^\p{L}\p{N}]+/u;
 
 const subjectWords = (text: string): string[] =>
@@ -201,16 +223,20 @@ export const matchesMailFilter = (filter: MailFilter, message: { sender: string;
     // finds `john.smith@x.com`, `from:@acme.com` finds a subdomain's mail, and `from:alice` does not find `malice@other.com`. A check
     // stricter than the search would drop mail Gmail returned without a word.
     // A value that is an address or a domain (it has an `@` or a `.`) is matched against the address alone: a display name is whatever its sender
-    // writes, so `"ada@example.com" <evil@x.com>` must not pass for `from:ada@example.com`. A bare word may also be a word of the display name.
+    // writes, so `"ada@example.com" <evil@x.com>` must not pass for `from:ada@example.com`. And it is matched as written, not as loose parts, so
+    // `other-ada@example.com` is not `ada@example.com`: a full address must be the address, `@domain` its domain or a subdomain of it, and a
+    // dotted value its domain or a subdomain, or a run of the parts before the `@`. A bare word may also be a word of the display name.
     if (filter.field === "from") {
-        const wanted = senderParts(filter.value);
-        const searched = ADDRESS_OR_DOMAIN.test(filter.value) ? addressOf(message.sender) : message.sender;
+        const value = filter.value.trim().toLowerCase();
 
-        if (searched === undefined) {
-            return false;
+        if (ADDRESS_OR_DOMAIN.test(value)) {
+            const address = addressOf(message.sender)?.toLowerCase();
+
+            return address !== undefined && addressMatches(value, address);
         }
 
-        const parts = senderParts(searched);
+        const wanted = senderParts(value);
+        const parts = senderParts(message.sender);
 
         return parts.some((_, start) => wanted.every((part, offset) => parts[start + offset] === part));
     }

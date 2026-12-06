@@ -143,12 +143,18 @@ export const assertThreadWatchable = async (ctx: Pick<MutationCtx, "db">, thread
  * A mail watcher is for one of the caller's OWN connected Gmail accounts: the row is theirs, signed in and a Gmail grant. Each
  * check reads the grant again (`readGmailInbox`), so a connection revoked later pauses the watcher; this is the save-time refusal.
  */
-export const assertConnectionWatchable = async (ctx: Pick<MutationCtx, "db">, connectionId: string, userId: string): Promise<void> => {
+export const assertConnectionWatchable = async (ctx: Pick<MutationCtx, "db">, connectionId: string, userId: string, now: number): Promise<void> => {
     const connection = await ctx.db.get("userConnectors", connectionId as Id<"userConnectors">).catch(() => null);
     const definition = connection ? await ctx.db.connectorDefinitions.findFirst({ where: { _id: connection.connectorDefinitionId } }) : null;
 
     if (connection?.userId !== userId || connection.status !== "connected" || definition?.slug !== "gmail") {
         throw new LunoraError("NOT_FOUND", "Connected Gmail account not found. Connect it in Settings → Connectors.");
+    }
+
+    // A token that lapsed with no way to renew it is expired in fact, though no check has marked it so: the form hides such an account, and a
+    // form left open while its token ran out must not save it either, because its first check would find the grant dead and pause the watcher.
+    if (connection.tokenExpiresAt !== undefined && connection.tokenExpiresAt <= now && connection.hasRefreshToken !== true) {
+        throw new LunoraError("BAD_REQUEST", "This Gmail account's sign-in has expired. Reconnect it in Settings → Connectors.");
     }
 };
 

@@ -1571,6 +1571,20 @@ describe("a mail watcher's account", () => {
         await expect(create(mail(await connection()))).rejects.toThrow("Connected Gmail account not found");
     });
 
+    it("is refused for an account whose token lapsed with no way to renew it, though no check has marked it expired", async () => {
+        const lapsed = await connect("gmail", { hasRefreshToken: false, tokenExpiresAt: 1 });
+
+        await expect(create(mail(lapsed))).rejects.toThrow("sign-in has expired");
+    });
+
+    it("is saved for an account whose token lapsed but can be renewed, or has not lapsed", async () => {
+        const renewable = await connect("gmail", { hasRefreshToken: true, tokenExpiresAt: 1 });
+        const fresh = await connect("gmail", { hasRefreshToken: false, tokenExpiresAt: Date.now() + 3_600_000 });
+
+        expect(await create(mail(renewable))).toBeTruthy();
+        expect(await create(mail(fresh))).toBeTruthy();
+    });
+
     it("keeps its cursor through an edit that only changes the pace", async () => {
         const connectionId = await connect("gmail");
         const triggerId = await create(mail(connectionId));

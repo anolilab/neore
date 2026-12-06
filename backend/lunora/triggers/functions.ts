@@ -157,7 +157,7 @@ const checkedEventSource = async (
     if (normalized.kind === "thread") {
         await assertThreadWatchable(context, normalized.threadId, userId);
     } else if (normalized.kind === "connector") {
-        await assertConnectionWatchable(context, normalized.connectionId, userId);
+        await assertConnectionWatchable(context, normalized.connectionId, userId, now);
     }
 
     return normalized;

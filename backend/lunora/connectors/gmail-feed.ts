@@ -388,10 +388,10 @@ export const refusedByGmail = (error: unknown): EventCheckError | undefined => {
     return undefined;
 };
 
-const withinDeadline = async <T>(promise: Promise<T>, ms: number): Promise<T> => {
+const withinDeadline = async <T>(promise: Promise<T>, ms: number, reason = "Gmail did not answer in time."): Promise<T> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error("Gmail did not answer in time.")), ms);
+        timer = setTimeout(() => reject(new Error(reason)), ms);
     });
 
     try {
@@ -428,9 +428,12 @@ const readWith = async (server: MCPServerConfig, filter: string | undefined, now
             throw new EventCheckError("Gmail no longer offers the tools this trigger reads mail with.");
         }
 
+        // Each call is also raced against a timer of its own: an abort signal alone can miss its deadline in a Worker, and a call that
+        // never answers would hold the check past its lease before the next time check could run.
+        const timeLeft = () => Math.max(1, Math.min(FETCH_TIMEOUT_MS, deadline - Date.now()));
         const options = () => {
             return {
-                abortSignal: AbortSignal.timeout(Math.max(1, Math.min(FETCH_TIMEOUT_MS, deadline - Date.now()))),
+                abortSignal: AbortSignal.timeout(timeLeft()),
                 context: {},
                 messages: [],
                 toolCallId: "connector-event-feed",
@@ -440,9 +443,12 @@ const readWith = async (server: MCPServerConfig, filter: string | undefined, now
         return await readInboxPages(
             {
                 getThread: async ({ threadId }) =>
-                    await (readThread({ messageFormat: GMAIL_INBOX_TOOL.messageFormat, threadId }, options()) as Promise<unknown>),
+                    await withinDeadline(readThread({ messageFormat: GMAIL_INBOX_TOOL.messageFormat, threadId }, options()) as Promise<unknown>, timeLeft()),
                 searchThreads: async (args) =>
-                    await (search({ ...args, pageSize: GMAIL_INBOX_TOOL.pageSize, view: GMAIL_INBOX_TOOL.view }, options()) as Promise<unknown>),
+                    await withinDeadline(
+                        search({ ...args, pageSize: GMAIL_INBOX_TOOL.pageSize, view: GMAIL_INBOX_TOOL.view }, options()) as Promise<unknown>,
+                        timeLeft(),
+                    ),
             },
             { deadline, filter, now },
         );
@@ -457,7 +463,7 @@ const readWith = async (server: MCPServerConfig, filter: string | undefined, now
  * only the owner can cure counts toward the pause (`refusedByGmail`); an outage is an ordinary error, which backs the next
  * check off.
  */
-export const readGmailInbox = async (
+const readGmailInboxUnbounded = async (
     ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
     userId: string,
     config: { connectionId: string; filter?: string; now?: number },
@@ -525,3 +531,14 @@ export const readGmailInbox = async (
         throw refusedByGmail(error) ?? error;
     }
 };
+
+/**
+ * Reads the inbox as {@link readGmailInboxUnbounded} does, within {@link GMAIL_READ_BUDGET_MS} from the start, sign-in and token renewal included: a grant read, a
+ * refresh or a client close that stalls cannot hold the check past its lease. The work itself is not cancelled; the check is answered
+ * with an ordinary error, which backs the next check off and does not count toward the pause.
+ */
+export const readGmailInbox = async (
+    ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
+    userId: string,
+    config: { connectionId: string; filter?: string; now?: number },
+): Promise<InboxItem[]> => await withinDeadline(readGmailInboxUnbounded(ctx, userId, config), GMAIL_READ_BUDGET_MS, TOO_SLOW);

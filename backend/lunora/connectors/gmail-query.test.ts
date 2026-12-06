@@ -103,6 +103,17 @@ describe("matchesMailFilter", () => {
         expect(parseMailFilter("subject:...")).toBeUndefined();
     });
 
+    it("matches an address as written, a domain by its labels, and not a look-alike that holds the same parts", () => {
+        expect(matches("from:ada@example.com", { sender: "other-ada@example.com", subject: "" })).toBe(false);
+        expect(matches("from:ada@example.com", { sender: "ada@mail.example.com", subject: "" })).toBe(false);
+        expect(matches("from:ada@example.com", { sender: "ADA@Example.com", subject: "" })).toBe(true);
+        expect(matches("from:@example.com", { sender: "x@mail.example.com", subject: "" })).toBe(true);
+        expect(matches("from:@example.com", { sender: "x@notexample.com", subject: "" })).toBe(false);
+        expect(matches("from:example.com", { sender: "x@notexample.com", subject: "" })).toBe(false);
+        expect(matches("from:john.smith", { sender: "john.smith@x.com", subject: "" })).toBe(true);
+        expect(matches("from:john.smith", { sender: "other-john.smith@x.com", subject: "" })).toBe(true);
+    });
+
     it("cannot verify a sender value that has no part to match", () => {
         expect(parseMailFilter("from:@")).toBeUndefined();
         expect(parseMailFilter('from:" . "')).toBeUndefined();

@@ -10,6 +10,7 @@ import { EventCheckError } from "../triggers/event-sources/check-failure";
 import {
     GMAIL_INBOX_MAX_ITEMS,
     GMAIL_INBOX_TOOL,
+    GMAIL_READ_BUDGET_MS,
     parseSearchThreads,
     parseThreadRead,
     payloadOf,
@@ -22,6 +23,11 @@ import { encryptConnectorTokens } from "./lib/token-crypto";
 
 const mcp = vi.hoisted(() => {
     return { createMCPClient: vi.fn() };
+});
+
+// A call's own timer is the real one's length in production; a short one lets a test of a call that never answers run in real time.
+vi.mock("../lib/fetch-timeout", async (importActual) => {
+    return { ...(await importActual<typeof import("../lib/fetch-timeout")>()), FETCH_TIMEOUT_MS: 50 };
 });
 
 vi.mock("@ai-sdk/mcp", () => {
@@ -526,6 +532,36 @@ describe("readGmailInbox", () => {
 
     afterEach(() => {
         vi.unstubAllGlobals();
+    });
+
+    it("ends a search that never answers at its own timer, with an ordinary error, whatever an abort signal does", async () => {
+        clientAnswering(vi.fn(() => new Promise(() => {})));
+
+        const error = await read().catch((error_: unknown) => error_);
+
+        expect(error).toBeInstanceOf(Error);
+        expect(error).not.toBeInstanceOf(EventCheckError);
+        expect((error as Error).message).toContain("did not answer in time");
+    });
+
+    it("ends a read whose sign-in never answers when the whole read's time is used, with an ordinary error", async () => {
+        const stalled = { runMutation: vi.fn(async () => null), runQuery: vi.fn(() => new Promise(() => {})) } as never;
+
+        vi.useFakeTimers({ now: NOW, toFake: ["Date", "setTimeout", "clearTimeout"] });
+
+        try {
+            const outcome = readGmailInbox(stalled, "user-a", { connectionId: "conn-1", now: NOW }).catch((error: unknown) => error);
+
+            await vi.advanceTimersByTimeAsync(GMAIL_READ_BUDGET_MS + 1);
+
+            const error = await outcome;
+
+            expect(error).toBeInstanceOf(Error);
+            expect(error).not.toBeInstanceOf(EventCheckError);
+            expect((error as Error).message).toContain("too slowly");
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("asks the client for the two read tools and nothing else, and closes it", async () => {
