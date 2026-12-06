@@ -11323,6 +11323,10 @@ msgstr "Exclui 3 arquivos em /drafts"
 msgid "Deleting..."
 msgstr "Excluindo..."
 
+#: src/features/settings/components/chat/deliver-to-select.tsx:81
+msgid "Deliver to my messenger"
+msgstr "Enviar para o meu mensageiro"
+
 #: src/features/sub-agents/components/worker-run-log.tsx:37
 msgid "Delivered to the lead"
 msgstr "Entregue ao líder"
@@ -15132,6 +15136,10 @@ msgstr "Falha ao atualizar o gatilho"
 #: src/features/admin/components/update-user-role-dialog.tsx:42
 msgid "Failed to update user role"
 msgstr "Falha ao atualizar a função do usuário"
+
+#: src/features/settings/components/chat/deliver-to-select.tsx:49
+msgid "Failed to update where results are sent"
+msgstr "Falha ao atualizar para onde os resultados são enviados"
 
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:370
 msgid "Failed to upload avatar"
@@ -24758,6 +24766,11 @@ msgstr "Não executado novamente"
 msgid "Not read yet."
 msgstr "Ainda não lido."
 
+#: src/features/settings/components/chat/deliver-to-select.tsx:62
+#: src/features/settings/components/chat/deliver-to-select.tsx:70
+msgid "Not sent"
+msgstr "Não enviar"
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:348
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:353
 #: src/features/settings/components/privacy/data-access.tsx:36
@@ -32211,6 +32224,10 @@ msgstr "Enviando sua mensagem e aguardando a resposta"
 #: src/features/feedback/components/send-feedback-dialog.tsx:389
 msgid "Sending…"
 msgstr "Enviando…"
+
+#: src/features/settings/components/chat/deliver-to-select.tsx:79
+msgid "Sends a short note and a link to your own chat when a run finishes with a result. The result itself never leaves the app."
+msgstr "Envia uma nota curta e um link para o seu próprio chat quando uma execução termina com um resultado. O resultado em si nunca sai do app."
 
 #: src/features/chat/guest-links/guest-link-panel.tsx:283
 #: src/features/chat/guest-links/guest-link-panel.tsx:411

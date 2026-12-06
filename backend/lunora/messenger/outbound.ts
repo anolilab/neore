@@ -32,7 +32,8 @@ const classify = (status: number): SendOutcome =>
 
 const sendTelegram = async (token: string, chatId: string, text: string): Promise<SendOutcome> => {
     const response = await fetchWithDeadline(`https://api.telegram.org/bot${token}/sendMessage`, {
-        body: JSON.stringify({ chat_id: chatId, text }),
+        // No preview: the platform would fetch the link and show whatever the page says about itself.
+        body: JSON.stringify({ chat_id: chatId, link_preview_options: { is_disabled: true }, text }),
         headers: { "Content-Type": "application/json" },
         method: "POST",
         timeoutMs: FETCH_TIMEOUT_SHORT_MS,
@@ -45,7 +46,7 @@ const sendTelegram = async (token: string, chatId: string, text: string): Promis
 
 const sendSlack = async (token: string, chatId: string, text: string): Promise<SendOutcome> => {
     const response = await fetchWithDeadline("https://slack.com/api/chat.postMessage", {
-        body: JSON.stringify({ channel: chatId, text }),
+        body: JSON.stringify({ channel: chatId, text, unfurl_links: false, unfurl_media: false }),
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         method: "POST",
         timeoutMs: FETCH_TIMEOUT_SHORT_MS,

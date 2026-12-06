@@ -84,13 +84,18 @@ afterEach(() => {
 describe("sendToPairedChat", () => {
     it("sends plain text to the paired Telegram chat", async () => {
         await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ status: "sent" });
-        expect(fetchCalls).toEqual([{ body: { chat_id: "555", text: "hello" }, url: `https://api.telegram.org/bot${TOKEN}/sendMessage` }]);
+        expect(fetchCalls).toEqual([
+            { body: { chat_id: "555", link_preview_options: { is_disabled: true }, text: "hello" }, url: `https://api.telegram.org/bot${TOKEN}/sendMessage` },
+        ]);
     });
 
     it("sends to the paired Slack chat, and a Slack refusal is a final failure", async () => {
         reads = [paired(SLACK)];
         await expect(sendToPairedChat(ctx(), SLACK, "hello")).resolves.toEqual({ status: "sent" });
-        expect(fetchCalls[0]).toMatchObject({ body: { channel: "D123", text: "hello" }, url: "https://slack.com/api/chat.postMessage" });
+        expect(fetchCalls[0]).toMatchObject({
+            body: { channel: "D123", text: "hello", unfurl_links: false, unfurl_media: false },
+            url: "https://slack.com/api/chat.postMessage",
+        });
 
         fetchImpl = async () => new Response('{"ok":false,"error":"channel_not_found"}', { status: 200 });
         await expect(sendToPairedChat(ctx(), SLACK, "hello")).resolves.toEqual({ reason: "rejected", status: "failed" });

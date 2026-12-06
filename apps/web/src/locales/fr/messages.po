@@ -11323,6 +11323,10 @@ msgstr "Supprime 3 fichiers dans /drafts"
 msgid "Deleting..."
 msgstr "Suppression..."
 
+#: src/features/settings/components/chat/deliver-to-select.tsx:81
+msgid "Deliver to my messenger"
+msgstr "Envoyer à ma messagerie"
+
 #: src/features/sub-agents/components/worker-run-log.tsx:37
 msgid "Delivered to the lead"
 msgstr "Remis au responsable"
@@ -15132,6 +15136,10 @@ msgstr "Impossible de mettre à jour le déclencheur"
 #: src/features/admin/components/update-user-role-dialog.tsx:42
 msgid "Failed to update user role"
 msgstr "Impossible de mettre à jour le rôle de l’utilisateur"
+
+#: src/features/settings/components/chat/deliver-to-select.tsx:49
+msgid "Failed to update where results are sent"
+msgstr "Impossible de mettre à jour la destination des résultats"
 
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:370
 msgid "Failed to upload avatar"
@@ -24758,6 +24766,11 @@ msgstr "Non relancé"
 msgid "Not read yet."
 msgstr "Pas encore lu."
 
+#: src/features/settings/components/chat/deliver-to-select.tsx:62
+#: src/features/settings/components/chat/deliver-to-select.tsx:70
+msgid "Not sent"
+msgstr "Ne pas envoyer"
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:348
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:353
 #: src/features/settings/components/privacy/data-access.tsx:36
@@ -32211,6 +32224,10 @@ msgstr "Envoi de votre message et attente de la réponse"
 #: src/features/feedback/components/send-feedback-dialog.tsx:389
 msgid "Sending…"
 msgstr "Envoi…"
+
+#: src/features/settings/components/chat/deliver-to-select.tsx:79
+msgid "Sends a short note and a link to your own chat when a run finishes with a result. The result itself never leaves the app."
+msgstr "Envoie une courte note et un lien vers votre propre conversation lorsqu'une exécution se termine avec un résultat. Le résultat lui-même ne quitte jamais l'application."
 
 #: src/features/chat/guest-links/guest-link-panel.tsx:283
 #: src/features/chat/guest-links/guest-link-panel.tsx:411

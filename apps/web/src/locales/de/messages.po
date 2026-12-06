@@ -11323,6 +11323,10 @@ msgstr "Löscht 3 Dateien in /drafts"
 msgid "Deleting..."
 msgstr "Wird gelöscht..."
 
+#: src/features/settings/components/chat/deliver-to-select.tsx:81
+msgid "Deliver to my messenger"
+msgstr "An meinen Messenger senden"
+
 #: src/features/sub-agents/components/worker-run-log.tsx:37
 msgid "Delivered to the lead"
 msgstr "An die Leitung zugestellt"
@@ -15132,6 +15136,10 @@ msgstr "Trigger konnte nicht aktualisiert werden"
 #: src/features/admin/components/update-user-role-dialog.tsx:42
 msgid "Failed to update user role"
 msgstr "Benutzerrolle konnte nicht aktualisiert werden"
+
+#: src/features/settings/components/chat/deliver-to-select.tsx:49
+msgid "Failed to update where results are sent"
+msgstr "Der Zielchat konnte nicht aktualisiert werden"
 
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:370
 msgid "Failed to upload avatar"
@@ -24758,6 +24766,11 @@ msgstr "Nicht erneut ausgeführt"
 msgid "Not read yet."
 msgstr "Noch nicht gelesen."
 
+#: src/features/settings/components/chat/deliver-to-select.tsx:62
+#: src/features/settings/components/chat/deliver-to-select.tsx:70
+msgid "Not sent"
+msgstr "Nicht senden"
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:348
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:353
 #: src/features/settings/components/privacy/data-access.tsx:36
@@ -32211,6 +32224,10 @@ msgstr "Deine Nachricht wird gesendet, warte auf die Antwort"
 #: src/features/feedback/components/send-feedback-dialog.tsx:389
 msgid "Sending…"
 msgstr "Wird gesendet…"
+
+#: src/features/settings/components/chat/deliver-to-select.tsx:79
+msgid "Sends a short note and a link to your own chat when a run finishes with a result. The result itself never leaves the app."
+msgstr "Sendet eine kurze Nachricht mit einem Link an deinen eigenen Chat, wenn ein Lauf mit einem Ergebnis endet. Das Ergebnis selbst verlässt die App nie."
 
 #: src/features/chat/guest-links/guest-link-panel.tsx:283
 #: src/features/chat/guest-links/guest-link-panel.tsx:411
