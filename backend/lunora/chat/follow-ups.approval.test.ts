@@ -426,6 +426,58 @@ describe("an approved follow-up in a chat with branches", () => {
     });
 });
 
+describe("an approved follow-up in a chat too large to read within the transaction's budget", () => {
+    /** Clean user rows of about a megabyte each: a person who pastes long notes into a chat. */
+    const bigRows = async (count: number): Promise<void> => {
+        const first = rowCount + 1;
+
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < count; index += 1) {
+                await ctx.db.insert("messages", {
+                    message: { content: [{ text: "n".repeat(1_000_000), type: "text" }], role: "user" },
+                    order: first + index,
+                    status: "success",
+                    stepOrder: 0,
+                    threadId,
+                    tool: false,
+                });
+            }
+        });
+        rowCount = first + count - 1;
+    };
+
+    it("is created while the rows it reads fit the budget", async () => {
+        await bigRows(8);
+
+        expect(await statusOfApproval()).toBe("created");
+    });
+
+    it("is refused for the person, not thrown as the transaction's own limit, once the rows it must read pass the budget", async () => {
+        await bigRows(24);
+
+        const outcome = await approve();
+
+        expect(outcome.status).toBe("refused");
+        expect(outcome.text).toContain("could not be read");
+        expect(await triggers()).toHaveLength(0);
+    });
+
+    it("spends one budget on the candidates and the path walk together: a branched chat refuses when the two add up past it", async () => {
+        // Twelve rows of about a megabyte are read as candidates (13 MB with the first message, inside the budget), and the walk up the path
+        // reads those rows again: neither passes the budget alone, together they do.
+        await bigRows(12);
+        await proposeCall();
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("threads", threadId, { activeLeafMessageId: proposedId });
+        });
+
+        const outcome = await approve();
+
+        expect(outcome.status).toBe("refused");
+        expect(outcome.text).toContain("could not be read");
+    });
+});
+
 describe("an approved follow-up whose owner has left the chat's organization", () => {
     const withOrganization = async (member: boolean): Promise<void> => {
         await harness.run(async (ctx: any) => {

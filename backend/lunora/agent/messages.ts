@@ -1171,29 +1171,15 @@ export const listMessagesByThreadIdHandler = async (
 
 /**
  * The page read itself, with NO lock check. Only for a caller that has already
- * admitted the run under the thread's lock state (`listMessagesByThreadIdAdmitted`), or that is the thread's owner's own write
- * (`chat/follow-ups.ts` reads at least the rows the model's recent context takes, `agent/client/search.ts`).
- * `toolOnly` reads the tool-result rows alone (the counterpart of `excludeToolMessages`), for a caller that bounds each side apart.
+ * admitted the run under the thread's lock state (`listMessagesByThreadIdAdmitted`).
  */
-export const listMessagesPage = async (
-    context: QueryContext,
-    args: InferArgs<typeof listMessagesByThreadIdArgs>,
-    options: { toolOnly?: boolean } = {},
-): Promise<PaginationResult<Doc<"messages">>> => {
+const listMessagesPage = async (context: QueryContext, args: InferArgs<typeof listMessagesByThreadIdArgs>): Promise<PaginationResult<Doc<"messages">>> => {
     const allStatuses = messageStatuses;
     const statuses = args.statuses ?? allStatuses;
     const last = args.upToAndIncludingMessageId && (await context.db.get("messages", args.upToAndIncludingMessageId));
 
     assert(!last || last.threadId === args.threadId, "upToAndIncludingMessageId must be a message in the thread");
-
-    let toolOptions = [true, false];
-
-    if (options.toolOnly === true) {
-        toolOptions = [true];
-    } else if (args.excludeToolMessages) {
-        toolOptions = [false];
-    }
-
+    const toolOptions = args.excludeToolMessages ? [false] : [true, false];
     const order = args.order ?? "desc";
 
     // Fast path: when all statuses AND all tool types are requested (the common listUIMessages case),
