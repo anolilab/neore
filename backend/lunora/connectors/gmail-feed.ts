@@ -24,7 +24,7 @@ import { EventCheckError } from "../triggers/event-sources/check-failure";
 import { EVENT_MAX_MAIL_THREAD_READS } from "../triggers/event-sources/types";
 import type { ConnectorGrant } from "./lib/grant-runtime";
 import { oauthHooksFor, obtainAccessToken } from "./lib/grant-runtime";
-import { formatMailFilter, matchesMailFilter, parseMailFilter } from "./gmail-query";
+import { asksSubject, formatMailFilter, matchesMailFilter, parseMailFilter } from "./gmail-query";
 
 /**
  * The read tools that answer "what is in the inbox lately", and how they are asked.
@@ -71,6 +71,7 @@ export const GMAIL_INBOX_MAX_READ_MESSAGES = GMAIL_INBOX_MAX_ITEMS * 5;
 const RECONNECT_HINT = "Reconnect Gmail in Settings → Connectors";
 const CONNECTION_GONE = `This Gmail connection is no longer connected. ${RECONNECT_HINT}, then turn the trigger back on.`;
 const BAD_SHAPE = "Gmail answered in a form this trigger does not understand.";
+const NO_SUBJECT = "Gmail did not give the subject of a message, which this trigger's search terms ask about, so it cannot tell whether the message matches.";
 const NO_LABELS = "Gmail did not say which of its messages are yours, so this trigger cannot tell new mail from mail you sent.";
 const TOO_MUCH_MAIL = "More mail matched than one check can read. Narrow the search terms of this trigger.";
 const INCOMPLETE = "Gmail said some of its answer was left out, so this trigger cannot tell what is new.";
@@ -208,7 +209,7 @@ const receivedAtOf = (message: Pick<z.infer<typeof messageSchema>, "date" | "int
  * thread matches a search through any one of its messages, so what is left out here is what the thread brought along: an archived
  * message. A message that does not say which labels it has fails the check.
  */
-const itemsOf = (messages: z.infer<typeof messageSchema>[], now: number): InboxItem[] => {
+const itemsOf = (messages: z.infer<typeof messageSchema>[], now: number, needSubject = false): InboxItem[] => {
     const since = now - GMAIL_INBOX_TOOL.windowMinutes * 60_000;
     const items: InboxItem[] = [];
 
@@ -225,6 +226,11 @@ const itemsOf = (messages: z.infer<typeof messageSchema>[], now: number): InboxI
 
         if (!message.labelIds.includes(INBOX_LABEL)) {
             continue;
+        }
+
+        // A subject term is checked against the subject: one that was left out is not an empty subject that fails to match.
+        if (needSubject && message.subject === undefined) {
+            throw new EventCheckError(NO_SUBJECT);
         }
 
         // Not older than the window cannot be told of a message with no time, and the thread was read whole: it could be any age.
@@ -298,7 +304,7 @@ const assertDistinct = (messages: { id: string }[]): void => {
 export const parseSearchThreads = (
     raw: unknown,
     now: number,
-    { firstPage = true }: { firstPage?: boolean } = {},
+    { firstPage = true, needSubject = false }: { firstPage?: boolean; needSubject?: boolean } = {},
 ): { incomplete: string[]; items: InboxItem[]; nextPageToken?: string; reportsMatches: boolean; threads: SearchedThread[] } => {
     const parsed = searchResponseSchema.safeParse(raw);
 
@@ -337,7 +343,7 @@ export const parseSearchThreads = (
         // count says is smaller. (A whole read's own count stays strict: an answer for the thread read cannot be inconsistent with itself.)
         const count = Number.isSafeInteger(thread.messageCount) && (thread.messageCount ?? -1) >= 0 ? thread.messageCount : undefined;
         const complete = count === thread.messages.length;
-        const own = complete ? itemsOf(thread.messages, now) : [];
+        const own = complete ? itemsOf(thread.messages, now, needSubject) : [];
 
         items.push(...own);
 
@@ -352,7 +358,14 @@ export const parseSearchThreads = (
 };
 
 /** Every message of a thread read whole, within the search window. */
-export const parseThreadRead = (raw: unknown, now: number, threadId?: string, allIds?: string[], maxMessages = GMAIL_INBOX_MAX_READ_MESSAGES): InboxItem[] => {
+export const parseThreadRead = (
+    raw: unknown,
+    now: number,
+    threadId?: string,
+    allIds?: string[],
+    maxMessages = GMAIL_INBOX_MAX_READ_MESSAGES,
+    needSubject = false,
+): InboxItem[] => {
     // Counted before the messages are parsed, so a thread of thousands costs a length check, not a parse.
     const given = (raw as { messages?: unknown } | null)?.messages;
 
@@ -380,7 +393,7 @@ export const parseThreadRead = (raw: unknown, now: number, threadId?: string, al
 
     allIds?.push(...parsed.data.messages.map((message) => message.id));
 
-    return itemsOf(parsed.data.messages, now);
+    return itemsOf(parsed.data.messages, now, needSubject);
 };
 
 export interface InboxReads {
@@ -415,6 +428,7 @@ export const readInboxPages = async (
     // cannot reach past the bound, and Gmail and the check read the terms the same way.
     const query = terms === undefined ? GMAIL_INBOX_TOOL.query : `${GMAIL_INBOX_TOOL.query} ${formatMailFilter(terms)}`;
 
+    const needSubject = terms !== undefined && asksSubject(terms);
     const qualifying = (found: InboxItem[]): InboxItem[] => (terms === undefined ? found : found.filter((item) => matchesMailFilter(terms, item)));
     const items = new Map<string, InboxItem>();
     let pageToken: string | undefined;
@@ -461,6 +475,7 @@ export const readInboxPages = async (
 
         const parsed = parseSearchThreads(payloadOf(await searchThreads({ query, ...(pageToken !== undefined && { pageToken }) })), now, {
             firstPage: page === 0,
+            needSubject,
         });
 
         for (const thread of parsed.threads) {
@@ -491,7 +506,14 @@ export const readInboxPages = async (
 
             const allIds: string[] = [];
             const whole = qualifying(
-                parseThreadRead(payloadOf(await getThread({ threadId: thread.id })), now, thread.id, allIds, GMAIL_INBOX_MAX_READ_MESSAGES - messagesRead),
+                parseThreadRead(
+                    payloadOf(await getThread({ threadId: thread.id })),
+                    now,
+                    thread.id,
+                    allIds,
+                    GMAIL_INBOX_MAX_READ_MESSAGES - messagesRead,
+                    needSubject,
+                ),
             );
 
             messagesRead += allIds.length;

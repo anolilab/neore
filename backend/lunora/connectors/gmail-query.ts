@@ -212,6 +212,10 @@ export const formatMailFilter = (filter: MailFilter): string => {
     return `(${filter.nodes.map((node) => formatMailFilter(node)).join(filter.kind === "or" ? " OR " : " ")})`;
 };
 
+/** Whether any term of the filter is about the subject, which a message that did not give one cannot be checked against. */
+export const asksSubject = (filter: MailFilter): boolean =>
+    filter.kind === "term" ? filter.field === "subject" : filter.nodes.some((node) => asksSubject(node));
+
 /** Whether one message matches: a sender contains the value; a subject has the value as whole words, in either case. */
 export const matchesMailFilter = (filter: MailFilter, message: { sender: string; subject: string }): boolean => {
     if (filter.kind === "and") {

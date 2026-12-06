@@ -381,6 +381,30 @@ describe("readInboxPages", () => {
         await expect(readInboxPages(calls, { now: NOW })).rejects.toThrow("More mail matched");
     });
 
+    it("fails a check whose terms ask about the subject when a message of it gave none, but not one whose terms do not", async () => {
+        const subjectless = { ...message("m1"), subject: undefined };
+        const calls = () => readers([search([thread("t1", [subjectless])])]);
+
+        await expect(readInboxPages(calls(), { filter: "subject:contract", now: NOW })).rejects.toThrow("subject of a message");
+        // Terms about the sender only, and no terms, do not need it.
+        const bySender = await readInboxPages(calls(), { filter: "from:ada", now: NOW });
+        const unfiltered = await readInboxPages(calls(), { now: NOW });
+
+        expect(bySender.map((item) => item.id)).toEqual(["m1"]);
+        expect(unfiltered.map((item) => item.id)).toEqual(["m1"]);
+        // An empty subject is a subject.
+        const empty = readers([search([thread("t1", [message("m1", { subject: "" })])])]);
+
+        expect(await readInboxPages(empty, { filter: "subject:contract", now: NOW })).toEqual([]);
+
+        // A thread read whole is held to the same.
+        const whole = readers([search([thread("t1", [message("m1")], 2)])], {
+            t1: thread("t1", [message("m1"), { ...message("m3"), subject: undefined }, message("m2", { subject: "Contract" })]),
+        });
+
+        await expect(readInboxPages(whole, { filter: "subject:contract", now: NOW })).rejects.toThrow("subject of a message");
+    });
+
     it("reads past an empty page that still has a next token", async () => {
         const calls = readers([{ structuredContent: { nextPageToken: "p2", threads: [] } }, search([thread("t1", [message("m1")])])]);
 
@@ -828,19 +852,23 @@ describe("readGmailInbox", () => {
         const grants = [await grantFor()];
         const close = vi.fn(async () => {});
 
-        mcp.createMCPClient.mockImplementation(
-            async () =>
-                await new Promise((resolve) => {
-                    setTimeout(() => resolve({ close, tools: vi.fn() }), 150);
-                }),
-        );
+        // The client comes up only when the test says so, after the wait for it has been given up.
+        const clientUp = Promise.withResolvers<unknown>();
+
+        mcp.createMCPClient.mockImplementation(async () => await clientUp.promise);
 
         const error = await readGmailInbox(ctxWith(grants), "user-a", { connectionId: "conn-1", now: NOW }).catch((error_: unknown) => error_);
 
         expect((error as Error).message).toContain("did not answer in time");
-        await vi.waitFor(() => {
-            expect(close).toHaveBeenCalledTimes(1);
+        expect(close).not.toHaveBeenCalled();
+
+        clientUp.resolve({ close, tools: vi.fn() });
+        // One macrotask later every queued microtask, the late close included, has run.
+        await new Promise<void>((resolve) => {
+            setTimeout(resolve, 0);
         });
+
+        expect(close).toHaveBeenCalledTimes(1);
     });
 
     it("does not start a token renewal for a check whose time is already used, when a call is refused after it", async () => {
