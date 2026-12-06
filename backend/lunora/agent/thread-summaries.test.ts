@@ -676,6 +676,58 @@ describe("what a summary carries over from the rows it folds in", () => {
         expect(head?.taintedBy).toStrictEqual(["files"]);
     });
 
+    const askUserRow = (value: unknown) => {
+        return {
+            message: { content: [{ output: { type: "json", value }, toolCallId: "ask-1", toolName: "askUser", type: "tool-result" }], role: "tool" },
+            tool: true,
+        };
+    };
+
+    it("records a file the person answered a question with as untrusted: the model read it, and the summary no longer shows it", async () => {
+        expect.assertions(1);
+
+        await seedThread(0);
+
+        for (let index = 0; index < ROWS; index += 1) {
+            rowIds.push(
+                await insertRow(
+                    index,
+                    index === 10
+                        ? askUserRow({ answer: "see the attached", answered: true, attachedFiles: [{ filename: "brief.pdf", mediaType: "application/pdf" }] })
+                        : {},
+                ),
+            );
+        }
+
+        await runJob(rowIds.at(-1)!);
+
+        const [head] = await summaries();
+
+        expect(head?.taintedBy).toStrictEqual(["files"]);
+    });
+
+    it.each([
+        ["a text-only answer to a question", { answer: "Friday", answered: true }],
+        [
+            "an answer whose files the model could not read",
+            { answer: "Friday", answered: true, attachedFiles: [{ filename: "a.bin", mediaType: "application/octet-stream" }], unreadFiles: ["a.bin"] },
+        ],
+    ])("keeps a summary clean over %s", async (_name, value) => {
+        expect.assertions(1);
+
+        await seedThread(0);
+
+        for (let index = 0; index < ROWS; index += 1) {
+            rowIds.push(await insertRow(index, index === 10 ? askUserRow(value) : {}));
+        }
+
+        await runJob(rowIds.at(-1)!);
+
+        const [head] = await summaries();
+
+        expect(head?.taintedBy).toStrictEqual([]);
+    });
+
     it("keeps a clean summary clean", async () => {
         expect.assertions(1);
 

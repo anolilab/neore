@@ -113,6 +113,7 @@ interface TriggerRow {
     botComputer: boolean;
     botId: string | null;
     createdAt: number;
+    createdBy: "agent" | null;
     cronExpression: string | null;
     description: string | null;
     enabled: boolean;
@@ -128,6 +129,7 @@ interface TriggerRow {
     precheck: PrecheckConfig | null;
     quietWhenEmpty: boolean;
     searchMode: string | null;
+    sourceThreadId: string | null;
     systemPrompt: string | null;
     timezone: string | null;
     triggerCount: number;
@@ -877,6 +879,9 @@ const TriggerSettings: FC = () => {
                                                 )}
                                             </div>
                                             {trigger.description && <p className="text-muted-foreground mt-0.5 text-sm">{trigger.description}</p>}
+                                            {trigger.createdBy === "agent" && (
+                                                <p className="text-muted-foreground mt-0.5 text-xs">{t`Set up by the assistant, with your approval`}</p>
+                                            )}
 
                                             <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
                                                 {trigger.cronExpression && (

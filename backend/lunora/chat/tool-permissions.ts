@@ -58,6 +58,7 @@ import type { ToolPermissionMode } from "./lib/tool-permissions";
 import { defaultToolPermission, isAlwaysAllowRefused, toolPermissionKey } from "./lib/tool-permissions";
 import { resumeClaimedRun } from "./lib/tool-approval-resume";
 import { connectorTrustId, liveTrustedServers, MAX_TRUSTED_SERVERS, mcpTrustId } from "./lib/low-risk-trust";
+import { channelRefusal } from "./lib/approved-in-the-chat";
 import { vToolRunConfig } from "./lib/tool-run-config";
 import { ASK_USER_TOOL_NAME } from "./tools/ask-user-constants";
 import { DEFAULT_RECENT_MESSAGES } from "../agent/shared";
@@ -966,12 +967,15 @@ export const respondToToolApproval = authMutation
     .use(rateLimit("chat/stream"))
     .input({
         approvalId: v.string().check((value) => value.length > 0 && value.length <= MAX_APPROVAL_ID_LENGTH, { message: "Invalid approval id" }),
+        // Where the answer came from, when not the chat's own card: a tap on an action of the phone's push alert. The client says so itself, so
+        // this keeps the honest phone app from approving a call whose details it cannot show (`chat/lib/approved-in-the-chat.ts`), no more.
+        channel: v.optional(v.literal("push-action")),
         decision: v.union(v.literal("approve"), v.literal("deny"), v.literal("always"), v.literal("hour"), v.literal("today")),
         threadId: v.id("threads"),
         unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
     })
     .output(v.object({ alreadyResolved: v.boolean(), streamId: v.union(v.string(), v.null()) }))
-    .mutation(async ({ args: { approvalId, decision, threadId, unlockProof }, ctx }) => {
+    .mutation(async ({ args: { approvalId, channel, decision, threadId, unlockProof }, ctx }) => {
         const claim = await claimToolApproval(ctx, {
             answeredByImpersonator: await callerSessionNotOwn(ctx),
             approvalId,
@@ -997,6 +1001,14 @@ export const respondToToolApproval = authMutation
         // Likewise a secret request is answered with the value (`chat/request-secret.ts`), or declined there.
         if (toolName === REQUEST_SECRET_TOOL_NAME) {
             throw new LunoraError("BAD_REQUEST", "Answer this secret request instead of approving it");
+        }
+
+        // A tool whose details only the chat's card shows is not approved from the phone's alert; the throw rolls the claim back, so the
+        // request stays open for the card. Deny is accepted from anywhere.
+        const channelProblem = channelRefusal(channel, decision, toolName);
+
+        if (channelProblem !== undefined) {
+            throw new LunoraError("BAD_REQUEST", channelProblem);
         }
 
         // The key recorded when the tool was built. A snapshot without one

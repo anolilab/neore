@@ -60,6 +60,7 @@ import {
     requestSecretTool,
     retrieveTool,
     saveSecretAsProviderKeyTool,
+    scheduleFollowUpTool,
     searchMemoryTool,
     searchPastChatsTool,
     setMcpServerSecretTool,
@@ -434,6 +435,7 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.SaveSecretAsProviderKey]: saveSecretAsProviderKeyTool,
 
     // Memory Tools
+    [ToolName.ScheduleFollowUp]: scheduleFollowUpTool,
     [ToolName.SearchMemory]: searchMemoryTool,
     [ToolName.SearchPastChats]: searchPastChatsTool,
     [ToolName.SetMcpServerSecret]: setMcpServerSecretTool,
@@ -516,7 +518,7 @@ const TOOLS_BY_CATEGORY = {
     entertainment: [ToolName.MovieTvSearch, ToolName.TrendingMovies, ToolName.TrendingTv],
     finance: [ToolName.CoinData, ToolName.CoinDataByContract, ToolName.CoinOhlc, ToolName.CurrencyConverter, ToolName.ListCurrencies, ToolName.StockChart],
     generation: [ToolName.ImageGeneration, ToolName.VideoGeneration, ToolName.MusicGeneration, ToolName.ImageEditing],
-    interaction: [ToolName.AskUser, ToolName.RequestSecret, ToolName.SaveSecretAsProviderKey, ToolName.SetMcpServerSecret],
+    interaction: [ToolName.AskUser, ToolName.RequestSecret, ToolName.SaveSecretAsProviderKey, ToolName.SetMcpServerSecret, ToolName.ScheduleFollowUp],
     knowledge: [ToolName.KnowledgeSearch],
     location: [ToolName.FindPlace, ToolName.NearbyPlacesSearch, ToolName.Weather],
     memory: [ToolName.SearchMemory, ToolName.SearchPastChats, ToolName.Remember, ToolName.Forget],

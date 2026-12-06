@@ -61,7 +61,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { type ActionCtx, internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { computeTaint, type DeviceTaintSource, mergeTaint } from "../devices/lib/taint";
-import { messagesCarryAttachedText } from "../chat/lib/attached-text";
+import { askUserShowedFiles, messagesCarryAttachedText } from "../chat/lib/attached-text";
 import { vDeviceTaintSource } from "../devices/validators";
 import { claimedAtOf, claimFence, releaseClaim } from "../lib/claim-once";
 import { runAfterOnShard } from "../lib/shard-scheduler";
@@ -87,9 +87,13 @@ import {
     THREAD_SUMMARY_CLAIM_TTL_MS,
 } from "./thread-summary-logic";
 
-/** Attached document or page text is a plain user text part `computeTaint` cannot see, and the summary no longer shows it. */
+/**
+ * Attached document or page text is a plain user text part `computeTaint` cannot see, and the summary no longer shows it; nor does a
+ * file the person answered a question with (`askUser`, which `computeTaint` trusts): the model read it, and only the saved answer's
+ * list of attached files records that.
+ */
 export const foldedTaint = (rows: ReadonlyArray<{ content?: unknown; role?: unknown }>): DeviceTaintSource[] =>
-    mergeTaint(computeTaint(rows), messagesCarryAttachedText(rows) ? ["files"] : []);
+    mergeTaint(computeTaint(rows), messagesCarryAttachedText(rows) || askUserShowedFiles(rows) ? ["files"] : []);
 
 type Reader = Pick<QueryCtx, "db">;
 type Row = Doc<"messages">;

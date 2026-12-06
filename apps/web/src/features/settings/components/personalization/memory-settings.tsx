@@ -31,6 +31,7 @@ import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 import { notifyNative } from "@/lib/native/bridge";
 import { TOUCH_TARGET } from "@/lib/touch-target";
 
+import FollowUpsSwitch from "./follow-ups-switch";
 import MemoryDigestCard from "./memory-digest-card";
 import MemoryExportButton from "./memory-export-button";
 import MemoryFileImport from "./memory-file-import";
@@ -362,6 +363,8 @@ const MemorySettings: FC = () => {
             />
 
             <ScheduleIdeasSwitch memoryEnabled={memoryEnabled} />
+
+            <FollowUpsSwitch />
 
             {/* Outside the enabled block: with memory off the import offers to turn it on first, and what is stored can still be cleared. */}
             <div className="border-border/50 flex flex-wrap items-center gap-2 border-t py-3">
