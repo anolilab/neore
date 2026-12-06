@@ -555,7 +555,8 @@ describe("createFollowUp and what the chat's summaries folded away", () => {
 
         const threadId = await seedThread(A);
 
-        // The card was proposed on a clean chat; a tainted summary landed while it waited.
+        // The card was proposed on a clean chat (the proposal is saved first); a tainted summary landed while it waited.
+        await saveProposal(threadId, "call-waiting");
         await seedSummary(A, threadId, ["web"]);
 
         expect(await statusOf(A, threadId, { toolCallId: "call-waiting" })).toBe("refused");
@@ -612,11 +613,12 @@ describe("createFollowUp retried after its claim expired", () => {
                 await ctx.db.insert("tasks", {
                     attemptCount: 0,
                     createdAt: 1,
-                    cronExpression: "0 9 * * 1",
                     dependsOn: [],
                     instructions: "x",
                     maxRepairRounds: 1,
                     nextRunAt: NOW + DAY_MS,
+                    // Not recurring, so none of them counts toward the cap: they only crowd the call-identity lookup.
+                    recurring: false,
                     status: "done",
                     title: `Other task ${String(index)}`,
                     updatedAt: 1,

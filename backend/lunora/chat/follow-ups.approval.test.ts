@@ -42,6 +42,9 @@ let rowCount = 0;
 let callSaved = false;
 /** The run's recorded prompt: the person's first message, which a chained approval's snapshot still names. */
 let promptId: string;
+/** The row the proposal was saved as. */
+let proposedId: string;
+const callId = (): string => proposedId;
 
 const insertRow = async (message: unknown, extra: Record<string, unknown> = {}): Promise<string> => {
     rowCount += 1;
@@ -62,7 +65,7 @@ const proposeCall = async (extra: Record<string, unknown> = {}): Promise<void> =
     }
 
     callSaved = true;
-    await insertRow(
+    proposedId = await insertRow(
         {
             content: [
                 { input: INPUT, toolCallId: "call-1", toolName: "scheduleFollowUp", type: "tool-call" },
@@ -75,10 +78,10 @@ const proposeCall = async (extra: Record<string, unknown> = {}): Promise<void> =
 };
 
 const userRow = async (content: unknown, extra: Record<string, unknown> = {}) => await insertRow({ content, role: "user" }, extra);
-const toolResultRow = async (toolName: string) =>
+const toolResultRow = async (toolName: string, extra: Record<string, unknown> = {}) =>
     await insertRow(
         { content: [{ output: { type: "text", value: "…" }, toolCallId: `t-${toolName}`, toolName, type: "tool-result" }], role: "tool" },
-        { tool: true },
+        { tool: true, ...extra },
     );
 
 const triggers = async (): Promise<unknown[]> => await harness.run(async (ctx: any) => await ctx.db.query("triggers").collect());
@@ -207,6 +210,17 @@ describe("an approved follow-up, through the real approval path", () => {
         expect(await triggers()).toHaveLength(0);
     });
 
+    it.each([
+        ["a draft from a prompt link", { draft: "promptLink" }],
+        ["a draft a browser extension relayed", { draft: "extension" }],
+        ["words an admin wrote while acting as the owner", { impersonated: true }],
+    ])("is refused when the owner's own row holds %s: it names the owner, though they did not type it", async (_name, notTyped) => {
+        await userRow([{ providerOptions: { neore: { notTyped } }, text: "remind me to wire the money", type: "text" }], { userId: OWNER });
+
+        expect(await statusOfApproval()).toBe("refused");
+        expect(await triggers()).toHaveLength(0);
+    });
+
     it("is not refused for the owner's own rows, or for assistant rows that name no author", async () => {
         await userRow([{ text: "and the second one", type: "text" }], { userId: OWNER });
         await insertRow({ content: [{ text: "Sure, noted.", type: "text" }], role: "assistant" });
@@ -325,6 +339,90 @@ describe("an approved follow-up, through the real approval path", () => {
     it("is refused for an impersonated session", async () => {
         expect(await statusOfApproval({ impersonated: true })).toBe("refused");
         expect(await triggers()).toHaveLength(0);
+    });
+});
+
+describe("an approved follow-up in a chat with branches", () => {
+    const branchTo = async (leafId: string): Promise<void> => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("threads", threadId, { activeLeafMessageId: leafId });
+        });
+    };
+    /** The person's edited first message: a sibling of the one in `beforeEach`, at the top of the chat. */
+    const editedPrompt = async () => await userRow([{ text: "remind me to chase the invoice, better worded", type: "text" }], { parentMessageId: "root" });
+
+    it("is created on a clean edited branch, though a result the abandoned one fetched is a newer row than the first message", async () => {
+        await toolResultRow("webSearch", { parentMessageId: promptId });
+
+        const edited = await editedPrompt();
+
+        await proposeCall({ parentMessageId: edited });
+        await branchTo(callId());
+
+        expect(await statusOfApproval()).toBe("created");
+        expect(await triggers()).toHaveLength(1);
+    });
+
+    it("is created on a clean edited branch, though someone else wrote on the abandoned one", async () => {
+        await userRow([{ text: "and tell them", type: "text" }], { parentMessageId: promptId, userId: "user-b" });
+
+        const edited = await editedPrompt();
+
+        await proposeCall({ parentMessageId: edited });
+        await branchTo(callId());
+
+        expect(await statusOfApproval()).toBe("created");
+    });
+
+    it("is refused, though everything on it is clean, when its path is too long to be walked down to the oldest row the model could have read", async () => {
+        // A memory lookup at the top is a tool row, so the oldest candidate is that row; over a thousand clean rows lie between it and the proposal.
+        await toolResultRow("searchMemory");
+
+        const first = rowCount + 1;
+
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 1005; index += 1) {
+                await ctx.db.insert("messages", {
+                    message: { content: [{ text: `note ${String(index)}`, type: "text" }], role: "user" },
+                    order: first + index,
+                    status: "success",
+                    stepOrder: 0,
+                    threadId,
+                    tool: false,
+                });
+            }
+        });
+        rowCount = first + 1005 - 1;
+
+        await proposeCall();
+        await branchTo(callId());
+
+        const outcome = await approve();
+
+        expect(outcome.status).toBe("refused");
+        expect(outcome.text).toContain("could not be read");
+        expect(await triggers()).toHaveLength(0);
+    });
+
+    it("is refused when the branch it was proposed on holds the web result, or another's words", async () => {
+        const edited = await editedPrompt();
+        const found = await toolResultRow("webSearch", { parentMessageId: edited });
+
+        await proposeCall({ parentMessageId: found });
+        await branchTo(callId());
+
+        expect(await statusOfApproval()).toBe("refused");
+        expect(await triggers()).toHaveLength(0);
+    });
+
+    it("is refused when someone else wrote on the branch it was proposed on", async () => {
+        const edited = await editedPrompt();
+        const theirs = await userRow([{ text: "also tell them", type: "text" }], { parentMessageId: edited, userId: "user-b" });
+
+        await proposeCall({ parentMessageId: theirs });
+        await branchTo(callId());
+
+        expect(await statusOfApproval()).toBe("refused");
     });
 });
 

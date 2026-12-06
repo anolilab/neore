@@ -1,12 +1,13 @@
 /**
- * Whether the messages a follow-up was proposed from could have written the request: attached text, a page, a server's or a device's
+ * Whether the messages a follow-up was proposed from could have written the request: text the person did not type, attached text, a page, a server's or a device's
  * result, a knowledge-base document or a past chat, or anything a summary or a goal's review note folded away. The person's own
  * memories do not count. It reads MESSAGES, so it is applied to the thread's saved rows when the follow-up is created
  * (`chat/follow-ups.ts`): an approved call runs with no messages of its own (`agent/client/tool-approval.ts`), and a verdict the
  * model could carry would be one it could change.
  */
 import { computeTaint, standInTaint } from "../../devices/lib/taint";
-import { messagesCarryAttachedText } from "./attached-text";
+import { hasNotTypedMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
+import { messageCarriesOutsideAgentText, messagesCarryAttachedText } from "./attached-text";
 
 /** Source kinds whose text the person did not write: any of them in the context refuses the call (page, tool output, attached text). */
 const UNTRUSTED_SOURCES: ReadonlySet<string> = new Set(["device", "files", "mcp", "web"]);
@@ -44,6 +45,14 @@ const knowledgeIsOwnMemory = (messages: ReadonlyArray<{ content?: unknown }>): b
  */
 export const historyProblem = (messages: ReadonlyArray<unknown>, attachedFiles = false): string | undefined => {
     const list = messages as Messages;
+
+    // Text that reaches a row as the person's own though they did not type it: a draft from a link, the desktop shell or an extension,
+    // an admin's words while acting as the owner (`not-typed-text.ts`), or an outside program's. The row names the owner, so the author
+    // check does not see it. Anything unknown in the mark reads as marked.
+    if (list.some((message) => hasNotTypedMarks(notTypedMarksOfMessage(message)) || messageCarriesOutsideAgentText(message))) {
+        return "Some of what this chat holds was not typed by the person (a draft from a link or an extension, an admin acting for them, or an outside program), so it could have written the request. Ask the person to set it up again in a new chat.";
+    }
+
     const taint = computeTaint(list);
 
     if (

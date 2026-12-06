@@ -850,6 +850,7 @@ export const loadRunContext = async (
             personalization: personalization !== undefined || Boolean(prefs.location) || Boolean(prefs.language),
             personalizationByImpersonator: prefs.personalizationByImpersonator,
             project: Boolean(project),
+            projectByOthers: project !== null && project !== undefined && project.foreignOwner !== false,
             systemPrompt: customSystemPrompt ? systemPromptSource : undefined,
             threadLanguage: Boolean(args.threadLanguage),
         }),

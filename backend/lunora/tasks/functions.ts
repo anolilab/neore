@@ -54,6 +54,7 @@ import { isValidBranchName, parseRepoUrl } from "../coding-agents/commands";
 import { vCodingAgentAssignment } from "../coding-agents/validators";
 import { MAX_LENGTH } from "../lib/validators";
 import { readableProject, writableProject } from "../projects/functions";
+import { assertAgentFollowUpPlace } from "../chat/follow-up-cap";
 import { throwForbidden } from "../lib/error-helpers";
 import { isThreadLocked } from "../lib/thread-lock";
 
@@ -736,6 +737,11 @@ export const updateTask = authMutation
         const definition = await resolveDefinition(ctx, { organizationId: skillOrganizationId, userId }, args, tasks, args.taskId);
         const { now } = ctx;
         let nextRunAt: number | undefined;
+
+        // Giving a task the assistant made its schedule back puts it in force again, which takes one of the person's places for them.
+        if (task.createdBy === "agent" && task.recurring !== true && definition.recurring === true) {
+            await assertAgentFollowUpPlace(ctx, userId);
+        }
 
         if (definition.cronExpression) {
             // Keep the pending firing unless the schedule itself changed.

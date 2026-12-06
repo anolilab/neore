@@ -72,6 +72,7 @@ describe("scheduleFollowUp", () => {
         ["the thread's response language, free text for anyone who could write in it", ["instructions", "thread-language"]],
         ["text an admin wrote while acting as the owner", ["instructions", "personalization-impersonated"]],
         ["a teammate's instructions written by an admin acting as the owner", ["instructions", "teammate-impersonated"]],
+        ["a project another member owns, whose context and rule files only that member can edit", ["instructions", "project-shared"]],
         ["a prompt whose pieces were never recorded", ["unrecorded"]],
         // A skill's author is not recorded where the kinds are (`skills` rows hold a client-supplied `source`, and the run is handed only the
         // name, description and slug): the person's own, a marketplace install and an organization's shared skill cannot be told apart.

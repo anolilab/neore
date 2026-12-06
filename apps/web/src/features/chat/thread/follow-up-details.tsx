@@ -8,6 +8,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { FollowUpInput } from "@neore/backend/follow-up-input";
+import { parseFollowUpInstant } from "@neore/backend/follow-up-time";
+import { Button } from "@neore/ui/components/button";
 import type { FC } from "react";
 
 import { useScheduleLabel } from "@/features/tasks/hooks/use-schedule-label";
@@ -37,6 +39,8 @@ interface FollowUpDetailsProps {
     isOwner: boolean;
     /** The next run of a recurring task, from the schedule's own code; `null` for a reminder, or a schedule that cannot be computed. */
     nextRun: number | null;
+    /** The settings that hold the person's zone failed to load: what went wrong, and how to ask again. `null` while they load or once they have. */
+    settingsError: { message: string; retry: () => void } | null;
     /** The person's zone once their settings have loaded; `null` while they have not, when no time is shown in a guessed zone. */
     timeZone: string | null;
     /** A reminder's time is under the minimum lead the creating write accepts: Approve is withheld, and the card says why. */
@@ -45,7 +49,7 @@ interface FollowUpDetailsProps {
     unreadable: boolean;
 }
 
-const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, nextRun, timeZone, tooClose, unreadable }) => {
+const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, nextRun, settingsError, timeZone, tooClose, unreadable }) => {
     const { i18n, t } = useLingui();
     const scheduleLabel = useScheduleLabel();
 
@@ -53,13 +57,15 @@ const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, nextRun,
         return <p className="text-muted-foreground mt-2 text-sm">{t`A follow-up is waiting for the chat owner to approve.`}</p>;
     }
 
-    const at = followUp.when === undefined ? NaN : Date.parse(followUp.when);
+    // The instant the creating write stores (the shared parser rounds to the second), not what a plain date parse reads.
+    const at = followUp.when === undefined ? undefined : parseFollowUpInstant(followUp.when);
     const cron = followUp.cron ?? "";
+    const waitingForZone = settingsError === null ? t`Loading your time zone…` : t`Your time zone is not known yet.`;
     let reminderMoment = followUp.when ?? "";
 
     if (timeZone === null) {
-        reminderMoment = t`Loading your time zone…`;
-    } else if (!Number.isNaN(at)) {
+        reminderMoment = waitingForZone;
+    } else if (at !== undefined) {
         reminderMoment = formatMoment(at, i18n.locale, timeZone);
     }
 
@@ -67,6 +73,14 @@ const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, nextRun,
 
     return (
         <>
+            {settingsError !== null && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-sm" role="alert">
+                    <span className="text-destructive">{t`Your settings could not be loaded, so the time cannot be shown in your time zone: ${settingsError.message}`}</span>
+                    <Button onClick={settingsError.retry} size="sm" type="button" variant="outline">
+                        {t`Try again`}
+                    </Button>
+                </div>
+            )}
             {tooClose && (
                 <p className="text-destructive mt-2 text-sm" role="alert">
                     {t`This reminder's time is too close to set up now. Deny it and ask for a new time.`}
@@ -95,9 +109,7 @@ const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, nextRun,
                                 <span>{scheduleLabel(cron)}</span>
                                 <span className="text-muted-foreground block text-xs">{t`Schedule (UTC): ${cron}`}</span>
                                 {nextRun !== null && (
-                                    <span className="block text-xs">
-                                        {timeZone === null ? t`Loading your time zone…` : t`Next run for you: ${nextRunText}`}
-                                    </span>
+                                    <span className="block text-xs">{timeZone === null ? waitingForZone : t`Next run for you: ${nextRunText}`}</span>
                                 )}
                             </>
                         )}

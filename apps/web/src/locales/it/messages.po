@@ -344,7 +344,7 @@ msgid "{0, plural, one {# member} other {# members}}"
 msgstr "{0, plural, one {# membro} other {# membri}}"
 
 #. placeholder {0}: forgotten.length
-#: src/features/chat/thread/tool-approval.tsx:328
+#: src/features/chat/thread/tool-approval.tsx:338
 msgid "{0, plural, one {# memory is waiting for the chat owner to confirm.} other {# memories are waiting for the chat owner to confirm.}}"
 msgstr "{0, plural, one {# ricordo è in attesa della conferma del proprietario della chat.} other {# ricordi sono in attesa della conferma del proprietario della chat.}}"
 
@@ -2134,7 +2134,7 @@ msgstr "Un file che solo il proprietario può leggere (nessun portachiavi dispon
 msgid "A file read when needed needs a line saying when to read it."
 msgstr "Un file letto quando serve ha bisogno di una riga che dica quando leggerlo."
 
-#: src/features/chat/thread/follow-up-details.tsx:53
+#: src/features/chat/thread/follow-up-details.tsx:57
 msgid "A follow-up is waiting for the chat owner to approve."
 msgstr ""
 
@@ -3836,11 +3836,11 @@ msgstr "Tutti i casi d’uso"
 msgid "All Users"
 msgstr "Tutti gli utenti"
 
-#: src/features/chat/thread/tool-approval.tsx:357
+#: src/features/chat/thread/tool-approval.tsx:367
 msgid "Allow \"{tool}\" from {server}?"
 msgstr "Consentire \"{tool}\" da {server}?"
 
-#: src/features/chat/thread/tool-approval.tsx:357
+#: src/features/chat/thread/tool-approval.tsx:367
 msgid "Allow \"{tool}\"?"
 msgstr "Consentire \"{tool}\"?"
 
@@ -3856,11 +3856,11 @@ msgstr "Consentire «delete_files» dal server delle bozze?"
 #~ msgid "Allow {tool} for today"
 #~ msgstr "Consenti {tool} per oggi"
 
-#: src/features/chat/thread/tool-approval.tsx:169
+#: src/features/chat/thread/tool-approval.tsx:170
 msgid "Allow for 1 hour"
 msgstr "Consenti per 1 ora"
 
-#: src/features/chat/thread/tool-approval.tsx:175
+#: src/features/chat/thread/tool-approval.tsx:176
 msgid "Allow for today"
 msgstr "Consenti per oggi"
 
@@ -3927,12 +3927,12 @@ msgstr "Stanno visualizzando anche"
 msgid "Always"
 msgstr "Sempre"
 
-#: src/features/chat/thread/tool-approval.tsx:162
+#: src/features/chat/thread/tool-approval.tsx:163
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:35
 msgid "Always allow"
 msgstr "Consenti sempre"
 
-#: src/features/chat/thread/tool-approval.tsx:160
+#: src/features/chat/thread/tool-approval.tsx:161
 msgid "Always allow {tool}"
 msgstr "Consenti sempre {tool}"
 
@@ -4423,14 +4423,14 @@ msgid "Approvals in Neore: a tool you set to Ask stops before it runs, and you d
 msgstr "Approvazioni in Neore: uno strumento impostato su Chiedi si ferma prima di essere eseguito, e decidi tu con l’input esatto davanti."
 
 #: src/features/auth/components/device-approval.tsx:242
-#: src/features/chat/thread/tool-approval.tsx:153
+#: src/features/chat/thread/tool-approval.tsx:154
 #: src/features/develop/components/review-panel.tsx:64
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:32
 #: src/features/tasks/components/task-detail-dialog.tsx:104
 msgid "Approve"
 msgstr "Approva"
 
-#: src/features/chat/thread/tool-approval.tsx:151
+#: src/features/chat/thread/tool-approval.tsx:152
 msgid "Approve {tool} once"
 msgstr "Approva {tool} una volta"
 
@@ -4458,7 +4458,7 @@ msgstr "Approva la richiesta nell’app desktop su {name}."
 msgid "Approved"
 msgstr "Approvata"
 
-#: src/features/chat/thread/tool-approval.tsx:114
+#: src/features/chat/thread/tool-approval.tsx:115
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:23
 msgid "Approved — running tool"
 msgstr "Approvato: esecuzione dello strumento"
@@ -9808,7 +9808,7 @@ msgid "Could not send your answer."
 msgstr "Impossibile inviare la tua risposta."
 
 #: src/features/chat/thread/ask-user-prompt.tsx:115
-#: src/features/chat/thread/tool-approval.tsx:103
+#: src/features/chat/thread/tool-approval.tsx:104
 msgid "Could not send your answer. Please try again."
 msgstr "Impossibile inviare la tua risposta. Riprova."
 
@@ -11385,7 +11385,7 @@ msgstr "Attività impegnative in cui contano soprattutto la massima capacità de
 msgid "Denied"
 msgstr "Negato"
 
-#: src/features/chat/thread/tool-approval.tsx:112
+#: src/features/chat/thread/tool-approval.tsx:113
 msgid "Denied — continuing without it"
 msgstr "Rifiutato: si prosegue senza"
 
@@ -11406,12 +11406,12 @@ msgid "Density updated"
 msgstr "Densità aggiornata"
 
 #: src/features/auth/components/device-approval.tsx:233
-#: src/features/chat/thread/tool-approval.tsx:157
+#: src/features/chat/thread/tool-approval.tsx:158
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:34
 msgid "Deny"
 msgstr "Rifiuta"
 
-#: src/features/chat/thread/tool-approval.tsx:155
+#: src/features/chat/thread/tool-approval.tsx:156
 msgid "Deny {tool}"
 msgstr "Rifiuta {tool}"
 
@@ -13846,7 +13846,7 @@ msgstr "Tutto quello che devi sapere su Neore."
 msgid "Exact match"
 msgstr "Corrispondenza esatta"
 
-#: src/features/chat/thread/follow-up-details.tsx:107
+#: src/features/chat/thread/follow-up-details.tsx:121
 msgid "Exactly what it will be told to do, with nobody present"
 msgstr ""
 
@@ -16175,7 +16175,7 @@ msgstr "Foresta"
 msgid "forget"
 msgstr "dimentica"
 
-#: src/features/chat/thread/tool-approval.tsx:336
+#: src/features/chat/thread/tool-approval.tsx:346
 msgid "Forget these memories?"
 msgstr "Dimenticare questi ricordi?"
 
@@ -20997,8 +20997,7 @@ msgstr "Caricamento di server, connettori e computer…"
 msgid "Loading your skills…"
 msgstr "Caricamento delle tue skill…"
 
-#: src/features/chat/thread/follow-up-details.tsx:61
-#: src/features/chat/thread/follow-up-details.tsx:99
+#: src/features/chat/thread/follow-up-details.tsx:63
 msgid "Loading your time zone…"
 msgstr ""
 
@@ -21924,7 +21923,7 @@ msgstr "Ricordi"
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "Ricordi che l’IA ha smesso di usare, e perché. Ripristinane uno per usarlo di nuovo."
 
-#: src/features/chat/thread/tool-approval.tsx:321
+#: src/features/chat/thread/tool-approval.tsx:331
 msgid "Memories to forget"
 msgstr "Ricordi da dimenticare"
 
@@ -23095,7 +23094,7 @@ msgstr "nome"
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:478
 #: src/features/auth/components/settings/account/update-name-card.tsx:23
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx:125
-#: src/features/chat/thread/follow-up-details.tsx:82
+#: src/features/chat/thread/follow-up-details.tsx:96
 #: src/features/devices/components/devices-settings.tsx:553
 #: src/features/evals/components/dataset-form-dialog.tsx:81
 #: src/features/knowledge/components/collection-dialog.tsx:57
@@ -23769,7 +23768,7 @@ msgstr "domanda successiva"
 #~ msgid "Next run for you: {0}"
 #~ msgstr ""
 
-#: src/features/chat/thread/follow-up-details.tsx:99
+#: src/features/chat/thread/follow-up-details.tsx:113
 msgid "Next run for you: {nextRunText}"
 msgstr ""
 
@@ -29632,7 +29631,7 @@ msgstr "ricorda"
 msgid "Remember me"
 msgstr "Ricordami"
 
-#: src/features/chat/thread/follow-up-details.tsx:86
+#: src/features/chat/thread/follow-up-details.tsx:100
 msgid "Reminder, once, at"
 msgstr ""
 
@@ -31352,7 +31351,7 @@ msgstr "Descrizione della scena"
 msgid "Schedule"
 msgstr "Pianificazione"
 
-#: src/features/chat/thread/follow-up-details.tsx:96
+#: src/features/chat/thread/follow-up-details.tsx:110
 msgid "Schedule (UTC): {cron}"
 msgstr ""
 
@@ -32466,7 +32465,7 @@ msgstr "Configura gli agenti di programmazione sui tuoi computer."
 msgid "Set up coding agents on your own machines. Skip any step and come back later."
 msgstr "Configura gli agenti di programmazione sulle tue macchine. Salta qualsiasi passaggio e torna più tardi."
 
-#: src/features/chat/thread/tool-approval.tsx:289
+#: src/features/chat/thread/tool-approval.tsx:299
 msgid "Set up this follow-up?"
 msgstr ""
 
@@ -32857,7 +32856,7 @@ msgstr "Mostra orari"
 msgid "Show up to {rowLimit} rows ({byteCount} bytes)"
 msgstr "Mostra fino a {rowLimit} righe ({byteCount} byte)"
 
-#: src/features/chat/thread/tool-approval.tsx:144
+#: src/features/chat/thread/tool-approval.tsx:145
 msgid "Show what it will send"
 msgstr "Mostra cosa invierà"
 
@@ -35435,7 +35434,7 @@ msgstr "Attività rifiutata"
 msgid "Task views"
 msgstr "Viste delle attività"
 
-#: src/features/chat/thread/follow-up-details.tsx:86
+#: src/features/chat/thread/follow-up-details.tsx:100
 msgid "Task, repeating"
 msgstr ""
 
@@ -37880,7 +37879,7 @@ msgstr "Questo prompt configurerà:"
 msgid "This pull request already has as many threads linked as it can keep."
 msgstr "Questa pull request ha già collegato il massimo di thread che può conservare."
 
-#: src/features/chat/thread/follow-up-details.tsx:72
+#: src/features/chat/thread/follow-up-details.tsx:86
 msgid "This reminder's time is too close to set up now. Deny it and ask for a new time."
 msgstr ""
 
@@ -37920,7 +37919,7 @@ msgstr "Questa revisione è troppo lunga per essere conservata: contiene al mass
 msgid "This run is no longer available."
 msgstr "Questa esecuzione non è più disponibile."
 
-#: src/features/chat/thread/follow-up-details.tsx:77
+#: src/features/chat/thread/follow-up-details.tsx:91
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
 msgstr ""
 
@@ -38948,6 +38947,7 @@ msgstr "Prova a modificare i termini di ricerca."
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1275
 #: src/features/chat/guest-links/guest-page.tsx:269
 #: src/features/chat/shared/shared-thread-list.tsx:282
+#: src/features/chat/thread/follow-up-details.tsx:80
 #: src/features/connection/components/offline-screen.tsx:64
 #: src/features/develop/components/files-tab.tsx:403
 #: src/features/develop/components/thread-pull-requests.tsx:357
@@ -41049,7 +41049,7 @@ msgstr "In attesa del proprietario"
 msgid "Waiting for the owner to answer"
 msgstr "In attesa della risposta del proprietario"
 
-#: src/features/chat/thread/tool-approval.tsx:109
+#: src/features/chat/thread/tool-approval.tsx:110
 msgid "Waiting for the owner to approve"
 msgstr "In attesa dell'approvazione del proprietario"
 
@@ -41077,7 +41077,7 @@ msgstr "In attesa della tua risposta in {0}"
 #: src/features/chat/split/pane-tab-strip.tsx:112
 #: src/features/chat/thread-list/thread-node.tsx:943
 #: src/features/chat/thread-list/thread-node.tsx:957
-#: src/features/chat/thread/tool-approval.tsx:109
+#: src/features/chat/thread/tool-approval.tsx:110
 #: src/features/home/components/home-page.tsx:119
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:20
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx:60
@@ -42638,6 +42638,11 @@ msgstr "La tua sessione è scaduta. Ricarica la pagina e accedi di nuovo."
 msgid "Your session is not fresh. Please sign out and sign back in to delete your account."
 msgstr "La tua sessione non è recente. Esci e accedi di nuovo per eliminare il tuo account."
 
+#. placeholder {0}: settingsError.message
+#: src/features/chat/thread/follow-up-details.tsx:78
+msgid "Your settings could not be loaded, so the time cannot be shown in your time zone: {0}"
+msgstr ""
+
 #: src/features/chat/aside/aside-panel.tsx:301
 msgid "Your side question"
 msgstr "La tua domanda a parte"
@@ -42654,7 +42659,11 @@ msgstr "I tuoi tag"
 msgid "Your Team plans will be cancelled"
 msgstr "I tuoi piani Team verranno annullati"
 
-#: src/features/chat/thread/follow-up-details.tsx:91
+#: src/features/chat/thread/follow-up-details.tsx:63
+msgid "Your time zone is not known yet."
+msgstr ""
+
+#: src/features/chat/thread/follow-up-details.tsx:105
 msgid "Your time zone: {timeZone}"
 msgstr ""
 

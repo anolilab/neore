@@ -50,6 +50,7 @@ import { chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, taskAccessProblem } 
 import { isTaskModelAllowed } from "../tasks/logic";
 import { advanceStreak, modelUnavailableMessage, pausedNoticeBody, runOutcome } from "./failure-streak";
 import type { RunOutcome } from "./failure-streak";
+import { assertAgentFollowUpPlace as assertFollowUpPlace } from "../chat/follow-up-cap";
 import { armEventTrigger, assertThreadWatchable, assertWatcherCapacity } from "./events";
 import { normalizeEventSource, sameEventSource, watchesSomethingElse } from "./event-sources";
 import type { EventSourceConfig, WebhookSignatureScheme } from "./validators";
@@ -439,6 +440,13 @@ const switchOnNewEventTrigger = async (context: MutationCtx, triggerId: Id<"trig
 
     await context.db.patch("triggers", triggerId, { enabled: true, enabledAt: now, failureStreak: 0, updatedAt: now, ...eventArm });
     await noteShardDue(context, eventArm.nextTriggerAt, userId);
+};
+
+/** Switching a reminder the assistant made back on takes one of the person's places for its follow-ups, as creating one does. */
+const assertAgentFollowUpPlace = async (context: Pick<MutationCtx, "db">, trigger: Doc<"triggers">): Promise<void> => {
+    if (trigger.createdBy === "agent") {
+        await assertFollowUpPlace(context, trigger.userId);
+    }
 };
 
 /**
@@ -852,6 +860,7 @@ export const setTriggerEnabled = authMutation
 
         if (switchingEventOn) {
             await assertWatcherCapacity(context, userId);
+            await assertAgentFollowUpPlace(context, trigger);
         }
 
         if (args.enabled && trigger.type === "schedule" && trigger.nextTriggerAt === undefined && firstRun === undefined) {
@@ -1656,6 +1665,10 @@ export const setTriggerEnabledInternal = internalMutation
         const trigger = await ctx.db.get("triggers", triggerId);
         const firstRun = enabled && trigger ? firstRunOf(trigger, ctx.now) : undefined;
         const eventArm = enabled && trigger?.type === "event" && trigger.enabled !== true ? armEventTrigger(trigger, ctx.now) : undefined;
+
+        if (eventArm !== undefined && trigger) {
+            await assertAgentFollowUpPlace(ctx, trigger);
+        }
 
         await ctx.db.patch("triggers", triggerId, {
             enabled,

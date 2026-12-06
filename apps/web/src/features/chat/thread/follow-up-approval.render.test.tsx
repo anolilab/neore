@@ -28,11 +28,13 @@ vi.mock("@lingui/react/macro", () => {
         },
     };
 });
-const { mutate, settings, viewer } = vi.hoisted(() => {
+const { mutate, refetchSettings, settings, viewer } = vi.hoisted(() => {
     return {
         mutate: vi.fn(),
-        // What `useUserSettings` answers: `loaded: false` is a query that has not resolved, `data` the row (null: none yet saved).
-        settings: { data: { timezone: "Asia/Tokyo" } as { timezone?: string } | null, loaded: true },
+        // A refetch answers with a promise, as the query's own does.
+        refetchSettings: vi.fn(async () => await {}),
+        // What `useUserSettings` answers: `loaded: false` is a query that has not resolved, `data` the row (null: none yet saved), `error` one that failed.
+        settings: { data: { timezone: "Asia/Tokyo" } as { timezone?: string } | null, error: undefined as Error | undefined, loaded: true },
         viewer: { id: "owner" },
     };
 });
@@ -54,7 +56,13 @@ vi.mock("@/features/auth/hooks/use-auth-session", () => {
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
     return {
         useUserSettings: () => {
-            return { data: settings.loaded ? settings.data : undefined, isSuccess: settings.loaded };
+            return {
+                data: settings.loaded ? settings.data : undefined,
+                error: settings.error ?? null,
+                isError: settings.error !== undefined,
+                isSuccess: settings.loaded,
+                refetch: refetchSettings,
+            };
         },
     };
 });
@@ -110,8 +118,11 @@ const NEXT_RUN_DEC_3 = /Next run for you: Thursday, December 3, 2026 at 6:00:00 
 const NEXT_RUN_DEC_4 = /Next run for you: Friday, December 4, 2026 at 6:00:00 PM/;
 const TOO_CLOSE = /too close to set up now/;
 const LOADING_ZONE = /Loading your time zone/;
+const STORED_SECOND = /December 11, 2026 at 5:00:01 PM/;
+const TRY_AGAIN = /Try again/;
 
 const PROMPT = "Chase the invoice with Acme.\nMention order 4411 and keep it short.";
+const FRACTIONAL_REMINDER = { instructions: PROMPT, kind: "reminder", title: "Invoice", when: "2026-12-11T09:00:00.9999+01:00" };
 const REMINDER = { instructions: PROMPT, kind: "reminder", title: "Invoice", when: "2026-12-11T09:00:00+01:00" };
 const TASK = { cron: "0 8 * * 1", instructions: "Summarise last week's notes", kind: "task", title: "Weekly notes" };
 
@@ -121,7 +132,9 @@ beforeEach(() => {
     viewer.id = "owner";
     settings.data = { timezone: "Asia/Tokyo" };
     settings.loaded = true;
+    settings.error = undefined;
     mutate.mockClear();
+    refetchSettings.mockClear();
 });
 
 afterEach(() => {
@@ -349,6 +362,37 @@ describe("the follow-up approval card", () => {
 
             expect(mutate).toHaveBeenCalledTimes(1);
         });
+    });
+
+    it("shows the stored instant of a reminder whose time has fractions: the shared parser rounds 09:00:00.9999 up to the next second", () => {
+        render(<ToolApproval part={part(FRACTIONAL_REMINDER)} />);
+
+        // 09:00:00.9999 at +01:00 is stored as 08:00:01.000 UTC, which is 17:00:01 in Tokyo; a plain `Date.parse` would show second 00.
+        expect(screen.getByText(STORED_SECOND)).toBeTruthy();
+    });
+
+    it("says the settings could not be loaded when they failed, with a retry, Approve withheld and Deny still available", () => {
+        settings.loaded = false;
+        settings.error = new Error("Network down");
+        render(<ToolApproval part={part(REMINDER)} />);
+
+        expect(screen.getByRole("alert").textContent).toContain("Network down");
+        expect(screen.queryByText(LOADING_ZONE)).toBeNull();
+        expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: DENY_BUTTON }) as HTMLButtonElement).disabled).toBe(false);
+
+        fireEvent.click(screen.getByRole("button", { name: TRY_AGAIN }));
+
+        expect(refetchSettings).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the card usable when a refresh of settings that had loaded fails: the zone it holds is still the person's", () => {
+        settings.error = new Error("Network down");
+        render(<ToolApproval part={part(REMINDER)} />);
+
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.getByText(ZONE_NOTE)).toBeTruthy();
+        expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(false);
     });
 
     it("keeps Approve disabled, and shows no guessed zone, while the settings that hold the person's zone load", () => {

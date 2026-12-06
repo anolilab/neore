@@ -224,7 +224,12 @@ interface FollowUpApprovalProps {
  */
 const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, input, isOwner, threadId, tool }) => {
     const { t } = useLingui();
-    const { data: settings, isSuccess } = useUserSettings();
+    const { data: settings, error, isError, refetch } = useUserSettings();
+    // The person's zone is known once settings have loaded, even when a later refresh failed: what is held is still theirs.
+    const settingsLoaded = settings !== undefined;
+    const refetchSettings = (): undefined => {
+        refetch().catch(() => undefined);
+    };
     // The card shows the first run the approval will set, which is read at NOW and moves on while the card waits: the first firing that is
     // far enough ahead (`nextFiring`), so a run that comes within the minimum interval is replaced by the one after it before it passes.
     const [now, setNow] = useState(() => Date.now());
@@ -280,7 +285,7 @@ const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, inp
     return (
         <ToolApprovalCard
             approvalId={approvalId}
-            approveBlocked={!isSuccess || unreadable || tooClose}
+            approveBlocked={!settingsLoaded || unreadable || tooClose}
             beforeApprove={approveIfCurrent}
             canAllowForAPeriod={false}
             details={
@@ -288,7 +293,8 @@ const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, inp
                     followUp={followUp}
                     isOwner={isOwner}
                     nextRun={nextRun}
-                    timeZone={isSuccess ? usableTimeZone(settings?.timezone) : null}
+                    settingsError={!settingsLoaded && isError ? { message: error.message, retry: refetchSettings } : null}
+                    timeZone={settingsLoaded ? usableTimeZone(settings?.timezone) : null}
                     tooClose={tooClose}
                     unreadable={unreadable}
                 />

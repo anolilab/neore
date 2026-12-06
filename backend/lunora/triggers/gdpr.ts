@@ -101,6 +101,7 @@ export const collectTriggersForExport = internalQuery
                     quietWhenEmpty: trigger.quietWhenEmpty ?? null,
                     searchMode: trigger.searchMode ?? null,
                     sourceThreadId: trigger.sourceThreadId ?? null,
+                    sourceToolCallId: trigger.sourceToolCallId ?? null,
                     systemPrompt: trigger.systemPrompt,
                     timezone: trigger.timezone,
                     triggerCount: trigger.triggerCount ?? 0,

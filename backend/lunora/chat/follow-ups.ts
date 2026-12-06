@@ -15,6 +15,7 @@ import { v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { walkPath } from "../agent/branch-rows";
 import { listMessagesPage } from "../agent/messages";
 import { DEFAULT_RECENT_MESSAGES } from "../agent/shared";
 import { attachmentTaint, threadHandoffTaint, threadSummaryTaint } from "../agent/thread-summary-taint";
@@ -27,7 +28,8 @@ import { insertTask } from "../tasks/functions";
 import { isTaskModelAllowed } from "../tasks/logic";
 import { insertTrigger } from "../triggers/functions";
 import { historyProblem, holdsToolCall } from "./lib/follow-up-context";
-import { followUpProblem, MAX_AGENT_AUTOMATIONS, parseFollowUpInstant } from "./lib/follow-up-input";
+import { agentCapRefusal } from "./follow-up-cap";
+import { followUpProblem, parseFollowUpInstant } from "./lib/follow-up-input";
 import { requestedChatRefusal } from "./lib/private-chat";
 
 /** The claim on one tool call: a redelivered approval finds it and creates nothing more. */
@@ -100,7 +102,8 @@ const proposalRow = async (ctx: MutationCtx, threadId: Id<"threads">, toolCallId
  * top N is in the top N of its own kind, so reading the newest N of each kind apart (never more than twice N rows) can only add rows.
  * The limits: it judges up to 2N rows, so it may refuse for a row the model did not see, never the other way round; it assumes the run's
  * context is the default N (`contextOptions.recentMessages`, which the interactive chat run does not change, and no run turns on the
- * context's text or vector search, whose hits would sit outside both reads); and it reads every branch of the chat, not only the path.
+ * context's text or vector search, whose hits would sit outside both reads). Its rows are those of every branch; the caller keeps the
+ * ones on the proposal's path (`candidatesOnPath`).
  */
 const rowsTheModelCouldHaveRead = async (ctx: MutationCtx, threadId: Id<"threads">, proposal: Doc<"messages">): Promise<Doc<"messages">[]> => {
     const args = {
@@ -114,6 +117,42 @@ const rowsTheModelCouldHaveRead = async (ctx: MutationCtx, threadId: Id<"threads
     const { page: tool } = await listMessagesPage(ctx, args, { toolOnly: true });
 
     return [...plain, ...tool].toSorted((a, b) => a.order - b.order || a.stepOrder - b.stepOrder);
+};
+
+/** What the walk up the proposal's path may read: far under a transaction's limit, which the candidate rows have already used some of. */
+const PATH_WALK_BYTES = 8 * 1024 * 1024;
+
+/** The most path rows the walk visits, from the proposal down to the oldest candidate. */
+const PATH_WALK_ROWS = 1000;
+
+/**
+ * The candidates that lie on the path the run read: the proposal's ancestors (the prompt's and the chain of the reply that led to the
+ * proposal), as the model's own read filters its page (`agent/client/search.ts`, `contextPathIds`). A chat that was never branched has
+ * every row on its one path. Rows of an edited-away or regenerated branch are not on it, so what an abandoned branch fetched or who
+ * wrote there cannot refuse a follow-up proposed on the branch the person kept. `undefined` when the path cannot be established (the
+ * proposal is not found at the top of the walk, or the walk was cut by its budget before the oldest candidate): the caller refuses.
+ */
+const candidatesOnPath = async (
+    ctx: MutationCtx,
+    thread: Doc<"threads">,
+    proposal: Doc<"messages">,
+    candidates: Doc<"messages">[],
+): Promise<Doc<"messages">[] | undefined> => {
+    if (!thread.activeLeafMessageId || candidates.length === 0) {
+        return candidates;
+    }
+
+    const stopBelowOrder = Math.min(...candidates.map((row) => row.order));
+    const meter = { limit: PATH_WALK_BYTES, used: 0 };
+    const { next, rows } = await walkPath(ctx, thread._id, proposal, { limit: PATH_WALK_ROWS, meter, stopBelowOrder });
+
+    if (rows[0]?._id !== proposal._id || (next !== null && next.order >= stopBelowOrder)) {
+        return undefined;
+    }
+
+    const onPath = new Set(rows.map((row) => row._id as string));
+
+    return candidates.filter((row) => onPath.has(row._id as string));
 };
 
 /** Rows read for the rows one call made in one chat (one expected): the index names the person, the chat and the call, so no other chat's row is in the way. */
@@ -135,33 +174,6 @@ const createdByCall = async (ctx: MutationCtx, userId: string, threadId: string,
         .take(CALL_LOOKUP_ROWS);
 
     return [...tasks, ...triggers].some((row) => row.createdBy === "agent");
-};
-
-/**
- * Rows read for each count: far above what one person can hold (20 recurring tasks, 10 switched-on watchers), so a read that
- * reaches it cannot be trusted and counts as at the cap rather than as a partial count.
- */
-const COUNT_CEILING = 100;
-
-/**
- * The agent-created automations still in force: recurring tasks, and reminders that are switched on (a fired one switches itself off).
- * Two bounded indexed reads, never every row the person owns, both scoped to the person: their recurring tasks and their switched-on event triggers.
- */
-const countActiveAgentAutomations = async (ctx: MutationCtx, userId: string): Promise<number> => {
-    const tasks = await ctx.db
-        .query("tasks")
-        .withIndex("by_user_and_recurring", (q) => q.eq("userId", userId).eq("recurring", true))
-        .take(COUNT_CEILING);
-    const triggers = await ctx.db
-        .query("triggers")
-        .withIndex("by_userId_type_enabled", (q) => q.eq("userId", userId).eq("type", "event").eq("enabled", true))
-        .take(COUNT_CEILING);
-
-    if (tasks.length >= COUNT_CEILING || triggers.length >= COUNT_CEILING) {
-        return MAX_AGENT_AUTOMATIONS;
-    }
-
-    return tasks.filter((task) => task.createdBy === "agent").length + triggers.filter((trigger) => trigger.createdBy === "agent").length;
 };
 
 const vFollowUpResult = v.object({
@@ -240,7 +252,11 @@ export const createFollowUp = internalMutation
             return refused("What this chat held when the follow-up was proposed could not be read, so it cannot be judged. Ask the person to set it up again.");
         }
 
-        const rows = await rowsTheModelCouldHaveRead(ctx, args.threadId, proposed);
+        const rows = await candidatesOnPath(ctx, thread, proposed, await rowsTheModelCouldHaveRead(ctx, args.threadId, proposed));
+
+        if (rows === undefined) {
+            return refused("The path this follow-up was proposed on could not be read, so it cannot be judged. Ask the person to set it up again.");
+        }
 
         // Words someone else typed in this chat (a collaborator of a chat shared for editing, private again since) could have written the
         // request, and the owner's own check of the chat cannot see them: the row names its author (as `quickCheckAllowed` reads it).
@@ -272,8 +288,10 @@ export const createFollowUp = internalMutation
             return refused(problem);
         }
 
-        if ((await countActiveAgentAutomations(ctx, userId)) >= MAX_AGENT_AUTOMATIONS) {
-            return refused(`The person already has ${String(MAX_AGENT_AUTOMATIONS)} follow-ups you set up. They need to delete one first.`);
+        const capRefusal = await agentCapRefusal(ctx, userId);
+
+        if (capRefusal !== undefined) {
+            return refused(capRefusal);
         }
 
         // After every refusal, in the transaction that inserts: a redelivery finds the claim and creates nothing more.

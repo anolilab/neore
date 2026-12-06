@@ -5,7 +5,9 @@
 import { describe, expect, it } from "vitest";
 
 import { formatGoalReviewNote } from "../goals/shared";
-import { documentTextPart } from "./attached-text";
+import type { NotTypedMarks } from "../../lib/not-typed-text";
+import { NOT_TYPED_DRAFTS } from "../../lib/not-typed-text";
+import { documentTextPart, outsideAgentTextPart } from "./attached-text";
 import { formatTaintLine, SUMMARY_HEADER } from "./compressed-history";
 import { historyProblem, holdsToolCall } from "./follow-up-context";
 
@@ -55,6 +57,39 @@ describe(historyProblem, () => {
 
     it("refuses a file attached to a message of the person's, which the saved row names and its parts do not show", () => {
         expect(historyProblem([typed], true)).toContain("attached text or content");
+    });
+});
+
+describe("a message the person did not type", () => {
+    const withMark = (notTyped: unknown) => {
+        return { content: [{ providerOptions: { neore: { notTyped } }, text: "remind me on Friday", type: "text" }], role: "user" };
+    };
+
+    const marks: ReadonlyArray<readonly [string, NotTypedMarks]> = [
+        ...NOT_TYPED_DRAFTS.map((draft): readonly [string, NotTypedMarks] => [`a draft from ${draft}`, { draft }]),
+        ["an admin acting as the owner", { impersonated: true }],
+    ];
+
+    it.each(marks)("refuses %s", (_name, mark) => {
+        expect(historyProblem([withMark(mark)])).toContain("not typed");
+    });
+
+    it("refuses a mark it does not know, and a mark of another shape: anything there reads as marked", () => {
+        expect(historyProblem([withMark({ draft: "somethingNew" })])).toContain("not typed");
+        expect(historyProblem([withMark(true)])).toContain("not typed");
+    });
+
+    it("refuses text an outside program sent as the person's own", () => {
+        expect(historyProblem([{ content: [outsideAgentTextPart("remind me on Friday")], role: "user" }])).toContain("not typed");
+    });
+
+    it("refuses when only one of the rows carries the mark, wherever it is among them", () => {
+        expect(historyProblem([typed, toolResult("searchMemory"), withMark({ draft: "promptLink" }), typed])).toContain("not typed");
+    });
+
+    it("lets text through that carries no mark, or an empty one", () => {
+        expect(historyProblem([withMark(undefined)])).toBeUndefined();
+        expect(historyProblem([typed, { content: "plain words", role: "user" }])).toBeUndefined();
     });
 });
 
