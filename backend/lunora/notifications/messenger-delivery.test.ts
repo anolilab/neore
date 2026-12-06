@@ -120,6 +120,16 @@ describe("deliveryText", () => {
         expect(deliveryText("Morning brief", "https://app.example/chat/t1")).toBe('"Morning brief" has a result.\nhttps://app.example/chat/t1');
     });
 
+    it("cuts a long name by code point, so an emoji at the cut arrives whole or not at all, never as half of one", () => {
+        const cutAt = (name: string) => deliveryText(name, "u").split('"', 2)[1] ?? "";
+
+        // The emoji is the 80th code point (the 80th and 81st UTF-16 units): kept whole.
+        expect(cutAt(`${"a".repeat(79)}\u{1F600}tail`)).toBe(`${"a".repeat(79)}\u{1F600}`);
+        // The next one is past the cut: dropped, and nothing of it is left behind.
+        expect(cutAt(`${"a".repeat(80)}\u{1F600}`)).toBe("a".repeat(80));
+        expect(() => encodeURIComponent(deliveryText(`${"a".repeat(79)}\u{1F600}\u{1F600}`, "u"))).not.toThrow();
+    });
+
     it("names nothing when no name is given, and keeps line breaks out of a name", () => {
         expect(deliveryText(undefined, "https://app.example/chat/t1")).toBe("A run has a result.\nhttps://app.example/chat/t1");
         expect(deliveryText(`a\nb${decodeURIComponent("%E2%80%A8")}c`, "u")).toBe('"a b c" has a result.\nu');

@@ -25,7 +25,7 @@ import { isStorageRef, STORAGE_REF_PREFIX } from "../lib/storage-ref";
 import { MESSENGER_MAX_OUTBOUND_FILES } from "./lib/media";
 import { MESSENGER_REPLY_TOOL_GROUPS, normalizeReplyToolGroups } from "./lib/reply-tools";
 import { MAX_LENGTH } from "../lib/validators";
-import { clearDeliveryBatch, scheduleDeliveryClearing } from "./delivery-clearing";
+import { clearDeliveryBatch, recordDeletedConnectionClearing, startDeliveryClearing } from "./delivery-clearing";
 import { isDeliverable } from "./delivery-target";
 import { isThreadLocked } from "../lib/thread-lock";
 
@@ -245,7 +245,7 @@ export const regeneratePairingCode = authMutation
         });
 
         if (!cleared) {
-            await scheduleDeliveryClearing(context, { connectionId: connection._id, episode: context.now, userId: connection.userId });
+            await startDeliveryClearing(context, { connectionId: connection._id, episode: context.now, userId: connection.userId });
         }
 
         context.log.event("messenger.regenerate_pairing_code", { connectionId });
@@ -329,9 +329,11 @@ export const deleteConnection = authMutation
         await context.db.delete("messengerConnections", connection._id);
         await deleteShardRoute(context, "messenger", connection._id);
 
-        // The connection's id is never reused, so a setting left naming it is inert; the rest is cleared in the background.
+        // The connection's id is never reused, so a setting left naming it is inert; the rest is cleared in the background, and a
+        // record of that stays until it is (the row is gone, so the housekeeping sweep could not find it otherwise).
         if (!(await clearDeliveryBatch(context, connection._id))) {
-            await scheduleDeliveryClearing(context, { connectionId: connection._id, userId });
+            await recordDeletedConnectionClearing(context, { connectionId: connection._id, userId });
+            await startDeliveryClearing(context, { connectionId: connection._id, userId });
         }
 
         context.log.event("messenger.delete_connection", { platform: connection.platform });

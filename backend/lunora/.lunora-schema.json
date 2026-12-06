@@ -13179,6 +13179,41 @@
       },
       "shardMode": "shardBy:userId"
     },
+    "messengerClearings": {
+      "commitOrdered": false,
+      "fields": {
+        "connectionId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "ref": "messengerConnections"
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "by_connectionId": {
+          "fields": [
+            "connectionId"
+          ],
+          "unique": false
+        },
+        "by_userId": {
+          "fields": [
+            "userId"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "shardBy:userId"
+    },
     "messengerConnections": {
       "commitOrdered": false,
       "fields": {

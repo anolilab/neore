@@ -2120,6 +2120,15 @@ export const schema = defineSchema({
             };
         }),
 
+    // A deleted connection whose settings are not all cleared yet (`messenger/delivery-clearing.ts`): the row is gone, so this is
+    // what the housekeeping sweep finds to finish the job. Removed with the last setting; erased with the account.
+    messengerClearings: defineTable({
+        connectionId: v.id("messengerConnections"),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_connectionId", ["connectionId"])
+        .index("by_userId", ["userId"]),
     messengerConnections: defineTable({
         connectedAt: v.number(),
         // Set while the routines and tasks that named this connection are still being cleared after it was unpaired: it is not

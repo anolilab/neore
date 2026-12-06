@@ -12,8 +12,14 @@ export const eraseMessengerConnectionsForUser = async (ctx: MutationCtx, userId:
         .query("messengerConnections")
         .withIndex("by_user_and_platform", (q) => q.eq("userId", userId))
         .take(BATCH);
+    // The deleted connections whose settings were still being cleared (`delivery-clearing.ts`): ids only.
+    const clearings = await ctx.db
+        .query("messengerClearings")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .take(BATCH);
 
     await Promise.all(rows.map((row) => ctx.db.delete("messengerConnections", row._id)));
+    await Promise.all(clearings.map((row) => ctx.db.delete("messengerClearings", row._id)));
 
-    return { hasMore: full(rows) };
+    return { hasMore: full(rows) || full(clearings) };
 };

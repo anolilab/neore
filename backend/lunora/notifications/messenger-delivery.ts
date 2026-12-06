@@ -34,7 +34,8 @@ const CONTROL_OR_BREAK = /[\u{0}-\u{1F}\u{7F}\u{2028}\u{2029}]+/gu;
 
 /** The message: generic, with the routine's own name only while its chat may still be named. */
 export const deliveryText = (name: string | undefined, url: string): string => {
-    const subject = name === undefined ? "A run" : `"${name.replaceAll(CONTROL_OR_BREAK, " ").trim().slice(0, NAME_MAX)}"`;
+    // Cut by code point, never by UTF-16 unit: a cut inside a surrogate pair would send half an emoji.
+    const subject = name === undefined ? "A run" : `"${[...name.replaceAll(CONTROL_OR_BREAK, " ").trim()].slice(0, NAME_MAX).join("")}"`;
 
     return `${subject} has a result.\n${url}`;
 };

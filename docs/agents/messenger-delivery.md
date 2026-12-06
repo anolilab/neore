@@ -15,6 +15,7 @@ Rules live in `backend/lunora/messenger/AGENTS.md`; this is the reasoning and th
   included: learned before that command returns, `markConnectionDirect`). Absent means not known. A Telegram or Slack
   connection paired before this field existed becomes deliverable once its owner writes to the bot in a direct chat. A
   Discord connection never does: Discord is not supported (see the table below, and `DELIVERY_PLATFORMS`).
+- The routine's name is cut to 80 CODE POINTS, never UTF-16 units, so the message never ends in half of an emoji.
 - The text is English. `userSettings.language` is the AI-reply language, not the app's, so it is not used here.
 - Off by default; the setting is its own mutation per module (`setTriggerDelivery`, `setTaskDelivery`), not a field of
   `updateTask`, which replaces the whole definition.
@@ -62,7 +63,12 @@ Rules live in `backend/lunora/messenger/AGENTS.md`; this is the reasoning and th
   unpairing began, which names the clearing episode, and every job carries it: a job clears an existing connection only while the connection
   still holds that marker (checked in the same transaction, before any row is touched), so a job that outlived its episode
   (the sweep finished it, the owner paired again and chose the connection once more) clears nothing. A deleted connection has no
-  marker and no episode, so its references are cleared whatever else has happened. A clearing job that used up its retries
+  marker and no episode, so its references are cleared whatever else has happened. Its row is gone, so a small record
+  (`messengerClearings`: the connection id and its owner, nothing else, erased with the account) is kept until both sets of
+  settings are empty, and it is what the sweep finds if the job gave up; a delete that finishes in its own batch leaves none.
+  The sweep only SCHEDULES, one job a connection (a transaction is metered as a whole, so clearing several in one would add
+  their budgets up), and not for a connection whose chain is alive: the unpair or delete takes a claim for an hour, past the
+  whole backoff of `CLEARING_RETRY`, and the chain releases it with its last batch. A clearing job that used up its retries
   would leave the marker on for good, so the shard's housekeeping (`resumeDeliveryClearing`, in `shardSweeps()`) runs the batches
   again for every connection still marked, and lifts the marker only with the last one. It was chosen over resuming from the
   owner's next unpair: that mutation has to answer CONFLICT, and a thrown error rolls back whatever it scheduled. A deleted connection needs no marker:

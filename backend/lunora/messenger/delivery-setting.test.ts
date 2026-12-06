@@ -11,6 +11,7 @@ import schema from "../schema";
 import { setTaskDelivery } from "../tasks/delivery";
 import { setTriggerDelivery } from "../triggers/delivery";
 import { clearConnectionDelivery, clearDeliveryBatch, CLEARING_RETRY, resumeDeliveryClearing } from "./delivery-clearing";
+import { releaseClaim } from "../lib/claim-once";
 import { CLEAR_BUDGET, CLEAR_MAX_BYTES, CLEAR_MAX_ROWS, clearWithinBudget } from "./delivery-target";
 import { deleteConnection, markConnectionDirect, pairConnection, regeneratePairingCode } from "./functions";
 import { hashPairingCode } from "./lib/pairing";
@@ -118,6 +119,8 @@ const TASK = {
 
 const task = async (fields: Record<string, unknown> = {}): Promise<string> =>
     await harness.run(async (ctx: any) => await ctx.db.insert("tasks", { ...TASK, ...fields }));
+
+const byText = (one: string, other: string): number => one.localeCompare(other);
 
 const row = async (table: "messengerConnections" | "tasks" | "triggers", id: string): Promise<Record<string, unknown>> =>
     await harness.run(async (ctx: any) => await ctx.db.get(table, id));
@@ -281,6 +284,15 @@ describe("a connection that goes away", () => {
         return { tasks: await named("tasks", ids.tasks), triggers: await named("triggers", ids.triggers) };
     };
 
+    /** When the connection's current unpairing began (its clearing episode), if one is under way. */
+    const episodeOf = async (connectionId: string): Promise<number | undefined> => {
+        const stored = await row("messengerConnections", connectionId);
+
+        const episode = stored?.deliveryClearingEpisode;
+
+        return typeof episode === "number" ? episode : undefined;
+    };
+
     const isMarked = async (connectionId: string): Promise<boolean> => {
         const stored = await row("messengerConnections", connectionId);
 
@@ -353,7 +365,7 @@ describe("a connection that goes away", () => {
         // The unpair's own batch cleared the first CLEAR_MAX_ROWS routines and asked for the rest on the owner's shard.
         expect(await left(ids)).toEqual({ tasks: COUNT, triggers: EXTRA });
         // The job names the episode: when this unpairing began, which is also what the connection's marker holds.
-        const episode = (await row("messengerConnections", connectionId)).deliveryClearingEpisode;
+        const episode = await episodeOf(connectionId);
 
         expect(episode).toEqual(expect.any(Number));
         expect(state.followUps).toEqual([{ args: { connectionId, episode, userId: OWNER }, delayMs: 0, retry: CLEARING_RETRY, shardKey: OWNER }]);
@@ -501,8 +513,17 @@ describe("a connection that goes away", () => {
     });
 
     /** The shard's housekeeping, run until it and the batches it asks for have nothing more to do. */
-    const sweepUntilDone = async (): Promise<void> => {
+    /** The chain of jobs the unpair or delete started is dead: its claim (kept alive for an hour) has lapsed. */
+    const lapseChain = async (connectionId: string): Promise<void> => {
+        await harness.run(async (ctx: any) => await releaseClaim(ctx, "messenger-clearing-job", connectionId));
+    };
+
+    const sweepOnce = async (): Promise<void> => {
         await harness.run(async (ctx: any) => await ctx.runMutation(resumeDeliveryClearing, {}));
+    };
+
+    const sweepUntilDone = async (): Promise<void> => {
+        await sweepOnce();
 
         while (state.followUps.length > 0) {
             await runNext();
@@ -534,6 +555,7 @@ describe("a connection that goes away", () => {
         // The unpair queued a job; before it runs the housekeeping sweep finishes the cleanup, and the owner pairs again and chooses.
         const stale = state.followUps.shift()!;
 
+        await lapseChain(connectionId);
         await sweepUntilDone();
         expect(await left(ids)).toEqual({ tasks: 0, triggers: 0 });
         expect(await isMarked(connectionId)).toBe(false);
@@ -554,8 +576,9 @@ describe("a connection that goes away", () => {
         await as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never);
 
         const stale = state.followUps.shift()!;
-        const firstEpisode = (await row("messengerConnections", connectionId)).deliveryClearingEpisode;
+        const firstEpisode = await episodeOf(connectionId);
 
+        await lapseChain(connectionId);
         await sweepUntilDone();
         await pairAgainAndChoose(connectionId);
 
@@ -564,7 +587,7 @@ describe("a connection that goes away", () => {
 
         await as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never);
 
-        const secondEpisode = (await row("messengerConnections", connectionId)).deliveryClearingEpisode;
+        const secondEpisode = await episodeOf(connectionId);
         const before = await left(second);
 
         expect(secondEpisode).not.toBeUndefined();
@@ -574,7 +597,7 @@ describe("a connection that goes away", () => {
 
         // Nothing moved, and the later episode keeps its marker and its own queued job.
         expect(await left(second)).toEqual(before);
-        expect((await row("messengerConnections", connectionId)).deliveryClearingEpisode).toBe(secondEpisode);
+        expect(await episodeOf(connectionId)).toBe(secondEpisode);
         expect(state.followUps).toHaveLength(1);
 
         await finishInBackground(second);
@@ -596,6 +619,116 @@ describe("a connection that goes away", () => {
         expect(await left(ids)).toEqual({ tasks: 0, triggers: 0 });
     });
 
+    const tombstones = async (): Promise<number> => {
+        const found = await harness.run(async (ctx: any) => await ctx.db.messengerClearings.findMany({ limit: 100 }));
+
+        return found.page.length;
+    };
+
+    it("keeps a record of a deleted connection until both sets of settings are empty, and a delete that finishes at once leaves none", async () => {
+        const quick = await connection({ platform: "slack" });
+
+        await trigger({ deliverTo: quick });
+        await as(OWNER).mutation(deleteConnection as never, { connectionId: quick } as never);
+        expect(await tombstones()).toBe(0);
+        expect(state.followUps).toEqual([]);
+
+        const connectionId = await connection();
+        const ids = await naming(connectionId, COUNT);
+
+        await as(OWNER).mutation(deleteConnection as never, { connectionId } as never);
+
+        // The row is gone, so the record is what is left to find: it stays while routines or tasks still name the connection.
+        expect(await tombstones()).toBe(1);
+
+        const steps: { left: { tasks: number; triggers: number }; records: number }[] = [];
+
+        while (state.followUps.length > 0) {
+            await runNext();
+            steps.push({ left: await left(ids), records: await tombstones() });
+        }
+
+        expect(steps).toEqual([
+            { left: { tasks: EXTRA, triggers: 0 }, records: 1 },
+            { left: { tasks: 0, triggers: 0 }, records: 0 },
+        ]);
+    });
+
+    it("finishes the cleanup of a deleted connection from the sweep when its job gave up, and removes the record", async () => {
+        const connectionId = await connection();
+        const ids = await naming(connectionId, COUNT);
+
+        await as(OWNER).mutation(deleteConnection as never, { connectionId } as never);
+
+        // The scheduler gave up: the row is gone and nothing runs, so only the record can lead the sweep to the settings.
+        state.followUps.length = 0;
+        expect(await left(ids)).toEqual({ tasks: COUNT, triggers: EXTRA });
+        expect(await tombstones()).toBe(1);
+
+        await lapseChain(connectionId);
+        await sweepOnce();
+        expect(state.followUps).toHaveLength(1);
+        expect(state.followUps[0]?.args).toEqual({ connectionId, userId: OWNER });
+
+        while (state.followUps.length > 0) {
+            await runNext();
+        }
+
+        expect(await left(ids)).toEqual({ tasks: 0, triggers: 0 });
+        expect(await tombstones()).toBe(0);
+    });
+
+    it("schedules each marked connection's cleanup in a job of its own and clears nothing itself, however many are marked, and does not double-schedule", async () => {
+        const MARKED = 4;
+        const connections: { connectionId: string; ids: { tasks: string[]; triggers: string[] } }[] = [];
+
+        for (let index = 0; index < MARKED; index += 1) {
+            const connectionId = await connection({ deliveryClearing: true, deliveryClearingEpisode: 1000 + index, platform: "slack" });
+
+            connections.push({ connectionId, ids: await naming(connectionId, COUNT) });
+        }
+
+        await sweepOnce();
+
+        // One job a connection, each with its own episode; no row was cleared by the sweep, so no budget was spent in it.
+        expect(state.followUps.map((followUp) => String(followUp.args.connectionId)).toSorted(byText)).toEqual(
+            connections.map((entry) => entry.connectionId).toSorted(byText),
+        );
+        expect(state.followUps.map((followUp) => Number(followUp.args.episode)).toSorted((one, other) => one - other)).toEqual([1000, 1001, 1002, 1003]);
+
+        for (const entry of connections) {
+            expect(await left(entry.ids)).toEqual({ tasks: COUNT, triggers: COUNT });
+        }
+
+        // Swept again while those jobs are alive: nothing more is scheduled.
+        await sweepOnce();
+        await sweepOnce();
+        expect(state.followUps).toHaveLength(MARKED);
+
+        // Each job runs in a transaction of its own and ends its connection's cleanup.
+        while (state.followUps.length > 0) {
+            await runNext();
+        }
+
+        for (const entry of connections) {
+            expect(await left(entry.ids)).toEqual({ tasks: 0, triggers: 0 });
+            expect(await isMarked(entry.connectionId)).toBe(false);
+        }
+    });
+
+    it("does not start a second chain beside the one an unpairing just started", async () => {
+        const connectionId = await connection();
+
+        await naming(connectionId, COUNT);
+        await as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never);
+        expect(state.followUps).toHaveLength(1);
+
+        await sweepOnce();
+        await sweepOnce();
+
+        expect(state.followUps).toHaveLength(1);
+    });
+
     it("resumes a clearing job that used up its retries, from the shard's housekeeping, and never lifts the marker before the last batch", async () => {
         const connectionId = await connection();
         const other = await connection({ platform: "slack", status: "active" });
@@ -608,11 +741,18 @@ describe("a connection that goes away", () => {
         expect(await isMarked(connectionId)).toBe(true);
         expect(await left(ids)).toEqual({ tasks: COUNT, triggers: EXTRA });
 
-        const sweep = async () => await harness.run(async (ctx: any) => await ctx.runMutation(resumeDeliveryClearing, {}));
         const seen: { left: { tasks: number; triggers: number }; marked: boolean }[] = [];
 
-        await sweep();
+        // Its chain is alive for an hour after it started, so a sweep within that hour leaves it be; later it picks it up.
+        await sweepOnce();
+        expect(state.followUps).toEqual([]);
+
+        await lapseChain(connectionId);
+        await sweepOnce();
+
+        // The sweep itself clears nothing: it asks for a job of its own for the connection.
         seen.push({ left: await left(ids), marked: await isMarked(connectionId) });
+        expect(state.followUps).toHaveLength(1);
 
         while (state.followUps.length > 0) {
             await runNext();
@@ -621,13 +761,14 @@ describe("a connection that goes away", () => {
 
         // The marker stays on exactly as long as a setting is left, and comes off with the last batch.
         expect(seen).toEqual([
+            { left: { tasks: COUNT, triggers: EXTRA }, marked: true },
             { left: { tasks: EXTRA, triggers: 0 }, marked: true },
             { left: { tasks: 0, triggers: 0 }, marked: false },
         ]);
         expect(await row("messengerConnections", other)).not.toHaveProperty("deliveryClearing");
 
         // Nothing marked, nothing to do.
-        await sweep();
+        await sweepOnce();
         expect(state.followUps).toEqual([]);
     });
 });

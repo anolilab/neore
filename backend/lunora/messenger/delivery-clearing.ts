@@ -10,6 +10,7 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 import type { MutationCtx } from "../_generated/server";
+import { claimFence, releaseClaim } from "../lib/claim-once";
 import { patchRow } from "../lib/patch";
 import type { RetryPolicy } from "../lib/shard-scheduler";
 import { runAfterOnShard } from "../lib/shard-scheduler";
@@ -29,15 +30,56 @@ export const clearDeliveryBatch = async (ctx: Pick<MutationCtx, "db">, connectio
  * connection is still in that episode. A deleted connection has no marker and no episode: its references are cleared whatever
  * else has happened.
  */
-interface ClearingJob {
+type ClearingJob = {
     connectionId: Id<"messengerConnections">;
     episode?: number;
     userId: string;
-}
+};
 
 /** Asks for the next batch, on the owner's shard. */
 export const scheduleDeliveryClearing = async (ctx: Pick<MutationCtx, "scheduler">, args: ClearingJob): Promise<void> => {
     await runAfterOnShard(ctx.scheduler, 0, internal.messenger.delivery_clearing.clearConnectionDelivery, args, args.userId, CLEARING_RETRY);
+};
+
+const CLEARING_JOB_SCOPE = "messenger-clearing-job";
+
+/**
+ * How long a chain of clearing jobs counts as alive after it was started: past the whole backoff of `CLEARING_RETRY` (about twenty
+ * minutes), so a sweep never starts a second chain beside a live one, and a chain that died is picked up by the next sweep.
+ */
+export const CLEARING_JOB_LIVE_MS = 60 * 60 * 1000;
+
+/**
+ * Starts a chain of clearing jobs for a connection the owner just unpaired or deleted, whatever an earlier chain left behind. The
+ * chain is marked alive (a claim, tagged with the owner) until its last batch is done.
+ */
+export const startDeliveryClearing = async (ctx: MutationCtx, job: ClearingJob): Promise<void> => {
+    await releaseClaim(ctx, CLEARING_JOB_SCOPE, job.connectionId);
+    await claimFence(ctx, CLEARING_JOB_SCOPE, job.connectionId, { ttlMs: CLEARING_JOB_LIVE_MS, userId: job.userId });
+    await scheduleDeliveryClearing(ctx, job);
+};
+
+/** The sweep's start: only when no chain is alive for the connection, and then in a job of its own. */
+const scheduleUnlessChainAlive = async (ctx: MutationCtx, job: ClearingJob): Promise<void> => {
+    if ((await claimFence(ctx, CLEARING_JOB_SCOPE, job.connectionId, { ttlMs: CLEARING_JOB_LIVE_MS, userId: job.userId })) !== null) {
+        await scheduleDeliveryClearing(ctx, job);
+    }
+};
+
+/** A deleted connection whose settings are not all cleared: what the sweep finds when the row is gone. */
+export const recordDeletedConnectionClearing = async (ctx: Pick<MutationCtx, "db">, job: ClearingJob): Promise<void> => {
+    await ctx.db.insert("messengerClearings", { connectionId: job.connectionId, userId: job.userId });
+};
+
+const forgetDeletedConnectionClearing = async (ctx: Pick<MutationCtx, "db">, connectionId: Id<"messengerConnections">): Promise<void> => {
+    const rows = await ctx.db
+        .query("messengerClearings")
+        .withIndex("by_connectionId", (q) => q.eq("connectionId", connectionId))
+        .take(10);
+
+    for (const row of rows) {
+        await ctx.db.delete("messengerClearings", row._id);
+    }
 };
 
 /**
@@ -61,9 +103,14 @@ const continueClearing = async (ctx: MutationCtx, args: ClearingJob): Promise<vo
         return;
     }
 
-    if (connection !== null) {
+    // Both sets of settings are empty: the marker (or the deleted connection's record) goes, and the chain is no longer alive.
+    if (connection === null) {
+        await forgetDeletedConnectionClearing(ctx, args.connectionId);
+    } else {
         await patchRow(ctx.db, "messengerConnections", connection, { deliveryClearing: undefined, deliveryClearingEpisode: undefined });
     }
+
+    await releaseClaim(ctx, CLEARING_JOB_SCOPE, args.connectionId);
 };
 
 export const clearConnectionDelivery = internalMutation
@@ -79,9 +126,10 @@ export const clearConnectionDelivery = internalMutation
 const SWEEP_CONNECTIONS = 100;
 
 /**
- * Housekeeping sweep (`shardSweeps()`): a clearing job that used up its retries (`CLEARING_RETRY`) leaves the marker, and the
- * connection could be neither delivered to nor paired, with nothing running to end that. Each connection still marked is
- * cleared again here, on the owner's shard, until its last batch is done.
+ * Housekeeping sweep (`shardSweeps()`): a clearing job that used up its retries (`CLEARING_RETRY`) leaves the marker of an
+ * unpaired connection, or the record of a deleted one, with nothing running to end it. It only SCHEDULES: each connection still
+ * owed gets a job of its own (a batch has its own byte budget, and a transaction is metered as a whole, so clearing several
+ * here would add the budgets up), unless a chain for it is still alive.
  */
 export const resumeDeliveryClearing = internalMutation
     .input({})
@@ -91,8 +139,14 @@ export const resumeDeliveryClearing = internalMutation
 
         for (const connection of connections) {
             if (connection.deliveryClearing === true) {
-                await continueClearing(ctx, { connectionId: connection._id, episode: connection.deliveryClearingEpisode, userId: connection.userId });
+                await scheduleUnlessChainAlive(ctx, { connectionId: connection._id, episode: connection.deliveryClearingEpisode, userId: connection.userId });
             }
+        }
+
+        const deleted = await ctx.db.query("messengerClearings").take(SWEEP_CONNECTIONS);
+
+        for (const record of deleted) {
+            await scheduleUnlessChainAlive(ctx, { connectionId: record.connectionId, userId: record.userId });
         }
 
         return null;
