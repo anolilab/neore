@@ -260,6 +260,8 @@ describe("saving a mail source", () => {
         });
         expect(() => normalizeEventSource({ ...CONFIG, connectionId: " " }, NOW)).toThrow("Pick a connected account");
         expect(() => normalizeEventSource({ ...CONFIG, filter: "x".repeat(201) }, NOW)).toThrow("at most 200");
+        expect(() => normalizeEventSource({ ...CONFIG, filter: "contract" }, NOW)).toThrow("only from: and subject:");
+        expect(() => normalizeEventSource({ ...CONFIG, filter: "label:important" }, NOW)).toThrow("only from: and subject:");
         expect(() => normalizeEventSource({ ...CONFIG, filter: "from:a) OR (from:b" }, NOW)).toThrow("parentheses");
         expect(() => normalizeEventSource({ ...CONFIG, filter: "(from:a" }, NOW)).toThrow("parentheses");
         expect(() => normalizeEventSource({ ...CONFIG, filter: 'subject:"open' }, NOW)).toThrow("parentheses");

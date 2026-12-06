@@ -56,8 +56,8 @@ export const EVENT_FIRE_CLAIM_TTL_MS = 4 * MINUTE_MS;
 /** A dispatched check that never reports back is retried after this long. */
 export const EVENT_CHECK_LEASE_MS = 5 * MINUTE_MS;
 const EVENT_DISPATCH_BATCH = 25;
-/** Executions of a watcher looked at to find one of a firing: runs of one watcher are one after another, so the newest few hold it. */
-const RECENT_EXECUTIONS = 5;
+/** Executions of one firing looked at: a firing is one run, and a few redeliveries at most. */
+const RUNS_OF_A_FIRING = 5;
 /** A send the jobs queue refused is tried again after this long, doubling each time, up to {@link EVENT_RUN_MAX_ATTEMPTS} tries. */
 const EVENT_RUN_RETRY_MS = 2 * MINUTE_MS;
 
@@ -84,7 +84,8 @@ const pausedWatcherNoticeBody = (error: string): string =>
 /**
  * The baseline and first check of a watcher that is being switched on. Refuses one that cannot work.
  * `keepCursor`: the watcher is switched back on, watching what it did before, so a mail watcher keeps the ids it has seen (mail
- * that arrived while it was off, or that a failed run released, is then offered, not taken for the baseline). Its hold is let go.
+ * that arrived while it was off, or that a failed run released, is then offered, not taken for the baseline) and the hold of a run
+ * that may still be going: that run settles it, or the hold's lifetime and `isEventRunOutstanding` release it.
  */
 export const armEventTrigger = (trigger: Doc<"triggers">, now: number, keepCursor = false): { eventState: EventState; nextTriggerAt: number } => {
     const config = trigger.eventSource;
@@ -97,10 +98,18 @@ export const armEventTrigger = (trigger: Doc<"triggers">, now: number, keepCurso
         throw new LunoraError("BAD_REQUEST", "That moment has already passed. Pick a new one.");
     }
 
-    const seen = keepCursor && config.kind === "connector" ? trigger.eventState?.seen : undefined;
+    const kept = keepCursor && config.kind === "connector" ? trigger.eventState : undefined;
 
     // `armedAt` is the generation of this arming: a check that began under an earlier one is dropped (`recordEventCheck`).
-    return { eventState: { armedAt: now, ...(seen !== undefined && { seen }) }, nextTriggerAt: firstCheckAt(config, now) };
+    return {
+        eventState: {
+            armedAt: now,
+            ...(kept?.acceptedFiring !== undefined && { acceptedFiring: kept.acceptedFiring }),
+            ...(kept?.inFlight !== undefined && { inFlight: kept.inFlight }),
+            ...(kept?.seen !== undefined && { seen: kept.seen }),
+        },
+        nextTriggerAt: firstCheckAt(config, now),
+    };
 };
 
 /** A user keeps at most {@link MAX_ACTIVE_EVENT_WATCHERS} watchers switched on: each is checked every few minutes. */
@@ -497,17 +506,19 @@ export const runEventCheck = internalAction
 export const queueEventRun = async ({
     firing,
     payload,
+    sensitive,
     triggerId,
     userId,
 }: {
     firing: number;
     payload: string;
+    sensitive?: boolean;
     triggerId: Id<"triggers">;
     userId: string;
 }): Promise<void> => {
     await enqueueJob(
         internal.triggers.execute.executeTrigger,
-        { firing, payload, triggerId },
+        { firing, payload, ...(sensitive === true && { sensitive }), triggerId },
         {
             once: {
                 jobId: `event:${triggerId}:${String(firing)}`,
@@ -524,6 +535,7 @@ interface EventRunArgs {
     attempt?: number;
     firing: number;
     payload: string;
+    sensitive?: boolean;
     triggerId: Id<"triggers">;
     userId: string;
 }
@@ -559,6 +571,8 @@ export const startEventRun = internalAction
         attempt: v.optional(v.number()),
         firing: v.number(),
         payload: v.string().max(MAX_LENGTH.text),
+        // The payload holds the text of other people's mail: the run log keeps no copy of it (`createExecution`).
+        sensitive: v.optional(v.boolean()),
         triggerId: v.id("triggers"),
         userId: v.string().max(MAX_LENGTH.id),
     })
@@ -570,9 +584,10 @@ export const startEventRun = internalAction
     });
 
 /**
- * Whether the run of `firing` can still settle: it waits for the queue to take it, or an execution of it is running and not
- * dead (`CONNECTOR_RUN_GRACE_MS`). A connector source keeps its hold of the mail meanwhile, so the same mail is not handed to a
- * second run while the first can still complete.
+ * Whether the run of `firing` can still settle: it waits for the queue to take it; the queue has taken it and nothing has started
+ * it (`acceptedFiring`) within the longest a run can take (`CONNECTOR_RUN_GRACE_MS`); or an execution of that firing is running
+ * and not dead. A connector source keeps its hold of the mail meanwhile, so the same mail is not handed to a second run while the
+ * first can still complete. The executions of the firing are found by its own index, however many runs of other kinds came after it.
  */
 export const isEventRunOutstanding = internalQuery
     .input({ firing: v.number(), now: v.number(), triggerId: v.id("triggers") })
@@ -584,13 +599,16 @@ export const isEventRunOutstanding = internalQuery
             return true;
         }
 
-        const recent = await ctx.db
-            .query("triggerExecutions")
-            .withIndex("by_triggerId_startedAt", (q) => q.eq("triggerId", triggerId))
-            .order("desc")
-            .take(RECENT_EXECUTIONS);
+        if (trigger?.eventState?.acceptedFiring === firing && now - firing < CONNECTOR_RUN_GRACE_MS) {
+            return true;
+        }
 
-        return recent.some((execution) => execution.firing === firing && execution.status === "running" && now - execution.startedAt < CONNECTOR_RUN_GRACE_MS);
+        const runs = await ctx.db
+            .query("triggerExecutions")
+            .withIndex("by_triggerId_firing", (q) => q.eq("triggerId", triggerId).eq("firing", firing))
+            .take(RUNS_OF_A_FIRING);
+
+        return runs.some((execution) => execution.status === "running" && now - execution.startedAt < CONNECTOR_RUN_GRACE_MS);
     });
 
 /** Whether `firing` is still waiting for the queue to take it. */
@@ -623,7 +641,10 @@ export const settleEventRun = internalMutation
         const rest = withoutPendingRun(trigger.eventState);
 
         if (sent) {
-            await patchRow(ctx.db, "triggers", trigger, { eventState: rest });
+            // The queue has the run now; until something starts it, a mail watcher's hold is kept by this mark (`isEventRunOutstanding`).
+            await patchRow(ctx.db, "triggers", trigger, {
+                eventState: { ...rest, ...(trigger.eventSource?.kind === "connector" && { acceptedFiring: firing }) },
+            });
 
             return null;
         }
@@ -633,6 +654,7 @@ export const settleEventRun = internalMutation
                 attempt: attempt + 1,
                 firing,
                 payload: pending.payload,
+                ...(pending.sensitive === true && { sensitive: true }),
                 triggerId,
                 userId: trigger.userId,
             });
@@ -725,6 +747,10 @@ export const recordEventCheck = internalMutation
         // The pending run is the watcher's own record, settled by `settleEventRun`: a check that read it earlier must not bring it back.
         const kept = withoutPendingRun(withoutCheckMarks(state ?? trigger.eventState));
         const pendingRun = trigger.eventState?.pendingRun;
+        // Like the pending run, the queue's mark is the watcher's own record: a check that read it earlier must not drop it or bring it back.
+        const acceptedFiring = trigger.eventState?.acceptedFiring;
+
+        delete kept.acceptedFiring;
         // A moment in time fires once and is done; the others keep watching, after a cooldown.
         const nextTriggerAt = nextCheckAfterSuccess(config, { fired: fire !== undefined, interval, now, started: claimed });
         const recovered = (checkFailures ?? 0) > 0 || (checkRetries ?? 0) > 0;
@@ -732,7 +758,10 @@ export const recordEventCheck = internalMutation
         // An earlier firing the queue has not taken yet keeps its place — it is still being retried — and the newer occurrence
         // is folded into it (counted in `coalesced`); only one presumed dead (past the horizon) is replaced.
         const foldIntoPending = payload !== undefined && pendingRun !== undefined && now - pendingRun.firing < EVENT_PENDING_RUN_HORIZON_MS;
-        const nextPendingRun = payload === undefined ? pendingRun : nextPending(pendingRun, foldIntoPending, { firing: now, payload });
+        // A firing that holds mail says so, so its run log keeps no copy of the mail (`createExecution`), whatever the watcher watches by then.
+        const sensitive = fire?.holds !== undefined;
+        const nextPendingRun =
+            payload === undefined ? pendingRun : nextPending(pendingRun, foldIntoPending, { firing: now, payload, ...(sensitive && { sensitive }) });
         // The mail a firing was given stays held until its run completes. A folded occurrence starts no run of its own, so it holds nothing.
         const holds = payload !== undefined && !foldIntoPending ? fire?.holds : undefined;
 
@@ -741,6 +770,7 @@ export const recordEventCheck = internalMutation
                 ...kept,
                 checkedAt: now,
                 ...(claimed && { firedAt: now }),
+                ...(acceptedFiring !== undefined && { acceptedFiring }),
                 ...(holds !== undefined && { inFlight: { firing: now, ids: holds } }),
                 ...(nextPendingRun && { pendingRun: nextPendingRun }),
             },
@@ -758,6 +788,7 @@ export const recordEventCheck = internalMutation
             await ctx.scheduler.runAfter(0, internal.triggers.events.startEventRun, {
                 firing: now,
                 payload,
+                ...(sensitive && { sensitive }),
                 triggerId,
                 userId: trigger.userId,
             });

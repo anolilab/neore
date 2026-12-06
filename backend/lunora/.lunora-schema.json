@@ -9,6 +9,7 @@
     "add-approval-project-id",
     "add-approval-run-turn",
     "add-approval-tool-origins",
+    "add-connector-delivery-marks",
     "add-connector-event-cursor",
     "add-group-pause-file-ids",
     "add-headless-approved",
@@ -34019,6 +34020,13 @@
           ],
           "unique": false
         },
+        "by_triggerId_firing": {
+          "fields": [
+            "triggerId",
+            "firing"
+          ],
+          "unique": false
+        },
         "by_triggerId_startedAt": {
           "fields": [
             "triggerId",
@@ -34261,6 +34269,12 @@
           "optional": true,
           "unique": false,
           "fields": {
+            "acceptedFiring": {
+              "kind": "number",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
             "armedAt": {
               "kind": "number",
               "nullable": false,
@@ -34369,6 +34383,12 @@
                   "kind": "string",
                   "nullable": false,
                   "optional": false,
+                  "unique": false
+                },
+                "sensitive": {
+                  "kind": "boolean",
+                  "nullable": false,
+                  "optional": true,
                   "unique": false
                 }
               }

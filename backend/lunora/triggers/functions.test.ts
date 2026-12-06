@@ -1600,7 +1600,7 @@ describe("the run log of a mail watcher", () => {
     const executionOf = async (id: string): Promise<any> => await harness.run(async (ctx: any) => await ctx.db.get("triggerExecutions", id));
     const run = async (triggerId: string): Promise<string> =>
         await harness.run(async (ctx: any) => {
-            const executionId = (await ctx.runMutation(createExecution, { firing: NOW, payload, triggerId })) as string;
+            const executionId = (await ctx.runMutation(createExecution, { firing: NOW, payload, sensitive: true, triggerId })) as string;
 
             await ctx.runMutation(updateExecution, { executionId, prompt: payload, status: "completed" });
 
@@ -1629,6 +1629,13 @@ describe("the run log of a mail watcher", () => {
 
         expect(expired).not.toContain("Contract");
         expect(expired).not.toContain("private figures");
+    });
+
+    it("keeps no copy of the mail even when the watcher was edited to watch something else after the run was queued", async () => {
+        const triggerId = await insertTrigger({ eventSource: { kind: "page", url: "https://example.com/" }, type: "event" });
+        const executionId = await run(triggerId);
+
+        expect(await executionOf(executionId)).not.toHaveProperty("payload");
     });
 
     it("keeps the payload of a run that is not about mail, as before", async () => {

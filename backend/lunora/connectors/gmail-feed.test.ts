@@ -3,7 +3,7 @@
  * a missing result, a message with no labels and a search too big for one check are failed checks. The client is asked for
  * the two read tools and nothing else, and a failure only the owner can cure is told apart from an outage.
  */
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Id } from "../_generated/dataModel";
 import { EventCheckError } from "../triggers/event-sources/check-failure";
@@ -101,7 +101,7 @@ describe("parseSearchThreads", () => {
         const { items } = parseSearchThreads(
             {
                 nextPageToken: "p2",
-                threads: [thread("t1", [message("m1"), message("m2")]), thread("t2", [message("m3", { labelIds: ["SENT"] })])],
+                threads: [thread("t1", [message("m1"), message("m2")]), thread("t2", [message("m3", { labelIds: ["INBOX", "SENT"] })])],
             },
             NOW,
         );
@@ -144,6 +144,39 @@ describe("parseSearchThreads", () => {
         expect(() => parseSearchThreads({ threads: [thread("t1", [message("m1", { labelIds: undefined })])] }, NOW)).toThrow(EventCheckError);
     });
 
+    it("leaves out a message that is not in the inbox, such as an archived one in a thread that matched through another", () => {
+        const { items } = parseSearchThreads(
+            { threads: [thread("t1", [message("archived", { labelIds: ["UNREAD"] }), message("none", { labelIds: [] }), message("inbox")])] },
+            NOW,
+        );
+
+        expect(items.map((item) => item.id)).toEqual(["inbox"]);
+    });
+
+    it("does not call a thread incomplete when what it left out is older than the window", () => {
+        const older = String(NOW - GMAIL_INBOX_TOOL.windowMinutes * 60_000 - 1);
+        const { incomplete } = parseSearchThreads(
+            {
+                threads: [
+                    thread("long", [message("o", { internalDate: older }), message("n")], 9),
+                    { id: "uncounted-long", messages: [message("p", { internalDate: older }), message("q")] },
+                ],
+            },
+            NOW,
+        );
+
+        expect(incomplete).toEqual([]);
+    });
+
+    it("still calls a thread incomplete when nothing it gave reaches back before the window", () => {
+        const { incomplete } = parseSearchThreads(
+            { threads: [thread("long", [message("a"), message("b")], 9), { id: "undated", messages: [message("c", { date: "later" })] }] },
+            NOW,
+        );
+
+        expect(incomplete).toEqual(["long", "undated"]);
+    });
+
     it("names the threads whose messages were not all given, or whose count is not known", () => {
         const { incomplete } = parseSearchThreads(
             {
@@ -172,7 +205,7 @@ describe("parseSearchThreads", () => {
 
 describe("parseThreadRead", () => {
     it("gives every message of the thread in the window", () => {
-        const items = parseThreadRead({ id: "t1", messages: [message("a"), message("b", { labelIds: ["SENT"] })] }, NOW);
+        const items = parseThreadRead({ id: "t1", messages: [message("a"), message("b", { labelIds: ["INBOX", "SENT"] })] }, NOW);
 
         expect(items.map((item) => [item.id, item.own])).toEqual([
             ["a", false],
@@ -218,6 +251,48 @@ describe("readInboxPages", () => {
         expect(calls.searchThreads).toHaveBeenCalledWith({ query: `${GMAIL_INBOX_TOOL.query} (from:a@b.c OR from:d@e.f)` });
     });
 
+    it("offers only the messages that are in the inbox and match the owner's terms, though the whole thread matched through one", async () => {
+        const calls = readers([
+            search([
+                thread("t1", [
+                    message("match", { sender: "ada@example.com", subject: "Contract" }),
+                    message("other-sender", { sender: "bob@other.org", subject: "Contract" }),
+                    message("archived", { labelIds: [], sender: "ada@example.com" }),
+                ]),
+            ]),
+        ]);
+
+        const items = await readInboxPages(calls, { filter: "from:ada", now: NOW });
+
+        expect(items.map((item) => item.id)).toEqual(["match"]);
+    });
+
+    it("applies the owner's terms to the messages of a thread read whole as well", async () => {
+        const whole = thread("t1", [message("a", { sender: "ada@example.com" }), message("b", { sender: "bob@other.org" })]);
+        const calls = readers([search([thread("t1", [message("a", { sender: "ada@example.com" })], 2)])], { t1: whole });
+
+        const items = await readInboxPages(calls, { filter: "from:ada", now: NOW });
+
+        expect(items.map((item) => item.id)).toEqual(["a"]);
+    });
+
+    it("fails for terms that cannot be checked per message, which a saved watcher cannot have", async () => {
+        await expect(readInboxPages(readers([search([thread("t1", [message("m1")])])]), { filter: "contract", now: NOW })).rejects.toThrow(EventCheckError);
+    });
+
+    it("spends no thread read on long threads whose missing messages are older than the window", async () => {
+        const older = String(NOW - GMAIL_INBOX_TOOL.windowMinutes * 60_000 - 1);
+        const threads = Array.from({ length: GMAIL_INBOX_TOOL.maxThreadReads + 5 }, (_unused, index) =>
+            thread(`t${String(index)}`, [message(`o${String(index)}`, { internalDate: older }), message(`n${String(index)}`)], 9),
+        );
+        const calls = readers([search(threads)]);
+
+        const items = await readInboxPages(calls, { now: NOW });
+
+        expect(items).toHaveLength(threads.length);
+        expect(calls.getThread).not.toHaveBeenCalled();
+    });
+
     it("hands over two inbound messages that arrived in one thread between checks", async () => {
         const calls = readers([search([thread("t1", [message("m1"), message("m2")])])]);
 
@@ -231,8 +306,9 @@ describe("readInboxPages", () => {
     });
 
     it("reads the whole thread when the search gave only some of its messages, so the owner's reply last hides nothing", async () => {
-        const whole = thread("t1", [message("m1"), message("m2"), message("m3", { labelIds: ["SENT"] })]);
-        const calls = readers([search([thread("t1", [message("m3", { labelIds: ["SENT"] })], 3)])], { t1: whole });
+        const sent = message("m3", { labelIds: ["INBOX", "SENT"] });
+        const whole = thread("t1", [message("m1"), message("m2"), sent]);
+        const calls = readers([search([thread("t1", [sent], 3)])], { t1: whole });
 
         const items = await readInboxPages(calls, { now: NOW });
 
@@ -358,6 +434,10 @@ describe("readGmailInbox", () => {
         mcp.createMCPClient.mockReset();
     });
 
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
     it("asks the client for the two read tools and nothing else, and closes it", async () => {
         const execute = vi.fn(async () => search([thread("t1", [message("m1")])]));
         const { close, tools } = clientAnswering(execute);
@@ -442,17 +522,18 @@ describe("readGmailInbox", () => {
     });
 
     it.each([
-        ["a rate limit", Object.assign(new Error("Too Many Requests"), { statusCode: 429 })],
-        ["a server error", Object.assign(new Error("Bad Gateway"), { statusCode: 502 })],
-        ["an internal JSON-RPC error", Object.assign(new Error("Internal error"), { code: -32_603 })],
-        ["a network failure", new Error("fetch failed")],
-    ])("leaves %s an ordinary error, which only backs the watcher off", async (_name, error) => {
+        ["a rate limit", Object.assign(new Error("Too Many Requests"), { statusCode: 429 }), "Too Many Requests"],
+        ["a server error", Object.assign(new Error("Bad Gateway"), { statusCode: 502 }), "Bad Gateway"],
+        ["an internal JSON-RPC error", Object.assign(new Error("Internal error"), { code: -32_603 }), "Internal error"],
+        ["a network failure", new Error("fetch failed"), "fetch failed"],
+    ])("leaves %s an ordinary error, which only backs the watcher off", async (_name, error, message_) => {
         clientAnswering(failing(error));
 
         const caught = await read().catch((error_: unknown) => error_);
 
         expect(caught).toBeInstanceOf(Error);
         expect(caught).not.toBeInstanceOf(EventCheckError);
+        expect(caught).toHaveProperty("message", message_);
     });
 
     it("is permanent when the token is refused and cannot be renewed", async () => {
@@ -468,5 +549,26 @@ describe("readGmailInbox", () => {
 
         expect(error).toBeInstanceOf(Error);
         expect(error).not.toBeInstanceOf(EventCheckError);
+        expect(error).toHaveProperty("message", "Reconnect Gmail in Settings → Connectors");
+    });
+
+    it("backs off, as an ordinary error, when the sign-in that is due cannot be refreshed because the token endpoint is down", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => {
+                throw new Error("token endpoint down");
+            }),
+        );
+        const grant = await grantFor({
+            encryptedTokens: await encryptConnectorTokens({ accessToken: "old", refreshToken: "refresh" }),
+            hasRefreshToken: true,
+            tokenExpiresAt: 1,
+        });
+        const error = await read([grant]).catch((error_: unknown) => error_);
+
+        expect(error).toBeInstanceOf(Error);
+        expect(error).not.toBeInstanceOf(EventCheckError);
+        expect(error).toHaveProperty("message", "Gmail could not be signed in to just now.");
+        expect(mcp.createMCPClient).not.toHaveBeenCalled();
     });
 });

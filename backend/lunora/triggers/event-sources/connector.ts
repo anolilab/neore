@@ -59,6 +59,7 @@ export const connectorSource: EventSource<{ connectionId: string; filter?: strin
 
         if (!held) {
             delete rest.inFlight;
+            delete rest.acceptedFiring;
         }
 
         const known = new Set(state.seen);
@@ -98,6 +99,8 @@ export const settleHold = (state: EventState | undefined, firing: number | undef
     }
 
     const { inFlight, ...rest } = state;
+
+    delete rest.acceptedFiring;
 
     return commit ? { ...rest, seen: [...new Set([...inFlight.ids, ...(rest.seen ?? [])])].slice(0, CONNECTOR_SEEN_CAP) } : rest;
 };

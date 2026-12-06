@@ -23,6 +23,7 @@ import { FETCH_TIMEOUT_MS } from "../lib/fetch-timeout";
 import { EventCheckError } from "../triggers/event-sources/check-failure";
 import type { ConnectorGrant } from "./lib/grant-runtime";
 import { oauthHooksFor, obtainAccessToken } from "./lib/grant-runtime";
+import { matchesMailFilter, parseMailFilter } from "./gmail-query";
 
 /**
  * The read tools that answer "what is in the inbox lately", and how they are asked.
@@ -68,6 +69,10 @@ const TOO_MUCH_MAIL = "More mail matched than one check can read. Narrow the sea
 const INCOMPLETE = "Gmail said some of its answer was left out, so this trigger cannot tell what is new.";
 /** The labels Gmail puts on mail the person wrote themselves: it is never "new mail". */
 const OWN_LABELS = new Set(["DRAFT", "SENT"]);
+/** The label of a message that is in the inbox: an archived message of a matching thread is not new inbox mail. */
+const INBOX_LABEL = "INBOX";
+const UNVERIFIABLE_TERMS =
+    "The search terms of this trigger use more than a sender or a subject, which cannot be checked message by message. Edit the trigger.";
 /** What a tool error says when it is an outage or a limit, which heals on its own. */
 const TRANSIENT_TOOL_ERROR = /\b(?:429|5\d\d)\b|rate.?limit|quota|unavailable|time.?out|timed out|try again|temporar|overloaded|internal error|deadline/iu;
 
@@ -167,7 +172,11 @@ const receivedAtOf = (message: Pick<z.infer<typeof messageSchema>, "date" | "int
     return Number.isFinite(value) ? value : undefined;
 };
 
-/** Every message of a thread that is within the search window, each classified by its labels. A message with none fails the check. */
+/**
+ * The messages of a thread that count as inbox mail: within the search window and in the inbox, each classified by its labels. A
+ * thread matches a search through any one of its messages, so what is left out here is what the thread brought along: an archived
+ * message. A message that does not say which labels it has fails the check.
+ */
 const itemsOf = (messages: z.infer<typeof messageSchema>[], now: number): InboxItem[] => {
     const since = now - GMAIL_INBOX_TOOL.windowMinutes * 60_000;
     const items: InboxItem[] = [];
@@ -183,6 +192,10 @@ const itemsOf = (messages: z.infer<typeof messageSchema>[], now: number): InboxI
             throw new EventCheckError(NO_LABELS);
         }
 
+        if (!message.labelIds.includes(INBOX_LABEL)) {
+            continue;
+        }
+
         items.push({
             id: message.id,
             own: message.labelIds.some((label) => OWN_LABELS.has(label)),
@@ -194,6 +207,22 @@ const itemsOf = (messages: z.infer<typeof messageSchema>[], now: number): InboxI
     }
 
     return items;
+};
+
+/**
+ * Whether a thread's returned messages are all there is of it in the window. They are when the count says so; or when the oldest
+ * of them is already older than the window, because the search gives a thread's NEWEST messages (the same reading as its
+ * `THREAD_VIEW_SUMMARY`, which keeps "the most recent message"), so what it left out is older still. Unverified against a live
+ * server; if the order is the other, a long thread's newest messages would be missed until a count or a time says otherwise.
+ */
+const isWhole = (thread: NonNullable<z.infer<typeof searchResponseSchema>["threads"]>[number], now: number): boolean => {
+    if (thread.messageCount !== undefined && thread.messages.length >= thread.messageCount) {
+        return true;
+    }
+
+    const times = thread.messages.map((message) => receivedAtOf(message)).filter((time): time is number => time !== undefined);
+
+    return times.length > 0 && Math.min(...times) < now - GMAIL_INBOX_TOOL.windowMinutes * 60_000;
 };
 
 /**
@@ -221,7 +250,7 @@ export const parseSearchThreads = (raw: unknown, now: number): { incomplete: str
     for (const thread of listed) {
         items.push(...itemsOf(thread.messages, now));
 
-        if (thread.messageCount === undefined || thread.messages.length < thread.messageCount) {
+        if (!isWhole(thread, now)) {
             incomplete.push(thread.id);
         }
     }
@@ -260,6 +289,14 @@ const queryFor = (filter: string | undefined): string => {
  */
 export const readInboxPages = async ({ getThread, searchThreads }: InboxReads, { filter, now }: { filter?: string; now: number }): Promise<InboxItem[]> => {
     const query = queryFor(filter);
+    const terms = filter?.trim() ? parseMailFilter(filter) : undefined;
+
+    // Terms stored before they were checked, or that cannot be: no message can be told to match them.
+    if (filter?.trim() && terms === undefined) {
+        throw new EventCheckError(UNVERIFIABLE_TERMS);
+    }
+
+    const qualifying = (found: InboxItem[]): InboxItem[] => (terms === undefined ? found : found.filter((item) => matchesMailFilter(terms, item)));
     const items = new Map<string, InboxItem>();
     let pageToken: string | undefined;
     let threadReads = 0;
@@ -267,7 +304,7 @@ export const readInboxPages = async ({ getThread, searchThreads }: InboxReads, {
     for (let page = 0; page < GMAIL_INBOX_TOOL.maxPages; page += 1) {
         const parsed = parseSearchThreads(payloadOf(await searchThreads({ query, ...(pageToken !== undefined && { pageToken }) })), now);
 
-        for (const item of parsed.items) {
+        for (const item of qualifying(parsed.items)) {
             items.set(item.id, item);
         }
 
@@ -278,7 +315,7 @@ export const readInboxPages = async ({ getThread, searchThreads }: InboxReads, {
                 throw new EventCheckError(TOO_MUCH_MAIL);
             }
 
-            const whole = parseThreadRead(payloadOf(await getThread({ threadId })), now);
+            const whole = qualifying(parseThreadRead(payloadOf(await getThread({ threadId })), now));
 
             for (const item of whole) {
                 items.set(item.id, item);

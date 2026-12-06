@@ -54,6 +54,10 @@ export type EventSourceConfig = Infer<typeof vEventSource>;
  * (thread); the scheduler owns the rest. An empty object means "no baseline yet": the first check records one.
  */
 export const vEventState = v.object({
+    // The connector source's firing whose run the jobs queue has taken but nothing has started yet: set when the queue accepts it, cleared
+    // when its run settles. With `pendingRun` and the running executions it says the run can still settle, so its hold is kept
+    // (`isEventRunOutstanding`) for as long as `CONNECTOR_RUN_GRACE_MS` after the firing.
+    acceptedFiring: v.optional(v.number()),
     // When the watcher was last switched on or pointed at something else. A check carries it and is dropped if it changed
     // (`recordEventCheck`): a quick off/on leaves no other mark an old, in-flight check could be told apart by.
     armedAt: v.optional(v.number()),
@@ -74,7 +78,8 @@ export const vEventState = v.object({
     matched: v.optional(v.boolean()),
     // A firing whose run the jobs queue has not accepted yet; kept so a send that fails is tried again (`startEventRun`) and never lost.
     // `coalesced`: later occurrences folded into it while it waited.
-    pendingRun: v.optional(v.object({ coalesced: v.optional(v.number()), firing: v.number(), payload: v.string() })),
+    // `sensitive`: the payload holds the text of other people's mail, which the run log keeps no second copy of (`createExecution`).
+    pendingRun: v.optional(v.object({ coalesced: v.optional(v.number()), firing: v.number(), payload: v.string(), sensitive: v.optional(v.boolean()) })),
     // The connector source's cursor: the ids of the mail already given to a completed run, or present at the first look. Absent = no first look yet.
     seen: v.optional(v.array(v.string())),
 });

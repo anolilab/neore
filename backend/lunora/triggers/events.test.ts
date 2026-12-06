@@ -1144,7 +1144,9 @@ describe("a mail watcher", () => {
 
         await mailCheck(id, [message("m2"), message("m1")]);
 
-        expect(scheduledRuns()).toEqual([{ firing: NOW, payload: expect.stringContaining("From: ada@example.com"), triggerId: id, userId: USER }]);
+        expect(scheduledRuns()).toEqual([
+            { firing: NOW, payload: expect.stringContaining("From: ada@example.com"), sensitive: true, triggerId: id, userId: USER },
+        ]);
         expect(await stateOf(id)).toMatchObject({ inFlight: { firing: NOW, ids: ["m2"] }, seen: ["m1"] });
     });
 
@@ -1326,57 +1328,129 @@ describe("a mail watcher", () => {
     describe("whether a held firing can still settle", () => {
         const outstanding = async (id: string, now: number, firing = NOW): Promise<boolean> =>
             await harness.run(async (ctx: any) => await ctx.runQuery(isEventRunOutstanding, { firing, now, triggerId: id }));
-        const execution = async (id: string, status: string, startedAt: number): Promise<void> => {
-            await harness.run(async (ctx: any) => await ctx.db.insert("triggerExecutions", { firing: NOW, startedAt, status, triggerId: id }));
+        const execution = async (id: string, status: string, startedAt: number, firing: number | undefined = NOW): Promise<void> => {
+            await harness.run(async (ctx: any) => await ctx.db.insert("triggerExecutions", { firing, startedAt, status, triggerId: id }));
         };
+        /** A watcher whose firing is held and has no marker of the queue's: nothing says its run can still settle. */
+        const heldOnly = async (): Promise<string> =>
+            await insertWatcher({ eventSource: MAIL, eventState: { inFlight: { firing: NOW, ids: ["m2"] }, seen: ["m1"] } });
 
-        it("is so while the queue has not taken the run, and while an execution of that firing runs", async () => {
+        it("is so while the queue has not taken the run", async () => {
             const waiting = await firedWatcher(false);
 
             expect(await outstanding(waiting, NOW + CONNECTOR_HOLD_TTL_MS)).toBe(true);
+        });
 
-            const running = await firedWatcher();
+        it("is so when the queue has taken the run but nothing has started it, until the longest a run can take", async () => {
+            const accepted = await firedWatcher();
+
+            expect(await stateOf(accepted)).toMatchObject({ acceptedFiring: NOW });
+            expect(await outstanding(accepted, NOW + CONNECTOR_HOLD_TTL_MS)).toBe(true);
+            expect(await outstanding(accepted, NOW + CONNECTOR_RUN_GRACE_MS + 1)).toBe(false);
+        });
+
+        it("is so while an execution of that firing runs", async () => {
+            const running = await heldOnly();
 
             await execution(running, "running", NOW);
 
             expect(await outstanding(running, NOW + CONNECTOR_HOLD_TTL_MS)).toBe(true);
         });
 
-        it("is not so when the firing has nothing waiting or running, or only another firing's execution", async () => {
-            const sent = await firedWatcher();
+        it("is so for a running execution however many newer executions of other runs there are", async () => {
+            const running = await heldOnly();
 
+            await execution(running, "running", NOW);
             await harness.run(
-                async (ctx: any) => await ctx.db.insert("triggerExecutions", { firing: NOW - 5, startedAt: NOW, status: "running", triggerId: sent }),
+                async (ctx: any) =>
+                    await ctx.db.triggerExecutions.insertMany(
+                        Array.from({ length: 12 }, (_unused, index) => {
+                            return { startedAt: NOW + 1000 + index, status: "completed", triggerId: running };
+                        }),
+                    ),
             );
 
-            expect(await outstanding(sent, NOW + CONNECTOR_HOLD_TTL_MS)).toBe(false);
-            expect(await outstanding(sent, NOW + CONNECTOR_HOLD_TTL_MS, NOW + 1)).toBe(false);
+            expect(await outstanding(running, NOW + CONNECTOR_HOLD_TTL_MS)).toBe(true);
+        });
+
+        it("is not so when the firing has nothing waiting or running, or only another firing's execution", async () => {
+            const idle = await heldOnly();
+
+            await execution(idle, "running", NOW, NOW - 5);
+
+            expect(await outstanding(idle, NOW + CONNECTOR_HOLD_TTL_MS)).toBe(false);
+            expect(await outstanding(idle, NOW + CONNECTOR_HOLD_TTL_MS, NOW + 1)).toBe(false);
         });
 
         it("is not so for an execution that has been running longer than any run can, or one that ended", async () => {
-            const stuck = await firedWatcher();
+            const stuck = await heldOnly();
 
             await execution(stuck, "running", NOW - CONNECTOR_RUN_GRACE_MS - 1);
             expect(await outstanding(stuck, NOW)).toBe(false);
 
             const ended = await firedWatcher();
 
-            await execution(ended, "completed", NOW);
+            await settle(ended, "completed");
             expect(await outstanding(ended, NOW)).toBe(false);
+        });
+
+        it("clears the mark of an accepted run when its run settles, whether it completed or failed", async () => {
+            const completed = await firedWatcher();
+            const failed = await firedWatcher();
+
+            await settle(completed, "completed");
+            await settle(failed, "failed");
+
+            expect(await stateOf(completed)).not.toHaveProperty("acceptedFiring");
+            expect(await stateOf(failed)).not.toHaveProperty("acceptedFiring");
         });
     });
 
-    it("keeps its cursor, and lets go of its hold, when it is switched back on", async () => {
+    it("sends the firing's mark that it holds mail through the queue, and again when the send is retried", async () => {
+        const id = await firedWatcher(false);
+        const [args] = scheduledRuns();
+
+        expect(args).toMatchObject({ sensitive: true });
+
+        enqueueJob.mockRejectedValueOnce(new Error("queue unavailable"));
+        await harness.run(async (ctx: any) => await performEventRun(ctx, args));
+
+        const retry = harness.scheduler.list().at(-1)!.args;
+
+        expect(retry).toMatchObject({ attempt: 1, firing: NOW, sensitive: true, triggerId: id });
+
+        await harness.run(async (ctx: any) => await performEventRun(ctx, retry as never));
+
+        expect(enqueueJob.mock.calls.at(-1)?.[1]).toMatchObject({ firing: NOW, sensitive: true, triggerId: id });
+    });
+
+    it("keeps its cursor and its hold when it is switched back on, so a run that is still going can commit", async () => {
         const id = await insertWatcher({
             enabled: false,
             eventSource: MAIL,
-            eventState: { checkFailures: 2, inFlight: { firing: NOW - 1, ids: ["m2"] }, seen: ["m1"] },
+            eventState: { acceptedFiring: NOW - 1, checkFailures: 2, inFlight: { firing: NOW - 1, ids: ["m2"] }, seen: ["m1"] },
             nextTriggerAt: undefined,
         });
 
         await harness.run(async (ctx: any) => await ctx.runMutation(setTriggerEnabledInternal, { enabled: true, triggerId: id }));
 
-        expect(await stateOf(id)).toEqual({ armedAt: NOW, seen: ["m1"] });
+        expect(await stateOf(id)).toEqual({ acceptedFiring: NOW - 1, armedAt: NOW, inFlight: { firing: NOW - 1, ids: ["m2"] }, seen: ["m1"] });
+    });
+
+    it("hands the mail of a run that is still going to no second run when the watcher is switched off and on, and the run still commits", async () => {
+        const id = await firedWatcher();
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(setTriggerEnabledInternal, { enabled: false, triggerId: id }));
+        vi.setSystemTime(NOW + 1000);
+        await harness.run(async (ctx: any) => await ctx.runMutation(setTriggerEnabledInternal, { enabled: true, triggerId: id }));
+        await mailCheck(id, [message("m2"), message("m1")], NOW + EVENT_FIRE_CLAIM_TTL_MS + 1);
+
+        expect(scheduledRuns()).toHaveLength(1);
+
+        await settle(id, "completed");
+
+        expect(await stateOf(id)).toMatchObject({ seen: ["m2", "m1"] });
+        expect(await stateOf(id)).not.toHaveProperty("inFlight");
     });
 });
 
@@ -1415,6 +1489,20 @@ describe("the check action when a hold is old", () => {
         { id: "m2", own: false, sender: "a@b.c", snippet: "", subject: "" },
         { id: "m1", own: false, sender: "a@b.c", snippet: "", subject: "" },
     ];
+
+    it("keeps the hold of a run the queue has taken but not delivered, past the hold's lifetime", async () => {
+        const firing = NOW - CONNECTOR_HOLD_TTL_MS - 1;
+        const id = await insertWatcher({
+            eventSource: MAIL,
+            eventState: { acceptedFiring: firing, inFlight: { firing, ids: ["m2"] }, seen: ["m1"] },
+        });
+
+        mailbox.read.mockResolvedValue(inbox);
+        await runCheck(id);
+
+        expect(scheduledRuns()).toHaveLength(0);
+        expect(await stateOf(id)).toMatchObject({ acceptedFiring: firing, inFlight: { firing, ids: ["m2"] } });
+    });
 
     it("keeps the hold while the firing's run is still waiting for the queue, and offers the mail again once nothing can settle it", async () => {
         const firing = NOW - CONNECTOR_HOLD_TTL_MS - 1;

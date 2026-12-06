@@ -12501,8 +12501,12 @@ msgid "Each run is added to the last run's thread, and the agent sees the earlie
 msgstr "各実行は前回の実行のスレッドに追加され、エージェントは以前の実行を参照できます。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx:383
-msgid "Each run is shown the sender, subject and a short excerpt of the new mail, never the whole message. The excerpt may contain private mail, and it is kept with the run for 28 days."
+msgid "Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat."
 msgstr ""
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:383
+#~ msgid "Each run is shown the sender, subject and a short excerpt of the new mail, never the whole message. The excerpt may contain private mail, and it is kept with the run for 28 days."
+#~ msgstr ""
 
 #: src/features/tasks/components/task-form-dialog.tsx:156
 msgid "Each run starts its own thread."
@@ -17007,8 +17011,8 @@ msgid "Gmail account"
 msgstr ""
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx:381
-msgid "Gmail search terms. The first check only records what is in your inbox now; mail from the last two days is looked at."
-msgstr ""
+#~ msgid "Gmail search terms. The first check only records what is in your inbox now; mail from the last two days is looked at."
+#~ msgstr ""
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1133
 msgid "Go"
@@ -25289,6 +25293,10 @@ msgstr "`neore login --device` を今実行して開始した場合で、上記�
 #: src/features/auth/components/device-code-parts.tsx:140
 msgid "Only continue if you started this just now by running `neore-host pair` on a machine you own, and the code above matches the one it shows. The machine tells you where it actually stored the secret when it is done."
 msgstr "所有するコンピューターで `neore-host pair` を今実行して開始した場合で、上記のコードがそのコンピューターに表示されたものと一致する場合にのみ続行してください。完了するとコンピューターが、シークレットを実際にどこに保存したかを知らせます。"
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:381
+msgid "Only from: and subject:, joined with OR and parentheses. The first check only records what is in your inbox now; mail from the last two days is looked at. A search that matches more than 200 messages in that time, or needs more than 10 long threads read, stops the trigger, so narrow it."
+msgstr ""
 
 #: src/features/projects/components/repo-rule-file-import.tsx:239
 msgid "Only GitHub repositories can be imported from."

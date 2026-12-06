@@ -65,11 +65,13 @@ export const executeTrigger = internalAction
         payload: v.optional(v.string()), // Webhook payload or scheduled input
         // The claim is permanent (`gitlab-token`): every way this delivery ends without a run gives it back, so a redelivery can run.
         releaseUnlessRun: v.optional(v.boolean()),
+        // The payload holds the text of other people's mail (a mail watcher's firing): the run log keeps no copy of it.
+        sensitive: v.optional(v.boolean()),
         triggerId: v.id("triggers"),
         // A webhook delivery's prompt, rendered in `http.ts` from the Input Template, its headers and its query.
         webhookPrompt: v.optional(v.string().max(MAX_LENGTH.text)),
     })
-    .action(async ({ args: { claim, firing, ignoreDisabled, invalidUtf8, manual, payload, releaseUnlessRun, triggerId, webhookPrompt }, ctx }) => {
+    .action(async ({ args: { claim, firing, ignoreDisabled, invalidUtf8, manual, payload, releaseUnlessRun, sensitive, triggerId, webhookPrompt }, ctx }) => {
         /**
          * Gives a permanent claim back (admission refusals do their own, inside their transaction). A release
          * that fails is NOT dropped: the claim lasts years, so a lost release would refuse every redelivery of
@@ -240,6 +242,7 @@ export const executeTrigger = internalAction
                 await ctx.runMutation(internal.triggers.functions.createExecution, {
                     firing,
                     payload,
+                    ...(sensitive === true && { sensitive }),
                     triggerId,
                 }),
         );

@@ -551,6 +551,18 @@ describe("a run started by a mail source", () => {
         expect(state.runs[0]!.toolAllowlist).toBeUndefined();
     });
 
+    it("tells the run log that its payload holds mail, whatever the watcher watches by then", async () => {
+        await run({ firing: 900, payload: hostile, sensitive: true });
+
+        expect(state.mutations.find((entry) => entry.name === "createExecution")?.args).toMatchObject({ firing: 900, sensitive: true });
+    });
+
+    it("does not say so for a run that did not come from mail", async () => {
+        await run({ firing: 900, payload: "The page changed." });
+
+        expect(state.mutations.find((entry) => entry.name === "createExecution")?.args).not.toHaveProperty("sensitive");
+    });
+
     it("sees the mail only inside the data frame, after the line that says it is data", async () => {
         await run({ firing: 900, payload: hostile });
 

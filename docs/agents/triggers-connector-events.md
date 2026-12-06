@@ -18,9 +18,19 @@ whatever the owner's own reply last in the thread hides. A message with no `labe
 the message is inbound. A message the person wrote (`SENT`, `DRAFT`) never fires. A message older than the window is left out; its
 time is `internalDate`, else `date`, read as a number.
 
-The owner's search terms are grouped, `in:inbox newer_than:2d (<terms>)`, so an `OR` in them cannot reach past the bound, and terms
-whose parentheses or quotes do not balance are refused when saved. A check that needs more than 4 pages, more than 10 whole-thread
-reads or holds more than 200 messages fails (it cannot tell what is new from part of an inbox): the owner narrows the search terms.
+A thread matches a search through any ONE of its messages, so a message of a matching thread is not itself a match. Each message
+must be in the inbox (`INBOX` label: an archived message of a matching thread is left out) and must match the owner's terms
+(`gmail-query.ts`). Only a sender and a subject can be checked from what the tools give of a message, so the terms are limited to
+`from:` and `subject:`, joined by a space, `OR` and parentheses, with a quoted value when it has spaces; anything else (a bare word,
+which Gmail matches in the body; a label; a date; an exclusion) is refused when the watcher is saved, and fails a check when a stored
+watcher has it.
+
+The owner's search terms are grouped, `in:inbox newer_than:2d (<terms>)`, so an `OR` in them cannot reach past the bound. A thread
+is read whole with `get_thread` only when what the search left out could be inside the window: its returned messages are the thread's
+newest (the same reading as the tool's summary view, which keeps "the most recent message", unverified), so a thread whose oldest
+returned message is already older than the window is complete as it is. A check that needs more than 4 pages, more than 10 whole-thread
+reads or holds more than 200 messages fails (it cannot tell what is new from part of an inbox): the owner narrows the search terms, and
+the form says so.
 
 ## Why ids, not a date
 
@@ -28,8 +38,9 @@ Gmail's `after:` and `newer_than:` have a day's granularity, and result order is
 either miss mail or hand it out twice. The cursor is the set of ids already given to a completed run (`seen`), and the search only
 bounds how far back one check looks. The first look records the inbox and fires nothing. Each check keeps in `seen` only the ids the
 inbox still shows (own mail included), so the cursor holds what can still be offered and an id that is still shown is never the
-one cut; `CONNECTOR_SEEN_CAP` is only a safety bound. Switching a watcher back on keeps `seen` (mail that arrived while it was off, or
-that a failed run released, is offered); editing the account or the search term starts a new baseline.
+one cut; `CONNECTOR_SEEN_CAP` is only a safety bound. Switching a watcher back on keeps `seen` and the hold of a run that may still be
+going (that run settles it, or the hold's lifetime and `isEventRunOutstanding` release it), so mail that arrived while it was off, or that a failed run released, is
+offered and a run still going cannot have its mail handed to a second one; editing the account or the search term starts a new baseline.
 
 ## The cursor moves when the run completes
 
@@ -40,9 +51,12 @@ minimum interval, so a re-polled message would fire again. The firing therefore 
 - `updateExecution` settling the run of that firing as `completed` commits the ids into `seen`; `failed` only drops the hold, so
   the mail is offered again (the run failure streak bounds the retries);
 - a run that never starts (the queue gives up, the queued delivery lapses) drops the hold the same way;
-- a hold older than `CONNECTOR_HOLD_TTL_MS` is let go only when its run can no longer settle (`isEventRunOutstanding`: the queue has
-  not taken it, or an execution of that firing is running and younger than `CONNECTOR_RUN_GRACE_MS`). The jobs queue delivers or
-  dead-letters within minutes (`max_retries: 2`, 5 s delay), so a hold with neither is an orphan and its mail is offered again;
+- a hold older than `CONNECTOR_HOLD_TTL_MS` is let go only when its run can no longer settle (`isEventRunOutstanding`): the queue has
+  not taken it (`pendingRun`); the queue has taken it and nothing has started it (`eventState.acceptedFiring`, set when the queue
+  accepts the send, cleared when the run settles; separate from `pendingRun`, which is the send's own record and so cannot make it
+  send again); or an execution of that firing is running, found by `by_triggerId_firing` however many other runs came after it. The
+  last two count only within `CONNECTOR_RUN_GRACE_MS` of the firing. The jobs queue delivers or dead-letters within minutes
+  (`max_retries: 2`, 5 s delay), so a hold with none of these is an orphan and its mail is offered again;
 - the commit, and the release when the queue gives up, set `checkedAt` strictly later and clear `leasedAt`
   (`withChecksInvalidated`): `recordEventCheck` writes a check's whole state, so a check that read the hold or the cursor before
   would otherwise write it back. Dropping it this way is not counted as a check that never reported.
@@ -77,7 +91,9 @@ schedule (`assertBotRoutineOptions`).
 The excerpt is kept in two places, and the form says both:
 
 - the run log, `triggerExecutions.prompt`, cleared 28 days after the run settled (`pruneExpiredRunPrompts`). `createExecution` does
-  NOT copy it to `triggerExecutions.payload` for a mail watcher, where nothing would clear it;
+  NOT copy it to `triggerExecutions.payload` for a firing that holds mail, where nothing would clear it. The firing says so itself
+  (`sensitive` on its `pendingRun`, carried through `startEventRun` and the queued `executeTrigger` to `createExecution`), so an edit of
+  what the watcher watches between queuing and running changes nothing;
 - the run's own chat: a headless run saves its prompt as the first message of the chat it creates, and that chat is the person's until
   they delete it. It is not pruned, because the person may be reading it.
 

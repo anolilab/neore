@@ -1349,18 +1349,17 @@ export const createExecution = internalMutation
         // The firing of an event trigger this run came from; a manual run has none.
         firing: v.optional(v.number()),
         payload: v.optional(v.string()),
+        // The payload is the text of other people's mail (the firing of a mail watcher says so, as it was queued): the run log already
+        // holds what the agent was shown (`prompt`), which the retention sweep clears, so it is not kept a second time where nothing
+        // clears it. Read from the firing, never from what the watcher watches now: an edit after the run was queued changes neither.
+        sensitive: v.optional(v.boolean()),
         triggerId: v.id("triggers"),
     })
     .output(v.id("triggerExecutions"))
-    .mutation(async ({ args: { firing, payload, triggerId }, ctx }) => {
-        const trigger = await ctx.db.get("triggers", triggerId);
-        // A mail watcher's payload is the text of other people's mail. The run log already holds what the agent was shown (`prompt`),
-        // which the retention sweep clears, so the payload is not kept a second time where nothing clears it.
-        const keepsPayload = trigger?.eventSource?.kind !== "connector";
-
+    .mutation(async ({ args: { firing, payload, sensitive, triggerId }, ctx }) => {
         const insertedId = await ctx.db.insert("triggerExecutions", {
             firing,
-            ...(keepsPayload && { payload }),
+            ...(sensitive !== true && { payload }),
             startedAt: ctx.now,
             status: "running",
             triggerId,
