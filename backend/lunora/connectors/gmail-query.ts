@@ -24,10 +24,15 @@ const BARE_VALUE = /^[^\s()"]*/u;
 const SENDER_PART_BREAK = /[\s<>"',@.]+/u;
 
 const ADDRESS_IN_BRACKETS = /<([^<>]+)>\s*$/u;
+const BARE_ADDRESS = /^[^\s<>"',;()@]+@[^\s<>"',;()@]+$/u;
 const ADDRESS_OR_DOMAIN = /[.@]/u;
 
-/** The address of a sender written `Name <address>`, or the sender as it is when it carries no angle brackets. */
-const addressOf = (sender: string): string => ADDRESS_IN_BRACKETS.exec(sender)?.[1] ?? sender;
+/** The address of a sender written `Name <address>` or as a bare address; nothing when it is written any other way, which an address filter then does not match. */
+const addressOf = (sender: string): string | undefined => {
+    const candidate = (ADDRESS_IN_BRACKETS.exec(sender)?.[1] ?? sender).trim();
+
+    return BARE_ADDRESS.test(candidate) ? candidate : undefined;
+};
 
 const senderParts = (text: string): string[] =>
     text
@@ -189,7 +194,13 @@ export const matchesMailFilter = (filter: MailFilter, message: { sender: string;
     // writes, so `"ada@example.com" <evil@x.com>` must not pass for `from:ada@example.com`. A bare word may also be a word of the display name.
     if (filter.field === "from") {
         const wanted = senderParts(filter.value);
-        const parts = senderParts(ADDRESS_OR_DOMAIN.test(filter.value) ? addressOf(message.sender) : message.sender);
+        const searched = ADDRESS_OR_DOMAIN.test(filter.value) ? addressOf(message.sender) : message.sender;
+
+        if (searched === undefined) {
+            return false;
+        }
+
+        const parts = senderParts(searched);
 
         return parts.some((_, start) => wanted.every((part, offset) => parts[start + offset] === part));
     }
