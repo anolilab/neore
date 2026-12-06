@@ -165,7 +165,7 @@ describe("sendToPairedChat", () => {
         expect(fetchCalls).toEqual([]);
     });
 
-    it("retries only for a rate limit, a server error or a timeout", async () => {
+    it("retries only for a rate limit or a server error, and not for a timeout, which may have been delivered", async () => {
         fetchImpl = async () => new Response("", { status: 429 });
         await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ reason: "http_429", status: "retry" });
 
@@ -178,10 +178,10 @@ describe("sendToPairedChat", () => {
         fetchImpl = async () => {
             throw new DOMException("The operation timed out", "TimeoutError");
         };
-        await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ reason: "timeout", status: "retry" });
+        await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ reason: "timeout", status: "failed" });
     });
 
-    it("retries once when the answer's body cannot be read for a timeout or a reset, on both platforms", async () => {
+    it("does not retry when the answer's body cannot be read for a timeout or a reset, on both platforms: the message may have been taken", async () => {
         const unreadable = () =>
             new Response(
                 new ReadableStream({
@@ -193,10 +193,10 @@ describe("sendToPairedChat", () => {
             );
 
         fetchImpl = async () => unreadable();
-        await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ reason: "timeout", status: "retry" });
+        await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ reason: "timeout", status: "failed" });
 
         reads = [paired(SLACK)];
-        await expect(sendToPairedChat(ctx(), SLACK, "hello")).resolves.toEqual({ reason: "timeout", status: "retry" });
+        await expect(sendToPairedChat(ctx(), SLACK, "hello")).resolves.toEqual({ reason: "timeout", status: "failed" });
 
         // A body that arrives but is not JSON is a final refusal, not a retry.
         fetchImpl = async () => new Response("<html>", { status: 200 });
@@ -260,7 +260,7 @@ describe("sendToPairedChat", () => {
         };
         const thrown = await sendToPairedChat(ctx(), TELEGRAM, "hello");
 
-        expect(thrown).toEqual({ reason: "network", status: "retry" });
+        expect(thrown).toEqual({ reason: "network", status: "failed" });
         expect(JSON.stringify([refused, thrown, logged])).not.toContain("SECRET");
         expect(JSON.stringify([refused, thrown, logged])).not.toContain("Forbidden");
     });

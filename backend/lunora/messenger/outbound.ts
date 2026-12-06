@@ -32,7 +32,8 @@ const classify = (status: number): SendOutcome =>
 
 /**
  * Whether an answer says `ok: true`. Reading the body can fail on the wire (a timeout, a reset): that rejects, and the caller's
- * catch turns it into the one retry. A body that is not JSON, or says anything but `true`, is a final refusal.
+ * catch turns it into a final failure, since the platform may already have the message. A body that is not JSON, or says anything
+ * but `true`, is a final refusal.
  */
 const answeredOk = async (response: Response): Promise<boolean> => {
     const body = await response.text();
@@ -147,7 +148,9 @@ export const sendToPairedChat = async (ctx: Pick<ActionCtx, "runQuery">, target:
     try {
         return await (target.platform === "slack" ? sendSlack : sendTelegram)(ready.token, target.platformChatId, ready.message);
     } catch (error) {
-        // The error's name only: a failed fetch can name the URL, which holds the Telegram token.
-        return { reason: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "network", status: "retry" };
+        // The error's name only: a failed fetch can name the URL, which holds the Telegram token. Final, not retried: the request may have
+        // reached the platform and only its answer been lost, and neither platform is given a key that would make a second POST safe, so a
+        // retry could announce the run twice. A rate limit and a server error, which say the message was not taken, are the retried ones.
+        return { reason: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "network", status: "failed" };
     }
 };

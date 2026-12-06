@@ -45,9 +45,10 @@ Rules live in `backend/lunora/messenger/AGENTS.md`; this is the reasoning and th
   exception text is never logged (it can carry a URL or a credential); a read that says the setting or pairing changed is a
   final refusal, never retried. Plain text only; Slack gets the
   text escaped (`&`, `<`, `>`) with `mrkdwn` off, so a routine's name cannot become a link or a mention. A failure to READ an
-  answer's body (a timeout, a reset) is retried like a failure to get one; only an answer that says it was refused is final.
+  answer's body (a timeout, a reset) is final, like a failure to get one: the platform may already have the message, and no key makes a
+  second POST safe. An answer that says it was refused is final too.
 - A failure is logged by a fixed reason (`http_429`, `timeout`, `rejected`, ...) and nothing else: Telegram's URL carries
-  the token and a platform's answer can quote the request. Only a rate limit, a 5xx or a timeout is retried, once,
+  the token and a platform's answer can quote the request. Only a rate limit or a 5xx (the platform says it did not take the message) or a failed read before the send is retried, once,
   after 30 s; the action never throws once a send was attempted.
 - The send is scheduled with `runAfterOnShard` on the owner's shard. A scheduler call from a user shard already defaults to
   that shard (`lib/shard-scheduler.ts`), and the settle mutations read the owner's own routine or task, so they run there;
