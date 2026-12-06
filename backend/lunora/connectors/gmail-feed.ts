@@ -21,6 +21,7 @@ import type { MCPServerConfig, MCPServerOAuth } from "../chat/lib/mcp-tools";
 import { assertSafeMcpUrl, headersToRecord } from "../chat/lib/mcp-tools";
 import { FETCH_TIMEOUT_MS } from "../lib/fetch-timeout";
 import { EventCheckError } from "../triggers/event-sources/check-failure";
+import { EVENT_MAX_MAIL_THREAD_READS } from "../triggers/event-sources/types";
 import type { ConnectorGrant } from "./lib/grant-runtime";
 import { oauthHooksFor, obtainAccessToken } from "./lib/grant-runtime";
 import { matchesMailFilter, parseMailFilter } from "./gmail-query";
@@ -43,8 +44,8 @@ import { matchesMailFilter, parseMailFilter } from "./gmail-query";
  */
 export const GMAIL_INBOX_TOOL = {
     maxPages: 4,
-    /** Threads one check may read whole: a check that needs more fails, rather than read an unbounded amount. */
-    maxThreadReads: 10,
+    /** Threads one check may read whole (ten for each page of the search): a check that needs more fails, rather than leave messages out. */
+    maxThreadReads: EVENT_MAX_MAIL_THREAD_READS,
     /** `get_thread` returns id, snippet, subject, sender, date and labels of every message, and no body. */
     messageFormat: "MINIMAL",
     name: "search_threads",
@@ -210,22 +211,6 @@ const itemsOf = (messages: z.infer<typeof messageSchema>[], now: number): InboxI
 };
 
 /**
- * Whether a thread's returned messages are all there is of it in the window. They are when the count says so; or when the oldest
- * of them is already older than the window, because the search gives a thread's NEWEST messages (the same reading as its
- * `THREAD_VIEW_SUMMARY`, which keeps "the most recent message"), so what it left out is older still. Unverified against a live
- * server; if the order is the other, a long thread's newest messages would be missed until a count or a time says otherwise.
- */
-const isWhole = (thread: NonNullable<z.infer<typeof searchResponseSchema>["threads"]>[number], now: number): boolean => {
-    if (thread.messageCount !== undefined && thread.messages.length >= thread.messageCount) {
-        return true;
-    }
-
-    const times = thread.messages.map((message) => receivedAtOf(message)).filter((time): time is number => time !== undefined);
-
-    return times.length > 0 && Math.min(...times) < now - GMAIL_INBOX_TOOL.windowMinutes * 60_000;
-};
-
-/**
  * One page of an answer: every message the search gave, the threads that it did not give all of (read whole afterwards), and
  * where the next page starts. A reply with no `threads` is an empty inbox only when it says nothing else about results.
  */
@@ -250,7 +235,9 @@ export const parseSearchThreads = (raw: unknown, now: number): { incomplete: str
     for (const thread of listed) {
         items.push(...itemsOf(thread.messages, now));
 
-        if (!isWhole(thread, now)) {
+        // The tool documents `messageCount` as the thread's total, and its messages as "a subset of up to 5 related messages" without saying
+        // which: only a count that the given messages reach proves a thread whole. Their times prove nothing about the ones left out.
+        if (thread.messageCount === undefined || thread.messages.length < thread.messageCount) {
             incomplete.push(thread.id);
         }
     }

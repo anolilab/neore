@@ -59,7 +59,8 @@ const tokenize = (terms: string): Token[] => {
 
                 const value = terms.slice(quoted ? start + 1 : start, end).trim();
 
-                if (value === "") {
+                // `from:me` is the owner's own alias: Gmail resolves it, and a message does not say it.
+                if (value === "" || (field === "from" && value.toLowerCase() === "me")) {
                     throw new Unverifiable();
                 }
 
@@ -139,8 +140,10 @@ export const matchesMailFilter = (filter: MailFilter, message: { sender: string;
         return filter.nodes.some((node) => matchesMailFilter(node, message));
     }
 
+    // A whole address, its local part, its domain or a word of the display name: the value must not run on into more of an address or a
+    // name (`from:alice` is not `malice@other.com`, `from:ada` not `notada@example.com`).
     if (filter.field === "from") {
-        return message.sender.toLowerCase().includes(filter.value.toLowerCase());
+        return new RegExp(String.raw`(?<![\p{L}\p{N}._%+-])${escaped(filter.value)}(?![\p{L}\p{N}._%+-])`, "iu").test(message.sender);
     }
 
     return new RegExp(String.raw`(?<![\p{L}\p{N}])${escaped(filter.value)}(?![\p{L}\p{N}])`, "iu").test(message.subject);

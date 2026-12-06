@@ -26,6 +26,8 @@ export const MINUTE_MS = 60_000;
  * messages, so a full window (200 messages) needs 40 firings: at most 72 minutes apart. Anything slower lets mail age out unseen.
  */
 export const EVENT_MAX_CONNECTOR_PERIOD_MINUTES = 60;
+/** Threads of more than five messages (or of an unknown count) one mail check may read whole; a check that needs more fails. */
+export const EVENT_MAX_MAIL_THREAD_READS = 40;
 
 /** What the page source fetches, behind a port so a test never touches the network. */
 export interface FetchedPage {

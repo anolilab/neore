@@ -25,12 +25,20 @@ must be in the inbox (`INBOX` label: an archived message of a matching thread is
 which Gmail matches in the body; a label; a date; an exclusion) is refused when the watcher is saved, and fails a check when a stored
 watcher has it.
 
-The owner's search terms are grouped, `in:inbox newer_than:2d (<terms>)`, so an `OR` in them cannot reach past the bound. A thread
-is read whole with `get_thread` only when what the search left out could be inside the window: its returned messages are the thread's
-newest (the same reading as the tool's summary view, which keeps "the most recent message", unverified), so a thread whose oldest
-returned message is already older than the window is complete as it is. A check that needs more than 4 pages, more than 10 whole-thread
-reads or holds more than 200 messages fails (it cannot tell what is new from part of an inbox): the owner narrows the search terms, and
-the form says so.
+The owner's search terms are grouped, `in:inbox newer_than:2d (<terms>)`, so an `OR` in them cannot reach past the bound. `from:`
+matches a whole address, its local part, its domain or a word of the display name, and not a longer name that holds the value
+(`from:alice` is not `malice@other.com`; `from:ada` is not `notada@example.com`): the value must not run on into more of an address
+or a name (`[\p{L}\p{N}._%+-]` is not a boundary). `from:me` cannot be checked (the owner's own alias) and is refused like any
+other term that cannot.
+
+What the public tool list guarantees, and so what a check relies on: `search_threads` gives each thread's `messageCount` (documented as
+the thread's total number of messages in Gmail) and "a subset of up to 5 related messages", without saying WHICH messages; the
+`messages` list is "ordered chronologically", which orders the list, not the choice of subset. `get_thread` retrieves all messages of a
+thread. So only a `messageCount` that the given messages reach proves a thread whole; the times of the messages given prove nothing
+about the ones left out, and a thread with a greater count or no count is read whole with `get_thread`. A check that needs more than
+4 pages, more than `EVENT_MAX_MAIL_THREAD_READS` (40, ten for each page) whole-thread reads or holds more than 200 messages fails (it
+cannot tell what is new from part of an inbox, and leaving messages out would hide them): the owner narrows the search terms, and
+the form says the limits.
 
 ## Why ids, not a date
 

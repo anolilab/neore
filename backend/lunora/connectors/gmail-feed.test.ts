@@ -153,28 +153,21 @@ describe("parseSearchThreads", () => {
         expect(items.map((item) => item.id)).toEqual(["inbox"]);
     });
 
-    it("does not call a thread incomplete when what it left out is older than the window", () => {
+    it("calls a thread incomplete whenever its count says more than was given, however old the messages it gave are", () => {
         const older = String(NOW - GMAIL_INBOX_TOOL.windowMinutes * 60_000 - 1);
         const { incomplete } = parseSearchThreads(
             {
                 threads: [
-                    thread("long", [message("o", { internalDate: older }), message("n")], 9),
-                    { id: "uncounted-long", messages: [message("p", { internalDate: older }), message("q")] },
+                    thread("old-given", [message("o", { internalDate: older })], 3),
+                    thread("mixed", [message("p", { internalDate: older }), message("q")], 9),
+                    { id: "uncounted-old", messages: [message("r", { internalDate: older }), message("s")] },
+                    thread("whole", [message("t", { internalDate: older }), message("u")]),
                 ],
             },
             NOW,
         );
 
-        expect(incomplete).toEqual([]);
-    });
-
-    it("still calls a thread incomplete when nothing it gave reaches back before the window", () => {
-        const { incomplete } = parseSearchThreads(
-            { threads: [thread("long", [message("a"), message("b")], 9), { id: "undated", messages: [message("c", { date: "later" })] }] },
-            NOW,
-        );
-
-        expect(incomplete).toEqual(["long", "undated"]);
+        expect(incomplete).toEqual(["old-given", "mixed", "uncounted-old"]);
     });
 
     it("names the threads whose messages were not all given, or whose count is not known", () => {
@@ -280,17 +273,43 @@ describe("readInboxPages", () => {
         await expect(readInboxPages(readers([search([thread("t1", [message("m1")])])]), { filter: "contract", now: NOW })).rejects.toThrow(EventCheckError);
     });
 
-    it("spends no thread read on long threads whose missing messages are older than the window", async () => {
+    it("reads a thread whose search result holds an old message and leaves a newer one out, and offers the newer one", async () => {
         const older = String(NOW - GMAIL_INBOX_TOOL.windowMinutes * 60_000 - 1);
-        const threads = Array.from({ length: GMAIL_INBOX_TOOL.maxThreadReads + 5 }, (_unused, index) =>
-            thread(`t${String(index)}`, [message(`o${String(index)}`, { internalDate: older }), message(`n${String(index)}`)], 9),
-        );
-        const calls = readers([search(threads)]);
+        const given = message("old", { internalDate: older });
+        const whole = thread("t1", [given, message("newer-1"), message("newer-2")]);
+        const calls = readers([search([thread("t1", [given], 3)])], { t1: whole });
 
         const items = await readInboxPages(calls, { now: NOW });
 
-        expect(items).toHaveLength(threads.length);
+        expect(items.map((item) => item.id)).toEqual(["newer-1", "newer-2"]);
+        expect(calls.getThread).toHaveBeenCalledWith({ threadId: "t1" });
+    });
+
+    it("reads no thread whose count equals the messages it gave", async () => {
+        const calls = readers([search([thread("t1", [message("a"), message("b")]), thread("t2", [message("c")], 1)])]);
+
+        await readInboxPages(calls, { now: NOW });
+
         expect(calls.getThread).not.toHaveBeenCalled();
+    });
+
+    it("reads as many long threads as the page budget scales to, and fails past that rather than leave messages out", async () => {
+        expect(GMAIL_INBOX_TOOL.maxThreadReads).toBe(GMAIL_INBOX_TOOL.maxPages * 10);
+
+        const threads = (count: number) => Array.from({ length: count }, (_unused, index) => thread(`t${String(index)}`, [message(`m${String(index)}`)], 3));
+        const getThread = vi.fn(async () => {
+            return { structuredContent: thread("x", [message("y")]) };
+        });
+
+        await expect(
+            readInboxPages({ getThread, searchThreads: vi.fn(async () => search(threads(GMAIL_INBOX_TOOL.maxThreadReads))) }, { now: NOW }),
+        ).resolves.toBeDefined();
+        expect(getThread).toHaveBeenCalledTimes(GMAIL_INBOX_TOOL.maxThreadReads);
+
+        getThread.mockClear();
+        await expect(
+            readInboxPages({ getThread, searchThreads: vi.fn(async () => search(threads(GMAIL_INBOX_TOOL.maxThreadReads + 1))) }, { now: NOW }),
+        ).rejects.toThrow("More mail matched");
     });
 
     it("hands over two inbound messages that arrived in one thread between checks", async () => {
