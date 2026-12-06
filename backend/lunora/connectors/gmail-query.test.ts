@@ -69,6 +69,9 @@ describe("matchesMailFilter", () => {
         expect(matches("from:@acme.com", { sender: "j@acme.com", subject: "" })).toBe(true);
         expect(matches("from:acme.com", { sender: "a@mail.acme.com", subject: "" })).toBe(true);
         expect(matches("from:john", { sender: "john.smith@x.com", subject: "" })).toBe(true);
+        expect(matches("from:john", { sender: "john-doe@example.com", subject: "" })).toBe(true);
+        expect(matches("from:doe", { sender: "john-doe@example.com", subject: "" })).toBe(true);
+        expect(matches("from:jo", { sender: "john-doe@example.com", subject: "" })).toBe(false);
         expect(matches("from:acme.com", { sender: "a@notacme.com", subject: "" })).toBe(false);
         expect(matches("from:smith.john", { sender: "john.smith@x.com", subject: "" })).toBe(false);
     });

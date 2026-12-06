@@ -21,7 +21,7 @@ const WHITESPACE = /\s/u;
 const WORD = /^[^\s()]+/u;
 const BARE_VALUE = /^[^\s()"]*/u;
 /** What Gmail splits an address or a name on, as far as is known: a value matches when its parts are a run of the sender's parts. */
-const SENDER_PART_BREAK = /[\s<>"',@.]+/u;
+const SENDER_PART_BREAK = /[\s<>"',@.-]+/u;
 
 const ADDRESS_IN_BRACKETS = /<([^<>]+)>\s*$/u;
 const BARE_ADDRESS = /^[^\s<>"',;()@]+@[^\s<>"',;()@]+$/u;

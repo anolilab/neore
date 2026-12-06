@@ -20,6 +20,7 @@ import { Clock, FileText, Mail, MessageSquare } from "lucide-react";
 import type { FC } from "react";
 import { useId, useState } from "react";
 
+import { connectorDisplayStatus } from "@/features/settings/connectors/connector-status";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 /** What an event trigger watches, as the server stores it (`vEventSource`). */
@@ -176,6 +177,21 @@ export const eventSourceFromForm = (event: EventFormState): EventSource | undefi
 /** Whether the form is missing what its source needs. */
 export const eventIsIncomplete = (event: EventFormState): boolean => eventSourceFromForm(event) === undefined;
 
+interface GmailCatalogEntry {
+    configured: boolean;
+    connection: {
+        accountLabel?: string | null;
+        hasRefreshToken?: boolean;
+        id: string;
+        status: "connected" | "disconnected" | "error" | "expired";
+        tokenExpiresAt?: number;
+    } | null;
+}
+
+/** The accounts a mail trigger can be pointed at: connected, and not lapsed with no way to renew (the same reading the connectors page shows). */
+export const gmailAccounts = (entry: GmailCatalogEntry | undefined, now: number): { id: string; label: string }[] =>
+    entry?.connection && connectorDisplayStatus(entry, now) === "connected" ? [{ id: entry.connection.id, label: entry.connection.accountLabel ?? "" }] : [];
+
 /** One line saying what a stored source watches, for the trigger list. */
 export const useDescribeEventSource = (): ((source: EventSource) => string) => {
     const { i18n, t } = useLingui();
@@ -236,18 +252,21 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
             return { label: thread.title || t`Untitled`, value: thread._id };
         }),
     ];
+    const [openedAt] = useState(() => Date.now());
     // Only the person's own signed-in Gmail accounts, fetched when the mail source is chosen.
     const { data: catalog } = useQuery(
         crpc.connectors.user_connectors.listConnectorCatalog.queryOptions(event.kind === "connector" ? {} : skipToken, { live: false }),
     );
     const gmail = catalog?.find((entry) => entry.slug === "gmail");
-    const accounts = gmail?.connection?.status === "connected" ? [{ label: gmail.connection.accountLabel || t`Gmail`, value: gmail.connection.id }] : [];
+    const accounts = gmailAccounts(gmail, openedAt).map((account) => {
+        return { label: account.label || t`Gmail`, value: account.id };
+    });
     const accountItems =
         event.connectionId !== "" && accounts.every((account) => account.value !== event.connectionId)
             ? [{ label: t`Selected account`, value: event.connectionId }, ...accounts]
             : accounts;
     const set = (patch: Partial<EventFormState>) => onChange({ ...event, ...patch });
-    const [minTime] = useState(() => toLocalInput(Date.now() + 60_000));
+    const [minTime] = useState(() => toLocalInput(openedAt + 60_000));
 
     return (
         <div className="space-y-3">

@@ -239,6 +239,34 @@ describe("readInboxPages", () => {
         expect(calls.searchThreads).toHaveBeenNthCalledWith(2, { pageToken: "p2", query: GMAIL_INBOX_TOOL.query });
     });
 
+    it("stops with an ordinary error, not a counted failure, when the read has used its time before a call", async () => {
+        const calls = readers([search([])]);
+        const read = readInboxPages(calls, { deadline: Date.now() - 1, now: NOW });
+
+        await expect(read).rejects.toThrow("too slowly");
+        await expect(read).rejects.not.toBeInstanceOf(EventCheckError);
+        expect(calls.searchThreads).not.toHaveBeenCalled();
+    });
+
+    it("stops between pages once the time is used, instead of reading on past what one check is given", async () => {
+        vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+
+        try {
+            const calls = readers([]);
+
+            calls.searchThreads.mockImplementationOnce(async () => {
+                vi.setSystemTime(NOW + 1000);
+
+                return { structuredContent: { nextPageToken: "p2", threads: [] } };
+            });
+
+            await expect(readInboxPages(calls, { deadline: NOW + 500, now: NOW })).rejects.toThrow("too slowly");
+            expect(calls.searchThreads).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("groups the owner's search terms under the fixed bound, so an OR in them cannot drop it", async () => {
         const calls = readers([search([])]);
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { EventSource } from "./event-trigger-fields";
-import { EMPTY_EVENT, eventFormFromSource, eventIsIncomplete, eventSourceFromForm } from "./event-trigger-fields";
+import { EMPTY_EVENT, eventFormFromSource, eventIsIncomplete, eventSourceFromForm, gmailAccounts } from "./event-trigger-fields";
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
 vi.mock("@lingui/core/macro", () => {
@@ -49,5 +49,25 @@ describe("the mail source of the event form", () => {
 
     it("reads a stored source back into the same source", () => {
         expect(eventSourceFromForm(eventFormFromSource(MAIL))).toEqual(MAIL);
+    });
+});
+
+describe("gmailAccounts", () => {
+    const NOW = 1_000_000;
+    const entry = (connection: { hasRefreshToken?: boolean; status: "connected" | "disconnected" | "error" | "expired"; tokenExpiresAt?: number }) => {
+        return { configured: true, connection: { accountLabel: "ada@example.com", id: "conn-1", ...connection } };
+    };
+
+    it("offers a connected account", () => {
+        expect(gmailAccounts(entry({ status: "connected" }), NOW)).toStrictEqual([{ id: "conn-1", label: "ada@example.com" }]);
+        expect(gmailAccounts(entry({ hasRefreshToken: true, status: "connected", tokenExpiresAt: NOW - 1 }), NOW)).toHaveLength(1);
+    });
+
+    it("offers no account whose token lapsed with no way to renew it, or one that is not connected", () => {
+        expect(gmailAccounts(entry({ hasRefreshToken: false, status: "connected", tokenExpiresAt: NOW - 1 }), NOW)).toStrictEqual([]);
+        expect(gmailAccounts(entry({ status: "expired" }), NOW)).toStrictEqual([]);
+        expect(gmailAccounts(entry({ status: "disconnected" }), NOW)).toStrictEqual([]);
+        expect(gmailAccounts({ configured: true, connection: null }, NOW)).toStrictEqual([]);
+        expect(gmailAccounts(undefined, NOW)).toStrictEqual([]);
     });
 });

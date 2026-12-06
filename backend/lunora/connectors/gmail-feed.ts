@@ -72,6 +72,15 @@ const INCOMPLETE = "Gmail said some of its answer was left out, so this trigger 
 const OWN_LABELS = new Set(["DRAFT", "SENT"]);
 /** The label of a message that is in the inbox: an archived message of a matching thread is not new inbox mail. */
 const INBOX_LABEL = "INBOX";
+
+/**
+ * One read of the inbox (the sign-in retry included) gets this long, which is under the check's lease: a read that outran the lease
+ * would be failed by the scheduler while it still ran, and a second check could start beside it. A read that is over it stops with an
+ * ordinary error, which backs the next check off and does not count toward the pause.
+ */
+export const GMAIL_READ_BUDGET_MS = 3 * 60_000;
+
+const TOO_SLOW = "Gmail answered too slowly for one check to read the inbox.";
 const NO_DATE = "Gmail did not say when one of its messages arrived, so this trigger cannot tell new mail from old.";
 const UNVERIFIABLE_TERMS =
     "The search terms of this trigger use more than a sender or a subject, which cannot be checked message by message. Edit the trigger.";
@@ -273,7 +282,16 @@ export interface InboxReads {
  * thread reads than allowed or holds more messages than the cursor can remember is a failed check, never a partial list
  * a cursor could be built on.
  */
-export const readInboxPages = async ({ getThread, searchThreads }: InboxReads, { filter, now }: { filter?: string; now: number }): Promise<InboxItem[]> => {
+export const readInboxPages = async (
+    { getThread, searchThreads }: InboxReads,
+    { deadline, filter, now }: { deadline?: number; filter?: string; now: number },
+): Promise<InboxItem[]> => {
+    const assertTime = () => {
+        if (deadline !== undefined && Date.now() >= deadline) {
+            throw new Error(TOO_SLOW);
+        }
+    };
+
     const terms = filter?.trim() ? parseMailFilter(filter) : undefined;
 
     // Terms stored before they were checked, or that cannot be: no message can be told to match them.
@@ -291,6 +309,8 @@ export const readInboxPages = async ({ getThread, searchThreads }: InboxReads, {
     let threadReads = 0;
 
     for (let page = 0; page < GMAIL_INBOX_TOOL.maxPages; page += 1) {
+        assertTime();
+
         const parsed = parseSearchThreads(payloadOf(await searchThreads({ query, ...(pageToken !== undefined && { pageToken }) })), now);
 
         for (const item of qualifying(parsed.items)) {
@@ -303,6 +323,8 @@ export const readInboxPages = async ({ getThread, searchThreads }: InboxReads, {
             if (threadReads > GMAIL_INBOX_TOOL.maxThreadReads) {
                 throw new EventCheckError(TOO_MUCH_MAIL);
             }
+
+            assertTime();
 
             const whole = qualifying(parseThreadRead(payloadOf(await getThread({ threadId })), now));
 
@@ -374,7 +396,7 @@ const withinDeadline = async <T>(promise: Promise<T>, ms: number): Promise<T> =>
 };
 
 /** One connection, two read tools: reads the inbox with `server`'s bearer token. */
-const readWith = async (server: MCPServerConfig, filter: string | undefined, now: number): Promise<InboxItem[]> => {
+const readWith = async (server: MCPServerConfig, filter: string | undefined, now: number, deadline: number): Promise<InboxItem[]> => {
     assertSafeMcpUrl(server.url);
 
     const headers = headersToRecord(server.headers);
@@ -401,7 +423,12 @@ const readWith = async (server: MCPServerConfig, filter: string | undefined, now
         }
 
         const options = () => {
-            return { abortSignal: AbortSignal.timeout(FETCH_TIMEOUT_MS), context: {}, messages: [], toolCallId: "connector-event-feed" };
+            return {
+                abortSignal: AbortSignal.timeout(Math.max(1, Math.min(FETCH_TIMEOUT_MS, deadline - Date.now()))),
+                context: {},
+                messages: [],
+                toolCallId: "connector-event-feed",
+            };
         };
 
         return await readInboxPages(
@@ -411,7 +438,7 @@ const readWith = async (server: MCPServerConfig, filter: string | undefined, now
                 searchThreads: async (args) =>
                     await (search({ ...args, pageSize: GMAIL_INBOX_TOOL.pageSize, view: GMAIL_INBOX_TOOL.view }, options()) as Promise<unknown>),
             },
-            { filter, now },
+            { deadline, filter, now },
         );
     } finally {
         await client.close().catch(() => {});
@@ -475,9 +502,10 @@ export const readGmailInbox = async (
         outcome.accessToken,
     );
     const now = config.now ?? Date.now();
+    const deadline = Date.now() + GMAIL_READ_BUDGET_MS;
 
     try {
-        return await retryOnUnauthorized(oauth, server, async (target) => await readWith(target, config.filter, now), renewBearer(oauth));
+        return await retryOnUnauthorized(oauth, server, async (target) => await readWith(target, config.filter, now, deadline), renewBearer(oauth));
     } catch (error) {
         if (dead) {
             throw new EventCheckError(CONNECTION_GONE, { cause: error, permanent: true });
