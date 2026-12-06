@@ -489,7 +489,10 @@ export const performEventCheck = async (
             triggerId,
         });
     } catch (error) {
-        console.warn(`[Triggers] Check of trigger ${triggerId} failed:`, error);
+        // A mail watcher's error can carry what the transport quoted of a message (sender, subject, text), so only its message, fixed text, is logged.
+        const shown = error instanceof Error ? error.message : "The check failed.";
+
+        console.warn(`[Triggers] Check of trigger ${triggerId} failed:`, trigger.eventSource?.kind === "connector" ? shown : error);
         await ctx.runMutation(internal.triggers.events.recordEventCheck, {
             error: (error instanceof Error ? error.message : "The check failed.").slice(0, 300),
             ...(error instanceof EventCheckError && error.permanent && { permanent: true }),

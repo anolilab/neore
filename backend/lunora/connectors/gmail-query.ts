@@ -212,18 +212,14 @@ export const formatMailFilter = (filter: MailFilter): string => {
     return `(${filter.nodes.map((node) => formatMailFilter(node)).join(filter.kind === "or" ? " OR " : " ")})`;
 };
 
-/** Whether any term of the filter is about the subject, which a message that did not give one cannot be checked against. */
-export const asksSubject = (filter: MailFilter): boolean =>
-    filter.kind === "term" ? filter.field === "subject" : filter.nodes.some((node) => asksSubject(node));
-
 /** Whether one message matches: a sender contains the value; a subject has the value as whole words, in either case. */
-export const matchesMailFilter = (filter: MailFilter, message: { sender: string; subject: string }): boolean => {
+export const matchesMailFilter = (filter: MailFilter, message: { sender: string; subject: string }, subjectUnknown = false): boolean => {
     if (filter.kind === "and") {
-        return filter.nodes.every((node) => matchesMailFilter(node, message));
+        return filter.nodes.every((node) => matchesMailFilter(node, message, subjectUnknown));
     }
 
     if (filter.kind === "or") {
-        return filter.nodes.some((node) => matchesMailFilter(node, message));
+        return filter.nodes.some((node) => matchesMailFilter(node, message, subjectUnknown));
     }
 
     // The sender is split the way Gmail splits it, and the value must be a run of its parts: `from:acme` finds `j@acme.com`, `from:john`
@@ -246,6 +242,11 @@ export const matchesMailFilter = (filter: MailFilter, message: { sender: string;
         const parts = senderParts(message.sender);
 
         return parts.some((_, start) => wanted.every((part, offset) => parts[start + offset] === part));
+    }
+
+    // The subject was not given: a subject term is taken as true, to ask whether anything the subject could be would make the message match.
+    if (subjectUnknown) {
+        return true;
     }
 
     // Gmail reads a subject by its words and ignores the spacing and punctuation between them: the value's words must be a run of the subject's.

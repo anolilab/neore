@@ -1197,6 +1197,25 @@ describe("a mail watcher", () => {
         return id;
     };
 
+    it("logs only the message of a failed check, never the error behind it, which can quote the mail it was reading", async () => {
+        const id = await insertWatcher({ eventSource: MAIL });
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        const error = new Error("Gmail could not be read just now.", { cause: new Error("bad reply: From: ada@example.com Subject: private figures") });
+
+        try {
+            await mailCheck(id, error);
+
+            const logged = JSON.stringify(
+                warn.mock.calls.flat().map((part) => (part instanceof Error ? { cause: String(part.cause), message: part.message } : part)),
+            );
+
+            expect(logged).toContain("Gmail could not be read just now.");
+            expect(logged).not.toContain("private figures");
+        } finally {
+            warn.mockRestore();
+        }
+    });
+
     it("records the inbox at the first look, and starts one run for a new message", async () => {
         const id = await insertWatcher({ eventSource: MAIL });
 

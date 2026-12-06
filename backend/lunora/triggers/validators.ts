@@ -36,7 +36,7 @@ export const vEventSource = v.union(
         threadId: v.string(),
     }),
     // New mail in one of the person's own connected accounts (`connectors/gmail-feed.ts`): `connectionId` is their `userConnectors` row,
-    // `filter` the search terms they added (a sender, a label).
+    // `filter` the search terms they added: `from:` and `subject:` terms, saved in the explicit form `formatMailFilter` writes (nothing else can be checked per message).
     v.object({
         connectionId: v.string(),
         cooldownMinutes: v.optional(v.number()),

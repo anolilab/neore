@@ -381,7 +381,7 @@ describe("readInboxPages", () => {
         await expect(readInboxPages(calls, { now: NOW })).rejects.toThrow("More mail matched");
     });
 
-    it("fails a check whose terms ask about the subject when a message of it gave none, but not one whose terms do not", async () => {
+    it("fails a check only when a subject the tool left out decides whether the message matches", async () => {
         const subjectless = { ...message("m1"), subject: undefined };
         const calls = () => readers([search([thread("t1", [subjectless])])]);
 
@@ -392,6 +392,11 @@ describe("readInboxPages", () => {
 
         expect(bySender.map((item) => item.id)).toEqual(["m1"]);
         expect(unfiltered.map((item) => item.id)).toEqual(["m1"]);
+        // No subject could make it match when the sender already rules it out: it is left out, and the check goes on. When the other branch matches, the subject is not needed.
+        expect(await readInboxPages(calls(), { filter: "from:bob subject:contract", now: NOW })).toEqual([]);
+        const either = await readInboxPages(calls(), { filter: "subject:contract OR from:ada", now: NOW });
+
+        expect(either.map((item) => item.id)).toEqual(["m1"]);
         // An empty subject is a subject.
         const empty = readers([search([thread("t1", [message("m1", { subject: "" })])])]);
 

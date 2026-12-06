@@ -51,8 +51,9 @@ blank is no time), or the check fails. A check that needs more than
 before they are parsed, whatever their labels) fails. A message id given for two threads is a malformed answer, not mail to overwrite (it
 cannot tell what is new from part of an inbox, and leaving messages out would hide them): the owner narrows the search terms, and
 the form says the limits.
-A message that gives no subject fails a check whose terms include a `subject:` term (an omitted subject is not an empty one that fails to
-match); terms about the sender only do not need it. The cursor is tied to the connection, not to the mailbox behind it: a watcher switched
+A message that gives no subject is judged by what its subject could be: left out when no subject could make it match (the sender already rules it
+out), kept when it matches whatever the subject was, and a failed check only when the subject decides (an omitted subject is not an empty one that
+fails to match). A failed mail check logs only its message, never the error behind it, which can quote the mail it was reading. The cursor is tied to the connection, not to the mailbox behind it: a watcher switched
 back on after its connection was reconnected to a *different* Google account treats that mailbox's last two days as new (at most 200
 messages, five runs for each firing); reconnecting the same account keeps the cursor.
 
