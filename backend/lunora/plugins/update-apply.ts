@@ -74,6 +74,10 @@ export const beginUpdate = internalMutation
             throw new LunoraError("CONFLICT", "The plugin changed while this update was being prepared. Preview it again.");
         }
 
+        // Walks the owner's group-chat index a few steps, so the removals this update makes (and the next preview) can answer from it.
+        // Before the claim: a throw in the walk must not leave the install `updating` under a live lease.
+        await advanceOwnerIndex(ctx, args.userId);
+
         const generation = install.generation + 1;
 
         // Conditional on the generation that was read: of two callers with the same plan, one takes the lease and the other is told to preview again.
@@ -91,9 +95,6 @@ export const beginUpdate = internalMutation
             "The plugin changed while this update was being prepared. Preview it again.",
             "installed",
         );
-
-        // Walks the owner's group-chat index a few steps, so the removals this update makes (and the next preview) can answer from it.
-        await advanceOwnerIndex(ctx, args.userId);
 
         return generation;
     });

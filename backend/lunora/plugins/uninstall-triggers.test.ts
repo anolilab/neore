@@ -172,6 +172,21 @@ describe("uninstall of triggers", () => {
         expect(routeDeletes).toEqual([`trigger:${untouched}`]);
     });
 
+    it("keeps a trigger whose only edit is a check-first setting", async () => {
+        const { triggerIds } = await installed(1);
+        const [edited] = triggerIds;
+
+        await run(
+            async (context) =>
+                await context.db.patch("triggers", edited, { checksFirst: true, precheck: { sources: [{ kind: "page", url: "https://example.com" }] } }),
+        );
+
+        const begun = await run(async (context) => await uninstallRows(context, OWNER, SLUG));
+        const result = await finishAll(begun.installId, begun.generation);
+
+        expect(result).toMatchObject({ kept: ["Daily 0"], removed: 0 });
+    });
+
     it("deletes more triggers than one call handles over several calls, the install last", async () => {
         const count = TRIGGERS_PER_CALL * 2 + 1;
         const { triggerIds } = await installed(count);

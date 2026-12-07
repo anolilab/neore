@@ -32,6 +32,18 @@ describe("a trigger's live hash", () => {
         expect(await triggerRowHash({ ...TRIGGER, cronExpression: "0 10 * * *" })).not.toBe(await entryHash(triggerEntry(TRIGGER)));
     });
 
+    it("reads a row that only the person gave a precheck or a delivery target as edited, and leaves the file side unchanged", async () => {
+        const fromFile = await entryHash(triggerEntry(TRIGGER));
+        const checked = { ...TRIGGER, precheck: { sources: [{ kind: "page", url: "https://example.com" }] } };
+
+        expect(await triggerRowHash(checked)).not.toBe(fromFile);
+        expect(await triggerRowHash({ ...TRIGGER, deliverTo: "connection" })).not.toBe(fromFile);
+        // Run state and the derived flag are not edits.
+        expect(await triggerRowHash({ ...TRIGGER, checksFirst: undefined, precheckHolder: "run", precheckState: { rev: 1 } } as typeof TRIGGER)).toBe(fromFile);
+        // The hash of a row without these fields is unchanged (computed by hand over the sorted JSON).
+        expect(fromFile).toBe("ed8757fcabfbcd588eecdfa42db81782b73d24c54f07e1ea76626f7f3e26dd06");
+    });
+
     it("hashes a webhook without a scheme as creation stores it, as timestamped", async () => {
         const hook = { model: "claude-haiku-5-5", name: "Hook", type: "webhook" as const };
 

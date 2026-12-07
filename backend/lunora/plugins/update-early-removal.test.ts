@@ -10,7 +10,7 @@ import { registeredApi } from "../../test/registered-api";
 import { schemaWithShardedTables } from "../lib/test-schema";
 import { buildBundleMarkdown } from "../skills/bundle-format";
 import { withPluginHeader } from "./export";
-import { bodyHash } from "./logic";
+import { LEASE_MS, bodyHash } from "./logic";
 import { detachSkill, setAsideSlug } from "./set-aside";
 import { restoreSetAsideBatch } from "./set-aside-settle";
 import { insertSkill } from "../skills/create-skill";
@@ -288,21 +288,29 @@ describe("plugin update: early removal", () => {
         expect(again.plan.every((step) => step.action === "same")).toBe(true);
     });
 
+    const createExtra = async () =>
+        await run(
+            async (context) =>
+                await insertSkill(
+                    context,
+                    { isPremium: false, userId: OWNER },
+                    { description: "x", instructions: "y", name: "extra", slug: "extra", source: { type: "editor" } },
+                ),
+        );
+
     it("a set-aside skill is not counted toward the free limit: a sixth skill is created through skill creation", async () => {
         const before = (await rowE())!;
-        const create = async () =>
-            await run(
-                async (context) =>
-                    await insertSkill(
-                        context,
-                        { isPremium: false, userId: OWNER },
-                        { description: "x", instructions: "y", name: "extra", slug: "extra", source: { type: "editor" } },
-                    ),
-            );
 
-        await expect(create()).rejects.toThrow("limited to 5 skills");
+        await expect(createExtra()).rejects.toThrow("limited to 5 skills");
         await run(async (context) => await context.db.patch("skills", before._id, { pluginSetAsideAt: Date.now() }));
-        await expect(create()).resolves.toBeDefined();
+        await expect(createExtra()).resolves.toBeDefined();
+    });
+
+    it("a skill set aside longer than the lease counts again, so a failed update cannot build up free skills", async () => {
+        const before = (await rowE())!;
+
+        await run(async (context) => await context.db.patch("skills", before._id, { pluginSetAsideAt: Date.now() - LEASE_MS - 1000 }));
+        await expect(createExtra()).rejects.toThrow("limited to 5 skills");
     });
 
     it("a free account at the limit swaps a skill: the set-aside one is deleted by the removal after the creates", async () => {

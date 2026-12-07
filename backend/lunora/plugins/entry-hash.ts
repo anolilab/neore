@@ -44,12 +44,16 @@ export interface TriggerContent {
     botComputer?: boolean;
     botId?: string;
     cronExpression?: string;
+    // `deliverTo` and `precheck` are set by the person after install (a plugin file never sets them), so a change to either reads as an edit.
+    // Run state (`precheckState`, `precheckSeen`, `precheckHolder`, `precheckUnreadable`) and `checksFirst` (derived from `precheck`) stay out.
+    deliverTo?: string;
     description?: string;
     eventSource?: unknown;
     filters?: unknown;
     inputTemplate?: string;
     model?: string;
     name: string;
+    precheck?: unknown;
     quietWhenEmpty?: boolean;
     searchMode?: string;
     systemPrompt?: string;
@@ -64,12 +68,14 @@ export const triggerContent = (source: TriggerContent): TriggerContent => {
         botComputer: source.botComputer,
         botId: source.botId,
         cronExpression: source.cronExpression,
+        deliverTo: source.deliverTo,
         description: source.description,
         eventSource: source.eventSource,
         filters: source.filters,
         inputTemplate: source.inputTemplate,
         model: source.model,
         name: source.name,
+        precheck: source.precheck,
         quietWhenEmpty: source.quietWhenEmpty,
         searchMode: source.searchMode,
         systemPrompt: source.systemPrompt,

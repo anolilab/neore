@@ -244,7 +244,10 @@ export const getSkill = authQuery
             ctx,
         }): Promise<
             | (StoredRow<Doc<"skills">> & { enabled?: boolean; isOwner: true; stats?: StoredRow<Doc<"skillStats">> })
-            | (Omit<StoredRow<Doc<"skills">>, "organizationId" | "pluginInstallId" | "pluginMarker" | "source" | "userId"> & {
+            | (Omit<
+                  StoredRow<Doc<"skills">>,
+                  "organizationId" | "pluginInstallId" | "pluginMarker" | "pluginSetAsideAt" | "pluginSetAsideSlug" | "source" | "userId"
+              > & {
                   enabled?: boolean;
                   isOwner: false;
                   stats?: StoredRow<Doc<"skillStats">>;
@@ -279,7 +282,7 @@ export const getSkill = authQuery
             // marketplace projection draws.
             if (!isSkillOwner(skill, { userId })) {
                 return {
-                    ...omit(skill, ["organizationId", "pluginInstallId", "pluginMarker", "source", "userId"]),
+                    ...omit(skill, ["organizationId", "pluginInstallId", "pluginMarker", "pluginSetAsideAt", "pluginSetAsideSlug", "source", "userId"]),
                     enabled: userSkill?.enabled,
                     isOwner: false,
                     stats: stats ?? undefined,

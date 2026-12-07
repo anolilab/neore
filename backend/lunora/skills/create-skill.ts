@@ -8,6 +8,7 @@ import { internalMutation } from "../_generated/server";
 import { rateLimitGuard } from "../lib/rate-limiter";
 import { heldInstallForShardWrite } from "../plugins/held-install";
 import { refuseWhileErasing } from "../plugins/owner-shard";
+import { setAsideExemptAfter } from "../plugins/set-aside";
 import { systemDb } from "../lib/rls/scope";
 import { MAX_LENGTH } from "../lib/validators";
 import { invalidateSkillsCache } from "./cache";
@@ -101,8 +102,9 @@ export const insertSkill = async (ctx: MutationContext, owner: SkillOwner, args:
     await ensureSlugUnique(ctx, userId, slug);
 
     if (!owner.isPremium) {
-        // The caller's own rows — what the owner policy admits; `count()` cannot run behind it. A skill a plugin update set aside does not count.
-        const totalCount = await systemDb(ctx).skills.count({ pluginSetAsideAt: { isNull: true }, userId });
+        // The caller's own rows — what the owner policy admits; `count()` cannot run behind it. A skill a running plugin update set aside does not count.
+        const db = systemDb(ctx);
+        const totalCount = (await db.skills.count({ userId })) - (await db.skills.count({ pluginSetAsideAt: { gt: setAsideExemptAfter(now) }, userId }));
 
         if (totalCount >= FREE_SKILL_LIMIT) {
             throw new LunoraError("UNPROCESSABLE", "Free accounts are limited to 5 skills. Upgrade to Pro for unlimited skills.");

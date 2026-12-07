@@ -40,6 +40,7 @@ import type { BundleItem, SkillSource } from "./bundle-format";
 import { withPluginHeader } from "../plugins/export";
 import { heldInstall } from "../plugins/held-install";
 import { bodyHash } from "../plugins/logic";
+import { isSetAsideExempt } from "../plugins/set-aside";
 import { BUNDLE_LIMITS, buildBundleMarkdown, groupItemOf, isCustomModel, parseBundleMarkdown, skillItemOf, triggerItemOf } from "./bundle-format";
 import type { PlanEntry, PlanEnv } from "./bundle-plan";
 import { assertSelectionImportable, BundleImportError, mayRetryImport, planBundle, runBundleImport, skillLimitFor } from "./bundle-plan";
@@ -655,7 +656,7 @@ export const loadImportContext = internalQuery
     .query(async ({ args: { userId }, ctx }) => {
         const { page: skills } = await ctx.db.skills.findMany({ where: { userId } });
 
-        return { skillCount: skills.filter((skill) => skill.pluginSetAsideAt === undefined).length, slugs: skills.map((skill) => skill.slug) };
+        return { skillCount: skills.filter((skill) => !isSetAsideExempt(skill, ctx.now)).length, slugs: skills.map((skill) => skill.slug) };
     });
 
 /** A plugin file is installed by the plugin procedures, never through the bundle preview or import. */

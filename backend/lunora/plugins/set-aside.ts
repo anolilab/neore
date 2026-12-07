@@ -9,11 +9,22 @@
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { patchRow } from "../lib/patch";
+import { LEASE_MS } from "./logic";
 
 type Context = Pick<MutationCtx, "db">;
 
 /** Skills restored, dropped or detached per call: each costs about nine global statements, and a call stays far inside the budget. */
 export const SET_ASIDE_PER_CALL = 3;
+
+/**
+ * The set-aside time after which a skill counts toward the free limit again: it is exempt only while the update that set it aside can
+ * still be running. One that outlives its update (a failed one awaiting repair, a stopped one) counts like any other.
+ */
+export const setAsideExemptAfter = (now: number): number => now - LEASE_MS;
+
+/** Whether a skill is exempt from the free-limit count at `now`. */
+export const isSetAsideExempt = (skill: { pluginSetAsideAt?: number }, now: number): boolean =>
+    skill.pluginSetAsideAt !== undefined && skill.pluginSetAsideAt > setAsideExemptAfter(now);
 
 /** The slug a set-aside skill holds meanwhile. Cut at 40 characters with trailing hyphens removed, so it stays a valid slug (`SLUG_REGEX`). */
 export const setAsideSlug = (slug: string, now: number): string => {
