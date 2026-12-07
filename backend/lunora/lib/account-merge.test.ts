@@ -10,6 +10,7 @@ import { hasEnoughTurns } from "../agent/thread-search-plan";
 import { deleteMergedGuest } from "../auth/hooks";
 import { FOLLOW_MERGE_PAGE_SIZE } from "../chat/follows/follow-writes";
 import { requireOwnCollectionId } from "../knowledge/documents-shared";
+import { uninstallRows } from "../plugins/uninstall";
 import { deleteMemoryRows, stepMemoryCleanup } from "../memory/functions";
 import type { MergeProgress, MergeReferences, ShardCall } from "./account-merge";
 import { ORGANIZATION_RECORD_LATE_MS } from "../usage/activity-logic";
@@ -1712,6 +1713,126 @@ describe("reassignGlobalRows", () => {
                 const { page } = await harness.run(async (context: any) => await context.db.pluginInstallSlots.findMany({}));
 
                 expect(page.map((row: any) => row.userId)).toStrictEqual(["user"]);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("refuses a takeover of a duplicate install while its drop runs", async () => {
+            const harness = open();
+
+            try {
+                const guestInstall = await harness.run(async (context: any) => {
+                    await context.db.insert("pluginInstalls", { ...base, pluginSlug: "shared", userId: "user" });
+
+                    return await context.db.insert("pluginInstalls", { ...base, pluginSlug: "shared", userId: "guest" });
+                });
+                const outcome: { error?: unknown } = {};
+
+                // The skills are read right after the claim: an uninstall of the guest's install arrives at that point.
+                const interrupted = (context: any) => {
+                    const skills = {
+                        ...context.db.skills,
+                        findMany: async (options: any) => {
+                            await uninstallRows(context, "guest", "shared").catch((error: unknown) => {
+                                outcome.error = error;
+                            });
+
+                            return await context.db.skills.findMany(options);
+                        },
+                    };
+
+                    return { ...context, db: new Proxy(context.db, { get: (target, key) => (key === "skills" ? skills : Reflect.get(target, key)) }) };
+                };
+
+                await harness.run(async (context: any) => await mergePluginInstallsPage(interrupted(context), "guest", "user"));
+
+                expect(String((outcome.error as Error | undefined)?.message)).toContain("is busy");
+                expect(await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: guestInstall } }))).toBeNull();
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("drops a duplicate with more children than one call handles over several calls, and deletes its install and slot", async () => {
+            const harness = open();
+
+            try {
+                const guestInstall = await harness.run(async (context: any) => {
+                    await context.db.insert("pluginInstalls", { ...base, pluginSlug: "shared", userId: "user" });
+
+                    const id = await context.db.insert("pluginInstalls", { ...base, pluginSlug: "shared", userId: "guest" });
+
+                    await context.db.insert("pluginInstallSlots", { createdAt: 0, installId: id, pluginSlug: "shared", userId: "guest" });
+
+                    for (let index = 0; index < 10; index += 1) {
+                        await context.db.insert("pluginItems", {
+                            contentHash: "b".repeat(64),
+                            createdAt: 0,
+                            entryKey: `skill:${String(index)}`,
+                            installId: id,
+                            kind: "skill",
+                            state: "created",
+                            userId: "guest",
+                        });
+                        await context.db.insert("skills", {
+                            description: "d",
+                            instructions: "i",
+                            name: `s${String(index)}`,
+                            pluginInstallId: id,
+                            pluginMarker: `${id}:skill:${String(index)}`,
+                            slug: `s${String(index)}`,
+                            userId: "user",
+                        });
+                    }
+
+                    return id;
+                });
+
+                let calls = 0;
+
+                for (; calls < 20; calls += 1) {
+                    const { done } = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+                    if (done) {
+                        break;
+                    }
+                }
+
+                const { page: skills } = await harness.run(async (context: any) => await context.db.skills.findMany({}));
+                const { page: slots } = await harness.run(async (context: any) => await context.db.pluginInstallSlots.findMany({ where: { userId: "guest" } }));
+
+                expect(calls).toBeGreaterThan(2);
+                expect(await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: guestInstall } }))).toBeNull();
+                expect(slots).toStrictEqual([]);
+                expect(skills).toHaveLength(10);
+                expect(skills.every((skill: any) => skill.pluginInstallId === "")).toBe(true);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("leaves an install an uninstall holds to that uninstall: busy, nothing changed", async () => {
+            const harness = open();
+
+            try {
+                const id = await harness.run(async (context: any) => {
+                    await context.db.insert("pluginInstalls", { ...base, pluginSlug: "shared", userId: "user" });
+
+                    return await context.db.insert("pluginInstalls", {
+                        ...base,
+                        leaseUntil: context.now + 60_000,
+                        pluginSlug: "shared",
+                        status: "uninstalling",
+                        userId: "guest",
+                    });
+                });
+
+                const result = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+                const install = await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: id } }));
+
+                expect(result).toMatchObject({ busy: true, done: false });
+                expect(install).toMatchObject({ generation: 1, status: "uninstalling", userId: "guest" });
             } finally {
                 harness.close();
             }

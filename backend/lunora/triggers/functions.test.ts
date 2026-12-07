@@ -39,6 +39,8 @@ import { MAX_ACTIVE_EVENT_WATCHERS } from "./event-sources/types";
 import { compileWebhookPreset } from "./presets";
 import { patchRow } from "../lib/patch";
 import { applyRateLimit } from "../lib/rate-limiter-mutations";
+import { runAfterWithRetry } from "../lib/shard-scheduler";
+import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
 import { eventCheckContextFor } from "./events";
 import type { PrecheckPorts } from "./precheck";
 import {
@@ -93,6 +95,13 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
         ...(await importOriginal<typeof import("../lib/rate-limiter")>()),
         rateLimitGuard: async () => undefined,
     };
+});
+
+// Wraps the real scheduler call so a test can read the retry policy a job was scheduled with.
+vi.mock("../lib/shard-scheduler", async (importOriginal) => {
+    const real = await importOriginal<typeof import("../lib/shard-scheduler")>();
+
+    return { ...real, runAfterWithRetry: vi.fn(real.runAfterWithRetry) };
 });
 
 type Harness = ReturnType<typeof lunoraTest>;
@@ -1668,6 +1677,30 @@ describe("deleteTrigger", () => {
         }
 
         expect(await runs()).toBe(0);
+    });
+
+    it("schedules the run purge with a retry that never gives up, from the delete and from the purge itself", async () => {
+        const triggerId = await seed(0);
+
+        await harness.run(async (ctx: any) => {
+            for (let n = 0; n < TRIGGER_RUN_BATCH * 2 + 5; n += 1) {
+                await ctx.db.insert("triggerExecutions", { startedAt: 10 + n, status: "completed", triggerId });
+            }
+        });
+        vi.mocked(runAfterWithRetry).mockClear();
+
+        await as().mutation(deleteTrigger as never, { triggerId } as never);
+        await harness.run(async (ctx: any) => await ctx.runMutation(purgeTriggerExecutions, { triggerId }));
+
+        const purges = vi.mocked(runAfterWithRetry).mock.calls.filter((call) => (call[3] as { triggerId?: string }).triggerId === triggerId);
+
+        expect(purges).toHaveLength(2);
+
+        for (const call of purges) {
+            expect(call[4]).toBe(CLEANUP_RETRY);
+        }
+
+        expect(CLEANUP_RETRY).toStrictEqual({ backoff: "exponential", baseMs: 60_000, forever: true });
     });
 
     it("hands what is left past one batch to a scheduled purge", async () => {

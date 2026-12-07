@@ -3583,6 +3583,10 @@ export const schema = defineSchema({
         organizationId: v.optional(v.string()),
         pluginInstallId: v.optional(v.string()),
         pluginMarker: v.optional(v.string()),
+        // Set while a plugin update holds the skill aside (its slug moved, not counted toward the free limit) until its removal or restore.
+        pluginSetAsideAt: v.optional(v.number()),
+        // The slug the skill held before it was set aside; it goes back when that slug is still free.
+        pluginSetAsideSlug: v.optional(v.string()),
         slug: v.string(),
         source: v.union(
             v.object({ type: v.literal("editor") }),

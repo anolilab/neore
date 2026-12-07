@@ -18,8 +18,11 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 /** Most rows one thread's reconcile reads: far over a group's participant cap. */
 const ROWS_PER_THREAD = 500;
 
-/** Rows read for one skill before the answer is "unknown": a bound, so one popular skill cannot make a read unbounded. */
-export const ROWS_PER_SKILL = 100;
+/** Rows read per page when looking for an outside chat that names a skill. */
+const PAGE_SIZE = 100;
+
+/** Rows read for one skill before the answer is "unknown": a bound far above any real owner, so one skill cannot make a read unbounded. */
+export const ROWS_PER_SKILL = 5000;
 
 interface StoredRow {
     _id: string;
@@ -170,10 +173,11 @@ export const indexedGroupNames = async (ctx: Pick<QueryCtx, "db">, userId: strin
 };
 
 /**
- * The owner's group chats that name any of `skillIds` as a participant, other than the plugin's own (`exceptInstallId`), read from the
- * index. `unknown` is true when the answer cannot be trusted: a skill named by more chats than {@link ROWS_PER_SKILL}, or a row whose
- * thread is gone. Callers treat it as "may be used" (keep and detach), as they do for a scan that fills its page. `undefined` when the
- * owner's index is not complete: the caller scans.
+ * For each of `skillIds`, one of the owner's group chats outside the plugin (`exceptInstallId`) that names it as a participant,
+ * read from the index. A skill's rows are paged through until the first such chat; rows of the plugin's own groups do not stop the
+ * walk. `unknown` is true when the answer cannot be trusted: a skill with more than {@link ROWS_PER_SKILL} rows and no outside chat
+ * among them, or a row whose thread is gone. Callers treat it as "may be used" (keep and detach), as they do for a scan that fills
+ * its page. `undefined` when the owner's index is not complete: the caller scans.
  */
 export const indexedGroupUsers = async (
     ctx: Pick<QueryCtx, "db">,
@@ -189,19 +193,45 @@ export const indexedGroupUsers = async (
     let unknown = false;
 
     for (const skillId of skillIds) {
-        const { page } = await ctx.db.groupChatSkills.findMany({ limit: ROWS_PER_SKILL + 1, where: { skillId, userId } });
+        let cursor: string | null = null;
+        let read = 0;
+        let found = false;
+        let exhausted = false;
 
-        unknown ||= page.length > ROWS_PER_SKILL;
+        while (!found && read < ROWS_PER_SKILL) {
+            const result: { continueCursor: string | null; isDone: boolean; page: Doc<"groupChatSkills">[] } = await ctx.db.groupChatSkills.findMany({
+                cursor,
+                limit: PAGE_SIZE,
+                where: { skillId, userId },
+            });
 
-        for (const row of page.slice(0, ROWS_PER_SKILL)) {
-            const thread = await ctx.db.get("threads", row.threadId as Doc<"threads">["_id"]);
+            for (const row of result.page) {
+                read += 1;
 
-            if (!thread) {
-                unknown = true;
-            } else if (thread.pluginInstallId !== exceptInstallId && thread.groupChat?.participants.some((participant) => participant.skillId === skillId)) {
-                users.set(thread._id as string, thread);
+                const thread = await ctx.db.get("threads", row.threadId as Doc<"threads">["_id"]);
+
+                if (!thread) {
+                    unknown = true;
+                } else if (
+                    thread.pluginInstallId !== exceptInstallId &&
+                    thread.groupChat?.participants.some((participant) => participant.skillId === skillId)
+                ) {
+                    users.set(thread._id as string, thread);
+                    found = true;
+                    break;
+                }
             }
+
+            if (result.isDone || !result.continueCursor) {
+                exhausted = true;
+                break;
+            }
+
+            cursor = result.continueCursor;
         }
+
+        // Out of budget with rows left and no outside chat found: the rest is not read.
+        unknown ||= !found && !exhausted;
     }
 
     return { unknown, users: [...users.values()] };

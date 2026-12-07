@@ -20,6 +20,7 @@ describe("generateExportFile and the plugin rows", () => {
 
                 // One empty last page, whichever collector asks: every list a collector reads is there and empty.
                 return {
+                    cards: [],
                     continueCursor: undefined,
                     cursor: undefined,
                     events: [],
@@ -37,6 +38,7 @@ describe("generateExportFile and the plugin rows", () => {
                     rows: [],
                     runs: [],
                     sessions: [],
+                    shares: [],
                     triggers: [],
                 };
             },

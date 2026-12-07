@@ -101,8 +101,8 @@ export const insertSkill = async (ctx: MutationContext, owner: SkillOwner, args:
     await ensureSlugUnique(ctx, userId, slug);
 
     if (!owner.isPremium) {
-        // The caller's own rows — what the owner policy admits; `count()` cannot run behind it.
-        const totalCount = await systemDb(ctx).skills.count({ userId });
+        // The caller's own rows — what the owner policy admits; `count()` cannot run behind it. A skill a plugin update set aside does not count.
+        const totalCount = await systemDb(ctx).skills.count({ pluginSetAsideAt: { isNull: true }, userId });
 
         if (totalCount >= FREE_SKILL_LIMIT) {
             throw new LunoraError("UNPROCESSABLE", "Free accounts are limited to 5 skills. Upgrade to Pro for unlimited skills.");

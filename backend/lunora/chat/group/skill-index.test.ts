@@ -10,7 +10,8 @@ import { removeChild } from "../../plugins/update-apply";
 import schema from "../../schema";
 import { createPluginSkill } from "../../skills/create-skill";
 import { erasePersistentStreamsForUser } from "../gdpr";
-import { sweepGroupSkillIndex } from "./skill-index-backfill";
+import { indexedGroupUsers } from "./skill-index";
+import { advanceOwnerIndex, sweepGroupSkillIndex, THREADS_PER_STEP } from "./skill-index-backfill";
 
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
@@ -240,5 +241,73 @@ describe("the group-chat skill index", () => {
         await sweep();
 
         await expect(run(async (context) => await runInShard(OWNER, async () => await uninstallRows(context, OWNER, SLUG)))).rejects.toThrow("Old panel");
+    });
+
+    describe("past 100 chats naming one skill", () => {
+        const ownGroups = async (installId: string, skillId: string, count: number) => {
+            await run(async (context) => {
+                for (let index = 0; index < count; index += 1) {
+                    await context.db.insert("threads", { groupChat: group(skillId), pluginInstallId: installId, status: "active", userId: OWNER });
+                }
+            });
+        };
+
+        it("finds a chat outside the plugin behind 120 of the plugin's own", async () => {
+            const { installId, skillId } = await installed();
+
+            await ownGroups(installId, skillId, 120);
+            await run(async (context) => await context.db.insert("threads", { groupChat: group(skillId), status: "active", title: "Outside", userId: OWNER }));
+            await sweep();
+
+            const found = await run(async (context) => await indexedGroupUsers(context, OWNER, [skillId], installId));
+
+            expect(found?.unknown).toBe(false);
+            expect(found?.users.map((thread: any) => thread.title)).toStrictEqual(["Outside"]);
+        });
+
+        it("reports no user and nothing unknown when all 120 rows are the plugin's own", async () => {
+            const { installId, skillId } = await installed();
+
+            await ownGroups(installId, skillId, 120);
+            await sweep();
+
+            const found = await run(async (context) => await indexedGroupUsers(context, OWNER, [skillId], installId));
+
+            expect(found).toStrictEqual({ unknown: false, users: [] });
+        });
+    });
+
+    describe("advanceOwnerIndex", () => {
+        const advance = async () => {
+            await run(async (context) => await runInShard(OWNER, async () => await advanceOwnerIndex(context, OWNER)));
+        };
+
+        it("completes the index of an owner under 200 threads in one uninstall begin", async () => {
+            await installed();
+            await manyChats(150);
+
+            expect(await complete()).toBe(false);
+
+            await run(async (context) => await runInShard(OWNER, async () => await uninstallRows(context, OWNER, SLUG)));
+
+            expect(await complete()).toBe(true);
+        });
+
+        it("walks part of a larger owner's threads inline and leaves the rest", async () => {
+            await manyChats(THREADS_PER_STEP * 5 + 1);
+            await advance();
+
+            const state = await run(async (context) => await context.db.groupChatSkillIndex.findFirst({ where: { userId: OWNER } }));
+
+            expect(state?.completedAt).toBeUndefined();
+            expect(state?.cursor).toBeTruthy();
+        });
+
+        it("does nothing for an owner whose index is complete", async () => {
+            await sweep();
+            await advance();
+
+            expect(await complete()).toBe(true);
+        });
     });
 });

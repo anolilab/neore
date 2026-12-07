@@ -11,6 +11,9 @@ import { schemaWithShardedTables } from "../lib/test-schema";
 import { buildBundleMarkdown } from "../skills/bundle-format";
 import { withPluginHeader } from "./export";
 import { bodyHash } from "./logic";
+import { detachSkill, setAsideSlug } from "./set-aside";
+import { restoreSetAsideBatch } from "./set-aside-settle";
+import { insertSkill } from "../skills/create-skill";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 const session = vi.hoisted(() => {
@@ -76,6 +79,7 @@ const procedureAt = (module: keyof typeof MODULES, name: string): never => {
 
 type PreviewResult = { generation: number; installId: string; plan: { action: string; entryKey: string }[] };
 
+const SLUG_SHAPE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
 
@@ -103,6 +107,7 @@ const SWAPPED: [string, string][] = [...FIVE.slice(0, 4), ["e-two", "e"]];
 
 describe("plugin update: early removal", () => {
     let harness: ReturnType<typeof lunoraTest>;
+    let firstFile: { contentHash: string; markdown: string };
 
     const as = () => harness.withIdentity({ userId: OWNER } as never);
     const run = async <T>(function_: (context: any) => Promise<T>): Promise<T> => await harness.run(async (context: any) => await function_(context));
@@ -138,6 +143,7 @@ describe("plugin update: early removal", () => {
 
         const first = await fileOf(FIVE, "1.0.0");
 
+        firstFile = first;
         await as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: first.contentHash, markdown: first.markdown } as never);
     });
 
@@ -215,8 +221,8 @@ describe("plugin update: early removal", () => {
 
     it("stops before any create when a skill that was sure to go is kept after all", async () => {
         await completeIndex();
-        const removeChild = procedureAt("plugins_update_apply", "removeChild") as { handler: (...args: unknown[]) => unknown };
-        const spy = vi.spyOn(removeChild, "handler").mockResolvedValue(false);
+        const setAsideChild = procedureAt("plugins_update_apply", "setAsideChild") as { handler: (...args: unknown[]) => unknown };
+        const spy = vi.spyOn(setAsideChild, "handler").mockResolvedValue(false);
 
         try {
             await expect(apply(await fileOf(SWAPPED, "1.1.0"))).rejects.toThrow("in use now");
@@ -225,11 +231,28 @@ describe("plugin update: early removal", () => {
         }
 
         expect(await skillSlugs()).toStrictEqual(["a", "b", "c", "d", "e"]);
-        expect(await installRow()).toMatchObject({ partial: true, status: "installed", version: "1.0.0" });
+        expect(await installRow()).toMatchObject({ status: "installed", version: "1.0.0" });
     });
 
-    it("marks the install partial when a create fails after the early removal, and the same update run again finishes", async () => {
+    const setAsideRows = async () =>
+        await run(async (context) => {
+            const { page } = await context.db.skills.findMany({ where: { pluginSetAsideAt: { isNull: false }, userId: OWNER } });
+
+            return page;
+        });
+    const rowE = async () =>
+        await run(async (context) => {
+            const row = await context.db.skills.findFirst({ where: { name: "e", userId: OWNER } });
+
+            return row as { _id: string; slug: string } | null;
+        });
+
+    it("a failed create after the set-aside keeps the skill's id, stats and slug, and the install is not partial", async () => {
         await completeIndex();
+        const before = (await rowE())!;
+
+        await run(async (context) => await context.db.insert("skillStats", { skillId: before._id, usageCount: 7 } as never));
+
         const next = await fileOf(SWAPPED, "1.1.0");
         const create = procedureAt("skills_create_skill", "createPluginSkill") as { handler: (...args: unknown[]) => unknown };
         const spy = vi.spyOn(create, "handler").mockRejectedValueOnce(new Error("create failed"));
@@ -240,11 +263,186 @@ describe("plugin update: early removal", () => {
             spy.mockRestore();
         }
 
-        expect(await skillSlugs()).toStrictEqual(["a", "b", "c", "d"]);
-        expect(await installRow()).toMatchObject({ partial: true, status: "installed", version: "1.0.0" });
+        const after = (await rowE())!;
 
+        expect(after._id).toBe(before._id);
+        expect(after.slug).toBe("e");
+        expect(await setAsideRows()).toHaveLength(0);
+        expect(await skillSlugs()).toStrictEqual(["a", "b", "c", "d", "e"]);
+        expect(await installRow()).toMatchObject({ partial: false, status: "installed", version: "1.0.0" });
+        const stats = await run(async (context) => {
+            const { page } = await context.db.skillStats.findMany({ where: { skillId: before._id } });
+
+            return page;
+        });
+
+        expect(stats.some((row: { usageCount?: number }) => row.usageCount === 7)).toBe(true);
+
+        // The link's hash follows the restored slug: the same update run again finishes, and the skill is not read as edited.
         await expect(apply(next)).resolves.toMatchObject({ skipped: [] });
         expect(await skillSlugs()).toStrictEqual(["a", "b", "c", "d", "e"]);
         expect(await installRow()).toMatchObject({ status: "installed", version: "1.1.0" });
+        expect(await rowE()).not.toMatchObject({ _id: before._id });
+        const again = await preview(next.markdown);
+
+        expect(again.plan.every((step) => step.action === "same")).toBe(true);
+    });
+
+    it("a set-aside skill is not counted toward the free limit: a sixth skill is created through skill creation", async () => {
+        const before = (await rowE())!;
+        const create = async () =>
+            await run(
+                async (context) =>
+                    await insertSkill(
+                        context,
+                        { isPremium: false, userId: OWNER },
+                        { description: "x", instructions: "y", name: "extra", slug: "extra", source: { type: "editor" } },
+                    ),
+            );
+
+        await expect(create()).rejects.toThrow("limited to 5 skills");
+        await run(async (context) => await context.db.patch("skills", before._id, { pluginSetAsideAt: Date.now() }));
+        await expect(create()).resolves.toBeDefined();
+    });
+
+    it("a free account at the limit swaps a skill: the set-aside one is deleted by the removal after the creates", async () => {
+        await completeIndex();
+        const before = (await rowE())!;
+
+        await apply(await fileOf(SWAPPED, "1.1.0"));
+
+        expect(await setAsideRows()).toHaveLength(0);
+        expect(await skillSlugs()).toStrictEqual(["a", "b", "c", "d", "e"]);
+        expect(await rowE()).not.toMatchObject({ _id: before._id });
+        expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: before._id } }))).toBeNull();
+    });
+
+    it("keeps the skill set aside when a removal fails after the creates, and the repair that finishes the update deletes it", async () => {
+        await completeIndex();
+        const before = (await rowE())!;
+        const next = await fileOf(SWAPPED, "1.1.0");
+        const finish = procedureAt("plugins_update_apply", "removeChild") as { handler: (...args: unknown[]) => unknown };
+        const spy = vi.spyOn(finish, "handler").mockRejectedValueOnce(new Error("remove failed"));
+
+        try {
+            await expect(apply(next)).rejects.toThrow();
+        } finally {
+            spy.mockRestore();
+        }
+
+        // The creates committed: the dropped skill is not restored (a free account would sit at six), it waits for the repair.
+        expect(await setAsideRows()).toHaveLength(1);
+        expect(await installRow()).toMatchObject({ partial: true, status: "needs-repair" });
+
+        await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
+            contentHash: next.contentHash,
+            markdown: next.markdown,
+            pluginSlug: SLUG,
+        } as never);
+
+        expect(await setAsideRows()).toHaveLength(0);
+        expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: before._id } }))).toBeNull();
+        expect(await skillSlugs()).toStrictEqual(["a", "b", "c", "d", "e"]);
+        expect(await installRow()).toMatchObject({ status: "installed", version: "1.1.0" });
+    });
+
+    it("a set-aside skill the stopped update never restored is restored by repair, with its slug and a link that still reads unedited", async () => {
+        await completeIndex();
+        const before = (await rowE())!;
+        const next = await fileOf(SWAPPED, "1.1.0");
+        const create = procedureAt("skills_create_skill", "createPluginSkill") as { handler: (...args: unknown[]) => unknown };
+        const restore = procedureAt("plugins_update_apply", "restoreSetAside") as { handler: (...args: unknown[]) => unknown };
+        const createSpy = vi.spyOn(create, "handler").mockRejectedValueOnce(new Error("create failed"));
+        const restoreSpy = vi.spyOn(restore, "handler").mockRejectedValue(new Error("restore failed"));
+        const fail = procedureAt("plugins_update_apply", "failUpdate") as { handler: (...args: unknown[]) => unknown };
+        // The action stops for good: neither the restore nor the failure step lands.
+        const failSpy = vi.spyOn(fail, "handler").mockRejectedValue(new Error("fail step lost"));
+
+        try {
+            await expect(apply(next)).rejects.toThrow();
+        } finally {
+            createSpy.mockRestore();
+            restoreSpy.mockRestore();
+            failSpy.mockRestore();
+        }
+
+        // Stuck: set aside, moved slug, install still updating.
+        expect(await setAsideRows()).toHaveLength(1);
+        expect(await rowE()).not.toMatchObject({ slug: "e" });
+
+        const install = (await installRow()) as { _id: string; status: string };
+
+        expect(install.status).toBe("updating");
+        await run(async (context) => await context.db.patch("pluginInstalls", install._id, { leaseUntil: Date.now() - 1000 }));
+
+        await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
+            contentHash: firstFile.contentHash,
+            markdown: firstFile.markdown,
+            pluginSlug: SLUG,
+        } as never);
+
+        expect(await setAsideRows()).toHaveLength(0);
+        expect(await rowE()).toMatchObject({ _id: before._id, slug: "e" });
+        expect(await installRow()).toMatchObject({ status: "installed", version: "1.0.0" });
+
+        // The update run again finishes, and the restored skill reads as unedited.
+        await expect(apply(next)).resolves.toMatchObject({ skipped: [] });
+        expect(await skillSlugs()).toStrictEqual(["a", "b", "c", "d", "e"]);
+    });
+
+    it("detaching a set-aside skill clears the mark and gives its old slug back when free, else keeps the moved one", async () => {
+        const before = (await rowE())!;
+        const moved = setAsideSlug("e", 1);
+
+        await run(async (context) => await context.db.patch("skills", before._id, { pluginSetAsideAt: 1, pluginSetAsideSlug: "e", slug: moved }));
+        await run(async (context) => {
+            const row = await context.db.skills.findFirst({ where: { _id: before._id } });
+
+            await detachSkill(context, row);
+        });
+
+        expect(await rowE()).toMatchObject({ _id: before._id, slug: "e" });
+        expect(await setAsideRows()).toHaveLength(0);
+        expect(await rowE()).toMatchObject({ pluginInstallId: "", pluginMarker: "" });
+
+        // The old slug is taken: the moved one stays.
+        await run(async (context) => await context.db.patch("skills", before._id, { pluginSetAsideAt: 1, pluginSetAsideSlug: "d", slug: moved }));
+        await run(async (context) => {
+            const row = await context.db.skills.findFirst({ where: { _id: before._id } });
+
+            await detachSkill(context, row);
+        });
+
+        expect(await rowE()).toMatchObject({ slug: moved });
+        expect(await setAsideRows()).toHaveLength(0);
+    });
+
+    it("restores set-aside skills in bounded batches", async () => {
+        const rows = await run(async (context) => {
+            const { page } = await context.db.skills.findMany({ where: { userId: OWNER } });
+
+            return page;
+        });
+        const install = (await installRow()) as { _id: string };
+
+        for (const row of rows.slice(0, 4)) {
+            await run(async (context) => await context.db.patch("skills", row._id, { pluginSetAsideAt: 1, pluginSetAsideSlug: row.slug }));
+        }
+
+        const batch = async () => await run(async (context) => await restoreSetAsideBatch(context, install._id));
+
+        await expect(batch()).resolves.toStrictEqual({ more: true });
+        expect(await setAsideRows()).toHaveLength(1);
+        await expect(batch()).resolves.toStrictEqual({ more: false });
+        expect(await setAsideRows()).toHaveLength(0);
+    });
+
+    it("the moved slug never ends in a hyphen before the suffix, so it stays a valid slug", () => {
+        const slug = `${"a".repeat(39)}-bcd`;
+        const moved = setAsideSlug(slug, 123_456);
+
+        expect(moved).not.toContain("--");
+        expect(moved).toMatch(SLUG_SHAPE);
+        expect(moved.length).toBeLessThanOrEqual(64);
     });
 });

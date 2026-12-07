@@ -112,6 +112,7 @@ export const loadInstalledForUpdate = internalQuery
                         !link.pendingHash &&
                         skill.userId === args.userId &&
                         currentHash === link.contentHash &&
+                        skill.pluginSetAsideAt === undefined &&
                         (await indexedGroupNames(ctx, args.userId, skill._id as string)) === false
                     ) {
                         sureToGo.push({ entryKey: link.entryKey, slug: skill.slug });
@@ -340,8 +341,9 @@ export const updatePlugin = authAction
         const applied: string[] = [];
         const webhookSecrets: { entryKey: string; secret: string }[] = [];
         let importDone = false;
-        // Dropped skills removed before any create because a create needs their place or slug; the old version has lost them even if the update then fails.
-        const removedEarly = new Set<string>();
+        // Dropped skills set aside before any create because a create needs their place or slug: they keep their row, id and history, and the normal
+        // removal after the creates deletes them. A failed update puts them back.
+        let setAside = false;
         const freedKeys = new Set(freed.map((row) => row.entryKey));
         const skipped: { action: UpdateAction; entryKey: string }[] = [];
         const removals: { action: UpdateAction; entryKey: string }[] = [];
@@ -355,27 +357,27 @@ export const updatePlugin = authAction
         };
 
         try {
-            // Before the creates, for the skills a create needs (its slot or slug): they are free for the new one. A skill that was sure to go and is kept
-            // after all (a group chat took it since) stops the update here, with nothing created.
+            // Before the creates, for the skills a create needs (its slot or slug): they are set aside, so their slug and their place under the limit
+            // are free for the new one. A skill that was sure to go and is kept after all (a group chat took it since) stops the update here, with
+            // nothing created.
             for (const step of plan) {
                 if (step.action !== "delete" || !freedKeys.has(step.entryKey)) {
                     continue;
                 }
 
                 const ids = { entryKey: step.entryKey, generation, installId: installed.installId, userId };
-                const removed = await ctx.runMutation(internal.plugins.update_apply.removeChild, ids);
 
-                removedEarly.add(step.entryKey);
+                setAside = true;
 
-                if (!removed) {
+                const done = await ctx.runMutation(internal.plugins.update_apply.setAsideChild, ids);
+
+                if (!done) {
                     throw new LunoraError("CONFLICT", `The skill for "${step.entryKey}" is in use now, so it was kept. Preview the update again.`);
                 }
-
-                applied.push(step.entryKey);
             }
 
             for (const step of plan) {
-                if (step.action === "same" || removedEarly.has(step.entryKey)) {
+                if (step.action === "same") {
                     continue;
                 }
 
@@ -623,6 +625,20 @@ export const updatePlugin = authAction
             // Once the new children are committed, a later failure must not declare the old version complete: the install is kept for repair with the new file.
             const keepForRepair = importDone || (error instanceof BundleImportError && (error.resumable || error.leftBehind.length > 0));
 
+            // The creates did not commit: the skills set aside go back, a few a call. Otherwise they stay set aside and the repair that finishes
+            // the update removes them. Not tied to a live lease (see `restoreSetAside`); a failure here leaves them for repair.
+            if (setAside && !keepForRepair) {
+                for (let call = 0; call < 20; call += 1) {
+                    const restored = await ctx
+                        .runMutation(internal.plugins.update_apply.restoreSetAside, { generation, installId: installed.installId })
+                        .catch(() => undefined);
+
+                    if (restored?.more !== true) {
+                        break;
+                    }
+                }
+            }
+
             await ctx
                 .runMutation(internal.plugins.update_apply.failUpdate, {
                     contentHash: hash,
@@ -630,7 +646,7 @@ export const updatePlugin = authAction
                     generation,
                     installId: installed.installId,
                     keepForRepair,
-                    partial: applied.length > 0 || skipped.length > 0 || importDone || removedEarly.size > 0,
+                    partial: applied.length > 0 || skipped.length > 0 || importDone,
                 })
                 .catch(() => undefined);
 

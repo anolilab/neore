@@ -18,6 +18,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { DEFAULT_GROUP_TITLE } from "../chat/group/functions";
 import { indexedGroupUsers } from "../chat/group/skill-index";
+import { advanceOwnerIndex } from "../chat/group/skill-index-backfill";
 import { skillVisibility } from "../skills/access";
 import { releaseInstallSlot } from "./install-slots";
 import { requireOwnerShard } from "./owner-shard";
@@ -26,6 +27,7 @@ import { patchInstallIf, STALE } from "./held-install";
 import { LEASE_MS, parseMarker } from "./logic";
 import { deleteSkillRows } from "../skills/functions";
 import { deleteTriggerRows } from "../triggers/functions";
+import { detachSkill } from "./set-aside";
 
 /** How many of the owner's threads a scan reads. A scan that reaches it cannot prove a group is clear, so it refuses. */
 const GROUP_SCAN_LIMIT = 300;
@@ -114,6 +116,11 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
 
     let scanFull = false;
 
+    // A returning owner's index may be unfinished: walk a few pages now (this runs on the owner's shard) instead of scanning.
+    if (skillIds.size > 0) {
+        await advanceOwnerIndex(ctx, userId);
+    }
+
     const indexedUsers = skillIds.size > 0 ? await indexedGroupUsers(ctx, userId, [...skillIds], installId) : undefined;
 
     if (indexedUsers) {
@@ -167,7 +174,7 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
         const edited = scanFull || !link || skillVisibility(skill) !== "private" || (await skillRowHash(skill)) !== link.contentHash;
 
         if (edited) {
-            await ctx.db.patch("skills", skill._id as Id<"skills">, { pluginInstallId: "", pluginMarker: "" });
+            await detachSkill(ctx, skill);
             kept.push(skill.name);
             continue;
         }
@@ -207,7 +214,7 @@ export const detachKeptGroup = async (ctx: MutationCtx, threadId: string, instal
         const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: participant.skillId as Id<"skills"> } });
 
         if (skill?.pluginInstallId === installId) {
-            await ctx.db.patch("skills", skill._id as Id<"skills">, { pluginInstallId: "", pluginMarker: "" });
+            await detachSkill(ctx, skill);
         }
     }
 
@@ -397,7 +404,7 @@ export const finishUninstallRows = async (
         const changed = !link || skillVisibility(skill) !== "private" || (await skillRowHash(skill)) !== link.contentHash;
 
         if (usedByKept.has(skillId) || usedByOthers.has(skillId) || scanFull || changed) {
-            await ctx.db.patch("skills", skill._id as Id<"skills">, { pluginInstallId: "", pluginMarker: "" });
+            await detachSkill(ctx, skill);
             result.kept.push(skill.name);
             continue;
         }

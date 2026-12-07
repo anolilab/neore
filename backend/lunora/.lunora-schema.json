@@ -28640,6 +28640,18 @@
           "optional": true,
           "unique": false
         },
+        "pluginSetAsideAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "pluginSetAsideSlug": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "slug": {
           "kind": "string",
           "nullable": false,

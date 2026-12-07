@@ -18,6 +18,8 @@ import { requireOwnerShard } from "./owner-shard";
 import { patchRow } from "../lib/patch";
 import { patchInstallIf, STALE } from "./held-install";
 import { markerFor } from "./logic";
+import { detachSkill } from "./set-aside";
+import { dropSetAsideSkill, restoreSetAsideBatch } from "./set-aside-settle";
 import type { ChildKind } from "./logic";
 
 /** The id of the child that carries a marker, if it exists and belongs to the owner. */
@@ -127,6 +129,15 @@ const repairStoppedUpdate = async (ctx: MutationCtx, install: Doc<"pluginInstall
     }
 
     const installId = install._id as string;
+
+    // A skill the stopped update set aside goes back, a few a call: the new file is unknown here, so whether its entry is gone is not.
+    // The update run again removes it as a dropped skill.
+    const pending = await restoreSetAsideBatch(ctx, installId);
+
+    if (pending.more) {
+        return { kept: [], linked: 0, missing: [], moreDropped: true, outdated: false, status: "needs-repair" };
+    }
+
     const { page } = await ctx.db.pluginItems.findMany({ consistency: "primary", where: { installId } });
     const skills = await pluginSkillsByKey(ctx, installId);
     const { resolved, unresolved } = await resolvePending(ctx, installId, page as Link[], skills);
@@ -232,8 +243,19 @@ const detachDropped = async (
             const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { pluginMarker: marker } });
 
             if (skill && skill.userId === userId) {
-                await ctx.db.patch("skills", skill._id as Id<"skills">, { pluginInstallId: "", pluginMarker: "" });
-                kept.push(row.entryKey);
+                // A skill the update set aside is deleted when still sure to go, as the update's own removal would; any other is kept.
+                const deleted = skill.pluginSetAsideAt !== undefined && (await dropSetAsideSkill(ctx, skill, row, userId));
+
+                if (deleted) {
+                    // Deleting is several statements: it weighs more than a detach against the call's budget.
+                    handled += 2;
+                } else {
+                    if (skill.pluginSetAsideAt === undefined) {
+                        await detachSkill(ctx, skill);
+                    }
+
+                    kept.push(row.entryKey);
+                }
             }
         } else if (row.state === "created" && row.kind === "trigger") {
             const trigger = await ctx.db
@@ -318,6 +340,13 @@ export const repairRows = async (
 
     // More dropped children than one call handles: stop here, within the call's statement budget; the caller calls again.
     if (dropped.more) {
+        return { kept, linked: 0, missing: [], moreDropped: true, outdated: false, status: "needs-repair" };
+    }
+
+    // A skill an update set aside whose entry the file keeps (or any, for a plain repair) goes back, a few a call.
+    const pendingBack = await restoreSetAsideBatch(ctx, installId, fileKeys);
+
+    if (pendingBack.more) {
         return { kept, linked: 0, missing: [], moreDropped: true, outdated: false, status: "needs-repair" };
     }
 

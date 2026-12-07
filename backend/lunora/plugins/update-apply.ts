@@ -41,15 +41,14 @@ import { skillVisibility } from "../skills/access";
 import { invalidateSkillsCache } from "../skills/cache";
 import { deleteSkillRows } from "../skills/functions";
 import { groupFingerprint } from "../chat/group/fingerprint";
-import { indexedGroupNames } from "../chat/group/skill-index";
+import { advanceOwnerIndex } from "../chat/group/skill-index-backfill";
 import { ensureSlugUnique, validateSlug } from "../skills/validators";
-import { heldInstall, heldInstallForShardWrite, patchInstallIf } from "./held-install";
+import { heldInstall, heldInstallForShardWrite, patchInstallIf, STALE } from "./held-install";
 import { liveHashOf } from "./live-hash";
 import { LEASE_MS, markerFor, parseMarker } from "./logic";
 import { refuseWhileErasing } from "./owner-shard";
-
-/** The same bound uninstall uses when it looks for group chats that name a skill. */
-const GROUP_SCAN_LIMIT = 300;
+import { detachSkill, setAsideSlug } from "./set-aside";
+import { groupUsing, restoreSetAsideBatch } from "./set-aside-settle";
 
 export const beginUpdate = internalMutation
     .input({ expectedGeneration: v.number(), installId: v.string().max(128), targetVersion: v.string().max(32), userId: v.string().max(128) })
@@ -92,6 +91,9 @@ export const beginUpdate = internalMutation
             "The plugin changed while this update was being prepared. Preview it again.",
             "installed",
         );
+
+        // Walks the owner's group-chat index a few steps, so the removals this update makes (and the next preview) can answer from it.
+        await advanceOwnerIndex(ctx, args.userId);
 
         return generation;
     });
@@ -188,6 +190,9 @@ export const updateSkillChild = internalMutation
             icon: args.icon,
             instructions: args.instructions,
             name: args.name,
+            // A rewrite ends a set-aside state the skill may still carry (an update that stopped and was never settled).
+            pluginSetAsideAt: undefined,
+            pluginSetAsideSlug: undefined,
             slug: args.slug,
             // Not part of the content hash: it says which plugin version the skill came from.
             source: { type: "plugin" as const, version: args.pluginVersion },
@@ -371,10 +376,15 @@ export const updateTriggerChild = internalMutation
             // write the shard transaction cannot take back, so a create that fails must find it still in place.
             await ctx.db.patch("pluginItems", linkId, { pendingHash: contentHash });
 
-            const created = await insertTrigger(ctx, { now: ctx.now, organizationId: trigger.organizationId, userId }, { ...fields, type }, {
-                pluginInstallId: installId,
-                pluginMarker: markerFor(installId, entryKey),
-            });
+            const created = await insertTrigger(
+                ctx,
+                { now: ctx.now, organizationId: trigger.organizationId, userId },
+                { ...fields, type },
+                {
+                    pluginInstallId: installId,
+                    pluginMarker: markerFor(installId, entryKey),
+                },
+            );
 
             await deleteTriggerRows(ctx, trigger._id as Id<"triggers">);
 
@@ -458,28 +468,72 @@ const linkFor = async (ctx: Pick<MutationCtx, "db">, installId: string, entryKey
     return page.find((row) => row.entryKey === entryKey);
 };
 
-/** A group chat of the owner that names the skill as a participant or synthesizer, if any. Too many conversations to scan counts as a user. */
-const groupUsing = async (ctx: Pick<MutationCtx, "db">, skillId: string, userId: string): Promise<boolean> => {
-    // An owner whose group-chat index is complete is answered from it, however many chats they have; otherwise the bounded scan.
-    const indexed = await indexedGroupNames(ctx, userId, skillId);
+/**
+ * Sets an unedited, private skill that the new version drops aside, so a create can take its slug and its place under the free limit.
+ * The row keeps its id, stats and history; the normal removal after the creates deletes it, and `failUpdate` puts it back. The slug is
+ * part of the content hash, so the link's hash is written for the moved slug in the same bracket (pending first); otherwise the later
+ * removal would read the skill as edited. `false` when the skill is not sure to go (edited, shared, named by a group chat, in flight).
+ */
+export const setAsideChild = internalMutation
+    .input({
+        entryKey: v.string().max(256),
+        generation: v.number(),
+        installId: v.string().max(128),
+        userId: v.string().max(128),
+    })
+    .output(v.boolean())
+    .mutation(async ({ args, ctx }) => {
+        await heldInstallForShardWrite(ctx, args.installId as Id<"pluginInstalls">, args.generation);
 
-    if (indexed !== undefined) {
-        return indexed;
-    }
+        const link = await linkFor(ctx, args.installId, args.entryKey);
+        const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { pluginMarker: markerFor(args.installId, args.entryKey) } });
 
-    const threads = await ctx.db
-        .query("threads")
-        .withIndex("by_user_and_updatedAt", (q) => q.eq("userId", userId))
-        .take(GROUP_SCAN_LIMIT);
+        if (!link || link.kind !== "skill" || link.state !== "created" || link.pendingHash || !skill || skill.userId !== args.userId) {
+            return false;
+        }
 
-    return (
-        threads.length >= GROUP_SCAN_LIMIT ||
-        threads.some(
-            (thread) =>
-                thread.groupChat?.synthesizerSkillId === skillId || thread.groupChat?.participants.some((participant) => participant.skillId === skillId),
-        )
-    );
-};
+        if (skill.pluginSetAsideAt !== undefined) {
+            return true;
+        }
+
+        if (
+            (await skillRowHash(skill)) !== link.contentHash ||
+            skillVisibility(skill) !== "private" ||
+            (await groupUsing(ctx, skill._id as string, args.userId))
+        ) {
+            return false;
+        }
+
+        const slug = setAsideSlug(skill.slug, ctx.now);
+        const moved = await skillRowHash({ ...skill, slug });
+        const linkId = link._id as Id<"pluginItems">;
+
+        await ctx.db.patch("pluginItems", linkId, { pendingHash: moved });
+        await patchRow(ctx.db, "skills", skill, { pluginSetAsideAt: ctx.now, pluginSetAsideSlug: skill.slug, slug });
+        await ctx.db.patch("pluginItems", linkId, { contentHash: moved, pendingHash: "" });
+        await invalidateSkillsCache(ctx, skill.userId);
+
+        return true;
+    });
+
+/**
+ * Puts back, a few skills a call, the skills this update set aside, for a failed update whose creates did not commit. It needs only
+ * the generation, not a live lease: a lapsed lease with the same generation means nobody took the install over, the writes only undo
+ * `setAsideChild`, and a repair or uninstall that did take it over has bumped the generation, which refuses this call. The action calls
+ * it again while `more` is true.
+ */
+export const restoreSetAside = internalMutation
+    .input({ generation: v.number(), installId: v.string().max(128) })
+    .output(v.object({ more: v.boolean() }))
+    .mutation(async ({ args, ctx }) => {
+        const install = await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { _id: args.installId as Id<"pluginInstalls"> } });
+
+        if (!install || install.generation !== args.generation || install.status !== "updating") {
+            throw new LunoraError("CONFLICT", STALE);
+        }
+
+        return await restoreSetAsideBatch(ctx, args.installId);
+    });
 
 /**
  * Removes an unedited child that the new version no longer has: its row, then its link. A child whose content is not what was
@@ -514,7 +568,7 @@ export const removeChild = internalMutation
                 // A skill shared beyond its owner may sit in another person's group chat, on a shard this step cannot scan, and a skill
                 // the owner's own group chat names must keep its participant. Either is kept, detached from the plugin that no longer has it.
                 if (skillVisibility(skill) !== "private" || (await groupUsing(ctx, skill._id as string, args.userId))) {
-                    await ctx.db.patch("skills", skill._id as Id<"skills">, { pluginInstallId: "", pluginMarker: "" });
+                    await detachSkill(ctx, skill);
                     await ctx.db.delete("pluginItems", link._id as Id<"pluginItems">);
 
                     return false;
@@ -571,7 +625,7 @@ export const detachChild = internalMutation
             const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { pluginMarker: marker } });
 
             if (skill && skill.userId === args.userId) {
-                await ctx.db.patch("skills", skill._id as Id<"skills">, { pluginInstallId: "", pluginMarker: "" });
+                await detachSkill(ctx, skill);
             }
         } else if (link.kind === "trigger") {
             const trigger = await ctx.db

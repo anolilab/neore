@@ -91,6 +91,7 @@ import { hasClaimWithPrefix, prefixEnd, releaseClaimsWithPrefix } from "./claim-
 import { authLogger } from "./logger";
 import { callOnShard } from "./cross-shard";
 import { moveInstallSlot, releaseInstallSlot } from "../plugins/install-slots";
+import { LEASE_MS } from "../plugins/logic";
 import { enqueueJob } from "./job-queue";
 import { noteRetentionDueAt, noteShardActivity, noteShardDue } from "./shard-housekeeping";
 import { currentShard } from "./shard-context";
@@ -109,6 +110,7 @@ import { restartMemoryVectorScope } from "../memory/vector-scope";
 import { copyMergedRunWebhooks } from "../run-webhooks/table-writes";
 import { copyMergedMcpEvents, deleteMcpEventsOfThread, storedThreadOf } from "../public-api/events-log";
 import { runAfterOnShard } from "./shard-scheduler";
+import { detachSkill } from "../plugins/set-aside";
 
 /** Rows moved per round trip. */
 export const MERGE_PAGE_SIZE = 100;
@@ -2408,10 +2410,12 @@ export const mergePluginInstallsPage = async (ctx: MutationCtx, from: string, to
             return { done: false, statements };
         }
 
-        // The drop writes other tables that cannot be fenced on the install, so the generation moves first: an action still holding the
-        // old one stops at its next step (`STALE_LEASE`), and a takeover since the read keeps the install for a later page.
+        // The drop writes other tables that cannot be fenced on the install, so the claim goes first: the generation moves (an action
+        // still holding the old one stops at its next step, `STALE_LEASE`), and the status and a live lease make every takeover (an
+        // uninstall, a repair, an update) refuse while the drop runs. A takeover since the read keeps the install for a later page.
+        const claimedGeneration = install.generation + 1;
         const { applied: claimed } = await ctx.db.patchIf("pluginInstalls", install._id, {
-            patch: { generation: install.generation + 1 },
+            patch: { generation: claimedGeneration, leaseUntil: ctx.now + LEASE_MS, status: "uninstalling", updatedAt: ctx.now },
             where: { generation: install.generation },
         });
 
@@ -2428,7 +2432,7 @@ export const mergePluginInstallsPage = async (ctx: MutationCtx, from: string, to
         statements += 1;
 
         for (const skill of skills.page.slice(0, PLUGIN_MERGE_CHILDREN)) {
-            await ctx.db.patch("skills", skill._id as Id<"skills">, { pluginInstallId: "", pluginMarker: "" });
+            await detachSkill(ctx, skill);
             statements += 2;
         }
 
@@ -2464,6 +2468,11 @@ export const mergePluginInstallsPage = async (ctx: MutationCtx, from: string, to
 
         // The install goes last, once nothing names it; a call that left rows behind is followed by another.
         if (more || links.page.length > PLUGIN_MERGE_CHILDREN) {
+            // The lease lapses so the next call (which skips an install under a live lease) claims the drop again. Between two calls an
+            // uninstall may take the lapsed install over (update and repair refuse its status); the next claim then fails and waits for it.
+            await ctx.db.patchIf("pluginInstalls", install._id, { patch: { leaseUntil: ctx.now }, where: { generation: claimedGeneration } });
+            statements += 2;
+
             return { done: false, statements };
         }
 

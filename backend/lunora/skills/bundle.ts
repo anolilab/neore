@@ -655,7 +655,7 @@ export const loadImportContext = internalQuery
     .query(async ({ args: { userId }, ctx }) => {
         const { page: skills } = await ctx.db.skills.findMany({ where: { userId } });
 
-        return { skillCount: skills.length, slugs: skills.map((skill) => skill.slug) };
+        return { skillCount: skills.filter((skill) => skill.pluginSetAsideAt === undefined).length, slugs: skills.map((skill) => skill.slug) };
     });
 
 /** A plugin file is installed by the plugin procedures, never through the bundle preview or import. */

@@ -3,8 +3,8 @@
  * (`groupChatSkillIndex.completedAt`), which is what lets readers use it instead of their bounded scan.
  *
  * Run by the shard housekeeping sweep ({@link sweepGroupSkillIndex}), so it reaches every shard active in the last 30 days;
- * a shard idle longer keeps the scan until its owner is back. It is not a `defineMigration`: a migration rewrites rows of its own
- * table and cannot fill another one.
+ * an update or uninstall of a shard idle longer walks a few pages itself ({@link advanceOwnerIndex}). It is not a `defineMigration`:
+ * a migration rewrites rows of its own table and cannot fill another one.
  *
  * One page of threads per step, read through `by_userId`, whose key no thread edit changes (a thread archived or moved
  * mid-walk keeps its place, so none is skipped). A step names the cursor it was scheduled for and does nothing if the row has
@@ -23,11 +23,12 @@ import { mutationStore, reconcileThreadIndex } from "./skill-index";
 /** Threads one step indexes. */
 export const THREADS_PER_STEP = 50;
 
-const step = async (ctx: MutationCtx, userId: string, cursor: string | null): Promise<void> => {
+/** Indexes one page. Returns the cursor for the next step, or `undefined` when the walk is over or this step was stale. */
+const walk = async (ctx: MutationCtx, userId: string, cursor: string | null): Promise<string | undefined> => {
     const state = await ctx.db.groupChatSkillIndex.findFirst({ where: { userId } });
 
     if (state?.completedAt !== undefined || (state?.cursor ?? null) !== cursor) {
-        return;
+        return undefined;
     }
 
     const { continueCursor, isDone, page } = await ctx.db
@@ -48,9 +49,53 @@ const step = async (ctx: MutationCtx, userId: string, cursor: string | null): Pr
         await ctx.db.insert("groupChatSkillIndex", { userId, ...next });
     }
 
-    if (!isDone) {
-        await ctx.scheduler.runAfter(0, internal.chat.group.skill_index_backfill.runGroupSkillIndexStep, { cursor: continueCursor });
+    return isDone ? undefined : (continueCursor ?? undefined);
+};
+
+const scheduleStep = async (ctx: MutationCtx, cursor: string): Promise<void> => {
+    await ctx.scheduler.runAfter(0, internal.chat.group.skill_index_backfill.runGroupSkillIndexStep, { cursor });
+};
+
+const step = async (ctx: MutationCtx, userId: string, cursor: string | null): Promise<void> => {
+    const next = await walk(ctx, userId, cursor);
+
+    if (next !== undefined) {
+        await scheduleStep(ctx, next);
     }
+};
+
+/** Steps {@link advanceOwnerIndex} runs inline. */
+const INLINE_STEPS = 4;
+
+/**
+ * Walks up to {@link INLINE_STEPS} pages for an owner whose index is not complete, on the owner's shard, so a returning owner does
+ * not wait for the housekeeping sweep. The inline steps schedule nothing; one step is scheduled after the last, if the walk is not
+ * done. A no-op for a complete index and while the account is being erased.
+ */
+export const advanceOwnerIndex = async (ctx: MutationCtx, userId: string): Promise<void> => {
+    if (await isAccountDeletionUnderway(ctx, userId)) {
+        return;
+    }
+
+    const state = await ctx.db.groupChatSkillIndex.findFirst({ where: { userId } });
+
+    if (state?.completedAt !== undefined) {
+        return;
+    }
+
+    let cursor: string | null = state?.cursor ?? null;
+
+    for (let i = 0; i < INLINE_STEPS; i += 1) {
+        const next = await walk(ctx, userId, cursor);
+
+        if (next === undefined) {
+            return;
+        }
+
+        cursor = next;
+    }
+
+    await scheduleStep(ctx, cursor as string);
 };
 
 /**
