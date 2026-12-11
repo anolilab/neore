@@ -26,7 +26,15 @@ afterEach(async () => {
 });
 
 const request = (overrides: Partial<{ directory: string; url: string }> = {}) => {
-    return { approvedFolders: [], directory: "neore", expiresAt: Date.now() + 5 * 60_000, folderPath: shared, stagingRoot: path.join(staging, "clones"), url: "https://github.com/anolilab/neore.git", ...overrides };
+    return {
+        approvedFolders: [],
+        directory: "neore",
+        expiresAt: Date.now() + 5 * 60_000,
+        folderPath: shared,
+        stagingRoot: path.join(staging, "clones"),
+        url: "https://github.com/anolilab/neore.git",
+        ...overrides,
+    };
 };
 
 describe(cloneRepo, () => {
@@ -131,7 +139,9 @@ describe(cloneRepo, () => {
         };
 
         try {
-            await expect(cloneRepo({ ...request(), approvedFolders: [other], stagingRoot: path.join(other, "app-data") }, run, {})).rejects.toThrow("inside a shared folder");
+            await expect(cloneRepo({ ...request(), approvedFolders: [other], stagingRoot: path.join(other, "app-data") }, run, {})).rejects.toThrow(
+                "inside a shared folder",
+            );
             expect(ran).toBe(false);
         } finally {
             await rm(other, { force: true, recursive: true });
@@ -150,7 +160,12 @@ describe(cloneRepo, () => {
         await utimes(stale, hoursAgo(2), hoursAgo(2));
         await utimes(recent, hoursAgo(0), hoursAgo(0));
 
-        await cloneRepo({ ...request(), expiresAt: clock + 5 * 60_000 }, async (args) => await mkdir(args.at(-1) as string), {}, () => clock);
+        await cloneRepo(
+            { ...request(), expiresAt: clock + 5 * 60_000 },
+            async (args) => await mkdir(args.at(-1) as string),
+            {},
+            () => clock,
+        );
 
         expect(await readdir(path.join(staging, "clones"))).toEqual(["clone-new"]);
     });
@@ -354,8 +369,20 @@ describe(gitFailure, () => {
         ["a rejected sign-in", "remote: HTTP Basic: Access denied\nfatal: Authentication failed for 'https://gitlab.com/a/b.git/'", NEEDS_SIGN_IN],
         ["codeberg.org", "remote: Not found.\nfatal: repository 'https://codeberg.org/a/b.git/' not found", NOT_FOUND],
         ["a signed-in github.com", "remote: Repository not found.\nfatal: repository 'https://github.com/a/b.git/' not found", NOT_FOUND],
-        ["a refused connection", "fatal: unable to access 'https://github.com/a/b.git/': Failed to connect to github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server", UNREACHABLE],
+        [
+            "a refused connection",
+            "fatal: unable to access 'https://github.com/a/b.git/': Failed to connect to github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server",
+            UNREACHABLE,
+        ],
         ["a name that does not resolve", "fatal: unable to access 'https://github.com/a/b.git/': Could not resolve host: github.com", UNREACHABLE],
+        // The host's commentary before git's verdict is not the verdict: the last `fatal:` line is.
+        [
+            "remote commentary that says not found before a refused connection",
+            "remote: Repository not found.\nfatal: unable to access 'https://github.com/a/b.git/': Failed to connect to github.com port 443",
+            UNREACHABLE,
+        ],
+        ["a sign-in word in a hint before another failure", "remote: Authentication failed hint\nfatal: the remote end hung up unexpectedly", GIT_FAILED],
+        ["only text that is not a fatal line", "remote: Repository not found.", GIT_FAILED],
         ["anything else", "fatal: the remote end hung up unexpectedly", GIT_FAILED],
         ["nothing at all", "", GIT_FAILED],
     ])("reads %s", (_name, stderr, phrase) => {

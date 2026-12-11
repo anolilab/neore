@@ -80,22 +80,32 @@ export const NOT_FOUND = "the repository was not found, or this computer's git m
 export const UNREACHABLE = "this computer could not reach that host";
 export const GIT_FAILED = "git could not clone the repository";
 
-const NOT_FOUND_LINES = /repository .* not found|Repository not found|returned error: 404|remote: Not found/u;
+const LINE_BREAK = /\r?\n/u;
+const NOT_FOUND_LINES = /repository .* not found|Repository not found|returned error: 404/u;
 const SIGN_IN_LINES = /could not read \w+ for|terminal prompts disabled|Authentication failed|returned error: 40[13]|HTTP Basic: Access denied/u;
 const UNREACHABLE_LINES = /Could not resolve (?:host|proxy)|Failed to connect|Connection (?:timed out|refused)|Network is unreachable/u;
 
-/** What git's own last lines said, as one of a few fixed phrases: the lines can quote a local path, so they never leave this function. */
+/**
+ * What git's last `fatal:` line said, as one of a few fixed phrases: the lines can quote a local path, so they never leave this
+ * function. Only that line is read, since the lines before it (a host's `remote:` commentary, progress, hints) are not git's verdict.
+ */
 export const gitFailure = (stderr: string): string => {
-    if (NOT_FOUND_LINES.test(stderr)) {
+    const verdict = stderr.split(LINE_BREAK).findLast((line) => line.startsWith("fatal:"));
+
+    if (verdict === undefined) {
+        return GIT_FAILED;
+    }
+
+    if (NOT_FOUND_LINES.test(verdict)) {
         return NOT_FOUND;
     }
 
     // Github, Gitlab and Bitbucket ask for a sign-in for a repository that does not exist as well, so the two are not told apart.
-    if (SIGN_IN_LINES.test(stderr)) {
+    if (SIGN_IN_LINES.test(verdict)) {
         return NEEDS_SIGN_IN;
     }
 
-    return UNREACHABLE_LINES.test(stderr) ? UNREACHABLE : GIT_FAILED;
+    return UNREACHABLE_LINES.test(verdict) ? UNREACHABLE : GIT_FAILED;
 };
 
 export const runGit: RunGit = async (args, env, timeoutMs) =>
