@@ -212,6 +212,24 @@ describe(saveFromUrl, () => {
         expect(clickedLinks()).toEqual([{ download: "x.csv", href: "blob:https://app.test/1", target: "" }]);
     });
 
+    it("handles a failure notice that rejects through a thenable from another realm", async () => {
+        // A thenable is not an instance of this realm's Promise, so only a thenable-aware check sees its rejection.
+        const foreignRejection = {};
+
+        // eslint-disable-next-line unicorn/no-thenable -- a thenable that is not this realm's Promise is the case under test
+        Object.defineProperty(foreignRejection, "then", {
+            value: (_resolve: unknown, reject: (reason: unknown) => void) => reject(new Error("notice failed")),
+        });
+
+        const onFailure = vi.fn(() => foreignRejection as unknown as void);
+
+        vi.stubGlobal("fetch", failThenSave());
+        await saveFromUrl("https://api.test/x", "x.csv", undefined, { onFailure });
+
+        expect(onFailure).toHaveBeenCalledOnce();
+        expect(clickedLinks()).toEqual([{ download: "x.csv", href: "https://api.test/x", target: "_blank" }]);
+    });
+
     it("saves once when two retries of a failed save start together", async () => {
         const retries: Promise<void>[] = [];
         const onFailure = vi.fn(() => {

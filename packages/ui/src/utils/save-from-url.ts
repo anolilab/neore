@@ -135,6 +135,9 @@ export const HEADERS_DEADLINE_MS = 1000;
 export const STALL_MS = 30_000;
 
 /** URLs being saved right now: a second click on one does not start a second transfer. */
+/** Whether a chunk's bytes sit in a plain ArrayBuffer, which a Blob accepts; a shared buffer is not. The tag is read so the check holds across realms. */
+const ownsPlainBuffer = (chunk: Uint8Array): chunk is Uint8Array<ArrayBuffer> => Object.prototype.toString.call(chunk.buffer) === "[object ArrayBuffer]";
+
 const savesInFlight = new Set<string>();
 
 /** How `saveFromUrl` waits for the file. */
@@ -166,7 +169,7 @@ const readBody = async (response: Response, controller: AbortController): Promis
     }
 
     const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
+    const chunks: Uint8Array<ArrayBuffer>[] = [];
     let stall: ReturnType<typeof setTimeout> | undefined;
 
     try {
@@ -179,6 +182,11 @@ const readBody = async (response: Response, controller: AbortController): Promis
 
             if (done) {
                 break;
+            }
+
+            // A chunk must own a plain buffer, the only kind a Blob accepts: anything else is refused, not cast.
+            if (!ownsPlainBuffer(value)) {
+                throw new TypeError("The response body is not a plain byte buffer");
             }
 
             chunks.push(value);
@@ -194,7 +202,7 @@ const readBody = async (response: Response, controller: AbortController): Promis
     // Only the media type: a combined value such as "text/plain, image/png" would map to no extension.
     const type = response.headers.get("content-type")?.split(MEDIA_TYPE_END, 1)[0]?.trim().toLowerCase() ?? "";
 
-    return new Blob(chunks as BlobPart[], { type });
+    return new Blob(chunks, { type });
 };
 
 const fetchBlob = async (url: string, headersDeadlineMs: number | null): Promise<Blob | undefined> => {
@@ -252,12 +260,8 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
 
             // A callback that throws must not cost the reader the fallback.
             try {
-                const reported: unknown = options.onFailure?.();
-
-                // An async notice that rejects is handled here, so the rejection cannot reach the app's global error handler.
-                if (reported instanceof Promise) {
-                    reported.catch(() => undefined);
-                }
+                // Any thenable counts, from any realm: a notice that rejects is handled here, so the rejection cannot reach the app's global error handler.
+                Promise.resolve(options.onFailure?.()).catch(() => undefined);
             } catch {
                 // Reporting is best-effort; the new tab below is the recovery.
             }
