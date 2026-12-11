@@ -328,7 +328,7 @@ const preferencesOf = (snapshot: StorageValue<PersistedUIState> | undefined): Pa
 /**
  * The stored snapshot as this build can borrow fields from it: an older one is migrated first, so a retired binding is not
  * saved again under the current version; one a newer build wrote is not read at all, so its fields are never downgraded.
- * (`setItem` refuses to write over a newer snapshot before it gets here.)
+ * `setItem` refuses to write over a newer snapshot before it gets here.
  */
 const borrowableSnapshot = (snapshot: StorageValue<PersistedUIState> | undefined): StorageValue<PersistedUIState> | undefined => {
     if (snapshot === undefined) {
