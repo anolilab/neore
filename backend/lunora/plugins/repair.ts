@@ -49,13 +49,13 @@ export const childIdByMarker = async (
 
 /**
  * A skill found by its marker may belong to a create that stopped before its stats, history or owner row were written (the skill row
- * commits first): completes them, as the create's own retry does.
+ * commits first): completes them, as the create's own retry does. A missing owner row starts off, as a plugin skill's create writes it.
  */
 const completeSkillRows = async (ctx: MutationCtx, row: { entryKey: string; kind: ChildKind }, skills: PluginSkills): Promise<void> => {
     const skill = row.kind === "skill" ? skills.get(row.entryKey) : undefined;
 
     if (skill) {
-        await ensureSkillRows(ctx, skill, true);
+        await ensureSkillRows(ctx, skill, false);
     }
 };
 

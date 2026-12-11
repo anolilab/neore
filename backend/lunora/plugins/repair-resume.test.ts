@@ -192,7 +192,7 @@ describe("repair: taking over a stopped install", () => {
         });
 
         expect(rows.history).toHaveLength(1);
-        expect(rows.owner).toMatchObject([{ enabled: true }]);
+        expect(rows.owner).toMatchObject([{ enabled: false }]);
         expect(rows.stats).toHaveLength(1);
     });
 
