@@ -209,6 +209,26 @@ describe(saveFromUrl, () => {
         ]);
     });
 
+    it("saves once when two retries of a failed save start together", async () => {
+        const retries: Promise<void>[] = [];
+        const onFailure = vi.fn(() => {
+            retries.push(saveFromUrl("https://api.test/x", "x.csv"), saveFromUrl("https://api.test/x", "x.csv"));
+        });
+        const fetchMock = vi
+            .fn()
+            .mockImplementationOnce(answer("", "text/plain", false))
+            .mockImplementationOnce(answer("rows", "text/csv"));
+
+        vi.stubGlobal("fetch", fetchMock);
+        await saveFromUrl("https://api.test/x", "x.csv", undefined, { onFailure });
+
+        await Promise.all(retries);
+        await vi.waitFor(() => {
+            expect(clickedLinks().filter((link) => link.target === "")).toHaveLength(1);
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
     it("does not call onFailure when the file is saved", async () => {
         const onFailure = vi.fn();
 
