@@ -57,7 +57,9 @@ export const saveName = (filename: string | undefined, type: string | undefined,
         return name;
     }
 
-    const extension = type ? EXTENSION_BY_TYPE[type.split(";", 1)[0]?.trim().toLowerCase() ?? ""] : undefined;
+    // Own keys only: a type such as "constructor" must not find an inherited property of the lookup object.
+    const key = type?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+    const extension = key !== "" && Object.hasOwn(EXTENSION_BY_TYPE, key) ? EXTENSION_BY_TYPE[key] : undefined;
 
     return extension ? `${name}.${extension}` : name;
 };

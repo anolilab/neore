@@ -50,6 +50,7 @@ describe(saveName, () => {
 
     it("uses the fallback name when there is no file name", () => {
         expect(saveName(undefined, "image/webp", "image")).toBe("image.webp");
+        expect(saveName(undefined, "constructor", "image")).toBe("image");
     });
 });
 
@@ -537,5 +538,28 @@ describe(saveOnClick, () => {
         saveOnClick(undefined, "a.txt")(event);
 
         expect(event.preventDefault).not.toHaveBeenCalled();
+    });
+});
+
+describe("saveOnClick header deadline", () => {
+    it("keeps a null header deadline from the click, so a slow response is not cut off", () => {
+        vi.useFakeTimers();
+        let signal: AbortSignal | null | undefined;
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn((_url: string, init?: RequestInit) => {
+                signal = init?.signal;
+
+                return new Promise<Response>(() => {});
+            }),
+        );
+        const event = { altKey: false, button: 0, ctrlKey: false, defaultPrevented: false, metaKey: false, preventDefault: () => {}, shiftKey: false };
+
+        saveOnClick("https://api.test/slow-click", "slow.txt", undefined, { headersDeadlineMs: null })(event as unknown as MouseEvent<HTMLAnchorElement>);
+        vi.advanceTimersByTime(HEADERS_DEADLINE_MS * 5);
+
+        expect(signal?.aborted).toBe(false);
+        vi.useRealTimers();
     });
 });
