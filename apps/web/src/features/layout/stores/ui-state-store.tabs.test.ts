@@ -13,6 +13,8 @@ const openTab = async (): Promise<StoreModule> => {
     return await import("./ui-state-store");
 };
 
+const storedState = (): Record<string, any> => JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}").state;
+
 const storedPreferences = (): Partial<UserPreferences> => JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}").state.preferences;
 
 describe("preferences written from another tab", () => {
@@ -37,9 +39,13 @@ describe("preferences written from another tab", () => {
             // The refused write surfaces to the caller; the tab keeps its own value in memory.
         }
 
+        // The refused write leaves the status pending; the next accepted snapshot holds the value and clears it.
+        expect(older.useTabSaveStatus.getState().unsaved).toBe(false);
+
         older.useUIStateStore.getState().setUserPreferences({ showTimestamps: false });
 
         expect(storedPreferences().acceptSuggestionWithTab).toBe(false);
+        expect(older.useTabSaveStatus.getState().unsaved).toBeUndefined();
         refused.mockRestore();
     });
 
@@ -127,6 +133,55 @@ describe("preferences written from another tab", () => {
         older.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: true });
 
         expect(storedPreferences().acceptSuggestionWithTab).toBe(true);
+    });
+
+    it("keeps the chat text size another tab saved when a stale tab toggles the Tab switch", async () => {
+        const changer = await openTab();
+        const stale = await openTab();
+
+        changer.useUIStateStore.getState().setLayoutState({ fontSize: "large" });
+        stale.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false });
+
+        expect(storedState().layout.fontSize).toBe("large");
+
+        const fresh = await openTab();
+
+        expect(fresh.useUIStateStore.getState().layout.fontSize).toBe("large");
+        expect(fresh.acceptsSuggestionWithTab(fresh.useUIStateStore.getState().preferences)).toBe(false);
+    });
+
+    it("keeps the appearance another tab saved when a stale tab toggles the Tab switch", async () => {
+        const changer = await openTab();
+        const stale = await openTab();
+
+        changer.useUIStateStore.getState().setAppearance({ density: "compact" });
+        stale.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false });
+
+        const fresh = await openTab();
+
+        expect(fresh.useUIStateStore.getState().appearance.density).toBe("compact");
+        expect(fresh.acceptsSuggestionWithTab(fresh.useUIStateStore.getState().preferences)).toBe(false);
+    });
+
+    it("saves a sidebar change a stale tab made, beside another tab's change to a different key", async () => {
+        const changer = await openTab();
+        const stale = await openTab();
+
+        changer.useUIStateStore.getState().setLayoutState({ fontSize: "large" });
+        stale.useUIStateStore.getState().toggleSidebar("left");
+
+        expect(storedState().sidebars.left.isOpen).toBe(false);
+        expect(storedState().layout.fontSize).toBe("large");
+    });
+
+    it("a full reset replaces the other tab's saved layout", async () => {
+        const changer = await openTab();
+        const stale = await openTab();
+
+        changer.useUIStateStore.getState().setLayoutState({ fontSize: "large" });
+        stale.useUIStateStore.getState().resetUIState();
+
+        expect(storedState().layout.fontSize).toBe("medium");
     });
 
     describe("a reset or an explicit change in a tab holding an older copy", () => {
@@ -255,22 +310,6 @@ describe("preferences written from another tab", () => {
             expect(tab.acceptsSuggestionWithTab(tab.useUIStateStore.getState().preferences)).toBe(false);
 
             denied.mockRestore();
-        });
-
-        it("stays unsaved across a refused write and clears on the next successful write", async () => {
-            const tab = await openTab();
-            const refused = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
-                throw new DOMException("storage full", "QuotaExceededError");
-            });
-
-            expect(() => tab.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false })).toThrow();
-            expect(tab.useTabSaveStatus.getState().unsaved).toBe(false);
-
-            tab.useUIStateStore.getState().setUserPreferences({ showTimestamps: false });
-
-            expect(tab.useTabSaveStatus.getState().unsaved).toBeUndefined();
-            expect(storedPreferences().acceptSuggestionWithTab).toBe(false);
-            refused.mockRestore();
         });
     });
 

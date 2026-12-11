@@ -295,6 +295,29 @@ const readStored = (base: PersistStorage<PersistedUIState>, name: string): Stora
     }
 };
 
+/** The top-level keys of the persisted state: each is compared with this tab's baseline on its own. */
+const persistedKeys = ["appearance", "keyboardShortcuts", "layout", "preferences", "rightSidebarWidth", "search", "sidebars"] as const satisfies ReadonlyArray<
+    keyof PersistedUIState
+>;
+
+/** The persisted state a tab holds after hydrating `state`: what its `merge` selects, so an untouched key compares equal to it. */
+const hydratedBaseline = (state: Record<string, unknown>): PersistedUIState => {
+    const saved = state as Partial<PersistedUIState>;
+    const held: Record<string, unknown> = {};
+
+    for (const key of persistedKeys) {
+        held[key] = Object.hasOwn(state, key) ? state[key] : defaultUIState[key];
+    }
+
+    return {
+        ...(held as unknown as PersistedUIState),
+        appearance: { ...defaultUIState.appearance, ...saved.appearance },
+        keyboardShortcuts: mergeKeyboardShortcuts(saved.keyboardShortcuts),
+        // A snapshot without object preferences hydrates the defaults, so those are the baseline.
+        preferences: isRecord(saved.preferences) ? saved.preferences : defaultUIState.preferences,
+    };
+};
+
 /** The preferences in a readable snapshot, or `undefined` when the snapshot holds none as an object. */
 const preferencesOf = (snapshot: StorageValue<PersistedUIState> | undefined): Partial<UserPreferences> | undefined => {
     const preferences = snapshot?.state.preferences;
@@ -311,9 +334,11 @@ interface WriteIntent {
     keys: Set<keyof UserPreferences>;
     /** A reset ran since the last accepted write: this tab's preferences replace the stored ones without merging. */
     reset: boolean;
+    /** The whole state was reset since the last accepted write: this tab's snapshot replaces the stored one without merging. */
+    resetAll: boolean;
 }
 
-const writeIntent: WriteIntent = { keys: new Set(), reset: false };
+const writeIntent: WriteIntent = { keys: new Set(), reset: false, resetAll: false };
 
 /**
  * Whether the Tab preference this tab holds has reached storage. `unsaved` is the value set here that no snapshot write
@@ -332,18 +357,19 @@ const retargetUnsavedTab = (): void => {
 };
 
 /**
- * Storage for the persisted UI state that does not let this tab's older copy of `preferences` undo another tab's change.
- * Every write is a whole snapshot, so a tab that loaded before another tab switched a preference off would write that
- * preference back on with its next change of anything. A key this tab has not changed since it last read or wrote
- * storage takes the stored value; a key it changed itself keeps this tab's value.
+ * Storage for the persisted UI state that does not let this tab's older copy undo another tab's change.
+ * Every write is a whole snapshot, so a tab that loaded before another tab changed a setting would write that
+ * setting back with its next change of anything. A top-level key, and inside `preferences` each preference, that this
+ * tab has not changed since it last read or wrote storage takes the stored value; one it changed itself keeps this
+ * tab's value.
  */
 const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> | undefined): PersistStorage<PersistedUIState> | undefined => {
     if (base === undefined) {
         return undefined;
     }
 
-    // The preferences this tab held when it last read or wrote storage: what its own changes are measured against.
-    let known: Partial<UserPreferences> = defaultUIState.preferences;
+    // The state this tab held when it last read or wrote storage: what its own changes are measured against.
+    let known: PersistedUIState = hydratedBaseline({});
 
     return {
         getItem: (name) => {
@@ -351,8 +377,7 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
             const snapshot = readSync(stored);
 
             if (snapshot !== undefined) {
-                // What hydration selects: a snapshot without object preferences hydrates the defaults, so those are the baseline.
-                known = preferencesOf(snapshot) ?? defaultUIState.preferences;
+                known = hydratedBaseline(snapshot.state);
             }
 
             return stored;
@@ -360,7 +385,8 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
         removeItem: (name) => base.removeItem(name),
         setItem: (name, value) => {
             // A stored value that cannot be read holds nothing this tab must keep, so it does not block the save.
-            const theirs = preferencesOf(readSync(readStored(base, name)));
+            const snapshot = readSync(readStored(base, name));
+            const theirs = preferencesOf(snapshot);
             const mine = value.state.preferences;
             const merged: UserPreferences = { ...mine };
 
@@ -369,7 +395,7 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
                 const keys = new Set([...Object.keys(mine), ...Object.keys(theirs)]) as Set<keyof UserPreferences>;
 
                 for (const key of keys) {
-                    if (writeIntent.keys.has(key) || JSON.stringify(mine[key]) !== JSON.stringify(known[key])) {
+                    if (writeIntent.keys.has(key) || JSON.stringify(mine[key]) !== JSON.stringify(known.preferences[key])) {
                         continue;
                     }
 
@@ -383,7 +409,24 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
                 }
             }
 
-            const written = base.setItem(name, { ...value, state: { ...value.state, preferences: merged } });
+            const state: Record<string, unknown> = { ...value.state, preferences: merged };
+
+            if (snapshot !== undefined && !writeIntent.resetAll) {
+                for (const key of persistedKeys) {
+                    if (key === "preferences" || !Object.hasOwn(state, key) || JSON.stringify(state[key]) !== JSON.stringify(known[key])) {
+                        continue;
+                    }
+
+                    if (Object.hasOwn(snapshot.state, key)) {
+                        state[key] = (snapshot.state as Record<string, unknown>)[key];
+                    } else {
+                        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- `key` names a key the stored snapshot lacks.
+                        delete state[key];
+                    }
+                }
+            }
+
+            const written = base.setItem(name, { ...value, state: state as unknown as PersistedUIState });
 
             const { unsaved } = useTabSaveStatus.getState();
 
@@ -392,9 +435,10 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
             }
 
             // This tab's memory and the pending intent move on only once the write is accepted: a failed write (storage full) leaves them in place.
-            known = mine;
+            known = value.state;
             writeIntent.keys.clear();
             writeIntent.reset = false;
+            writeIntent.resetAll = false;
 
             return written;
         },
@@ -525,6 +569,7 @@ export const useUIStateStore = create<UIStateStore>()(
                 },
                 resetUIState: () => {
                     writeIntent.reset = true;
+                    writeIntent.resetAll = true;
                     retargetUnsavedTab();
                     set(defaultUIState);
                 },

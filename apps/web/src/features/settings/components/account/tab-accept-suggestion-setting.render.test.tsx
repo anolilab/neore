@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useTabSaveStatus, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
@@ -17,12 +17,20 @@ vi.mock("@lingui/react/macro", () => {
 
 const SWITCH_NAME = "Accept the suggested next prompt with Tab";
 
+const HELP_TEXT = /After a reply, an empty composer can show a suggested next prompt/;
+const SAVE_WARNING = /this browser did not save it/;
+
 const defaultPreferences = useUIStateStore.getState().preferences;
 
 describe("the Tab-to-accept setting", () => {
     beforeEach(() => {
         useUIStateStore.setState({ preferences: defaultPreferences });
         useTabSaveStatus.setState({ unsaved: undefined });
+    });
+
+    // Runs on a failed assertion too, so a broken `setItem` never reaches the next test's setup.
+    afterEach(() => {
+        vi.restoreAllMocks();
     });
 
     it("is on by default, and on for a saved set that has no key for it", () => {
@@ -52,7 +60,8 @@ describe("the Tab-to-accept setting", () => {
 
     it("keeps the switch as set and says so when the browser refuses the save", async () => {
         const user = userEvent.setup();
-        const refused = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
             throw new DOMException("storage full", "QuotaExceededError");
         });
 
@@ -63,12 +72,14 @@ describe("the Tab-to-accept setting", () => {
         expect(screen.getByRole("switch", { name: SWITCH_NAME }).getAttribute("aria-checked")).toBe("false");
         expect(screen.getByRole("alert").textContent).toContain("this browser did not save it");
         expect(screen.getByRole("switch", { name: SWITCH_NAME }).getAttribute("aria-describedby")).toContain(screen.getByRole("alert").id);
-        refused.mockRestore();
+        expect(screen.getByRole("switch", { name: SWITCH_NAME, description: HELP_TEXT })).toBeTruthy();
+        expect(screen.getByRole("switch", { name: SWITCH_NAME, description: SAVE_WARNING })).toBeTruthy();
     });
 
     it("keeps the warning until a snapshot that holds the Tab value is written, whichever setting writes it", async () => {
         const user = userEvent.setup();
-        const refused = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+
+        vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
             throw new DOMException("storage full", "QuotaExceededError");
         });
 
@@ -77,6 +88,7 @@ describe("the Tab-to-accept setting", () => {
         await user.click(screen.getByRole("switch", { name: SWITCH_NAME }));
 
         expect(screen.getByRole("alert")).toBeTruthy();
+        expect(screen.getByRole("switch", { name: SWITCH_NAME, description: SAVE_WARNING })).toBeTruthy();
 
         act(() => {
             useUIStateStore.getState().setUserPreferences({ showTimestamps: false });
@@ -84,6 +96,7 @@ describe("the Tab-to-accept setting", () => {
 
         expect(screen.queryByRole("alert")).toBeNull();
         expect(screen.getByRole("switch", { name: SWITCH_NAME }).getAttribute("aria-describedby")).not.toContain("unsaved");
-        refused.mockRestore();
+        expect(screen.getByRole("switch", { name: SWITCH_NAME, description: HELP_TEXT })).toBeTruthy();
+        expect(screen.queryByRole("switch", { name: SWITCH_NAME, description: SAVE_WARNING })).toBeNull();
     });
 });
