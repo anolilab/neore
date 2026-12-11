@@ -134,10 +134,10 @@ export const HEADERS_DEADLINE_MS = 1000;
  */
 export const STALL_MS = 30_000;
 
-/** URLs being saved right now: a second click on one does not start a second transfer. */
 /** Whether a chunk's bytes sit in a plain ArrayBuffer, which a Blob accepts; a shared buffer is not. The tag is read so the check holds across realms. */
 const ownsPlainBuffer = (chunk: Uint8Array): chunk is Uint8Array<ArrayBuffer> => Object.prototype.toString.call(chunk.buffer) === "[object ArrayBuffer]";
 
+/** URLs being saved right now: a second click on one does not start a second transfer. */
 const savesInFlight = new Set<string>();
 
 /** How `saveFromUrl` waits for the file. */
@@ -150,8 +150,9 @@ export interface SaveOptions {
     headersDeadlineMs?: number | null;
 
     /**
-     * Called when the fetch or the body read fails or stalls (see {@link STALL_MS}), before the URL is opened in a new
-     * tab instead. A caller can tell the user the in-page save did not happen.
+     * Called when the fetch or the body read fails or stalls (see {@link STALL_MS}). The URL then opens in a new tab,
+     * unless the callback synchronously starts a replacement save for the same URL. A returned promise is not awaited,
+     * and a rejection from it is discarded. A caller can tell the user the in-page save did not happen.
      */
     onFailure?: () => void;
 }
@@ -170,14 +171,13 @@ const readBody = async (response: Response, controller: AbortController): Promis
 
     const reader = response.body.getReader();
     const chunks: Uint8Array<ArrayBuffer>[] = [];
-    let stall: ReturnType<typeof setTimeout> | undefined;
+    // Aborting the fetch errors its body stream, which rejects the pending `read()`. Re-armed only by a chunk that carries
+    // bytes: an empty chunk does not postpone the deadline.
+    const arm = (): ReturnType<typeof setTimeout> => setTimeout(() => controller.abort(), STALL_MS);
+    let stall = arm();
 
     try {
         for (;;) {
-            clearTimeout(stall);
-            // Aborting the fetch errors its body stream, which rejects the pending `read()` below.
-            stall = setTimeout(() => controller.abort(), STALL_MS);
-
             const { done, value } = await reader.read();
 
             if (done) {
@@ -189,7 +189,11 @@ const readBody = async (response: Response, controller: AbortController): Promis
                 throw new TypeError("The response body is not a plain byte buffer");
             }
 
-            chunks.push(value);
+            if (value.byteLength > 0) {
+                chunks.push(value);
+                clearTimeout(stall);
+                stall = arm();
+            }
         }
     } catch (error) {
         reader.cancel().catch(() => undefined);
