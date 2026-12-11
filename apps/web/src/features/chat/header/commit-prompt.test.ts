@@ -31,7 +31,10 @@ describe(buildCommitPrompt, () => {
 
     it("still pushes a commit of this chat's that was never pushed, instead of stopping on a clean tree", () => {
         expect(prompt).toContain("list any commits not yet pushed");
-        expect(prompt).toContain("no commit of this chat is waiting to be pushed, say so and stop");
+        // A push that went through while the pull request did not: a clean tree must still reach the step that opens it.
+        expect(prompt).toContain(
+            "no commit of this chat is waiting to be pushed, go to step 7: if the branch already has an open pull request, say so and stop",
+        );
         expect(prompt).toContain("If this chat's changes are already committed, skip this step");
     });
 
@@ -73,6 +76,10 @@ describe(buildCommitPrompt, () => {
     it("forbids force-pushing and skipping git hooks or signing", () => {
         expect(prompt).toContain("Do not force-push");
         expect(prompt).toContain("do not skip git hooks or commit signing");
+    });
+
+    it("does not report a pass for checks that ran with an edit it left out in the folder", () => {
+        expect(prompt).toContain("if a file you left out could change the result, say so instead of reporting a pass");
     });
 
     it("runs the checks before committing, not after", () => {
