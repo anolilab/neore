@@ -68,6 +68,9 @@ export const watchSkills = (
             if (isNetworkFailure(error)) {
                 onRead("failed");
             } else {
+                // A refusal is an answer: the server was reached, so the connection check ends. Without this a refused
+                // reconnect read leaves `recovering` set and every switch disabled with no retry running.
+                onRead("succeeded");
                 onError(error instanceof Error ? error.message : "Skills could not be loaded.");
             }
 

@@ -150,7 +150,7 @@ describe("watchSkills", () => {
         expect(onRows).not.toHaveBeenCalled();
     });
 
-    it("reports an answered read as succeeded, and a refused one as neither", async () => {
+    it("reports an answered read as succeeded, and a refused one as succeeded too: the server was reached", async () => {
         const fake = fakeClient();
         const onRead = vi.fn();
 
@@ -163,7 +163,7 @@ describe("watchSkills", () => {
         fake.action.mockRejectedValueOnce(new Error("Too many requests"));
         fake.deliver();
         await drainMicrotasks();
-        expect(onRead).not.toHaveBeenCalled();
+        expect(onRead).toHaveBeenCalledExactlyOnceWith("succeeded");
     });
 
     it("tells a refresh whether its read answered, and runs it after a read already in flight", async () => {
