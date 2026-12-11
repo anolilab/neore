@@ -7824,9 +7824,37 @@ msgstr "design commercial"
 msgid "Commercial projects demanding the absolute best image quality from Black Forest Labs"
 msgstr "Projets commerciaux exigeant la meilleure qualité d’image possible de Black Forest Labs"
 
+#: src/features/chat/header/commit-button.tsx
+msgid "Commit"
+msgstr "Commiter"
+
+#: src/features/chat/header/commit-button.tsx
+msgid "Commit and open a pull request"
+msgstr "Commiter et ouvrir une pull request"
+
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Commit as me"
 msgstr "Commiter en mon nom"
+
+#: src/features/chat/header/commit-prompt.ts
+msgid "Commit the changes you made in this chat and push them. Work through these steps and stop at the first one that fails or that you cannot do with certainty.\n"
+"1. Find the repository your changes are in: this chat's folder, or the folder you cloned in this chat. Run git status there, and list any commits not yet pushed. If nothing has changed and no commit of this chat is waiting to be pushed, go to step 7, but only on a branch this chat created or whose pull request it opened; if you cannot tell, stop and ask me. In that case only, if the branch already has an open pull request, give its link and stop.\n"
+"2. Include only the changes this chat made. Leave out other edits and name the files you left out. If a file also holds changes you did not make and you cannot separate them, stop and ask me before you commit it.\n"
+"3. If the repository is on its default branch, create a new branch from it, named for the change, and switch to it. If it is on any other branch, stay on it only when this chat created that branch, or when its open pull request is one this chat opened. If you cannot tell whose branch it is, stop and ask me which branch to use. Do not commit on the default branch.\n"
+"4. Run the project's tests or checks locally and show that they pass before you commit. They run on the folder as it is, so if a file you left out could change the result, say so instead of reporting a pass.\n"
+"5. Commit with a message you write: a short subject in the imperative, then a body that says why the change was made. If this chat's changes are already committed, skip this step.\n"
+"6. Before you push, check where the push goes and what it carries. Find the repository this chat is meant to publish to, and confirm that the branch's effective push destination is exactly that one, without printing a URL that may hold credentials. Check that no push mapping sends a branch of the same name to another branch. List the commits the push would publish and the commits a pull request would add to its base branch (the default branch unless the branch's open pull request has another). If a destination is unexpected or there is more than one, or a commit is not this chat's or you cannot tell, stop and ask me. Do not rewrite shared history to remove one. Then push the branch, under its own name, to the destination you checked, without following tags. Do not force-push, and do not skip git hooks or commit signing.\n"
+"7. If the branch has no open pull request, open one against the default branch, with a title and a description you write. The description says what changed, why, and how it was tested. If the branch already has an open pull request, do not open another one; the push updates it.\n"
+"8. Reply with the pull request link, the commit SHA, and the checks you ran."
+msgstr "Commite les modifications que tu as faites dans ce chat, puis pousse-les. Suis ces étapes et arrête-toi à la première qui échoue ou que tu ne peux pas faire avec certitude.\n"
+"1. Trouve le dépôt où se trouvent tes modifications : le dossier de ce chat, ou le dossier que tu as cloné dans ce chat. Lance-y git status et liste les commits pas encore poussés. Si rien n'a changé et qu'aucun commit de ce chat n'attend d'être poussé, passe à l'étape 7, mais seulement sur une branche que ce chat a créée ou dont il a ouvert la pull request ; si tu ne peux pas le savoir, arrête-toi et demande-moi. Dans ce cas seulement : si la branche a déjà une pull request ouverte, donne son lien et arrête-toi.\n"
+"2. N'inclus que les modifications faites par ce chat. Laisse de côté les autres modifications et nomme les fichiers laissés de côté. Si un fichier contient aussi des modifications que tu n'as pas faites et que tu ne peux pas les séparer, arrête-toi et demande-moi avant de le commiter.\n"
+"3. Si le dépôt est sur la branche par défaut, crée une nouvelle branche à partir d'elle, nommée d'après la modification, et passe dessus. S'il est sur une autre branche, reste dessus seulement si ce chat a créé cette branche, ou si sa pull request ouverte est une que ce chat a ouverte. Si tu ne peux pas savoir à qui appartient la branche, arrête-toi et demande-moi quelle branche utiliser. Ne commite pas sur la branche par défaut.\n"
+"4. Lance localement les tests ou vérifications du projet et montre qu'ils passent avant de commiter. Ils s'exécutent sur le dossier tel qu'il est : si un fichier que tu as laissé de côté pouvait changer le résultat, dis-le au lieu d'annoncer une réussite.\n"
+"5. Commite avec un message que tu écris : un sujet court à l'impératif, puis un corps qui explique pourquoi la modification a été faite. Si les modifications de ce chat sont déjà commitées, saute cette étape.\n"
+"6. Avant de pousser, vérifie où va le push et ce qu'il contient. Trouve le dépôt dans lequel ce chat doit publier et confirme que la destination de push effective de la branche est exactement celui-là, sans afficher une URL qui peut contenir des identifiants. Vérifie qu'aucune correspondance de push n'envoie une branche du même nom vers une autre branche. Liste les commits que le push publierait et ceux qu'une pull request ajouterait à sa branche de base (la branche par défaut, sauf si la pull request ouverte de la branche en a une autre). Si une destination est inattendue ou s'il y en a plusieurs, ou si un commit n'est pas de ce chat ou que tu ne peux pas le dire, arrête-toi et demande-moi. Ne réécris pas un historique partagé pour en retirer un. Pousse ensuite la branche, sous son propre nom, vers la destination vérifiée, sans suivre les tags. Ne fais pas de force-push, et ne contourne pas les hooks git ni la signature des commits.\n"
+"7. Si la branche n'a pas de pull request ouverte, ouvre-en une vers la branche par défaut, avec un titre et une description que tu écris. La description dit ce qui a changé, pourquoi, et comment cela a été testé. Si la branche a déjà une pull request ouverte, n'en ouvre pas une autre ; le push la met à jour.\n"
+"8. Réponds avec le lien de la pull request, le SHA du commit et les vérifications que tu as lancées."
 
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Commits"
@@ -11607,6 +11635,10 @@ msgstr "Déconnecter {0} ?"
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Disconnect {name}"
 msgstr "Déconnecter {name}"
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx
+msgid "Disconnected account"
+msgstr ""
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "discord"
@@ -36310,6 +36342,10 @@ msgstr "Ce(tte) {requestNoun} ne sera plus fusionné(e) automatiquement."
 #: src/features/auth/components/device-approval.tsx
 msgid "This account already has the maximum number of paired devices. Remove one in Settings, then run `neore-host pair` again."
 msgstr "Ce compte a déjà le nombre maximal d’appareils appairés. Supprimez-en un dans les paramètres, puis relancez `neore-host pair`."
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx
+msgid "This account is not connected any more. Reconnect it in Connectors, or pick another account, before changing what this trigger watches."
+msgstr ""
 
 #: src/features/auth/components/team/delete-team-dialog.tsx
 msgid "This action cannot be undone. All team members will be removed."

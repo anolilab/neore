@@ -5,13 +5,13 @@
 
 import { forgetAllUnlockProofs, rememberUnlockProof } from "@neore/client-runtime";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
-import { prefillComposer } from "@/features/chat/thread/composer-prefill";
+import { prefillComposer, useComposerTakesPrefill } from "@/features/chat/thread/composer-prefill";
 import { focusNextArea } from "@/features/keyboard/lib/focus-areas";
 
 const NAME_0 = /^(Send|Queue)$/;
@@ -1025,6 +1025,36 @@ describe("the coding-agent composer", () => {
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "hello", threadId: "thread-1" }]);
+    });
+
+    it("takes no prompt for its thread once the session has ended, so a header control is not offered into a box nobody can use", async () => {
+        mount(session({ canResumeFork: false, status: "ended" }));
+
+        const { result: takesPrefill } = renderHook(() => useComposerTakesPrefill("thread-1"));
+
+        expect(await screen.findByText("This session has ended. Start a new one from the desktop app.")).toBeTruthy();
+
+        const box = screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement;
+
+        expect(box.disabled).toBe(true);
+
+        act(() => {
+            prefillComposer("thread-1", "Fix checks on octo/hello#7");
+        });
+
+        expect(box.value).toBe("");
+        expect(sendCalls()).toEqual([]);
+        expect(takesPrefill.current).toBe(false);
+    });
+
+    it("takes a prompt for its thread while the session is open", async () => {
+        mount(session());
+
+        const { result: takesPrefill } = renderHook(() => useComposerTakesPrefill("thread-1"));
+
+        await screen.findByLabelText("Message to the coding agent");
+
+        await waitFor(() => expect(takesPrefill.current).toBe(true));
     });
 
     it("takes no message in an ended session that is not a fork waiting for its agent", async () => {
