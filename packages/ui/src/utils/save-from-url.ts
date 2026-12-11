@@ -126,6 +126,12 @@ export const safeImageDownloadUrl = (url: string): string | undefined => {
  */
 export const HEADERS_DEADLINE_MS = 1000;
 
+/**
+ * How long a body may deliver no bytes before the save is aborted. The timer restarts on every chunk, so a slow but
+ * steady download is never cut off; only a transfer that has gone quiet is.
+ */
+export const STALL_MS = 30_000;
+
 /** URLs being saved right now: a second click on one does not start a second transfer. */
 const savesInFlight = new Set<string>();
 
@@ -137,7 +143,56 @@ export interface SaveOptions {
      * vault asks for the link) has spent the click's activation already, so it waits instead.
      */
     headersDeadlineMs?: number | null;
+
+    /**
+     * Called when the fetch or the body read fails or stalls (see {@link STALL_MS}), before the URL is opened in a new
+     * tab instead. A caller can tell the user the in-page save did not happen.
+     */
+    onFailure?: () => void;
 }
+
+/**
+ * Reads the body chunk by chunk and aborts `controller` when no chunk arrives within {@link STALL_MS}; aborting
+ * releases the connection and rejects the read.
+ */
+const readBody = async (response: Response, controller: AbortController): Promise<Blob> => {
+    if (!response.body) {
+        return await response.blob();
+    }
+
+    const reader = response.body.getReader();
+    // A stream that does not honour the abort would leave a pending `read()` hanging, so the read races the abort.
+    const aborted = new Promise<never>((_resolve, reject) => {
+        controller.signal.addEventListener("abort", () => reject(new DOMException("The body stalled", "AbortError")), { once: true });
+    });
+    const chunks: Uint8Array[] = [];
+    let stall: ReturnType<typeof setTimeout> | undefined;
+
+    aborted.catch(() => undefined);
+
+    try {
+        for (;;) {
+            clearTimeout(stall);
+            stall = setTimeout(() => controller.abort(), STALL_MS);
+
+            const { done, value } = await Promise.race([reader.read(), aborted]);
+
+            if (done) {
+                break;
+            }
+
+            chunks.push(value);
+        }
+    } catch (error) {
+        reader.cancel().catch(() => undefined);
+
+        throw error;
+    } finally {
+        clearTimeout(stall);
+    }
+
+    return new Blob(chunks as BlobPart[], { type: response.headers.get("content-type") ?? "" });
+};
 
 const fetchBlob = async (url: string, headersDeadlineMs: number | null): Promise<Blob | undefined> => {
     const controller = new AbortController();
@@ -154,7 +209,7 @@ const fetchBlob = async (url: string, headersDeadlineMs: number | null): Promise
             return undefined;
         }
 
-        return await response.blob();
+        return await readBody(response, controller);
     } catch {
         return undefined;
     } finally {
@@ -177,6 +232,7 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
         const blob = await fetchBlob(url, options.headersDeadlineMs === undefined ? HEADERS_DEADLINE_MS : options.headersDeadlineMs);
 
         if (!blob) {
+            options.onFailure?.();
             clickAnchor(url, saveName(filename, undefined, fallbackName), true);
 
             return;
@@ -198,7 +254,7 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
  * behaviour, and so does a link with no URL.
  */
 export const saveOnClick =
-    (url: string | undefined, filename?: string, fallbackName?: string) =>
+    (url: string | undefined, filename?: string, fallbackName?: string, options?: SaveOptions) =>
     (event: MouseEvent<HTMLAnchorElement>): void => {
         if (!url || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
             return;
@@ -206,5 +262,5 @@ export const saveOnClick =
 
         event.preventDefault();
         // It does not reject: a failed fetch falls back to opening the URL.
-        saveFromUrl(url, filename, fallbackName).catch(() => undefined);
+        saveFromUrl(url, filename, fallbackName, options).catch(() => undefined);
     };

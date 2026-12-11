@@ -7,7 +7,7 @@
 import type { MouseEvent } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { HEADERS_DEADLINE_MS, safeImageDownloadUrl, saveFromUrl, saveName, saveOnClick } from "./save-from-url";
+import { HEADERS_DEADLINE_MS, safeImageDownloadUrl, saveFromUrl, saveName, saveOnClick, STALL_MS } from "./save-from-url";
 
 // One spy for the whole file, cleared before each test: every click's `this` is the anchor the helper made.
 const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
@@ -133,6 +133,152 @@ describe(saveFromUrl, () => {
         expect(clickedLinks()).toHaveLength(2);
     });
 
+    it("calls onFailure once, before the new tab opens, when the fetch fails", async () => {
+        const onFailure = vi.fn(() => {
+            // The fallback has not run yet.
+            expect(clickedLinks()).toEqual([]);
+        });
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => {
+                throw new TypeError("Failed to fetch");
+            }),
+        );
+        await saveFromUrl("https://api.test/x", "x.csv", undefined, { onFailure });
+
+        expect(onFailure).toHaveBeenCalledTimes(1);
+        expect(clickedLinks()).toEqual([{ download: "x.csv", href: "https://api.test/x", target: "_blank" }]);
+    });
+
+    it("does not call onFailure when the file is saved", async () => {
+        const onFailure = vi.fn();
+
+        vi.stubGlobal("fetch", answer("a", "text/plain"));
+        await saveFromUrl("https://api.test/a", "a.txt", undefined, { onFailure });
+
+        expect(onFailure).not.toHaveBeenCalled();
+        expect(clickedLinks()).toHaveLength(1);
+    });
+
+    describe("body stall", () => {
+        const bytes = (text: string) => new TextEncoder().encode(text);
+
+        /** A 200 response whose body is `body`. */
+        const streaming = (body: ReadableStream<Uint8Array>) => {
+            return { body, headers: new Headers({ "content-type": "text/plain" }), ok: true, status: 200 };
+        };
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it("aborts a body that stops delivering bytes, reports it, and lets the URL be saved again", async () => {
+            const onFailure = vi.fn();
+            const signals: AbortSignal[] = [];
+            const fetchMock = vi
+                .fn()
+                .mockImplementationOnce(async (_url: string, init: RequestInit) => {
+                    signals.push(init.signal as AbortSignal);
+
+                    // One chunk, then silence: the stream neither delivers nor ends.
+                    return streaming(
+                        new ReadableStream<Uint8Array>({
+                            pull: async (controller) => {
+                                controller.enqueue(bytes("part"));
+                                await new Promise(() => {});
+                            },
+                        }),
+                    );
+                })
+                .mockImplementationOnce(answer("whole", "text/plain"));
+
+            vi.stubGlobal("fetch", fetchMock);
+
+            const saving = saveFromUrl("https://api.test/stuck", "stuck.txt", undefined, { onFailure });
+
+            await vi.advanceTimersByTimeAsync(STALL_MS - 1);
+
+            expect(signals[0]?.aborted).toBe(false);
+            expect(onFailure).not.toHaveBeenCalled();
+
+            await vi.advanceTimersByTimeAsync(1);
+            await saving;
+
+            expect(signals[0]?.aborted).toBe(true);
+            expect(onFailure).toHaveBeenCalledTimes(1);
+            expect(clickedLinks()).toEqual([{ download: "stuck.txt", href: "https://api.test/stuck", target: "_blank" }]);
+
+            // The in-flight entry is released: a second save starts a new request.
+            await saveFromUrl("https://api.test/stuck", "stuck.txt", undefined, { onFailure });
+
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+            expect(onFailure).toHaveBeenCalledTimes(1);
+            expect(clickedLinks()[1]).toEqual({ download: "stuck.txt", href: "blob:https://app.test/1", target: "" });
+        });
+
+        it("saves a body that arrives slowly but steadily", async () => {
+            const onFailure = vi.fn();
+            const chunkEveryMs = STALL_MS - 1000;
+            const chunks = 5;
+            let signal: AbortSignal | undefined;
+            let sent = 0;
+            let saved: Blob | undefined;
+
+            vi.stubGlobal(
+                "URL",
+                Object.assign(URL, {
+                    createObjectURL: (blob: Blob) => {
+                        saved = blob;
+
+                        return "blob:https://app.test/1";
+                    },
+                    revokeObjectURL: () => {},
+                }),
+            );
+            vi.stubGlobal(
+                "fetch",
+                vi.fn(async (_url: string, init: RequestInit) => {
+                    signal = init.signal ?? undefined;
+
+                    return streaming(
+                        new ReadableStream<Uint8Array>({
+                            pull: async (controller) => {
+                                await new Promise((resolve) => {
+                                    setTimeout(resolve, chunkEveryMs);
+                                });
+
+                                sent += 1;
+                                controller.enqueue(bytes("abc"));
+
+                                if (sent === chunks) {
+                                    controller.close();
+                                }
+                            },
+                        }),
+                    );
+                }),
+            );
+
+            const saving = saveFromUrl("https://api.test/slow-body", "slow.txt", undefined, { onFailure });
+
+            // Longer in total than STALL_MS, yet no gap between chunks reaches it.
+            await vi.advanceTimersByTimeAsync(chunkEveryMs * chunks);
+            await saving;
+
+            expect(chunkEveryMs * chunks).toBeGreaterThan(STALL_MS);
+            expect(signal?.aborted).toBe(false);
+            expect(onFailure).not.toHaveBeenCalled();
+            expect(saved?.size).toBe(3 * chunks);
+            expect(saved?.type).toBe("text/plain");
+            expect(clickedLinks()).toEqual([{ download: "slow.txt", href: "blob:https://app.test/1", target: "" }]);
+        });
+    });
+
     describe("deadline", () => {
         beforeEach(() => {
             vi.useFakeTimers();
@@ -249,6 +395,16 @@ describe(saveOnClick, () => {
 
         expect(event.preventDefault).toHaveBeenCalledTimes(1);
         expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("forwards its options to the save", async () => {
+        const onFailure = vi.fn();
+
+        vi.stubGlobal("fetch", answer("", "text/plain", false));
+        saveOnClick("https://api.test/a", "a.txt", undefined, { onFailure })(click());
+        await vi.waitFor(() => {
+            expect(onFailure).toHaveBeenCalledTimes(1);
+        });
     });
 
     it.each([
