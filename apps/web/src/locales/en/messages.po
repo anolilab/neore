@@ -26463,6 +26463,10 @@ msgstr "Pick a skill to evaluate."
 msgid "Pick a starting point or jump straight into chat."
 msgstr "Pick a starting point or jump straight into chat."
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Pick a text model for a queued message."
+msgstr "Pick a text model for a queued message."
+
 #: src/features/settings/components/chat/thread-select.tsx
 msgid "Pick a thread"
 msgstr "Pick a thread"

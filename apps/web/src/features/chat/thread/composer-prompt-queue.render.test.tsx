@@ -102,6 +102,32 @@ const toast = vi.hoisted(() => {
 });
 
 vi.mock("@/lib/toast", () => toast);
+// The real pickers need the model list and the session; the chip only hands them the draft's picks and takes their changes.
+vi.mock("./queue-chip-options", () => {
+    return {
+        default: ({
+            model,
+            onChange,
+            searchMode,
+        }: {
+            model?: string;
+            onChange: (overrides: { model?: string; searchMode?: "academic" | "web" }) => void;
+            searchMode?: string;
+        }) => (
+            <div>
+                <span data-testid="picked">{`${model ?? "no model"} / ${searchMode ?? "no mode"}`}</span>
+                <button
+                    onClick={() => {
+                        onChange({ model: "other/model", searchMode: "academic" });
+                    }}
+                    type="button"
+                >
+                    Pick other
+                </button>
+            </div>
+        ),
+    };
+});
 vi.mock("@/features/chat/core/context/chat-context", () => {
     return {
         useChatActions: () => {
@@ -744,6 +770,48 @@ describe("composer prompt queue", () => {
         fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
         expect(texts()).toEqual(["one", "two, edited", "three"]);
+    });
+
+    it("saves a model and search mode picked in the editor, sends them with that message, and drops them on Cancel", async () => {
+        const { enqueue, setPaused } = usePromptQueueStore.getState();
+
+        enqueue(chat.threadId, { attachments: [], text: "one" });
+        enqueue(chat.threadId, { attachments: [], text: "two" });
+        setPaused(chat.threadId, true);
+        render(<ComposerPromptQueue />);
+
+        const items = () => usePromptQueueStore.getState().queues[chat.threadId]?.items ?? [];
+
+        // Cancel: the picks go with the draft.
+        fireEvent.click(screen.getByLabelText("Edit queued message 2"));
+        fireEvent.click(screen.getByRole("button", { name: "Pick other" }));
+        expect(screen.getByTestId("picked").textContent).toBe("other/model / academic");
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+        expect(items().map((item) => item.model)).toEqual([undefined, undefined]);
+
+        // Save with the text unchanged: the message is saved, as a new one in the same place.
+        const before = items()[0]?.id;
+
+        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
+        expect(screen.getByTestId("picked").textContent).toBe("no model / no mode");
+        fireEvent.click(screen.getByRole("button", { name: "Pick other" }));
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+        expect(items().map((item) => item.text)).toEqual(["one", "two"]);
+        expect(items()[0]).toMatchObject({ model: "other/model", searchMode: "academic" });
+        expect(items()[0]?.id).not.toBe(before);
+        expect(items()[1]).not.toHaveProperty("model");
+
+        // Opened again, the editor starts from the saved picks.
+        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
+        expect(screen.getByTestId("picked").textContent).toBe("other/model / academic");
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await vi.waitFor(() =>
+            expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { draftFrom: undefined, model: "other/model", searchMode: "academic" }),
+        );
     });
 
     it("returns focus to the message's Edit button when its editor closes, on Escape and after a save", () => {

@@ -31,7 +31,7 @@ import { DEFAULT_MESSAGE_OPTS } from "../constants/query-options";
 import { fetchWithDeadline } from "../lib/fetch-with-deadline";
 import type { PendingAttachment } from "../stores/chat-ui-store";
 import { useChatUIStore } from "../stores/chat-ui-store";
-import type { PendingSettings } from "../stores/model-store";
+import type { PendingSettings, SearchMode } from "../stores/model-store";
 import { useModelStore } from "../stores/model-store";
 import type { DraftOrigin } from "../utils/draft-origin";
 import { draftFromField } from "../utils/draft-origin";
@@ -130,6 +130,10 @@ export interface SendMessageEnv extends ChatActionBase {
 export interface SendMessageOptions {
     draftFrom?: DraftOrigin;
     guestMessageId?: string;
+    /** A queued message's own model (`QueuedPrompt.model`) for this send, in place of the chat's. A local model's turn ignores it. */
+    model?: string;
+    /** A queued message's own search mode for this send, in place of the composer's. */
+    searchMode?: SearchMode;
 }
 
 /**
@@ -228,7 +232,7 @@ const runSendMessageBody = async (
         localTarget,
         lunora,
         messagesRef,
-        model,
+        model: chatModel,
         navigate,
         newChatsTemporary,
         queryClient,
@@ -247,6 +251,8 @@ const runSendMessageBody = async (
         turnRef,
     } = env;
 
+    // A queued message's own choice, when it has one; the local branch below runs on the chat's model whatever it names.
+    const model = options.model ?? chatModel;
     // The chat that sends: every write-back of this send (the draft, the settings) goes to it, whichever pane has focus by then.
     const owner = threadId || undefined;
     // Read now, before the auth wait: the wait can end after focus has moved to another pane, and this send is still this chat's.
@@ -370,7 +376,7 @@ const runSendMessageBody = async (
 
         clearSentDraft(owner, text, focusAtStart);
         useChatUIStore.getState().setIsSubmitting(false);
-        trackEvent("message_sent", { attachment_count: 0, has_attachments: false, model, thread_mode: "text" });
+        trackEvent("message_sent", { attachment_count: 0, has_attachments: false, model: chatModel, thread_mode: "text" });
 
         await sendLocalTurn({
             history: afterLastContextReset(messagesRef.current.filter((m) => m.id !== optimisticId)),
@@ -385,7 +391,7 @@ const runSendMessageBody = async (
                 }
 
                 if (createdThread) {
-                    trackEvent("thread_created", { mode: "text", model });
+                    trackEvent("thread_created", { mode: "text", model: chatModel });
 
                     if (pendingSettings?.projectId && !newChatTemporaryFields(pendingSettings, newChatsTemporary)) {
                         fileNewThreadInProject(lunora, savedThreadId, pendingSettings.projectId, (error) => {
@@ -468,7 +474,8 @@ const runSendMessageBody = async (
         const { mcpServerNames } = modelAtStart;
 
         // Get search mode and research depth from model store
-        const { researchDepth, searchMode } = modelAtStart;
+        const { researchDepth } = modelAtStart;
+        const searchMode = options.searchMode ?? modelAtStart.searchMode;
 
         const requestBody: Record<string, unknown> = {
             fileIds,

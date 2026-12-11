@@ -450,6 +450,96 @@ describe("editing a queued prompt", () => {
         const steered = { ...item("s"), steer: { id: "steer-1", streamId: "stream-1" } };
 
         expect(editQueuedPrompt({ items: [steered], paused: false }, "s", "changed", "fresh").items[0]?.text).toBe("text s");
+        expect(editQueuedPrompt({ items: [steered], paused: false }, "s", "text s", "fresh", { model: "other/model" }).items[0]).toStrictEqual(steered);
+    });
+});
+
+describe("editing a queued prompt's model and search mode", () => {
+    const state = (): PromptQueueState<never> => {
+        return { items: [item("a"), item("b")], paused: false };
+    };
+
+    it("saves a model picked without a text change, as a new message in the same place", () => {
+        const tried: PromptQueueState<never> = { items: [{ ...item("a"), tried: true }], paused: false };
+
+        expect(editQueuedPrompt(tried, "a", "text a", "fresh", { model: "other/model" }).items).toStrictEqual([
+            { attachments: [], id: "fresh", model: "other/model", text: "text a" },
+        ]);
+        expect(editQueuedPrompt(state(), "b", "text b", "fresh", { searchMode: "web" }).items.map((entry) => entry.id)).toStrictEqual(["a", "fresh"]);
+    });
+
+    it("saves the model and search mode together with a changed text", () => {
+        const edited = editQueuedPrompt(state(), "a", "rewritten", "fresh", { model: "other/model", searchMode: "academic" });
+
+        expect(edited.items[0]).toStrictEqual({ attachments: [], id: "fresh", model: "other/model", searchMode: "academic", text: "rewritten" });
+    });
+
+    it("keeps the id when nothing changed, so a retry of the same message stays one message", () => {
+        const picked: PromptQueueState<never> = { items: [{ ...item("a"), model: "other/model", searchMode: "web" }], paused: false };
+
+        expect(editQueuedPrompt(picked, "a", "text a", "fresh", { model: "other/model", searchMode: "web" })).toStrictEqual(picked);
+        expect(editQueuedPrompt(state(), "a", "text a", "fresh", {})).toStrictEqual(state());
+    });
+
+    it("drops a pick the edit no longer names, so the message follows the composer again", () => {
+        const picked: PromptQueueState<never> = { items: [{ ...item("a"), model: "other/model", searchMode: "web" }], paused: false };
+
+        expect(editQueuedPrompt(picked, "a", "text a", "fresh", { searchMode: "web" }).items[0]).toStrictEqual({
+            attachments: [],
+            id: "fresh",
+            searchMode: "web",
+            text: "text a",
+        });
+    });
+
+    it("leaves the picks as they were when an edit names none, as a text-only edit does", () => {
+        const picked: PromptQueueState<never> = { items: [{ ...item("a"), model: "other/model", searchMode: "web" }], paused: false };
+
+        expect(editQueuedPrompt(picked, "a", "rewritten", "fresh").items[0]).toStrictEqual({
+            attachments: [],
+            id: "fresh",
+            model: "other/model",
+            searchMode: "web",
+            text: "rewritten",
+        });
+    });
+
+    it("keeps the picks across a reload", () => {
+        const picked: PromptQueueState<never> = { items: [{ ...item("a"), model: "other/model", searchMode: "academic" }, item("b")], paused: false };
+
+        const restored = restorePromptQueue(serializePromptQueue(picked));
+
+        expect(restored?.items[0]).toMatchObject({ model: "other/model", searchMode: "academic" });
+        expect(restored?.items[1]).not.toHaveProperty("model");
+        expect(restored?.items[1]).not.toHaveProperty("searchMode");
+    });
+
+    it("reads a queue stored before the picks existed as one without them", () => {
+        const restored = restorePromptQueue(JSON.stringify({ format: 2, items: [{ id: "a", text: "go" }] }));
+
+        expect(restored?.items[0]).toStrictEqual({ attachments: [], id: "a", text: "go" });
+    });
+
+    it("ignores a stored pick that is malformed, rather than sending it", () => {
+        const restored = restorePromptQueue(
+            JSON.stringify({
+                format: 2,
+                items: [
+                    { id: "a", model: 7, searchMode: "everything", text: "go" },
+                    { id: "b", model: "", searchMode: 3, text: "go" },
+                    { id: "c", model: "m".repeat(500), searchMode: "toString", text: "go" },
+                ],
+            }),
+        );
+
+        const entries = restored?.items ?? [];
+
+        expect(entries).toHaveLength(3);
+
+        for (const entry of entries) {
+            expect(entry).not.toHaveProperty("model");
+            expect(entry).not.toHaveProperty("searchMode");
+        }
     });
 });
 

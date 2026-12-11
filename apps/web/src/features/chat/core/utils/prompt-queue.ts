@@ -20,6 +20,42 @@ import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { parseNotTypedDraft } from "@neore/backend/not-typed-text";
 
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
+import type { SearchMode } from "@/features/chat/core/stores/model-store";
+
+/**
+ * What a queued message may carry in place of the composer's choice at the time it is sent. Absent means the message follows
+ * the composer then, as a message queued without an edit always did.
+ */
+export interface QueuedOverrides {
+    model?: string;
+    searchMode?: SearchMode;
+}
+
+/** Every search mode, so storage can be read back as untrusted; `Record` keeps this list in step with `SearchMode`. */
+const SEARCH_MODES: Record<SearchMode, true> = {
+    academic: true,
+    chat: true,
+    code: true,
+    crypto: true,
+    github: true,
+    reddit: true,
+    spotify: true,
+    stocks: true,
+    web: true,
+    x: true,
+    youtube: true,
+};
+
+export const isSearchMode = (value: unknown): value is SearchMode => typeof value === "string" && Object.hasOwn(SEARCH_MODES, value);
+
+const MAX_MODEL_ID_LENGTH = 200;
+
+const readOverrides = (model: unknown, searchMode: unknown): QueuedOverrides => {
+    return {
+        ...(typeof model === "string" && model !== "" && model.length <= MAX_MODEL_ID_LENGTH && { model }),
+        ...(isSearchMode(searchMode) && { searchMode }),
+    };
+};
 
 export interface QueuedPrompt<A> {
     attachments: A[];
@@ -28,8 +64,12 @@ export interface QueuedPrompt<A> {
     /** Attachments that did not survive a reload: ones that had no uploaded file id to keep. */
     droppedAttachments?: number;
     id: string;
+    /** The model chosen while editing it here; its send runs on this model, not the composer's. */
+    model?: string;
     /** Reference images selected when the prompt was queued, so a later draft's picks do not replace them. */
     references?: ReferenceSelection[];
+    /** The search mode chosen while editing it here; its send uses it instead of the composer's. */
+    searchMode?: SearchMode;
     /** Sent into the running reply (`chat/steering.ts`): its id on that run's stream. */
     steer?: QueuedSteer;
     text: string;
@@ -78,18 +118,42 @@ export const prependPrompt = <A>(state: PromptQueueState<A>, item: QueuedPrompt<
  * Replaces the text of a queued message in place, so it keeps its place. A changed text takes `newId`, and an unchanged one
  * keeps its id. A steered message is already in the running reply, so it cannot be edited here. Hidden characters go, as
  * on enqueue.
+ *
+ * `overrides` is the model and search mode the message should have after the edit, replacing what it had (a field left out
+ * means the composer's choice at send time); left out altogether, they stay as they were. A changed model or mode alone is
+ * a change too, and the message is a new one just the same: it ran under another choice, so a send already made for it
+ * must not be mistaken for this one.
  */
-export const editQueuedPrompt = <A>(state: PromptQueueState<A>, id: string, text: string, newId: string): PromptQueueState<A> => {
+export const editQueuedPrompt = <A>(state: PromptQueueState<A>, id: string, text: string, newId: string, overrides?: QueuedOverrides): PromptQueueState<A> => {
     return {
         ...state,
         items: state.items.map((item) => {
             // Text that is only hidden characters is no message: the item keeps its text rather than becoming empty.
-            if (item.id !== id || item.steer !== undefined || item.text === text || cleanPromptText(text) === "") {
+            if (item.id !== id || item.steer !== undefined || cleanPromptText(text) === "") {
                 return item;
             }
 
-            // A changed text is a new message: its send id must not be one an earlier, lost-answer send already used.
+            const overridesChanged = overrides !== undefined && (item.model !== overrides.model || item.searchMode !== overrides.searchMode);
+
+            if (item.text === text && !overridesChanged) {
+                return item;
+            }
+
+            // A changed message is a new message: its send id must not be one an earlier, lost-answer send already used.
             const renamed: QueuedPrompt<A> = { ...item, id: newId, text };
+
+            if (overrides !== undefined) {
+                delete renamed.model;
+                delete renamed.searchMode;
+
+                if (overrides.model !== undefined) {
+                    renamed.model = overrides.model;
+                }
+
+                if (overrides.searchMode !== undefined) {
+                    renamed.searchMode = overrides.searchMode;
+                }
+            }
 
             delete renamed.tried;
 
@@ -223,6 +287,8 @@ interface StoredPromptQueue {
         draftFrom?: DraftFrom;
         droppedAttachments: number;
         id: string;
+        model?: string;
+        searchMode?: SearchMode;
         steer?: QueuedSteer;
         text: string;
         tried?: true;
@@ -270,6 +336,8 @@ export const serializePromptQueue = <A>(
                 ...(item.draftFrom !== undefined && { draftFrom: item.draftFrom }),
                 droppedAttachments: item.attachments.length - attachments.length + (item.droppedAttachments ?? 0),
                 id: item.id,
+                ...(item.model !== undefined && { model: item.model }),
+                ...(item.searchMode !== undefined && { searchMode: item.searchMode }),
                 ...(item.steer && { steer: { id: item.steer.id, streamId: item.steer.streamId } }),
                 text: item.text,
                 ...(item.tried && { tried: true as const }),
@@ -405,11 +473,13 @@ export const restorePromptQueue = <A = never>(
     const items: QueuedPrompt<A>[] = [];
 
     for (const candidate of rawItems as unknown[]) {
-        const { attachments, draftFrom, droppedAttachments, id, steer, text, tried } = (candidate ?? {}) as {
+        const { attachments, draftFrom, droppedAttachments, id, model, searchMode, steer, text, tried } = (candidate ?? {}) as {
             attachments?: unknown;
             draftFrom?: unknown;
             droppedAttachments?: unknown;
             id?: unknown;
+            model?: unknown;
+            searchMode?: unknown;
             steer?: unknown;
             text?: unknown;
             tried?: unknown;
@@ -440,6 +510,7 @@ export const restorePromptQueue = <A = never>(
             ...(mark !== undefined && { draftFrom: mark ?? "promptLink" }),
             ...(dropped > 0 && { droppedAttachments: dropped }),
             id,
+            ...readOverrides(model, searchMode),
             ...(restoredSteer && { steer: restoredSteer }),
             text: clean,
             ...((tried === true || legacy) && { tried: true }),

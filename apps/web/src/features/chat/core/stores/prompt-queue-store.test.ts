@@ -20,6 +20,26 @@ const reload = async ({ confirmed = true }: { confirmed?: boolean } = {}) => {
 };
 
 describe("prompt queue across a reload", () => {
+    it("keeps the model and search mode a message was edited to, and the chip's edit names a new message", async () => {
+        const before = await reload();
+
+        before.getState().enqueue("thread-1", { attachments: [], id: "q1", text: "look at this" });
+        before.getState().edit("thread-1", "q1", "look at this", { model: "other/model", searchMode: "web" });
+
+        const [edited] = before.getState().queues["thread-1"]?.items ?? [];
+
+        expect(edited).toMatchObject({ model: "other/model", searchMode: "web", text: "look at this" });
+        expect(edited?.id).not.toBe("q1");
+
+        const after = await reload();
+
+        after.getState().hydrate("thread-1");
+
+        expect(after.getState().queues["thread-1"]?.items[0]).toMatchObject({ id: edited?.id, model: "other/model", searchMode: "web" });
+
+        sessionStorage.clear();
+    });
+
     it("keeps the queue and its attachments by file id, never their bytes, and restores it paused", async () => {
         const before = await reload();
         const uploading: PendingAttachment = { ...uploaded("", "late.png"), fileId: undefined, status: "uploading" };
