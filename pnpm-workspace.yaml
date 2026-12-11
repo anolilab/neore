@@ -641,6 +641,9 @@ overrides:
   # glob 13 (@expo/config and @expo/config-plugins, at mobile prebuild) carries GHSA-qxr8-q827-836c and GHSA-c6wh-w8c3-cv3g; both are fixed in 14.0.6.
   # Their calls are `glob.sync(pattern, { cwd, absolute })` and `globSync(pattern, { absolute, cwd, ignore })` with fixed patterns, which 14 keeps.
   glob@>=13.0.0 <14.0.6: ^14.0.6
+  # minimatch 9 (@electron/universal, @swc/cli) carries GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4, fixed only in 11. They share the one 10.x copy, as
+  # before: never open-ended (minimatch 11 removed `makeRe`, and a bare `>=` drops the CJS default export older consumers load).
+  minimatch@>=9.0.0 <9.0.7: ^10.2.3
   # plist 3.1.0 still needs @xmldom/xmldom 0.8 and calls its parser without a mime type,
   # so the 0.9.12 pin above broke electron-builder's Info.plist read on macOS. 3.1.1 moved
   # to the 0.9 line; this override sends the old range there, with the security pin intact.
