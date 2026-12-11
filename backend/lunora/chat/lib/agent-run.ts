@@ -904,7 +904,7 @@ const readResumeProcedures = async (
     organizationId: string | null,
 ): Promise<ProcedureOffer> => {
     const prefs = await ctx
-        .runQuery(internal.auth.functions.getUserPreferencesQuery, { ...(organizationId && { organizationId }), userId })
+        .runQuery(internal.auth.functions.getUserPreferencesQuery, { ...(organizationId && { organizationId }), threadId: threadId as Id<"threads">, userId })
         .catch(() => undefined);
     const rows = prefs ? await listProcedureRows(ctx, { allowed: async () => await memoryAllowedInChat(ctx, threadId, userId), prefs, scopes, userId }) : [];
 
@@ -1772,7 +1772,11 @@ export const resumeApprovedRun = async (
             userId,
         }),
         loadUserProviderKeys(ctx, userId),
-        ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId }),
+        ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, {
+            ...(runOrganizationId && { organizationId: runOrganizationId }),
+            threadId: threadId as Id<"threads">,
+            userId,
+        }),
         config.instructions === undefined ? undefined : replayedInstructions(ctx, config.instructions, threadId, userId),
     ]);
 
@@ -2010,6 +2014,7 @@ export const resumeApprovedRun = async (
             const savedMessages = result.savedMessages ?? [];
             const prefs = await ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, {
                 ...(runOrganizationId && { organizationId: runOrganizationId }),
+                threadId: threadId as Id<"threads">,
                 userId,
             });
 

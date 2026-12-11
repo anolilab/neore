@@ -106,12 +106,27 @@ const runJob = async (afterMessageId: string) => await harness.action(async (ctx
 const summaries = async (): Promise<{ coveredUpToMessageId: string; summary: string; taintedBy: string[] }[]> =>
     await harness.run(async (ctx: any) => await ctx.db.query("threadContextSummaries").collect());
 
-const contextRead = async (promptMessageId?: string) =>
-    await harness.run(async (ctx: any) => await ctx.runQuery(getThreadSummaryForContext, { promptMessageId, threadId }));
+const contextRead = async (promptMessageId?: string, organizationId?: string) =>
+    await harness.run(async (ctx: any) => await ctx.runQuery(getThreadSummaryForContext, { organizationId, promptMessageId, threadId }));
 
 /** The notes text the agent reads, or `null` for none. */
-const contextSummary = async (promptMessageId?: string): Promise<string | null> =>
-    ((await contextRead(promptMessageId)) as { summary: string } | null)?.summary ?? null;
+const contextSummary = async (promptMessageId?: string, organizationId?: string): Promise<string | null> =>
+    ((await contextRead(promptMessageId, organizationId)) as { summary: string } | null)?.summary ?? null;
+
+const SPACE = "org-x";
+
+/** An organization policy on `threadSummariesEnabled`, stored as the policy screen writes it. */
+const setSummariesPolicy = async (setting: { locked: boolean; value: boolean }) =>
+    await harness.run(
+        async (ctx: any) =>
+            await ctx.db.insert("organizationPolicies", {
+                document: JSON.stringify({ schemaVersion: 1, settings: { threadSummariesEnabled: setting } }),
+                organizationId: SPACE,
+                revision: 1,
+                schemaVersion: 1,
+                updatedAt: 1,
+            }),
+    );
 
 const storeSummary = async (coveredIndex: number, summary: string, coveredCount = coveredIndex + 1, taintedBy: string[] = []) =>
     await harness.run(
@@ -617,6 +632,30 @@ describe("what the agent reads", () => {
         });
 
         expect(await contextSummary(rowIds.at(-1))).toBeNull();
+    });
+
+    // An unfiled chat sent from an organization's session is read in that space, as the job that made its summary read it.
+    it("reads an idle summary in the space the run started in: an organization default fills a setting never chosen", async () => {
+        expect.assertions(2);
+
+        optedIn = false;
+        await seedThread(ROWS);
+        await storeSummary(49, "Early turns: trip planning.");
+        await setSummariesPolicy({ locked: false, value: true });
+
+        expect(await contextSummary(rowIds.at(-1))).toBeNull();
+        expect(await contextSummary(rowIds.at(-1), SPACE)).toBe("Early turns: trip planning.");
+    });
+
+    it("sends no idle summary into a run in the space of an organization that locks summaries off", async () => {
+        expect.assertions(2);
+
+        await seedThread(ROWS);
+        await storeSummary(49, "Early turns: trip planning.");
+        await setSummariesPolicy({ locked: true, value: false });
+
+        expect(await contextSummary(rowIds.at(-1))).toBe("Early turns: trip planning.");
+        expect(await contextSummary(rowIds.at(-1), SPACE)).toBeNull();
     });
 });
 

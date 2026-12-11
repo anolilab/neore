@@ -30,7 +30,7 @@ import { getCurrentUserInternal } from "./lib/helper";
 import { resolveActiveMembership } from "./lib/organization-helpers";
 import { readUserRunPlan, resolveUserPlan } from "./lib/plan";
 import roleGuard from "./lib/role-guard";
-import { readRunPolicy, runSetting } from "./lib/run-settings";
+import { readThreadPolicy, runSetting } from "./lib/run-settings";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
@@ -1262,7 +1262,13 @@ export const initializeUserSettings = authMutation
  * stored value BEFORE the defaults below collapse it. Omit it for a personal run, which reads no policy.
  */
 export const getUserPreferencesQuery = internalQuery
-    .input({ organizationId: v.optional(v.string().max(MAX_LENGTH.id)), userId: v.string() })
+    .input({
+        /** The organization the run started in. */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        /** A continuation's thread: its own organization is the space, as for every other read of the run (`policyOrganizationOf`). */
+        threadId: v.optional(v.id("threads")),
+        userId: v.string(),
+    })
     .output(
         v.object({
             aboutMe: v.optional(v.string()),
@@ -1285,9 +1291,9 @@ export const getUserPreferencesQuery = internalQuery
             timezone: v.optional(v.string()),
         }),
     )
-    .query(async ({ args: { organizationId, userId }, ctx: context }) => {
+    .query(async ({ args: { organizationId, threadId, userId }, ctx: context }) => {
         // Started beside the settings read, so it adds no wait; it never rejects, so a failed settings read below cannot hide it.
-        const policyRead = readRunPolicy(context, organizationId);
+        const policyRead = readThreadPolicy(context, threadId, organizationId);
 
         try {
             const userSettings = await context.db

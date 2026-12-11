@@ -97,6 +97,17 @@ export const readRunPolicy = async (context: Pick<QueryCtx, "db">, organizationI
     }
 };
 
+/** `readRunPolicy` for the space of a thread when one is named (`policyOrganizationOf`), else for `startedIn`. A thread that cannot be read leaves `startedIn`. */
+export const readThreadPolicy = async (
+    context: Pick<QueryCtx, "db">,
+    threadId: Doc<"threads">["_id"] | undefined,
+    startedIn: string | null | undefined,
+): Promise<RunPolicy> => {
+    const thread = threadId ? await context.db.get("threads", threadId).catch(() => null) : null;
+
+    return await readRunPolicy(context, policyOrganizationOf(thread, startedIn));
+};
+
 /**
  * The value a run uses for `key`, given the user's stored value (`undefined`: never chosen). Callers keep their own meaning
  * for an `undefined` result (`?? false`, `!== false`), so pass the raw stored value, not one already defaulted.

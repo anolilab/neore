@@ -691,7 +691,12 @@ export const runThreadSummary = internalAction
  * sent, so the summary REPLACES those turns instead of sitting beside them. Compactions do not need the idle opt-in.
  */
 export const getThreadSummaryForContext = internalQuery
-    .input({ promptMessageId: v.optional(v.id("messages")), threadId: v.id("threads") })
+    .input({
+        /** The organization the run started in: the space of a chat with none of its own, as the job that made the summary read it. */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        promptMessageId: v.optional(v.id("messages")),
+        threadId: v.id("threads"),
+    })
     .output(
         v.union(
             v.object({
@@ -717,7 +722,7 @@ export const getThreadSummaryForContext = internalQuery
             return null;
         }
 
-        const optedIn = await summariesOptedIn(ctx, thread);
+        const optedIn = await summariesOptedIn(ctx, thread, args.organizationId);
         const usable = summaries.filter((row) => row.kind === "compact" || optedIn);
 
         if (usable.length === 0) {

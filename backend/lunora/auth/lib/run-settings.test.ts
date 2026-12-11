@@ -148,6 +148,20 @@ describe("getUserPreferencesQuery with the run's organization", () => {
         expect(await preferences("org-other")).toMatchObject({ memoryEnabled: true });
     });
 
+    // A continuation after an approval knows the thread, not which session the person sent it from.
+    it("reads a thread's own organization when the continuation names the thread, whatever organization the run started in", async () => {
+        const threadId = await run(async (ctx) => await ctx.db.insert("threads", { organizationId: ORG, status: "regular", title: "Filed", userId: USER }));
+
+        await setUserSettings({ memoryEnabled: true });
+        await setPolicy(policy({ memoryEnabled: { locked: true, value: false } }));
+
+        const read = async (organizationId?: string) =>
+            await run(async (ctx) => await ctx.runQuery(getUserPreferencesQuery, { ...(organizationId && { organizationId }), threadId, userId: USER }));
+
+        expect(await read()).toMatchObject({ memoryEnabled: false });
+        expect(await read("org-other")).toMatchObject({ memoryEnabled: false });
+    });
+
     it("applies a default only where nothing is stored, and a lock over what the person never chose", async () => {
         await setUserSettings({ memoryEnabled: false });
         await setPolicy(

@@ -471,6 +471,7 @@ export const runStreamingAgent = internalAction
                             await chargeCompactionCall(ctx, { _id: userId, isAnonymous: flags.isAnonymous, plan: runPlan.plan, role: flags.role });
                         },
                         contextWindow: getModelContextWindow(model),
+                        organizationId,
                         // Stop and a newer run both end it, so the reply does not wait on a compaction nobody reads.
                         signal: stopping.signal,
                         threadId: threadId as Id<"threads">,

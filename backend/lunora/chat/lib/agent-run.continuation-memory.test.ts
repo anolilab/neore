@@ -218,9 +218,10 @@ describe("a tool-approval continuation", () => {
             return reads.map(([, args]) => args);
         };
 
-        // The read before the run only wants the backup models, which no policy manages; the one after the reply gates on memory and summaries.
+        // The read after the reply gates on memory and summaries; it names the thread too, so a chat filed in an organization is read in its space.
         expect(preferenceQueries(await resume({ ...BASE_CONFIG, memory: CARRIED, organizationId: "org-1" }, [reply]))).toContainEqual({
             organizationId: "org-1",
+            threadId: expect.any(String),
             userId: "owner-1",
         });
         expect(preferenceQueries(await resume({ ...BASE_CONFIG, memory: CARRIED }, [reply])).every((args) => !("organizationId" in (args as object)))).toBe(
