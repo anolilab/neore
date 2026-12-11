@@ -370,6 +370,9 @@ catalogs:
     # `apps/mobile`'s compiler check (`react-compiler.test.ts`) runs the compiler through this; Metro's
     # own transform uses babel-preset-expo's copy. Kept on the 7.x line the compiler needs.
     "@babel/core": 7.29.13
+    # An optional peer of `@lingui/core` and `@lingui/react`: both import it, and nothing else in the tree installs it, so
+    # without it every module that loads either one fails with "Cannot find package 'babel-plugin-macros'".
+    babel-plugin-macros: 3.1.0
     babel-plugin-react-compiler: ^1.0.0
     react: 19.3.1
     react-compiler-runtime: ^1.0.0

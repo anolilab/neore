@@ -829,6 +829,9 @@ catalogs:
     '@babel/core':
       specifier: 7.29.13
       version: 7.29.13
+    babel-plugin-macros:
+      specifier: 3.1.0
+      version: 3.1.0
     babel-plugin-react-compiler:
       specifier: ^1.0.0
       version: 1.0.0
@@ -1380,6 +1383,9 @@ importers:
       alchemy:
         specifier: catalog:iac
         version: 2.0.0-beta.81(@effect/platform-node@4.0.5(effect@4.0.5))(@types/node@26.6.12)(@types/react@19.3.3)(effect@4.0.5)(hono@4.13.24)(typescript@6.0.3)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
+      babel-plugin-macros:
+        specifier: catalog:react
+        version: 3.1.0
       commitizen:
         specifier: catalog:cli
         version: 4.3.2(@types/node@26.6.12)(typescript@6.0.3)
@@ -1469,10 +1475,10 @@ importers:
     dependencies:
       '@lingui/core':
         specifier: catalog:i18n
-        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))
+        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(babel-plugin-macros@3.1.0)
       '@lingui/react':
         specifier: catalog:i18n
-        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(react@19.3.1)
+        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(babel-plugin-macros@3.1.0)(react@19.3.1)
       '@lunora/client':
         specifier: catalog:lunora
         version: 1.0.0-alpha.311(907ff69ffef6706a725e20a40171ebe7)
@@ -1611,8 +1617,8 @@ importers:
         version: 1.1.0
     devDependencies:
       '@agentclientprotocol/sdk':
-        specifier: 2.14.0
-        version: 2.14.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
+        specifier: 2.8.0
+        version: 2.8.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
       '@anolilab/eslint-config':
         specifier: catalog:lint
         version: 31.0.3(b4b8828285fae3494601ec7620ca1706)
@@ -1895,13 +1901,13 @@ importers:
         version: 0.24.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(zod@4.6.7)
       '@lingui/core':
         specifier: catalog:i18n
-        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))
+        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(babel-plugin-macros@3.1.0)
       '@lingui/detect-locale':
         specifier: catalog:i18n
         version: 6.12.0
       '@lingui/react':
         specifier: catalog:i18n
-        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(react@19.3.1)
+        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(babel-plugin-macros@3.1.0)(react@19.3.1)
       '@lobehub/icons':
         specifier: catalog:icons
         version: 6.21.0(lucide-react@1.89.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -2168,7 +2174,7 @@ importers:
         version: 9.9.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       shadcn:
         specifier: catalog:ui
-        version: 4.24.1(supports-color@10.2.2)
+        version: 4.24.1(babel-plugin-macros@3.1.0)(supports-color@10.2.2)
       slate:
         specifier: catalog:editor
         version: 0.147.8
@@ -2223,13 +2229,13 @@ importers:
         version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))
       '@lingui/cli':
         specifier: catalog:i18n
-        version: 6.12.0(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)
+        version: 6.12.0(babel-plugin-macros@3.1.0)(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)
       '@lingui/format-po':
         specifier: catalog:i18n
         version: 6.12.0
       '@lingui/vite-plugin':
         specifier: catalog:i18n
-        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(@lingui/babel-plugin-lingui-macro@6.12.0(@babel/core@7.29.13(supports-color@10.2.2)))(@rolldown/plugin-babel@0.3.2(@babel/core@7.29.13(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.18(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@8.1.5)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)))(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(@lingui/babel-plugin-lingui-macro@6.12.0(@babel/core@7.29.13(supports-color@10.2.2)))(@rolldown/plugin-babel@0.3.2(@babel/core@7.29.13(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.18(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@8.1.5)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)))(babel-plugin-macros@3.1.0)(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
       '@lunora/wire':
         specifier: catalog:lunora
         version: 1.0.0-alpha.8
@@ -2523,7 +2529,7 @@ importers:
         version: 3.15.0
       lunorash:
         specifier: catalog:lunora
-        version: 1.0.0-alpha.484(1112ef7408175db0a158e263316007f0)
+        version: 1.0.0-alpha.484(d03276efeb6ccc1c96bf60928ce98628)
       react:
         specifier: catalog:react
         version: 19.3.1
@@ -2548,13 +2554,13 @@ importers:
         version: 5.20261208.1
       '@lunora/cli':
         specifier: catalog:lunora
-        version: 1.0.0-alpha.529(dca06895441d3d29fa0f8791500070b6)
+        version: 1.0.0-alpha.529(57f160a2ab9a0e38a6302e2b9acfc77a)
       '@lunora/seed':
         specifier: catalog:lunora
         version: 1.0.0-alpha.283(@lunora/server@1.0.0-alpha.299(7b1dbdb976a9c0e589ba84ab237c0027))(@lunora/testing@1.0.0-alpha.346(756a4f91b8c0d5e55cabf41a1d2aa18d))(@lunora/values@1.0.0-alpha.99)
       '@lunora/studio':
         specifier: catalog:lunora
-        version: 1.0.0-alpha.395(f97ab37f43ecf499407b309f81b8affc)
+        version: 1.0.0-alpha.395(62b25573ec83fcba3bb5cbd63e689373)
       '@lunora/testing':
         specifier: catalog:lunora
         version: 1.0.0-alpha.346(756a4f91b8c0d5e55cabf41a1d2aa18d)
@@ -2684,10 +2690,10 @@ importers:
     dependencies:
       '@lingui/core':
         specifier: catalog:i18n
-        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))
+        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(babel-plugin-macros@3.1.0)
       '@lingui/react':
         specifier: catalog:i18n
-        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(react@19.3.1)
+        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(babel-plugin-macros@3.1.0)(react@19.3.1)
       '@mcp-ui/client':
         specifier: catalog:mcp
         version: 7.1.1(@cfworker/json-schema@4.1.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)
@@ -2799,8 +2805,8 @@ importers:
         specifier: catalog:lint
         version: 31.0.3(b4b8828285fae3494601ec7620ca1706)
       '@mixmark-io/domino':
-        specifier: 2.3.0
-        version: 2.3.0
+        specifier: 2.2.0
+        version: 2.2.0
       '@types/node':
         specifier: catalog:types
         version: 26.6.12
@@ -2884,10 +2890,10 @@ importers:
         version: 0.4.7
       '@lingui/core':
         specifier: catalog:i18n
-        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))
+        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(babel-plugin-macros@3.1.0)
       '@lingui/react':
         specifier: catalog:i18n
-        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(react@19.3.1)
+        version: 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(babel-plugin-macros@3.1.0)(react@19.3.1)
       '@radix-ui/react-use-controllable-state':
         specifier: catalog:ui
         version: 1.3.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -3172,7 +3178,7 @@ importers:
         version: 7.8.2
       shadcn:
         specifier: catalog:ui
-        version: 4.24.1(supports-color@10.2.2)
+        version: 4.24.1(babel-plugin-macros@3.1.0)(supports-color@10.2.2)
       sonner:
         specifier: catalog:ui
         version: 2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -3520,8 +3526,8 @@ packages:
       typescript:
         optional: true
 
-  '@agentclientprotocol/sdk@2.14.0':
-    resolution: {integrity: sha512-gIfxCVWL2utf8I84YBmQZN69QodUSrgAyaU2rWyd2eNQ+ZXQbue/hPGIAPye4x3zJ4RwAjJpe9qdaRg59xhjyg==}
+  '@agentclientprotocol/sdk@2.8.0':
+    resolution: {integrity: sha512-EjsvoRX8nEH2z3PAVI2ILsVXAefVcSlLPeXGjlQoFgkJE71F2J0Fj7N6oL/k7SnP0vY+9hmONPFz/K2zalnTiw==}
     peerDependencies:
       '@modelcontextprotocol/server': ^2.4.0
       zod: ^3.25.76 || ^4.0.0
@@ -7699,8 +7705,8 @@ packages:
   '@messageformat/parser@5.2.0':
     resolution: {integrity: sha512-sc3hNZ0JtC32GhL5nUgPbh2ilcwji4G+Vmj/vhMd8hZaH//NDOvkfwKK1mFnRWG5h2DpksN8xr/HB5/+vMg3iw==}
 
-  '@mixmark-io/domino@2.3.0':
-    resolution: {integrity: sha512-O6F8Yv5+hw4yegCsSNg52Jc7r3JSL1S5ZnO6uY5AHtEMz0ujWQOwpT43l0TAzW/HoK3HokTsZD32fPqnDl0l7w==}
+  '@mixmark-io/domino@2.2.0':
+    resolution: {integrity: sha512-Y28PR25bHXUg88kCV7nivXrP2Nj2RueZ3/l/jdx6J9f8J4nsEGcgX0Qe6lt7Pa+J79+kPiJU3LguR6O/6zrLOw==}
 
   '@modelcontextprotocol/core@2.5.0':
     resolution: {integrity: sha512-rnEcZtyZm/TLb0jmeeHpq4vRGFqUWjwx/6Jrlp3Bd41xAIDD6V27h8E+551bI6NjRIBybN74dUA5rWdKlKeD4A==}
@@ -13168,6 +13174,9 @@ packages:
   '@types/papaparse@5.5.2':
     resolution: {integrity: sha512-gFnFp/JMzLHCwRf7tQHrNnfhN4eYBVYYI897CGX4MY1tzY9l2aLkVyx2IlKZ/SAqDbB3I1AOZW5gTMGGsqWliA==}
 
+  '@types/parse-json@4.0.2':
+    resolution: {integrity: sha512-dISoDXWWQwUquiKsyZ4Ng+HX2KsPL7LyHKHQwgGFEA3IaKac4Obd+h2a/a6waisAoepJlBcx9paWqjA8/HVjCw==}
+
   '@types/picomatch@4.0.3':
     resolution: {integrity: sha512-iG0T6+nYJ9FAPmx9SsUlnwcq1ZVRuCXcVEvWnntoPlrOpwtSTKNDC9uVAxTsC3PUvJ+99n4RpAcNgBbHX3JSnQ==}
 
@@ -15558,6 +15567,10 @@ packages:
   babel-dead-code-elimination@1.0.12:
     resolution: {integrity: sha512-GERT7L2TiYcYDtYk1IpD+ASAYXjKbLTDPhBtYj7X1NuRMDTMtAx9kyBenub1Ev41lo91OHCKdmP+egTDmfQ7Ig==}
 
+  babel-plugin-macros@3.1.0:
+    resolution: {integrity: sha512-Cg7TFGpIr01vOQNODXOOaGz2NpCU5gl8x1qJFbb6hbZxR7XrcE2vtbAsTAbJ7/xwJtUuJEw8K8Zr/AE0LHlesg==}
+    engines: {node: '>=10', npm: '>=6'}
+
   babel-plugin-polyfill-corejs2@0.4.17:
     resolution: {integrity: sha512-aTyf30K/rqAsNwN76zYrdtx8obu0E4KoUME29B1xj+B3WxgvWkp943vYQ+z8Mv3lw9xHXMHpvSPOBxzAkIa94w==}
     peerDependencies:
@@ -16375,6 +16388,10 @@ packages:
 
   cose-base@2.2.0:
     resolution: {integrity: sha512-AzlgcsCbUMymkADOJtQm3wO9S3ltPfYOFD5033keQn9NJzIbtnZj+UdBJe7DYml/8TdbtHJW3j58SOnKhWY/5g==}
+
+  cosmiconfig@7.1.0:
+    resolution: {integrity: sha512-AdmX6xUzdNASswsFtmwSt7Vj8po9IuqXm0UXz7QKPuEUmPB4XyjGfaAr2PSuELMwkRMVH1EpIkX5bTZGRB3eCA==}
+    engines: {node: '>=10'}
 
   cosmiconfig@8.3.6:
     resolution: {integrity: sha512-kcZ6+W5QzcJ3P1Mt+83OUv/oHFqZHIx8DuxG6eZ5RGMERoLqp4BuGjhHLYGK+Kf5XVkQvqBSmAy/nGWN3qDgEA==}
@@ -24562,6 +24579,10 @@ packages:
     resolution: {integrity: sha512-1zo9KRfp6vIAXBEhWAz09ex3hUwh3T+/6dGbGteHvNseA0Uk4FgQnPES55klZ6cDzSy9FpgKS0D/CoLUvCCj4w==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
+  yaml@1.10.3:
+    resolution: {integrity: sha512-vIYeF1u3CjlhAFekPPAk2h/Kv4T3mAkMox5OymRiJQB0spDP10LHvt+K7G9Ny6NuuMAb25/6n1qyUjAcGNf/AA==}
+    engines: {node: '>= 6'}
+
   yaml@2.9.1:
     resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
     engines: {node: '>= 14.6'}
@@ -24716,7 +24737,7 @@ snapshots:
     optionalDependencies:
       typescript: 6.0.3
 
-  '@agentclientprotocol/sdk@2.14.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)':
+  '@agentclientprotocol/sdk@2.8.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)':
     dependencies:
       zod: 4.6.7
     optionalDependencies:
@@ -28985,7 +29006,7 @@ snapshots:
     optionalDependencies:
       '@babel/core': 7.29.13(supports-color@10.2.2)
 
-  '@lingui/cli@6.12.0(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)':
+  '@lingui/cli@6.12.0(babel-plugin-macros@3.1.0)(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)':
     dependencies:
       '@babel/core': 7.29.13(supports-color@10.2.2)
       '@babel/generator': 7.29.17
@@ -28994,7 +29015,7 @@ snapshots:
       '@lingui/babel-plugin-extract-messages': 6.12.0
       '@lingui/babel-plugin-lingui-macro': 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))
       '@lingui/conf': 6.12.0
-      '@lingui/core': 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))
+      '@lingui/core': 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(babel-plugin-macros@3.1.0)
       '@lingui/format-po': 6.12.0
       '@lingui/message-utils': 6.12.0
       '@lingui/native-tools': 0.2.1(@lingui/conf@6.12.0)
@@ -29023,10 +29044,12 @@ snapshots:
       lilconfig: 3.1.5
       normalize-path: 3.0.0
 
-  '@lingui/core@6.12.0(@babel/core@7.29.13(supports-color@10.2.2))':
+  '@lingui/core@6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(babel-plugin-macros@3.1.0)':
     dependencies:
       '@lingui/babel-plugin-lingui-macro': 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))
       '@lingui/message-utils': 6.12.0
+    optionalDependencies:
+      babel-plugin-macros: 3.1.0
     transitivePeerDependencies:
       - '@babel/core'
 
@@ -29086,18 +29109,20 @@ snapshots:
       '@lingui/native-tools-win32-arm64-msvc': 0.2.1
       '@lingui/native-tools-win32-x64-msvc': 0.2.1
 
-  '@lingui/react@6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(react@19.3.1)':
+  '@lingui/react@6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(babel-plugin-macros@3.1.0)(react@19.3.1)':
     dependencies:
       '@lingui/babel-plugin-lingui-macro': 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))
-      '@lingui/core': 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))
+      '@lingui/core': 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(babel-plugin-macros@3.1.0)
       react: 19.3.1
       use-sync-external-store: 1.7.0(react@19.3.1)
+    optionalDependencies:
+      babel-plugin-macros: 3.1.0
     transitivePeerDependencies:
       - '@babel/core'
 
-  '@lingui/vite-plugin@6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(@lingui/babel-plugin-lingui-macro@6.12.0(@babel/core@7.29.13(supports-color@10.2.2)))(@rolldown/plugin-babel@0.3.2(@babel/core@7.29.13(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.18(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@8.1.5)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)))(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))':
+  '@lingui/vite-plugin@6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(@lingui/babel-plugin-lingui-macro@6.12.0(@babel/core@7.29.13(supports-color@10.2.2)))(@rolldown/plugin-babel@0.3.2(@babel/core@7.29.13(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.18(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@8.1.5)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)))(babel-plugin-macros@3.1.0)(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))':
     dependencies:
-      '@lingui/cli': 6.12.0(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)
+      '@lingui/cli': 6.12.0(babel-plugin-macros@3.1.0)(esbuild@0.28.2)(rolldown@1.4.0)(supports-color@10.2.2)
       '@lingui/conf': 6.12.0
       '@lingui/native-tools': 0.2.1(@lingui/conf@6.12.0)
       vite: 8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)
@@ -29303,13 +29328,13 @@ snapshots:
       '@lunora/errors': 1.0.0-alpha.99
       '@lunora/platform': 1.0.0-alpha.87
 
-  '@lunora/cli@1.0.0-alpha.529(dca06895441d3d29fa0f8791500070b6)':
+  '@lunora/cli@1.0.0-alpha.529(57f160a2ab9a0e38a6302e2b9acfc77a)':
     dependencies:
       '@bomb.sh/tab': 0.0.23(cac@7.1.1)(commander@15.1.0)
       '@lunora/advisor': 1.0.0-alpha.302(7b1dbdb976a9c0e589ba84ab237c0027)
       '@lunora/bindings': 1.0.0-alpha.154
       '@lunora/codegen': 1.0.0-alpha.467(84b0d7647d62f1efb8886059af757984)
-      '@lunora/config': 1.0.0-alpha.485(c1313b4ae6f1bd60d6ab1e2c3db431ba)
+      '@lunora/config': 1.0.0-alpha.485(9bf4da24a51a2063098051890ef91e33)
       '@lunora/container': 1.0.0-alpha.112
       '@lunora/d1': 1.0.0-alpha.246(@cloudflare/workers-types@5.20261208.1)(@libsql/client@0.17.4)(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.18(expo@58.1.2)(react-native@0.88.1(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.6.0(typescript@6.0.3))(zod@4.6.7)
       '@lunora/errors': 1.0.0-alpha.99
@@ -29590,7 +29615,7 @@ snapshots:
       - valibot
       - zod
 
-  '@lunora/config@1.0.0-alpha.485(c1313b4ae6f1bd60d6ab1e2c3db431ba)':
+  '@lunora/config@1.0.0-alpha.485(9bf4da24a51a2063098051890ef91e33)':
     dependencies:
       '@lunora/codegen': 1.0.0-alpha.467(84b0d7647d62f1efb8886059af757984)
       '@lunora/container': 1.0.0-alpha.112
@@ -29608,7 +29633,7 @@ snapshots:
       jsonc-parser: 3.3.1
       ts-morph: 28.0.0
     optionalDependencies:
-      '@lunora/studio': 1.0.0-alpha.395(f97ab37f43ecf499407b309f81b8affc)
+      '@lunora/studio': 1.0.0-alpha.395(62b25573ec83fcba3bb5cbd63e689373)
     transitivePeerDependencies:
       - '@aws-sdk/client-rds-data'
       - '@aws/aurora-dsql-node-postgres-connector'
@@ -30448,12 +30473,12 @@ snapshots:
       - uploadthing
       - zod
 
-  '@lunora/studio@1.0.0-alpha.395(f97ab37f43ecf499407b309f81b8affc)':
+  '@lunora/studio@1.0.0-alpha.395(62b25573ec83fcba3bb5cbd63e689373)':
     dependencies:
       '@base-ui/react': 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.3)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@hugeicons/core-free-icons': 4.4.0
       '@hugeicons/react': 1.1.10(react@19.3.1)
-      '@lingui/core': 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))
+      '@lingui/core': 6.12.0(@babel/core@7.29.13(supports-color@10.2.2))(babel-plugin-macros@3.1.0)
       '@lingui/message-utils': 6.12.0
       '@lunora/advisor': 1.0.0-alpha.302(7b1dbdb976a9c0e589ba84ab237c0027)
       '@lunora/bindings': 1.0.0-alpha.154
@@ -30780,7 +30805,7 @@ snapshots:
     dependencies:
       moo: 0.5.3
 
-  '@mixmark-io/domino@2.3.0': {}
+  '@mixmark-io/domino@2.2.0': {}
 
   '@modelcontextprotocol/core@2.5.0':
     dependencies:
@@ -35508,6 +35533,8 @@ snapshots:
     dependencies:
       '@types/node': 26.6.12
 
+  '@types/parse-json@4.0.2': {}
+
   '@types/picomatch@4.0.3': {}
 
   '@types/raf@3.4.3':
@@ -37786,6 +37813,12 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  babel-plugin-macros@3.1.0:
+    dependencies:
+      '@babel/runtime': 7.29.17
+      cosmiconfig: 7.1.0
+      resolve: 1.22.14
+
   babel-plugin-polyfill-corejs2@0.4.17(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2):
     dependencies:
       '@babel/compat-data': 7.29.17
@@ -38639,6 +38672,14 @@ snapshots:
     dependencies:
       layout-base: 2.0.1
 
+  cosmiconfig@7.1.0:
+    dependencies:
+      '@types/parse-json': 4.0.2
+      import-fresh: 3.3.1
+      parse-json: 5.2.0
+      path-type: 4.0.0
+      yaml: 1.10.3
+
   cosmiconfig@8.3.6(typescript@6.0.3):
     dependencies:
       import-fresh: 3.3.1
@@ -39048,7 +39089,9 @@ snapshots:
 
   dedent@0.7.0: {}
 
-  dedent@1.7.2: {}
+  dedent@1.7.2(babel-plugin-macros@3.1.0):
+    optionalDependencies:
+      babel-plugin-macros: 3.1.0
 
   deep-equal@2.2.3:
     dependencies:
@@ -42759,9 +42802,9 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.3
 
-  lunorash@1.0.0-alpha.484(1112ef7408175db0a158e263316007f0):
+  lunorash@1.0.0-alpha.484(d03276efeb6ccc1c96bf60928ce98628):
     dependencies:
-      '@lunora/cli': 1.0.0-alpha.529(dca06895441d3d29fa0f8791500070b6)
+      '@lunora/cli': 1.0.0-alpha.529(57f160a2ab9a0e38a6302e2b9acfc77a)
       '@lunora/client': 1.0.0-alpha.311(907ff69ffef6706a725e20a40171ebe7)
       '@lunora/do': 1.0.0-alpha.310(@cloudflare/workers-types@5.20261208.1)(@libsql/client@0.17.4)(@opentelemetry/api@1.9.1)(effect@4.0.5)(expo-sqlite@58.0.18(expo@58.1.2)(react-native@0.88.1(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.3)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1))(valibot@1.6.0(typescript@6.0.3))(zod@4.6.7)
       '@lunora/errors': 1.0.0-alpha.99
@@ -46743,7 +46786,7 @@ snapshots:
 
   sf-symbols-typescript@2.2.0: {}
 
-  shadcn@4.24.1(supports-color@10.2.2):
+  shadcn@4.24.1(babel-plugin-macros@3.1.0)(supports-color@10.2.2):
     dependencies:
       '@babel/core': 7.29.13(supports-color@10.2.2)
       '@babel/parser': 7.29.18
@@ -46756,7 +46799,7 @@ snapshots:
       browserslist: 4.29.6
       cn: 0.2.6
       commander: 14.0.3
-      dedent: 1.7.2
+      dedent: 1.7.2(babel-plugin-macros@3.1.0)
       deepmerge: 4.3.1
       diff: 8.0.4
       execa: 9.6.1
@@ -47649,7 +47692,7 @@ snapshots:
 
   turndown@7.2.5:
     dependencies:
-      '@mixmark-io/domino': 2.3.0
+      '@mixmark-io/domino': 2.2.0
 
   tw-animate-css@1.4.0: {}
 
@@ -48635,6 +48678,8 @@ snapshots:
     dependencies:
       eslint-visitor-keys: 5.0.1
       yaml: 2.9.1
+
+  yaml@1.10.3: {}
 
   yaml@2.9.1: {}
 

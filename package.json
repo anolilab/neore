@@ -96,6 +96,7 @@
         "@vitest/coverage-v8": "catalog:test",
         "@vitest/ui": "catalog:test",
         "alchemy": "catalog:iac",
+        "babel-plugin-macros": "catalog:react",
         "commitizen": "catalog:cli",
         "dotenv": "catalog:node",
         "effect": "catalog:iac",
