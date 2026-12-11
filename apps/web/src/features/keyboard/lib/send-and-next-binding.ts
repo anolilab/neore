@@ -194,7 +194,8 @@ export const isSendAndNextKeyPress = (event: KeyboardEvent, offered: boolean | u
         return true;
     }
 
-    if (!offered) {
+    // A popup's own search field is not the editor: the chord cannot reach the editor's send handler from there, so the list keeps its key.
+    if (!offered || !(event.target instanceof Element && event.target.closest(".ProseMirror"))) {
         return false;
     }
 

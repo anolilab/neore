@@ -1285,21 +1285,27 @@ describe("ComposerInput send and next thread", () => {
         expect(harness.router.listeners.size).toBe(0);
     });
 
-    it("releases the navigation watch when the send throws", async () => {
-        harness.sendMessage.mockRejectedValueOnce(new Error("offline"));
+    it("releases the navigation watch when the send throws, and lets the error go on", () => {
+        const failure = new Error("offline");
+        let rethrown: unknown;
+
+        // A thenable whose `catch` runs the composer's handler on the spot and keeps what it throws: the error the composer lets go on is
+        // asserted here, and no rejected promise is left for the runtime to report as unhandled.
+        harness.sendMessage.mockReturnValueOnce({
+            catch: (handler: (error: unknown) => unknown) => {
+                try {
+                    handler(failure);
+                } catch (error) {
+                    rethrown = error;
+                }
+
+                return Promise.resolve({ refused: false, started: false });
+            },
+        } as never);
         renderComposer();
-
-        const unhandled = vi.fn();
-
-        process.on("unhandledRejection", unhandled);
         press();
-        await act(async () => {
-            await new Promise((resolve) => {
-                setTimeout(resolve, 0);
-            });
-        });
-        process.off("unhandledRejection", unhandled);
 
+        expect(rethrown).toBe(failure);
         expect(harness.router.listeners.size).toBe(0);
         expect(harness.navigate).not.toHaveBeenCalled();
     });

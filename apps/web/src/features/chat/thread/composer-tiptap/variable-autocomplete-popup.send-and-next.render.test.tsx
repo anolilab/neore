@@ -3,7 +3,7 @@
  * editor's `sendAndNextThread` chord to the editor, so the chord is not spent committing the highlighted variable. Where the editor does
  * not offer the command, or the key press is not its active chord, the list keeps its own Enter.
  */
-import { act, render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { activeSendAndNextChord, holdSendAndNextKey, releaseSendAndNextKey } from "@/features/keyboard/lib/send-and-next-binding";
@@ -33,7 +33,13 @@ const { default: VariableAutocompletePopup } = await import("./variable-autocomp
 describe("VariableAutocompletePopup and the send-and-next chord", () => {
     const reachedEditor = vi.fn();
 
+    // Where a key press comes from: the editor (a `.ProseMirror` element) by default, or any element the test hands in.
+    const editorElement = document.createElement("div");
+
+    editorElement.className = "ProseMirror";
+
     beforeEach(() => {
+        document.body.appendChild(editorElement);
         // The scroll area under the list needs a constructible observer; the setup's mock is an arrow function.
         vi.stubGlobal(
             "ResizeObserver",
@@ -48,6 +54,7 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
     });
 
     afterEach(() => {
+        editorElement.remove();
         releaseSendAndNextKey();
         useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: defaultKeyboardShortcuts.sendAndNextThread });
         vi.unstubAllGlobals();
@@ -55,11 +62,11 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
         reachedEditor.mockReset();
     });
 
-    const press = (init: KeyboardEventInit = {}) => {
+    const press = (init: KeyboardEventInit = {}, from: Element = editorElement) => {
         const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ctrlKey: true, key: "Enter", ...init });
 
         act(() => {
-            document.body.dispatchEvent(event);
+            from.dispatchEvent(event);
         });
 
         return event;
@@ -184,5 +191,19 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
 
         expect(onReplace).toHaveBeenCalledOnce();
         expect(fresh.defaultPrevented).toBe(true);
+    });
+
+    it("keeps Ctrl+Enter for the list when it comes from the list's own search field, which the editor never sees", () => {
+        const onReplace = vi.fn();
+
+        globalThis.addEventListener("keydown", reachedEditor);
+        renderOpen(onReplace, true);
+
+        const search = screen.getByPlaceholderText("Search variables...");
+        const event = press({}, search);
+
+        expect(onReplace).toHaveBeenCalledOnce();
+        expect(event.defaultPrevented).toBe(true);
+        expect(reachedEditor).not.toHaveBeenCalled();
     });
 });
