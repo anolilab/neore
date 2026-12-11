@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { clearClones, CLONE_MEMORY_MS } from "./host-clone-memory";
-import useHostClone, { CLONE_POLL_MS, CLONE_WAIT_MS } from "./use-host-clone";
+import useHostClone, { CANCEL_RETRY_MS, CLONE_POLL_MS, CLONE_WAIT_MS } from "./use-host-clone";
 
 const notify = vi.hoisted(() => vi.fn());
 
@@ -607,6 +607,51 @@ describe("cancelling a clone", () => {
 
         expect(result.current.cancelFailed).toBe(false);
         expect(result.current.cancelling).toBe(false);
+    });
+
+    it("does not carry a cancel still on its way for one clone over to the next", async () => {
+        backend.cancel = () => new Promise<never>(() => {});
+
+        const { result } = await startRunning();
+
+        act(() => result.current.cancel());
+        await waitFor(() => expect(result.current.cancelling).toBe(true));
+        act(() => result.current.reset());
+
+        backend.cancel = async () => {
+            return { sent: true };
+        };
+        backend.send = async () => {
+            return { callId: "call-2", directory: "other", sent: true };
+        };
+        act(() => result.current.start("https://github.com/a/c"));
+        await waitFor(() => expect(result.current.state).toEqual({ callId: "call-2", kind: "running" }));
+
+        expect(result.current.cancelling).toBe(false);
+
+        act(() => result.current.cancel());
+
+        await waitFor(() => expect(backend.cancels).toHaveLength(2));
+        expect(backend.cancels[1]).toEqual({ callId: "call-2", threadId: "thread-1" });
+    });
+
+    it("lets the person ask again once the computer has had its claim window to take the cancel", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+
+        const { result } = await startRunning();
+
+        act(() => result.current.cancel());
+        await waitFor(() => expect(result.current.cancelling).toBe(true));
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(CANCEL_RETRY_MS + 1);
+        });
+
+        expect(result.current.cancelling).toBe(false);
+
+        act(() => result.current.cancel());
+        await waitFor(() => expect(backend.cancels).toHaveLength(2));
+        vi.useRealTimers();
     });
 
     it("sends nothing when no clone is running", async () => {
