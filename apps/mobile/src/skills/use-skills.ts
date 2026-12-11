@@ -90,11 +90,22 @@ export const useSkills = (): SkillsState => {
         return applyPending(rows, pending);
     }, [pending, rows]);
 
+    // The switches whose write is in flight, kept outside React state: two flips can reach `toggle` before the screen
+    // re-renders, and both would read the same `pending`.
+    const inFlight = useRef(new Set<string>());
     const toggle = useCallback(
         (skill: SkillRow, isEnabled: boolean) => {
-            if (control.disabled || pending[skill.id] !== undefined) {
+            const key = `${userId ?? ""}:${skill.id}`;
+
+            if (control.disabled || pending[skill.id] !== undefined || inFlight.current.has(key)) {
                 return;
             }
+
+            inFlight.current.add(key);
+
+            // The list read that follows the write belongs to the watch the flip started on: after an account change the
+            // watch is another account's, and a late answer must not read for it.
+            const watch = watchRef.current;
 
             // The switch stays held until its own write is done, whatever lists arrive meanwhile: an older read that happens
             // to match must not free it for a second write that could finish first.
@@ -102,15 +113,19 @@ export const useSkills = (): SkillsState => {
                 return { pending: { ...current.userId === userId ? current.pending : NO_PENDING, [skill.id]: isEnabled }, userId };
             });
             settleQuietly(async () => {
-                const message = await setSkillEnabled(getClient(), skill.id, isEnabled);
+                try {
+                    const message = await setSkillEnabled(getClient(), skill.id, isEnabled);
 
-                if (message === undefined) {
-                    // The list read after the write is the truth either way: when it fails, the switch is released
-                    // instead of waiting for a frame that may not come.
-                    await watchRef.current?.refresh();
+                    if (message === undefined && watchRef.current === watch) {
+                        // The list read after the write is the truth either way: when it fails, the switch is released
+                        // instead of waiting for a frame that may not come.
+                        await watch?.refresh();
+                    }
+
+                    setAction((current) => settleSwitch(current, userId, skill.id, message));
+                } finally {
+                    inFlight.current.delete(key);
                 }
-
-                setAction((current) => settleSwitch(current, userId, skill.id, message));
             });
         },
         [control.disabled, pending, userId],

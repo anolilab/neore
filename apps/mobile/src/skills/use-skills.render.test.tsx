@@ -210,6 +210,47 @@ describe("useSkills", () => {
         expect(shown().pendingIds.size).toBe(0);
     });
 
+    it("starts one write when two flips reach the switch before the screen re-renders", async () => {
+        harness.action.mockResolvedValue([skill(false)]);
+        await mount();
+
+        const { rows, toggle } = shown();
+
+        await act(async () => {
+            toggle(rows?.[0] as never, true);
+            toggle(rows?.[0] as never, true);
+            await drainMicrotasks();
+        });
+
+        expect(harness.mutation).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not read the list for another account when the previous account's write finishes late", async () => {
+        const write = Promise.withResolvers<undefined>();
+        const nextAccount: AuthValue = { ...auth, user: { id: "u2" } as AuthValue["user"] };
+
+        harness.action.mockResolvedValue([skill(false)]);
+        harness.mutation.mockImplementationOnce(async () => await write.promise);
+        await mount();
+        await flip(true);
+
+        await act(async () => {
+            const withOffline = createElement(OfflineContext, { value: offline }, createElement(Probe));
+
+            root.render(createElement(AuthContext, { value: nextAccount }, withOffline));
+            await drainMicrotasks();
+        });
+
+        const reads = harness.action.mock.calls.length;
+
+        await act(async () => {
+            write.resolve(undefined);
+            await drainMicrotasks();
+        });
+
+        expect(harness.action.mock.calls.length).toBe(reads);
+    });
+
     it("shows another account none of the previous one's refusal, and ignores that write's late answer", async () => {
         const write = Promise.withResolvers<undefined>();
         const nextAccount: AuthValue = { ...auth, user: { id: "u2" } as AuthValue["user"] };
