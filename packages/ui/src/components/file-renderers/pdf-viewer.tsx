@@ -208,7 +208,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
                         {saveTarget !== undefined && (
                             <a
                                 aria-label={filename ? t`Download ${filename}` : t`Download`}
-                                className="hover:bg-accent inline-flex items-center justify-center rounded p-1 pointer-coarse:size-11"
+                                className="hover:bg-accent inline-flex shrink-0 items-center justify-center rounded p-1 pointer-coarse:size-11"
                                 download={filename}
                                 href={saveTarget}
                                 onClick={saveOnClick(saveTarget, filename, "document.pdf", { headersDeadlineMs: PDF_LOAD_TIMEOUT_MS })}
