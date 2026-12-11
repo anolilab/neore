@@ -17,6 +17,8 @@ vi.mock("../_generated/internal", () => {
 
 const SKILL = { description: "d", instructions: "i", name: "n", slug: "n" } as never;
 
+const RE_SHA256_HEX = /^[\da-f]{64}$/;
+
 describe("child operations", () => {
     it("deletes nothing once its lease was taken over, so a newer repair keeps the children it adopted", async () => {
         const calls: string[] = [];
@@ -170,11 +172,13 @@ describe("child operations", () => {
 
         const [, args] = runMutation.mock.calls.find(([ref]) => ref === "remove") as unknown as [string, { expectedHash?: string }];
 
-        expect(args.expectedHash).toMatch(/^[\da-f]{64}$/);
+        expect(args.expectedHash).toMatch(RE_SHA256_HEX);
     });
 
     it("deletes a skill it did not create with no hash", async () => {
-        const runMutation = vi.fn(async (_ref: string, _args?: unknown) => ({ kept: false }));
+        const runMutation = vi.fn(async (_ref: string, _args?: unknown) => {
+            return { kept: false };
+        });
 
         await opsWith(runMutation).deleteSkill("skill-9");
 

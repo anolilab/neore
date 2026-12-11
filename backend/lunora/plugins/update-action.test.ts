@@ -158,6 +158,15 @@ describe("plugin update action", () => {
         } as never)) as UpdateResult;
     };
 
+    it("previews the verified hash of the file's body, the way the install preview does", async () => {
+        const next = await fileOf(["analyst", "critic"], "1.1.0");
+        const preview = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: next.markdown } as never)) as PreviewResult & {
+            contentHash: string;
+        };
+
+        expect(preview.contentHash).toBe(next.contentHash);
+    });
+
     it("adds a skill at the end of the file and creates it under its own entry key", async () => {
         const next = await fileOf(["analyst", "critic", "reviewer"], "1.1.0");
 

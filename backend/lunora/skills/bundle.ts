@@ -659,9 +659,9 @@ export const removeImportedItem = internalMutation
 
             // A plugin rollback keeps a trigger the owner edited since it was created: its live hash no longer matches the link's.
             if (trigger && lease) {
-                const entryKey = parseMarker(trigger.pluginMarker ?? "")?.entryKey;
+                const markerKey = parseMarker(trigger.pluginMarker ?? "")?.entryKey;
                 const { page: links } = await ctx.db.pluginItems.findMany({ consistency: "primary", where: { installId: lease.installId } });
-                const link = links.find((row) => row.kind === "trigger" && row.entryKey === entryKey);
+                const link = links.find((row) => row.kind === "trigger" && row.entryKey === markerKey);
 
                 if (link && (await triggerRowHash(trigger)) !== link.contentHash) {
                     return { kept: true };

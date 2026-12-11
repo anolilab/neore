@@ -167,8 +167,9 @@ const repairStoppedUpdate = async (ctx: MutationCtx, install: Doc<"pluginInstall
         if (row.state === "created") {
             // A linked child deleted while the update was stopped goes back to an intent, and the install waits for a plain repair,
             // which makes it again from the install's own file. Left linked, every later update would read it as edited and skip it.
-            if (childId === undefined && !row.pendingHash) {
-                await patchRow(ctx.db, "pluginItems", row, { replacedItemId: replacedIdOf(row), state: "intent" });
+            if (childId === undefined) {
+                // `row` is the read from before `resolvePending` cleared the pending hash, so the replace must drop it too.
+                await patchRow(ctx.db, "pluginItems", row, { pendingHash: undefined, replacedItemId: replacedIdOf(row), state: "intent" });
                 missing.push(row.entryKey);
             }
 

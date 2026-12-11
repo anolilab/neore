@@ -1249,7 +1249,14 @@ export const deleteTriggerRows = async (
     const deliveryPrefix = `${triggerId}:`;
 
     if (await releaseClaimsWithPrefix(context, TRIGGER_DELIVERY_SCOPE, deliveryPrefix, CLAIM_PREFIX_BATCH)) {
-        await context.scheduler.runAfter(0, internal.lib.claim_once.purgeClaimsWithPrefix, { prefix: deliveryPrefix, scope: TRIGGER_DELIVERY_SCOPE });
+        // Retried with no cap, like the run purge: the trigger row is gone, so nothing else would queue this again.
+        await runAfterWithRetry(
+            context.scheduler,
+            0,
+            internal.lib.claim_once.purgeClaimsWithPrefix,
+            { prefix: deliveryPrefix, scope: TRIGGER_DELIVERY_SCOPE },
+            CLEANUP_RETRY,
+        );
     }
 
     if (options.routeInJob === true) {

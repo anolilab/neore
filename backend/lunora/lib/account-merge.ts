@@ -2398,7 +2398,11 @@ export const mergePluginInstallsPage = async (ctx: MutationCtx, from: string, to
 
             if (slotMoved) {
                 // Only while the install is still the one read: an action that took it over since (a new generation) keeps it for a later page.
-                const { applied } = await ctx.db.patchIf("pluginInstalls", install._id, { patch: { userId: to }, where: { generation: install.generation } });
+                const { applied } = await ctx.db.patchIf("pluginInstalls", install._id, {
+                    // The generation moves with the owner: a claim taken from the guest's snapshot of the install no longer matches.
+                    patch: { generation: install.generation + 1, userId: to },
+                    where: { generation: install.generation },
+                });
 
                 statements += 2;
 

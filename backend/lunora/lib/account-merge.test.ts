@@ -10,6 +10,7 @@ import { hasEnoughTurns } from "../agent/thread-search-plan";
 import { deleteMergedGuest } from "../auth/hooks";
 import { FOLLOW_MERGE_PAGE_SIZE } from "../chat/follows/follow-writes";
 import { requireOwnCollectionId } from "../knowledge/documents-shared";
+import { patchInstallIf, STALE } from "../plugins/held-install";
 import { uninstallRows } from "../plugins/uninstall";
 import { deleteMemoryRows, stepMemoryCleanup } from "../memory/functions";
 import type { MergeProgress, MergeReferences, ShardCall } from "./account-merge";
@@ -1668,6 +1669,40 @@ describe("reassignGlobalRows", () => {
             expect(install.userId).toBe("user");
             expect(links).toHaveLength(10);
             expect(links.every((link: any) => link.userId === "user")).toBe(true);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("moves an install on to a new generation, so an uninstall claim taken from the guest's snapshot is refused", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            const base = { contentHash: "a".repeat(64), createdAt: 0, generation: 1, status: "installed" as const, updatedAt: 0, version: "1.0.0" };
+            const installId = await harness.run(
+                async (context: any) => await context.db.insert("pluginInstalls", { ...base, pluginSlug: "only", userId: "guest" }),
+            );
+
+            await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+            const claim = async () =>
+                await harness.run(
+                    async (context: any) =>
+                        await patchInstallIf(
+                            context,
+                            installId,
+                            1,
+                            { generation: 2, leaseUntil: context.now + 60_000, status: "uninstalling" },
+                            STALE,
+                            "installed",
+                        ),
+                );
+
+            expect(await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }))).toMatchObject({
+                generation: 2,
+                userId: "user",
+            });
+            await expect(claim()).rejects.toThrow("STALE_LEASE");
         } finally {
             harness.close();
         }

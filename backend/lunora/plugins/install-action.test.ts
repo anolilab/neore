@@ -46,8 +46,9 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 });
 
 const MODULES = {
-    chat_group_skill_index_backfill: async () => await import("../chat/group/skill-index-backfill"),
+    agent_threads: async () => await import("../agent/threads"),
     chat_group_functions: async () => await import("../chat/group/functions"),
+    chat_group_skill_index_backfill: async () => await import("../chat/group/skill-index-backfill"),
     lib_claim_once: async () => await import("../lib/claim-once"),
     plugins_install_action: async () => await import("./install-action"),
     plugins_install_steps: async () => await import("./install-steps"),
@@ -368,6 +369,34 @@ describe("plugin install action", () => {
 
         expect((refusal as Error).message).toContain("has messages");
         expect((refusal as { data?: unknown }).data).toMatchObject({ code: UNINSTALL_BLOCKED_CODE, reason: "has-messages", threadId: group._id });
+    });
+
+    it("counts an uninstalled empty group chat in the removed total", async () => {
+        const withGroup = buildBundleMarkdown({
+            description: "",
+            items: [
+                { key: "analyst", kind: "skill", skill: ANALYST },
+                { key: "critic", kind: "skill", skill: { ...ANALYST, name: "critic", slug: "critic" } },
+                {
+                    group: { mode: "parallel", model: "anthropic/claude-sonnet-4.6", participants: ["analyst", "critic"], title: "Panel" },
+                    key: "panel",
+                    kind: "group",
+                },
+            ],
+            name: "Grouped",
+        });
+        const groupedHash = await bodyHash(withGroup);
+
+        await as().action(procedureAt("plugins_install_action", "installPlugin"), {
+            contentHash: groupedHash,
+            markdown: withPluginHeader(withGroup, { contentHash: groupedHash, slug: "grouped", version: "1.0.0" }),
+        } as never);
+
+        const outcome = await as().action(procedureAt("plugins_uninstall_action", "uninstallPlugin"), { pluginSlug: "grouped" } as never);
+        const group = await harness.run(async (context: any) => await context.db.threads.findFirst({ where: { title: "Panel", userId: OWNER } }));
+
+        expect(group).toBeNull();
+        expect(outcome).toMatchObject({ kept: [], removed: 3 });
     });
 
     it("refuses a preview of a plugin that holds an entry install would refuse", async () => {

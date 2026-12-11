@@ -66,6 +66,7 @@ export const uninstallPlugin = authAction
         });
         const kept = [...begun.kept];
         const keptGroups: string[] = [];
+        let removedGroups = 0;
 
         for (const threadId of begun.groups) {
             const mayDelete = await ctx.runMutation(internal.plugins.uninstall_action.claimGroup, {
@@ -99,6 +100,7 @@ export const uninstallPlugin = authAction
                 }
 
                 if (page.isDone) {
+                    removedGroups += 1;
                     break;
                 }
 
@@ -135,7 +137,7 @@ export const uninstallPlugin = authAction
             finishedRemoved += finished.removed;
         }
 
-        const outcome = { kept: [...kept, ...finishedKept], removed: begun.removed + finishedRemoved };
+        const outcome = { kept: [...kept, ...finishedKept], removed: begun.removed + removedGroups + finishedRemoved };
 
         ctx.log.event("plugins.uninstall", { kept: outcome.kept.length, removed: outcome.removed });
 

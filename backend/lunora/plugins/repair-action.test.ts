@@ -141,8 +141,10 @@ describe("repair through the action", () => {
     it("finishes an install whose edited skill the rollback kept, and leaves the owner's edit alone", async () => {
         await as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: hash, markdown: pluginFile(hash) } as never);
 
-        const install = await run(async (context) => (await context.db.pluginInstalls.findMany({ where: { userId: OWNER } })).page[0]);
-        const skill = await run(async (context) => (await context.db.skills.findMany({ where: { userId: OWNER } })).page[0]);
+        const { page: installs } = await run(async (context) => await context.db.pluginInstalls.findMany({ where: { userId: OWNER } }));
+        const install = installs[0];
+        const { page: skills } = await run(async (context) => await context.db.skills.findMany({ where: { userId: OWNER } }));
+        const skill = skills[0];
 
         // What a kept rollback leaves: the skill edited by its owner, the link in place, the install awaiting repair.
         await run(async (context) => await context.db.patch("skills", skill._id, { instructions: "My own edit." }));

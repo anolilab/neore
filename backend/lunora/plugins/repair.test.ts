@@ -320,6 +320,25 @@ describe("repair", () => {
             expect(install).toMatchObject({ status: "needs-repair", version: "1.0.0" });
         });
 
+        it("sends a child the owner deleted while its update was pending back to an intent, instead of finishing installed", async () => {
+            const { installId, intentId } = await stoppedUpdate(false);
+
+            await run(async (context) => {
+                const skill = await context.db.skills.findFirst({ where: { pluginMarker: markerFor(installId, "skill:analyst") } });
+
+                await context.db.delete("skills", skill._id);
+            });
+
+            const result = await run(async (context) => await repairRows(context, OWNER, SLUG));
+            const link = await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: intentId } }));
+            const install = await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }));
+
+            expect(result).toMatchObject({ missing: ["skill:analyst"], status: "needs-repair" });
+            expect(link).toMatchObject({ state: "intent" });
+            expect(link.pendingHash).toBeUndefined();
+            expect(install).toMatchObject({ status: "needs-repair" });
+        });
+
         it("drops the intent of a new child the update never made, and keeps the install at its old version", async () => {
             const { installId } = await stoppedUpdate(true);
 

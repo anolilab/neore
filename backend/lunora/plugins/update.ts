@@ -213,6 +213,8 @@ export const previewUpdate = authAction
     .input({ markdown: v.string().max(MAX_LENGTH.document) })
     .output(
         v.object({
+            /** The hash of the verified body; `updatePlugin` takes it back as `contentHash`. */
+            contentHash: v.string(),
             downgrade: v.boolean(),
             generation: v.number(),
             installedVersion: v.string(),
@@ -230,7 +232,7 @@ export const previewUpdate = authAction
 
         requirePluginFeature(ctx.user.userId, "plugins");
 
-        const { header } = await checkPluginFile(args.markdown);
+        const { hash, header } = await checkPluginFile(args.markdown);
         const installed = await ctx.runQuery(internal.plugins.update.loadInstalledForUpdate, {
             pluginSlug: header.slug,
             userId: ctx.user.userId,
@@ -264,6 +266,7 @@ export const previewUpdate = authAction
         const described = describeUpdate(plan, entries, installed.children, downgrade);
 
         return {
+            contentHash: hash,
             downgrade,
             generation: installed.generation,
             installedVersion: installed.version,

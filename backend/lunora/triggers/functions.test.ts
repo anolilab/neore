@@ -1703,6 +1703,18 @@ describe("deleteTrigger", () => {
         expect(CLEANUP_RETRY).toStrictEqual({ backoff: "exponential", baseMs: 60_000, forever: true });
     });
 
+    it("schedules the delivery-claim purge with the retry that never gives up", async () => {
+        const triggerId = await seed(CLAIM_PREFIX_BATCH + 4);
+
+        vi.mocked(runAfterWithRetry).mockClear();
+        await as().mutation(deleteTrigger as never, { triggerId } as never);
+
+        const purge = vi.mocked(runAfterWithRetry).mock.calls.find((call) => (call[3] as { scope?: string }).scope === TRIGGER_DELIVERY_SCOPE);
+
+        expect(purge).toBeDefined();
+        expect(purge?.[4]).toBe(CLEANUP_RETRY);
+    });
+
     it("hands what is left past one batch to a scheduled purge", async () => {
         const triggerId = await seed(CLAIM_PREFIX_BATCH + 4);
 

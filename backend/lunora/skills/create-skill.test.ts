@@ -12,7 +12,9 @@ const registry = vi.hoisted(() => new Map<string, unknown>());
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
-const session = vi.hoisted(() => ({ plan: "premium" }));
+const session = vi.hoisted(() => {
+    return { plan: "premium" };
+});
 
 const sessionFrom = vi.hoisted(() => async (context: { auth: { userId?: string | null } }) => {
     const { userId } = context.auth;

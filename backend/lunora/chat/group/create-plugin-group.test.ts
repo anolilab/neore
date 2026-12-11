@@ -106,19 +106,22 @@ describe("plugin group chats", () => {
                 await context.runMutation(createPluginGroupChat, { ...groupInput([a, b]), pluginMarker: `m-${defaultPermissionMode}` });
             });
 
-            return (
-                await harness.run(
-                    async (context: any) =>
-                        await context.db
-                            .query("threads")
-                            .withIndex("by_plugin_marker", (q: any) => q.eq("pluginMarker", `m-${defaultPermissionMode}`))
-                            .collect(),
-                )
-            )[0];
+            const groups = await harness.run(
+                async (context: any) =>
+                    await context.db
+                        .query("threads")
+                        .withIndex("by_plugin_marker", (q: any) => q.eq("pluginMarker", `m-${defaultPermissionMode}`))
+                        .collect(),
+            );
+
+            return groups[0];
         };
 
-        expect((await create("supervised")).permissionMode).toBe("supervised");
-        expect((await create("full")).permissionMode).not.toBe("full");
+        const supervised = await create("supervised");
+        const full = await create("full");
+
+        expect(supervised.permissionMode).toBe("supervised");
+        expect(full.permissionMode).not.toBe("full");
     });
 
     it("points the group found by its marker at the skills it is given now, after a repair recreated one", async () => {
