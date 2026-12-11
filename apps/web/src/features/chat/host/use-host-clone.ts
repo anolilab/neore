@@ -69,7 +69,17 @@ const useHostClone = (threadId: string, sessionId: string): { reset: () => void;
     const crpc = useCRPC();
     const { t } = useLingui();
     // Offline, the default network mode would pause the call before the Lunora client sees it, and the client is what queues a write.
-    const send = useMutation({ ...crpc.acp.remote.cloneRepository.mutationOptions(), networkMode: "always" });
+    const send = useMutation({
+        ...crpc.acp.remote.cloneRepository.mutationOptions(),
+        networkMode: "always",
+        // Here, not in the per-call callbacks of `mutate`: those are dropped when the person leaves the chat before the answer arrives, and
+        // the call would then be lost to the page even though the computer is cloning.
+        onSuccess: (result) => {
+            if (result.sent && result.callId !== undefined) {
+                rememberClone(threadId, sessionId, { callId: result.callId, ...(result.directory !== undefined && { directory: result.directory }) });
+            }
+        },
+    });
     // A clone asked for a moment ago in this session, before the person left this chat, is read again: its answer is still on the backend.
     const [started, setStarted] = useState<Started | undefined>(() => recallClone(threadId, sessionId));
     const [refused, setRefused] = useState<{ reason?: CloneRefusal } | undefined>(undefined);
@@ -140,7 +150,6 @@ const useHostClone = (threadId: string, sessionId: string): { reset: () => void;
                         return;
                     }
 
-                    rememberClone(threadId, sessionId, { callId: result.callId, ...(result.directory !== undefined && { directory: result.directory }) });
                     setStarted({ callId: result.callId, directory: result.directory });
                 },
             },

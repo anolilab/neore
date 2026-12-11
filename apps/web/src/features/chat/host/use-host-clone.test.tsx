@@ -339,6 +339,33 @@ describe("use host clone", () => {
         }
     });
 
+    it("remembers a clone whose answer arrives after the person has left the chat", async () => {
+        backend.statuses = [{ state: "done" }];
+
+        const answers: ((value: unknown) => void)[] = [];
+
+        backend.send = () =>
+            new Promise((resolve) => {
+                answers.push(resolve);
+            });
+
+        const { result, unmount } = mountClone("thread-1", "session-1");
+
+        act(() => result.current.start("https://github.com/a/b"));
+        await waitFor(() => expect(result.current.state.kind).toBe("sending"));
+        // The person went to another chat before the backend answered.
+        unmount();
+
+        await act(async () => {
+            answers[0]?.({ callId: "call-1", directory: "neore", sent: true });
+            await Promise.resolve();
+        });
+
+        const { result: back } = mountClone("thread-1", "session-1");
+
+        await waitFor(() => expect(back.current.state).toEqual({ directory: "neore", kind: "done" }));
+    });
+
     it("does not show a remembered clone for another session or chat, or one that is old", async () => {
         backend.statuses = [{ state: "done" }];
 
