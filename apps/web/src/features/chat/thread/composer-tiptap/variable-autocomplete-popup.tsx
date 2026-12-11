@@ -15,12 +15,12 @@ import type { FC } from "react";
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { isSendAndNextKeyPress } from "@/features/keyboard/lib/send-and-next-binding";
 import type { CommonVariableCategoryKey, PromptVariable, VariableItem } from "@/features/prompts/lib/prompt-variables";
 import { COMMON_VARIABLE_CATEGORIES, formatVariable, getAllFilteredVariables } from "@/features/prompts/lib/prompt-variables";
 
 import type { VariableAutocompleteMatch } from "./extensions/variable-autocomplete";
 import { POPUP_ENTER_MOTION, POPUP_ROW_MOTION } from "./popup-motion";
-import { hasCommandModifier } from "./send-behavior";
 
 // ============================================================================
 // Types
@@ -34,10 +34,10 @@ interface VariableAutocompletePopupProps {
     match: VariableAutocompleteMatch | null;
     /** Called to dismiss the popup */
     onDismiss: () => void;
-    /** Called when the list opens or closes: it is open with a match that has variables to offer. */
-    onOpenChange?: (open: boolean) => void;
     /** Called to replace the {{ text range in the editor with the full variable */
     onReplace: (from: number, to: number, replacement: string) => void;
+    /** Whether the composer this list belongs to offers the send-and-next command: its chord is then the editor's, not the list's. */
+    sendAndNextOffered?: boolean;
 }
 
 const MENU_WIDTH = 320;
@@ -58,8 +58,8 @@ const VariableAutocompletePopup: FC<VariableAutocompletePopupProps> = ({
     editorRect,
     match,
     onDismiss,
-    onOpenChange,
     onReplace,
+    sendAndNextOffered = false,
 }) => {
     const { i18n, t } = useLingui();
     const [selectedIndex, setSelectedIndex] = useState(0);
@@ -73,10 +73,6 @@ const VariableAutocompletePopup: FC<VariableAutocompletePopupProps> = ({
     }, [customVariables, i18n, match?.query, searchQuery]);
 
     const isOpen = match !== null && items.length > 0;
-
-    useEffect(() => {
-        onOpenChange?.(isOpen);
-    }, [isOpen, onOpenChange]);
 
     // Both resets are derived from render inputs, so they are adjusted during
     // render rather than in an effect — one commit instead of two.
@@ -116,6 +112,11 @@ const VariableAutocompletePopup: FC<VariableAutocompletePopupProps> = ({
     // attached once per open/close instead of being torn down and re-attached on
     // every keystroke (`items`/`selectedIndex` change constantly while typing).
     const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+        // The editor's command chord is not a pick in the list.
+        if (isSendAndNextKeyPress(event, sendAndNextOffered)) {
+            return;
+        }
+
         if (event.key === "ArrowDown") {
             event.preventDefault();
             event.stopPropagation();
@@ -124,7 +125,7 @@ const VariableAutocompletePopup: FC<VariableAutocompletePopupProps> = ({
             event.preventDefault();
             event.stopPropagation();
             setSelectedIndex((previous) => (previous - 1 + items.length) % items.length);
-        } else if ((event.key === "Enter" && !event.shiftKey && !hasCommandModifier(event)) || event.key === "Tab") {
+        } else if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") {
             event.preventDefault();
             event.stopPropagation();
             const selected = items[selectedIndex];

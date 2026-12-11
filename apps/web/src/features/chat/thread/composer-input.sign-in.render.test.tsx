@@ -22,6 +22,7 @@ import { clearSendStarting, markSendStarting } from "@/features/chat/core/utils/
 import { setDraftBound } from "@/features/chat/split/composer-drafts";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 import { useSidebarThreadOrderStore } from "@/features/chat/thread-list/stores/sidebar-thread-order-store";
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import type { ComposerInputAreaRef } from "./composer-input-area";
 import type { ComposerTiptapEditorRef } from "./composer-tiptap/composer-tiptap-editor";
@@ -53,6 +54,8 @@ const harness = vi.hoisted(() => {
         runner: null as unknown,
         sendComparisonMessage: vi.fn(async () => undefined),
         sendMessage: vi.fn(async () => undefined),
+        /** Selects the chat's pane in the split view, which the send-and-next command does before it navigates. */
+        showThreadInSplitView: vi.fn(async (_threadId: string, _isCurrent?: () => boolean): Promise<void> => undefined),
         /** The input row's editor; none by default, as a composer before the editor loads. */
         editor: null as ComposerTiptapEditorRef | null,
         /** The person's `followUpSteer` default: a text-only send during a reply steers into it. */
@@ -153,6 +156,10 @@ vi.mock("@/features/layout/hooks/use-ui-state", () => {
             return { sendBehavior: "enter" };
         },
     };
+});
+
+vi.mock("@/features/chat/split/split-layout-store", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("@/features/chat/split/split-layout-store")>()), showThreadInSplitView: harness.showThreadInSplitView };
 });
 
 vi.mock("@/features/chat/split/focus-composer", () => {
@@ -936,6 +943,7 @@ describe("ComposerInput send and next thread", () => {
         harness.runner = null;
         harness.sseStreamState = null;
         usePromptQueueStore.setState({ queues: {} });
+        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: false });
         harness.sendMessage.mockReset();
         harness.sendMessage.mockResolvedValue(undefined);
         useSidebarThreadOrderStore.getState().setOrder([]);
@@ -1136,13 +1144,108 @@ describe("ComposerInput send and next thread", () => {
         expect(harness.navigate).not.toHaveBeenCalled();
     });
 
-    it("does nothing for an empty draft", () => {
+    it("does nothing for an empty draft, and leaves no navigation listener running", () => {
         useChatUIStore.getState().setComposerText("  ");
         renderComposer();
         press();
 
         expect(harness.sendMessage).not.toHaveBeenCalled();
         expect(harness.navigate).not.toHaveBeenCalled();
+        expect(harness.router.listeners.size).toBe(0);
+    });
+
+    it("leaves no navigation listener running for a draft that is queued, not sent", () => {
+        harness.isStreaming = true;
+        harness.sseStreamState = "stream-1";
+        renderComposer();
+        press();
+
+        expect(harness.sendMessage).not.toHaveBeenCalled();
+        expect(harness.router.listeners.size).toBe(0);
+    });
+
+    it("keeps watching for the person's own navigation while the split layout is read, and does not undo their click", async () => {
+        const layout = {} as { promise: Promise<void>; reject: (error: Error) => void };
+
+        layout.promise = new Promise<void>((_resolve, reject) => {
+            layout.reject = reject;
+        });
+        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+        harness.showThreadInSplitView.mockReturnValueOnce(layout.promise);
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        expect(harness.showThreadInSplitView).toHaveBeenCalledWith("thread-c", expect.any(Function));
+        // The person opens another chat while the saved layout is still being read again.
+        startNavigation();
+        await act(async () => {
+            layout.reject(new Error("The saved split layout could not be read."));
+            await layout.promise.catch(() => undefined);
+            await Promise.resolve();
+        });
+
+        expect(harness.navigate).not.toHaveBeenCalled();
+        expect(harness.focusComposer).not.toHaveBeenCalled();
+        expect(harness.router.listeners.size).toBe(0);
+    });
+
+    it("opens the next thread after the pane is shown when the layout read succeeds", async () => {
+        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        expect(harness.showThreadInSplitView).toHaveBeenCalledWith("thread-c", expect.any(Function));
+        expect(harness.navigate).toHaveBeenCalledOnce();
+        expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
+        expect(harness.focusComposer).toHaveBeenCalledOnce();
+        expect(harness.router.listeners.size).toBe(0);
+    });
+
+    it("releases the navigation watch when the send throws", async () => {
+        harness.sendMessage.mockRejectedValueOnce(new Error("offline"));
+        renderComposer();
+
+        const unhandled = vi.fn();
+
+        process.on("unhandledRejection", unhandled);
+        press();
+        await act(async () => {
+            await new Promise((resolve) => {
+                setTimeout(resolve, 0);
+            });
+        });
+        process.off("unhandledRejection", unhandled);
+
+        expect(harness.router.listeners.size).toBe(0);
+        expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    it("hands the layout read an intent that the person's navigation ends", async () => {
+        const layout = deferredSend();
+
+        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+        harness.showThreadInSplitView.mockReturnValueOnce(layout.promise as never);
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        const isCurrent = harness.showThreadInSplitView.mock.calls[0]?.[1];
+
+        expect(isCurrent?.()).toBe(true);
+        startNavigation();
+        expect(isCurrent?.()).toBe(false);
+        await act(async () => {
+            layout.resolve({ refused: false, started: true });
+            await layout.promise;
+        });
+
+        expect(harness.navigate).not.toHaveBeenCalled();
+        expect(harness.router.listeners.size).toBe(0);
     });
 
     it("is not offered in a comparison, which fans out to several models and stays a plain send", () => {

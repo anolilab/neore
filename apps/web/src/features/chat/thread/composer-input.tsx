@@ -491,26 +491,49 @@ const threadFocusArea = {
 };
 
 /**
+ * The navigation watch of one send-and-next press. `started` is set when any navigation begins, `handedOff` once the command is
+ * opening the next thread (the composer may unmount meanwhile, and the watch must outlive it), and `stop` releases the subscription.
+ */
+interface NavigationWatch {
+    handedOff: boolean;
+    started: boolean;
+    stop: () => void;
+}
+
+/**
  * Opens the thread `send and next` chose, then moves focus into the composer that follows: the one typed in is gone or hidden by then
  * (the single view mounts a new composer, the split view swaps the pane). `focusedAtPress` is the element that had focus when the shortcut
  * fired: a focus the person moved elsewhere since, while the navigation was pending, is left alone.
+ * `isCurrent` says the press is still the person's latest intent: the layout read can take a while, and a chat they open meanwhile wins.
+ * `stopWatch` ends the navigation watch, before the command's own navigation so that it does not count as the person's.
  */
 const openNextThread = async (
     navigate: ReturnType<typeof useNavigate>,
     next: Exclude<NextThread, { type: "stay" }>,
     focusedAtPress: Element | null,
+    isCurrent: () => boolean,
+    stopWatch: () => void,
 ): Promise<void> => {
-    // With the split view on, the chat's pane is selected first: a route that already names the chat would leave focus in the sending pane.
-    if (next.type === "thread" && useUIStateStore.getState().preferences.splitViewEnabled === true) {
-        try {
-            await showThreadInSplitView(next.threadId);
-        } catch {
-            // A saved layout that cannot be read leaves the pane hidden, and the route still opens the chat.
+    try {
+        // With the split view on, the chat's pane is selected first: a route that already names the chat would leave focus in the sending pane.
+        if (next.type === "thread" && useUIStateStore.getState().preferences.splitViewEnabled === true) {
+            try {
+                await showThreadInSplitView(next.threadId, isCurrent);
+            } catch {
+                // A saved layout that cannot be read leaves the pane hidden, and the route still opens the chat.
+            }
         }
-    }
 
-    await navigate(next.type === "new" ? { search: {}, to: "/chat" } : { params: { threadId: next.threadId }, to: "/chat/$threadId" });
-    focusComposerWhenMounted(threadFocusArea, () => undefined, focusedAtPress);
+        if (!isCurrent()) {
+            return;
+        }
+
+        stopWatch();
+        await navigate(next.type === "new" ? { search: {}, to: "/chat" } : { params: { threadId: next.threadId }, to: "/chat/$threadId" });
+        focusComposerWhenMounted(threadFocusArea, () => undefined, focusedAtPress);
+    } finally {
+        stopWatch();
+    }
 };
 
 /**
@@ -1296,10 +1319,11 @@ const ComposerInput = ({
     // `true` when the press did something with the draft (sent, queued, held, or said why not); `false` when it refused it
     // without a word, so a send that waited on uploads can say why it did not go out.
     // `explicitQueue` is the queue button's: it queues even where a send would steer. Any other argument (an event from a button) is a send.
-    // `onSent` runs only with the outcome of a plain message's `sendMessage`: not for a queued, steered, held or waiting draft,
-    // or a command, which `true` also reports. The outcome says whether the gateway took it (`started`).
+    // `onPlainSend` is called right before a plain message goes to `sendMessage`, and only then: not for a queued, steered, held or
+    // waiting draft, an empty one, or a command, which `true` also reports. It returns what runs with the send's outcome, which
+    // says whether the gateway took the message (`started`).
     const handleSubmit = useCallback(
-        (explicitQueue?: boolean, onSent?: (outcome: SendOutcome) => void): boolean => {
+        (explicitQueue?: boolean, onPlainSend?: () => (outcome: SendOutcome) => void): boolean => {
             // Read the draft from the store, not the render: a key pressed right after typing runs the handler of
             // the previous render, which still sees the old (possibly empty) draft.
             // The draft's not-typed mark goes with it, down every path out (`draft-origin.ts`).
@@ -1514,10 +1538,18 @@ const ComposerInput = ({
             } else {
                 // Fire-and-forget: sendMessage updates optimistic state synchronously
                 // (clears composer, shows Thinking...) then runs the fetch in the background
+                const onSent = onPlainSend?.();
                 const sending = sendMessage(draftText, draftAttachments, { draftFrom });
 
                 if (onSent) {
-                    void sending.then(onSent);
+                    // A send that throws has no outcome: the callback still runs, so what it holds is released, and the error goes on as before.
+                    const settled = sending.catch((error: unknown) => {
+                        onSent({ refused: false, started: false });
+
+                        throw error;
+                    });
+
+                    void settled.then(onSent);
                 }
             }
 
@@ -1565,11 +1597,16 @@ const ComposerInput = ({
     const navigate = useNavigate();
     const router = useRouter();
     // The navigation watch of the latest send-and-next press: released when the send settles, the next press starts, or the composer unmounts.
-    const navigationSinceSendRef = useRef<{ started: boolean; stop: () => void } | null>(null);
+    const navigationSinceSendRef = useRef<NavigationWatch | null>(null);
 
     useEffect(
         () => () => {
-            navigationSinceSendRef.current?.stop();
+            const watch = navigationSinceSendRef.current;
+
+            // A watch the command handed to `openNextThread` ends there: the pane change it makes can unmount this composer first.
+            if (watch && !watch.handedOff) {
+                watch.stop();
+            }
         },
         [],
     );
@@ -1596,27 +1633,35 @@ const ComposerInput = ({
         const focusedAtPress = document.activeElement;
 
         // Any navigation that starts after the key press, even one that comes back to this URL before it commits, is the person's own choice.
-        navigationSinceSendRef.current?.stop();
-        const watch = { started: false, stop: () => {} };
+        // The watch starts only once a plain message is about to go out: an empty draft, a queued or steered one, a slash command or a
+        // wait for uploads sends nothing to follow, and leaves no listener behind.
+        handleSubmit(false, () => {
+            navigationSinceSendRef.current?.stop();
+            const watch: NavigationWatch = { handedOff: false, started: false, stop: () => {} };
 
-        watch.stop = router.subscribe("onBeforeNavigate", () => {
-            watch.started = true;
-        });
-        navigationSinceSendRef.current = watch;
-
-        handleSubmit(false, (outcome) => {
-            const state = composerStateRef.current;
-
-            watch.stop();
-
-            // Not if the person already left this chat (or left and came back, or is mid-navigation): their own choice wins.
-            if (!outcome.started || !state.mounted || state.threadId !== threadId || state.visits !== visits || watch.started || next.type === "stay") {
-                return;
-            }
-
-            startTransition(() => {
-                void openNextThread(navigate, next, focusedAtPress);
+            watch.stop = router.subscribe("onBeforeNavigate", () => {
+                watch.started = true;
             });
+            navigationSinceSendRef.current = watch;
+
+            // The latest press, and no navigation since it: the person's own choice wins over the command's.
+            const isCurrent = (): boolean => !watch.started && navigationSinceSendRef.current === watch;
+
+            return (outcome) => {
+                const state = composerStateRef.current;
+
+                // Not if the person already left this chat (or left and came back, or is mid-navigation).
+                if (!outcome.started || !state.mounted || state.threadId !== threadId || state.visits !== visits || !isCurrent() || next.type === "stay") {
+                    watch.stop();
+
+                    return;
+                }
+
+                watch.handedOff = true;
+                startTransition(() => {
+                    void openNextThread(navigate, next, focusedAtPress, isCurrent, watch.stop);
+                });
+            };
         });
     }, [handleSubmit, isComparisonValid, isStreaming, isThreadComposer, navigate, router, threadId]);
 

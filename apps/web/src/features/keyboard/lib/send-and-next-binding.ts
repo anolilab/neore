@@ -2,7 +2,7 @@ import { isValidShortcut } from "@neore/backend/auth/shortcut";
 import { eventToShortcut } from "@neore/ui/utils/keyboard-shortcuts";
 
 import type { SendBehavior } from "@/features/chat/thread/composer-tiptap/send-behavior";
-import { defaultKeyboardShortcuts } from "@/features/layout/stores/ui-state-store";
+import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import { editorChordIdentity as chordIdentity } from "./shortcut-identity";
 import { SHORTCUT_ENTRIES, TAB_SHORTCUT_CHORDS } from "./shortcut-sheet";
@@ -110,4 +110,72 @@ export const isSendAndNextChord = (event: KeyboardEvent, binding: string | undef
     }
 
     return activeSendAndNextChord(binding, sendBehavior) !== undefined;
+};
+
+/**
+ * Whether the key press belongs to the command: the editor it goes to offers the command (`offered`) and the press is the chord the
+ * command answers to now. A suggestion list yields such a press to the editor; any other key press stays the list's own.
+ */
+export const isSendAndNextKeyPress = (event: KeyboardEvent, offered: boolean | undefined): boolean => {
+    if (!offered) {
+        return false;
+    }
+
+    const { keyboardShortcuts, preferences } = useUIStateStore.getState();
+
+    return isSendAndNextChord(event, keyboardShortcuts.sendAndNextThread, preferences.sendBehavior);
+};
+
+/** The physical key a press came from: `code` is the same on every layout and modifier state, `key` is the fallback. */
+const triggerKeyOf = (event: KeyboardEvent): string => event.code || event.key;
+
+/**
+ * The key whose press ran the command and is still down, and what ends the watch for its release. It is module state, not a composer's:
+ * the first press moves to another thread, whose composer is a new mount that never saw it, and the held key goes on repeating into that one.
+ */
+const heldTrigger: { key: string | undefined; unwatch: () => void } = { key: undefined, unwatch: () => {} };
+
+/** Forgets the held key. Called when it is released, when the window loses focus, or when it is pressed afresh. */
+export const releaseSendAndNextKey = (): void => {
+    heldTrigger.key = undefined;
+    heldTrigger.unwatch();
+    heldTrigger.unwatch = () => {};
+};
+
+/** Remembers the key of the press that ran the command, until that key is released or the window loses focus. */
+export const holdSendAndNextKey = (event: KeyboardEvent): void => {
+    releaseSendAndNextKey();
+
+    const key = triggerKeyOf(event);
+    const onKeyUp = (up: KeyboardEvent): void => {
+        if (triggerKeyOf(up) === key) {
+            releaseSendAndNextKey();
+        }
+    };
+
+    heldTrigger.key = key;
+    globalThis.addEventListener("keyup", onKeyUp, { capture: true });
+    globalThis.addEventListener("blur", releaseSendAndNextKey);
+    heldTrigger.unwatch = () => {
+        globalThis.removeEventListener("keyup", onKeyUp, { capture: true });
+        globalThis.removeEventListener("blur", releaseSendAndNextKey);
+    };
+};
+
+/**
+ * Whether the press is the held trigger key repeating, whatever modifiers are down now: releasing Ctrl or Cmd before Enter leaves a
+ * plain Enter that would send the draft the next thread restored. A fresh press of that key is not a repeat: it ends the hold.
+ */
+export const isHeldSendAndNextKeyRepeat = (event: KeyboardEvent): boolean => {
+    if (heldTrigger.key === undefined || triggerKeyOf(event) !== heldTrigger.key) {
+        return false;
+    }
+
+    if (event.repeat) {
+        return true;
+    }
+
+    releaseSendAndNextKey();
+
+    return false;
 };

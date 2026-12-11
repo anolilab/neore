@@ -29,6 +29,7 @@ import { createPortal } from "react-dom";
 import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
 import { SpeakerAvatar } from "@/features/chat/group/speaker-label";
 import { useGroupChat } from "@/features/chat/group/use-group-chat";
+import { isSendAndNextKeyPress } from "@/features/keyboard/lib/send-and-next-binding";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import type { ChatReference } from "../chat-reference";
@@ -36,7 +37,6 @@ import { mentionableChats } from "../chat-reference";
 import type { FileMentionMatch } from "./extensions/file-mention";
 import { POPUP_ENTER_MOTION, POPUP_ROW_MOTION } from "./popup-motion";
 import { partitionByProject, projectThreadIds } from "./project-mentions";
-import { hasCommandModifier } from "./send-behavior";
 
 // ============================================================================
 // Types
@@ -68,6 +68,8 @@ interface FileMentionPopupProps {
     onSelectFileUpload?: () => void;
     /** Called when a vault file is selected for attachment */
     onSelectVaultFile?: (file: VaultFileRef) => void;
+    /** Whether the composer this list belongs to offers the send-and-next command: its chord is then the editor's, not the list's. */
+    sendAndNextOffered?: boolean;
 }
 
 type MentionRow = { chat: ChatReference; kind: "chat" } | { file: VaultFileRef; kind: "file" };
@@ -135,6 +137,7 @@ const FileMentionPopup: FC<FileMentionPopupProps> = ({
     onSelectChat,
     onSelectFileUpload,
     onSelectVaultFile,
+    sendAndNextOffered = false,
 }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
@@ -302,6 +305,11 @@ const FileMentionPopup: FC<FileMentionPopupProps> = ({
     }, [match, onReplace, onSelectFileUpload, onDismiss]);
 
     const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+        // The editor's command chord is not a pick in the list.
+        if (isSendAndNextKeyPress(event, sendAndNextOffered)) {
+            return;
+        }
+
         if (event.key === "ArrowDown") {
             event.preventDefault();
             event.stopPropagation();
@@ -310,7 +318,7 @@ const FileMentionPopup: FC<FileMentionPopupProps> = ({
             event.preventDefault();
             event.stopPropagation();
             setSelectedIndex((previous) => (previous - 1 + totalItems) % totalItems);
-        } else if (event.key === "Enter" && !event.shiftKey && !hasCommandModifier(event)) {
+        } else if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
             event.stopPropagation();
 

@@ -30,7 +30,7 @@ import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import useFavoriteModels from "@/features/chat/core/hooks/use-favorite-models";
 import { composerDraftFrom, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
 import type { PromptHistoryDirection } from "@/features/chat/core/utils/prompt-history";
-import { isSendAndNextChord } from "@/features/keyboard/lib/send-and-next-binding";
+import { holdSendAndNextKey, isHeldSendAndNextKeyRepeat, isSendAndNextChord } from "@/features/keyboard/lib/send-and-next-binding";
 import { acceptsSuggestionWithTab, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import type { PromptVariable } from "@/features/prompts/lib/prompt-variables";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
@@ -344,11 +344,20 @@ const ComposerTiptapEditor = ({
             handlePaste: (_view, event) => event.defaultPrevented,
             handleKeyDown: (view, event) => {
                 // Asked before the extensions' keymaps, so the command's chord is taken here and the send key never also fires.
-                // The suggestion lists (slash, @ mention, variable, `:shortcode`) leave Enter to the editor while Ctrl, Cmd or Alt is held,
-                // so the chord is ours even with a list open.
+                // The suggestion lists (slash, @ mention, variable) leave the command's active chord to the editor when this editor offers
+                // the command, and the `:shortcode` list leaves Enter to it while Ctrl, Cmd or Alt is held, so the chord is ours even with a
+                // list open. Where the command is missing or the press is not its chord, a list keeps its own keys.
                 // An IME confirming a candidate also reports Enter; it must not send.
                 const sendAndNext = keyHandlersRef.current.onSendAndNext;
                 const { keyboardShortcuts, preferences } = useUIStateStore.getState();
+
+                // The key that ran the command is still down: its repeats are taken in every editor, the next thread's included, and
+                // whatever modifiers are held now. Releasing Ctrl or Cmd first would leave a plain Enter that sends the restored draft.
+                if (isHeldSendAndNextKeyRepeat(event)) {
+                    event.preventDefault();
+
+                    return true;
+                }
 
                 if (!view.composing && !event.isComposing && isSendAndNextChord(event, keyboardShortcuts.sendAndNextThread, preferences.sendBehavior)) {
                     // A held key repeats its keydown. The repeats are taken in every editor, one with the command or not: after
@@ -363,6 +372,7 @@ const ComposerTiptapEditor = ({
                     // Only the thread composer has the command; elsewhere the first press falls through to the ordinary send.
                     if (sendAndNext) {
                         event.preventDefault();
+                        holdSendAndNextKey(event);
                         sendAndNext();
 
                         return true;
@@ -969,6 +979,7 @@ const ComposerTiptapEditor = ({
                 onOpenChange={setSlashOpen}
                 onReplace={handleReplace}
                 readDraft={readDraft}
+                sendAndNextOffered={onSendAndNext !== undefined}
                 warm={suggestionsWarm}
             />
 
@@ -982,6 +993,7 @@ const ComposerTiptapEditor = ({
                 onSelectChat={onSelectChat}
                 onSelectFileUpload={onSelectFileUpload}
                 onSelectVaultFile={onSelectVaultFile}
+                sendAndNextOffered={onSendAndNext !== undefined}
             />
 
             {/* Variable autocomplete popup */}
@@ -991,6 +1003,7 @@ const ComposerTiptapEditor = ({
                 match={variableMatch}
                 onDismiss={handleDismissVariable}
                 onReplace={handleReplace}
+                sendAndNextOffered={onSendAndNext !== undefined}
             />
 
             {/* Emoji shortcode list. The announcement is always mounted, so a screen reader hears each count change. */}

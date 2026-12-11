@@ -1,12 +1,13 @@
 /**
- * The variable list is open with items: it takes Enter on `window` in the capture phase, ahead of the editor, but leaves a Ctrl, Cmd or
- * Alt chord to the editor, so the `sendAndNextThread` chord is not spent committing the highlighted variable.
+ * The variable list is open with items: it takes Enter and Tab on `window` in the capture phase, ahead of the editor, but leaves the
+ * editor's `sendAndNextThread` chord to the editor, so the chord is not spent committing the highlighted variable. Where the editor does
+ * not offer the command, or the key press is not its active chord, the list keeps its own Enter.
  */
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { activeSendAndNextChord } from "@/features/keyboard/lib/send-and-next-binding";
-import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
+import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 vi.mock("@lingui/react/macro", () => {
     return {
@@ -47,6 +48,7 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
     });
 
     afterEach(() => {
+        useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: defaultKeyboardShortcuts.sendAndNextThread });
         vi.unstubAllGlobals();
         globalThis.removeEventListener("keydown", reachedEditor);
         reachedEditor.mockReset();
@@ -71,7 +73,13 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
 
         globalThis.addEventListener("keydown", reachedEditor);
         render(
-            <VariableAutocompletePopup editorRect={new DOMRect()} match={{ from: 1, query: "", to: 3 }} onDismiss={() => undefined} onReplace={onReplace} />,
+            <VariableAutocompletePopup
+                editorRect={new DOMRect()}
+                match={{ from: 1, query: "", to: 3 }}
+                onDismiss={() => undefined}
+                onReplace={onReplace}
+                sendAndNextOffered
+            />,
         );
 
         const event = press();
@@ -81,6 +89,66 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
         expect(reachedEditor).toHaveBeenCalledOnce();
 
         const plain = press({ ctrlKey: false });
+
+        expect(onReplace).toHaveBeenCalledOnce();
+        expect(plain.defaultPrevented).toBe(true);
+    });
+
+    const renderOpen = (onReplace: () => void, offered: boolean) =>
+        render(
+            <VariableAutocompletePopup
+                editorRect={new DOMRect()}
+                match={{ from: 1, query: "", to: 3 }}
+                onDismiss={() => undefined}
+                onReplace={onReplace}
+                sendAndNextOffered={offered}
+            />,
+        );
+
+    it("in a composer without the command, Ctrl+Enter commits the highlighted variable and never reaches the editor", () => {
+        const onReplace = vi.fn();
+
+        globalThis.addEventListener("keydown", reachedEditor);
+        renderOpen(onReplace, false);
+
+        const event = press();
+
+        expect(onReplace).toHaveBeenCalledOnce();
+        expect(event.defaultPrevented).toBe(true);
+        expect(reachedEditor).not.toHaveBeenCalled();
+    });
+
+    it("with the command unbound, or rebound to another chord, Ctrl+Enter commits the highlighted variable", () => {
+        const onReplace = vi.fn();
+
+        globalThis.addEventListener("keydown", reachedEditor);
+        renderOpen(onReplace, true);
+        useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "" });
+        press();
+        useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "alt+enter" });
+        press();
+
+        expect(onReplace).toHaveBeenCalledTimes(2);
+        expect(reachedEditor).not.toHaveBeenCalled();
+    });
+
+    it("a Tab chord the command is bound to reaches the editor, while a plain Tab still commits the variable", () => {
+        const onReplace = vi.fn();
+
+        useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "alt+tab" });
+        // Without this the test would pass with the command missing.
+        expect(activeSendAndNextChord("alt+tab", "enter")).toBe("alt+tab");
+
+        globalThis.addEventListener("keydown", reachedEditor);
+        renderOpen(onReplace, true);
+
+        const chord = press({ altKey: true, ctrlKey: false, key: "Tab" });
+
+        expect(onReplace).not.toHaveBeenCalled();
+        expect(chord.defaultPrevented).toBe(false);
+        expect(reachedEditor).toHaveBeenCalledOnce();
+
+        const plain = press({ ctrlKey: false, key: "Tab" });
 
         expect(onReplace).toHaveBeenCalledOnce();
         expect(plain.defaultPrevented).toBe(true);
