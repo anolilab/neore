@@ -6,6 +6,9 @@
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { activeSendAndNextChord } from "@/features/keyboard/lib/send-and-next-binding";
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
+
 vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
@@ -62,6 +65,10 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
 
     it("an open list takes Ctrl+Enter to commit its variable, so the editor never sees the chord", () => {
         const onReplace = vi.fn();
+        const { keyboardShortcuts, preferences } = useUIStateStore.getState();
+
+        // The command must be bound, and Ctrl+Enter its chord: otherwise "the editor never sees it" would hold with no command at all.
+        expect(activeSendAndNextChord(keyboardShortcuts.sendAndNextThread, preferences.sendBehavior)).toBe("ctrl+enter");
 
         globalThis.addEventListener("keydown", reachedEditor);
         render(

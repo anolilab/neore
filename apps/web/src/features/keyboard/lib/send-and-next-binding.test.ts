@@ -126,6 +126,18 @@ describe("clipboard chords", () => {
     });
 });
 
+describe("undo and redo chords", () => {
+    it.each(["cmd+z", "ctrl+z", "cmd+shift+z", "ctrl+shift+z", "ctrl+y", "cmd+y"])("refuses %s, which undoes or redoes", (chord) => {
+        expect(isAllowedSendAndNextChord(chord)).toBe(false);
+        expect(activeSendAndNextChord(chord, "enter")).toBeUndefined();
+        expect(isSendAndNextChord(key({ ctrlKey: true, key: "z" }), "ctrl+z", "enter")).toBe(false);
+    });
+
+    it("still allows Cmd+Enter", () => {
+        expect(isAllowedSendAndNextChord("cmd+enter")).toBe(true);
+    });
+});
+
 describe("Ctrl+Alt chords", () => {
     it.each(["ctrl+alt+j", "cmd+alt+j", "alt+ctrl+enter"])("refuses %s, which Windows reads as AltGr", (chord) => {
         expect(isAllowedSendAndNextChord(chord)).toBe(false);

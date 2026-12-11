@@ -2,10 +2,11 @@
  * The `sendAndNextThread` binding through the REAL composer editor: while Enter sends, Ctrl/Cmd+Enter runs the command
  * and the send key does not also fire; where the chord is the send chord, or no handler is given, it sends as before.
  */
-import { act, render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { activeSendAndNextChord } from "@/features/keyboard/lib/send-and-next-binding";
 import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import type { ComposerTiptapEditorRef } from "./composer-tiptap-editor";
@@ -43,6 +44,7 @@ vi.mock("@lingui/core/macro", () => {
         msg: (strings: TemplateStringsArray) => {
             return { id: strings.join("") };
         },
+        plural: (value: number, forms: { one: string; other: string }) => forms.other.split("#").join(String(value)),
     };
 });
 
@@ -54,8 +56,23 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
     };
 });
 
-vi.mock("./slash-command-popup", () => {
-    return { default: () => null };
+// The slash and variable lists report themselves open as the real ones do; a test sets which one is.
+const lists = vi.hoisted(() => {
+    return { slash: false, variable: false };
+});
+
+vi.mock("./slash-command-popup", async () => {
+    const { useEffect } = await import("react");
+
+    const SlashListStub = ({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) => {
+        useEffect(() => {
+            onOpenChange?.(lists.slash);
+        }, [onOpenChange]);
+
+        return null;
+    };
+
+    return { default: SlashListStub };
 });
 
 vi.mock("./file-mention-popup", () => {
@@ -66,8 +83,18 @@ vi.mock("./use-mention-prefetch", () => {
     return { default: () => false };
 });
 
-vi.mock("./variable-autocomplete-popup", () => {
-    return { default: () => null };
+vi.mock("./variable-autocomplete-popup", async () => {
+    const { useEffect } = await import("react");
+
+    const VariableListStub = ({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) => {
+        useEffect(() => {
+            onOpenChange?.(lists.variable);
+        }, [onOpenChange]);
+
+        return null;
+    };
+
+    return { default: VariableListStub };
 });
 
 const { ComposerTiptapEditor } = await import("./composer-tiptap-editor");
@@ -87,9 +114,13 @@ describe("ComposerTiptapEditor send and next thread key", () => {
         // ProseMirror scrolls the selection into view on every edit; jsdom has no layout for ranges.
         Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
         Range.prototype.getBoundingClientRect = () => new DOMRect();
+        // The `:shortcode` list keeps its highlighted row in view; jsdom has no layout to scroll.
+        Element.prototype.scrollIntoView = () => {};
     });
 
     afterEach(() => {
+        lists.slash = false;
+        lists.variable = false;
         useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
         useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: defaultKeyboardShortcuts.sendAndNextThread });
     });
@@ -110,7 +141,7 @@ describe("ComposerTiptapEditor send and next thread key", () => {
             editor.commands.insertContent("hello");
         });
 
-        return { element, onSubmit };
+        return { editor, element, onSubmit };
     };
 
     it("enter: Ctrl+Enter runs the command once and does not also send, and a held chord's repeats do nothing", async () => {
@@ -212,6 +243,92 @@ describe("ComposerTiptapEditor send and next thread key", () => {
         expect(onSubmit).not.toHaveBeenCalled();
 
         press(element, { altKey: true, key: "q" });
+
+        expect(onSendAndNext).toHaveBeenCalledOnce();
+    });
+
+    it("an open :shortcode list: the command is bound, the chord does nothing, and the list keeps its own keys", async () => {
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                disconnect = vi.fn();
+
+                observe = vi.fn();
+
+                unobserve = vi.fn();
+            },
+        );
+        const { preferences, keyboardShortcuts } = useUIStateStore.getState();
+
+        // Without this the test would pass with the command missing.
+        expect(activeSendAndNextChord(keyboardShortcuts.sendAndNextThread, preferences.sendBehavior)).toBeDefined();
+
+        const onSendAndNext = vi.fn();
+        const { editor, element, onSubmit } = await mount({ onSendAndNext });
+
+        press(element, { ctrlKey: true, key: "Enter" });
+
+        expect(onSendAndNext).toHaveBeenCalledOnce();
+
+        act(() => {
+            editor.commands.insertContent(" :dog");
+        });
+        await screen.findByRole("listbox", { name: "Emoji suggestions" });
+
+        press(element, { ctrlKey: true, key: "Enter" });
+
+        expect(onSendAndNext).toHaveBeenCalledOnce();
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(screen.getByRole("listbox", { name: "Emoji suggestions" })).toBeTruthy();
+
+        press(element, { key: "Enter" });
+
+        expect(screen.queryByRole("listbox", { name: "Emoji suggestions" })).toBeNull();
+        expect(editor.getText()).not.toContain(":dog");
+        expect(onSubmit).not.toHaveBeenCalled();
+        vi.unstubAllGlobals();
+    });
+
+    it.each([
+        [
+            "slash",
+            () => {
+                lists.slash = true;
+            },
+            "",
+        ],
+        [
+            "variable",
+            () => {
+                lists.variable = true;
+            },
+            "",
+        ],
+        ["@ mention", () => undefined, " @"],
+    ])("a recorded Ctrl+Shift+Enter does nothing while the %s list is open, and runs once it is closed", async (_name, openList, typed) => {
+        useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "ctrl+shift+enter" });
+        openList();
+        const onSendAndNext = vi.fn();
+        const { editor, element, onSubmit } = await mount({ onSendAndNext });
+
+        if (typed) {
+            act(() => {
+                editor.commands.insertContent(typed);
+            });
+        }
+
+        press(element, { ctrlKey: true, key: "Enter", shiftKey: true });
+
+        expect(onSendAndNext).not.toHaveBeenCalled();
+        expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("a recorded Ctrl+Shift+Enter runs with no list open", async () => {
+        useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "ctrl+shift+enter" });
+        const onSendAndNext = vi.fn();
+        const { element } = await mount({ onSendAndNext });
+
+        press(element, { ctrlKey: true, key: "Enter", shiftKey: true });
 
         expect(onSendAndNext).toHaveBeenCalledOnce();
     });

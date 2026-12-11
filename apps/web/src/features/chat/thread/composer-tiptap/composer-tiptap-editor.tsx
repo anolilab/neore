@@ -332,6 +332,12 @@ const ComposerTiptapEditor = ({
         keyHandlersRef.current = { isStreaming, onCancel, onHistoryNavigate, onPromptSearch, onSendAndNext, onSubmit };
     }, [isStreaming, onCancel, onHistoryNavigate, onPromptSearch, onSendAndNext, onSubmit]);
 
+    // Whether a list (slash, @ mention, variable or `:shortcode`) is open with items. A list takes Enter without Shift, and the
+    // emoji list no Cmd/Ctrl key, so a chord such as Ctrl+Shift+Enter or Alt+J still reaches the editor; the editor reads this to
+    // leave the command's chord to the list while one shows.
+    const listOpenRef = useRef(false);
+    const [variableOpen, setVariableOpen] = useState(false);
+
     // Create editor
     const editor = useEditor({
         autofocus: autoFocus ? "end" : false,
@@ -346,11 +352,19 @@ const ComposerTiptapEditor = ({
                 // Asked before the extensions' keymaps, so the command's chord is taken here and the send key never also fires.
                 // An open popup with items (slash, @ mention, variable) takes Enter, whatever its modifiers, on `window` in the capture phase,
                 // so it wins over this chord while it is open; a closed one has no listener and the chord is ours.
+                // A list takes Enter only without Shift, and the `:shortcode` list no Cmd/Ctrl key: while any list shows, the chord
+                // does nothing here and the list keeps its keys.
                 // An IME confirming a candidate also reports Enter; it must not send.
                 const sendAndNext = keyHandlersRef.current.onSendAndNext;
                 const { keyboardShortcuts, preferences } = useUIStateStore.getState();
 
                 if (!view.composing && !event.isComposing && isSendAndNextChord(event, keyboardShortcuts.sendAndNextThread, preferences.sendBehavior)) {
+                    if (sendAndNext && listOpenRef.current) {
+                        event.preventDefault();
+
+                        return true;
+                    }
+
                     // A held key repeats its keydown. The repeats are taken in every editor, one with the command or not: after
                     // the first press navigated away, a repeat that reached the ordinary submit keymap would send the draft the
                     // next thread restored.
@@ -632,6 +646,13 @@ const ComposerTiptapEditor = ({
         onReplace: handleReplace,
     });
     const emojiOpen = emoji.open;
+
+    // A mention list is open as soon as it has a match (it always offers an upload row); the others report it.
+    const listOpen = slashOpen || fileMentionMatch !== null || variableOpen || emojiOpen;
+
+    useLayoutEffect(() => {
+        listOpenRef.current = listOpen;
+    }, [listOpen]);
     const emojiListboxId = emoji.listboxId;
     const emojiActiveOptionId = emoji.activeOptionId;
 
@@ -990,6 +1011,7 @@ const ComposerTiptapEditor = ({
                 editorRect={editorRect}
                 match={variableMatch}
                 onDismiss={handleDismissVariable}
+                onOpenChange={setVariableOpen}
                 onReplace={handleReplace}
             />
 

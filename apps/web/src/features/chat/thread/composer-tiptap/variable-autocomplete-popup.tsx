@@ -33,6 +33,8 @@ interface VariableAutocompletePopupProps {
     match: VariableAutocompleteMatch | null;
     /** Called to dismiss the popup */
     onDismiss: () => void;
+    /** Called when the list opens or closes: it is open with a match that has variables to offer. */
+    onOpenChange?: (open: boolean) => void;
     /** Called to replace the {{ text range in the editor with the full variable */
     onReplace: (from: number, to: number, replacement: string) => void;
 }
@@ -55,6 +57,7 @@ const VariableAutocompletePopup: FC<VariableAutocompletePopupProps> = ({
     editorRect,
     match,
     onDismiss,
+    onOpenChange,
     onReplace,
 }) => {
     const { i18n, t } = useLingui();
@@ -69,6 +72,10 @@ const VariableAutocompletePopup: FC<VariableAutocompletePopupProps> = ({
     }, [customVariables, i18n, match?.query, searchQuery]);
 
     const isOpen = match !== null && items.length > 0;
+
+    useEffect(() => {
+        onOpenChange?.(isOpen);
+    }, [isOpen, onOpenChange]);
 
     // Both resets are derived from render inputs, so they are adjusted during
     // render rather than in an effect — one commit instead of two.
