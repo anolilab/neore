@@ -92,6 +92,25 @@ describe(saveFromUrl, () => {
         expect(clickedLinks()[0]?.download).toBe("image.png");
     });
 
+    it("names a nameless file from the first media type of a combined Content-Type", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => {
+                const body = new ReadableStream<Uint8Array>({
+                    start: (controller) => {
+                        controller.enqueue(new TextEncoder().encode("png"));
+                        controller.close();
+                    },
+                });
+
+                return { body, headers: new Headers({ "content-type": "image/png, text/plain" }), ok: true, status: 200 };
+            }),
+        );
+        await saveFromUrl("https://api.test/agent-files/abc?sig=1", undefined, "image");
+
+        expect(clickedLinks()[0]?.download).toBe("image.png");
+    });
+
     it("opens the URL in a new tab when the file cannot be fetched", async () => {
         vi.stubGlobal("fetch", answer("", "text/plain", false));
         await saveFromUrl("https://api.test/agent-files/abc?sig=1", "notes.txt");
@@ -200,10 +219,12 @@ describe(saveFromUrl, () => {
                 .mockImplementationOnce(async (_url: string, init: RequestInit) => {
                     signals.push(init.signal as AbortSignal);
 
-                    // One chunk, then silence: the stream neither delivers nor ends.
+                    // One chunk, then silence: the stream neither delivers nor ends, until the fetch is aborted, which
+                    // errors a real response body and so rejects its pending read.
                     return streaming(
                         new ReadableStream<Uint8Array>({
                             pull: async (controller) => {
+                                init.signal?.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")), { once: true });
                                 controller.enqueue(bytes("part"));
                                 await new Promise(() => {});
                             },

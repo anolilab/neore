@@ -151,6 +151,9 @@ export interface SaveOptions {
     onFailure?: () => void;
 }
 
+/** Where the media type of a `Content-Type` value ends: its parameters (`;`) or a second, combined type (`,`). */
+const MEDIA_TYPE_END = /[,;]/u;
+
 /**
  * Reads the body chunk by chunk and aborts `controller` when no chunk arrives within {@link STALL_MS}; aborting
  * releases the connection and rejects the read.
@@ -161,21 +164,16 @@ const readBody = async (response: Response, controller: AbortController): Promis
     }
 
     const reader = response.body.getReader();
-    // A stream that does not honour the abort would leave a pending `read()` hanging, so the read races the abort.
-    const aborted = new Promise<never>((_resolve, reject) => {
-        controller.signal.addEventListener("abort", () => reject(new DOMException("The body stalled", "AbortError")), { once: true });
-    });
     const chunks: Uint8Array[] = [];
     let stall: ReturnType<typeof setTimeout> | undefined;
-
-    aborted.catch(() => undefined);
 
     try {
         for (;;) {
             clearTimeout(stall);
+            // Aborting the fetch errors its body stream, which rejects the pending `read()` below.
             stall = setTimeout(() => controller.abort(), STALL_MS);
 
-            const { done, value } = await Promise.race([reader.read(), aborted]);
+            const { done, value } = await reader.read();
 
             if (done) {
                 break;
@@ -191,7 +189,10 @@ const readBody = async (response: Response, controller: AbortController): Promis
         clearTimeout(stall);
     }
 
-    return new Blob(chunks as BlobPart[], { type: response.headers.get("content-type") ?? "" });
+    // Only the media type: a combined value such as "text/plain, image/png" would map to no extension.
+    const type = response.headers.get("content-type")?.split(MEDIA_TYPE_END, 1)[0]?.trim().toLowerCase() ?? "";
+
+    return new Blob(chunks as BlobPart[], { type });
 };
 
 const fetchBlob = async (url: string, headersDeadlineMs: number | null): Promise<Blob | undefined> => {
