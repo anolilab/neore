@@ -27,3 +27,7 @@
   `isValidClientMessageId`.
 - **`reasoningEffort` on `/chat`** — an integer 0 to 100 (the app's slider scale; the CLI's `--effort`), forwarded to
   `runChatStart` as the send's effort. The MCP `create_thread` and `send_message` tools take it too, as they are this route.
+- **`POST /threads/{threadId}/runs/{runId}/stop`** — the run id is the `streamId` `/chat` answers. It calls `abortThreadStream` with
+  `streamId`, whose live check and stop are one transaction (`stopActiveForThread`), never a check in the route. A run that is not live
+  stops nothing: an ended run a newer run replaced answers 409, the latest ended run 200 with its final status (`readRunStopOutcome`); a live run is stopped even when it is not the latest. `streamId` is a bounded string, never `v.id`, so a malformed id answers 404, not a validation 500. No MCP tool:
+  the blocking MCP chat tools return no run id.

@@ -230,6 +230,16 @@ export const zChatStartedSchema = z.object({
     threadId: z.string(),
 });
 
+export const zRunStopSchema = z.object({
+    runId: z.string(),
+    status: z.string().meta({
+        description:
+            "`stopped` when this call ended the run; otherwise the final status of a run that had already ended (`done`, `error` or `timeout`), so a retry reads the same answer.",
+    }),
+    stopped: z.boolean().meta({ description: "`true` only for the call that ended a live run." }),
+    threadId: z.string(),
+});
+
 export const zPendingRequestSchema = z.object({
     question: z.string().optional().meta({ description: "An `askUser` call's question." }),
     toolCallId: z.string(),

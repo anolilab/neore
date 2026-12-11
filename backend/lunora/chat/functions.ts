@@ -42,6 +42,7 @@ import { experimental_generateSpeech, generateImage as aiGenerateImage, generate
 import type { PaginationResult } from "lunorash/server";
 import { parseCustomModelId } from "@neore/ai/models";
 import { LunoraError } from "lunorash/server";
+import { readRunStopOutcome } from "./streaming/persistent/run-outcome";
 import { v } from "lunorash/server";
 import z from "zod/v4";
 
@@ -5797,12 +5798,43 @@ export const abortStreamByMessageId = authMutation
  */
 export const abortThreadStream = authMutation
     .use(rateLimit("chat/update"))
-    .input({ threadId: v.id("threads"), unlockProof: v.optional(v.string().max(MAX_LENGTH.short)) })
-    .output(v.object({ aborted: v.boolean() }))
-    .mutation(async ({ args: { threadId, unlockProof }, ctx: context }) => {
+    .input({
+        /** Stop this run only (the public API's run id): an ended or newer run leaves the thread's other replies running. */
+        streamId: v.optional(v.string().max(MAX_LENGTH.id)),
+        threadId: v.id("threads"),
+        unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
+    })
+    .output(
+        v.object({
+            aborted: v.boolean(),
+            /** With `streamId`: `stopped` (it was live), else `finished` or `superseded` with its `status`, or `not_found`. */
+            outcome: v.optional(v.union(v.literal("stopped"), v.literal("finished"), v.literal("superseded"), v.literal("not_found"))),
+            status: v.optional(v.string()),
+        }),
+    )
+    .mutation(async ({ args: { streamId, threadId, unlockProof }, ctx: context }) => {
         const { userId } = context.user;
 
         throwUnlessGranted(await threadGateOutcome(context, { level: "write", threadId, unlockProof, userId }), "Write access denied to this thread");
+
+        if (streamId !== undefined) {
+            // One run: the live check and the stop are one transaction (`stopActiveForThread`), so a newer run is never stopped by a stale id.
+            const stopped = await context.runMutation(internal.chat.streaming.persistent.library.stopActiveForThread, { streamId, threadId });
+
+            if (stopped) {
+                const subAgents = await cancelSubAgentRunsForStop(context, threadId, userId);
+
+                context.log.event("chat.abort_thread_stream", { aborted: true, runId: true, subAgents });
+
+                return { aborted: true, outcome: "stopped" as const };
+            }
+
+            const state = await readRunStopOutcome(context, threadId, streamId);
+
+            context.log.event("chat.abort_thread_stream", { aborted: false, outcome: state.outcome, runId: true });
+
+            return { aborted: false, ...state };
+        }
 
         // Legacy streamingMessages runs and persistent (edge-streamed) replies both count.
         const legacy = await context.runMutation(internal.agent.streams.abortActiveForThread, { threadId: threadId as Id<"threads"> });
