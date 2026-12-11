@@ -4712,6 +4712,10 @@ msgstr "Ask the agent to work in it"
 msgid "Ask your other assistant to list what it remembers, paste its answer, and choose which facts to keep. The pasted text is only read as a list of facts."
 msgstr "Ask your other assistant to list what it remembers, paste its answer, and choose which facts to keep. The pasted text is only read as a list of facts."
 
+#: src/features/chat/host/host-clone.tsx
+msgid "Asking your computer to stop the clone…"
+msgstr "Asking your computer to stop the clone…"
+
 #: src/features/settings/components/chat/chat-action-confirm-settings.tsx
 msgid "Asks before a chat is archived. Off: archiving happens on the first click."
 msgstr "Asks before a chat is archived. Off: archiving happens on the first click."
@@ -6283,6 +6287,10 @@ msgstr "Cancel run"
 #: src/features/prompts/components/prompt-list.tsx
 msgid "Cancel Selection"
 msgstr "Cancel Selection"
+
+#: src/features/chat/host/host-clone.tsx
+msgid "Cancel the clone"
+msgstr "Cancel the clone"
 
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/chat/thread/widgets/flight-widget.tsx
@@ -35348,6 +35356,10 @@ msgstr "The bundle could not be exported."
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "The bundle could not be imported."
 msgstr "The bundle could not be imported."
+
+#: src/features/chat/host/host-clone.tsx
+msgid "The cancel could not be sent. The clone is still running."
+msgstr "The cancel could not be sent. The clone is still running."
 
 #: src/features/develop/lib/use-review-messages.ts
 msgid "The change has new commits since you started this review. Submit or discard the review first, then comment on the new version."
