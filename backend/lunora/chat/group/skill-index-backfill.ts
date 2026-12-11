@@ -17,6 +17,7 @@ import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
 import { internalMutation } from "../../_generated/server";
 import { isAccountDeletionUnderway } from "../../gdpr/deletion-guard";
+import { requireOwnerShard } from "../../plugins/owner-shard";
 import { currentUserShard } from "../../lib/shard-context";
 import { mutationStore, reconcileThreadIndex } from "./skill-index";
 
@@ -115,6 +116,8 @@ export const advanceIndex = internalMutation
     .input({ userId: v.string().max(128) })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
+        // The rows belong on the owner's shard, where account erasure cleans them; a request that reached another shard writes none.
+        requireOwnerShard(args.userId, "index walk");
         await advanceOwnerIndex(ctx, args.userId);
 
         return null;

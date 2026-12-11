@@ -1190,8 +1190,11 @@ export const rotateWebhookSecret = authMutation
         return { previousSecretExpiresAt, webhookSecret: plaintextSecret };
     });
 
-/** Runs of one trigger a single call deletes; a trigger with more hands the rest to `purgeTriggerExecutions`. */
-export const TRIGGER_RUN_BATCH = 200;
+/**
+ * Runs of one trigger a single call deletes; a trigger with more hands the rest to `purgeTriggerExecutions`. A run can hold a webhook
+ * body of nearly 1 MiB and the batch is read whole, so it stays well under the shard's 32 MiB read limit.
+ */
+export const TRIGGER_RUN_BATCH = 25;
 
 /** Deletes up to one batch of a trigger's runs and says whether more may remain. */
 const deleteRunBatch = async (context: MutationCtx, triggerId: Id<"triggers">): Promise<{ deleted: number; more: boolean }> => {
@@ -1763,10 +1766,17 @@ export const createExecution = internalMutation
         sensitive: v.optional(v.boolean()),
         triggerId: v.id("triggers"),
     })
-    .output(v.id("triggerExecutions"))
+    // `null`: the trigger is gone, so no run was written.
+    .output(v.union(v.id("triggerExecutions"), v.null()))
     .mutation(async ({ args: { firing, payload, sensitive, triggerId }, ctx }) => {
         const trigger = await ctx.db.get("triggers", triggerId);
-        const keepsPayload = sensitive !== true && trigger?.eventSource?.kind !== "connector";
+
+        // A delivery that read the trigger before it was deleted must not write a run after the final cleanup: nothing would find it.
+        if (!trigger) {
+            return null;
+        }
+
+        const keepsPayload = sensitive !== true && trigger.eventSource?.kind !== "connector";
         const insertedId = await ctx.db.insert("triggerExecutions", {
             firing,
             ...(keepsPayload && { payload }),

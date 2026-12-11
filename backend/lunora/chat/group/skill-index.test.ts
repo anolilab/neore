@@ -297,6 +297,18 @@ describe("the group-chat skill index", () => {
             expect(await complete()).toBe(true);
         });
 
+        it("writes no index state on a shard that is not the owner's", async () => {
+            await manyChats(3);
+
+            await expect(
+                run(async (context) => await runInShard("someone-else", async () => await context.runMutation(advanceIndex, { userId: OWNER }))),
+            ).rejects.toThrow("owner's shard");
+
+            const state = await run(async (context) => await context.db.groupChatSkillIndex.findFirst({ where: { userId: OWNER } }));
+
+            expect(state).toBeNull();
+        });
+
         it("walks part of a larger owner's threads inline and leaves the rest", async () => {
             await manyChats(THREADS_PER_STEP * 5 + 1);
             await advance();

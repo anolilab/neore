@@ -179,9 +179,21 @@ export const updateSkillChild = internalMutation
             });
         }
 
+        // `patchRow` replaces the whole row when a field is removed, so it must start from the row as it is now: the reads and writes
+        // above gave an owner's edit or share, made on another shard, time to land, and a replace from the first read would undo it.
+        const current = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: skill._id } });
+
+        if (!current || (await skillRowHash(current)) !== link.contentHash) {
+            throw new LunoraError("CONFLICT", `The skill for "${args.entryKey}" was edited, so it is kept as it is`);
+        }
+
+        if (skillVisibility(current) !== "private") {
+            throw new LunoraError("CONFLICT", `The skill for "${args.entryKey}" was shared, so it is kept as it is`);
+        }
+
         // The slug is part of the content hash, so the row must take the planned slug or it reads as edited on the next update.
         // A field the new version leaves out is removed, so the row matches the hash recorded below.
-        await patchRow(ctx.db, "skills", skill, {
+        await patchRow(ctx.db, "skills", current, {
             category: args.category,
             config: args.config,
             description: args.description,
@@ -207,7 +219,7 @@ export const updateSkillChild = internalMutation
         // The version number is the last global write. The history row above is in the shard transaction and a global write is not rolled
         // back with it, so a version that advanced earlier would outlive a history row a later throw took away.
         if (contentChanged) {
-            await patchRow(ctx.db, "skills", skill, { currentVersion });
+            await patchRow(ctx.db, "skills", current, { currentVersion });
         }
 
         return true;

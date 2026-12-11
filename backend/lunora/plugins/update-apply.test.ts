@@ -30,6 +30,26 @@ vi.mock("../lib/patch", async (importOriginal) => {
     };
 });
 
+// A write an owner makes on another shard while the rewrite runs: it lands after the rewrite's first read of the skill.
+const interleaved = vi.hoisted(() => {
+    return { write: undefined as undefined | ((context: any) => Promise<void>) };
+});
+
+vi.mock("../skills/validators", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../skills/validators")>();
+
+    return {
+        ...original,
+        ensureSlugUnique: async (...arguments_: Parameters<typeof original.ensureSlugUnique>) => {
+            const result = await original.ensureSlugUnique(...arguments_);
+
+            await interleaved.write?.(arguments_[0]);
+
+            return result;
+        },
+    };
+});
+
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
 const HASH = "e".repeat(64);
@@ -48,6 +68,7 @@ describe("applying an update", () => {
     });
 
     afterEach(() => {
+        interleaved.write = undefined;
         harness.close();
     });
 
@@ -271,6 +292,41 @@ describe("applying an update", () => {
         const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
 
         expect(skill).not.toMatchObject({ instructions: REVISED.instructions });
+    });
+
+    it("does not undo an edit or a share the owner made after the rewrite read the skill", async () => {
+        for (const change of [{ instructions: "Changed by the owner." }, { visibility: "public" }]) {
+            harness.close();
+            harness = lunoraTest(schema as never);
+            const { installId, skillId } = await installed();
+            const generation = await run(
+                async (context) => await context.runMutation(beginUpdate, { expectedGeneration: 1, installId, targetVersion: "1.1.0", userId: OWNER }),
+            );
+
+            interleaved.write = async (context) => {
+                await context.db.patch("skills", skillId, change);
+            };
+
+            await expect(
+                run(
+                    async (context) =>
+                        await context.runMutation(updateSkillChild, {
+                            contentHash: await skillRowHash(REVISED),
+                            description: REVISED.description,
+                            entryKey: "skill:analyst",
+                            generation,
+                            installId,
+                            instructions: REVISED.instructions,
+                            name: REVISED.name,
+                            pluginVersion: "1.1.0",
+                            slug: REVISED.slug,
+                            userId: OWNER,
+                        }),
+                ),
+            ).rejects.toThrow("so it is kept as it is");
+
+            interleaved.write = undefined;
+        }
     });
 
     it("records a history revision and advances the version when a plugin update changes the instructions", async () => {

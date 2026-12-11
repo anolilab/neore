@@ -230,7 +230,7 @@ describe("uninstall of triggers", () => {
         expect(await left()).toBe(1000 - TRIGGER_RUN_BATCH);
         expect(harness.scheduler.list().map((job) => job.args)).toContainEqual({ triggerId });
 
-        for (let call = 0; call < 10 && (await left()) > 0; call += 1) {
+        for (let call = 0; call < 60 && (await left()) > 0; call += 1) {
             await run(async (context) => await context.runMutation(purgeTriggerExecutions, { triggerId }));
         }
 

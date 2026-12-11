@@ -1672,11 +1672,15 @@ describe("deleteTrigger", () => {
         expect(await runs()).toBe(before - TRIGGER_RUN_BATCH);
         expect(harness.scheduler.list().map((job) => job.args)).toContainEqual({ triggerId });
 
-        for (let call = 0; call < 10 && (await runs()) > 0; call += 1) {
+        for (let call = 0; call < 60 && (await runs()) > 0; call += 1) {
             await harness.run(async (ctx: any) => await ctx.runMutation(purgeTriggerExecutions, { triggerId }));
         }
 
         expect(await runs()).toBe(0);
+    });
+
+    it("deletes a batch small enough to read whole when every run holds a body near 1 MiB", () => {
+        expect(TRIGGER_RUN_BATCH * 1024 * 1024).toBeLessThan(32 * 1024 * 1024);
     });
 
     it("schedules the run purge with a retry that never gives up, from the delete and from the purge itself", async () => {
@@ -3142,6 +3146,18 @@ describe("the run log of a mail watcher", () => {
         const executionId = await harness.run(async (ctx: any) => await ctx.runMutation(createExecution, { firing: NOW, payload, triggerId }));
 
         expect(await executionOf(executionId)).not.toHaveProperty("payload");
+    });
+
+    it("writes no run for a trigger that no longer exists", async () => {
+        const triggerId = await insertTrigger({ type: "event" });
+
+        await harness.run(async (ctx: any) => await ctx.db.delete("triggers", triggerId));
+
+        expect(await harness.run(async (ctx: any) => await ctx.runMutation(createExecution, { firing: NOW, payload: "late", triggerId }))).toBeNull();
+
+        const rows = await harness.run(async (ctx: any) => await ctx.db.query("triggerExecutions").collect());
+
+        expect(rows).toHaveLength(0);
     });
 
     it("keeps the payload of a run that is not about mail, as before", async () => {
