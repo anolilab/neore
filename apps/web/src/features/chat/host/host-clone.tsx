@@ -188,7 +188,14 @@ const HostClone: FC<HostCloneProps> = ({ ended, folderLabel, sessionId, threadId
                     </p>
                     {/* Only once the backend has the call: before that there is nothing to name. */}
                     {state.kind === "running" && (
-                        <Button className="any-pointer-coarse:min-h-11" disabled={cancelling} onClick={cancel} type="button" variant="outline">
+                        // `aria-disabled`, not `disabled`: pressing it must not drop a keyboard user's focus, which a disabled button loses.
+                        <Button
+                            aria-disabled={cancelling || undefined}
+                            className="aria-disabled:pointer-events-none aria-disabled:opacity-50 any-pointer-coarse:min-h-11"
+                            onClick={cancel}
+                            type="button"
+                            variant="outline"
+                        >
                             {t`Cancel the clone`}
                         </Button>
                     )}

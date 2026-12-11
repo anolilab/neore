@@ -269,7 +269,11 @@ describe("cancel a running clone", () => {
 
         await open();
 
-        expect((screen.getByRole("button", { name: "Cancel the clone" }) as HTMLButtonElement).disabled).toBe(true);
+        const button = screen.getByRole("button", { name: "Cancel the clone" }) as HTMLButtonElement;
+
+        // Not natively disabled: focus stays on it for a keyboard user, and a press while it is on its way does nothing (the hook ignores it).
+        expect(button.getAttribute("aria-disabled")).toBe("true");
+        expect(button.disabled).toBe(false);
         expect(screen.getByRole("status").textContent).toContain("Asking your computer to stop the clone");
     });
 
@@ -281,6 +285,6 @@ describe("cancel a running clone", () => {
         await open();
 
         expect(screen.getByRole("status").textContent).toContain("The cancel could not be sent. The clone is still running.");
-        expect((screen.getByRole("button", { name: "Cancel the clone" }) as HTMLButtonElement).disabled).toBe(false);
+        expect(screen.getByRole("button", { name: "Cancel the clone" }).getAttribute("aria-disabled")).toBeNull();
     });
 });
