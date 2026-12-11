@@ -331,10 +331,12 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
                 }
             }
 
-            // What this tab holds, not what it wrote: its memory is still the older copy, so the next write measures against that.
+            const written = base.setItem(name, { ...value, state: { ...value.state, preferences: merged } });
+
+            // This tab's memory moves on only once the write is accepted: a failed write (storage full) leaves the older copy in place.
             known = mine;
 
-            return base.setItem(name, { ...value, state: { ...value.state, preferences: merged } });
+            return written;
         },
     };
 };
