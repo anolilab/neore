@@ -40,6 +40,14 @@ export default createConfig(
         },
     },
     {
+        files: ["**/*.{ts,tsx}"],
+        rules: {
+            // module-replacements 3.5 started flagging `jszip` (use `fflate`) and `@ungap/structured-clone` (use the native
+            // `structuredClone`). Moving off them is its own change, not part of a dependency refresh.
+            "e18e/ban-dependencies": ["error", { allowed: ["jszip", "@ungap/structured-clone"] }],
+        },
+    },
+    {
         files: ["**/src/routes/**/*.tsx", "**/src/routes/api/**/*.ts"],
         rules: {
             "import/exports-last": "off",
