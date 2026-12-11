@@ -87,7 +87,7 @@ describe("uninstall", () => {
         });
 
         expect(result.kept).toEqual([]);
-        expect(result.removed).toBeGreaterThan(0);
+        expect(result.removed).toBe(1);
 
         const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
         const { page: links } = await run(async (context) => await context.db.pluginItems.findMany({ where: { installId } }));
