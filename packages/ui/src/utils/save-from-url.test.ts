@@ -303,10 +303,13 @@ describe(saveFromUrl, () => {
             expect(signals[0]?.aborted).toBe(false);
             expect(onFailure).not.toHaveBeenCalled();
 
+            // Checked before awaiting the save: a missed abort fails here instead of leaving the save pending.
             await vi.advanceTimersByTimeAsync(1);
-            await saving;
 
             expect(signals[0]?.aborted).toBe(true);
+
+            await saving;
+
             expect(onFailure).toHaveBeenCalledTimes(1);
             expect(clickedLinks()).toEqual([{ download: "stuck.txt", href: "https://api.test/stuck", target: "_blank" }]);
 
@@ -349,9 +352,11 @@ describe(saveFromUrl, () => {
             expect(signals[0]?.aborted).toBe(false);
 
             await vi.advanceTimersByTimeAsync(1);
-            await saving;
 
             expect(signals[0]?.aborted).toBe(true);
+
+            await saving;
+
             expect(onFailure).toHaveBeenCalledTimes(1);
         });
 
@@ -541,19 +546,36 @@ describe(saveOnClick, () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    it("forwards its options to the save", async () => {
-        // `saveOnClick` returns nothing to await. The fake clock lets `runAllTimersAsync` drain the failure path, so a
-        // forwarding regression fails the assertion instead of leaving the test waiting on a callback that never runs.
+    it("forwards its options to the save: no header deadline, and the failure callback", async () => {
+        // `saveOnClick` returns nothing to await, so the fake clock drives the save. A response held past the default
+        // header deadline is still waiting only if `headersDeadlineMs: null` reached the save; the failure callback then
+        // runs once, and the fallback opens the URL in a new tab.
         vi.useFakeTimers();
 
         try {
             const onFailure = vi.fn();
+            let signal: AbortSignal | null | undefined;
 
-            vi.stubGlobal("fetch", answer("", "text/plain", false));
-            saveOnClick("https://api.test/a", "a.txt", undefined, { onFailure })(click());
+            vi.stubGlobal(
+                "fetch",
+                vi.fn(async (_url: string, init?: RequestInit) => {
+                    signal = init?.signal;
+
+                    // Headers arrive well past the default deadline; an aborted signal would not reach the response.
+                    await new Promise((resolve) => {
+                        setTimeout(resolve, HEADERS_DEADLINE_MS * 5);
+                    });
+
+                    return new Response("", { status: 403 });
+                }),
+            );
+
+            saveOnClick("https://api.test/a", "a.txt", undefined, { headersDeadlineMs: null, onFailure })(click());
             await vi.runAllTimersAsync();
 
+            expect(signal?.aborted).toBe(false);
             expect(onFailure).toHaveBeenCalledTimes(1);
+            expect(clickedLinks()).toEqual([{ download: "a.txt", href: "https://api.test/a", target: "_blank" }]);
         } finally {
             vi.useRealTimers();
         }
@@ -584,46 +606,5 @@ describe(saveOnClick, () => {
         saveOnClick(undefined, "a.txt")(event);
 
         expect(event.preventDefault).not.toHaveBeenCalled();
-    });
-});
-
-describe("saveOnClick header deadline", () => {
-    // Restored here, not only mid-test, so a failed assertion cannot leave fake timers on for the tests after it.
-    afterEach(() => {
-        vi.useRealTimers();
-    });
-
-    it("keeps a null header deadline from the click, so a slow response is not cut off", async () => {
-        vi.useFakeTimers();
-        const held: { answer: (response: Response) => void; signal: AbortSignal | null | undefined } = {
-            answer: () => {},
-            signal: undefined,
-        };
-
-        vi.stubGlobal(
-            "fetch",
-            vi.fn((_url: string, init?: RequestInit) => {
-                held.signal = init?.signal;
-
-                return new Promise<Response>((resolve) => {
-                    held.answer = resolve;
-                });
-            }),
-        );
-        const event = { altKey: false, button: 0, ctrlKey: false, defaultPrevented: false, metaKey: false, preventDefault: () => {}, shiftKey: false };
-
-        saveOnClick("https://api.test/slow-click", "slow.txt", undefined, { headersDeadlineMs: null })(event as unknown as MouseEvent<HTMLAnchorElement>);
-        vi.advanceTimersByTime(HEADERS_DEADLINE_MS * 5);
-
-        expect(held.signal?.aborted).toBe(false);
-        vi.useRealTimers();
-        // Finish the held save, so no request stays pending after the test.
-        held.answer(new Response("slow", { headers: { "content-type": "text/plain" } }));
-
-        await vi.waitFor(() => {
-            expect(clickedLinks()).toHaveLength(1);
-        });
-        // The click saves the blob under the file's name; a new tab would open the original URL instead.
-        expect(clickedLinks()).toEqual([{ download: "slow.txt", href: "blob:https://app.test/1", target: "" }]);
     });
 });
