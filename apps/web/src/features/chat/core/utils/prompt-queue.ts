@@ -46,7 +46,7 @@ const SEARCH_MODES: Record<SearchMode, true> = {
     youtube: true,
 };
 
-export const isSearchMode = (value: unknown): value is SearchMode => typeof value === "string" && Object.hasOwn(SEARCH_MODES, value);
+const isSearchMode = (value: unknown): value is SearchMode => typeof value === "string" && Object.hasOwn(SEARCH_MODES, value);
 
 const MAX_MODEL_ID_LENGTH = 200;
 
