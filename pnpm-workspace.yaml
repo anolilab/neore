@@ -101,7 +101,7 @@ catalogs:
     workers-ai-provider: 4.0.1
   analytics:
     "@posthog/react": 1.11.3
-    posthog-js: 1.458.4
+    posthog-js: 1.458.6
     posthog-node: 6.8.4
     # The real-user load timing reporter (apps/web lib/analytics/load-timing); the version posthog-js already pulls in.
     web-vitals: 6.2.3
@@ -126,18 +126,13 @@ catalogs:
     # "Network connection lost.") as one failed request instead of exiting the
     # dev server — the crash the old 4.124.0 pin lived with. The bump ships a new
     # workerd binary; a per-app firewall (OpenSnitch) must allow it once.
-    # HELD AT 1.x — 2.0.1 stops reading `wrangler.jsonc` and fails every build with "Found
-    # `wrangler.jsonc` but no `cloudflare.config.ts`" (migrate with `cf migrate --bundler vite`).
-    # The backend, Alchemy and the Lunora bindings still read the Wrangler files.
-    "@cloudflare/vite-plugin": 1.70.1
+    "@cloudflare/vite-plugin": 1.72.1
     # wrangler peer-requires ^5.<its workerd date> — 4.145.0 wants ^5.20260930.2.
     # Bump with wrangler.
     # `packages/client-runtime` declares this as a devDependency though it imports no types from it: without that,
     # pnpm resolves an older copy for that importer, so its `@lunora/react` peer differs from apps/web's and the
     # SSR render throws "useLunora must be used inside <LunoraProvider />". Keep it, or re-check that peer hash.
-    # HELD AT 5.20261120.1 — a newer version gives `packages/client-runtime` and `apps/web` different
-    # `@lunora/react` peer hashes. The next bump must move both importers together.
-    "@cloudflare/workers-types": 5.20261120.1
+    "@cloudflare/workers-types": 5.20261208.1
     "@crxjs/vite-plugin": 3.0.0
     "@prosopo/vite-plugin-watch-workspace": 2.6.33
     # `@vitejs/plugin-react` and `@lingui/vite-plugin` peer on it; 0.3 is accepted
@@ -160,7 +155,6 @@ catalogs:
     esbuild: 0.28.2
     # The React Compiler's native port, run by `@vitejs/plugin-react` (`compiler` option); its peer range is
     # >=0.152.0 <0.157.0, so move it together with the plugin.
-    # HELD AT 0.156: `@vitejs/plugin-react` 6.3.1 peers on >=0.152.0 <0.157.0 (0.158 is out).
     oxc-transform-react: 0.156.0
     sharp: 0.35.6
     svgo: 4.1.0
@@ -173,7 +167,7 @@ catalogs:
     vite-plugin-zip-pack: ^1.2.4
     workbox-build: 7.4.1
     workbox-window: 7.4.1
-    wrangler: 4.172.1
+    wrangler: 4.173.0
   bundler:
     "@swc-node/register": ~1.12.1
     "@swc/cli": 0.8.2
@@ -189,7 +183,7 @@ catalogs:
     # happened to sit in the tree and `pnpm dedupe` flipped between "with" and
     # "without" on every run, so `pnpm dedupe --check` (part of `pnpm lint`)
     # could never pass. EXACT: packem 4's `@visulima/packem-share` pins rollup
-    # exactly (4.70.1 for packem 4.0.8) — move with packem.
+    # exactly (4.67.4 for packem 4.0.5) — move with packem.
     rollup: 4.70.1
     tslib: ^2.9.1
   canvas-spreadsheet:
@@ -202,14 +196,10 @@ catalogs:
     read-excel-file: 9.3.25
     rxjs: ^7.8.2
   charts:
-    # HELD AT 12 — 13 replaces the change arrays with Changesets and removes `applyNodeChanges` and
-    # `applyEdgeChanges`; `apps/web/src/features/workflow/stores/workflow-store.ts` and its history tests
-    # need a rewrite (TS2305, TS2345).
     "@xyflow/react": 12.12.1
     recharts: 3.11.3
   cli:
     "@visulima/vis": 6.8.0
-    # HELD AT 4 — 6.0.0 requires Node ^24.22.3 (or ^22.23.5, >=26.13.1); `.nvmrc` and CI pin 24.22.1.
     commitizen: ^4.3.2
     jiti: 2.7.0
     plop: 4.0.5
@@ -260,8 +250,6 @@ catalogs:
     react-number-format: 5.4.5
   fumadocs:
     fumadocs-core: 16.20.3
-    # HELD AT 15 — 16 ships no `fumadocs-mdx` binary, which `apps/web`'s postinstall runs to generate
-    # `.source/` (imported by the typecheck).
     fumadocs-mdx: 15.6.4
     fumadocs-ui: 16.20.3
   i18n:
@@ -321,7 +309,6 @@ catalogs:
     "@eslint-community/eslint-plugin-eslint-comments": 4.8.1
     eslint-plugin-no-secrets: 2.3.3
     eslint-plugin-regexp: 3.3.3
-    # HELD AT 4.2.2: `@anolilab/eslint-config` 31.0.3 pins exactly this, and oxlint must load the same rule code.
     eslint-plugin-sonarjs: 4.2.2
     oxfmt: 0.82.0
     oxlint: 1.97.0
@@ -400,7 +387,6 @@ catalogs:
     "@visulima/health-check": 6.0.0
     creem: 2.3.0
     cookie-es: 3.1.1
-    # HELD ON 4.x — 5.0.1 is out, but `@lunora/server` depends on `hono ^4.13.23`.
     hono: 4.13.24
   state:
     zustand: 5.1.0
@@ -426,7 +412,7 @@ catalogs:
     # and `apps/web/vite.config.ts` aliases every `mermaid` import to this copy's
     # `dist/mermaid.esm.min.mjs` — which 12 makes unparseable for Vite's
     # es-module-lexer. 12 also re-lays-out and recolours existing diagrams.
-    mermaid: 12.3.0
+    mermaid: 12.4.1
   tanstack:
     "@tanstack/eslint-plugin-query": 5.108.7
     "@tanstack/eslint-plugin-router": 1.163.0
@@ -450,7 +436,7 @@ catalogs:
     "@tanstack/react-router-ssr-query": 1.167.3
     "@tanstack/react-start": 1.170.1
     "@tanstack/react-table": 9.3.1
-    "@tanstack/react-virtual": 3.14.33
+    "@tanstack/react-virtual": 3.14.34
     "@tanstack/store": 0.11.3
   test:
     "@playwright/test": 1.65.2
@@ -463,7 +449,7 @@ catalogs:
     "@vitest/ui": 5.1.2
     axe-core: 4.14.1
     fake-indexeddb: 6.2.9
-    jsdom: 31.0.1
+    jsdom: 31.1.0
     msw: 3.0.10
     playwright: 1.65.2
     vitest: 5.1.2
@@ -518,7 +504,7 @@ catalogs:
     "@types/babel__core": 7.20.5
     "@types/chrome": 0.3.10
     "@types/json-schema": ^7.0.15
-    "@types/node": 26.6.11
+    "@types/node": 26.6.12
     "@types/papaparse": 5.5.2
     "@types/react": 19.3.3
     "@types/react-dom": 19.3.0
@@ -561,9 +547,7 @@ catalogs:
     mediabunny: 1.66.6
     my-ua-parser: ^2.0.4
     nanoid: 6.0.2
-    # Held at 8.1.0: 8.1.1 drops `activeFormattingElements.entries` from the parser, which
-    # `services/browser-renderer/src/served-form.ts` reads to bound the work of its tokenizer
-    # (TS2339 under lint:types). Move it together with that file.
+    # Held at 8.1.0: 8.1.1 drops `activeFormattingElements.entries`, which `services/browser-renderer/src/served-form.ts` reads (TS2339).
     parse5: 8.1.0
     pptxgenjs: 4.0.1
     react-hotkeys-hook: 5.4.0
@@ -630,17 +614,6 @@ allowBuilds:
   workerd: true
 
 overrides:
-  # GHSA-4x5r-pxfx-6jf8. Kept inside 7.x deliberately: 8.0.1 is also in the tree
-  # and the react-compiler plugin is pinned to 7.x on purpose (see the
-  # `@babel/types` note above), so an unconditional `>=7.29.6` would resolve to
-  # 8.x and split that arrangement.
-  "@babel/core@<7.29.6": 7.29.7
-  "@babel/plugin-transform-modules-systemjs@>=7.12.0 <=7.29.3": ">=7.29.4"
-  # node-forge <=1.4.3 (PEM ReDoS, PKCS#12 MAC forgery, TLS DoS, basicConstraints
-  # bypass, AES-GCM tag length, Ed25519 small-order keys, among others; 1.4.3 reads
-  # multi-prime RSA keys as two-prime, GHSA-w73w-hhm4-q25p), all fixed in 1.4.4.
-  # Reached only through the Expo CLI chain (@expo/code-signing-certificates).
-  "node-forge@<=1.4.3": 1.4.4
   # Babel 7's traverse gets the Babel 7 types it was built for. The React
   # Compiler checks patterns with `path.isLVal()`, which @babel/traverse answers
   # from ITS @babel/types; under the global 8.0.4 override that dropped
@@ -650,70 +623,16 @@ overrides:
   # Scoped to traverse@7: lingui's `@babel/types` peer is untouched, so the
   # single-lingui-instance guarantee below still holds. Check a component in the
   # served dev module: compiled code starts with `const $ = _c(n)`.
-  "@babel/traverse@7>@babel/types": 7.29.8
-  # Pin ONE copy, and keep it in step with the `better-auth` catalog entry —
-  # each release depends on the same core version, so leaving this at an older version splits core
-  # into two peer-hashed instances and `BetterAuthPlugin` stops being assignable
-  # (nine errors in `lunora/auth.ts` naming none of our own properties).
+  "@babel/traverse@7>@babel/types": 7.29.18
   # `@babel/types` is a peer of `@lingui/react`, and two copies of it split
   # lingui into two peer-hashed instances — which means TWO React contexts.
   # `apps/web` mounts `I18nProvider` on one and `packages/ui` calls `useLingui()`
   # against the other, so the hook returns null and any UI component using it
   # crashes with "Cannot destructure property ... as it is null". The data grid
   # was the visible casualty. One copy only.
-  "@babel/types": 8.0.6
-  "@better-auth/core": 1.7.30
-  "@eslint/plugin-kit@<0.3.3": ">=0.5.0"
-  "@grpc/grpc-js@<1.14.5": ">=1.14.5"
+  "@babel/types": 8.1.6
   "@hono/node-server@<1.19.10": ">=1.19.10"
   "@hono/node-server@<2.1.6": ">=2.1.6"
-  "@humanfs/node@<0.16.8": ">=0.16.8"
-  "@langchain/core@<0.3.80": ">=0.3.80"
-  # @lunora/auth@alpha.63 peer-depends on better-auth 1.7.0-rc.2; the catalog now
-  # matches. The override still pins ONE copy of @better-auth/core, because:
-  # Two copies of `BetterAuthPlugin` are structurally identical but nominally
-  # distinct, so every plugin we pass to `createAuth` fails to typecheck against
-  # the other copy's `AuthContext` — a 40-line assignability error that names no
-  # property of ours. Pin one.
-  "@modelcontextprotocol/sdk@<1.25.2": ">=1.25.2"
-  "@opentelemetry/core@<2.8.0": ">=2.8.0"
-  "@protobufjs/utf8@<=1.1.0": ">=1.1.1"
-  # Every @tiptap/* package must sit on ONE version: their peer ranges pin each
-  # other exactly, so a split makes pnpm emit `unmet peer @tiptap/extension-list
-  # @3.30.1: found 3.30.4` and leaves two copies of the extension graph.
-  # The 30 packages the app declares are pinned through the `tiptap` catalog;
-  # these 19 arrive transitively via `reactjs-tiptap-editor`, which asks for
-  # `^3.29.2` and so was satisfied by whatever the lockfile already held
-  # (3.30.0/3.30.1). 3.30.4 is inside its range — this only forces the
-  # re-resolve pnpm had no reason to do on its own.
-  "@tiptap/extension-blockquote": 3.35.2
-  "@tiptap/extension-bold": 3.35.2
-  "@tiptap/extension-bubble-menu": 3.35.2
-  "@tiptap/extension-bullet-list": 3.35.2
-  "@tiptap/extension-code": 3.35.2
-  "@tiptap/extension-code-block": 3.35.2
-  "@tiptap/extension-collaboration": 3.35.2
-  "@tiptap/extension-collaboration-caret": 3.35.2
-  "@tiptap/extension-details": 3.35.2
-  "@tiptap/extension-drag-handle": 3.35.2
-  "@tiptap/extension-drag-handle-react": 3.35.2
-  # Also pinned through the catalog above for apps/web; this keeps reactjs-tiptap-editor on the same copy (^3.29.2 otherwise).
-  "@tiptap/extension-emoji": 3.35.2
-  "@tiptap/extension-floating-menu": 3.35.2
-  "@tiptap/extension-heading": 3.35.2
-  "@tiptap/extension-horizontal-rule": 3.35.2
-  "@tiptap/extension-italic": 3.35.2
-  "@tiptap/extension-list-item": 3.35.2
-  "@tiptap/extension-mention": 3.35.2
-  "@tiptap/extension-node-range": 3.35.2
-  "@tiptap/extension-ordered-list": 3.35.2
-  "@tiptap/extension-strike": 3.35.2
-  "@tiptap/extension-table-of-contents": 3.35.2
-  "@tiptap/markdown": 3.35.2
-  "@tiptap/suggestion": 3.35.2
-  "@tootallnate/once@<3.0.1": ">=3.0.1"
-  "@vitest/browser@<4.1.10": ">=4.1.10"
-  "@xhmikosr/decompress@<11.1.3": ">=11.1.3"
   # GHSA-6gmq-8vp8-gcm6, and the two 0.8.x entries this replaces. One range, not
   # three: pnpm rewrites the DECLARED spec, so `mammoth`'s `^0.8.6` matched the
   # old `<0.8.13` rule, landed on 0.9.10, and then satisfied `>=0.8.13` forever —
@@ -722,18 +641,13 @@ overrides:
   "@xmldom/xmldom@<0.9.12": ">=0.9.12"
   # GHSA on glob 10.5.0 (AbortSignal cancellation bypass). Pulled in by @bacons/apple-targets, which runs at prebuild only.
   "glob@10.5.0": 11.1.0
-  # GHSA-qxr8-q827-836c for the 14.x copies (rimraf, e2b); the 13.x ones are in ignoreGhsas.
-  glob@>=14.0.0 <14.0.6: "^14.0.6"
   # plist 3.1.0 still needs @xmldom/xmldom 0.8 and calls its parser without a mime type,
   # so the 0.9.12 pin above broke electron-builder's Info.plist read on macOS. 3.1.1 moved
   # to the 0.9 line; this override sends the old range there, with the security pin intact.
   "plist@<3.1.1": "3.1.1"
-  ai@<6.0.35: ">=6.0.35"
   # @visulima/error asks for `ai >=7.0.14` and would resolve the newest; keep it on the
   # catalog's copy (see the `ai` hold in the catalog) so one `ai` serves our code.
   "@visulima/error>ai": 7.0.139
-  ajv@>=7.0.0-alpha.0 <8.18.0: ">=8.18.0"
-  axios@>=1.0.0 <=1.13.4: ">=1.13.5"
   # ...but NOT for the React Compiler. It declares `@babel/types@^7.26.0`;
   # Babel 8 removed `AssignmentPattern` from the `LVal` alias, and under 8.x the
   # compiler throws `Todo: Expected object property value to be an LVal, got:
@@ -744,179 +658,51 @@ overrides:
   # see the `@babel/traverse@7>@babel/types` entry. Build-time only, outside the
   # lingui context graph above, so its own 7.x copy cannot reintroduce the
   # two-instance crash.
-  "babel-plugin-react-compiler>@babel/types": 7.29.8
-  basic-ftp@<5.2.0: ">=5.2.0"
-  basic-ftp@<=5.2.1: ">=5.2.2"
-  basic-ftp@<=5.2.2: ">=5.3.0"
-  basic-ftp@<=5.3.0: ">=5.3.1"
-  basic-ftp@=5.2.0: ">=5.2.1"
-  better-auth@<1.4.2: ">=1.4.10"
-  better-auth@<1.6.22: ">=1.6.22"
-  # GHSA-qhr7-859c-m2p7, GHSA-6j4f-fj2g-mc7p, GHSA-q2hr-2g5m-vwhr. The 1.x copy
-  # stays on 1.x: it is what minimatch@3 (kept CJS on purpose, see below) loads.
-  brace-expansion@<1.1.21: "^1.1.21"
-  brace-expansion@>=3.0.0 <5.0.12: ">=5.0.12"
-  brace-expansion@>=5.0.0 <5.0.6: ">=5.0.6"
-  # GHSA-ggr8-5vv4-36mx (stack exhaustion on recursive object graphs). Reached
-  # only through `alchemy > drizzle-orm > prisma > @prisma/config`, which is
-  # optional-peer machinery this repo never loads — but it is the one unignored
-  # finding, so it fails the deploy job's `pnpm audit --audit-level=moderate`
-  # before the job reaches anything else. Patched rather than added to
-  # `ignoreGhsas`: the fix costs nothing here.
-  browserslist@<=4.28.6: ">=4.28.7"
+  "babel-plugin-react-compiler>@babel/types": 7.29.18
   # GHSA-ghv9-86vm-4v8m (Windows batch-file command injection). Same major; eslint, expo's
   # spawn-async and @ai-sdk/mcp ask for ^7.
   cross-spawn@>=7.0.0 <7.1.0: "^7.1.2"
-  deepmerge-ts@<8.0.0: ">=8.0.0"
-  defu@<=6.1.4: ">=6.1.5"
-  diff@>=6.0.0 <8.0.3: ">=8.0.3"
-  dompurify@<3.5.0: ">=3.5.0"
-  drizzle-orm@<0.45.2: ">=0.45.2"
-  effect@<3.20.0: ">=3.20.0"
+  # GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff (selector parser: delimiter re-emit, stack overflow on nested
+  # selectors). svgo and node-html-parser (through css-select 5/6) ask for 6.x/7.x; their selectors parse the same on 8.1.
+  css-what@<8.1.0: ^8.1.0
   # Moves with the `iac` catalog's effect/platform-node: platform-node 4.0.5 asks for
   # `^4.0.5`, which reuses a 4.1.x shared package that peers on `effect ^4.1`.
   "@effect/platform-node>@effect/platform-node-shared": 4.0.5
-  express-rate-limit@>=8.2.0 <8.2.2: ">=8.2.2"
-  # GHSA-v422-hmwv-36x6. Only `express` pulls a vulnerable copy.
-  express>body-parser: ">=2.4.0"
-  # Kept on 3.x. The open-ended `>=3.1.x` targets these replaced moved ajv's
-  # `^3.0.1` onto 4.1.3, which then drew four advisories of the 4.x line
-  # (GHSA-qw65-cvwx-89v3, GHSA-58mr-gqgx-xq4g, GHSA-hrr3-gc8f-f4qj,
-  # GHSA-jvvf-x445-j334); 3.1.8 is outside all of them.
-  fast-uri@<3.1.5: "^3.1.5"
-  fast-xml-builder@<=1.1.6: ">=1.1.7"
-  fast-xml-builder@=1.1.5: ">=1.1.6"
-  fast-xml-parser@>=4.0.0-beta.0 <4.5.4: ">=4.5.4"
-  fast-xml-parser@>=5.0.0 <5.3.8: ">=5.3.8"
-  fflate@>=0.4.5 <0.4.9: ">=0.4.9 <0.5.0"
-  fflate@>=0.7.0 <0.7.5: ">=0.7.5 <0.8.0"
-  file-type@>=20.0.0 <=21.3.1: ">=21.3.2"
-  form-data@>=4.0.0 <4.0.4: ">=4.0.5"
-  form-data@>=4.0.0 <4.0.6: ">=4.0.6"
-  handlebars@>=4.0.0 <=4.7.9: ">=4.7.10"
-  http-cache-semantics@<=4.2.0: ">=4.3.0"
   # One copy, in step with the `server` catalog: `@lunora/*` pins hono exactly, and
   # `@visulima/pail`'s middleware typed against another copy fails `app.use` (TS2769).
   hono: 4.13.24
-  immutable: ">=5.1.8"
-  immutable@>=4.0.0-rc.1 <4.3.8: ">=4.3.8"
-  immutable@>=5.0.0-beta.1 <5.1.8: ">=5.1.8"
   # GHSA-238p-pmpm-9mq7 (prototype pollution bypassing trust). Mermaid and the math
   # plugins pin katex 0.16.x; the catalog only covers the direct dependency.
   katex@<0.18.2: ">=0.18.2"
   # GHSA-w3rx-r6r6-pgpr, GHSA-5p2g-fcmc-qvqq. pptxgenjs pins image-size ^1.2.1,
   # which the advisory covers; 2.0.4 is the first patched release.
+  # GHSA-px8p-9vwx-vf98 (unzipSync loops on a malformed ZIP64 archive). satori 0.33.5 asks for fflate 0.7.x; 0.7.5 is the patched release of that line.
+  fflate@>=0.7.0 <0.7.5: ">=0.7.5 <0.8.0"
   image-size@<=2.0.2: ">=2.0.4"
-  ip-address@<=10.1.0: ">=10.1.1"
-  ip-address@<=10.3.0: ">=10.3.1"
-  ip-address@<=10.7.0: ">=10.7.1"
-  # GHSA-rxp7-6hxx-x8q5 (Address6 zone identifier, quadratic time), via
-  # express-rate-limit. Fixed in 10.7.4; the tree had 10.7.3.
-  ip-address@<=10.7.3: ">=10.7.4"
-  # `jose` is a peer of `@better-auth/core`, so two copies of it split core into
-  # two peer-hashed instances — and `BetterAuthPlugin` is nominal across
-  # instances, so every plugin passed to `createAuth` stops typechecking. That is
-  # exactly what a dependency bump did here: `better-auth`'s core resolved
-  # jose 6.2.5 while `@better-auth/api-key`'s resolved 6.2.8. One copy only.
-  jose: 6.3.1
-  js-cookie@<=3.0.5: ">=3.0.7"
-  js-yaml@<3.14.2: ">=4.1.1"
   js-yaml@>=4.0.0 <4.3.2: ">=4.3.2 <5.0.0"
-  jsondiffpatch@<0.7.2: ">=0.7.2"
-  launch-editor@<2.14.2: ">=2.14.2"
   linkify-it@<5.0.2: ">=5.0.2"
   lodash-es@>=4.0.0 <=4.17.22: ">=4.17.23"
   lodash@>=4.0.0 <=4.17.22: ">=4.17.23"
-  mermaid@>=10.9.0-rc.1 <10.9.4: ">=10.9.4"
-  mermaid@>=11.0.0-alpha.1 <11.16.1: ">=11.16.1"
-  # Never open-ended. ">=3.1.4" resolves to the newest minimatch, which drops the CJS
-  # default export — every consumer declaring `minimatch: ^3.x` (eslint-plugin-jsx-a11y
-  # among them) blows up with `(0, _minimatch.default) is not a function`. ">=10.2.3"
-  # let `pnpm dedupe` hand typescript-estree minimatch 11, which removed `makeRe`, and no
-  # ESLint config loaded. The 5.x/9.x/10.x consumers share the one 10.x copy (the
-  # GHSA-g3hv ignore below covers it); 11 stays with glob 14, which asks for it.
-  minimatch@<3.1.4: "^3.1.4"
-  minimatch@>=10.0.0 <10.2.3: ^10.2.3
-  minimatch@>=5.0.0 <5.1.8: ^10.2.3
-  minimatch@>=9.0.0 <9.0.7: ^10.2.3
-  # GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75 and GHSA-c859-jr93-m5j4 for the 11.x copies
-  # (eslint, glob 14). The 10.x ones have no fix in their major and are in ignoreGhsas.
-  minimatch@>=11.0.0 <11.0.8: ^11.0.8
-  moment@>=2.29.2 <2.31.0: ">=2.31.0"
-  mysql2@<=3.23.0: ">=3.23.1"
   nanoid@<3.3.17: ">=3.3.17"
   nanoid@<3.3.8: ">=3.3.8"
   nanoid@>=4.0.0 <5.0.9: ">=5.0.9"
   nanoid@>=4.0.0 <5.1.16: ">=5.1.16"
-  node-forge@<1.3.2: ">=1.3.3"
-  # jsdom 31's parser stream calls `tokenizer.flushCharacters`, new in parse5 8.1.0, but
-  # declares `parse5: ^8.0.0`, so pnpm reused the 8.0.1 already in the tree and every jsdom
-  # test environment died with "flushCharacters is not a function". Drop once it declares ^8.1.0.
-  "parse5-parser-stream@8>parse5": ^8.1.0
-  path-to-regexp@>=8.0.0 <8.4.0: ">=8.4.0"
-  picomatch@<2.3.2: ">=2.3.2"
-  picomatch@>=4.0.0 <4.0.4: ">=4.0.4"
-  piscina@<4.9.3: ">=4.9.3"
-  piscina@>=5.0.0 <5.3.2: ">=5.3.2"
-  playwright@<1.55.1: ">=1.57.0"
   # GHSA-rj75-hqrm-r3gf has no 6.x fix, and `@tailwindcss/typography` exact-pins
   # 6.0.10; its `parse`/`walk` use is the same on 7.x.
   postcss-selector-parser@<7.1.6: 7.1.6
-  postcss@<8.5.10: ">=8.5.10"
-  postcss@<=8.5.22: ">=8.5.23"
-  preact@>=10.28.0 <10.28.2: ">=10.28.2"
-  protobufjs@<7.5.5: ">=7.5.5"
-  protobufjs@<8.6.6: ">=8.6.6"
-  protobufjs@<=7.5.5: ">=7.5.6"
-  protobufjs@<=7.5.7: ">=7.5.8"
-  qs@>=2.2.5 <6.16.0: ">=6.16.0"
-  # GHSA-vcc3-ghjq-m6fr. Only `query-string` pulls a vulnerable copy.
-  query-string>decode-uri-component: ">=0.5.0"
-  react-router@>=7.0.0 <7.12.0: ">=7.12.0"
-  rollup@<2.80.0: ">=2.80.0"
-  rollup@>=4.0.0 <4.59.0: ">=4.59.0"
   # GHSA-wx4j-mvgx-mqwp (SVG escaping). `@vercel/og` 1.0.1 pins satori 0.29.0 exactly;
   # 0.33.5 is the lowest patched release, so the jump stays as small as possible.
   satori@<0.33.5: 0.33.5
-  semver@>=7.0.0 <7.5.2: ">=7.7.3"
-  # GHSA-9wx9-5pv9-3349 and the typed-array constructor advisory: 1.6.11 is the lowest patched
-  # release, pinned with its plugins so the pair stays matched (1.7.x is not a day old yet).
-  seroval-plugins@<1.6.11: 1.6.11
-  seroval@<1.6.11: 1.6.11
-  sharp@<0.35.5: ">=0.35.5"
-  shell-quote@<=1.8.4: ">=1.9.0"
-  shell-quote@>=1.1.0 <=1.8.3: ">=1.8.4"
-  shiki: 4.5.0
-  smol-toml@<=1.8.0: ">=1.9.0 <2.0.0"
-  svelte@<=5.55.6: 5.55.10
-  svgo@>=4.0.0 <4.0.2: ">=4.0.2"
-  # Windows command injection in services(); only reached through dev tooling.
-  systeminformation@<5.33.16: ">=5.33.16"
-  tar-fs@>=2.0.0 <2.1.4: ">=3.1.1"
-  # Every tar advisory below 8 (GHSA-5qxq-cgm8-6j7r, GHSA-343g-5v7x-x325 and the symlink, PAX and
-  # exhaustion ones before them; GHSA-7c32-79xj-j3jp needs 8.0.2) is fixed only in tar 8. Its
-  # `file:` commands (`extract({ file, cwd, strip })`, `create({ file, cwd, prefix, gzip })`) keep
-  # the 7.x shape through the package entry, which is what e2b's template builder and
-  # app-builder-lib call. node-gyp 12 pipes a stream into `extract()`, which tar 8 rejects ("The
-  # streams argument must be specified"), so node-gyp is forced to 13, which asks for tar ^8.0.2.
-  tar@<8: ^8.0.2
+  # One copy: @shikijs/cli and the visulima/fumadocs packages each ask for their own exact release, so the tree holds two otherwise.
+  shiki: 4.6.1
+  # Every tar advisory below 8.0.2 (symlink and PAX bypasses, memory exhaustion on crafted archives) is fixed in tar 8, whose
+  # API is promises and web streams. The consumers call it with a `file` option (app-builder-lib `create`/`extract`, e2b
+  # `create`), which tar 8 keeps; node-gyp 12 pipes a Node stream into `extract`, which tar 8 does not accept, so node-gyp
+  # moves to 13 (the release written for tar 8) with it. node-gyp 13 needs Node ^22.22.2, ^24.15.0 or >=26.
   node-gyp@<13: ^13.2.0
-  # GHSA-6jpm-p5cq-9q44 (input source map content leaks into the output). Metro's minifier.
-  terser@>=5.0.0 <5.51.3: "^5.51.3"
-  tmp@<0.2.6: ">=0.2.6"
-  undici: ">=7.29.0"
-  undici@<6.24.0: ">=6.24.0"
-  undici@>=7.0.0 <7.24.0: ">=7.24.0"
-  undici@>=7.0.0 <7.29.0: ">=7.29.0"
+  tar@<8.1.7: ^8.1.7
   uuid@<11.1.1: ">=11.1.1"
-  uuid@>=13.0.0 <13.0.1: ">=13.0.1"
   valibot@<1.4.2: ">=1.4.2"
-  vite@>=8.0.0 <8.0.16: ">=8.0.16"
-  webpack@>=5.49.0 <=5.104.0: ">=5.104.1"
-  # GHSA-37g9-w4hg-h9qr (unbounded automatic pongs), which also covers the two older 8.x
-  # entries this replaces. Kept in each major: Metro asks for ws 7, miniflare for ws 8.
-  ws@>=7.0.0 <7.5.14: "^7.5.14"
-  ws@>=8.0.0 <8.23.0: "^8.23.0"
   # A direct tarball: its lockfile entry MUST carry an `integrity`, or every
   # install fails with ERR_PNPM_MISSING_TARBALL_INTEGRITY. pnpm 10.34.5's
   # `dedupe` and 11.4's `install` dropped it; on 11.28.2 and 12.8.1 `install`,
@@ -925,30 +711,12 @@ overrides:
   # (sha512 of the tarball) in the `xlsx@https://…` resolution. It is also in
   # `trustPolicyExclude`, because it has no registry publish time.
   xlsx: "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
-  yaml@>=1.0.0 <1.10.3: ">=1.10.3"
-  yauzl@<3.2.1: ">=3.2.1"
-  body-parser@>=2.0.0 <2.4.0: ^2.4.0
-  fast-uri@>=3.0.0 <3.1.9: ^3.1.9
-  postal-mime@>=3.0.0 <4.0.8: ^4.0.8
-  serialize-javascript@<7.1.3: ^7.1.3
-  undici@>=8.0.0 <8.12.2: ^8.12.2
-  # miniflare pins undici exactly, and the bare `undici` floor above keeps that pin.
-  miniflare>undici: ^8.12.2
-  # Other tools that pin undici exactly to 8.11.2.
-  "@ai-sdk/provider-utils>undici": ^8.12.2
-  "@dotenvx/dotenvx>undici": ^8.12.2
-  "@shadcn/registry>undici": ^8.12.2
   # MCP packages that resolve zod 3 for the product. The SDK already has a zod 4 peer variant.
   "@mcp-ui/client>zod": ^4.6.7
   "@modelcontextprotocol/ext-apps>zod": ^4.6.7
   "@modelcontextprotocol/sdk>zod": ^4.6.7
   # @cloudflare/sandbox 1.0.0 pins zod 4.5.4 exactly (GHSA-mrhx-c7xc-m3w5, fixed in 4.6.6).
   "@cloudflare/sandbox>zod": ^4.6.7
-  shadcn>undici: ^8.12.2
-  ajv>fast-uri: ^3.1.9
-  # GHSA-9j36-46c5-8qff, GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942. css-select 5 (node-html-parser,
-  # @crxjs/vite-plugin) and css-select 6 (svgo) ask for css-what 6 and 7; css-select 7 asks for 8.
-  css-what@<8.1.0: ^8.1.0
 shellEmulator: true
 
 trustPolicy: no-downgrade
