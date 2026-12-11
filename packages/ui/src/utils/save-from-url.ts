@@ -129,8 +129,8 @@ export const safeImageDownloadUrl = (url: string): string | undefined => {
 export const HEADERS_DEADLINE_MS = 1000;
 
 /**
- * How long a body may deliver no bytes before the save is aborted. The timer restarts on every chunk, so a slow but
- * steady download is never cut off; only a transfer that has gone quiet is.
+ * How long a body may go without delivering bytes before the save is aborted. The timer restarts only on a chunk that
+ * carries bytes, so a slow but steady download is never cut off; an empty chunk does not postpone the deadline.
  */
 export const STALL_MS = 30_000;
 

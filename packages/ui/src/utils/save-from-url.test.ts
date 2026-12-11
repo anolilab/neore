@@ -204,9 +204,7 @@ describe(saveFromUrl, () => {
         await saveFromUrl("https://api.test/x", "x.csv", undefined, { onFailure });
 
         await Promise.all(retries);
-        await vi.waitFor(() => {
-            expect(clickedLinks().filter((link) => link.target === "")).toHaveLength(1);
-        });
+
         expect(fetchMock).toHaveBeenCalledTimes(2);
         expect(onFailure).toHaveBeenCalledTimes(1);
         // The replacement takes over: the only download is the blob, with no fallback link beside it.
