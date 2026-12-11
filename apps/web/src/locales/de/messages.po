@@ -2182,7 +2182,7 @@ msgstr "Ein Schlüssel ist gespeichert. Leer lassen, um ihn zu behalten. Wenn du
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "Ein aufgeführtes integriertes Tool existiert nicht mehr. Entferne es vor dem Speichern."
 
-#: src/features/chat/host/host-clone.tsx:54
+#: src/features/chat/host/host-clone.tsx:58
 msgid "A locked chat cannot clone a repository."
 msgstr "Ein gesperrter Chat kann kein Repository klonen."
 
@@ -2211,7 +2211,7 @@ msgstr "ein Modus wird auf dem Computer geändert, nicht von hier aus"
 msgid "A model with a system prompt"
 msgstr "Ein Modell mit einem System-Prompt"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:428
+#: src/features/settings/components/chat/event-trigger-fields.tsx:446
 msgid "A model's answer to your own message counts as a reply. In a thread you are chatting in, the wait after it fires is what keeps this to one run per wait."
 msgstr "Die Antwort eines Modells auf deine eigene Nachricht zählt als Antwort. In einem Thread, in dem du gerade chattest, sorgt die Wartezeit nach dem Auslösen dafür, dass es bei einer Ausführung pro Wartezeit bleibt."
 
@@ -2291,7 +2291,7 @@ msgstr "Ein Projekt enthält höchstens {limit} Regeldateien. Entferne zuerst ei
 msgid "A project you cannot see"
 msgstr "Ein Projekt, das du nicht sehen kannst"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:310
+#: src/features/settings/components/chat/event-trigger-fields.tsx:320
 msgid "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
 msgstr "Eine öffentliche http- oder https-Adresse. Die erste Prüfung hält nur fest, wie die Seite aussieht. Es wird nur das erste 1 MiB einer Seite gelesen."
 
@@ -2390,7 +2390,7 @@ msgstr ""
 #~ msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read."
 #~ msgstr ""
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:321
+#: src/features/settings/components/chat/event-trigger-fields.tsx:331
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty to watch the whole page."
 msgstr "Ein Tag, #id, .class, tag.class oder tag#id. Lass das Feld leer, um die ganze Seite zu beobachten."
 
@@ -4802,6 +4802,10 @@ msgstr "Frag mich alles..."
 msgid "Ask something without interrupting the reply. The question and the answer stay here unless you add them to the thread."
 msgstr "Frag etwas, ohne die Antwort zu unterbrechen. Frage und Antwort bleiben hier, solange du sie nicht zum Thread hinzufügst."
 
+#: src/features/chat/host/host-clone.tsx:194
+msgid "Ask the agent to work in it"
+msgstr "Agent darin arbeiten lassen"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx:188
 msgid "Ask your other assistant to list what it remembers, paste its answer, and choose which facts to keep. The pasted text is only read as a list of facts."
 msgstr "Bitte deinen anderen Assistenten, aufzulisten, was er sich merkt, füge seine Antwort ein und wähle, welche Fakten du behalten willst. Der eingefügte Text wird nur als Liste von Fakten gelesen."
@@ -4866,11 +4870,11 @@ msgid "Assistant Reply:"
 msgstr "Antwort des Assistenten:"
 
 #. placeholder {0}: formatDateTime(source.at, i18n.locale)
-#: src/features/settings/components/chat/event-trigger-fields.tsx:215
+#: src/features/settings/components/chat/event-trigger-fields.tsx:222
 msgid "At {0}"
 msgstr "Um {0}"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:423
+#: src/features/settings/components/chat/event-trigger-fields.tsx:441
 msgid "At least {EVENT_MIN_INTERVAL_MINUTES} minutes between checks."
 msgstr "Mindestens {EVENT_MIN_INTERVAL_MINUTES} Minuten zwischen den Prüfungen."
 
@@ -6960,7 +6964,7 @@ msgstr "Typ von Prüfung {0}"
 msgid "Check {0} value"
 msgstr "Wert von Prüfung {0}"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:402
+#: src/features/settings/components/chat/event-trigger-fields.tsx:418
 msgid "Check every (minutes)"
 msgstr "Prüfen alle (Minuten)"
 
@@ -7015,7 +7019,7 @@ msgstr "Bildsicherheit wird geprüft..."
 msgid "Checking the code…"
 msgstr "Code wird geprüft…"
 
-#: src/features/chat/host/host-composer.tsx:1308
+#: src/features/chat/host/host-composer.tsx:1310
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "Es wird geprüft, ob eine jetzt gesendete Nachricht die Antwort unterbricht oder dahinter wartet."
 
@@ -7483,21 +7487,21 @@ msgstr "Zwischenablage"
 msgid "clock"
 msgstr "Uhr"
 
-#: src/features/chat/host/host-clone.tsx:167
+#: src/features/chat/host/host-clone.tsx:171
 msgid "Clone"
 msgstr "Klonen"
 
-#: src/features/chat/host/host-clone.tsx:129
 #: src/features/chat/host/host-clone.tsx:133
-#: src/features/chat/host/host-clone.tsx:136
+#: src/features/chat/host/host-clone.tsx:137
+#: src/features/chat/host/host-clone.tsx:140
 msgid "Clone a repository"
 msgstr "Repository klonen"
 
-#: src/features/chat/host/use-host-clone.ts:191
+#: src/features/chat/host/use-host-clone.ts:196
 msgid "Clone did not finish"
 msgstr "Klonen nicht abgeschlossen"
 
-#: src/features/chat/host/use-host-clone.ts:191
+#: src/features/chat/host/use-host-clone.ts:196
 msgid "Clone finished"
 msgstr "Klonen abgeschlossen"
 
@@ -7505,16 +7509,20 @@ msgstr "Klonen abgeschlossen"
 msgid "Clone or create new…"
 msgstr "Klonen oder neu erstellen…"
 
-#: src/features/chat/host/host-clone.tsx:66
+#: src/features/chat/host/host-clone.tsx:70
 msgid "Cloned into {folderLabel}."
 msgstr "In {folderLabel} geklont."
 
 #. placeholder {0}: state.directory
-#: src/features/chat/host/host-clone.tsx:66
+#: src/features/chat/host/host-clone.tsx:70
 msgid "Cloned into {folderLabel}/{0}."
 msgstr "In {folderLabel}/{0} geklont."
 
-#: src/features/chat/host/host-clone.tsx:81
+#: src/features/chat/host/host-composer.tsx:1304
+msgid "Cloning is off while this chat is unlocked with its passcode."
+msgstr "Das Klonen ist aus, solange dieser Chat mit seinem Passcode entsperrt ist."
+
+#: src/features/chat/host/host-clone.tsx:85
 msgid "Cloning on your computer. This can take a minute."
 msgstr "Dein Computer klont gerade. Das kann eine Minute dauern."
 
@@ -7528,7 +7536,7 @@ msgstr "Dein Computer klont gerade. Das kann eine Minute dauern."
 #: src/features/admin/components/user-sessions-dialog.tsx:159
 #: src/features/canvas/canvas-panel.tsx:846
 #: src/features/canvas/pdf-preview-panel.tsx:105
-#: src/features/chat/host/host-clone.tsx:181
+#: src/features/chat/host/host-clone.tsx:200
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
 #: src/features/evals/components/save-eval-case-action.tsx:95
@@ -8540,7 +8548,7 @@ msgstr "Feishu / Lark verbinden"
 msgid "Connect GitHub in Settings → Connectors to import from a repository."
 msgstr "Verbinde GitHub unter Einstellungen → Connectors, um aus einem Repository zu importieren."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:263
+#: src/features/settings/components/chat/event-trigger-fields.tsx:273
 msgid "Connect Gmail in Connectors first"
 msgstr ""
 
@@ -9621,7 +9629,7 @@ msgstr "Tools konnten nicht geladen werden: {error}"
 msgid "Could not load where this memory came from."
 msgstr "Es konnte nicht geladen werden, woher diese Erinnerung stammt."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:258
+#: src/features/settings/components/chat/event-trigger-fields.tsx:268
 msgid "Could not load your accounts"
 msgstr ""
 
@@ -12573,7 +12581,7 @@ msgstr "Jeder Lauf wird an den Thread des letzten Laufs angehängt, und der Agen
 #~ msgid "Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat. Before the run it is also held while the run is queued, usually for moments; if the queue's answer is lost, that copy stays until a later check of this trigger clears it, even when the run was delivered. A run that cannot be delivered can keep a copy that the 28-day clean-up does not remove."
 #~ msgstr ""
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:395
+#: src/features/settings/components/chat/event-trigger-fields.tsx:411
 msgid "Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat. Before the run it is also held while the run is queued, usually for moments; if the queue's answer is lost, that copy stays until a later check of this trigger, or switching it off or its being paused, clears it, even when the run was delivered. A run that cannot be delivered can keep a copy that the 28-day clean-up does not remove."
 msgstr ""
 
@@ -16011,7 +16019,7 @@ msgstr "Finnisch (Finnland)"
 msgid "Firefox works too, and may ask the same question."
 msgstr "Firefox funktioniert auch und stellt eventuell dieselbe Frage."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:355
+#: src/features/settings/components/chat/event-trigger-fields.tsx:365
 msgid "Fires when a message lands in it from a sub-agent, a model or another person. Your own messages do not count."
 msgstr "Wird ausgelöst, wenn eine Nachricht von einem Sub-Agenten, einem Modell oder einer anderen Person eintrifft. Deine eigenen Nachrichten zählen nicht."
 
@@ -16216,7 +16224,7 @@ msgstr "Zum Beispiel: wie wir Datenbankmigrationen schreiben"
 msgid "For example: look hard at error handling, skip the generated files."
 msgstr "Zum Beispiel: Achte genau auf die Fehlerbehandlung, überspringe die generierten Dateien."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:425
+#: src/features/settings/components/chat/event-trigger-fields.tsx:443
 msgid "For mail, both are at most {EVENT_MAX_CONNECTOR_PERIOD_MINUTES} minutes, so no message ages out of the two days that are searched before it is seen."
 msgstr ""
 
@@ -17084,11 +17092,11 @@ msgstr "Gib anderen Zugriff auf diese Seite oder veröffentliche einen schreibge
 msgid "Global analyst research, market analysis, and investment data"
 msgstr "Globale Analystenberichte, Marktanalysen und Investmentdaten"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:248
+#: src/features/settings/components/chat/event-trigger-fields.tsx:255
 msgid "Gmail"
 msgstr ""
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:362
+#: src/features/settings/components/chat/event-trigger-fields.tsx:372
 msgid "Gmail account"
 msgstr ""
 
@@ -18923,7 +18931,7 @@ msgstr "Füge unter Einstellungen > API-Schlüssel die App ID, das App Secret, d
 msgid "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
 msgstr "Füge unter Einstellungen > API-Schlüssel die AppID, das AppSecret, das Token und den EncodingAESKey unter \"Messenger-Bot-Schlüssel\" hinzu."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:329
+#: src/features/settings/components/chat/event-trigger-fields.tsx:339
 msgid "In stock"
 msgstr "Auf Lager"
 
@@ -20797,7 +20805,7 @@ msgstr "{0} von {1, plural, one {# Datei} other {# Dateien}} geladen…"
 msgid "Loading"
 msgstr "Wird geladen"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:261
+#: src/features/settings/components/chat/event-trigger-fields.tsx:271
 msgid "Loading accounts…"
 msgstr ""
 
@@ -23668,7 +23676,7 @@ msgstr "Neuer Export"
 msgid "New first"
 msgstr "Neueste zuerst"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:212
+#: src/features/settings/components/chat/event-trigger-fields.tsx:219
 msgid "New Gmail mail"
 msgstr ""
 
@@ -23969,7 +23977,7 @@ msgstr "Keine weiteren Nutzer haben Zugriff auf diesen Thread."
 msgid "No answer came for the change to {changeName}. Check the agent before changing it again."
 msgstr "Für die Änderung an {changeName} kam keine Antwort. Prüfe den Agenten, bevor du sie erneut änderst."
 
-#: src/features/chat/host/host-clone.tsx:85
+#: src/features/chat/host/host-clone.tsx:89
 msgid "No answer came for the clone. Check the folder on your computer before trying again."
 msgstr "Auf das Klonen kam keine Antwort. Prüfe den Ordner auf deinem Computer, bevor du es erneut versuchst."
 
@@ -25402,7 +25410,7 @@ msgstr "Fahre nur fort, wenn du dies gerade eben mit `neore login --device` gest
 msgid "Only continue if you started this just now by running `neore-host pair` on a machine you own, and the code above matches the one it shows. The machine tells you where it actually stored the secret when it is done."
 msgstr "Fahre nur fort, wenn du dies gerade eben mit `neore-host pair` auf einem Computer gestartet hast, der dir gehört, und der Code oben mit dem übereinstimmt, den er anzeigt. Der Computer sagt dir am Ende, wo er das Geheimnis tatsächlich gespeichert hat."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:393
+#: src/features/settings/components/chat/event-trigger-fields.tsx:409
 msgid "Only from: and subject:, joined with OR and parentheses; as in Gmail, an OR binds tighter than the space around it, and the terms are saved with every group in parentheses. The first check only records what is in your inbox now; mail from the last two days is looked at. A search that matches more than 200 messages in that time, or has more than {EVENT_MAX_MAIL_THREAD_READS} threads of over five messages to read, stops the trigger: narrow it with a sender or a subject."
 msgstr ""
 
@@ -25418,7 +25426,7 @@ msgstr "Nur in einem Durchlauf"
 msgid "Only listed tools"
 msgstr "Nur aufgeführte Tools"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:385
+#: src/features/settings/components/chat/event-trigger-fields.tsx:401
 msgid "Only mail matching (optional)"
 msgstr ""
 
@@ -25532,7 +25540,7 @@ msgstr ""
 msgid "Only use providers that guarantee zero data retention — your prompts are never stored."
 msgstr "Nur Anbieter nutzen, die keine Datenspeicherung garantieren – deine Prompts werden nie gespeichert."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:324
+#: src/features/settings/components/chat/event-trigger-fields.tsx:334
 msgid "Only when it contains (optional)"
 msgstr "Nur wenn enthalten (optional)"
 
@@ -26641,7 +26649,7 @@ msgid "Page added. It is being fetched and indexed."
 msgstr "Seite hinzugefügt. Sie wird abgerufen und indexiert."
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1118
-#: src/features/settings/components/chat/event-trigger-fields.tsx:300
+#: src/features/settings/components/chat/event-trigger-fields.tsx:310
 #: src/features/settings/components/chat/precheck-fields.tsx:133
 msgid "Page address"
 msgstr "Seitenadresse"
@@ -26677,7 +26685,7 @@ msgid "Page Up"
 msgstr "Bild auf"
 
 #. placeholder {0}: source.url
-#: src/features/settings/components/chat/event-trigger-fields.tsx:204
+#: src/features/settings/components/chat/event-trigger-fields.tsx:211
 msgid "Page: {0}"
 msgstr "Seite: {0}"
 
@@ -27270,7 +27278,7 @@ msgstr "Wähle einen Startpunkt oder spring direkt in den Chat."
 msgid "Pick a thread"
 msgstr "Wähle einen Thread"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:255
+#: src/features/settings/components/chat/event-trigger-fields.tsx:265
 msgid "Pick an account"
 msgstr ""
 
@@ -30137,7 +30145,7 @@ msgstr "Antworten und Ausgaben pro Tag in den letzten 53 Wochen"
 msgid "Replies can search and more, charged to your account. Tools set to \"Ask\" are skipped — nobody can approve them in a messenger."
 msgstr "Antworten können suchen und mehr – abgerechnet über dein Konto. Tools auf „Fragen“ werden übersprungen, denn im Messenger kann sie niemand genehmigen."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:208
+#: src/features/settings/components/chat/event-trigger-fields.tsx:215
 msgid "Replies in a thread"
 msgstr "Antworten in einem Thread"
 
@@ -30199,7 +30207,7 @@ msgstr "Repositorys"
 msgid "Repository"
 msgstr "Repository"
 
-#: src/features/chat/host/host-clone.tsx:143
+#: src/features/chat/host/host-clone.tsx:147
 msgid "Repository address"
 msgstr "Repository-Adresse"
 
@@ -30590,7 +30598,7 @@ msgstr "wiederholen"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:309
 #: src/features/settings/components/chat/bot-tool-selection.tsx:499
 #: src/features/settings/components/chat/deliver-to-select.tsx:65
-#: src/features/settings/components/chat/event-trigger-fields.tsx:379
+#: src/features/settings/components/chat/event-trigger-fields.tsx:395
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:485
 #: src/features/tasks/components/task-detail-dialog.tsx:108
 #: src/features/tasks/components/task-suggestions.tsx:194
@@ -31118,7 +31126,7 @@ msgstr "Läuft nach dem Zeitplan {0}{1}, auf {2}."
 msgid "Runs on your computer"
 msgstr "Läuft auf deinem Computer"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:347
+#: src/features/settings/components/chat/event-trigger-fields.tsx:357
 msgid "Runs once, then switches itself off. For a repeating time, use a schedule."
 msgstr "Läuft einmal und schaltet sich dann selbst aus. Für eine wiederkehrende Zeit nutze einen Zeitplan."
 
@@ -32184,7 +32192,7 @@ msgstr "Deine Nachricht auswählen"
 msgid "Selected {requestNoun}"
 msgstr "Ausgewählter {requestNoun}"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:252
+#: src/features/settings/components/chat/event-trigger-fields.tsx:262
 msgid "Selected account"
 msgstr ""
 
@@ -36080,7 +36088,7 @@ msgstr "Dieser Gastlink ist abgelaufen."
 msgid "That is not a repository address."
 msgstr "Das ist keine Repository-Adresse."
 
-#: src/features/chat/host/host-clone.tsx:53
+#: src/features/chat/host/host-clone.tsx:57
 msgid "That is not a supported repository address."
 msgstr "Das ist keine unterstützte Repository-Adresse."
 
@@ -36457,16 +36465,16 @@ msgstr "Der Chat ist nicht mehr angeheftet. Du kannst ihn in der Liste wieder an
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "Der Chat-Status konnte nicht gelesen werden, daher warten die wartenden Nachrichten."
 
-#: src/features/chat/host/host-clone.tsx:76
+#: src/features/chat/host/host-clone.tsx:80
 msgid "The clone could not be started."
 msgstr "Das Klonen konnte nicht gestartet werden."
 
 #. placeholder {0}: state.reason
-#: src/features/chat/host/host-clone.tsx:72
+#: src/features/chat/host/host-clone.tsx:76
 msgid "The clone did not finish: {0}"
 msgstr "Das Klonen wurde nicht abgeschlossen: {0}"
 
-#: src/features/chat/host/host-clone.tsx:72
+#: src/features/chat/host/host-clone.tsx:76
 msgid "The clone did not finish."
 msgstr "Das Klonen wurde nicht abgeschlossen."
 
@@ -36503,7 +36511,7 @@ msgstr "Der Eingabebereich war gesperrt, bevor das Einfügen fertig war, daher w
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
 msgstr "Die Antwort des Computers konnte nicht gelesen werden. Versuche es erneut oder aktualisiere die Desktop-App auf {name}."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:294
+#: src/features/settings/components/chat/event-trigger-fields.tsx:304
 msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers and routines that check first switched on at a time."
 msgstr ""
 
@@ -37548,7 +37556,7 @@ msgstr "Dieser Chat ist zu lang zum Komprimieren."
 msgid "This chat was not found."
 msgstr "Dieser Chat wurde nicht gefunden."
 
-#: src/features/chat/host/host-clone.tsx:58
+#: src/features/chat/host/host-clone.tsx:62
 msgid "This chat's computer cannot clone repositories."
 msgstr "Der Computer dieses Chats kann keine Repositories klonen."
 
@@ -38253,7 +38261,7 @@ msgid "thread"
 msgstr "Thread"
 
 #: src/features/chat/sidebar/thread-sidebar.tsx:349
-#: src/features/settings/components/chat/event-trigger-fields.tsx:353
+#: src/features/settings/components/chat/event-trigger-fields.tsx:363
 #: src/features/settings/components/chat/precheck-fields.tsx:163
 #: src/features/settings/components/chat/trigger-settings.tsx:1072
 msgid "Thread"
@@ -40142,7 +40150,7 @@ msgstr "Verwende KI, um deinen Prompt für bessere Ergebnisse zu optimieren. Opt
 msgid "Use all enabled MCP servers"
 msgstr "Alle aktivierten MCP-Server verwenden"
 
-#: src/features/chat/host/host-clone.tsx:161
+#: src/features/chat/host/host-clone.tsx:165
 msgid "Use an https address on {hosts}, like https://github.com/owner/name."
 msgstr "Verwende eine https-Adresse auf {hosts}, zum Beispiel https://github.com/owner/name."
 
@@ -41135,7 +41143,7 @@ msgctxt "width abbreviation"
 msgid "W"
 msgstr "B"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:413
+#: src/features/settings/components/chat/event-trigger-fields.tsx:430
 msgid "Wait after it fires (minutes)"
 msgstr "Wartezeit nach dem Auslösen (Minuten)"
 
@@ -41251,7 +41259,7 @@ msgstr "Beobachten"
 msgid "Watch live"
 msgstr "Live ansehen"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:313
+#: src/features/settings/components/chat/event-trigger-fields.tsx:323
 msgid "Watch only this part (optional)"
 msgstr "Nur diesen Teil beobachten (optional)"
 
@@ -41567,7 +41575,7 @@ msgstr "Was im maskierten Bereich generiert werden soll..."
 msgid "What to send, and how to tell a good answer from a bad one."
 msgstr "Was gesendet wird und wie man eine gute von einer schlechten Antwort unterscheidet."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:271
+#: src/features/settings/components/chat/event-trigger-fields.tsx:281
 msgid "What to watch"
 msgstr "Was beobachtet werden soll"
 
@@ -41620,7 +41628,7 @@ msgstr "WhatsApp Phone Number ID"
 msgid "WhatsApp Verify Token"
 msgstr "WhatsApp Verify Token"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:339
+#: src/features/settings/components/chat/event-trigger-fields.tsx:349
 msgid "When"
 msgstr "Wann"
 
@@ -41810,7 +41818,7 @@ msgstr "Mit Administratorrechten"
 msgid "With email/password"
 msgstr "Mit E-Mail/Passwort"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:332
+#: src/features/settings/components/chat/event-trigger-fields.tsx:342
 msgid "With this, it fires when the text starts to contain the phrase, not on every change."
 msgstr "Damit wird ausgelöst, wenn der Text anfängt, die Phrase zu enthalten, nicht bei jeder Änderung."
 
@@ -41825,6 +41833,11 @@ msgstr "Wix-Entwicklerdokumentation, Velo-Code-Unterstützung und Website-Verwal
 #: src/features/settings/lib/settings-keywords.ts:106
 msgid "work"
 msgstr "Arbeit"
+
+#. placeholder {0}: state.directory
+#: src/features/chat/host/host-clone.tsx:187
+msgid "Work in the {0} folder I just cloned."
+msgstr "Arbeite im gerade geklonten Ordner {0}."
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts:131
 msgid "Work management and team collaboration"
@@ -42499,11 +42512,11 @@ msgstr "Deine Kommentare wurden zu einer früheren Version dieser Änderung gesc
 msgid "your computer"
 msgstr "Dein Computer"
 
-#: src/features/chat/host/host-clone.tsx:138
+#: src/features/chat/host/host-clone.tsx:142
 msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 msgstr "Dein Computer klont es als neuen Ordner in {folderLabel}, wo der Agent arbeiten kann. Für ein privates Repository muss git auf diesem Computer bereits angemeldet sein."
 
-#: src/features/chat/host/host-clone.tsx:51
+#: src/features/chat/host/host-clone.tsx:55
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."
 msgstr "Dein Computer klont bereits ein Repository. Es läuft nur ein Klonvorgang gleichzeitig: Versuche es erneut, wenn er fertig ist."
 
@@ -42519,7 +42532,7 @@ msgstr "Dein Computer ist offline. Öffne Neore darauf und versuche es erneut."
 msgid "Your computers could not be loaded."
 msgstr "Deine Computer konnten nicht geladen werden."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:377
+#: src/features/settings/components/chat/event-trigger-fields.tsx:393
 msgid "Your connected accounts could not be loaded."
 msgstr ""
 

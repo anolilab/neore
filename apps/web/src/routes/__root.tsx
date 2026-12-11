@@ -34,6 +34,7 @@ import { clearLastAccountHint, hasLastAccountHint, startsSignedIn, writeLastAcco
 import AuthUIProviderTanstack from "@/features/auth/lib/tanstack/auth-ui-provider-tanstack";
 import { closeSidePanelForSessionSwitch } from "@/features/chat/core/stores/chat-ui-store";
 import { clearPromptQueues } from "@/features/chat/core/stores/prompt-queue-session";
+import { clearClones } from "@/features/chat/host/host-clone-memory";
 import { clearComposerDrafts, clearDraftsForSessionSwitch } from "@/features/chat/split/composer-drafts";
 import { useDraftTaskStore } from "@/features/chat/thread/draft-task-store";
 import ConnectionProvider from "@/features/connection/components/connection-provider";
@@ -289,6 +290,7 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
             clearComposerDrafts(signedInUser.id);
             // Queued prompts in this tab's sessionStorage too: the optimistic layout must not restore them for the next visitor.
             clearPromptQueues();
+            clearClones();
             useDraftTaskStore.getState().reset();
             // An expired session skips both sign-out handlers, so the dock badge is cleared here.
             void setNativeBadge(0);
@@ -303,6 +305,7 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
             } else {
                 // A session that expired before the reload left its queued prompts in this tab: the next account must not get them.
                 clearPromptQueues();
+                clearClones();
                 void setNativeBadge(0);
             }
         }
@@ -481,6 +484,7 @@ const RootComponent = () => {
 
         if (phase === "after") {
             clearPromptQueues();
+            clearClones();
             // A task being started from the departing account's draft.
             useDraftTaskStore.getState().reset();
         }

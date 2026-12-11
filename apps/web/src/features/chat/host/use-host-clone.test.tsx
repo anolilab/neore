@@ -6,6 +6,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { clearClones, CLONE_MEMORY_MS } from "./host-clone-memory";
 import useHostClone, { CLONE_POLL_MS, CLONE_WAIT_MS } from "./use-host-clone";
 
 const notify = vi.hoisted(() => vi.fn());
@@ -84,7 +85,10 @@ const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
 );
 
+const mountClone = (threadId: string, sessionId: string) => renderHook(() => useHostClone(threadId, sessionId), { wrapper });
+
 beforeEach(() => {
+    sessionStorage.clear();
     notify.mockClear();
     backend.hangs = false;
     backend.readFails = false;
@@ -100,7 +104,7 @@ describe("use host clone", () => {
     it("sends the thread and the address, then reads the call's status", async () => {
         backend.statuses = [{ state: "done" }];
 
-        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
+        const { result } = renderHook(() => useHostClone("thread-1", "session-1"), { wrapper });
 
         expect(result.current.state).toEqual({ kind: "idle" });
 
@@ -114,7 +118,7 @@ describe("use host clone", () => {
     it("reports a failure with the computer's reason", async () => {
         backend.statuses = [{ reason: "git is not installed on this computer", state: "failed" }];
 
-        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
+        const { result } = renderHook(() => useHostClone("thread-1", "session-1"), { wrapper });
 
         act(() => result.current.start("https://github.com/a/b"));
 
@@ -125,7 +129,7 @@ describe("use host clone", () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         backend.statuses = [{ state: "running" }, { state: "running" }, { state: "done" }];
 
-        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
+        const { result } = renderHook(() => useHostClone("thread-1", "session-1"), { wrapper });
 
         act(() => result.current.start("https://github.com/a/b"));
 
@@ -152,7 +156,7 @@ describe("use host clone", () => {
             return { reason, sent: false };
         };
 
-        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
+        const { result } = renderHook(() => useHostClone("thread-1", "session-1"), { wrapper });
 
         act(() => result.current.start("https://github.com/a/b"));
 
@@ -164,7 +168,7 @@ describe("use host clone", () => {
     it("says it has no answer when the first status read fails, instead of running for good", async () => {
         backend.readFails = true;
 
-        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
+        const { result } = renderHook(() => useHostClone("thread-1", "session-1"), { wrapper });
 
         act(() => result.current.start("https://github.com/a/b"));
 
@@ -175,7 +179,7 @@ describe("use host clone", () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         backend.statuses = [{ state: "running" }];
 
-        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
+        const { result } = renderHook(() => useHostClone("thread-1", "session-1"), { wrapper });
 
         act(() => result.current.start("https://github.com/a/b"));
 
@@ -201,7 +205,7 @@ describe("use host clone", () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         backend.hangs = true;
 
-        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
+        const { result } = renderHook(() => useHostClone("thread-1", "session-1"), { wrapper });
 
         act(() => result.current.start("https://github.com/a/b"));
 
@@ -226,7 +230,7 @@ describe("use host clone", () => {
             throw Object.assign(new Error("refused"), error);
         };
 
-        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
+        const { result } = renderHook(() => useHostClone("thread-1", "session-1"), { wrapper });
 
         act(() => result.current.start("https://github.com/a/b"));
 
@@ -238,7 +242,7 @@ describe("use host clone", () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         backend.statuses = [{ state: "running" }];
 
-        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
+        const { result } = renderHook(() => useHostClone("thread-1", "session-1"), { wrapper });
 
         act(() => result.current.start("https://github.com/a/b"));
 
@@ -269,7 +273,7 @@ describe("use host clone", () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         backend.statuses = [{ state: "running" }, { state: outcome }];
 
-        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
+        const { result } = renderHook(() => useHostClone("thread-1", "session-1"), { wrapper });
 
         act(() => result.current.start("https://github.com/a/b"));
 
@@ -288,12 +292,179 @@ describe("use host clone", () => {
         vi.useRealTimers();
     });
 
+    it("reads a clone's answer again when the chat is opened again, until the person has seen it", async () => {
+        backend.statuses = [{ state: "done" }];
+
+        const { result, unmount } = mountClone("thread-1", "session-1");
+
+        act(() => result.current.start("https://github.com/a/b"));
+        await waitFor(() => expect(result.current.state.kind).toBe("done"));
+
+        // The person went to another chat: the hook is gone, and a new one is made when they come back.
+        unmount();
+
+        const { result: back, unmount: leaveAgain } = mountClone("thread-1", "session-1");
+
+        await waitFor(() => expect(back.current.state).toEqual({ directory: "neore", kind: "done" }));
+
+        act(() => back.current.reset());
+        leaveAgain();
+
+        expect(mountClone("thread-1", "session-1").result.current.state).toEqual({ kind: "idle" });
+    });
+
+    it("shows how a clone ended when the person left while it ran and comes back after, with the same query cache", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        backend.statuses = [{ state: "running" }, { state: "done" }];
+
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const shared = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+
+        try {
+            const { result, unmount } = renderHook(() => useHostClone("thread-1", "session-1"), { wrapper: shared });
+
+            act(() => result.current.start("https://github.com/a/b"));
+            await waitFor(() => expect(result.current.state.kind).toBe("running"));
+            unmount();
+
+            const { result: back } = renderHook(() => useHostClone("thread-1", "session-1"), { wrapper: shared });
+
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(CLONE_POLL_MS * 2);
+            });
+
+            await waitFor(() => expect(back.current.state).toEqual({ directory: "neore", kind: "done" }));
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("remembers a clone whose answer arrives after the person has left the chat", async () => {
+        backend.statuses = [{ state: "done" }];
+
+        const answers: ((value: unknown) => void)[] = [];
+
+        backend.send = () =>
+            new Promise((resolve) => {
+                answers.push(resolve);
+            });
+
+        const { result, unmount } = mountClone("thread-1", "session-1");
+
+        act(() => result.current.start("https://github.com/a/b"));
+        await waitFor(() => expect(result.current.state.kind).toBe("sending"));
+        // The person went to another chat before the backend answered.
+        unmount();
+
+        await act(async () => {
+            answers[0]?.({ callId: "call-1", directory: "neore", sent: true });
+            await Promise.resolve();
+        });
+
+        const { result: back } = mountClone("thread-1", "session-1");
+
+        await waitFor(() => expect(back.current.state).toEqual({ directory: "neore", kind: "done" }));
+    });
+
+    it("keeps a clone the person has not seen when a page that came back before its answer is dismissed", async () => {
+        backend.statuses = [{ state: "done" }];
+
+        const answers: ((value: unknown) => void)[] = [];
+
+        backend.send = () =>
+            new Promise((resolve) => {
+                answers.push(resolve);
+            });
+
+        const { result, unmount } = mountClone("thread-1", "session-1");
+
+        act(() => result.current.start("https://github.com/a/b"));
+        await waitFor(() => expect(result.current.state.kind).toBe("sending"));
+        unmount();
+
+        // Back in the chat before the backend answered: this page has nothing to show yet.
+        const { result: early, unmount: leaveEarly } = mountClone("thread-1", "session-1");
+
+        await act(async () => {
+            answers[0]?.({ callId: "call-1", directory: "neore", sent: true });
+            await Promise.resolve();
+        });
+
+        act(() => early.current.reset());
+        leaveEarly();
+
+        const { result: later } = mountClone("thread-1", "session-1");
+
+        await waitFor(() => expect(later.current.state).toEqual({ directory: "neore", kind: "done" }));
+    });
+
+    it("does not remember a clone whose answer arrives after the session ended", async () => {
+        const answers: ((value: unknown) => void)[] = [];
+
+        backend.send = () =>
+            new Promise((resolve) => {
+                answers.push(resolve);
+            });
+
+        const { result, unmount } = mountClone("thread-1", "session-1");
+
+        act(() => result.current.start("https://github.com/a/b"));
+        await waitFor(() => expect(result.current.state.kind).toBe("sending"));
+        unmount();
+
+        // Another account signed in on this tab before the answer came.
+        clearClones();
+
+        await act(async () => {
+            answers[0]?.({ callId: "call-1", directory: "neore", sent: true });
+            await Promise.resolve();
+        });
+
+        expect(mountClone("thread-1", "session-1").result.current.state).toEqual({ kind: "idle" });
+        expect(sessionStorage).toHaveLength(0);
+    });
+
+    it("does not show a remembered clone for another session or chat, or one that is old", async () => {
+        backend.statuses = [{ state: "done" }];
+
+        const { result, unmount } = mountClone("thread-1", "session-1");
+
+        act(() => result.current.start("https://github.com/a/b"));
+        await waitFor(() => expect(result.current.state.kind).toBe("done"));
+        unmount();
+
+        expect(mountClone("thread-1", "session-2").result.current.state).toEqual({ kind: "idle" });
+        expect(mountClone("thread-2", "session-1").result.current.state).toEqual({ kind: "idle" });
+
+        vi.useFakeTimers({ now: Date.now() + CLONE_MEMORY_MS + 1000, shouldAdvanceTime: true });
+
+        try {
+            expect(mountClone("thread-1", "session-1").result.current.state).toEqual({ kind: "idle" });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("keeps nothing for a request the backend refused", async () => {
+        backend.send = async () => {
+            return { reason: "busy", sent: false };
+        };
+
+        const { result, unmount } = mountClone("thread-1", "session-1");
+
+        act(() => result.current.start("https://github.com/a/b"));
+        await waitFor(() => expect(result.current.state.kind).toBe("refused"));
+        unmount();
+
+        expect(mountClone("thread-1", "session-1").result.current.state).toEqual({ kind: "idle" });
+    });
+
     it("reports a request that never reached the backend, and clears on reset", async () => {
         backend.send = async () => {
             throw new Error("offline");
         };
 
-        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
+        const { result } = renderHook(() => useHostClone("thread-1", "session-1"), { wrapper });
 
         act(() => result.current.start("https://github.com/a/b"));
 

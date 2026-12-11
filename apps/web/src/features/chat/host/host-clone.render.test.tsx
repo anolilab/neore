@@ -9,6 +9,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import HostClone from "./host-clone";
 import type { HostCloneState } from "./use-host-clone";
 
+const prefill = vi.hoisted(() => vi.fn());
+
 const hook = vi.hoisted(() => {
     return {
         reset: vi.fn(),
@@ -23,6 +25,10 @@ vi.mock("@lingui/react/macro", () => {
             return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
         },
     };
+});
+
+vi.mock("@/features/chat/thread/composer-prefill", () => {
+    return { prefillComposer: prefill };
 });
 
 vi.mock("./use-host-clone", () => {
@@ -43,6 +49,7 @@ const open = async () => {
 beforeEach(() => {
     hook.reset.mockClear();
     hook.start.mockClear();
+    prefill.mockClear();
     hook.state = { kind: "idle" };
     // The popover is a drawer below the mobile breakpoint; these tests use the desktop one.
     vi.stubGlobal("matchMedia", (query: string) => {
@@ -63,7 +70,7 @@ beforeEach(() => {
 
 describe("clone a repository", () => {
     it("sends the thread and the typed address on Clone, and on Enter", async () => {
-        render(<HostClone ended={false} folderLabel="neore" threadId="thread-1" />);
+        render(<HostClone ended={false} folderLabel="neore" sessionId="session-1" threadId="thread-1" />);
 
         const user = await open();
 
@@ -79,7 +86,7 @@ describe("clone a repository", () => {
     });
 
     it("keeps Clone off for an unsupported address and says which hosts work", async () => {
-        render(<HostClone ended={false} folderLabel="neore" threadId="thread-1" />);
+        render(<HostClone ended={false} folderLabel="neore" sessionId="session-1" threadId="thread-1" />);
 
         const user = await open();
         const input = screen.getByLabelText("Repository address");
@@ -101,7 +108,7 @@ describe("clone a repository", () => {
 
     it("keeps Clone off while a clone is on its way", async () => {
         hook.state = { callId: "c1", kind: "running" };
-        render(<HostClone ended={false} folderLabel="neore" threadId="thread-1" />);
+        render(<HostClone ended={false} folderLabel="neore" sessionId="session-1" threadId="thread-1" />);
 
         const user = await open();
 
@@ -113,11 +120,33 @@ describe("clone a repository", () => {
 
     it("says the folder that was created", async () => {
         hook.state = { directory: "neore", kind: "done" };
-        render(<HostClone ended={false} folderLabel="~/Projects" threadId="thread-1" />);
+        render(<HostClone ended={false} folderLabel="~/Projects" sessionId="session-1" threadId="thread-1" />);
 
         await open();
 
         expect(screen.getByRole("status").textContent).toContain("Cloned into ~/Projects/neore.");
+    });
+
+    it("offers to point the agent at the new folder: it fills the box for the thread, sends nothing, and closes", async () => {
+        hook.state = { directory: "neore", kind: "done" };
+        render(<HostClone ended={false} folderLabel="~/Projects" sessionId="session-1" threadId="thread-1" />);
+
+        const user = await open();
+
+        await user.click(screen.getByRole("button", { name: "Ask the agent to work in it" }));
+
+        expect(prefill).toHaveBeenCalledWith("thread-1", "Work in the neore folder I just cloned.");
+        expect(hook.reset).toHaveBeenCalledTimes(1);
+        expect(screen.queryByLabelText("Repository address")).toBeNull();
+    });
+
+    it("offers nothing to point the agent at when the clone is not done or names no folder", async () => {
+        hook.state = { kind: "done" };
+        render(<HostClone ended={false} folderLabel="~/Projects" sessionId="session-1" threadId="thread-1" />);
+
+        await open();
+
+        expect(screen.queryByRole("button", { name: "Ask the agent to work in it" })).toBeNull();
     });
 
     it.each([
@@ -131,7 +160,7 @@ describe("clone a repository", () => {
         ["unpaired", "cannot clone repositories"],
     ] as const)("says what a %s refusal means", async (reason, sentence) => {
         hook.state = { kind: "refused", reason };
-        render(<HostClone ended={false} folderLabel="neore" threadId="thread-1" />);
+        render(<HostClone ended={false} folderLabel="neore" sessionId="session-1" threadId="thread-1" />);
 
         await open();
 
@@ -140,7 +169,7 @@ describe("clone a repository", () => {
 
     it("gives the computer's own reason for a clone that failed", async () => {
         hook.state = { kind: "failed", reason: "a folder named neore already exists in the shared folder" };
-        render(<HostClone ended={false} folderLabel="neore" threadId="thread-1" />);
+        render(<HostClone ended={false} folderLabel="neore" sessionId="session-1" threadId="thread-1" />);
 
         await open();
 
@@ -149,7 +178,7 @@ describe("clone a repository", () => {
 
     it("says so when no answer came", async () => {
         hook.state = { kind: "unknown" };
-        render(<HostClone ended={false} folderLabel="neore" threadId="thread-1" />);
+        render(<HostClone ended={false} folderLabel="neore" sessionId="session-1" threadId="thread-1" />);
 
         await open();
 
@@ -157,7 +186,7 @@ describe("clone a repository", () => {
     });
 
     it("closes on Escape and gives focus back to the button", async () => {
-        render(<HostClone ended={false} folderLabel="neore" threadId="thread-1" />);
+        render(<HostClone ended={false} folderLabel="neore" sessionId="session-1" threadId="thread-1" />);
 
         const user = await open();
 
@@ -173,7 +202,7 @@ describe("clone a repository", () => {
     it("keeps a result that came in while it was shut, and clears it only once it was closed after being seen", async () => {
         hook.state = { callId: "call-1", kind: "running" };
 
-        const { rerender } = render(<HostClone ended={false} folderLabel="neore" threadId="thread-1" />);
+        const { rerender } = render(<HostClone ended={false} folderLabel="neore" sessionId="session-1" threadId="thread-1" />);
         const user = await open();
 
         await user.keyboard("{Escape}");
@@ -182,7 +211,7 @@ describe("clone a repository", () => {
         expect(hook.reset).not.toHaveBeenCalled();
 
         hook.state = { directory: "neore", kind: "done" };
-        rerender(<HostClone ended={false} folderLabel="neore" threadId="thread-1" />);
+        rerender(<HostClone ended={false} folderLabel="neore" sessionId="session-1" threadId="thread-1" />);
         await open();
 
         expect(hook.reset).not.toHaveBeenCalled();
@@ -194,7 +223,7 @@ describe("clone a repository", () => {
     });
 
     it("is not offered once the session has ended", () => {
-        render(<HostClone ended folderLabel="neore" threadId="thread-1" />);
+        render(<HostClone ended folderLabel="neore" sessionId="session-1" threadId="thread-1" />);
 
         expect(screen.queryByRole("button", { name: "Clone a repository" })).toBeNull();
     });

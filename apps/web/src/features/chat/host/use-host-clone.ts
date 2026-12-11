@@ -8,6 +8,8 @@ import { useEffect, useRef, useState } from "react";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { notifyNative } from "@/lib/native/bridge";
 
+import { cloneMemoryGeneration, forgetClone, recallClone, rememberClone } from "./host-clone-memory";
+
 /** Why the backend refused to send the clone (`acp.remote.cloneRepository`). */
 export type CloneRefusal = "busy" | "ended" | "invalid" | "locked" | "offline" | "outdated" | "rate_limited" | "unpaired";
 
@@ -63,12 +65,27 @@ const refusalOf = (error: unknown): { reason?: CloneRefusal } | undefined => {
  * One clone request from a host thread and the answer to it: the mutation that queues it, then the status read, which is asked again
  * only while the clone is running. One clone at a time per computer, so this keeps just the latest request.
  */
-const useHostClone = (threadId: string): { reset: () => void; start: (repo: string) => void; state: HostCloneState } => {
+const useHostClone = (threadId: string, sessionId: string): { reset: () => void; start: (repo: string) => void; state: HostCloneState } => {
     const crpc = useCRPC();
     const { t } = useLingui();
     // Offline, the default network mode would pause the call before the Lunora client sees it, and the client is what queues a write.
-    const send = useMutation({ ...crpc.acp.remote.cloneRepository.mutationOptions(), networkMode: "always" });
-    const [started, setStarted] = useState<Started | undefined>(undefined);
+    const send = useMutation({
+        ...crpc.acp.remote.cloneRepository.mutationOptions(),
+        networkMode: "always",
+        // Here, not in the per-call callbacks of `mutate`: those are dropped when the person leaves the chat before the answer arrives, and
+        // the call would then be lost to the page even though the computer is cloning.
+        // The session the request was made in: an answer that arrives after it ended (another account signed in) is not remembered.
+        onMutate: () => {
+            return { generation: cloneMemoryGeneration() };
+        },
+        onSuccess: (result, _variables, context) => {
+            if (result.sent && result.callId !== undefined && context?.generation === cloneMemoryGeneration()) {
+                rememberClone(threadId, sessionId, { callId: result.callId, ...(result.directory !== undefined && { directory: result.directory }) });
+            }
+        },
+    });
+    // A clone asked for a moment ago in this session, before the person left this chat, is read again: its answer is still on the backend.
+    const [started, setStarted] = useState<Started | undefined>(() => recallClone(threadId, sessionId));
     const [refused, setRefused] = useState<{ reason?: CloneRefusal } | undefined>(undefined);
     const [unreachable, setUnreachable] = useState(false);
     const [timedOut, setTimedOut] = useState<string | undefined>(undefined);
@@ -99,6 +116,11 @@ const useHostClone = (threadId: string): { reset: () => void; start: (repo: stri
     }, [waiting, startedCallId]);
 
     const clear = () => {
+        // Only a result this page has shown is the person's to dismiss: a call remembered while this page was away is still unseen.
+        if (started !== undefined) {
+            forgetClone(threadId, sessionId);
+        }
+
         setStarted(undefined);
         setRefused(undefined);
         setUnreachable(false);
