@@ -214,7 +214,7 @@ describe("preferences written from another tab", () => {
             expect(() => current.useUIStateStore.getState().toggleSidebar("left")).not.toThrow();
 
             expect(localStorage.getItem(STORAGE_KEY)).toBe(newer);
-            expect(current.useUIStateStore.getState().sidebars.left.isOpen).toBe(false);
+            expect(current.useUIStateStore.getState().sidebars.left?.isOpen).toBe(false);
             expect(current.useTabSaveStatus.getState().unsaved).toBeUndefined();
         });
 
