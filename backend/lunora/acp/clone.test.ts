@@ -520,6 +520,43 @@ describe("cancelHostClone", () => {
         expect(await cancelCalls()).toHaveLength(0);
     });
 
+    it("reads another user's clone call on the caller's own thread as done", async () => {
+        const { threadId } = await readySession();
+        const { callId } = (await clone(threadId)) as { callId: string };
+        const stranger = await insertUser();
+
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { userId: stranger }));
+
+        await expect(cancelClone(threadId, callId)).resolves.toEqual({ reason: "done", sent: false });
+        expect(await cancelCalls()).toHaveLength(0);
+    });
+
+    it("refuses a chat that was locked after the clone began, so its title is not sent to the computer", async () => {
+        const { threadId } = await readySession();
+        const { callId } = (await clone(threadId)) as { callId: string };
+
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: 1 }));
+
+        await expect(cancelClone(threadId, callId)).rejects.toThrow("Unlock this chat");
+        expect(await cancelCalls()).toHaveLength(0);
+    });
+
+    it("counts an earlier stop whose lease lapsed as still on its way: it is claimed again", async () => {
+        const { threadId } = await readySession();
+        const { callId } = (await clone(threadId)) as { callId: string };
+
+        await cancelClone(threadId, callId);
+
+        const [first] = await cancelCalls();
+
+        await run(
+            async (ctx) =>
+                await ctx.db.patch("deviceCalls", first?._id as string, { claimedAt: Date.now() - 40_000, createdAt: Date.now() - ACP_CLAIM_WINDOW_MS - 1000 }),
+        );
+        await expect(cancelClone(threadId, callId)).resolves.toEqual({ sent: true });
+        expect(await cancelCalls()).toHaveLength(1);
+    });
+
     it("takes only a clone call: another chat's clone, a call of another kind and a made-up id read as done", async () => {
         const mine = await readySession();
         const other = await readySession();

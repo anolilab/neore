@@ -1759,6 +1759,11 @@ export const cancelHostClone = authMutation
             throw new LunoraError("NOT_FOUND", "Thread not found");
         }
 
+        // The stop's signed envelope carries the chat's title, which the computer writes to its audit log: a locked chat's stays hidden.
+        if (isThreadLocked(thread)) {
+            throw new LunoraError("FORBIDDEN", "Unlock this chat to cancel its clone.");
+        }
+
         const callId = ctx.db.normalizeId("deviceCalls", args.callId);
         const call = callId ? await ctx.db.deviceCalls.findFirst({ where: { _id: callId, threadId: args.threadId, toolName: "acp_clone", userId } }) : null;
 
@@ -1776,11 +1781,14 @@ export const cancelHostClone = authMutation
             return { reason: "unpaired" as const, sent: false };
         }
 
-        // A stop past its own claim window can no longer be claimed, so it does not stand in for a new one.
+        // A stop nobody claimed within its claim window can no longer be claimed, so it does not stand in for a new one; one whose lease
+        // lapsed (claimed once) is claimed again.
         const queued = await countOpenCalls(
             ctx,
             call.deviceId,
-            (open) => !(open.status === "pending" && ctx.now - open.createdAt > ACP_CLAIM_WINDOW_MS) && cancelsClone(open, args.callId),
+            (open) =>
+                !(open.status === "pending" && open.claimedAt === undefined && ctx.now - open.createdAt > ACP_CLAIM_WINDOW_MS) &&
+                cancelsClone(open, args.callId),
             1,
         );
 
