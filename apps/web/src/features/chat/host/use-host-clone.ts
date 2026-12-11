@@ -94,6 +94,8 @@ const useHostClone = (
     // The clone a cancel was asked for (from the press until the computer has had time to take it), and the one whose cancel could not be
     // sent: both are about that call alone, so a late answer for an earlier clone says nothing about the next.
     const [cancelAsked, setCancelAsked] = useState<string | undefined>(undefined);
+    // The clone whose cancel the backend has queued: the computer's claim window runs from then, not from the press.
+    const [cancelQueued, setCancelQueued] = useState<string | undefined>(undefined);
     const [cancelFailedFor, setCancelFailedFor] = useState<string | undefined>(undefined);
     // A clone asked for a moment ago in this session, before the person left this chat, is read again: its answer is still on the backend.
     const [started, setStarted] = useState<Started | undefined>(() => recallClone(threadId, sessionId));
@@ -205,7 +207,9 @@ const useHostClone = (
                 onError: () => settle(true),
                 // `done`: the clone ended meanwhile, and the next read of its status shows how. A cancel that was queued stays asked.
                 onSuccess: (result) => {
-                    if (!result.sent) {
+                    if (result.sent) {
+                        setCancelQueued(cancelled);
+                    } else {
                         settle(result.reason !== "done");
                     }
                 },
@@ -215,14 +219,17 @@ const useHostClone = (
 
     // A cancel the computer has not taken within its claim window (it was away) is asked about no more, so the person can press again.
     useEffect(() => {
-        if (cancelAsked === undefined) {
+        if (cancelAsked === undefined || cancelQueued !== cancelAsked) {
             return undefined;
         }
 
-        const timer = setTimeout(setCancelAsked, CANCEL_RETRY_MS, undefined);
+        const timer = setTimeout(() => {
+            setCancelAsked(undefined);
+            setCancelQueued(undefined);
+        }, CANCEL_RETRY_MS);
 
         return () => clearTimeout(timer);
-    }, [cancelAsked]);
+    }, [cancelAsked, cancelQueued]);
 
     let state: HostCloneState = { kind: "idle" };
 

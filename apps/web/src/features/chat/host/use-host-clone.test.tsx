@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { clearClones, CLONE_MEMORY_MS } from "./host-clone-memory";
 import useHostClone, { CANCEL_RETRY_MS, CLONE_POLL_MS, CLONE_WAIT_MS } from "./use-host-clone";
@@ -494,6 +494,11 @@ describe("use host clone", () => {
 });
 
 describe("cancelling a clone", () => {
+    // A test that fails while it holds the fake clock must not leave it to the next.
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
     /** Lets a request that was just made reach its mock and settle: an assertion made right after `act` would see neither. */
     const settle = async () => {
         await act(async () => {
@@ -607,6 +612,52 @@ describe("cancelling a clone", () => {
 
         expect(result.current.cancelFailed).toBe(false);
         expect(result.current.cancelling).toBe(false);
+    });
+
+    it("does not start the retry wait until the backend has queued the cancel", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+
+        const answers: ((value: unknown) => void)[] = [];
+
+        backend.cancel = () =>
+            new Promise((resolve) => {
+                answers.push(resolve);
+            });
+
+        const { result } = await startRunning();
+
+        act(() => result.current.cancel());
+        await waitFor(() => expect(result.current.cancelling).toBe(true));
+
+        // The request is slow: well past the wait, nothing has been queued, so the person is not told to ask again yet.
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(CANCEL_RETRY_MS * 2);
+        });
+
+        expect(result.current.cancelling).toBe(true);
+
+        await act(async () => {
+            answers[0]?.({ sent: true });
+            await vi.advanceTimersByTimeAsync(CANCEL_RETRY_MS + 1);
+        });
+
+        expect(result.current.cancelling).toBe(false);
+    });
+
+    it("shows a clone that finished as done when the cancel came too late", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        backend.statuses = [{ state: "running" }, { state: "done" }];
+
+        const { result } = renderHook(() => useHostClone("thread-1", "session-1"), { wrapper });
+
+        act(() => result.current.start("https://github.com/a/b"));
+        await waitFor(() => expect(result.current.state.kind).toBe("running"));
+        act(() => result.current.cancel());
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(CLONE_POLL_MS * 2);
+        });
+
+        await waitFor(() => expect(result.current.state).toEqual({ directory: "neore", kind: "done" }));
     });
 
     it("does not carry a cancel still on its way for one clone over to the next", async () => {
