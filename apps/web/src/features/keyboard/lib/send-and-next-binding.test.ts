@@ -175,6 +175,8 @@ describe("a binding the command refuses", () => {
         expect(activeSendAndNextChord("r", "enter")).toBeUndefined();
         expect(isSendAndNextChord(key({ key: "r" }), "r", "enter")).toBe(false);
         expect(isSendAndNextChord(key({ key: " " }), "space", "enter")).toBe(false);
+        expect(activeSendAndNextChord("shift+r", "enter")).toBeUndefined();
+        expect(isSendAndNextChord(key({ key: "R", shiftKey: true }), "shift+r", "enter")).toBe(false);
     });
 
     it("does not take Ctrl+R from the composer's prompt search", () => {

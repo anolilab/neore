@@ -273,6 +273,20 @@ describe("KeyboardShortcutsSettings", () => {
         }
     });
 
+    it("refuses a recorded Space or Shift+R, which type text, and keeps the stored chord", () => {
+        renderSettings();
+
+        const field = screen.getByLabelText("Send and Open Next Thread") as HTMLInputElement;
+
+        for (const press of [{ key: " " }, { key: "R", shiftKey: true }]) {
+            fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Thread" }));
+            fireEvent.keyDown(document, press);
+            fireEvent.keyUp(document, press);
+
+            expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
+        }
+    });
+
     it("refuses a recorded Ctrl+Tab, which the browser takes before the page sees it", () => {
         renderSettings();
 
