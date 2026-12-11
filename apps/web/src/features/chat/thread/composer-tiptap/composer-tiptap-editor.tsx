@@ -693,10 +693,11 @@ const ComposerTiptapEditor = ({
         requestCompletionRef.current = requestCompletion;
     }, [requestCompletion]);
 
+    const tabAccepts = useUIStateStore((state) => acceptsSuggestionWithTab(state.preferences));
+
     // The suggested next prompt is its own ghost source: the as-you-type controller clears what it does not own (on focus,
     // for instance). It is placed when the suggestion arrives, once: typing dismisses it, and clearing the draft does not
     // bring it back, because this runs only when the suggestion changes.
-    const tabAccepts = useUIStateStore((state) => acceptsSuggestionWithTab(state.preferences));
     const promptAnnouncementText = nextPromptSuggestion ? t`Suggested next prompt: ${nextPromptSuggestion}. Press Tab to insert.` : "";
 
     useEffect(() => {
