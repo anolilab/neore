@@ -1759,11 +1759,6 @@ export const cancelHostClone = authMutation
             throw new LunoraError("NOT_FOUND", "Thread not found");
         }
 
-        // The stop's signed envelope carries the chat's title, which the computer writes to its audit log: a locked chat's stays hidden.
-        if (isThreadLocked(thread)) {
-            throw new LunoraError("FORBIDDEN", "Unlock this chat to cancel its clone.");
-        }
-
         const callId = ctx.db.normalizeId("deviceCalls", args.callId);
         const call = callId ? await ctx.db.deviceCalls.findFirst({ where: { _id: callId, threadId: args.threadId, toolName: "acp_clone", userId } }) : null;
 
@@ -1798,7 +1793,8 @@ export const cancelHostClone = authMutation
 
         const result = await createAcpCancelCall(
             ctx,
-            { deviceId: call.deviceId, hostSessionId: session.hostSessionId, threadId: args.threadId, turnId: args.callId, userId },
+            // No title is signed into it: the computer writes the envelope to its audit log, and the chat may be locked by the time it arrives.
+            { deviceId: call.deviceId, hostSessionId: session.hostSessionId, threadId: args.threadId, turnId: args.callId, userId, withoutTitle: true },
             ctx.now,
         );
 

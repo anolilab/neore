@@ -531,14 +531,17 @@ describe("cancelHostClone", () => {
         expect(await cancelCalls()).toHaveLength(0);
     });
 
-    it("refuses a chat that was locked after the clone began, so its title is not sent to the computer", async () => {
+    it("signs no chat title into the stop, so a chat locked before it arrives cannot send its title to the computer", async () => {
         const { threadId } = await readySession();
         const { callId } = (await clone(threadId)) as { callId: string };
 
-        await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: 1 }));
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { title: "A private plan" }));
+        await cancelClone(threadId, callId);
 
-        await expect(cancelClone(threadId, callId)).rejects.toThrow("Unlock this chat");
-        expect(await cancelCalls()).toHaveLength(0);
+        const [call] = await cancelCalls();
+
+        expect(JSON.parse(call?.envelope as string).threadTitle).toBe("");
+        expect(call?.envelope).not.toContain("A private plan");
     });
 
     it("counts an earlier stop whose lease lapsed as still on its way: it is claimed again", async () => {
