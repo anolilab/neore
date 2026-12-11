@@ -535,8 +535,9 @@ describe("cancelHostClone", () => {
         const { threadId } = await readySession();
         const { callId } = (await clone(threadId)) as { callId: string };
 
-        await run(async (ctx) => await ctx.db.patch("threads", threadId, { title: "A private plan" }));
-        await cancelClone(threadId, callId);
+        // Locked after the clone began: the stop still goes, and without the title.
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: 1, title: "A private plan" }));
+        await expect(cancelClone(threadId, callId)).resolves.toEqual({ sent: true });
 
         const [call] = await cancelCalls();
 
