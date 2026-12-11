@@ -422,6 +422,7 @@ describe("cancelling a clone", () => {
         }
 
         const bin = await mkdtemp(path.join(tmpdir(), "neore-fake-git-"));
+        const controller = new AbortController();
 
         try {
             // A git that has said something that reads as a refused connection and then hangs.
@@ -431,7 +432,6 @@ describe("cancelling a clone", () => {
             );
             await chmod(path.join(bin, "git"), 0o755);
 
-            const controller = new AbortController();
             const running = runGit(["clone"], { PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` }, 60_000, controller.signal);
 
             // Only once git has said its piece: the cancel has to win over what git printed, not over silence.
@@ -442,6 +442,8 @@ describe("cancelling a clone", () => {
 
             await expect(running).rejects.toThrow(CANCELLED);
         } finally {
+            // A failed expectation above must not leave the stand-in git sleeping.
+            controller.abort();
             await rm(bin, { force: true, recursive: true });
         }
     });

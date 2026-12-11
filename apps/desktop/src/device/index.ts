@@ -515,8 +515,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // The turn may have ended already; that is not a refusal.
                 (server?.acp ?? requireAcp()).cancelTurn(command.sessionId, command.turnId, { keepQueue: command.keepQueue === true });
                 (server?.early ?? requireEarly()).cancel(command.sessionId, command.turnId);
-                // A running clone has no turn: the backend names it by its call id, in the turn's place.
-                cloneRuns.cancel(command.turnId);
+
+                // A running clone has no turn: the backend names it by its call id, in the turn's place. Clones run on this computer only.
+                if (server === undefined) {
+                    cloneRuns.cancel(command.turnId);
+                }
 
                 return "accepted";
             }
