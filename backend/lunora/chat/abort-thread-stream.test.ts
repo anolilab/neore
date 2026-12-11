@@ -234,6 +234,67 @@ describe("abortThreadStream", () => {
 
         expect(await fieldOf(streamId, "status")).toBe("streaming");
     });
+
+    describe("with a run id", () => {
+        const stopRun = async (threadId: string, streamId: string) =>
+            await harness.withIdentity({ userId: OWNER } as never).mutation(threadStopProcedure(), { streamId, threadId } as never);
+
+        it("stops that run only and leaves the thread's other live reply running", async () => {
+            const threadId = await runningThread();
+            const older = await insertPersistentStream(threadId, "streaming");
+            const newer = await insertPersistentStream(threadId, "streaming");
+
+            expect(await stopRun(threadId, newer)).toStrictEqual({ aborted: true, outcome: "stopped" });
+            expect(await fieldOf(newer, "status")).toBe("done");
+            expect(await fieldOf(older, "status")).toBe("streaming");
+            expect(await fieldOf(threadId, "status")).toBe("running");
+        });
+
+        it("answers superseded for an older run and leaves the newer run streaming", async () => {
+            const threadId = await runningThread();
+            const older = await insertPersistentStream(threadId, "done");
+            const newer = await insertPersistentStream(threadId, "streaming");
+
+            expect(await stopRun(threadId, older)).toStrictEqual({ aborted: false, outcome: "superseded", status: "done" });
+            expect(await fieldOf(newer, "status")).toBe("streaming");
+            expect(await fieldOf(threadId, "status")).toBe("running");
+        });
+
+        it("answers finished with the final status for the latest run that already ended, every time", async () => {
+            const threadId = await runningThread();
+            const streamId = await insertPersistentStream(threadId, "done");
+
+            expect(await stopRun(threadId, streamId)).toStrictEqual({ aborted: false, outcome: "finished", status: "done" });
+            expect(await stopRun(threadId, streamId)).toStrictEqual({ aborted: false, outcome: "finished", status: "done" });
+        });
+
+        it("does not find a run id that is not a stream id", async () => {
+            const threadId = await runningThread();
+            const streamId = await insertPersistentStream(threadId, "streaming");
+
+            expect(await stopRun(threadId, "abc")).toStrictEqual({ aborted: false, outcome: "not_found" });
+            expect(await fieldOf(streamId, "status")).toBe("streaming");
+        });
+
+        it("stops an older run that is still live and leaves the newer one running", async () => {
+            const threadId = await runningThread();
+            const older = await insertPersistentStream(threadId, "streaming");
+            const newer = await insertPersistentStream(threadId, "streaming");
+
+            expect(await stopRun(threadId, older)).toStrictEqual({ aborted: true, outcome: "stopped" });
+            expect(await fieldOf(older, "status")).toBe("done");
+            expect(await fieldOf(newer, "status")).toBe("streaming");
+        });
+
+        it("does not find a run of another thread, and stops nothing there", async () => {
+            const threadId = await runningThread();
+            const otherThread = await runningThread();
+            const foreign = await insertPersistentStream(otherThread, "streaming");
+
+            expect(await stopRun(threadId, foreign)).toStrictEqual({ aborted: false, outcome: "not_found" });
+            expect(await fieldOf(foreign, "status")).toBe("streaming");
+        });
+    });
 });
 
 describe("abortStreamByMessageId", () => {

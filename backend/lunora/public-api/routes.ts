@@ -39,6 +39,7 @@ import {
     zMessageSchema,
     zModelSchema,
     zPage,
+    zRunStopSchema,
     zSearchQuerySchema,
     zSkillSchema,
     zSkillRunRequestSchema,
@@ -719,6 +720,51 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         response: z.object({ deleted: z.boolean(), id: z.string() }),
         scopes: [["threads", "write"]],
         summary: "Delete a thread",
+        tag: "Threads",
+    },
+    {
+        description:
+            "Ends the run `runId` (the `streamId` that POST /chat answered) and no other: a run that has ended and was replaced by a newer run answers 409 `conflict`, so a late retry cannot stop the newer run. The latest run that already ended answers 200 with its final status, so a retry is safe. A run still live is stopped, whether or not it is the latest.",
+        handler: async (input) => {
+            const threadId = idParameter(input, "threadId") as Id<"threads">;
+            const runId = idParameter(input, "runId");
+            const thread = await getUnlockedThread(input.ctx, threadId);
+
+            // A coding-agent thread's turn runs on the user's computer, and the API never hands out its run id: that is the desktop's to end.
+            if (isHostRunThread(thread)) {
+                throw new PublicApiError("conflict", "This thread runs on a paired computer. Stop it from the app.");
+            }
+
+            // The run lives on the thread's shard, which is the owner's for a thread shared with the key's user.
+            const shardKey = await threadShardFor(input.ctx, input.identity.userId, threadId);
+            const result = await notFoundIfLocked(() =>
+                shardContext(input.ctx, shardKey).runMutation(api.chat.functions.abortThreadStream, { streamId: runId as Id<"persistentStreams">, threadId }),
+            );
+
+            if (result.outcome === "not_found" || result.outcome === undefined) {
+                throw new PublicApiError("not_found", "Run not found.");
+            }
+
+            if (result.outcome === "superseded") {
+                throw new PublicApiError("conflict", "A newer run has started in this thread. This run id is no longer the current run.");
+            }
+
+            return {
+                data: {
+                    runId,
+                    status: result.outcome === "stopped" ? "stopped" : (result.status ?? "done"),
+                    stopped: result.outcome === "stopped",
+                    threadId,
+                },
+            };
+        },
+        mayConflict: true,
+        method: "post",
+        operationId: "stopRun",
+        path: "/threads/{threadId}/runs/{runId}/stop",
+        response: zRunStopSchema,
+        scopes: [["chat", "write"]],
+        summary: "Stop a run",
         tag: "Threads",
     },
     {
