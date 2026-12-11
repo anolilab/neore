@@ -40,7 +40,7 @@ const { registerModule } = await import("../../test/registered-api");
 const { default: schema } = await import("../schema");
 const devices = await import("../devices/functions");
 const { signDevicePayload } = await import("../devices/lib/signing");
-const { MAX_OPEN_ACP_CALLS_PER_DEVICE } = await import("../devices/lib/constants");
+const { ACP_CLAIM_WINDOW_MS, MAX_OPEN_ACP_CALLS_PER_DEVICE } = await import("../devices/lib/constants");
 const { applyHostEvents } = await import("./ingest");
 const calls = await import("./calls");
 const remote = await import("./remote");
@@ -546,6 +546,63 @@ describe("cancelHostClone", () => {
         await expect(cancelClone(mine.threadId, sendId as string)).resolves.toEqual({ reason: "done", sent: false });
         await expect(cancelClone(mine.threadId, "nonsense")).resolves.toEqual({ reason: "done", sent: false });
         expect(await cancelCalls()).toHaveLength(0);
+    });
+
+    it("names a session on the computer the clone is on, not the chat's newest session after a switch to another computer", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await clone(threadId)) as { callId: string };
+        const other = await pairedDevice(ownerId);
+
+        await run(async (ctx) => {
+            const { page } = await ctx.db.acpSessions.findMany({ where: { threadId } });
+            const { _creationTime, _id, ...first } = page[0] as Row;
+
+            await ctx.db.insert("acpSessions", { ...first, createdAt: Date.now() + 1000, deviceId: other.deviceId, hostSessionId: "host-s2" });
+        });
+
+        await cancelClone(threadId, callId);
+
+        const [call] = await cancelCalls();
+
+        expect(JSON.parse(call?.envelope as string)).toMatchObject({ deviceId: device.deviceId, input: { sessionId: "host-s1", turnId: callId } });
+    });
+
+    it("sends nothing when the chat has no session on the computer the clone is on", async () => {
+        const { threadId } = await readySession();
+        const { callId } = (await clone(threadId)) as { callId: string };
+        const other = await pairedDevice(ownerId);
+
+        await run(async (ctx) => {
+            const { page } = await ctx.db.acpSessions.findMany({ where: { threadId } });
+
+            await ctx.db.patch("acpSessions", (page[0] as Row)._id, { deviceId: other.deviceId });
+        });
+
+        await expect(cancelClone(threadId, callId)).resolves.toEqual({ reason: "unpaired", sent: false });
+        expect(await cancelCalls()).toHaveLength(0);
+    });
+
+    it("queues nothing for a clone nobody claimed in time, which can no longer start", async () => {
+        const { threadId } = await readySession();
+        const { callId } = (await clone(threadId)) as { callId: string };
+
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { createdAt: Date.now() - ACP_CLAIM_WINDOW_MS - 1000 }));
+
+        await expect(cancelClone(threadId, callId)).resolves.toEqual({ reason: "done", sent: false });
+        expect(await cancelCalls()).toHaveLength(0);
+    });
+
+    it("queues a new stop when the earlier one was never claimed in time, instead of counting it as on its way", async () => {
+        const { threadId } = await readySession();
+        const { callId } = (await clone(threadId)) as { callId: string };
+
+        await cancelClone(threadId, callId);
+
+        const [first] = await cancelCalls();
+
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", first?._id as string, { createdAt: Date.now() - ACP_CLAIM_WINDOW_MS - 1000 }));
+        await expect(cancelClone(threadId, callId)).resolves.toEqual({ sent: true });
+        expect(await cancelCalls()).toHaveLength(2);
     });
 
     it("goes out even when the computer has not been heard from lately, as Stop does", async () => {

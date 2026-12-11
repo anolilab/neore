@@ -1762,17 +1762,27 @@ export const cancelHostClone = authMutation
         const callId = ctx.db.normalizeId("deviceCalls", args.callId);
         const call = callId ? await ctx.db.deviceCalls.findFirst({ where: { _id: callId, threadId: args.threadId, toolName: "acp_clone", userId } }) : null;
 
-        if (!call || (call.status !== "claimed" && call.status !== "pending") || ctx.now >= call.deadline) {
+        // A clone nobody claimed within the claim window can no longer start: only its expiry is left to run, as `cloneRepository` counts it.
+        const lapsed = call?.status === "pending" && call.claimedAt === undefined && ctx.now - call.createdAt > ACP_CLAIM_WINDOW_MS;
+
+        if (!call || (call.status !== "claimed" && call.status !== "pending") || ctx.now >= call.deadline || lapsed) {
             return { reason: "done" as const, sent: false };
         }
 
-        const session = await sessionOfThread(ctx, args.threadId);
+        // The stop names a session of the computer the clone is on: after a switch to another computer the newest session of the chat is not.
+        const session = await ctx.db.acpSessions.findFirst({ where: { deviceId: call.deviceId, threadId: args.threadId } });
 
         if (!session) {
             return { reason: "unpaired" as const, sent: false };
         }
 
-        const queued = await countOpenCalls(ctx, call.deviceId, (open) => open.status !== "completed" && cancelsClone(open, args.callId), 1);
+        // A stop past its own claim window can no longer be claimed, so it does not stand in for a new one.
+        const queued = await countOpenCalls(
+            ctx,
+            call.deviceId,
+            (open) => !(open.status === "pending" && ctx.now - open.createdAt > ACP_CLAIM_WINDOW_MS) && cancelsClone(open, args.callId),
+            1,
+        );
 
         if (queued > 0) {
             return { sent: true };
