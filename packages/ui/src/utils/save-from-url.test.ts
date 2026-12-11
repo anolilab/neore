@@ -213,7 +213,8 @@ describe(saveFromUrl, () => {
 
     it("handles a failure notice that rejects through a plain thenable", async () => {
         // The notice stays pending until the test rejects it. The fallback must open while it is still pending, and the
-        // save must resolve without waiting for the notice: an implementation that awaited the notice would hang here.
+        // save must resolve without waiting for the notice: an implementation that awaited the notice would leave `settled`
+        // false here.
         let rejectNotice: (reason: unknown) => void = () => {};
         const subscribe = vi.fn((_resolve: unknown, reject: (reason: unknown) => void) => {
             rejectNotice = reject;
@@ -225,23 +226,32 @@ describe(saveFromUrl, () => {
 
         const onFailure = vi.fn(() => pendingNotice as unknown as void);
 
+        vi.useFakeTimers();
         vi.stubGlobal("fetch", failThenSave());
 
-        // Not awaited yet: the save must reach the fallback while the notice is still pending.
+        let settled = false;
         const saving = saveFromUrl("https://api.test/x", "x.csv", undefined, { onFailure });
 
-        // A macrotask lets every pending continuation of the failed fetch run before the assertions.
-        await new Promise((resolve) => {
-            setTimeout(resolve, 0);
-        });
+        saving
+            .finally(() => {
+                settled = true;
+            })
+            .catch(() => undefined);
 
-        expect(onFailure).toHaveBeenCalledOnce();
-        expect(subscribe).toHaveBeenCalledOnce();
-        expect(clickedLinks()).toEqual([{ download: "x.csv", href: "https://api.test/x", target: "_blank" }]);
+        try {
+            // Drains every pending continuation of the failed fetch on the fake clock, with the notice still pending.
+            await vi.advanceTimersByTimeAsync(0);
 
-        // Only now reject the notice, so the helper's handler is what must absorb it, then let the save settle.
-        rejectNotice(new Error("notice failed"));
-        await saving;
+            expect(onFailure).toHaveBeenCalledOnce();
+            expect(subscribe).toHaveBeenCalledOnce();
+            expect(clickedLinks()).toEqual([{ download: "x.csv", href: "https://api.test/x", target: "_blank" }]);
+            expect(settled).toBe(true);
+        } finally {
+            // Released even when an assertion fails, so the save settles and the fake clock is restored.
+            rejectNotice(new Error("notice failed"));
+            await saving;
+            vi.useRealTimers();
+        }
     });
 
     describe("body stall", () => {
@@ -363,13 +373,7 @@ describe(saveFromUrl, () => {
             const chunks = 5;
             let signal: AbortSignal | undefined;
             let sent = 0;
-            let saved: Blob | undefined;
 
-            createObjectURL.mockImplementationOnce((blob: Blob): string => {
-                saved = blob;
-
-                return "blob:https://app.test/1";
-            });
             vi.stubGlobal(
                 "fetch",
                 vi.fn(async (_url: string, init: RequestInit) => {
@@ -408,6 +412,8 @@ describe(saveFromUrl, () => {
 
             expect(signal?.aborted).toBe(false);
             expect(onFailure).not.toHaveBeenCalled();
+
+            const saved: Blob | undefined = createObjectURL.mock.calls[0]?.[0];
 
             if (!saved) {
                 throw new Error("the save did not create a blob");
