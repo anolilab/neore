@@ -243,6 +243,19 @@ describe("KeyboardShortcutsSettings", () => {
         });
     });
 
+    it("refuses a recorded Ctrl+Alt+J, which Windows reads as AltGr and the command would never run on", () => {
+        renderSettings();
+
+        const field = screen.getByLabelText("Send and Open Next Thread") as HTMLInputElement;
+
+        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Thread" }));
+        fireEvent.keyDown(document, { altKey: true, ctrlKey: true, key: "j" });
+        fireEvent.keyUp(document, { altKey: true, ctrlKey: true, key: "j" });
+
+        expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
+        expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(expect.stringContaining("Use Cmd/Ctrl or Alt with a key"));
+    });
+
     it("shows a saved Send and Open Next Thread chord that the command refuses as cleared", () => {
         act(() => {
             useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, sendAndNextThread: "ctrl+r" } });

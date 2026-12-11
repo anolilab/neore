@@ -113,6 +113,32 @@ describe("focusComposerWhenMounted", () => {
         expect(onSettled).toHaveBeenCalledWith(false);
     });
 
+    it("leaves focus on a control the person moved to before the request began, when given the element focus started from", () => {
+        const { pane } = mountPane(createElement("div", null, createElement("button", null, "Start"), createElement("button", null, "Moved"), composer()));
+        const onSettled = vi.fn();
+        const start = screen.getByRole("button", { name: "Start" });
+
+        start.focus();
+        // The person tabs on while the navigation is pending: the request begins only afterwards, with the baseline of the key press.
+        screen.getByRole("button", { name: "Moved" }).focus();
+        focusComposerWhenMounted(pane, onSettled, start);
+
+        expect(focusLog.at(-1)).toBe(screen.getByRole("button", { name: "Moved" }));
+        expect(onSettled).toHaveBeenCalledWith(false);
+    });
+
+    it("takes focus when it is still where the key press found it (the guard: an unchanged focus still hands over)", () => {
+        const { pane } = mountPane(createElement("div", null, createElement("button", null, "Start"), composer()));
+        const onSettled = vi.fn();
+        const start = screen.getByRole("button", { name: "Start" });
+
+        start.focus();
+        focusComposerWhenMounted(pane, onSettled, start);
+
+        expect(focusLog.at(-1)).toBe(screen.getByRole("textbox"));
+        expect(onSettled).toHaveBeenCalledWith(true);
+    });
+
     it("does not count a composer that cannot take focus, such as a disabled one, as focused", () => {
         const { pane, update } = mountPane();
         const onSettled = vi.fn();

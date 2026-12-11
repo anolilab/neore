@@ -61,7 +61,7 @@ describe("isSendAndNextChord", () => {
 });
 
 describe("isAllowedSendAndNextChord", () => {
-    it.each(["ctrl+enter", "cmd+enter", "meta+enter", "alt+enter", "ctrl+shift+enter", "ctrl+alt+j", "ctrl+shift+s"])("allows %s", (chord) => {
+    it.each(["ctrl+enter", "cmd+enter", "meta+enter", "alt+enter", "ctrl+shift+enter", "alt+j", "ctrl+shift+s"])("allows %s", (chord) => {
         expect(isAllowedSendAndNextChord(chord)).toBe(true);
     });
 
@@ -103,10 +103,41 @@ describe("clipboard chords", () => {
         expect(isAllowedSendAndNextChord("cmd+enter")).toBe(true);
     });
 
+    it.each(
+        ["backspace", "delete", "arrowleft", "arrowright", "arrowup", "arrowdown", "home", "end"].flatMap((editKey) => [
+            `ctrl+${editKey}`,
+            `alt+${editKey}`,
+            `cmd+${editKey}`,
+        ]),
+    )("refuses %s, which edits or moves in the editor", (chord) => {
+        expect(isAllowedSendAndNextChord(chord)).toBe(false);
+        expect(activeSendAndNextChord(chord, "enter")).toBeUndefined();
+    });
+
+    it("does not send the draft on Ctrl+Backspace or Alt+Left in a recorded binding", () => {
+        expect(isSendAndNextChord(key({ ctrlKey: true, key: "Backspace" }), "ctrl+backspace", "enter")).toBe(false);
+        expect(isSendAndNextChord(key({ altKey: true, key: "ArrowLeft" }), "alt+arrowleft", "enter")).toBe(false);
+    });
+
     it("is unbound at runtime, so a plain paste is not taken as a send", () => {
         expect(activeSendAndNextChord("ctrl+shift+v", "enter")).toBeUndefined();
         expect(isSendAndNextChord(key({ ctrlKey: true, key: "V", shiftKey: true }), "ctrl+shift+v", "enter")).toBe(false);
         expect(isSendAndNextChord(key({ key: "V", metaKey: true, shiftKey: true }), "cmd+shift+v", "enter")).toBe(false);
+    });
+});
+
+describe("Ctrl+Alt chords", () => {
+    it.each(["ctrl+alt+j", "cmd+alt+j", "alt+ctrl+enter"])("refuses %s, which Windows reads as AltGr", (chord) => {
+        expect(isAllowedSendAndNextChord(chord)).toBe(false);
+    });
+
+    it("never matches a recorded Ctrl+Alt+J at runtime, on any platform", () => {
+        expect(activeSendAndNextChord("ctrl+alt+j", "enter")).toBeUndefined();
+        expect(isSendAndNextChord(key({ altKey: true, ctrlKey: true, key: "j" }), "ctrl+alt+j", "enter")).toBe(false);
+
+        vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+        expect(isSendAndNextChord(key({ altKey: true, ctrlKey: true, key: "j" }), "ctrl+alt+j", "enter")).toBe(false);
+        vi.restoreAllMocks();
     });
 });
 

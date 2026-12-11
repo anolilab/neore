@@ -43,10 +43,14 @@ const isClipboardChord = (parts: ReadonlyArray<string>, key: string): boolean =>
     return key === "delete" && shift;
 };
 
+/** Keys the editor edits or moves by with Ctrl, Alt or Cmd held (delete a word, move by word, line or document): never a send. */
+const EDITING_KEYS = new Set(["arrowdown", "arrowleft", "arrowright", "arrowup", "backspace", "delete", "end", "home"]);
+
 /**
  * Whether a chord may be bound to this command. The composer takes the chord before the editor inserts text, so it needs Cmd/Ctrl or
- * Alt (a bare letter, Space or Shift+letter would send the draft as it is typed), it must not be a paste, cut or copy chord, and it must
- * not be one another command uses by default.
+ * Alt (a bare letter, Space or Shift+letter would send the draft as it is typed), it must not be a paste, cut or copy chord or a word,
+ * line or document editing chord (Ctrl+Backspace, Alt+Left, Cmd+Right ...), it must not hold Ctrl and Alt together (Windows reports AltGr
+ * that way, so `isAltGraphPress` would never let the chord run; Cmd counts as Ctrl), and it must not be one another command uses by default.
  */
 export const isAllowedSendAndNextChord = (value: string): boolean => {
     if (!isValidShortcut(value)) {
@@ -60,6 +64,8 @@ export const isAllowedSendAndNextChord = (value: string): boolean => {
         (parts.includes("ctrl") || parts.includes("alt")) &&
         key !== "" &&
         key !== "space" &&
+        !(parts.includes("ctrl") && parts.includes("alt")) &&
+        !EDITING_KEYS.has(key) &&
         !isClipboardChord(parts, key) &&
         !reservedChords().has(chordIdentity(value))
     );

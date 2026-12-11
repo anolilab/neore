@@ -954,6 +954,32 @@ describe("ComposerInput send and next thread", () => {
         expect(harness.mutate).not.toHaveBeenCalled();
     });
 
+    it("hands focus over from the element that had it when the key was pressed, not from where it is once the route has moved", async () => {
+        const navigation = deferredSend();
+        const baseline = document.createElement("button");
+        const moved = document.createElement("button");
+
+        document.body.appendChild(baseline);
+        document.body.appendChild(moved);
+        harness.navigate.mockReturnValueOnce(navigation.promise);
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        baseline.focus();
+        press();
+        await settled();
+        // The person tabs to another control while the navigation is still pending.
+        moved.focus();
+        await act(async () => {
+            navigation.resolve({ refused: false, started: true });
+            await Promise.resolve();
+        });
+
+        expect(harness.focusComposer).toHaveBeenCalledOnce();
+        expect(harness.focusComposer.mock.calls[0]?.[2]).toBe(baseline);
+        baseline.remove();
+        moved.remove();
+    });
+
     it("opens the new-chat view after the last thread", async () => {
         harness.threadId = "thread-c";
         harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);

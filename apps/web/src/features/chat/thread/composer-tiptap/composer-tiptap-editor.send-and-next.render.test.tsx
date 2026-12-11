@@ -186,17 +186,32 @@ describe("ComposerTiptapEditor send and next thread key", () => {
         expect(onSubmit).toHaveBeenCalledOnce();
     });
 
-    it("a character typed with AltGr neither runs the command nor sends", async () => {
-        useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "ctrl+alt+q" });
+    it.each([
+        ["ctrl+backspace", { ctrlKey: true, key: "Backspace" }],
+        ["alt+arrowleft", { altKey: true, key: "ArrowLeft" }],
+        ["ctrl+alt+j", { altKey: true, ctrlKey: true, key: "j" }],
+    ])("a stored %s, which the command refuses, neither runs it nor sends the draft", async (chord, init) => {
+        useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: chord });
         const onSendAndNext = vi.fn();
         const { element, onSubmit } = await mount({ onSendAndNext });
 
-        press(element, { altKey: true, ctrlKey: true, key: "q", modifierAltGraph: true });
+        press(element, init);
+
+        expect(onSendAndNext).not.toHaveBeenCalled();
+        expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("a character typed with AltGr neither runs the command nor sends", async () => {
+        useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "alt+q" });
+        const onSendAndNext = vi.fn();
+        const { element, onSubmit } = await mount({ onSendAndNext });
+
+        press(element, { altKey: true, key: "q", modifierAltGraph: true });
 
         expect(onSendAndNext).not.toHaveBeenCalled();
         expect(onSubmit).not.toHaveBeenCalled();
 
-        press(element, { altKey: true, ctrlKey: true, key: "q" });
+        press(element, { altKey: true, key: "q" });
 
         expect(onSendAndNext).toHaveBeenCalledOnce();
     });

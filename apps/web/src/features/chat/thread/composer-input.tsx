@@ -494,12 +494,13 @@ const threadFocusArea = {
 
 /**
  * Opens the thread `send and next` chose, then moves focus into the composer that follows: the one typed in is gone or hidden by then
- * (the single view mounts a new composer, the split view swaps the pane). A focus the person moved meanwhile is left alone.
+ * (the single view mounts a new composer, the split view swaps the pane). `focusedAtPress` is the element that had focus when the shortcut
+ * fired: a focus the person moved elsewhere since, while the navigation was pending, is left alone.
  */
-const openNextThread = (navigate: ReturnType<typeof useNavigate>, next: Exclude<NextThread, { type: "stay" }>): void => {
+const openNextThread = (navigate: ReturnType<typeof useNavigate>, next: Exclude<NextThread, { type: "stay" }>, focusedAtPress: Element | null): void => {
     const opened = navigate(next.type === "new" ? { search: {}, to: "/chat" } : { params: { threadId: next.threadId }, to: "/chat/$threadId" });
 
-    void Promise.resolve(opened).then(() => focusComposerWhenMounted(threadFocusArea, () => undefined));
+    void Promise.resolve(opened).then(() => focusComposerWhenMounted(threadFocusArea, () => undefined, focusedAtPress));
 };
 
 const ComposerInput = ({
@@ -1572,6 +1573,7 @@ const ComposerInput = ({
         const { visits } = composerStateRef.current;
         // The router's latest location moves when a navigation starts, before its loaders finish and this chat unmounts.
         const pressedAt = router.latestLocation.href;
+        const focusedAtPress = document.activeElement;
 
         handleSubmit(false, (outcome) => {
             const state = composerStateRef.current;
@@ -1589,7 +1591,7 @@ const ComposerInput = ({
             }
 
             startTransition(() => {
-                openNextThread(navigate, next);
+                openNextThread(navigate, next, focusedAtPress);
             });
         });
     }, [handleSubmit, isComparisonValid, isStreaming, isThreadComposer, navigate, router, threadId]);
