@@ -11836,6 +11836,7 @@ msgid "download"
 msgstr "télécharger"
 
 #: ../../packages/ui/src/components/file-renderers/generic-file-card.tsx
+#: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: ../../packages/ui/src/components/save-file-button.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
@@ -11861,6 +11862,7 @@ msgstr "Télécharger {displayName}"
 
 #: ../../packages/ui/src/components/file-renderers/docx-preview.tsx
 #: ../../packages/ui/src/components/file-renderers/epub-preview.tsx
+#: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: ../../packages/ui/src/components/save-file-button.tsx
 msgid "Download {filename}"
 msgstr "Télécharger {filename}"

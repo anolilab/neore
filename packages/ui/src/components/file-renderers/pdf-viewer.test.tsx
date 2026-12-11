@@ -1,0 +1,104 @@
+// @vitest-environment jsdom
+
+import { FetchableOriginsProvider } from "@ui/components/file-renderers/fetchable-origins-provider";
+import { originsOf } from "@ui/hooks/use-fetchable-origins";
+import type { ReactElement } from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import PdfViewer from "./pdf-viewer";
+
+const ORIGIN = "https://files.example";
+const PDF_URL = `${ORIGIN}/report.pdf?sig=1`;
+
+// eslint-disable-next-line no-restricted-syntax -- the unit-test transform does not emit the worker asset
+vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => {
+    return { default: "/pdf.worker.min.mjs" };
+});
+
+// eslint-disable-next-line no-restricted-syntax -- a stand-in for react-pdf: the toolbar is under test, not a rendered page
+vi.mock("react-pdf", () => {
+    return {
+        Document: () => null,
+        Page: () => null,
+        pdfjs: {
+            GlobalWorkerOptions: { workerSrc: "" },
+            PDFWorker: function pdfWorker() {
+                return { destroyed: false };
+            },
+        },
+    };
+});
+
+// eslint-disable-next-line no-restricted-syntax -- vi.mock is hoisted; no macro transform in this package's vitest
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+        },
+    };
+});
+
+// The viewer measures its width with a ResizeObserver; jsdom has none.
+vi.stubGlobal(
+    "ResizeObserver",
+    class {
+        public disconnect() {}
+
+        public observe() {}
+    },
+);
+
+// React only batches updates inside `act` when this flag is set.
+vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+
+const host = document.createElement("div");
+
+document.body.append(host);
+
+const root = createRoot(host);
+
+const render = (element: ReactElement): void => {
+    act(() => root.render(<FetchableOriginsProvider origins={originsOf(ORIGIN)}>{element}</FetchableOriginsProvider>));
+};
+
+const saveLink = (): HTMLAnchorElement | null => host.querySelector<HTMLAnchorElement>("a[download]");
+
+afterEach(() => {
+    act(() => root.render(<></>));
+});
+
+describe("pdf viewer save link", () => {
+    it("saves the file under its own name", () => {
+        render(<PdfViewer filename="report.pdf" url={PDF_URL} />);
+
+        const link = saveLink();
+
+        expect(link).not.toBeNull();
+        expect(link?.getAttribute("download")).toBe("report.pdf");
+        expect(link?.getAttribute("href")).toBe(PDF_URL);
+        expect(link?.getAttribute("aria-label")).toBe("Download report.pdf");
+    });
+
+    it("keeps the link, with a plain name, for a file with no name", () => {
+        render(<PdfViewer url={PDF_URL} />);
+
+        const link = host.querySelector<HTMLAnchorElement>("a[href]");
+
+        expect(link?.getAttribute("aria-label")).toBe("Download");
+        expect(link?.getAttribute("href")).toBe(PDF_URL);
+    });
+
+    it("leaves the link out for a host with its own download action", () => {
+        render(<PdfViewer filename="report.pdf" hideSave url={PDF_URL} />);
+
+        expect(host.querySelector("a")).toBeNull();
+    });
+
+    it("leaves the link out for a URL the page may not fetch", () => {
+        render(<PdfViewer filename="report.pdf" url="https://elsewhere.example/report.pdf" />);
+
+        expect(host.querySelector("a")).toBeNull();
+    });
+});

@@ -15,7 +15,8 @@ import "react-pdf/dist/Page/TextLayer.css";
 import { useLingui } from "@lingui/react/macro";
 import { isFetchableUrl, useFetchableOrigins } from "@ui/hooks/use-fetchable-origins";
 import cn from "@ui/utils/cn";
-import { ChevronLeft, ChevronRight, Minus, Plus, ZoomIn } from "lucide-react";
+import { saveOnClick } from "@ui/utils/save-from-url";
+import { ChevronLeft, ChevronRight, Download, Minus, Plus, ZoomIn } from "lucide-react";
 import type { FC } from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Document, Page } from "react-pdf";
@@ -28,10 +29,12 @@ export interface PdfViewerProps {
     filename?: string;
     /** Takes the height its parent gives it, instead of a 600px document area. */
     fill?: boolean;
+    /** Leaves out the save link, for a host that has its own download action (the side panel). */
+    hideSave?: boolean;
     url: string;
 }
 
-const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, url }) => {
+const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSave, url }) => {
     const { t } = useLingui();
     const [numberPages, setNumberPages] = useState<number>(0);
     const [loadState, setLoadState] = useState<"failed" | "loaded" | "loading">("loading");
@@ -42,6 +45,8 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, url }) 
     // A URL the page may not fetch is refused before any request, as the thumbnail refuses it.
     const origins = useFetchableOrigins();
     const refused = !isFetchableUrl(url, origins);
+    // Like the panel's own links, the save link is offered only for a URL the page may fetch.
+    const showSave = !hideSave && !refused;
     // The shared pdf.js worker, taken after commit and only for a document that will load: it renders once it is there.
     const pdfOptions = useSharedPdfOptions(loadState !== "failed" && !refused);
 
@@ -173,7 +178,24 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, url }) 
                     </button>
                 </div>
 
-                {filename && <span className="text-muted-foreground max-w-[120px] truncate text-xs">{filename}</span>}
+                {(filename || showSave) && (
+                    <div className="flex min-w-0 items-center gap-2">
+                        {filename && <span className="text-muted-foreground max-w-[120px] truncate text-xs">{filename}</span>}
+                        {showSave && (
+                            <a
+                                aria-label={filename ? t`Download ${filename}` : t`Download`}
+                                className="hover:bg-accent rounded p-1"
+                                download={filename}
+                                href={url}
+                                onClick={saveOnClick(url, filename, "document.pdf")}
+                                rel="noopener noreferrer"
+                                target="_blank"
+                            >
+                                <Download aria-hidden="true" className="size-4" />
+                            </a>
+                        )}
+                    </div>
+                )}
             </div>
 
             {/* PDF Content */}
