@@ -134,18 +134,25 @@ describe("pdf viewer save link", () => {
         });
     });
 
-    it("holds a slow save open past the one-second default, so a slow PDF is saved rather than opened", () => {
+    it("holds a slow save open past the one-second default, then saves the file under its name", async () => {
         vi.useFakeTimers();
-        let signal: AbortSignal | null | undefined;
+        const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+        const held: { answer: (response: Response) => void; signal: AbortSignal | null | undefined } = {
+            answer: () => {},
+            signal: undefined,
+        };
 
         vi.stubGlobal(
             "fetch",
             vi.fn((_url: string, init?: RequestInit) => {
-                signal = init?.signal;
+                held.signal = init?.signal;
 
-                return new Promise<Response>(() => {});
+                return new Promise<Response>((resolve) => {
+                    held.answer = resolve;
+                });
             }),
         );
+        Object.assign(URL, { createObjectURL: () => "blob:https://files.example/1", revokeObjectURL: () => {} });
         render(<PdfViewer filename="report.pdf" url={PDF_URL} />);
 
         act(() => {
@@ -153,8 +160,13 @@ describe("pdf viewer save link", () => {
         });
         vi.advanceTimersByTime(2000);
 
-        expect(signal?.aborted).toBe(false);
+        expect(held.signal?.aborted).toBe(false);
         vi.useRealTimers();
+        held.answer(new Response("%PDF", { headers: { "content-type": "application/pdf" } }));
+
+        await vi.waitFor(() => {
+            expect((clickSpy.mock.contexts as HTMLAnchorElement[]).map((anchor) => anchor.download)).toEqual(["report.pdf"]);
+        });
     });
 
     it("keeps the link for a PDF data URL", () => {
