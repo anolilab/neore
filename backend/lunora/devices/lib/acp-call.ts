@@ -61,6 +61,8 @@ export const createAcpCall = async (
         taintedBy?: ReadonlyArray<DeviceTaintSource>;
         threadId: Id<"threads">;
         userId: string;
+        /** Signs no chat title: the computer writes the envelope to its audit log, and a call that needs no title never lets a locked chat's out. */
+        withoutTitle?: boolean;
     },
     now: number,
 ): Promise<AcpCallResult> => {
@@ -136,7 +138,7 @@ export const createAcpCall = async (
         nonce: crypto.randomUUID(),
         taintedBy,
         threadId,
-        threadTitle: (thread?.title ?? "").slice(0, 200),
+        threadTitle: args.withoutTitle === true ? "" : (thread?.title ?? "").slice(0, 200),
         tool: kind,
         v: 1,
     });
@@ -153,7 +155,15 @@ export type AcpCancelResult = { callId: string } | { error: "busy" | "ineligible
 
 export const createAcpCancelCall = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
-    args: { deviceId: Id<"devices">; hostSessionId: string; keepQueue?: boolean; threadId: Id<"threads">; turnId: string; userId: string },
+    args: {
+        deviceId: Id<"devices">;
+        hostSessionId: string;
+        keepQueue?: boolean;
+        threadId: Id<"threads">;
+        turnId: string;
+        userId: string;
+        withoutTitle?: boolean;
+    },
     now: number,
 ): Promise<AcpCancelResult> => {
     const result = await createAcpCall(
@@ -166,6 +176,7 @@ export const createAcpCancelCall = async (
             kind: "acp_cancel",
             threadId: args.threadId,
             userId: args.userId,
+            ...(args.withoutTitle === true && { withoutTitle: true }),
         },
         now,
     );
