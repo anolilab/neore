@@ -23,7 +23,7 @@ export default function SkillsScreen() {
             ListHeaderComponent={(
                 <>
                     {error ? <Text accessibilityRole="alert" style={{ color: "#b00020", padding: 16 }}>{error}</Text> : null}
-                    {actionError ? <Text accessibilityRole="alert" style={{ color: "#b00020", padding: 16 }}>{actionError}</Text> : null}
+                    {actionError ? <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: "#b00020", padding: 16 }}>{actionError}</Text> : null}
                     {disabledReason ? <Text style={{ padding: 16 }}>{disabledReason}</Text> : null}
                 </>
             )}
