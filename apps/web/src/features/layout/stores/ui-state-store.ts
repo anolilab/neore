@@ -416,9 +416,9 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
             const stored = readSync(readStored(base, name));
 
             // A newer build's snapshot is left as it is: writing this build's older shape over it would destroy what that build saved.
-            // The throw surfaces to the caller, and the unsaved warning stays up for the change this tab keeps in memory.
+            // The change stays in this tab's memory. A Tab change was marked unsaved before the write and nothing here clears it.
             if (stored !== undefined && typeof stored.version === "number" && stored.version > UI_STATE_VERSION) {
-                throw new Error("The stored settings were saved by a newer version of the app, so this change was not saved.");
+                return undefined;
             }
 
             const snapshot = borrowableSnapshot(stored);

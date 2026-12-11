@@ -195,20 +195,38 @@ describe("preferences written from another tab", () => {
         expect(stored.state.keyboardShortcuts?.jumpToLastMessage).not.toBe(retired);
     });
 
-    it("leaves a snapshot a newer build wrote untouched and shows the Tab switch as unsaved", async () => {
-        const current = await openTab();
-        const newer = JSON.stringify({
-            state: { keyboardShortcuts: { ...current.defaultKeyboardShortcuts, newChat: "ctrl+alt+z" }, layout: { fontSize: "large" } },
-            version: 99,
+    describe("a snapshot a newer build wrote", () => {
+        const seedNewer = async () => {
+            const current = await openTab();
+            const newer = JSON.stringify({
+                state: { keyboardShortcuts: { ...current.defaultKeyboardShortcuts, newChat: "ctrl+alt+z" }, layout: { fontSize: "large" } },
+                version: 99,
+            });
+
+            localStorage.setItem(STORAGE_KEY, newer);
+
+            return { current, newer };
+        };
+
+        it("is left untouched by an unrelated change, which does not throw or raise the Tab warning", async () => {
+            const { current, newer } = await seedNewer();
+
+            expect(() => current.useUIStateStore.getState().toggleSidebar("left")).not.toThrow();
+
+            expect(localStorage.getItem(STORAGE_KEY)).toBe(newer);
+            expect(current.useUIStateStore.getState().sidebars.left.isOpen).toBe(false);
+            expect(current.useTabSaveStatus.getState().unsaved).toBeUndefined();
         });
 
-        localStorage.setItem(STORAGE_KEY, newer);
+        it("is left untouched by a Tab change, which shows the Tab switch as unsaved", async () => {
+            const { current, newer } = await seedNewer();
 
-        expect(() => current.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false })).toThrow();
+            expect(() => current.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false })).not.toThrow();
 
-        expect(localStorage.getItem(STORAGE_KEY)).toBe(newer);
-        expect(current.useTabSaveStatus.getState().unsaved).toBe(false);
-        expect(current.acceptsSuggestionWithTab(current.useUIStateStore.getState().preferences)).toBe(false);
+            expect(localStorage.getItem(STORAGE_KEY)).toBe(newer);
+            expect(current.useTabSaveStatus.getState().unsaved).toBe(false);
+            expect(current.acceptsSuggestionWithTab(current.useUIStateStore.getState().preferences)).toBe(false);
+        });
     });
 
     it("a shortcut reset in a tab holding the defaults replaces the bindings another tab saved", async () => {
