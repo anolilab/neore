@@ -542,16 +542,22 @@ describe(saveOnClick, () => {
 });
 
 describe("saveOnClick header deadline", () => {
-    it("keeps a null header deadline from the click, so a slow response is not cut off", () => {
+    it("keeps a null header deadline from the click, so a slow response is not cut off", async () => {
         vi.useFakeTimers();
-        let signal: AbortSignal | null | undefined;
+        const slowClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+        const held: { answer: (response: Response) => void; signal: AbortSignal | null | undefined } = {
+            answer: () => {},
+            signal: undefined,
+        };
 
         vi.stubGlobal(
             "fetch",
             vi.fn((_url: string, init?: RequestInit) => {
-                signal = init?.signal;
+                held.signal = init?.signal;
 
-                return new Promise<Response>(() => {});
+                return new Promise<Response>((resolve) => {
+                    held.answer = resolve;
+                });
             }),
         );
         const event = { altKey: false, button: 0, ctrlKey: false, defaultPrevented: false, metaKey: false, preventDefault: () => {}, shiftKey: false };
@@ -559,7 +565,14 @@ describe("saveOnClick header deadline", () => {
         saveOnClick("https://api.test/slow-click", "slow.txt", undefined, { headersDeadlineMs: null })(event as unknown as MouseEvent<HTMLAnchorElement>);
         vi.advanceTimersByTime(HEADERS_DEADLINE_MS * 5);
 
-        expect(signal?.aborted).toBe(false);
+        expect(held.signal?.aborted).toBe(false);
         vi.useRealTimers();
+        // Finish the held save, so no request stays pending after the test.
+        held.answer(new Response("slow", { headers: { "content-type": "text/plain" } }));
+
+        await vi.waitFor(() => {
+            expect(slowClick).toHaveBeenCalledOnce();
+        });
+        slowClick.mockRestore();
     });
 });
