@@ -135,7 +135,9 @@ catalogs:
     # `packages/client-runtime` declares this as a devDependency though it imports no types from it: without that,
     # pnpm resolves an older copy for that importer, so its `@lunora/react` peer differs from apps/web's and the
     # SSR render throws "useLunora must be used inside <LunoraProvider />". Keep it, or re-check that peer hash.
-    "@cloudflare/workers-types": 5.20261208.1
+    # HELD AT 5.20261120.1 — a newer version gives `packages/client-runtime` and `apps/web` different
+    # `@lunora/react` peer hashes. The next bump must move both importers together.
+    "@cloudflare/workers-types": 5.20261120.1
     "@crxjs/vite-plugin": 3.0.0
     "@prosopo/vite-plugin-watch-workspace": 2.6.33
     # `@vitejs/plugin-react` and `@lingui/vite-plugin` peer on it; 0.3 is accepted
