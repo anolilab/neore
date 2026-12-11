@@ -33,8 +33,9 @@ describe(buildCommitPrompt, () => {
         expect(prompt).toContain("list any commits not yet pushed");
         // A push that went through while the pull request did not: a clean tree must still reach the step that opens it.
         expect(prompt).toContain(
-            "no commit of this chat is waiting to be pushed, go to step 7: if the branch already has an open pull request, say so and stop",
+            "no commit of this chat is waiting to be pushed, go to step 7, but only on a branch this chat created or whose pull request it opened",
         );
+        expect(prompt).toContain("If that branch already has an open pull request, say so and stop");
         expect(prompt).toContain("If this chat's changes are already committed, skip this step");
     });
 
@@ -62,8 +63,13 @@ describe(buildCommitPrompt, () => {
         expect(prompt).toContain("If a destination is unexpected or there is more than one");
     });
 
+    it("pushes to a branch of the same name, and checks no push mapping sends it to another", () => {
+        expect(prompt).toContain("Push to a branch of the same name, and check that no push mapping sends it to another branch");
+    });
+
     it("lists the commits the push and the pull request would carry, and asks when one is not this chat's", () => {
-        expect(prompt).toContain("List the commits the push would publish and the commits a pull request would add to the default branch");
+        expect(prompt).toContain("List the commits the push would publish and the commits a pull request would add to its base branch");
+        expect(prompt).toContain("the default branch unless the branch's open pull request has another");
         expect(prompt).toContain("a commit is not this chat's or you cannot tell, stop and ask me");
         expect(prompt).toContain("Do not rewrite shared history to remove one");
     });
