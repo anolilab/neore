@@ -239,7 +239,7 @@ scripts/profile-worker-startup.ts <dir> <main>`. Local profiles swing ~100 ms (m
   gzip cap, and smaller still starts faster. Minify drops esbuild's `keepNames`,
   but the classes `wrangler.jsonc` binds by `class_name` still export under
   their exact names — only internal identifiers mangle. The largest Worker is
-  the Rust document-parser at 14.4 MiB.
+  the Rust document-parser at 20.0 MiB (xberg 1.5.5, measured 2026-12-11; it was 14.4 MiB on xberg 1.3.10).
 - **What deploys is NOT `lunora build`'s bundle.** Alchemy bundles every Worker
   itself (rolldown) from its `main`, ignores `wrangler.jsonc`, and defaults to an
   unminified build (React's development builds). The deploy's options live in `scripts/worker-bundle.ts` (minify,
