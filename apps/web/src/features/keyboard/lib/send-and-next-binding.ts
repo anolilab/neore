@@ -28,8 +28,25 @@ const reservedChords = (): Set<string> =>
     );
 
 /**
+ * Whether the chord pastes, cuts or copies in the editor or the browser: Cmd/Ctrl with V, X or C (plain paste, Cmd/Ctrl+Shift+V, included),
+ * Shift with V, X, C, Insert or Delete, and Cmd/Ctrl+Insert. The composer takes its chord before the editor acts on it, so binding one of
+ * these would send the draft on a paste, cut or copy. `parts` are the modifiers of the chord and `key` its last part.
+ */
+const isClipboardChord = (parts: ReadonlyArray<string>, key: string): boolean => {
+    const shift = parts.includes("shift");
+    const ctrl = parts.includes("ctrl");
+
+    if (["c", "insert", "v", "x"].includes(key)) {
+        return shift || ctrl;
+    }
+
+    return key === "delete" && shift;
+};
+
+/**
  * Whether a chord may be bound to this command. The composer takes the chord before the editor inserts text, so it needs Cmd/Ctrl or
- * Alt (a bare letter, Space or Shift+letter would send the draft as it is typed), and it must not be one another command uses by default.
+ * Alt (a bare letter, Space or Shift+letter would send the draft as it is typed), it must not be a paste, cut or copy chord, and it must
+ * not be one another command uses by default.
  */
 export const isAllowedSendAndNextChord = (value: string): boolean => {
     if (!isValidShortcut(value)) {
@@ -39,7 +56,13 @@ export const isAllowedSendAndNextChord = (value: string): boolean => {
     const parts = chordIdentity(value).split("+");
     const key = parts.pop() ?? "";
 
-    return (parts.includes("ctrl") || parts.includes("alt")) && key !== "" && key !== "space" && !reservedChords().has(chordIdentity(value));
+    return (
+        (parts.includes("ctrl") || parts.includes("alt")) &&
+        key !== "" &&
+        key !== "space" &&
+        !isClipboardChord(parts, key) &&
+        !reservedChords().has(chordIdentity(value))
+    );
 };
 
 /** Whether the binding is Cmd/Ctrl+Enter, the chord that sends from any send mode. */

@@ -69,6 +69,36 @@ describe("isAllowedSendAndNextChord", () => {
     );
 });
 
+describe("clipboard chords", () => {
+    it.each([
+        "cmd+shift+v",
+        "ctrl+shift+v",
+        "meta+shift+v",
+        "ctrl+shift+x",
+        "ctrl+shift+c",
+        "ctrl+alt+shift+v",
+        "ctrl+v",
+        "cmd+x",
+        "cmd+c",
+        "ctrl+insert",
+        "ctrl+shift+insert",
+        "alt+shift+insert",
+        "alt+shift+delete",
+    ])("refuses %s, which pastes, cuts or copies", (chord) => {
+        expect(isAllowedSendAndNextChord(chord)).toBe(false);
+    });
+
+    it("still allows Cmd+Enter", () => {
+        expect(isAllowedSendAndNextChord("cmd+enter")).toBe(true);
+    });
+
+    it("is unbound at runtime, so a plain paste is not taken as a send", () => {
+        expect(activeSendAndNextChord("ctrl+shift+v", "enter")).toBeUndefined();
+        expect(isSendAndNextChord(key({ ctrlKey: true, key: "V", shiftKey: true }), "ctrl+shift+v", "enter")).toBe(false);
+        expect(isSendAndNextChord(key({ key: "V", metaKey: true, shiftKey: true }), "cmd+shift+v", "enter")).toBe(false);
+    });
+});
+
 describe("a binding the command refuses", () => {
     it("is unbound at runtime, so a plain letter in a draft is typed and not sent", () => {
         expect(activeSendAndNextChord("r", "enter")).toBeUndefined();
