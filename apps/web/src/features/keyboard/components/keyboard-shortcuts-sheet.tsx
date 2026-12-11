@@ -98,9 +98,9 @@ const KeyboardShortcutsSheet = ({ shortcuts }: { shortcuts: Partial<KeyboardShor
         nextTab: t`Next chat tab (split view)`,
         openModelPicker: t`Open model picker`,
         prevItem: t`Previous item`,
-        sendAndNextThread: t`Send and open next thread`,
         previousTab: t`Previous chat tab (split view)`,
         promptSearch: t`Search sent prompts (in the composer)`,
+        sendAndNextThread: t`Send and open next thread`,
         sidebarLeft: t`Toggle left sidebar`,
         sidebarRight: t`Toggle right sidebar`,
     };

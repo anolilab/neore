@@ -1531,9 +1531,8 @@ const ComposerInput = ({
     const navigate = useNavigate();
 
     // `composer.sendAndNextThread`: sends the draft, then opens the next thread in the sidebar's order (the new-chat view after the
-    // last one). Nothing happens while a reply runs or starts in this thread, where a send would only queue behind it; an empty
-    // draft sends nothing, so it moves nothing. The move waits for the gateway to take the message (`started`, which resolves before
-    // the reply streams), so a draft held for sign-in, refused or failed stays here, and so does a person who left meanwhile.
+    // last one). While a reply runs a send would only queue, so nothing happens. The move waits for the gateway to take the message
+    // (`started` resolves before the reply streams): a draft held for sign-in, refused or failed stays, and so does a person who left.
     const sendAndNextThread = useCallback((): void => {
         if (!isThreadComposer || isStreaming || isSendStarting(threadId)) {
             return;
