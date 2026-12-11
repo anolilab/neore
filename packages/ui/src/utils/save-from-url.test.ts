@@ -151,6 +151,18 @@ describe(saveFromUrl, () => {
         expect(clickedLinks()).toEqual([{ download: "x.csv", href: "https://api.test/x", target: "_blank" }]);
     });
 
+    it("still opens the new tab when onFailure throws", async () => {
+        const onFailure = vi.fn(() => {
+            throw new Error("the notice failed");
+        });
+
+        vi.stubGlobal("fetch", answer("", "text/plain", false));
+        await saveFromUrl("https://api.test/x", "x.csv", undefined, { onFailure });
+
+        expect(onFailure).toHaveBeenCalledTimes(1);
+        expect(clickedLinks()).toEqual([{ download: "x.csv", href: "https://api.test/x", target: "_blank" }]);
+    });
+
     it("does not call onFailure when the file is saved", async () => {
         const onFailure = vi.fn();
 
@@ -398,13 +410,19 @@ describe(saveOnClick, () => {
     });
 
     it("forwards its options to the save", async () => {
+        // `saveOnClick` returns nothing to await, so the callback itself settles the wait.
         const onFailure = vi.fn();
+        const reported = new Promise<void>((resolve) => {
+            onFailure.mockImplementation(() => {
+                resolve();
+            });
+        });
 
         vi.stubGlobal("fetch", answer("", "text/plain", false));
         saveOnClick("https://api.test/a", "a.txt", undefined, { onFailure })(click());
-        await vi.waitFor(() => {
-            expect(onFailure).toHaveBeenCalledTimes(1);
-        });
+        await reported;
+
+        expect(onFailure).toHaveBeenCalledTimes(1);
     });
 
     it.each([

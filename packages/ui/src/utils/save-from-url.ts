@@ -232,7 +232,13 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
         const blob = await fetchBlob(url, options.headersDeadlineMs === undefined ? HEADERS_DEADLINE_MS : options.headersDeadlineMs);
 
         if (!blob) {
-            options.onFailure?.();
+            // A callback that throws must not cost the reader the fallback.
+            try {
+                options.onFailure?.();
+            } catch {
+                // Reporting is best-effort; the new tab below is the recovery.
+            }
+
             clickAnchor(url, saveName(filename, undefined, fallbackName), true);
 
             return;
