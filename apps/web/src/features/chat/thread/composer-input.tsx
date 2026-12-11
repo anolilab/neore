@@ -1531,10 +1531,17 @@ const ComposerInput = ({
     const navigate = useNavigate();
 
     // `composer.sendAndNextThread`: sends the draft, then opens the next thread in the sidebar's order (the new-chat view after the
-    // last one). While a reply runs a send would only queue, so nothing happens. The move waits for the gateway to take the message
-    // (`started` resolves before the reply streams): a draft held for sign-in, refused or failed stays, and so does a person who left.
+    // last one). While a reply runs the press is the plain send: it queues or steers the draft as the chord always did, and the
+    // thread stays. The move waits for the gateway to take the message (`started` resolves before the reply streams): a draft held
+    // for sign-in, refused or failed stays, and so does a person who left.
     const sendAndNextThread = useCallback((): void => {
-        if (!isThreadComposer || isStreaming || isSendStarting(threadId)) {
+        if (!isThreadComposer) {
+            return;
+        }
+
+        if (isStreaming || isSendStarting(threadId)) {
+            handleSubmit(false);
+
             return;
         }
 

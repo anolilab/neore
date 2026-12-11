@@ -896,6 +896,10 @@ describe("ComposerInput send and next thread", () => {
     afterEach(() => {
         harness.threadId = undefined;
         harness.isStreaming = false;
+        harness.followUpSteer = false;
+        harness.runner = null;
+        harness.sseStreamState = null;
+        usePromptQueueStore.setState({ queues: {} });
         harness.sendMessage.mockReset();
         harness.sendMessage.mockResolvedValue(undefined);
         useSidebarThreadOrderStore.getState().setOrder([]);
@@ -959,7 +963,7 @@ describe("ComposerInput send and next thread", () => {
         expect(harness.navigate).not.toHaveBeenCalled();
     });
 
-    it("does nothing while a reply is running in the thread", () => {
+    it("queues the draft while a reply is running and stays in the thread", () => {
         harness.isStreaming = true;
         harness.sseStreamState = "stream-1";
         renderComposer();
@@ -967,7 +971,35 @@ describe("ComposerInput send and next thread", () => {
 
         expect(harness.sendMessage).not.toHaveBeenCalled();
         expect(harness.navigate).not.toHaveBeenCalled();
+        expect(usePromptQueueStore.getState().queues["thread-b"]?.items[0]).toMatchObject({ text: "ship it" });
+    });
+
+    it("steers the running reply with the draft and stays in the thread", async () => {
+        harness.followUpSteer = true;
+        harness.isStreaming = true;
+        harness.runner = { groups: { turns: { followUp: { kind: "steer" } } } };
+        harness.sseStreamState = "stream-1";
+        renderComposer();
+        press();
+
+        await waitFor(() => {
+            expect(harness.mutate).toHaveBeenCalledWith(expect.objectContaining({ streamId: "stream-1", text: "ship it" }), expect.anything());
+        });
+        expect(harness.sendMessage).not.toHaveBeenCalled();
+        expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    it("still moves to the next thread on a started send when the thread is idle", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+
+        await waitFor(() => {
+            expect(harness.navigate).toHaveBeenCalledOnce();
+        });
+        expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
         expect(usePromptQueueStore.getState().queues["thread-b"]).toBeUndefined();
+        expect(harness.mutate).not.toHaveBeenCalled();
     });
 
     it("does nothing for an empty draft", () => {
