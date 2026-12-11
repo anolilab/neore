@@ -8,8 +8,9 @@ import { msg } from "@lingui/core/macro";
  * send; nothing is sent from here.
  *
  * The folder can be shared with another chat or with the person, and a cloned repository sits in a folder inside it. So
- * the prompt has the agent find the repository its own changes are in, and stop and ask whenever it cannot tell which
- * branch, pull request or edits belong to this chat, instead of committing to someone else's work.
+ * the prompt has the agent find the repository its own changes are in, check where a push goes and which commits it carries,
+ * and stop and ask whenever it cannot tell which branch, pull request, commit or edit belongs to this chat, instead of
+ * committing to someone else's work.
  */
 export const buildCommitPrompt = (i18n: Pick<I18n, "_">): string =>
     i18n._(
@@ -19,7 +20,7 @@ export const buildCommitPrompt = (i18n: Pick<I18n, "_">): string =>
 3. If the repository is on its default branch, create a new branch from it, named for the change, and switch to it. If it is on any other branch, stay on it only when this chat created that branch, or when its open pull request is one this chat opened. If you cannot tell whose branch it is, stop and ask me which branch to use. Do not commit on the default branch.
 4. Run the project's tests or checks locally and show that they pass before you commit.
 5. Commit with a message you write: a short subject in the imperative, then a body that says why the change was made. If this chat's changes are already committed, skip this step.
-6. Push the branch to origin. Do not force-push, and do not skip git hooks or commit signing.
+6. Before you push, check where the push goes and what it carries. Find the repository this chat is meant to publish to, and confirm that the branch's effective push destination is exactly that one, without printing a URL that may hold credentials. List the commits the push would publish and the commits a pull request would add to the default branch. If a destination is unexpected or there is more than one, or a commit is not this chat's or you cannot tell, stop and ask me. Do not rewrite shared history to remove one. Then push the branch to origin. Do not force-push, and do not skip git hooks or commit signing.
 7. If the branch has no open pull request, open one against the default branch, with a title and a description you write. The description says what changed, why, and how it was tested. If the branch already has an open pull request, do not open another one; the push updates it.
 8. Reply with the pull request link, the commit SHA, and the checks you ran.`,
     );

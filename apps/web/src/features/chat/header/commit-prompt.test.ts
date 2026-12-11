@@ -49,6 +49,22 @@ describe(buildCommitPrompt, () => {
         expect(prompt).toContain("its open pull request is one this chat opened");
     });
 
+    it("checks where the push goes before it pushes, and stops on a destination it did not expect", () => {
+        const check = prompt.indexOf("confirm that the branch's effective push destination is exactly that one");
+        const push = prompt.indexOf("Then push the branch to origin");
+
+        expect(check).toBeGreaterThan(-1);
+        expect(check).toBeLessThan(push);
+        expect(prompt).toContain("without printing a URL that may hold credentials");
+        expect(prompt).toContain("If a destination is unexpected or there is more than one");
+    });
+
+    it("lists the commits the push and the pull request would carry, and asks when one is not this chat's", () => {
+        expect(prompt).toContain("List the commits the push would publish and the commits a pull request would add to the default branch");
+        expect(prompt).toContain("a commit is not this chat's or you cannot tell, stop and ask me");
+        expect(prompt).toContain("Do not rewrite shared history to remove one");
+    });
+
     it("does not open a second pull request when the branch already has one", () => {
         expect(prompt).toContain("If the branch has no open pull request, open one against the default branch");
         expect(prompt).toContain("do not open another one; the push updates it");

@@ -7843,7 +7843,7 @@ msgid "Commit the changes you made in this chat and push them. Work through thes
 "3. If the repository is on its default branch, create a new branch from it, named for the change, and switch to it. If it is on any other branch, stay on it only when this chat created that branch, or when its open pull request is one this chat opened. If you cannot tell whose branch it is, stop and ask me which branch to use. Do not commit on the default branch.\n"
 "4. Run the project's tests or checks locally and show that they pass before you commit.\n"
 "5. Commit with a message you write: a short subject in the imperative, then a body that says why the change was made. If this chat's changes are already committed, skip this step.\n"
-"6. Push the branch to origin. Do not force-push, and do not skip git hooks or commit signing.\n"
+"6. Before you push, check where the push goes and what it carries. Find the repository this chat is meant to publish to, and confirm that the branch's effective push destination is exactly that one, without printing a URL that may hold credentials. List the commits the push would publish and the commits a pull request would add to the default branch. If a destination is unexpected or there is more than one, or a commit is not this chat's or you cannot tell, stop and ask me. Do not rewrite shared history to remove one. Then push the branch to origin. Do not force-push, and do not skip git hooks or commit signing.\n"
 "7. If the branch has no open pull request, open one against the default branch, with a title and a description you write. The description says what changed, why, and how it was tested. If the branch already has an open pull request, do not open another one; the push updates it.\n"
 "8. Reply with the pull request link, the commit SHA, and the checks you ran."
 msgstr "Committe die Änderungen, die du in diesem Chat gemacht hast, und pushe sie. Arbeite diese Schritte ab und halte beim ersten an, der fehlschlägt oder den du nicht sicher ausführen kannst.\n"
@@ -7852,7 +7852,7 @@ msgstr "Committe die Änderungen, die du in diesem Chat gemacht hast, und pushe 
 "3. Liegt das Repository auf dem Standard-Branch, lege von dort einen neuen Branch an, benannt nach der Änderung, und wechsle auf ihn. Liegt es auf einem anderen Branch, bleib nur darauf, wenn dieser Chat den Branch angelegt hat oder sein offener Pull Request von diesem Chat stammt. Kannst du nicht erkennen, wem der Branch gehört, halte an und frag mich, welchen Branch du verwenden sollst. Committe nicht auf dem Standard-Branch.\n"
 "4. Führe die Tests oder Prüfungen des Projekts lokal aus und zeige, dass sie bestehen, bevor du committest.\n"
 "5. Committe mit einer Nachricht, die du selbst schreibst: ein kurzer Betreff im Imperativ, dann ein Textkörper, der erklärt, warum die Änderung gemacht wurde. Sind die Änderungen dieses Chats bereits committet, überspringe diesen Schritt.\n"
-"6. Pushe den Branch nach origin. Force-Push ist nicht erlaubt, und Git-Hooks oder die Commit-Signatur dürfen nicht übersprungen werden.\n"
+"6. Prüfe vor dem Push, wohin der Push geht und was er enthält. Finde das Repository, in das dieser Chat veröffentlichen soll, und bestätige, dass das tatsächliche Push-Ziel des Branches genau dieses ist, ohne eine URL auszugeben, die Zugangsdaten enthalten kann. Liste die Commits auf, die der Push veröffentlichen würde, und die Commits, die ein Pull Request zum Standard-Branch hinzufügen würde. Ist ein Ziel unerwartet oder gibt es mehr als eines, oder stammt ein Commit nicht von diesem Chat oder kannst du das nicht sagen, halte an und frag mich. Schreibe keine gemeinsame Historie um, um einen zu entfernen. Pushe dann den Branch nach origin. Force-Push ist nicht erlaubt, und Git-Hooks oder die Commit-Signatur dürfen nicht übersprungen werden.\n"
 "7. Hat der Branch keinen offenen Pull Request, öffne einen gegen den Standard-Branch, mit einem Titel und einer Beschreibung, die du selbst schreibst. Die Beschreibung sagt, was sich geändert hat, warum, und wie es getestet wurde. Hat der Branch bereits einen offenen Pull Request, öffne keinen weiteren; der Push aktualisiert ihn.\n"
 "8. Antworte mit dem Link zum Pull Request, dem Commit-SHA und den Prüfungen, die du ausgeführt hast."
 
@@ -11635,6 +11635,10 @@ msgstr "{0} trennen?"
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Disconnect {name}"
 msgstr "{name} trennen"
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx
+msgid "Disconnected account"
+msgstr ""
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "discord"
@@ -36338,6 +36342,10 @@ msgstr "Dieser {requestNoun} wird nicht mehr von selbst gemergt."
 #: src/features/auth/components/device-approval.tsx
 msgid "This account already has the maximum number of paired devices. Remove one in Settings, then run `neore-host pair` again."
 msgstr "Dieses Konto hat bereits die maximale Anzahl gekoppelter Geräte. Entferne eines in den Einstellungen und führe dann `neore-host pair` erneut aus."
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx
+msgid "This account is not connected any more. Reconnect it in Connectors, or pick another account, before changing what this trigger watches."
+msgstr ""
 
 #: src/features/auth/components/team/delete-team-dialog.tsx
 msgid "This action cannot be undone. All team members will be removed."
