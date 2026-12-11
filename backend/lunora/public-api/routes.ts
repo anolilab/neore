@@ -738,7 +738,7 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
             // The run lives on the thread's shard, which is the owner's for a thread shared with the key's user.
             const shardKey = await threadShardFor(input.ctx, input.identity.userId, threadId);
             const result = await notFoundIfLocked(() =>
-                shardContext(input.ctx, shardKey).runMutation(api.chat.functions.abortThreadStream, { streamId: runId as Id<"persistentStreams">, threadId }),
+                shardContext(input.ctx, shardKey).runMutation(api.chat.functions.abortThreadStream, { streamId: runId, threadId }),
             );
 
             if (result.outcome === "not_found" || result.outcome === undefined) {
