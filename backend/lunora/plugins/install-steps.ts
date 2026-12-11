@@ -9,7 +9,7 @@ import { v, LunoraError } from "lunorash/server";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 import { heldInstall, heldInstallForShardWrite, patchInstallIf } from "./held-install";
-import { claimInstallSlot, releaseInstallSlot, releaseSlotById } from "./install-slots";
+import { bindInstallSlot, claimInstallSlot, releaseInstallSlot, releaseSlotById } from "./install-slots";
 import { refuseWhileErasing, requireOwnerShard } from "./owner-shard";
 import { LEASE_MS } from "./logic";
 import { vPluginItemKind } from "./validators";
@@ -38,12 +38,14 @@ export const createInstallRow = internalMutation
         const slotId = await claimInstallSlot(ctx, args.userId, args.pluginSlug);
         let installId: string;
 
+        // The slot and the install are `.global()` rows a throw does not roll back: a failed step takes back what the ones before it wrote.
         try {
             installId = await ctx.db.insert("pluginInstalls", {
                 contentHash: args.contentHash,
                 generation: 1,
                 installedAt: now,
-                leaseUntil: now + LEASE_MS,
+                // The clock, not `ctx.now`: a mutation composed from an action inherits the action's start time.
+                leaseUntil: Date.now() + LEASE_MS,
                 pluginSlug: args.pluginSlug,
                 status: "installing",
                 updatedAt: now,
@@ -56,7 +58,14 @@ export const createInstallRow = internalMutation
             throw error;
         }
 
-        await ctx.db.patch("pluginInstallSlots", slotId, { installId });
+        try {
+            await bindInstallSlot(ctx, slotId, installId);
+        } catch (error) {
+            await ctx.db.delete("pluginInstalls", installId as Id<"pluginInstalls">);
+            await releaseSlotById(ctx, slotId);
+
+            throw error;
+        }
 
         return { generation: 1, installId };
     });

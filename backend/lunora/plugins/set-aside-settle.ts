@@ -5,6 +5,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { indexedGroupNames } from "../chat/group/skill-index";
+import { THREADS_PER_STEP } from "../chat/group/skill-index-backfill";
 import { patchRow } from "../lib/patch";
 import { skillVisibility } from "../skills/access";
 import { invalidateSkillsCache } from "../skills/cache";
@@ -14,8 +15,8 @@ import { detachSkill, hasRatings, SET_ASIDE_PER_CALL, slugToRestore } from "./se
 
 type Context = Pick<MutationCtx, "db">;
 
-/** The bound `groupUsing` shares with uninstall: more conversations than this count as a user. */
-const GROUP_SCAN_LIMIT = 300;
+/** The threads `groupUsing` reads without a complete index: one index page, since whole thread documents are read. More conversations than this count as a user. */
+const GROUP_SCAN_LIMIT = THREADS_PER_STEP;
 
 /**
  * Puts a set-aside skill back. The link's hash follows the slug in the same bracket as the move (pending first), unless the skill was

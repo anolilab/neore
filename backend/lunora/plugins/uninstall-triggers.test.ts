@@ -21,6 +21,25 @@ vi.mock("../lib/shard-routes", async (importOriginal) => {
     };
 });
 
+const slotFailure = vi.hoisted(() => {
+    return { fail: false };
+});
+
+vi.mock("./install-slots", async (importOriginal) => {
+    const original = await importOriginal<typeof import("./install-slots")>();
+
+    return {
+        ...original,
+        releaseInstallSlot: async (...args: Parameters<typeof original.releaseInstallSlot>) => {
+            if (slotFailure.fail) {
+                throw new Error("slot release failed");
+            }
+
+            return await original.releaseInstallSlot(...args);
+        },
+    };
+});
+
 vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../lib/rate-limiter")>()),
@@ -146,6 +165,30 @@ describe("uninstall of triggers", () => {
         expect(runs).toHaveLength(0);
         expect(routeDeletes).toEqual([`trigger:${triggerId}`]);
         expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: begun.installId } }))).toBeNull();
+    });
+
+    it("keeps the links when the slot release fails after the last trigger, so the retry still deletes the trigger", async () => {
+        const { installId, triggerIds } = await installed(1);
+        const begun = await run(async (context) => await uninstallRows(context, OWNER, SLUG));
+
+        slotFailure.fail = true;
+
+        try {
+            await expect(run(async (context) => await finishUninstallRows(context, installId, begun.generation, { pendingSkills: [] }))).rejects.toThrow(
+                "slot release failed",
+            );
+        } finally {
+            slotFailure.fail = false;
+        }
+
+        const { page: links } = await run(async (context) => await context.db.pluginItems.findMany({ where: { installId } }));
+
+        expect(links).toHaveLength(1);
+
+        const result = await finishAll(installId, begun.generation);
+
+        expect(result).toMatchObject({ kept: [], removed: 1 });
+        expect(await run(async (context) => await context.db.triggers.findFirst({ where: { _id: triggerIds[0] } }))).toBeNull();
     });
 
     it("keeps an edited trigger, switched off and detached, and reports it by name", async () => {

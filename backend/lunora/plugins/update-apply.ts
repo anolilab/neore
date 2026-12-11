@@ -84,7 +84,7 @@ export const beginUpdate = internalMutation
             install.generation,
             {
                 generation,
-                leaseUntil: ctx.now + LEASE_MS,
+                leaseUntil: Date.now() + LEASE_MS,
                 status: "updating",
                 targetVersion: args.targetVersion,
                 updatedAt: ctx.now,
@@ -475,6 +475,8 @@ export const updateTriggerChild = internalMutation
             // throw before it leaves the link pending, which `failUpdate` and repair settle, and the shard rolls back to the old trigger.
             await ctx.db.patch("pluginItems", linkId, { contentHash, itemId: created.triggerId, pendingHash: "" });
 
+            // A replacement webhook is created disabled and its route is written by a job queued just above (retried), so its URL answers
+            // once that job has run, which is before anyone can enable the trigger in practice; until then a delivery gets a 404.
             return { triggerId: created.triggerId, ...(created.plaintextSecret !== undefined && { webhookSecret: created.plaintextSecret }) };
         }
 

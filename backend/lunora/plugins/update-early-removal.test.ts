@@ -80,6 +80,7 @@ const procedureAt = (module: keyof typeof MODULES, name: string): never => {
 
 type PreviewResult = { generation: number; installId: string; plan: { action: string; entryKey: string }[]; targetVersion: string };
 
+const RE_FREE_LIMIT = /limited to 5 skills/;
 const SLUG_SHAPE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
@@ -237,6 +238,16 @@ describe("plugin update: early removal", () => {
         expect(await skillSlugs()).toStrictEqual(["a", "b", "c", "d", "e"]);
     });
 
+    it("refuses the preview of an extra skill a free account at its limit cannot add, even after every removal that is sure", async () => {
+        await completeIndex();
+        const next = await fileOf([...FIVE, ["f", "f"]], "1.1.0");
+
+        await expect(preview(next.markdown)).rejects.toThrow(RE_FREE_LIMIT);
+        await expect(apply(next)).rejects.toThrow(RE_FREE_LIMIT);
+        expect(await skillSlugs()).toStrictEqual(["a", "b", "c", "d", "e"]);
+        expect(await installRow()).toMatchObject({ status: "installed", version: "1.0.0" });
+    });
+
     it("without an index a premium account gets the -2 slug, as before", async () => {
         session.plan = "premium";
         const next = await fileOf(SWAPPED, "1.1.0");
@@ -247,6 +258,8 @@ describe("plugin update: early removal", () => {
     });
 
     it("does not remove early a skill that an edit made the owner's", async () => {
+        // The detached skill stays the owner's and counts against the limit, so a free account would be refused the new one.
+        session.plan = "premium";
         await completeIndex();
         const { page } = await run(async (context) => await context.db.skills.findMany({ where: { slug: "e" } }));
         const [edited] = page;

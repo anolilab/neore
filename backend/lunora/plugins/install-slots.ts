@@ -71,6 +71,11 @@ export const releaseInstallSlot = async (ctx: MutationCtx, installId: string): P
     }
 };
 
+/** Names the install a freshly claimed slot holds. */
+export const bindInstallSlot = async (ctx: MutationCtx, slotId: Id<"pluginInstallSlots">, installId: string): Promise<void> => {
+    await ctx.db.patch("pluginInstallSlots", slotId, { installId });
+};
+
 /** Deletes a slot by id when it is still there (the install insert failed). */
 export const releaseSlotById = async (ctx: MutationCtx, slotId: Id<"pluginInstallSlots">): Promise<void> => {
     const slot = await ctx.db.pluginInstallSlots.findFirst({ consistency: "primary", where: { _id: slotId } });

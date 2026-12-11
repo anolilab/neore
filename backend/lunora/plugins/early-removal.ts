@@ -11,6 +11,8 @@
  * sure, and the update keeps its order (create, then remove). `previewUpdate`, `updatePlugin` and the slug planning all take the
  * freed slugs from {@link planWithNeededRemovals}, so the three plan the same slugs; the slug is part of the skill's hash.
  */
+import { LunoraError } from "lunorash/server";
+
 import { entryKey } from "../skills/bundle-plan";
 import type { PlanEntry } from "../skills/bundle-plan";
 import { parseBundleMarkdown } from "../skills/bundle-format";
@@ -48,14 +50,24 @@ export const planWithNeededRemovals = async (
 ): Promise<{ entries: PlanEntry[]; freed: SureSkill[] }> => {
     const candidates = freedSkills(sure, fileKeys);
     const base = await planWith([]);
+    const childKind = new Map(children.map((child) => [child.entryKey, child.kind] as const));
+    const createsIn = (entries: PlanEntry[]) =>
+        entries.filter((entry) => entry.kind === "skill" && entry.plan !== undefined && childKind.get(entry.key) !== "skill");
+    // The apply path's refusal, raised up front: the update would otherwise rewrite earlier skills and then fail on the new one's insert.
+    const assertFits = (creates: number, freedCount: number): void => {
+        if (base.env.skillLimit !== undefined && base.env.existingSkillCount - freedCount + creates > base.env.skillLimit) {
+            throw new LunoraError("UNPROCESSABLE", "Free accounts are limited to 5 skills. Upgrade to Pro for unlimited skills.");
+        }
+    };
 
     if (candidates.length === 0) {
+        assertFits(createsIn(base.entries).length, 0);
+
         return { entries: base.entries, freed: [] };
     }
 
     const all = await planWith(candidates.map((skill) => skill.slug));
-    const childKind = new Map(children.map((child) => [child.entryKey, child.kind] as const));
-    const creates = all.entries.filter((entry) => entry.kind === "skill" && entry.plan !== undefined && childKind.get(entry.key) !== "skill");
+    const creates = createsIn(all.entries);
     const needed = new Set<SureSkill>();
 
     // (a) A new skill that would get a "-2" slug because a dropped skill holds the one it wants.
@@ -83,6 +95,8 @@ export const planWithNeededRemovals = async (
     }
 
     const freed = candidates.filter((skill) => needed.has(skill));
+
+    assertFits(creates.length, freed.length);
 
     if (freed.length === 0) {
         return { entries: base.entries, freed };

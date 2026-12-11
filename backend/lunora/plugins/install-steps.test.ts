@@ -1,11 +1,31 @@
 import { lunoraTest } from "@lunora/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ROOT_SHARD_KEY, runInShard } from "../lib/shard-context";
 import schema from "../schema";
 import { removeImportedItem } from "../skills/bundle";
 import { skillRowHash } from "./entry-hash";
+import { LEASE_MS } from "./logic";
 import { createInstallRow, deleteInstall, finishInstall, markNeedsRepair, recordCreated, recordIntent } from "./install-steps";
+
+const bindFailure = vi.hoisted(() => {
+    return { fail: false };
+});
+
+vi.mock("./install-slots", async (importOriginal) => {
+    const original = await importOriginal<typeof import("./install-slots")>();
+
+    return {
+        ...original,
+        bindInstallSlot: async (...args: Parameters<typeof original.bindInstallSlot>) => {
+            if (bindFailure.fail) {
+                throw new Error("bind failed");
+            }
+
+            return await original.bindInstallSlot(...args);
+        },
+    };
+});
 
 const OWNER = "owner-a";
 const HASH = "b".repeat(64);
@@ -83,6 +103,44 @@ describe("install steps", () => {
 
         expect(page).toHaveLength(1);
         expect(page[0].installId).toBe(created.installId);
+    });
+
+    it("leaves neither an install nor a slot when binding the slot fails, so a retry installs", async () => {
+        bindFailure.fail = true;
+
+        try {
+            await expect(run(async (context) => await context.runMutation(createInstallRow, start))).rejects.toThrow("bind failed");
+        } finally {
+            bindFailure.fail = false;
+        }
+
+        const { page: slots } = await run(async (context) => await context.db.pluginInstallSlots.findMany({}));
+        const { page: installs } = await run(async (context) => await context.db.pluginInstalls.findMany({}));
+
+        expect(slots).toHaveLength(0);
+        expect(installs).toHaveLength(0);
+        await expect(run(async (context) => await context.runMutation(createInstallRow, start))).resolves.toMatchObject({ generation: 1 });
+    });
+
+    it("sets the lease from the clock, not from the start time the composed mutation inherited", async () => {
+        const row = await run(async (context) => {
+            // The action prepared for a while before it claimed the lease.
+            const later = Date.now() + 120_000;
+
+            vi.useFakeTimers({ now: later, toFake: ["Date"] });
+
+            try {
+                const created = await context.runMutation(createInstallRow, start);
+
+                return { created, later, startedAt: context.now as number };
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+        const install = await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: row.created.installId } }));
+
+        expect(row.later).toBeGreaterThan(row.startedAt + 100_000);
+        expect(install.leaseUntil).toBe(row.later + LEASE_MS);
     });
 
     it("deletes the slot with the install on a rollback", async () => {

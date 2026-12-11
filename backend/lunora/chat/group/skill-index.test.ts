@@ -144,6 +144,21 @@ describe("the group-chat skill index", () => {
         expect(await rows()).toHaveLength(0);
     });
 
+    it("adds no index rows for a group chat created once the owner's erasure has begun", async () => {
+        await run(async (context) => {
+            await context.db.insert("gdprRequests", {
+                requestedAt: 1,
+                requestType: "deletion",
+                status: "processing",
+                userEmail: "a@example.com",
+                userId: OWNER,
+            });
+        });
+        await run(async (context) => await context.db.insert("threads", { groupChat: group("a"), status: "active", userId: OWNER }));
+
+        expect(await rows()).toHaveLength(0);
+    });
+
     it("indexes a thread inserted under an explicit id, as the account merge does", async () => {
         await run(async (context) => await context.db.insert("threads", { groupChat: group("a"), status: "active", userId: OWNER }, { allowExplicitId: true }));
 
@@ -208,16 +223,28 @@ describe("the group-chat skill index", () => {
         expect(await skillExists(skillId)).toBe(true);
     });
 
-    it("keeps the bounded scan for an owner with no complete index: over 300 chats, the skill is kept", async () => {
+    it("keeps the bounded scan for an owner with no complete index: a full index page of chats, and the skill is kept", async () => {
         const { generation, installId, skillId } = await installed();
 
-        await manyChats(301);
+        await manyChats(THREADS_PER_STEP);
 
         const removed = await run(
             async (context) => await context.runMutation(removeChild, { entryKey: "skill:analyst", generation, installId, userId: OWNER }),
         );
 
         expect(removed).toBe(false);
+        expect(await skillExists(skillId)).toBe(true);
+    });
+
+    it("keeps an uninstalled skill of an owner with no complete index and a full page of chats, reading no more than one index page", async () => {
+        const { skillId } = await installed();
+
+        await manyChats(THREADS_PER_STEP);
+
+        const begun = await run(async (context) => await runInShard(OWNER, async () => await uninstallRows(context, OWNER, SLUG)));
+
+        expect(begun.pendingSkills).toStrictEqual([]);
+        expect(begun.kept).toContain("Analyst");
         expect(await skillExists(skillId)).toBe(true);
     });
 

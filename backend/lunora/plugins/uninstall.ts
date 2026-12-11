@@ -17,6 +17,7 @@ import { LunoraError } from "lunorash/server";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { DEFAULT_GROUP_TITLE } from "../chat/group/functions";
+import { THREADS_PER_STEP } from "../chat/group/skill-index-backfill";
 import { indexedGroupUsers } from "../chat/group/skill-index";
 import { skillVisibility } from "../skills/access";
 import { releaseInstallSlot } from "./install-slots";
@@ -34,8 +35,14 @@ export const UNINSTALL_BLOCKED_CODE = "PLUGIN_UNINSTALL_BLOCKED";
 const blockedBy = (message: string, threadId: string, reason: "has-messages" | "uses-skill"): LunoraError =>
     new LunoraError("CONFLICT", message, { data: { code: UNINSTALL_BLOCKED_CODE, reason, threadId } });
 
-/** How many of the owner's threads a scan reads. A scan that reaches it cannot prove a group is clear, so it refuses. */
+/** How many of the plugin's own group chats a scan reads. A scan that reaches it cannot prove them all removable, so it refuses. */
 const GROUP_SCAN_LIMIT = 300;
+
+/**
+ * Threads the fallback for an incomplete group-chat index reads: one index page. Whole thread documents are read (a custom prompt can be
+ * 2 MB), so 300 of them could pass the shard's 32 MiB read limit; a scan that fills this keeps the skills instead of deleting them.
+ */
+const FALLBACK_SCAN_LIMIT = THREADS_PER_STEP;
 
 /** A page of rows, as `findMany` returns it. */
 interface RowPage<T> {
@@ -143,10 +150,10 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
         const threads = await ctx.db
             .query("threads")
             .withIndex("by_user_and_updatedAt", (q) => q.eq("userId", userId))
-            .take(GROUP_SCAN_LIMIT);
+            .take(FALLBACK_SCAN_LIMIT);
 
         // A scan that fills its page cannot prove no group chat uses a skill: the skills are kept and detached below, not deleted.
-        scanFull = threads.length >= GROUP_SCAN_LIMIT;
+        scanFull = threads.length >= FALLBACK_SCAN_LIMIT;
 
         // The plugin's own groups use its skills by design; only someone else's group blocks.
         const user = threads.find(
@@ -166,7 +173,7 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
         ctx,
         install._id as Id<"pluginInstalls">,
         install.generation,
-        { generation, leaseUntil: ctx.now + LEASE_MS, status: "uninstalling", updatedAt: ctx.now },
+        { generation, leaseUntil: Date.now() + LEASE_MS, status: "uninstalling", updatedAt: ctx.now },
         STALE,
         install.status,
     );
@@ -385,9 +392,9 @@ export const finishUninstallRows = async (
         const threads = await ctx.db
             .query("threads")
             .withIndex("by_user_and_updatedAt", (q) => q.eq("userId", install.userId))
-            .take(GROUP_SCAN_LIMIT);
+            .take(FALLBACK_SCAN_LIMIT);
 
-        scanFull = threads.length >= GROUP_SCAN_LIMIT;
+        scanFull = threads.length >= FALLBACK_SCAN_LIMIT;
         usedByOthers = new Set(
             threads.flatMap((thread) =>
                 thread.pluginInstallId === installId ? [] : (thread.groupChat?.participants.map((participant) => participant.skillId) ?? []),
@@ -435,18 +442,23 @@ export const finishUninstallRows = async (
     }
 
     const { page: links } = await ctx.db.pluginItems.findMany({ consistency: "primary", limit: LINKS_PER_CALL + 1, where: { installId } });
+    const last = links.length <= LINKS_PER_CALL;
+
+    // The final call does its shard work (slot, install row) before the global link deletes: a link delete is not rolled back with the
+    // shard transaction, and a link gone while this call's trigger delete rolls back makes the retry read the trigger as edited.
+    // A link left behind would name an install that no longer exists, so the install goes with the last of them.
+    if (last) {
+        await releaseInstallSlot(ctx, installId);
+        await ctx.db.delete("pluginInstalls", install._id as Id<"pluginInstalls">);
+    }
 
     for (const link of links.slice(0, LINKS_PER_CALL)) {
         await ctx.db.delete("pluginItems", link._id as Id<"pluginItems">);
     }
 
-    // A link left behind would name an install that no longer exists, so the install goes last.
-    if (links.length > LINKS_PER_CALL) {
+    if (!last) {
         return { ...result, hasMore: true };
     }
-
-    await releaseInstallSlot(ctx, installId);
-    await ctx.db.delete("pluginInstalls", install._id as Id<"pluginInstalls">);
 
     return { ...result, hasMore: false };
 };

@@ -198,7 +198,7 @@ export const beginRepairRows = async (
         ctx,
         install._id as Id<"pluginInstalls">,
         current.generation,
-        { generation, leaseUntil: ctx.now + LEASE_MS, status: "installing", updatedAt: ctx.now },
+        { generation, leaseUntil: Date.now() + LEASE_MS, status: "installing", updatedAt: ctx.now },
         STALE,
         current.status,
     );

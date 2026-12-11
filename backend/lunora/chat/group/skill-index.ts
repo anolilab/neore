@@ -106,6 +106,16 @@ const triggerStore = (context: TriggerCtx): IndexStore => {
     };
 };
 
+/** Whether the owner's erasure has begun, as `isAccountDeletionUnderway` reads it (a trigger has no query builder). */
+const erasureUnderway = async (context: TriggerCtx, userId: string): Promise<boolean> => {
+    const { page } = await context.db.findMany("gdprRequests", {
+        limit: 1,
+        where: { requestType: "deletion", status: { in: ["completed", "pending", "processing"] }, userId },
+    });
+
+    return page.length > 0;
+};
+
 /**
  * The `threads` triggers. Each is a no-op, with no read, unless the thread's owner or skill ids changed: a thread is written
  * on every reply, and nearly none of those writes touch a group's participants.
@@ -122,7 +132,8 @@ export const groupSkillIndexTriggers = (t: TriggerBuilder) => {
         groupSkillIndexInsert: t.afterInsert(async (context, event) => {
             const doc = event.doc as unknown as ThreadFields;
 
-            if (hasIds(doc)) {
+            // A chat created while the owner's erasure runs gets no index rows: the sweep that deletes them has already passed.
+            if (hasIds(doc) && !(await erasureUnderway(context, doc.userId!))) {
                 await reconcileThreadIndex(triggerStore(context), event.id, doc);
             }
         }),
