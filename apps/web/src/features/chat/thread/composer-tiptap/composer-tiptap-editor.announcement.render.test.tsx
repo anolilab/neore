@@ -7,6 +7,8 @@ import { act, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
+
 import type { ComposerTiptapEditorRef } from "./composer-tiptap-editor";
 import { getGhostCompletion } from "./extensions/ghost-completion";
 
@@ -65,6 +67,8 @@ vi.mock("./use-mention-prefetch", () => {
 
 const { ComposerTiptapEditor } = await import("./composer-tiptap-editor");
 
+const defaultPreferences = useUIStateStore.getState().preferences;
+
 // Mirrors the editor's clear delay for its live announcements.
 const ANNOUNCEMENT_CLEAR_MS = 4000;
 
@@ -92,6 +96,14 @@ const tick = (ms: number) => {
     });
 };
 
+const setTab = (on: boolean) => {
+    act(() => {
+        useUIStateStore.setState((state) => {
+            return { preferences: { ...state.preferences, acceptSuggestionWithTab: on } };
+        });
+    });
+};
+
 describe("the suggested next prompt announcement", () => {
     // ProseMirror scrolls the selection into view on every edit; jsdom has no layout for ranges.
     beforeAll(() => {
@@ -105,6 +117,7 @@ describe("the suggested next prompt announcement", () => {
 
     afterEach(() => {
         vi.useRealTimers();
+        useUIStateStore.setState({ preferences: defaultPreferences });
     });
 
     it("says the suggestion when it is placed, then clears the announcement after the clear delay", () => {
@@ -117,6 +130,64 @@ describe("the suggested next prompt announcement", () => {
 
         tick(1);
         expect(announcedText()).toBeNull();
+    });
+
+    it("says nothing, and shows no prompt, while Tab-to-accept is switched off", () => {
+        useUIStateStore.setState((state) => {
+            return { preferences: { ...state.preferences, acceptSuggestionWithTab: false } };
+        });
+
+        const ref = createRef<ComposerTiptapEditorRef>();
+
+        render(
+            <ComposerTiptapEditor nextPromptScope="thread-1" nextPromptSuggestion="Summarize it" onChange={() => {}} onSubmit={() => {}} ref={ref} value="" />,
+        );
+
+        expect(announcedText()).toBeNull();
+        expect(getGhostCompletion(ref.current!.getEditor()!.state)).toBeNull();
+    });
+
+    it("a prompt dismissed by typing while Tab-to-accept is off is not shown again when it is turned back on, but a new reply's is", () => {
+        const ref = createRef<ComposerTiptapEditorRef>();
+        const element = (suggestion: string) => (
+            <ComposerTiptapEditor nextPromptScope="thread-1" nextPromptSuggestion={suggestion} onChange={() => {}} onSubmit={() => {}} ref={ref} value="" />
+        );
+        const view = render(element("Summarize it"));
+
+        expect(getGhostCompletion(ref.current!.getEditor()!.state)?.kind).toBe("prompt");
+
+        setTab(false);
+        expect(getGhostCompletion(ref.current!.getEditor()!.state)).toBeNull();
+
+        act(() => {
+            ref.current!.getEditor()!.commands.insertContent("draft");
+        });
+        act(() => {
+            ref.current!.getEditor()!.commands.clearContent();
+        });
+
+        setTab(true);
+        tick(0);
+
+        expect(getGhostCompletion(ref.current!.getEditor()!.state)).toBeNull();
+        expect(announcedText()).toBeNull();
+
+        view.rerender(element("Another reply"));
+
+        expect(getGhostCompletion(ref.current!.getEditor()!.state)?.text).toBe("Another reply");
+        expect(announcedText()).toBe("Suggested next prompt: Another reply. Press Tab to insert.");
+    });
+
+    it("turning Tab-to-accept off and on again without typing shows the prompt again", () => {
+        const ref = createRef<ComposerTiptapEditorRef>();
+
+        render(
+            <ComposerTiptapEditor nextPromptScope="thread-1" nextPromptSuggestion="Summarize it" onChange={() => {}} onSubmit={() => {}} ref={ref} value="" />,
+        );
+        setTab(false);
+        setTab(true);
+
+        expect(getGhostCompletion(ref.current!.getEditor()!.state)?.kind).toBe("prompt");
     });
 
     it("says nothing while the composer already has text", () => {

@@ -26,6 +26,8 @@ import type { EditorState } from "@tiptap/pm/state";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
+import { acceptsSuggestionWithTab, useUIStateStore } from "@/features/layout/stores/ui-state-store";
+
 export interface GhostCompletionState {
     /** `completion` (as-you-type, the default) or `prompt` (the suggested next prompt). */
     kind?: "completion" | "prompt";
@@ -174,6 +176,11 @@ const GhostCompletion = Extension.create<GhostCompletionOptions>({
                 return true;
             },
             Tab: ({ editor }) => {
+                // Switched off in settings (read now, not when the editor was made): Tab only moves focus.
+                if (!acceptsSuggestionWithTab(useUIStateStore.getState().preferences)) {
+                    return false;
+                }
+
                 // Only the suggested prompt: a Tab with no prompt keeps its usual job of moving focus.
                 const ghost = getGhostCompletion(editor.state);
 

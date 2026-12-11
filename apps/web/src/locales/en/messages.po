@@ -2502,6 +2502,11 @@ msgstr "Accept Invite"
 msgid "Accept or reject invitations to join organizations"
 msgstr "Accept or reject invitations to join organizations"
 
+#: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Accept the suggested next prompt with Tab"
+msgstr "Accept the suggested next prompt with Tab"
+
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Access"
@@ -3285,6 +3290,10 @@ msgstr "After a long or corrected chat, the assistant keeps the steps as a proce
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "After a reply, a fast check decides whether the exchange could hold a fact about you. Most turns, like a thank you, are skipped."
 msgstr "After a reply, a fast check decides whether the exchange could hold a fact about you. Most turns, like a thank you, are skipped."
+
+#: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
+msgid "After a reply, an empty composer can show a suggested next prompt. Turn this off to keep Tab for moving focus; the suggestion is then not shown."
+msgstr "After a reply, an empty composer can show a suggested next prompt. Turn this off to keep Tab for moving focus; the suggestion is then not shown."
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "After activating the connection here, paste the webhook URL as the bot's Messaging endpoint, then add the Microsoft Teams channel to the bot."
@@ -16567,6 +16576,10 @@ msgstr "Get your API key"
 msgid "Getting Started"
 msgstr "Getting Started"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "ghost text"
+msgstr "ghost text"
+
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "GIF image"
 msgstr "GIF image"
@@ -23179,6 +23192,10 @@ msgstr "Next option"
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Next page"
 msgstr "Next page"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "next prompt"
+msgstr "next prompt"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "next question"
@@ -34030,9 +34047,17 @@ msgstr "Suggested answers"
 msgid "Suggested next prompt: {nextPromptSuggestion}. Press Tab to insert."
 msgstr "Suggested next prompt: {nextPromptSuggestion}. Press Tab to insert."
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "suggested prompt"
+msgstr "suggested prompt"
+
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Suggested tasks"
 msgstr "Suggested tasks"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "suggestion"
+msgstr "suggestion"
 
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "Suggestion available, press Right Arrow to accept"
@@ -34332,6 +34357,10 @@ msgstr "System UI"
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "System UI (default)"
 msgstr "System UI (default)"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "tab"
+msgstr "tab"
 
 #: ../../packages/ui/src/components/zoomable-image.tsx
 msgid "Tab to the zoom buttons, then plus and minus zoom, zero resets, and arrow keys pan when zoomed. Double-click or scroll to zoom, drag to pan."
@@ -36417,6 +36446,10 @@ msgstr "This cannot be added to this chat."
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change is too large to write a guide for."
 msgstr "This change is too large to write a guide for."
+
+#: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
+msgid "This change took effect in this tab, but this browser did not save it. It will be lost when you reload."
+msgstr "This change took effect in this tab, but this browser did not save it. It will be lost when you reload."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change, or your instructions, are too large for that computer to take in one message."

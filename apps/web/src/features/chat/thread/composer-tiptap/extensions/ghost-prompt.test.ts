@@ -6,9 +6,13 @@ import { Editor } from "@tiptap/core";
 import StarterKitExtension from "@tiptap/starter-kit";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
+
 import GhostCompletion from "./ghost-completion";
 
 const PROMPT = "Summarise the diff";
+
+const defaultPreferences = useUIStateStore.getState().preferences;
 
 const created: Editor[] = [];
 
@@ -31,8 +35,12 @@ afterEach(() => {
 
 const ghostText = (editor: Editor): string | null => editor.view.dom.querySelector("[data-ghost-completion]")?.textContent ?? null;
 
-const press = (editor: Editor, key: string): void => {
-    editor.view.dom.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key }));
+const press = (editor: Editor, key: string): KeyboardEvent => {
+    const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key });
+
+    editor.view.dom.dispatchEvent(event);
+
+    return event;
 };
 
 describe("the suggested next prompt", () => {
@@ -98,6 +106,47 @@ describe("the suggested next prompt", () => {
 
         press(editor, "Tab");
 
+        expect(editor.getText()).toBe("");
+    });
+});
+
+describe("the Tab-to-accept setting", () => {
+    afterEach(() => {
+        useUIStateStore.setState({ preferences: defaultPreferences });
+    });
+
+    it("is on by default: a saved preferences object without the key still accepts, and Tab is taken", () => {
+        // Browsers that saved their UI state before the setting existed have no key at all.
+        const savedBefore = Object.fromEntries(Object.entries(defaultPreferences).filter(([key]) => key !== "acceptSuggestionWithTab"));
+
+        useUIStateStore.setState({ preferences: savedBefore as typeof defaultPreferences });
+
+        const editor = createEditor();
+
+        editor.commands.setSuggestedPrompt(PROMPT);
+
+        expect(press(editor, "Tab").defaultPrevented).toBe(true);
+        expect(editor.getText()).toBe(PROMPT);
+    });
+
+    it("when off, Tab does not insert the prompt and is left to move focus", () => {
+        useUIStateStore.setState({ preferences: { ...defaultPreferences, acceptSuggestionWithTab: false } });
+
+        const editor = createEditor();
+
+        editor.commands.setSuggestedPrompt(PROMPT);
+
+        expect(press(editor, "Tab").defaultPrevented).toBe(false);
+        expect(editor.getText()).toBe("");
+    });
+
+    it("is read at the keypress: turning it off after the editor exists takes effect", () => {
+        const editor = createEditor();
+
+        editor.commands.setSuggestedPrompt(PROMPT);
+        useUIStateStore.setState({ preferences: { ...defaultPreferences, acceptSuggestionWithTab: false } });
+
+        expect(press(editor, "Tab").defaultPrevented).toBe(false);
         expect(editor.getText()).toBe("");
     });
 });

@@ -121,6 +121,7 @@ describe("AccountSettings", () => {
             "Hide Personal Information",
             "Text Direction",
             "Send Message Behavior",
+            "Accept the suggested next prompt with Tab",
             "Show Timestamps",
             "Sound Effects",
             "Vim keys in the composer",

@@ -20,6 +20,7 @@ import { createLanguageList } from "@/features/chat/core/utils/language-utilitie
 import { DEFAULT_SPEECH_VOICE, SPEECH_VOICES, speechVoiceLabel } from "@/features/chat/voice-mode/tts-availability";
 import { useLayoutState, useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import NotificationSettings from "@/features/notifications/components/notification-settings";
+import TabAcceptSuggestionSetting from "@/features/settings/components/account/tab-accept-suggestion-setting";
 import ChatActionConfirmControls from "@/features/settings/components/chat/chat-action-confirm-settings";
 import ChatLifecycleControls from "@/features/settings/components/chat/chat-lifecycle-settings";
 
@@ -245,6 +246,7 @@ const AccountSettings: FC = () => {
                         htmlFor="send-behavior"
                         title={t`Send Message Behavior`}
                     />
+                    <TabAcceptSuggestionSetting />
                 </CardContent>
             </SettingsCard>
 

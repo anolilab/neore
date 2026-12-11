@@ -2503,6 +2503,11 @@ msgstr "Accetta invito"
 msgid "Accept or reject invitations to join organizations"
 msgstr "Accetta o rifiuta gli inviti a unirti alle organizzazioni"
 
+#: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Accept the suggested next prompt with Tab"
+msgstr "Accetta con Tab il prossimo prompt suggerito"
+
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Access"
@@ -3286,6 +3291,10 @@ msgstr "Dopo una chat lunga o corretta, l'assistente salva i passaggi come proce
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "After a reply, a fast check decides whether the exchange could hold a fact about you. Most turns, like a thank you, are skipped."
 msgstr "Dopo una risposta, un controllo rapido decide se lo scambio potrebbe contenere un fatto su di te. La maggior parte dei turni, come un ringraziamento, viene saltata."
+
+#: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
+msgid "After a reply, an empty composer can show a suggested next prompt. Turn this off to keep Tab for moving focus; the suggestion is then not shown."
+msgstr "Dopo una risposta, un campo di scrittura vuoto può mostrare un prossimo prompt suggerito. Disattiva questa opzione perché Tab sposti solo il focus; il suggerimento non viene più mostrato."
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "After activating the connection here, paste the webhook URL as the bot's Messaging endpoint, then add the Microsoft Teams channel to the bot."
@@ -16564,6 +16573,10 @@ msgstr "Ottieni la tua chiave API"
 msgid "Getting Started"
 msgstr "Primi passi"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "ghost text"
+msgstr "testo fantasma"
+
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "GIF image"
 msgstr "Immagine GIF"
@@ -23176,6 +23189,10 @@ msgstr "Opzione successiva"
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Next page"
 msgstr "Pagina successiva"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "next prompt"
+msgstr "prossimo prompt"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "next question"
@@ -34027,9 +34044,17 @@ msgstr "Risposte suggerite"
 msgid "Suggested next prompt: {nextPromptSuggestion}. Press Tab to insert."
 msgstr "Prossimo prompt suggerito: {nextPromptSuggestion}. Premi Tab per inserirlo."
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "suggested prompt"
+msgstr "prompt suggerito"
+
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Suggested tasks"
 msgstr "Attività suggerite"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "suggestion"
+msgstr "suggerimento"
 
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "Suggestion available, press Right Arrow to accept"
@@ -34329,6 +34354,10 @@ msgstr "Interfaccia di sistema"
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "System UI (default)"
 msgstr "Interfaccia di sistema (predefinita)"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "tab"
+msgstr "tab"
 
 #: ../../packages/ui/src/components/zoomable-image.tsx
 msgid "Tab to the zoom buttons, then plus and minus zoom, zero resets, and arrow keys pan when zoomed. Double-click or scroll to zoom, drag to pan."
@@ -36414,6 +36443,10 @@ msgstr "Impossibile aggiungerlo a questa chat."
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change is too large to write a guide for."
 msgstr "Questa modifica è troppo grande per scriverne una guida."
+
+#: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
+msgid "This change took effect in this tab, but this browser did not save it. It will be lost when you reload."
+msgstr "La modifica è attiva in questa scheda, ma il browser non l'ha salvata. Andrà persa al ricaricamento della pagina."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change, or your instructions, are too large for that computer to take in one message."
