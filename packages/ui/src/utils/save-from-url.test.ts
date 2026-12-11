@@ -212,8 +212,8 @@ describe(saveFromUrl, () => {
         expect(clickedLinks()).toEqual([{ download: "x.csv", href: "blob:https://app.test/1", target: "" }]);
     });
 
-    it("handles a failure notice that rejects through a thenable from another realm", async () => {
-        // A thenable is not an instance of this realm's Promise, so only a thenable-aware check sees its rejection.
+    it("handles a failure notice that rejects through a plain thenable", async () => {
+        // A thenable is not a Promise, so the helper must subscribe to it to see its rejection.
         // The notice's rejection is only seen when something subscribes to it: the assertion on `then` below is what fails if
         // the helper drops the callback's return value.
         const subscribe = vi.fn((_resolve: unknown, reject: (reason: unknown) => void) => reject(new Error("notice failed")));
@@ -542,19 +542,21 @@ describe(saveOnClick, () => {
     });
 
     it("forwards its options to the save", async () => {
-        // `saveOnClick` returns nothing to await, so the callback itself settles the wait.
-        const onFailure = vi.fn();
-        const reported = new Promise<void>((resolve) => {
-            onFailure.mockImplementation(() => {
-                resolve();
-            });
-        });
+        // `saveOnClick` returns nothing to await. The fake clock lets `runAllTimersAsync` drain the failure path, so a
+        // forwarding regression fails the assertion instead of leaving the test waiting on a callback that never runs.
+        vi.useFakeTimers();
 
-        vi.stubGlobal("fetch", answer("", "text/plain", false));
-        saveOnClick("https://api.test/a", "a.txt", undefined, { onFailure })(click());
-        await reported;
+        try {
+            const onFailure = vi.fn();
 
-        expect(onFailure).toHaveBeenCalledTimes(1);
+            vi.stubGlobal("fetch", answer("", "text/plain", false));
+            saveOnClick("https://api.test/a", "a.txt", undefined, { onFailure })(click());
+            await vi.runAllTimersAsync();
+
+            expect(onFailure).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it.each([
@@ -593,7 +595,6 @@ describe("saveOnClick header deadline", () => {
 
     it("keeps a null header deadline from the click, so a slow response is not cut off", async () => {
         vi.useFakeTimers();
-        const slowClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
         const held: { answer: (response: Response) => void; signal: AbortSignal | null | undefined } = {
             answer: () => {},
             signal: undefined,
@@ -620,13 +621,9 @@ describe("saveOnClick header deadline", () => {
         held.answer(new Response("slow", { headers: { "content-type": "text/plain" } }));
 
         await vi.waitFor(() => {
-            expect(slowClick).toHaveBeenCalledOnce();
+            expect(clickedLinks()).toHaveLength(1);
         });
         // The click saves the blob under the file's name; a new tab would open the original URL instead.
-        const [saved] = slowClick.mock.contexts as HTMLAnchorElement[];
-
-        expect(saved?.download).toBe("slow.txt");
-        expect(saved?.target).toBe("");
-        slowClick.mockRestore();
+        expect(clickedLinks()).toEqual([{ download: "slow.txt", href: "blob:https://app.test/1", target: "" }]);
     });
 });
