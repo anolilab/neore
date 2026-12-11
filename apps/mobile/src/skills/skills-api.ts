@@ -1,5 +1,4 @@
 import type { LunoraClient, Unsubscribe } from "@lunora/client";
-import { getErrorCode } from "@lunora/client";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 
@@ -28,14 +27,15 @@ export type SkillsWatch = Unsubscribe & { refresh: () => Promise<boolean> };
  * app or the CLI moves. A skill created, renamed or deleted while off moves no frame: `refresh` (called on reconnect and
  * after a switch) covers those. One read runs at a time with one more queued behind it, shared by every caller that
  * arrives meanwhile, so a burst of frames costs two reads at most, and an answer that arrives after `stop` is dropped.
- * A read that fails on the network keeps the rows on screen and is reported through `onRead("failed")`, so a dead server
- * shows as offline here too; a refusal goes to `onError`.
+ * A read that fails on the network keeps the rows on screen and is reported through `onUnreachable`, so a dead server
+ * shows as offline here too; a refusal goes to `onError`. An answered read reports itself: the rows reach `useLive`,
+ * which counts them as a successful read.
  */
 export const watchSkills = (
     client: SkillsClient,
     onRows: (rows: SkillRow[]) => void,
     onError: (message: string) => void,
-    onRead: (outcome: "failed" | "succeeded") => void,
+    onUnreachable: () => void,
 ): SkillsWatch => {
     let isStopped = false;
     let running: Promise<boolean> | undefined;
@@ -52,14 +52,10 @@ export const watchSkills = (
 
             onRows(
                 skills.map((skill) => {
-                    // The list query carries `enabled` at runtime but does not declare it: only `true` is on.
-                    const isEnabled = "enabled" in skill && skill.enabled === true;
-
                     // eslint-disable-next-line no-underscore-dangle -- `_id` is the Lunora document id, not a private field
-                    return { description: skill.description, id: skill._id, isEnabled, name: skill.name, slug: skill.slug };
+                    return { description: skill.description, id: skill._id, isEnabled: skill.enabled, name: skill.name, slug: skill.slug };
                 }),
             );
-            onRead("succeeded");
 
             return true;
         } catch (error) {
@@ -68,15 +64,10 @@ export const watchSkills = (
             }
 
             if (isNetworkFailure(error)) {
-                onRead("failed");
+                onUnreachable();
             } else {
-                // A refusal the server sent (it carries a code) is an answer: the server was reached, so the connection
-                // check ends. Without this a refused reconnect read leaves `recovering` set and every switch disabled
-                // with no retry running. A local failure carries no code and proves nothing about the connection.
-                if (getErrorCode(error) !== undefined) {
-                    onRead("succeeded");
-                }
-
+                // A refusal is not news about the connection (see apps/mobile/AGENTS.md): the screen shows it and its
+                // switches stay as the connection check left them.
                 onError(error instanceof Error ? error.message : "Skills could not be loaded.");
             }
 

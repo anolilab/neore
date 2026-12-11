@@ -48,7 +48,7 @@ export const useSkills = (): SkillsState => {
     const { refreshTick, reportRead } = useOffline();
     const watchRef = useRef<SkillsWatch | undefined>(undefined);
     const { error, rows } = useLive<SkillRow>((onRows, onError) => {
-        const watch = watchSkills(getClient(), onRows, onError, reportRead);
+        const watch = watchSkills(getClient(), onRows, onError, () => reportRead("failed"));
 
         watchRef.current = watch;
 

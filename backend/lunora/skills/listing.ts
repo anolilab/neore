@@ -1,3 +1,6 @@
+import type { Doc } from "../_generated/dataModel";
+import type { StoredRow } from "../lib/stored-row";
+
 /** Rows one query reads for the skills list. */
 export const SKILLS_PAGE = 200;
 
@@ -46,9 +49,11 @@ export const idGroups = <T>(ids: T[]): T[][] => {
     return groups;
 };
 
-/**
- * Whether a skill is on for the user. Only an explicit `userSkills` row switched on counts: the chat run reads the same
- * rows (`getEnabledSkillsForSystemPrompt`), so the list never shows a skill as on that the run leaves out. An own skill
- * with no row is off, as an organization's or an installed one is.
- */
-export const isSkillOn = (rowState: boolean | undefined): boolean => rowState === true;
+/** A skill as the list returns it: the stored row with what the caller may do with it and whether it is switched on. */
+export type ListedSkill = StoredRow<Doc<"skills">> & {
+    canEdit: boolean;
+    /** On only with a `userSkills` row switched on: the chat run reads the same rows, so an own skill with no row is off. */
+    enabled: boolean;
+    /** Installed from the marketplace: not editable here, fork to change it. */
+    isInstalled: boolean;
+};

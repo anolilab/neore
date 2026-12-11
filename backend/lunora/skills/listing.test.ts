@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SkillsPage } from "./listing";
-import { idGroups, isSkillOn, MAX_LISTED_SKILLS, readSkillPages, SKILLS_PAGE } from "./listing";
+import { idGroups, MAX_LISTED_SKILLS, readSkillPages, SKILLS_PAGE } from "./listing";
 
 const pagesOf = (sizes: number[]) => {
     const cursors: (string | undefined)[] = [];
@@ -56,13 +56,5 @@ describe("idGroups", () => {
         const ids = Array.from({ length: MAX_LISTED_SKILLS + 50 }, (_, index) => index);
 
         expect(idGroups(ids).flat()).toHaveLength(MAX_LISTED_SKILLS);
-    });
-});
-
-describe("isSkillOn", () => {
-    it("is on only for a row switched on: a skill with no row is off, as the chat run leaves it out", () => {
-        expect(isSkillOn(true)).toBe(true);
-        expect(isSkillOn(false)).toBe(false);
-        expect(isSkillOn(undefined)).toBe(false);
     });
 });

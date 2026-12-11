@@ -13,7 +13,8 @@ import { getSkillsCacheGeneration, invalidateSkillsCache, SKILLS_CACHE_NAME } fr
 import { FREE_SKILL_LIMIT } from "./constants";
 import { getEnabledSkillsForSystemPrompt } from "./executor";
 import { getToolRegistry } from "./jit-tool-loader";
-import { idGroups, isSkillOn, readSkillPages, SKILLS_PAGE } from "./listing";
+import type { ListedSkill } from "./listing";
+import { idGroups, readSkillPages, SKILLS_PAGE } from "./listing";
 import { deleteSkillRatings } from "./rating-cascade";
 import { ensureSlugUnique, validateSlug, vSkillConfigInput } from "./validators";
 import { systemDb } from "../lib/rls/scope";
@@ -160,7 +161,7 @@ export const calculateSkills = internalAction
                 canEdit: canWriteSkill(skill, { organizationId, organizationRole, userId }),
                 // No `userSkills` row: off, own skill or not. The chat run reads the
                 // same rows, and sharing a skill never puts it into a prompt unasked.
-                enabled: isSkillOn(enabledStateMap.get(skill._id)),
+                enabled: enabledStateMap.get(skill._id) === true,
                 // Installed from the marketplace: not editable here, fork to change it.
                 isInstalled: installedSet.has(skill._id as string),
             };
@@ -179,7 +180,7 @@ export const getSkills = authAction
         fresh: v.optional(v.boolean()),
         sortBy: v.optional(v.union(v.literal("recent"), v.literal("mostUsed"), v.literal("alphabetical"))),
     })
-    .action(async ({ args: { category, fresh, sortBy = "recent" }, ctx }): Promise<StoredRow<Doc<"skills">>[]> => {
+    .action(async ({ args: { category, fresh, sortBy = "recent" }, ctx }): Promise<ListedSkill[]> => {
         const { userId } = ctx.user;
 
         // Handle anonymous users - return empty array if no userId
@@ -200,7 +201,7 @@ export const getSkills = authAction
                 sortBy?: "alphabetical" | "mostUsed" | "recent";
                 userId: string;
             },
-            StoredRow<Doc<"skills">>[]
+            ListedSkill[]
         >(undefined, {
             action: internal.skills.functions.calculateSkills,
             name: SKILLS_CACHE_NAME,

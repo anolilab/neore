@@ -121,13 +121,24 @@ describe("useSkills", () => {
     };
 
     it("holds a flipped switch while the list is read again, and shows the server's answer once it arrives", async () => {
-        harness.action.mockResolvedValueOnce([skill(false)]).mockResolvedValueOnce([skill(true)]);
+        const read = Promise.withResolvers<unknown[]>();
+
+        harness.action.mockResolvedValueOnce([skill(false)]).mockImplementationOnce(async () => await read.promise);
         await mount();
         expect(container.textContent).toBe("s1:false");
 
         await flip(true);
 
+        // The write is done and the second read is still out: the switch shows its new position and stays held.
         expect(harness.mutation).toHaveBeenCalledTimes(1);
+        expect(container.textContent).toBe("s1:true");
+        expect(shown().pendingIds.size).toBe(1);
+
+        await act(async () => {
+            read.resolve([skill(true)]);
+            await drainMicrotasks();
+        });
+
         expect(container.textContent).toBe("s1:true");
         expect(shown().pendingIds.size).toBe(0);
     });

@@ -93,15 +93,15 @@ describe("watchSkills", () => {
         expect(fake.action).not.toHaveBeenCalled();
     });
 
-    it("maps both enabled and disabled skills, and reads a skill without switch state as off", async () => {
+    it("maps both enabled and disabled skills", async () => {
         const fake = fakeClient();
         const onRows = vi.fn<(rows: SkillRow[]) => void>();
 
         watchSkills(fake.client, onRows, vi.fn(), vi.fn());
         fake.deliver();
-        await fake.answer([listed("a", true), listed("b", false), listed("c")]);
+        await fake.answer([listed("a", true), listed("b", false)]);
 
-        expect(onRows).toHaveBeenCalledWith([row("a", true), row("b", false), row("c", false)]);
+        expect(onRows).toHaveBeenCalledWith([row("a", true), row("b", false)]);
     });
 
     it("runs one read at a time and one more behind it, however many frames arrive", async () => {
@@ -137,46 +137,30 @@ describe("watchSkills", () => {
     it("reports a read that fails for want of a connection as failed, without an error line or a row change", async () => {
         const fake = fakeClient();
         const onError = vi.fn();
-        const onRead = vi.fn();
+        const onUnreachable = vi.fn();
         const onRows = vi.fn();
 
         fake.action.mockRejectedValueOnce(new TransportError("no envelope"));
-        watchSkills(fake.client, onRows, onError, onRead);
+        watchSkills(fake.client, onRows, onError, onUnreachable);
         fake.deliver();
         await drainMicrotasks();
 
-        expect(onRead).toHaveBeenCalledExactlyOnceWith("failed");
+        expect(onUnreachable).toHaveBeenCalledOnce();
         expect(onError).not.toHaveBeenCalled();
         expect(onRows).not.toHaveBeenCalled();
     });
 
-    it("reports an answered read as succeeded, and a refused one as succeeded too: the server was reached", async () => {
+    it("shows a refusal as an error and tells the connection check nothing, whatever code the refusal carries", async () => {
         const fake = fakeClient();
-        const onRead = vi.fn();
+        const onError = vi.fn();
+        const onUnreachable = vi.fn();
 
-        watchSkills(fake.client, vi.fn(), vi.fn(), onRead);
-        fake.deliver();
-        await fake.answer([listed("a", true)]);
-        expect(onRead).toHaveBeenCalledExactlyOnceWith("succeeded");
-
-        onRead.mockClear();
+        watchSkills(fake.client, vi.fn(), onError, onUnreachable);
         fake.action.mockRejectedValueOnce(Object.assign(new Error("Too many requests"), { code: "FORBIDDEN" }));
         fake.deliver();
         await drainMicrotasks();
-        expect(onRead).toHaveBeenCalledExactlyOnceWith("succeeded");
-    });
-
-    it("does not call a local failure an answer from the server", async () => {
-        const fake = fakeClient();
-        const onError = vi.fn();
-        const onRead = vi.fn();
-
-        watchSkills(fake.client, vi.fn(), onError, onRead);
-        fake.action.mockRejectedValueOnce(new TypeError("skills is not iterable"));
-        fake.deliver();
-        await drainMicrotasks();
-        expect(onError).toHaveBeenCalledWith("skills is not iterable");
-        expect(onRead).not.toHaveBeenCalled();
+        expect(onError).toHaveBeenCalledWith("Too many requests");
+        expect(onUnreachable).not.toHaveBeenCalled();
     });
 
     it("tells a refresh whether its read answered, and runs it after a read already in flight", async () => {
