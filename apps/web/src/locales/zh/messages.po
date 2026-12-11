@@ -4713,6 +4713,10 @@ msgstr "让智能体在其中工作"
 msgid "Ask your other assistant to list what it remembers, paste its answer, and choose which facts to keep. The pasted text is only read as a list of facts."
 msgstr "请你的其他助手列出它记住的内容，粘贴其回答，并选择要保留的事实。粘贴的文本仅会被当作事实列表读取。"
 
+#: src/features/chat/host/host-clone.tsx
+msgid "Asking your computer to stop the clone…"
+msgstr "正在请求你的电脑停止克隆…"
+
 #: src/features/settings/components/chat/chat-action-confirm-settings.tsx
 msgid "Asks before a chat is archived. Off: archiving happens on the first click."
 msgstr "归档对话前询问。关闭：第一次点击即归档。"
@@ -6284,6 +6288,10 @@ msgstr "取消运行"
 #: src/features/prompts/components/prompt-list.tsx
 msgid "Cancel Selection"
 msgstr "取消选择"
+
+#: src/features/chat/host/host-clone.tsx
+msgid "Cancel the clone"
+msgstr "取消克隆"
 
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/chat/thread/widgets/flight-widget.tsx
@@ -35345,6 +35353,10 @@ msgstr "无法导出捆绑包。"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "The bundle could not be imported."
 msgstr "无法导入捆绑包。"
+
+#: src/features/chat/host/host-clone.tsx
+msgid "The cancel could not be sent. The clone is still running."
+msgstr "无法发送取消请求。克隆仍在进行中。"
 
 #: src/features/develop/lib/use-review-messages.ts
 msgid "The change has new commits since you started this review. Submit or discard the review first, then comment on the new version."

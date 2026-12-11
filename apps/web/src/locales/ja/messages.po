@@ -4713,6 +4713,10 @@ msgstr "エージェントにそこで作業してもらう"
 msgid "Ask your other assistant to list what it remembers, paste its answer, and choose which facts to keep. The pasted text is only read as a list of facts."
 msgstr "別のアシスタントに覚えていることの一覧を出してもらい、その回答を貼り付けて、残す事実を選んでください。貼り付けたテキストは事実のリストとしてのみ読み取られます。"
 
+#: src/features/chat/host/host-clone.tsx
+msgid "Asking your computer to stop the clone…"
+msgstr "コンピューターにクローンの停止を依頼しています…"
+
 #: src/features/settings/components/chat/chat-action-confirm-settings.tsx
 msgid "Asks before a chat is archived. Off: archiving happens on the first click."
 msgstr "チャットをアーカイブする前に確認します。オフ: 最初のクリックでアーカイブします。"
@@ -6284,6 +6288,10 @@ msgstr "実行をキャンセル"
 #: src/features/prompts/components/prompt-list.tsx
 msgid "Cancel Selection"
 msgstr "選択をキャンセル"
+
+#: src/features/chat/host/host-clone.tsx
+msgid "Cancel the clone"
+msgstr "クローンをキャンセル"
 
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/chat/thread/widgets/flight-widget.tsx
@@ -35345,6 +35353,10 @@ msgstr "バンドルをエクスポートできませんでした。"
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "The bundle could not be imported."
 msgstr "バンドルをインポートできませんでした。"
+
+#: src/features/chat/host/host-clone.tsx
+msgid "The cancel could not be sent. The clone is still running."
+msgstr "キャンセルを送信できませんでした。クローンはまだ実行中です。"
 
 #: src/features/develop/lib/use-review-messages.ts
 msgid "The change has new commits since you started this review. Submit or discard the review first, then comment on the new version."

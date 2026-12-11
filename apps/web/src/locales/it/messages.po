@@ -4713,6 +4713,10 @@ msgstr "Chiedi all'agente di lavorarci"
 msgid "Ask your other assistant to list what it remembers, paste its answer, and choose which facts to keep. The pasted text is only read as a list of facts."
 msgstr "Chiedi al tuo altro assistente di elencare ciò che ricorda, incolla la sua risposta e scegli quali fatti mantenere. Il testo incollato viene letto solo come elenco di fatti."
 
+#: src/features/chat/host/host-clone.tsx
+msgid "Asking your computer to stop the clone…"
+msgstr "Chiedo al tuo computer di fermare la clonazione…"
+
 #: src/features/settings/components/chat/chat-action-confirm-settings.tsx
 msgid "Asks before a chat is archived. Off: archiving happens on the first click."
 msgstr "Chiede conferma prima di archiviare una chat. Disattivata: l'archiviazione avviene al primo clic."
@@ -6284,6 +6288,10 @@ msgstr "Annulla esecuzione"
 #: src/features/prompts/components/prompt-list.tsx
 msgid "Cancel Selection"
 msgstr "Annulla selezione"
+
+#: src/features/chat/host/host-clone.tsx
+msgid "Cancel the clone"
+msgstr "Annulla la clonazione"
 
 #: src/features/chat/thread/host-activity.tsx
 #: src/features/chat/thread/widgets/flight-widget.tsx
@@ -35345,6 +35353,10 @@ msgstr "Impossibile esportare il bundle."
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "The bundle could not be imported."
 msgstr "Impossibile importare il bundle."
+
+#: src/features/chat/host/host-clone.tsx
+msgid "The cancel could not be sent. The clone is still running."
+msgstr "Non è stato possibile inviare l'annullamento. La clonazione è ancora in corso."
 
 #: src/features/develop/lib/use-review-messages.ts
 msgid "The change has new commits since you started this review. Submit or discard the review first, then comment on the new version."

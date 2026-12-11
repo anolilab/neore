@@ -65,7 +65,10 @@ const refusalOf = (error: unknown): { reason?: CloneRefusal } | undefined => {
  * One clone request from a host thread and the answer to it: the mutation that queues it, then the status read, which is asked again
  * only while the clone is running. One clone at a time per computer, so this keeps just the latest request.
  */
-const useHostClone = (threadId: string, sessionId: string): { reset: () => void; start: (repo: string) => void; state: HostCloneState } => {
+const useHostClone = (
+    threadId: string,
+    sessionId: string,
+): { cancel: () => void; cancelFailed: boolean; cancelling: boolean; reset: () => void; start: (repo: string) => void; state: HostCloneState } => {
     const crpc = useCRPC();
     const { t } = useLingui();
     // Offline, the default network mode would pause the call before the Lunora client sees it, and the client is what queues a write.
@@ -84,6 +87,10 @@ const useHostClone = (threadId: string, sessionId: string): { reset: () => void;
             }
         },
     });
+    const stop = useMutation({ ...crpc.acp.remote.cancelHostClone.mutationOptions(), networkMode: "always" });
+    // The clone a cancel was sent for, and the one whose cancel could not be sent: both are about that call alone.
+    const [cancelSent, setCancelSent] = useState<string | undefined>(undefined);
+    const [cancelFailedFor, setCancelFailedFor] = useState<string | undefined>(undefined);
     // A clone asked for a moment ago in this session, before the person left this chat, is read again: its answer is still on the backend.
     const [started, setStarted] = useState<Started | undefined>(() => recallClone(threadId, sessionId));
     const [refused, setRefused] = useState<{ reason?: CloneRefusal } | undefined>(undefined);
@@ -169,6 +176,32 @@ const useHostClone = (threadId: string, sessionId: string): { reset: () => void;
         send.reset();
     };
 
+    // Asks the computer to stop the clone. Nothing here says the clone stopped: the computer's own answer, read above, does. A computer
+    // that cannot stop it finishes it, and that is what is shown.
+    const cancel = () => {
+        if (started === undefined || stop.isPending || cancelSent === started.callId) {
+            return;
+        }
+
+        const { callId: cancelled } = started;
+
+        setCancelFailedFor(undefined);
+        stop.mutate(
+            { callId: cancelled, threadId: threadId as Id<"threads"> },
+            {
+                onError: () => setCancelFailedFor(cancelled),
+                onSuccess: (result) => {
+                    if (result.sent) {
+                        setCancelSent(cancelled);
+                    } else if (result.reason !== "done") {
+                        // `done`: the clone ended meanwhile, and the next read of its status shows how.
+                        setCancelFailedFor(cancelled);
+                    }
+                },
+            },
+        );
+    };
+
     let state: HostCloneState = { kind: "idle" };
 
     if (send.isPending) {
@@ -214,7 +247,14 @@ const useHostClone = (threadId: string, sessionId: string): { reset: () => void;
         }
     }, [callId, kind, t]);
 
-    return { reset, start, state };
+    return {
+        cancel,
+        cancelFailed: started !== undefined && cancelFailedFor === started.callId,
+        cancelling: started !== undefined && (stop.isPending || cancelSent === started.callId),
+        reset,
+        start,
+        state,
+    };
 };
 
 export default useHostClone;
