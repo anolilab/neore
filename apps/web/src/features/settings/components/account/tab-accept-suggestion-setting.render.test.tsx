@@ -76,6 +76,34 @@ describe("the Tab-to-accept setting", () => {
         expect(screen.getByRole("switch", { name: SWITCH_NAME, description: SAVE_WARNING })).toBeTruthy();
     });
 
+    it("shows the warning when the browser refuses a reset that turns Tab back on, and clears it on the next save", async () => {
+        useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false });
+        expect(useTabSaveStatus.getState().unsaved).toBeUndefined();
+
+        vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+            throw new DOMException("storage full", "QuotaExceededError");
+        });
+
+        render(<TabAcceptSuggestionSetting />);
+
+        act(() => {
+            try {
+                useUIStateStore.getState().resetUserPreferences();
+            } catch {
+                // The refused write surfaces to the caller.
+            }
+        });
+
+        expect(screen.getByRole("switch", { name: SWITCH_NAME }).getAttribute("aria-checked")).toBe("true");
+        expect(screen.getByRole("switch", { name: SWITCH_NAME, description: SAVE_WARNING })).toBeTruthy();
+
+        act(() => {
+            useUIStateStore.getState().setUserPreferences({ showTimestamps: false });
+        });
+
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
     it("keeps the warning until a snapshot that holds the Tab value is written, whichever setting writes it", async () => {
         const user = userEvent.setup();
 

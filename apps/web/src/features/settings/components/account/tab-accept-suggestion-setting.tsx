@@ -6,6 +6,7 @@ import type { FC } from "react";
 
 import SettingsRow from "@/components/settings/settings-row";
 import { acceptsSuggestionWithTab, useTabSaveStatus, useUIStateStore } from "@/features/layout/stores/ui-state-store";
+import { captureException } from "@/lib/analytics/posthog-client";
 
 /**
  * Whether Tab inserts the suggested next prompt shown in an empty composer. On by default; off leaves Tab to move focus.
@@ -29,8 +30,10 @@ const TabAcceptSuggestionSetting: FC = () => {
                     onCheckedChange={(checked) => {
                         try {
                             setUserPreferences({ acceptSuggestionWithTab: checked });
-                        } catch {
+                        } catch (error) {
                             // The store applies the value before it writes, so the switch already shows it; the store keeps the save status.
+                            // Only the error is reported, never the setting or the browser's snapshot.
+                            captureException(error, { context: "tab_accept_suggestion_setting" });
                         }
                     }}
                 />

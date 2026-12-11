@@ -174,14 +174,60 @@ describe("preferences written from another tab", () => {
         expect(storedState().layout.fontSize).toBe("large");
     });
 
-    it("a full reset replaces the other tab's saved layout", async () => {
-        const changer = await openTab();
+    it("a stale tab's shortcut edit is not reverted by another tab's unrelated save", async () => {
+        const editor = await openTab();
+        const saver = await openTab();
+
+        editor.useUIStateStore.getState().setKeyboardShortcuts({ newChat: "ctrl+alt+n" });
+        saver.useUIStateStore.getState().setUserPreferences({ soundEffects: true });
+
+        expect(storedState().keyboardShortcuts.newChat).toBe("ctrl+alt+n");
+
+        const fresh = await openTab();
+
+        expect(fresh.useUIStateStore.getState().keyboardShortcuts.newChat).toBe("ctrl+alt+n");
+    });
+
+    it("a shortcut reset in a tab holding the defaults replaces the bindings another tab saved", async () => {
         const stale = await openTab();
+        const changer = await openTab();
 
+        changer.useUIStateStore.getState().setKeyboardShortcuts({ newChat: "ctrl+alt+n" });
+        stale.useUIStateStore.getState().resetKeyboardShortcuts();
+
+        const fresh = await openTab();
+
+        expect(fresh.useUIStateStore.getState().keyboardShortcuts.newChat).toBe(fresh.defaultKeyboardShortcuts.newChat);
+    });
+
+    it("keeps a shortcut reset for the next save when storage refuses the first write, and still merges unrelated keys", async () => {
+        const stale = await openTab();
+        const changer = await openTab();
+
+        changer.useUIStateStore.getState().setKeyboardShortcuts({ newChat: "ctrl+alt+n" });
         changer.useUIStateStore.getState().setLayoutState({ fontSize: "large" });
-        stale.useUIStateStore.getState().resetUIState();
 
-        expect(storedState().layout.fontSize).toBe("medium");
+        const refused = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+            throw new DOMException("storage full", "QuotaExceededError");
+        });
+
+        try {
+            stale.useUIStateStore.getState().resetKeyboardShortcuts();
+        } catch {
+            // The refused write surfaces to the caller.
+        }
+
+        refused.mockRestore();
+        stale.useUIStateStore.getState().setUserPreferences({ showTimestamps: false });
+
+        expect(storedState().keyboardShortcuts.newChat).toBe(stale.defaultKeyboardShortcuts.newChat);
+        expect(storedState().layout.fontSize).toBe("large");
+
+        // The intent is spent once a write is accepted: a later save from the stale tab no longer overrides another tab's bindings.
+        changer.useUIStateStore.getState().setKeyboardShortcuts({ newChat: "ctrl+alt+m" });
+        stale.useUIStateStore.getState().setUserPreferences({ soundEffects: true });
+
+        expect(storedState().keyboardShortcuts.newChat).toBe("ctrl+alt+m");
     });
 
     describe("a reset or an explicit change in a tab holding an older copy", () => {
@@ -209,13 +255,18 @@ describe("preferences written from another tab", () => {
             expect(fresh.useUIStateStore.getState().preferences.soundEffects).toBe(false);
         });
 
-        it("resetUIState removes the other tab's values from storage", async () => {
-            const older = await staleTabBesideAnotherTabsChoice();
+        it("resetUIState removes the other tab's layout and preference values from storage", async () => {
+            const older = await openTab();
+            const newer = await openTab();
+
+            newer.useUIStateStore.getState().setLayoutState({ fontSize: "large" });
+            newer.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false, soundEffects: true });
 
             older.useUIStateStore.getState().resetUIState();
 
             const fresh = await openTab();
 
+            expect(fresh.useUIStateStore.getState().layout.fontSize).toBe("medium");
             expect(fresh.acceptsSuggestionWithTab(fresh.useUIStateStore.getState().preferences)).toBe(true);
             expect(fresh.useUIStateStore.getState().preferences.soundEffects).toBe(false);
         });
@@ -231,7 +282,17 @@ describe("preferences written from another tab", () => {
         });
 
         it("a key cleared explicitly is omitted from storage, and a reload reads the default", async () => {
-            const older = await staleTabBesideAnotherTabsChoice();
+            // A legacy snapshot without the key: clearing it is not a local change against the baseline, only the recorded intent says so.
+            localStorage.setItem(
+                STORAGE_KEY,
+                JSON.stringify({ state: { preferences: { hidePersonalInfo: false, sendBehavior: "enter", showTimestamps: true } }, version: 2 }),
+            );
+
+            const older = await openTab();
+            const newer = await openTab();
+
+            newer.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false });
+            expect(storedPreferences().acceptSuggestionWithTab).toBe(false);
 
             older.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: undefined });
 

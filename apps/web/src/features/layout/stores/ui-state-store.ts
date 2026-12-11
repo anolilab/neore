@@ -332,13 +332,15 @@ const preferencesOf = (snapshot: StorageValue<PersistedUIState> | undefined): Pa
 interface WriteIntent {
     /** Keys `setUserPreferences` was given since the last accepted write: they keep this tab's value, or are omitted when cleared. */
     keys: Set<keyof UserPreferences>;
+    /** Top-level keys an action replaced since the last accepted write (a shortcut reset): they keep this tab's value even when it equals the baseline. */
+    replaced: Set<keyof PersistedUIState>;
     /** A reset ran since the last accepted write: this tab's preferences replace the stored ones without merging. */
     reset: boolean;
     /** The whole state was reset since the last accepted write: this tab's snapshot replaces the stored one without merging. */
     resetAll: boolean;
 }
 
-const writeIntent: WriteIntent = { keys: new Set(), reset: false, resetAll: false };
+const writeIntent: WriteIntent = { keys: new Set(), replaced: new Set(), reset: false, resetAll: false };
 
 /**
  * Whether the Tab preference this tab holds has reached storage. `unsaved` is the value set here that no snapshot write
@@ -349,10 +351,15 @@ export const useTabSaveStatus = create<{ unsaved: boolean | undefined }>()(() =>
     return { unsaved: undefined };
 });
 
-/** A reset replaces the Tab value this tab holds with the default, so an unsaved Tab value now waiting is the default. */
-const retargetUnsavedTab = (): void => {
-    if (useTabSaveStatus.getState().unsaved !== undefined) {
-        useTabSaveStatus.setState({ unsaved: defaultUIState.preferences.acceptSuggestionWithTab });
+/**
+ * Marks the default Tab value as waiting for storage before a reset writes it, when the reset changes the Tab value this tab
+ * holds or replaces a value already waiting. A refused write then leaves the unsaved warning up; the write that stores it clears it.
+ */
+const markResetTabUnsaved = (current: Partial<UserPreferences>): void => {
+    const target = defaultUIState.preferences.acceptSuggestionWithTab;
+
+    if (useTabSaveStatus.getState().unsaved !== undefined || acceptsSuggestionWithTab(current) !== target) {
+        useTabSaveStatus.setState({ unsaved: target });
     }
 };
 
@@ -413,7 +420,12 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
 
             if (snapshot !== undefined && !writeIntent.resetAll) {
                 for (const key of persistedKeys) {
-                    if (key === "preferences" || !Object.hasOwn(state, key) || JSON.stringify(state[key]) !== JSON.stringify(known[key])) {
+                    if (
+                        key === "preferences" ||
+                        writeIntent.replaced.has(key) ||
+                        !Object.hasOwn(state, key) ||
+                        JSON.stringify(state[key]) !== JSON.stringify(known[key])
+                    ) {
                         continue;
                     }
 
@@ -437,6 +449,7 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
             // This tab's memory and the pending intent move on only once the write is accepted: a failed write (storage full) leaves them in place.
             known = value.state;
             writeIntent.keys.clear();
+            writeIntent.replaced.clear();
             writeIntent.reset = false;
             writeIntent.resetAll = false;
 
@@ -482,7 +495,7 @@ interface UIStateStore {
 
 export const useUIStateStore = create<UIStateStore>()(
     persist<UIStateStore, [], [], PersistedUIState>(
-        (set) => {
+        (set, get) => {
             return {
                 ...defaultUIState,
                 addRecentSearch: (query: string) => {
@@ -559,6 +572,7 @@ export const useUIStateStore = create<UIStateStore>()(
                     set({ appearance: defaultUIState.appearance });
                 },
                 resetKeyboardShortcuts: () => {
+                    writeIntent.replaced.add("keyboardShortcuts");
                     set({ keyboardShortcuts: defaultKeyboardShortcuts });
                 },
                 resetLayout: () => {
@@ -570,12 +584,12 @@ export const useUIStateStore = create<UIStateStore>()(
                 resetUIState: () => {
                     writeIntent.reset = true;
                     writeIntent.resetAll = true;
-                    retargetUnsavedTab();
+                    markResetTabUnsaved(get().preferences);
                     set(defaultUIState);
                 },
                 resetUserPreferences: () => {
                     writeIntent.reset = true;
-                    retargetUnsavedTab();
+                    markResetTabUnsaved(get().preferences);
                     set({ preferences: defaultUIState.preferences });
                 },
                 setAppearance: (appearance: Partial<AppearanceSettings>) => {
