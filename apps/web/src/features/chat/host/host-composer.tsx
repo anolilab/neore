@@ -844,7 +844,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     // A fix prompt from the header's pull request chip (`composer-prefill.ts`): added after the draft, never sent, cleaned of
     // hidden characters as typed text is. One that would make the draft too long to send is refused, as a command pick is.
-    useComposerPrefill(threadId, (prefill) => {
+    // A session that has ended takes no message: unregistered, the header's Catch up and Commit are not offered into a box nobody can use.
+    useComposerPrefill(blocked ? undefined : threadId, (prefill) => {
         const { current } = boxText;
         const { text: prompt } = stripHiddenText(prefill);
 

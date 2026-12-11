@@ -35,7 +35,7 @@ describe(buildCommitPrompt, () => {
         expect(prompt).toContain(
             "no commit of this chat is waiting to be pushed, go to step 7, but only on a branch this chat created or whose pull request it opened",
         );
-        expect(prompt).toContain("If that branch already has an open pull request, say so and stop");
+        expect(prompt).toContain("In that case only, if the branch already has an open pull request, give its link and stop");
         expect(prompt).toContain("If this chat's changes are already committed, skip this step");
     });
 
@@ -55,7 +55,7 @@ describe(buildCommitPrompt, () => {
 
     it("checks where the push goes before it pushes, and stops on a destination it did not expect", () => {
         const check = prompt.indexOf("confirm that the branch's effective push destination is exactly that one");
-        const push = prompt.indexOf("Then push the branch to origin");
+        const push = prompt.indexOf("Then push the branch, under its own name");
 
         expect(check).toBeGreaterThan(-1);
         expect(check).toBeLessThan(push);
@@ -64,7 +64,8 @@ describe(buildCommitPrompt, () => {
     });
 
     it("pushes to a branch of the same name, and checks no push mapping sends it to another", () => {
-        expect(prompt).toContain("Push to a branch of the same name, and check that no push mapping sends it to another branch");
+        expect(prompt).toContain("Check that no push mapping sends a branch of the same name to another branch");
+        expect(prompt).toContain("push the branch, under its own name, to the destination you checked, without following tags");
     });
 
     it("lists the commits the push and the pull request would carry, and asks when one is not this chat's", () => {
