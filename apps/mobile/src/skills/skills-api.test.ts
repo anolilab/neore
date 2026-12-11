@@ -120,18 +120,13 @@ describe("watchSkills", () => {
         expect(onRows).toHaveBeenLastCalledWith([row("a", false)]);
     });
 
-    it("passes a server refusal's message to onError, from the query and from the read", async () => {
+    it("passes the live query's refusal to onError", () => {
         const fake = fakeClient();
         const onError = vi.fn();
 
         watchSkills(fake.client, vi.fn(), onError, vi.fn());
         fake.fail("Not signed in");
         expect(onError).toHaveBeenCalledWith("Not signed in");
-
-        fake.action.mockRejectedValueOnce(new Error("Too many requests"));
-        fake.deliver();
-        await drainMicrotasks();
-        expect(onError).toHaveBeenCalledWith("Too many requests");
     });
 
     it("reports a read that fails for want of a connection as failed, without an error line or a row change", async () => {

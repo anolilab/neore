@@ -210,15 +210,21 @@ export const getSkills = authAction
 
         const listArgs = {
             category: category ?? null,
-            // Keyed on the user's generation, so a write invalidates every
-            // combination of the other args at once (see `skills/cache.ts`).
-            generation: await getSkillsCacheGeneration(ctx, userId),
             organizationId: organizationId ?? null,
             organizationRole: ctx.user.activeOrganization?.role ?? null,
             sortBy,
             userId,
         };
-        const skills = fresh === true ? await ctx.runAction(internal.skills.functions.calculateSkills, listArgs) : await cache.fetch(ctx, listArgs);
+        // A fresh read does not use the cache, so it does not ask for the cache's generation either.
+        const skills =
+            fresh === true
+                ? await ctx.runAction(internal.skills.functions.calculateSkills, listArgs)
+                : await cache.fetch(ctx, {
+                      ...listArgs,
+                      // Keyed on the user's generation, so a write invalidates every
+                      // combination of the other args at once (see `skills/cache.ts`).
+                      generation: await getSkillsCacheGeneration(ctx, userId),
+                  });
 
         ctx.log.event("skills.list", { count: skills.length, hasCategory: category !== undefined, sortBy });
 
