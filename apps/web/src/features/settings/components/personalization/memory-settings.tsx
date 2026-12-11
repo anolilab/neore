@@ -24,6 +24,7 @@ import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
+import { useEffectiveSetting } from "@/features/auth/hooks/use-effective-setting";
 import { useUpdateUserSettings, useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useMemoryStats } from "@/features/settings/hooks/use-memory-stats";
 import { trackEvent } from "@/lib/analytics";
@@ -137,13 +138,14 @@ const MemorySettings: FC = () => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const { data: userSettings } = useUserSettings();
+    const effective = useEffectiveSetting();
     const updateSettingsMutation = useUpdateUserSettings();
     const typeLabels = useMemoryTypeLabels();
     const filterLabelId = useId();
     const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
 
     // OPT-IN: absent means off, matching the backend's `isMemoryEnabled`.
-    const memoryEnabled = userSettings?.memoryEnabled ?? false;
+    const memoryEnabled = effective("memoryEnabled", userSettings?.memoryEnabled) ?? false;
 
     // Fetch memories list (skip when memory is disabled to avoid unnecessary API calls)
     const { data: memories, refetch: refetchMemories } = useQuery({

@@ -51,6 +51,10 @@ vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
     return { useImpersonating: () => harness.impersonation !== "self", useImpersonationState: () => harness.impersonation };
 });
 
+vi.mock("@/features/auth/hooks/use-effective-setting", () => {
+    return { useEffectiveSetting: () => (_key: string, stored: boolean | undefined) => stored };
+});
+
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
     return {
         useUpdateUserSettings: () => {

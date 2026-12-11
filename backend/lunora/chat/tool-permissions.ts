@@ -144,7 +144,7 @@ const quickCheckAllowed = async (
     const thread = await ctx.db.get("threads", threadId);
 
     // The opt-in as the thread's organization sets it: a lock overrides the person's own value, a default fills one they never chose.
-    if ((await readRunSetting(ctx, policyOrganizationOf(thread, startedIn), "autoApproveLowRisk", prefs?.autoApproveLowRisk)) !== true) {
+    if ((await readRunSetting(ctx, userId, policyOrganizationOf(thread, startedIn), "autoApproveLowRisk", prefs?.autoApproveLowRisk)) !== true) {
         return false;
     }
 

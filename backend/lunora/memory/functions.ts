@@ -74,8 +74,8 @@ import { alignVectorScope } from "./vector-scope";
 /**
  * Whether the user turned memory on. OPT-IN: absent means off. Memory extraction reads every
  * conversation and derives statements about the user, so it must not start because nobody
- * has visited the setting yet. Enabling it is a deliberate act. With no `space` it is the person's own setting
- * (`PERSONAL_SPACE`): the per-user jobs (import, reflection, schedule ideas, a messenger digest) pass none.
+ * has visited the setting yet. Enabling it is a deliberate act. With no `space` it is the person's own setting:
+ * the per-user jobs (import, reflection, schedule ideas, a messenger digest) pass none, and their lock holds at write time.
  */
 export const readMemoryEnabled = async (
     ctx: Pick<QueryCtx, "db">,
@@ -90,7 +90,7 @@ export const readMemoryEnabled = async (
     const thread = space.threadId ? await ctx.db.get("threads", space.threadId) : null;
     const organizationId = policyOrganizationOf(thread, space.organizationId);
 
-    return (await readRunSetting(ctx, organizationId, "memoryEnabled", settings?.memoryEnabled)) === true;
+    return (await readRunSetting(ctx, userId, organizationId, "memoryEnabled", settings?.memoryEnabled)) === true;
 };
 
 /** Where a memory the user asked for comes from (`remember.ts`): the chat, its owner, the turn's prompt and its reply. */

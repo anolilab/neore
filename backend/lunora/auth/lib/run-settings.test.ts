@@ -14,7 +14,7 @@ import { isCaptureAllowed } from "../../skills/learned-capture";
 import { readRunProcedure } from "../../skills/learned-run";
 import { compareStrings } from "../../lib/collections";
 import schema from "../../schema";
-import { NO_RUN_POLICY, PERSONAL_SPACE, readRunPolicy, readRunSetting, runSetting, SAFE_VALUE } from "./run-settings";
+import { NO_RUN_POLICY, readRunPolicy, runSetting, SAFE_VALUE } from "./run-settings";
 import { MANAGED_SETTINGS } from "./organization-policy";
 import type { ManagedSettingKey } from "./organization-policy";
 
@@ -52,9 +52,13 @@ const run = async <T>(body: (ctx: any) => Promise<T>): Promise<T> => (await harn
 
 const policy = (settings: Record<string, { locked: boolean; value: boolean }>): string => JSON.stringify({ schemaVersion: 1, settings });
 
-const setPolicy = async (document: string, organizationId = ORG): Promise<void> => {
+const setPolicy = async (document: string, organizationId = ORG, member = true): Promise<void> => {
     await run(async (ctx) => {
         await ctx.db.insert("organizationPolicies", { document, organizationId, revision: 1, schemaVersion: 1, updatedAt: 1 });
+
+        if (member) {
+            await ctx.db.insert("member", { createdAt: 0, organizationId, role: "member", userId: USER });
+        }
     });
 };
 
@@ -90,16 +94,21 @@ describe("runSetting", () => {
 });
 
 describe("readRunPolicy", () => {
-    const policyRow = (read: () => Promise<unknown>) => ({ db: { organizationPolicies: { findFirst: read } } }) as never;
+    const policyRow = (
+        read: () => Promise<unknown>,
+        member: () => Promise<unknown> = async () => {
+            return { _id: "member-1" };
+        },
+    ) => ({ db: { member: { findFirst: member }, organizationPolicies: { findFirst: read } } }) as never;
 
     it("reads nothing for a run with no organization, and the policy from the primary otherwise", async () => {
         const findFirst = vi.fn(async () => null);
 
-        expect(await readRunPolicy(policyRow(findFirst), null)).toBe(NO_RUN_POLICY);
-        expect(await readRunPolicy(policyRow(findFirst), undefined)).toBe(NO_RUN_POLICY);
+        expect(await readRunPolicy(policyRow(findFirst), USER, null)).toBe(NO_RUN_POLICY);
+        expect(await readRunPolicy(policyRow(findFirst), USER, undefined)).toBe(NO_RUN_POLICY);
         expect(findFirst).not.toHaveBeenCalled();
 
-        await readRunPolicy(policyRow(findFirst), ORG);
+        await readRunPolicy(policyRow(findFirst), USER, ORG);
 
         expect(findFirst).toHaveBeenCalledWith({ consistency: "primary", where: { organizationId: ORG } });
     });
@@ -110,6 +119,7 @@ describe("readRunPolicy", () => {
                 policyRow(async () => {
                     return { document };
                 }),
+                USER,
                 ORG,
             );
 
@@ -127,7 +137,52 @@ describe("readRunPolicy", () => {
             throw new Error("d1 down");
         });
 
-        expect(await readRunPolicy(failing, ORG)).toEqual({ kind: "unreadable", locked: new Set() });
+        expect(await readRunPolicy(failing, USER, ORG)).toEqual({ kind: "unreadable", locked: new Set() });
+    });
+});
+
+describe("a person who left the organization", () => {
+    it("is in no policy, and a policy that cannot tell whether they belong still applies", async () => {
+        const policyDocument = policy({ memoryEnabled: { locked: true, value: true } });
+        const present = vi.fn(async () => {
+            return { document: policyDocument };
+        });
+        const memberRead = (member: () => Promise<unknown>) =>
+            ({ db: { member: { findFirst: member }, organizationPolicies: { findFirst: present } } }) as never;
+
+        expect(
+            await readRunPolicy(
+                memberRead(async () => null),
+                USER,
+                ORG,
+            ),
+        ).toBe(NO_RUN_POLICY);
+        expect(present).not.toHaveBeenCalled();
+        expect(
+            await readRunPolicy(
+                memberRead(async () => {
+                    return { _id: "member-1" };
+                }),
+                USER,
+                ORG,
+            ),
+        ).toMatchObject({ kind: "policy" });
+        expect(
+            await readRunPolicy(
+                memberRead(async () => {
+                    throw new Error("d1 down");
+                }),
+                USER,
+                ORG,
+            ),
+        ).toMatchObject({ kind: "policy" });
+    });
+
+    it("keeps their own value for a chat still filed under it", async () => {
+        await setUserSettings({ memoryEnabled: false });
+        await setPolicy(policy({ memoryEnabled: { locked: true, value: true } }), ORG, false);
+
+        expect(await preferences(ORG)).toMatchObject({ memoryEnabled: false });
     });
 });
 
@@ -315,7 +370,6 @@ describe("the per-user jobs", () => {
         await setUserSettings({ dailyBriefEnabled: true, memoryEnabled: true });
         await setPolicy(policy({ dailyBriefEnabled: { locked: true, value: false }, memoryEnabled: { locked: true, value: false } }));
 
-        expect(await run(async (ctx) => await readRunSetting(ctx, PERSONAL_SPACE, "dailyBriefEnabled", true))).toBe(true);
         expect(await run(async (ctx) => await readMemoryEnabled(ctx, USER))).toBe(true);
     });
 });

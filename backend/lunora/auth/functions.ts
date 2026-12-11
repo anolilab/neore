@@ -1293,7 +1293,7 @@ export const getUserPreferencesQuery = internalQuery
     )
     .query(async ({ args: { organizationId, threadId, userId }, ctx: context }) => {
         // Started beside the settings read, so it adds no wait; it never rejects, so a failed settings read below cannot hide it.
-        const policyRead = readThreadPolicy(context, threadId, organizationId);
+        const policyRead = readThreadPolicy(context, userId, threadId, organizationId);
 
         try {
             const userSettings = await context.db

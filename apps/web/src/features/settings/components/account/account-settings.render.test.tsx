@@ -47,6 +47,10 @@ const setLayoutDirection = vi.fn();
 /** The saved settings the account page reads; each test sets the ones it needs. */
 const savedSettings: Record<string, unknown> = { temporaryChatRetentionHours: 24 };
 
+vi.mock("@/features/auth/hooks/use-effective-setting", () => {
+    return { useEffectiveSetting: () => (_key: string, stored: boolean | undefined) => stored };
+});
+
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
     return {
         useUpdateUserSettings: () => {

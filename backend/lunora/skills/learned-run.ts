@@ -100,7 +100,7 @@ export const readRunProcedure = internalQuery
             .withIndex("by_userId", (q) => q.eq("userId", args.userId))
             .unique();
 
-        const memoryOn = await readThreadSetting(ctx, args.threadId, args.organizationId, "memoryEnabled", settings?.memoryEnabled);
+        const memoryOn = await readThreadSetting(ctx, args.userId, args.threadId, args.organizationId, "memoryEnabled", settings?.memoryEnabled);
 
         if (settings?.learnedSkillsEnabled !== true || memoryOn !== true) {
             return { ok: false as const, reason: "off" as const };

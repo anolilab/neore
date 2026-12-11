@@ -2,13 +2,14 @@
  * The organization policy as a run reads it. Every run-path read of a managed setting (`MANAGED_SETTINGS`) goes through
  * `runSetting`, so a lock overrides what the user stored before it was set, and a default fills a setting the user never chose.
  *
- * The policy applies to a run in the organization's space only: a run with no organization reads no policy and keeps the
- * user's own value. A policy that cannot be read fails closed only for the locks that can still be read: such a setting
+ * The policy applies to a run in the organization's space only, and only for a member: a run with no organization, or one
+ * by a person who has left it, reads no policy and keeps the user's own value. A policy that cannot be read fails closed only for the locks that can still be read: such a setting
  * takes its `SAFE_VALUE`, and every other setting, defaults included, keeps the user's own value.
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { logger } from "../../lib/logger";
+import { getMemberByOrganizationAndUser } from "./better-auth-queries";
 import type { ManagedSettingKey, OrganizationPolicy } from "./organization-policy";
 import { effectiveSetting, isManagedSetting, readPolicyState } from "./organization-policy";
 
@@ -30,13 +31,6 @@ export type RunPolicy =
     | { kind: "unreadable"; locked: ReadonlySet<string> };
 
 export const NO_RUN_POLICY: RunPolicy = { kind: "none" };
-
-/**
- * The space of a job that belongs to the person and not to a run: the daily brief, memory reflection, import and schedule
- * ideas work on the whole account, across every chat, so they run in no organization's space and read no policy. Their
- * lock holds at write time (`assertSettingsWritable`). A job tied to one chat takes that chat's space instead.
- */
-export const PERSONAL_SPACE = null;
 
 /** The space a run is in: its thread's organization, else the one a temporary chat started in, else the one the run was started from. */
 export const policyOrganizationOf = (
@@ -66,11 +60,26 @@ const salvageLockedKeys = (document: string): ReadonlySet<string> => {
 };
 
 /**
- * What the organization's policy says for a run in `organizationId`. Never throws: a read that fails is `unreadable` with
- * no known lock. Read from the primary, as the cap is: a lock an admin just set must hold for the next run.
+ * Whether `userId` still belongs to `organizationId`, read from the primary as a removal is enforced. A membership that
+ * cannot be read counts as one: a lock must not lapse because a read failed.
  */
-export const readRunPolicy = async (context: Pick<QueryCtx, "db">, organizationId: string | null | undefined): Promise<RunPolicy> => {
-    if (!organizationId) {
+const stillMember = async (context: Pick<QueryCtx, "db">, organizationId: string, userId: string): Promise<boolean> => {
+    try {
+        return (await getMemberByOrganizationAndUser(context as QueryCtx, organizationId, userId, "primary")) !== null;
+    } catch (error: unknown) {
+        policyLogger.warn("The organization membership could not be read; the policy applies", { error, organizationId });
+
+        return true;
+    }
+};
+
+/**
+ * What the organization's policy says for a run of `userId` in `organizationId`. Never throws: a read that fails is
+ * `unreadable` with no known lock. Read from the primary, as the cap is: a lock an admin just set must hold for the next run.
+ * A person who left the organization is in no policy: the chat they filed under it is still theirs.
+ */
+export const readRunPolicy = async (context: Pick<QueryCtx, "db">, userId: string, organizationId: string | null | undefined): Promise<RunPolicy> => {
+    if (!organizationId || !(await stillMember(context, organizationId, userId))) {
         return NO_RUN_POLICY;
     }
 
@@ -100,12 +109,13 @@ export const readRunPolicy = async (context: Pick<QueryCtx, "db">, organizationI
 /** `readRunPolicy` for the space of a thread when one is named (`policyOrganizationOf`), else for `startedIn`. A thread that cannot be read leaves `startedIn`. */
 export const readThreadPolicy = async (
     context: Pick<QueryCtx, "db">,
+    userId: string,
     threadId: Doc<"threads">["_id"] | undefined,
     startedIn: string | null | undefined,
 ): Promise<RunPolicy> => {
     const thread = threadId ? await context.db.get("threads", threadId).catch(() => null) : null;
 
-    return await readRunPolicy(context, policyOrganizationOf(thread, startedIn));
+    return await readRunPolicy(context, userId, policyOrganizationOf(thread, startedIn));
 };
 
 /**
@@ -127,16 +137,19 @@ export const runSetting = (key: ManagedSettingKey, stored: boolean | undefined, 
 /** `readRunSetting` in the space of a thread (`policyOrganizationOf`): the thread's organization, else the one the run started in. */
 export const readThreadSetting = async (
     context: Pick<QueryCtx, "db">,
+    userId: string,
     threadId: Doc<"threads">["_id"],
     startedIn: string | null | undefined,
     key: ManagedSettingKey,
     stored: boolean | undefined,
-): Promise<boolean | undefined> => await readRunSetting(context, policyOrganizationOf(await context.db.get("threads", threadId), startedIn), key, stored);
+): Promise<boolean | undefined> =>
+    await readRunSetting(context, userId, policyOrganizationOf(await context.db.get("threads", threadId), startedIn), key, stored);
 
 /** `runSetting` for a caller with a database and an organization: reads the policy only when there is an organization. */
 export const readRunSetting = async (
     context: Pick<QueryCtx, "db">,
+    userId: string,
     organizationId: string | null | undefined,
     key: ManagedSettingKey,
     stored: boolean | undefined,
-): Promise<boolean | undefined> => runSetting(key, stored, await readRunPolicy(context, organizationId));
+): Promise<boolean | undefined> => runSetting(key, stored, await readRunPolicy(context, userId, organizationId));

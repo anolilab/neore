@@ -483,16 +483,16 @@ describe("compacting a thread", () => {
         expect.assertions(2);
 
         await seedThread(TURNS);
-        await harness.run(
-            async (ctx: any) =>
-                await ctx.db.insert("organizationPolicies", {
-                    document: JSON.stringify({ schemaVersion: 1, settings: { threadSummariesEnabled: { locked: false, value: true } } }),
-                    organizationId: "org-x",
-                    revision: 1,
-                    schemaVersion: 1,
-                    updatedAt: 1,
-                }),
-        );
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("member", { createdAt: 0, organizationId: "org-x", role: "member", userId: OWNER });
+            await ctx.db.insert("organizationPolicies", {
+                document: JSON.stringify({ schemaVersion: 1, settings: { threadSummariesEnabled: { locked: false, value: true } } }),
+                organizationId: "org-x",
+                revision: 1,
+                schemaVersion: 1,
+                updatedAt: 1,
+            });
+        });
         await harness.run(
             async (ctx: any) =>
                 await ctx.db.insert("threadContextSummaries", {

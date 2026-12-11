@@ -66,7 +66,7 @@ const captureAllowed = async (ctx: QueryCtx, threadId: Id<"threads">, userId: st
         .withIndex("by_userId", (q) => q.eq("userId", userId))
         .unique();
 
-    const memoryOn = await readThreadSetting(ctx, threadId, startedIn, "memoryEnabled", settings?.memoryEnabled);
+    const memoryOn = await readThreadSetting(ctx, userId, threadId, startedIn, "memoryEnabled", settings?.memoryEnabled);
 
     if (settings?.learnedSkillsEnabled !== true || memoryOn !== true) {
         return false;

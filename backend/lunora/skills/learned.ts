@@ -200,7 +200,7 @@ export const saveLearnedSkill = async (ctx: MutationCtx, draft: LearnedDraft, no
         .withIndex("by_userId", (q) => q.eq("userId", draft.userId))
         .unique();
 
-    const memoryOn = await readThreadSetting(ctx, draft.source.threadId, draft.organizationId, "memoryEnabled", settings?.memoryEnabled);
+    const memoryOn = await readThreadSetting(ctx, draft.userId, draft.source.threadId, draft.organizationId, "memoryEnabled", settings?.memoryEnabled);
 
     if (settings?.learnedSkillsEnabled !== true || memoryOn !== true) {
         return { kind: "dropped", reason: "off" };

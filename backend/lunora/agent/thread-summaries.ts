@@ -192,7 +192,9 @@ export const summariesOptedIn = async (ctx: Reader, thread: OwnedThread, started
         .withIndex("by_userId", (q) => q.eq("userId", thread.userId))
         .first();
 
-    return (await readRunSetting(ctx, policyOrganizationOf(thread, startedIn), "threadSummariesEnabled", settings?.threadSummariesEnabled)) === true;
+    return (
+        (await readRunSetting(ctx, thread.userId, policyOrganizationOf(thread, startedIn), "threadSummariesEnabled", settings?.threadSummariesEnabled)) === true
+    );
 };
 
 /** Why an IDLE summary must not be made or read for the thread, or `null` when it may. */

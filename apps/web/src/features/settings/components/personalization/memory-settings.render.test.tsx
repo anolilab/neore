@@ -53,6 +53,10 @@ vi.mock("@neore/backend/api", () => {
     return { api: { memory: { functions: { clearAllUserMemories: "clearAllUserMemories", eraseRetiredMemories: "eraseRetiredMemories" } } } };
 });
 
+vi.mock("@/features/auth/hooks/use-effective-setting", () => {
+    return { useEffectiveSetting: () => (_key: string, stored: boolean | undefined) => stored };
+});
+
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
     return {
         useUpdateUserSettings: () => {

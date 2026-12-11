@@ -117,16 +117,16 @@ const SPACE = "org-x";
 
 /** An organization policy on `threadSummariesEnabled`, stored as the policy screen writes it. */
 const setSummariesPolicy = async (setting: { locked: boolean; value: boolean }) =>
-    await harness.run(
-        async (ctx: any) =>
-            await ctx.db.insert("organizationPolicies", {
-                document: JSON.stringify({ schemaVersion: 1, settings: { threadSummariesEnabled: setting } }),
-                organizationId: SPACE,
-                revision: 1,
-                schemaVersion: 1,
-                updatedAt: 1,
-            }),
-    );
+    await harness.run(async (ctx: any) => {
+        await ctx.db.insert("member", { createdAt: 0, organizationId: SPACE, role: "member", userId: OWNER });
+        await ctx.db.insert("organizationPolicies", {
+            document: JSON.stringify({ schemaVersion: 1, settings: { threadSummariesEnabled: setting } }),
+            organizationId: SPACE,
+            revision: 1,
+            schemaVersion: 1,
+            updatedAt: 1,
+        });
+    });
 
 const storeSummary = async (coveredIndex: number, summary: string, coveredCount = coveredIndex + 1, taintedBy: string[] = []) =>
     await harness.run(
