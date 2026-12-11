@@ -20,6 +20,15 @@ describe("preferences written from another tab", () => {
         localStorage.clear();
     });
 
+    it("saves a preference over a stored snapshot that does not parse", async () => {
+        localStorage.setItem(STORAGE_KEY, "{not json");
+        const tab = await openTab();
+
+        tab.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false });
+
+        expect(storedPreferences().acceptSuggestionWithTab).toBe(false);
+    });
+
     it("keeps Tab-to-accept off when a tab holding an older copy writes its snapshot", async () => {
         const older = await openTab();
         const newer = await openTab();

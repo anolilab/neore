@@ -287,6 +287,15 @@ const readSync = <S>(stored: StorageValue<S> | PromiseLike<StorageValue<S> | nul
  * preference back on with its next change of anything. A key this tab has not changed since it last read or wrote
  * storage takes the stored value; a key it changed itself keeps this tab's value.
  */
+/** The stored value, or `null` when storage holds something that does not parse: a corrupt value must not block saving. */
+const readStored = (base: PersistStorage<PersistedUIState>, name: string): StorageValue<PersistedUIState> | null => {
+    try {
+        return base.getItem(name) as StorageValue<PersistedUIState> | null;
+    } catch {
+        return null;
+    }
+};
+
 const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> | undefined): PersistStorage<PersistedUIState> | undefined => {
     if (base === undefined) {
         return undefined;
@@ -297,7 +306,7 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
 
     return {
         getItem: (name) => {
-            const stored = base.getItem(name);
+            const stored = readStored(base, name);
             const snapshot = readSync(stored);
 
             if (snapshot !== undefined) {
@@ -308,7 +317,8 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
         },
         removeItem: (name) => base.removeItem(name),
         setItem: (name, value) => {
-            const theirs = readSync(base.getItem(name))?.state.preferences as Partial<UserPreferences> | undefined;
+            // A stored value that cannot be read holds nothing this tab must keep, so it does not block the save.
+            const theirs = readSync(readStored(base, name))?.state.preferences as Partial<UserPreferences> | undefined;
             const mine = value.state.preferences;
             const merged: UserPreferences = { ...mine };
 
