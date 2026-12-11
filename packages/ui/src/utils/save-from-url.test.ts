@@ -74,6 +74,13 @@ describe(safeImageDownloadUrl, () => {
     });
 });
 
+/** A fetch that fails once for the file, then serves it; the retry tests share this sequence. */
+const failThenSave = () =>
+    vi
+        .fn()
+        .mockImplementationOnce(answer("", "text/plain", false))
+        .mockImplementationOnce(answer("rows", "text/csv"));
+
 describe(saveFromUrl, () => {
     it("fetches the file and saves the blob under its name", async () => {
         const fetchMock = answer("%PDF", "application/pdf");
@@ -192,10 +199,7 @@ describe(saveFromUrl, () => {
                 retry = saveFromUrl("https://api.test/x", "x.csv");
             }
         });
-        const fetchMock = vi
-            .fn()
-            .mockImplementationOnce(answer("", "text/plain", false))
-            .mockImplementationOnce(answer("rows", "text/csv"));
+        const fetchMock = failThenSave();
 
         vi.stubGlobal("fetch", fetchMock);
         await saveFromUrl("https://api.test/x", "x.csv", undefined, { onFailure });
@@ -214,10 +218,7 @@ describe(saveFromUrl, () => {
         const onFailure = vi.fn(() => {
             retries.push(saveFromUrl("https://api.test/x", "x.csv"), saveFromUrl("https://api.test/x", "x.csv"));
         });
-        const fetchMock = vi
-            .fn()
-            .mockImplementationOnce(answer("", "text/plain", false))
-            .mockImplementationOnce(answer("rows", "text/csv"));
+        const fetchMock = failThenSave();
 
         vi.stubGlobal("fetch", fetchMock);
         await saveFromUrl("https://api.test/x", "x.csv", undefined, { onFailure });
