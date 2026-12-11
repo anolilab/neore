@@ -13,6 +13,8 @@ import AccountSettings from "./account-settings";
 const HIDE_PERSONAL_INFO = /Hide Personal Information/;
 const VIM_KEYS = /Vim keys in the composer/;
 const RESUME_AFTER_LIMIT = /Resume after a usage limit/;
+const SUMMARISE_LONG_CHATS = /Summarise long chats/;
+const CONTINUE_INTERRUPTED = /Continue interrupted replies/;
 const SNOOZE_UNTIL_RESET = /Snooze chats until the limit resets/;
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
@@ -47,8 +49,13 @@ const setLayoutDirection = vi.fn();
 /** The saved settings the account page reads; each test sets the ones it needs. */
 const savedSettings: Record<string, unknown> = { temporaryChatRetentionHours: 24 };
 
+// What the active organization's policy makes of a setting; none unless a test sets one.
+const policy = vi.hoisted(() => {
+    return { overrides: {} as Record<string, boolean> };
+});
+
 vi.mock("@/features/auth/hooks/use-effective-setting", () => {
-    return { useEffectiveSetting: () => (_key: string, stored: boolean | undefined) => stored };
+    return { useEffectiveSetting: () => (key: string, stored: boolean | undefined) => policy.overrides[key] ?? stored };
 });
 
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
@@ -106,6 +113,15 @@ vi.mock("@/features/settings/components/chat/chat-lifecycle-settings", () => {
 describe("AccountSettings", () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        policy.overrides = {};
+    });
+
+    it("shows idle summaries and resuming interrupted runs as a run reads them, not only as stored", () => {
+        policy.overrides = { resumeInterruptedRuns: false, threadSummariesEnabled: true };
+        render(<AccountSettings />);
+
+        expect(screen.getByRole("switch", { name: SUMMARISE_LONG_CHATS }).getAttribute("aria-checked")).toBe("true");
+        expect(screen.getByRole("switch", { name: CONTINUE_INTERRUPTED }).getAttribute("aria-checked")).toBe("false");
     });
 
     it("no longer offers controls whose value nothing reads", () => {

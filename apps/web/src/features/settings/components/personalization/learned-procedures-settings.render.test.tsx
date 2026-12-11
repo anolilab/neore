@@ -51,8 +51,13 @@ vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
     return { useImpersonating: () => harness.impersonation !== "self", useImpersonationState: () => harness.impersonation };
 });
 
+// What the active organization's policy makes of a setting; none unless a test sets one.
+const policy = vi.hoisted(() => {
+    return { overrides: {} as Record<string, boolean> };
+});
+
 vi.mock("@/features/auth/hooks/use-effective-setting", () => {
-    return { useEffectiveSetting: () => (_key: string, stored: boolean | undefined) => stored };
+    return { useEffectiveSetting: () => (key: string, stored: boolean | undefined) => policy.overrides[key] ?? stored };
 });
 
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
@@ -210,6 +215,7 @@ const rowOf = async (title: string): Promise<HTMLElement> => {
 
 describe("LearnedProceduresSettings", () => {
     beforeEach(() => {
+        policy.overrides = {};
         // A dialog's scroll area watches its size with a ResizeObserver and reads getAnimations; jsdom has neither.
         Element.prototype.getAnimations = () => [];
         vi.stubGlobal(
@@ -482,6 +488,15 @@ describe("LearnedProceduresSettings", () => {
         expect(control.matches(":disabled, [data-disabled]")).toBe(true);
         expect(await screen.findByText("Capture is off; your saved procedures stay.")).toBeTruthy();
         expect(screen.getByText(NEEDS_MEMORY)).toBeTruthy();
+    });
+
+    it("counts memory as on when the organization's policy turns it on for a run, though the person stored off", () => {
+        policy.overrides = { memoryEnabled: true };
+        harness.settings = { learnedSkillsEnabled: false, memoryEnabled: false };
+        renderCard();
+
+        expect(screen.queryByText(NEEDS_MEMORY)).toBeNull();
+        expect(screen.getByRole("switch", { name: "Save learned procedures" }).matches(":disabled, [data-disabled]")).toBe(false);
     });
 
     it("turns capture on with exactly the value the switch shows, and shows the server's message when that is refused", async () => {

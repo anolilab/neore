@@ -76,17 +76,22 @@ const stillMember = async (context: Pick<QueryCtx, "db">, organizationId: string
 /**
  * What the organization's policy says for a run of `userId` in `organizationId`. Never throws: a read that fails is
  * `unreadable` with no known lock. Read from the primary, as the cap is: a lock an admin just set must hold for the next run.
- * A person who left the organization is in no policy: the chat they filed under it is still theirs.
+ * A person who left the organization is in no policy: the chat they filed under it is still theirs. A read for a thread names
+ * the thread's owner here, not whoever sends in it: a collaborator outside the organization does not lift its locks.
  */
 export const readRunPolicy = async (context: Pick<QueryCtx, "db">, userId: string, organizationId: string | null | undefined): Promise<RunPolicy> => {
-    if (!organizationId || !(await stillMember(context, organizationId, userId))) {
+    if (!organizationId) {
         return NO_RUN_POLICY;
     }
 
     try {
-        const row = await context.db.organizationPolicies.findFirst({ consistency: "primary", where: { organizationId } });
+        // Side by side: the membership read adds no wait to the policy read.
+        const [member, row] = await Promise.all([
+            stillMember(context, organizationId, userId),
+            context.db.organizationPolicies.findFirst({ consistency: "primary", where: { organizationId } }),
+        ]);
 
-        if (!row) {
+        if (!member || !row) {
             return NO_RUN_POLICY;
         }
 
@@ -115,7 +120,7 @@ export const readThreadPolicy = async (
 ): Promise<RunPolicy> => {
     const thread = threadId ? await context.db.get("threads", threadId).catch(() => null) : null;
 
-    return await readRunPolicy(context, userId, policyOrganizationOf(thread, startedIn));
+    return await readRunPolicy(context, thread?.userId ?? userId, policyOrganizationOf(thread, startedIn));
 };
 
 /**
@@ -142,8 +147,11 @@ export const readThreadSetting = async (
     startedIn: string | null | undefined,
     key: ManagedSettingKey,
     stored: boolean | undefined,
-): Promise<boolean | undefined> =>
-    await readRunSetting(context, userId, policyOrganizationOf(await context.db.get("threads", threadId), startedIn), key, stored);
+): Promise<boolean | undefined> => {
+    const thread = await context.db.get("threads", threadId);
+
+    return await readRunSetting(context, thread?.userId ?? userId, policyOrganizationOf(thread, startedIn), key, stored);
+};
 
 /** `runSetting` for a caller with a database and an organization: reads the policy only when there is an organization. */
 export const readRunSetting = async (

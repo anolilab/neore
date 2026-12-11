@@ -171,9 +171,9 @@ describe(loadRunContext, () => {
                 .map(([, query]) => query);
         };
 
-        expect(await preferenceArgs({ organizationId: "org-1" })).toEqual([{ organizationId: "org-1", userId: "u1" }]);
-        expect(await preferenceArgs({ organizationId: null })).toEqual([{ userId: "u1" }]);
-        expect(await preferenceArgs({})).toEqual([{ userId: "u1" }]);
+        expect(await preferenceArgs({ organizationId: "org-1" })).toEqual([{ organizationId: "org-1", threadId: args.threadId, userId: "u1" }]);
+        expect(await preferenceArgs({ organizationId: null })).toEqual([{ threadId: args.threadId, userId: "u1" }]);
+        expect(await preferenceArgs({})).toEqual([{ threadId: args.threadId, userId: "u1" }]);
     });
 
     it("does not search memories for a prompt of two words or fewer", async () => {

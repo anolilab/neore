@@ -145,7 +145,9 @@ const MemorySettings: FC = () => {
     const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
 
     // OPT-IN: absent means off, matching the backend's `isMemoryEnabled`.
-    const memoryEnabled = effective("memoryEnabled", userSettings?.memoryEnabled) ?? false;
+    const memoryEnabled = userSettings?.memoryEnabled ?? false;
+    // The switch shows what a run reads (an organization default or lock); the list and the imports follow the stored value, as the backend gates them.
+    const memorySwitchOn = effective("memoryEnabled", userSettings?.memoryEnabled) ?? false;
 
     // Fetch memories list (skip when memory is disabled to avoid unnecessary API calls)
     const { data: memories, refetch: refetchMemories } = useQuery({
@@ -334,7 +336,7 @@ const MemorySettings: FC = () => {
         [updateSettingsMutation, t],
     );
 
-    const handleToggleMemory = useCallback(async () => setMemoryEnabled(!memoryEnabled), [memoryEnabled, setMemoryEnabled]);
+    const handleToggleMemory = useCallback(async () => setMemoryEnabled(!memorySwitchOn), [memorySwitchOn, setMemoryEnabled]);
     const handleEnableMemory = useCallback(async () => setMemoryEnabled(true), [setMemoryEnabled]);
 
     const visible = (memories ?? []).filter((memory) => typeFilter === "all" || memory.type === typeFilter);
@@ -359,7 +361,7 @@ const MemorySettings: FC = () => {
             title={t`Memory`}
         >
             <SettingsRow
-                control={<Switch checked={memoryEnabled} id="memory-enabled-switch" onCheckedChange={handleToggleMemory} />}
+                control={<Switch checked={memorySwitchOn} id="memory-enabled-switch" onCheckedChange={handleToggleMemory} />}
                 htmlFor="memory-enabled-switch"
                 title={t`Enable memory`}
             />

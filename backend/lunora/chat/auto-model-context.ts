@@ -14,6 +14,7 @@ import { resetForTip, rowsAfterContextReset } from "../agent/context-reset";
 import { estimateContext } from "../agent/thread-compaction";
 import { ownedBy, summariesOf } from "../agent/thread-summaries";
 import { replyWindowRows, rowCharacters } from "../agent/handoff-source";
+import { MAX_LENGTH } from "../lib/validators";
 import { attachmentsIn } from "./lib/backup-model";
 
 type Row = Doc<"messages">;
@@ -71,7 +72,7 @@ export interface AutoRouteContext {
  */
 export const autoRouteContextOf = async (
     ctx: QueryCtx,
-    args: { promptMessageId: string; stateless?: boolean; threadId: Id<"threads"> },
+    args: { organizationId?: string; promptMessageId: string; stateless?: boolean; threadId: Id<"threads"> },
 ): Promise<AutoRouteContext> => {
     const prompt = await getThreadRow(ctx, args.threadId, args.promptMessageId);
 
@@ -93,7 +94,7 @@ export const autoRouteContextOf = async (
     const hasCompaction = summaries.some((row) => row.kind === "compact");
     // The estimate walks the path, so it runs only when a compaction row stands: most threads have none. A stateless reply
     // sends the prompt alone, so the retained history and its summary do not size it.
-    const estimated = thread && hasCompaction && !args.stateless ? await estimateContext(ctx, thread, prompt) : undefined;
+    const estimated = thread && hasCompaction && !args.stateless ? await estimateContext(ctx, thread, prompt, args.organizationId) : undefined;
     // A compaction made before the reset describes turns the request no longer sends, so it is not used for the size.
     const compacted = estimated?.covered !== undefined && (contextReset === null || estimated.covered.order > contextReset.order) ? estimated : undefined;
     const covered = compacted?.compactedAt === undefined ? undefined : compacted.covered;
@@ -130,6 +131,11 @@ export const autoRouteContextOf = async (
 };
 
 export const getAutoRouteContext = internalQuery
-    .input({ promptMessageId: v.string().max(64), stateless: v.optional(v.boolean()), threadId: v.id("threads") })
+    .input({
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        promptMessageId: v.string().max(64),
+        stateless: v.optional(v.boolean()),
+        threadId: v.id("threads"),
+    })
     .output(v.object({ contextTokens: v.number(), files: v.boolean(), images: v.boolean() }))
     .query(async ({ args, ctx }) => await autoRouteContextOf(ctx, args));

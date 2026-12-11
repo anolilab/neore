@@ -718,7 +718,11 @@ export const loadRunContext = async (
     // does not use: the knowledge base needs neither preferences nor settings
     // and starts at once, memory waits only for the opt-in in the preferences,
     // and the project only for the thread settings that name it.
-    const prefsPromise = ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { ...(organizationId && { organizationId }), userId });
+    const prefsPromise = ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, {
+        ...(organizationId && { organizationId }),
+        threadId: threadId as Id<"threads">,
+        userId,
+    });
     const threadSettingsPromise = ctx.runQuery(internal.chat.functions.getThreadSettings, { threadId });
     // A missing or foreign bot reads as null: the chat runs as the plain assistant,
     // on the user's own memories.

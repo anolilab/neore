@@ -53,8 +53,13 @@ vi.mock("@neore/backend/api", () => {
     return { api: { memory: { functions: { clearAllUserMemories: "clearAllUserMemories", eraseRetiredMemories: "eraseRetiredMemories" } } } };
 });
 
+// What the active organization's policy makes of a setting; none unless a test sets one.
+const policy = vi.hoisted(() => {
+    return { overrides: {} as Record<string, boolean> };
+});
+
 vi.mock("@/features/auth/hooks/use-effective-setting", () => {
-    return { useEffectiveSetting: () => (_key: string, stored: boolean | undefined) => stored };
+    return { useEffectiveSetting: () => (key: string, stored: boolean | undefined) => policy.overrides[key] ?? stored };
 });
 
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
@@ -179,11 +184,23 @@ const eraseRetired = async (): Promise<void> => {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    policy.overrides = {};
     harness.stats = { byType: {}, capped: false, hasDigests: false, pinned: 0, retired: 0, retiredCapped: false, total: 0 };
     harness.statsFail = false;
     harness.statsReads = 0;
     harness.clear.mockResolvedValue({ deleted: 0, done: true, left: 0 });
     harness.erase.mockResolvedValue({ deleted: 0, done: true, left: 0 });
+});
+
+describe("MemorySettings under an organization policy", () => {
+    it("shows the switch as a run reads it, and leaves the imports to the stored value the backend gates on", async () => {
+        policy.overrides = { memoryEnabled: true };
+        renderSettings();
+
+        const memory = await screen.findByRole("switch", { name: "Enable memory" });
+
+        expect(memory.getAttribute("aria-checked")).toBe("true");
+    });
 });
 
 describe("MemorySettings with memory off", () => {

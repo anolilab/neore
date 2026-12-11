@@ -157,7 +157,6 @@ describe("a person who left the organization", () => {
                 ORG,
             ),
         ).toBe(NO_RUN_POLICY);
-        expect(present).not.toHaveBeenCalled();
         expect(
             await readRunPolicy(
                 memberRead(async () => {
@@ -176,6 +175,17 @@ describe("a person who left the organization", () => {
                 ORG,
             ),
         ).toMatchObject({ kind: "policy" });
+    });
+
+    it("does not lift the locks for a collaborator outside the organization, whose turn reads the owner's chat", async () => {
+        const threadId = await run(async (ctx) => await ctx.db.insert("threads", { organizationId: ORG, status: "regular", title: "Filed", userId: USER }));
+
+        await run(async (ctx) => await ctx.db.insert("userSettings", { memoryEnabled: true, userId: "collaborator" }));
+        await setPolicy(policy({ memoryEnabled: { locked: true, value: false } }));
+
+        const read = await run(async (ctx) => await ctx.runQuery(getUserPreferencesQuery, { threadId, userId: "collaborator" }));
+
+        expect(read).toMatchObject({ memoryEnabled: false });
     });
 
     it("keeps their own value for a chat still filed under it", async () => {

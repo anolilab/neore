@@ -90,7 +90,7 @@ export const readMemoryEnabled = async (
     const thread = space.threadId ? await ctx.db.get("threads", space.threadId) : null;
     const organizationId = policyOrganizationOf(thread, space.organizationId);
 
-    return (await readRunSetting(ctx, userId, organizationId, "memoryEnabled", settings?.memoryEnabled)) === true;
+    return (await readRunSetting(ctx, thread?.userId ?? userId, organizationId, "memoryEnabled", settings?.memoryEnabled)) === true;
 };
 
 /** Where a memory the user asked for comes from (`remember.ts`): the chat, its owner, the turn's prompt and its reply. */

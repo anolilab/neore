@@ -418,6 +418,7 @@ export const runStreamingAgent = internalAction
                         conversation: async () => {
                             const [history, run, fallbackAgent] = await Promise.all([
                                 ctx.runQuery(internal.chat.auto_model_context.getAutoRouteContext, {
+                                    ...(organizationId && { organizationId }),
                                     promptMessageId: messageId,
                                     stateless: thread?.statelessMode ?? statelessMode,
                                     threadId: threadId as Id<"threads">,
