@@ -26,18 +26,11 @@ auditConfig:
     # those dependencies move up.
     - GHSA-g3hv-75wg-m249
     - GHSA-3g3m-2fjr-6pw4
-    # glob >=13.0.5 <=14.0.5 (`ignore` patterns skip the brace-expansion cap) is fixed only in
-    # 14.0.6; the 14.x copies take it through the overrides. The 13.x consumers are @expo/config
-    # and @expo/config-plugins (mobile prebuild) and Storybook's docgen plugin (dev only), each
-    # with its own fixed patterns. glob 14 changes how `ignore` patterns match, so it is not
-    # forced onto them. Drop this once they ask for glob 14.
-    - GHSA-qxr8-q827-836c
     # glob <=14.0.5 (an absolute `ignore` pattern is skipped when the `root` or `cwd` path contains
-    # braces) is fixed only in 14.0.6; the 14.x copies take it through the overrides. The rest run at
+    # braces) is fixed only in 14.0.6; 13.x takes it through the overrides. The 7.x and 11.x copies run at
     # build, prebuild or dev time, each globbing its own project paths with fixed patterns: 7.x through
     # @electron/asar (desktop packaging) and commitizen, 11.x through workbox-build (web build) and
-    # @bacons/apple-targets (mobile prebuild), 13.x through @expo/config, @expo/config-plugins (mobile
-    # prebuild) and Storybook's docgen plugin. Drop this once they ask for glob 14.
+    # @bacons/apple-targets (mobile prebuild). Drop this once they ask for glob 14.
     - GHSA-c6wh-w8c3-cv3g
     # minimatch >=7.4.0 <=11.0.7 (`escape()` output that does not match the literal) is fixed only
     # in 11.0.8; the 11.x copies take it through the overrides. The 10.x consumers (typescript-estree,
@@ -644,6 +637,9 @@ overrides:
   "@xmldom/xmldom@<0.9.12": ">=0.9.12"
   # GHSA on glob 10.5.0 (AbortSignal cancellation bypass). Pulled in by @bacons/apple-targets, which runs at prebuild only.
   "glob@10.5.0": 11.1.0
+  # glob 13 (@expo/config and @expo/config-plugins, at mobile prebuild) carries GHSA-qxr8-q827-836c and GHSA-c6wh-w8c3-cv3g; both are fixed in 14.0.6.
+  # Their calls are `glob.sync(pattern, { cwd, absolute })` and `globSync(pattern, { absolute, cwd, ignore })` with fixed patterns, which 14 keeps.
+  glob@>=13.0.0 <14.0.6: ^14.0.6
   # plist 3.1.0 still needs @xmldom/xmldom 0.8 and calls its parser without a mime type,
   # so the 0.9.12 pin above broke electron-builder's Info.plist read on macOS. 3.1.1 moved
   # to the 0.9 line; this override sends the old range there, with the security pin intact.
