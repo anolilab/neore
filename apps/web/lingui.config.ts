@@ -10,7 +10,7 @@ const config: LinguiConfig = {
             path: "<rootDir>/src/locales/{locale}/messages",
         },
     ],
-    // Entries name only their source file, so an edit that keeps a string in its file, even if it moves, leaves the catalogs alone.
+    // Entries name only their source file, so moving a string within its file leaves those references unchanged.
     format: formatter({ lineNumbers: false }),
     locales: ["de", "en", "es", "fr", "it", "ja", "pl", "pt", "zh"],
     sourceLocale: "en",
