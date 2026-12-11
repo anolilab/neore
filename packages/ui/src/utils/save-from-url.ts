@@ -252,7 +252,12 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
 
             // A callback that throws must not cost the reader the fallback.
             try {
-                options.onFailure?.();
+                const reported: unknown = options.onFailure?.();
+
+                // An async notice that rejects is handled here, so the rejection cannot reach the app's global error handler.
+                if (reported instanceof Promise) {
+                    reported.catch(() => undefined);
+                }
             } catch {
                 // Reporting is best-effort; the new tab below is the recovery.
             }
