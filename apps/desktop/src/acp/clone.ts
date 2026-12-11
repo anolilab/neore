@@ -71,14 +71,48 @@ export const gitEnvironment = (base: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
 
     // git-lfs has its own HTTP client, which `protocol.allow` does not govern, and a repository's `.lfsconfig` can name any address: the
     // large files stay pointers, so a clone never reaches past the host that was named.
-    return { ...Object.fromEntries(kept), GIT_ASKPASS: "", GIT_LFS_SKIP_SMUDGE: "1", GIT_TERMINAL_PROMPT: "0", SSH_ASKPASS: "" };
+    // `LC_ALL=C` keeps git's messages in English whatever the person's language, because `gitFailure` reads them.
+    return { ...Object.fromEntries(kept), GIT_ASKPASS: "", GIT_LFS_SKIP_SMUDGE: "1", GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", SSH_ASKPASS: "" };
+};
+
+export const NEEDS_SIGN_IN = "git needs to be signed in on this computer, or the repository does not exist";
+export const NOT_FOUND = "the repository was not found, or this computer's git may not read it";
+export const UNREACHABLE = "this computer could not reach that host";
+export const GIT_FAILED = "git could not clone the repository";
+
+const LINE_BREAK = /\r?\n/u;
+const NOT_FOUND_LINES = /repository .* not found|Repository not found|returned error: 404/u;
+const SIGN_IN_LINES = /could not read \w+ for|terminal prompts disabled|Authentication failed|returned error: 40[13]|HTTP Basic: Access denied/u;
+const UNREACHABLE_LINES = /Could not resolve (?:host|proxy)|Failed to connect|Connection (?:timed out|refused)|Network is unreachable/u;
+
+/**
+ * What git's last `fatal:` line said, as one of a few fixed phrases: the lines can quote a local path, so they never leave this
+ * function. Only that line is read, since the lines before it (a host's `remote:` commentary, progress, hints) are not git's verdict.
+ */
+export const gitFailure = (stderr: string): string => {
+    const verdict = stderr.split(LINE_BREAK).findLast((line) => line.startsWith("fatal:"));
+
+    if (verdict === undefined) {
+        return GIT_FAILED;
+    }
+
+    if (NOT_FOUND_LINES.test(verdict)) {
+        return NOT_FOUND;
+    }
+
+    // Github, Gitlab and Bitbucket ask for a sign-in for a repository that does not exist as well, so the two are not told apart.
+    if (SIGN_IN_LINES.test(verdict)) {
+        return NEEDS_SIGN_IN;
+    }
+
+    return UNREACHABLE_LINES.test(verdict) ? UNREACHABLE : GIT_FAILED;
 };
 
 export const runGit: RunGit = async (args, env, timeoutMs) =>
     await new Promise<void>((resolve, reject) => {
         // `git` is the person's own, found on their PATH like the agents they run; the arguments are fixed flags and a checked address.
         // eslint-disable-next-line sonarjs/no-os-command-from-path
-        execFile("git", [...args], { env, killSignal: "SIGKILL", maxBuffer: 64 * 1024, timeout: timeoutMs, windowsHide: true }, (error) => {
+        execFile("git", [...args], { env, killSignal: "SIGKILL", maxBuffer: 64 * 1024, timeout: timeoutMs, windowsHide: true }, (error, _stdout, stderr) => {
             if (error === null) {
                 resolve();
 
@@ -97,8 +131,8 @@ export const runGit: RunGit = async (args, env, timeoutMs) =>
                 return;
             }
 
-            // Git's own lines can quote a local path, and the signed answer is stored by the backend: the reason stays on this computer.
-            reject(new Error("git could not clone the repository"));
+            // Git's own lines can quote a local path, and the signed answer is stored by the backend: only a fixed phrase leaves.
+            reject(new Error(gitFailure(stderr)));
         });
     });
 
