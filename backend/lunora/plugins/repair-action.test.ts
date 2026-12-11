@@ -138,6 +138,29 @@ describe("repair through the action", () => {
         expect(after).toMatchObject({ status: "installed" });
     });
 
+    it("finishes an install whose edited skill the rollback kept, and leaves the owner's edit alone", async () => {
+        await as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: hash, markdown: pluginFile(hash) } as never);
+
+        const install = await run(async (context) => (await context.db.pluginInstalls.findMany({ where: { userId: OWNER } })).page[0]);
+        const skill = await run(async (context) => (await context.db.skills.findMany({ where: { userId: OWNER } })).page[0]);
+
+        // What a kept rollback leaves: the skill edited by its owner, the link in place, the install awaiting repair.
+        await run(async (context) => await context.db.patch("skills", skill._id, { instructions: "My own edit." }));
+        await run(async (context) => await context.db.patch("pluginInstalls", install._id, { status: "needs-repair" }));
+
+        const result = await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
+            contentHash: hash,
+            markdown: pluginFile(hash),
+            pluginSlug: "daily-brief",
+        } as never);
+        const after = await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: install._id } }));
+        const row = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skill._id } }));
+
+        expect(result).toMatchObject({ status: "installed" });
+        expect(after).toMatchObject({ status: "installed" });
+        expect(row).toMatchObject({ instructions: "My own edit." });
+    });
+
     it("refuses a repair while the plugin kill switch is on", async () => {
         await as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: hash, markdown: pluginFile(hash) } as never);
 

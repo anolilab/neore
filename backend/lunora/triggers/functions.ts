@@ -612,6 +612,9 @@ export const insertTrigger = async (
     }: { agentOrigin?: { sourceThreadId: string; sourceToolCallId: string }; armed?: boolean; now: number; organizationId?: string; userId: string },
     args: TriggerDefinitionInput,
     plugin?: TriggerPluginLink,
+    // The route is a `.global()` write the shard transaction cannot take back. A caller that may still throw after this call hands it to a
+    // job (`writeTriggerRoute`) that commits with the shard. Only for a row that is created disabled, which answers nothing until then.
+    options: { routeInJob?: boolean } = {},
 ): Promise<{ plaintextSecret: string | undefined; triggerId: Id<"triggers"> }> => {
     const triggerType = args.type;
 
@@ -707,10 +710,31 @@ export const insertTrigger = async (
 
     // A webhook names only the trigger; this is how it finds the shard. The route is a GLOBAL write that no shard transaction can
     // take back, so it is the last write and nothing that can refuse follows it.
-    await setShardRoute(context, "trigger", inserted as string, userId);
+    if (options.routeInJob === true) {
+        await runAfterWithRetry(context.scheduler, 0, internal.triggers.functions.writeTriggerRoute, { triggerId }, CLEANUP_RETRY);
+    } else {
+        await setShardRoute(context, "trigger", inserted as string, userId);
+    }
 
     return { plaintextSecret, triggerId };
 };
+
+/**
+ * Writes the shard route of a trigger `insertTrigger` made with `routeInJob`, after that write committed. A trigger that is gone
+ * (the mutation rolled back, or it was deleted since) gets none. Writing the route again changes nothing.
+ */
+export const writeTriggerRoute = internalMutation
+    .input({ triggerId: v.string().max(200) })
+    .output(v.null())
+    .mutation(async ({ args: { triggerId }, ctx }) => {
+        const trigger = await ctx.db.get("triggers", triggerId as Id<"triggers">);
+
+        if (trigger !== null) {
+            await setShardRoute(ctx, "trigger", triggerId, trigger.userId, { primary: true });
+        }
+
+        return null;
+    });
 
 /** Create a new trigger */
 export const createTrigger = authMutation

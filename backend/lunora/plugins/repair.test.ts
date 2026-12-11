@@ -347,37 +347,7 @@ describe("repair", () => {
             expect(rows.map((row: { entryKey: string }) => row.entryKey)).toEqual(["skill:analyst"]);
         });
 
-        it("finishes at the old version when the person restores the child after a stopped update", async () => {
-            const { installId } = await stoppedUpdate(false);
-
-            await run(async (context) => {
-                const skill = await context.db.skills.findFirst({ where: { pluginMarker: markerFor(installId, "skill:analyst") } });
-
-                await context.db.patch("skills", skill._id, { instructions: "Edited by hand." });
-            });
-            await repairOnce();
-
-            const stopped = await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }));
-
-            expect(stopped).toMatchObject({ status: "needs-repair", version: "1.0.0" });
-            expect(stopped).toMatchObject({ targetVersion: "1.0.0", version: "1.0.0" });
-
-            // The person puts the skill back to the installed content; the next repair finishes with the file hash's own version.
-            await run(async (context) => {
-                const skill = await context.db.skills.findFirst({ where: { pluginMarker: markerFor(installId, "skill:analyst") } });
-
-                await context.db.patch("skills", skill._id, { instructions: ANALYST.instructions });
-            });
-            await repairOnce();
-
-            expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }))).toMatchObject({
-                contentHash: HASH,
-                status: "installed",
-                version: "1.0.0",
-            });
-        });
-
-        it("keeps an unresolved pending hash across a second repair", async () => {
+        it("settles a child the person edited after a stopped update: the stale pending hash goes, the child reads as edited, and repair is not stuck", async () => {
             const { installId, intentId } = await stoppedUpdate(false);
 
             // The person edited the skill: it matches neither the old nor the new content.
@@ -387,14 +357,31 @@ describe("repair", () => {
                 await context.db.patch("skills", skill._id, { instructions: "Edited by hand." });
             });
 
-            const first = await run(async (context) => await repairRows(context, OWNER, SLUG));
-            const second = await run(async (context) => await repairRows(context, OWNER, SLUG));
+            const first = await repairOnce();
+            const link = await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: intentId } }));
+            const skill = await run(async (context) => await context.db.skills.findFirst({ where: { pluginMarker: markerFor(installId, "skill:analyst") } }));
 
-            expect(first).toMatchObject({ missing: ["skill:analyst"], status: "needs-repair" });
-            expect(second).toMatchObject({ missing: ["skill:analyst"], status: "needs-repair" });
-            expect(await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: intentId } }))).toMatchObject({
-                pendingHash: await skillRowHash(REVISED),
+            expect(first).toMatchObject({ missing: [], status: "installed" });
+            expect(link).toMatchObject({ contentHash: await skillRowHash(ANALYST), pendingHash: "" });
+            // The installed hash no longer matches the live row, so the next update keeps it as edited.
+            expect(await skillRowHash(skill)).not.toBe(link.contentHash);
+            expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }))).toMatchObject({
+                status: "installed",
+                version: "1.0.0",
             });
+        });
+
+        it("puts back the history row of a rewrite whose content patch survived, when repair adopts the new content", async () => {
+            const { installId } = await stoppedUpdate(true);
+
+            await repairOnce();
+
+            const skill = await run(async (context) => await context.db.skills.findFirst({ where: { pluginMarker: markerFor(installId, "skill:analyst") } }));
+            const history = await run(async (context) => await context.db.skillHistory.findMany({ where: { skillId: skill._id } }));
+            const newest = history.page.toSorted((a: { version: number }, b: { version: number }) => b.version - a.version)[0];
+
+            expect(newest).toMatchObject({ changeType: "plugin-update", instructions: REVISED.instructions });
+            expect(skill.currentVersion).toBe(newest.version);
         });
 
         it("clears a pending hash whose write never happened", async () => {

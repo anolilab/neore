@@ -43,6 +43,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 });
 
 const MODULES = {
+    chat_group_skill_index_backfill: async () => await import("../chat/group/skill-index-backfill"),
     agent_threads: async () => await import("../agent/threads"),
     chat_group_functions: async () => await import("../chat/group/functions"),
     lib_claim_once: async () => await import("../lib/claim-once"),

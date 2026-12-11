@@ -11,7 +11,7 @@ import schema from "../../schema";
 import { createPluginSkill } from "../../skills/create-skill";
 import { erasePersistentStreamsForUser } from "../gdpr";
 import { indexedGroupUsers } from "./skill-index";
-import { advanceOwnerIndex, sweepGroupSkillIndex, THREADS_PER_STEP } from "./skill-index-backfill";
+import { advanceIndex, advanceOwnerIndex, sweepGroupSkillIndex, THREADS_PER_STEP } from "./skill-index-backfill";
 
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
@@ -282,13 +282,17 @@ describe("the group-chat skill index", () => {
             await run(async (context) => await runInShard(OWNER, async () => await advanceOwnerIndex(context, OWNER)));
         };
 
-        it("completes the index of an owner under 200 threads in one uninstall begin", async () => {
+        it("completes the index of an owner under 200 threads in one walk, which the uninstall begin does not make", async () => {
             await installed();
             await manyChats(150);
 
             expect(await complete()).toBe(false);
 
             await run(async (context) => await runInShard(OWNER, async () => await uninstallRows(context, OWNER, SLUG)));
+
+            expect(await complete()).toBe(false);
+
+            await run(async (context) => await runInShard(OWNER, async () => await context.runMutation(advanceIndex, { userId: OWNER })));
 
             expect(await complete()).toBe(true);
         });

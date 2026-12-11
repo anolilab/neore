@@ -342,7 +342,7 @@ describe("repair: taking over a stopped install", () => {
         }
     });
 
-    it("reports a child whose pending hash is unresolved, so the action does not finish the install", async () => {
+    it("clears a pending hash that matches neither the installed nor the new content, so it no longer holds the install", async () => {
         const first = await run(
             async (context) => await context.runMutation(createInstallRow, { contentHash: HASH, pluginSlug: SLUG, userId: OWNER, version: "1.0.0" }),
         );
@@ -384,7 +384,8 @@ describe("repair: taking over a stopped install", () => {
         const begun = await run(async (context) => await beginRepairRows(context, OWNER, SLUG, HASH, entries));
 
         expect(begun.missing).toMatchObject([{ entryKey: "skill:late" }]);
-        expect(begun.unresolved).toEqual(["skill:analyst"]);
+        expect(begun.unresolved).toEqual([]);
+        expect(await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: intentId } }))).toMatchObject({ pendingHash: "" });
     });
 
     it("keeps a child when the install's generation moved on before the rollback's delete ran", async () => {

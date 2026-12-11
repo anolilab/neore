@@ -481,6 +481,7 @@ export interface BundleOps {
     createTrigger: (args: TriggerCreate, key: string) => Promise<{ triggerId: string; webhookSecret?: string }>;
     /** `kept`: the group chat has messages by now, so it was not deleted. */
     deleteGroupChat: (threadId: string) => Promise<undefined | void | { kept: boolean }>;
+    /** `kept`: a plugin rollback found the skill edited or shared, so it was not deleted. */
     deleteSkill: (skillId: string) => Promise<unknown>;
     deleteTrigger: (triggerId: string) => Promise<unknown>;
 }
@@ -624,7 +625,8 @@ export const runBundleImport = async (
             try {
                 const removed = await removeCreated(item, ops);
 
-                if (item.kind === "group" && (removed as { kept?: boolean } | undefined)?.kept === true) {
+                // A group with messages, or a skill a plugin rollback found edited or shared, stays.
+                if (item.kind !== "trigger" && (removed as { kept?: boolean } | undefined)?.kept === true) {
                     outcome = "kept";
                 }
             } catch {
@@ -675,7 +677,9 @@ export const runBundleImport = async (
             const reason = messageOf(error);
             const failedNote = failed.length === 0 ? "" : ` These could not be removed again: ${failed.join(", ")}. Delete them by hand.`;
             const keptNote =
-                kept.length === 0 ? "" : ` Kept with the skills it uses, because a group chat that already has messages is not deleted: ${kept.join(", ")}.`;
+                kept.length === 0
+                    ? ""
+                    : ` Kept, because a group chat that has messages and a skill that was changed or shared are not deleted (a kept chat keeps the skills it uses): ${kept.join(", ")}.`;
             const remaining = failed.length + kept.length;
 
             throw new BundleImportError(

@@ -2,8 +2,8 @@
  * Repair: finishes an install whose last run stopped part-way. An install is repairable when it is `needs-repair`, or
  * `installing` with an expired lease (its action died before it could say so). Each child that still has an intent row is
  * looked up by its marker. A child that exists is linked (its row becomes `created`). A row marked `created` whose child is
- * gone is put back to `intent`, so the resume path creates it again. A child with an unresolved pending hash (an update that
- * stopped on it) keeps the install in `needs-repair`. When every child is linked and settled the install returns to
+ * gone is put back to `intent`, so the resume path creates it again. A child with a pending hash (an update that stopped on it) is
+ * settled from its live content: new content is adopted, anything else keeps the installed hash. When every child is linked and settled the install returns to
  * `installed`; otherwise it stays `needs-repair`, and the missing entries are named.
  *
  * Creating a child that never existed is not done here: that is the resume path (`repair-resume.ts`).
@@ -15,6 +15,7 @@ import type { MutationCtx } from "../_generated/server";
 import { liveHashOf, pluginSkillsByKey } from "./live-hash";
 import type { PluginSkills, SkillKeyCache } from "./live-hash";
 import { requireOwnerShard } from "./owner-shard";
+import { recordMissingRevision } from "./pending-history";
 import { patchRow } from "../lib/patch";
 import { ensureSkillRows } from "../skills/create-skill";
 import { patchInstallIf, STALE } from "./held-install";
@@ -95,16 +96,11 @@ type Link = {
 
 /**
  * Decides each link that has a pending hash from its child's live content: a live hash equal to the pending hash means the
- * write finished (recorded); equal to the installed hash means it never wrote (cleared). Anything else is unresolved.
+ * write finished (recorded, with its history row if that rolled back); anything else (the installed hash, or an edit by the person
+ * since) is cleared, and the child keeps the installed hash. Returns how many links it settled.
  */
-const resolvePending = async (
-    ctx: MutationCtx,
-    installId: string,
-    links: Link[],
-    skills: PluginSkills,
-): Promise<{ resolved: number; unresolved: string[] }> => {
+const resolvePending = async (ctx: MutationCtx, installId: string, links: Link[], skills: PluginSkills): Promise<number> => {
     let resolved = 0;
-    const unresolved: string[] = [];
     const skillKeys: SkillKeyCache = new Map([...skills].map(([entryKey, skill]) => [skill._id as string, entryKey] as const));
 
     for (const link of links) {
@@ -115,17 +111,24 @@ const resolvePending = async (
         const live = await liveHashOf(ctx, installId, link, skillKeys, skills);
 
         if (live === link.pendingHash) {
+            const skill = link.kind === "skill" ? skills.get(link.entryKey) : undefined;
+
+            // The rewrite's history row may have rolled back with the shard while its content patch stayed.
+            if (skill) {
+                await recordMissingRevision(ctx, skill);
+            }
+
             await ctx.db.patch("pluginItems", link._id as Id<"pluginItems">, { contentHash: link.pendingHash, pendingHash: "" });
-            resolved += 1;
-        } else if (live === link.contentHash) {
-            await ctx.db.patch("pluginItems", link._id as Id<"pluginItems">, { pendingHash: "" });
-            resolved += 1;
         } else {
-            unresolved.push(link.entryKey);
+            // The installed content, or the person's own edit after the update stopped: either way the child keeps the installed hash,
+            // so an edit reads as edited and kept, and the stale pending hash cannot hold the install in `needs-repair`.
+            await ctx.db.patch("pluginItems", link._id as Id<"pluginItems">, { pendingHash: "" });
         }
+
+        resolved += 1;
     }
 
-    return { resolved, unresolved };
+    return resolved;
 };
 
 /**
@@ -153,7 +156,7 @@ const repairStoppedUpdate = async (ctx: MutationCtx, install: Doc<"pluginInstall
 
     const { page } = await ctx.db.pluginItems.findMany({ consistency: "primary", where: { installId } });
     const skills = await pluginSkillsByKey(ctx, installId);
-    const { resolved, unresolved } = await resolvePending(ctx, installId, page as Link[], skills);
+    const resolved = await resolvePending(ctx, installId, page as Link[], skills);
 
     let linked = resolved;
     const missing: string[] = [];
@@ -182,7 +185,7 @@ const repairStoppedUpdate = async (ctx: MutationCtx, install: Doc<"pluginInstall
         linked += 1;
     }
 
-    const status = unresolved.length === 0 && missing.length === 0 ? "installed" : "needs-repair";
+    const status = missing.length === 0 ? "installed" : "needs-repair";
 
     // One conditional write on the generation and status read at the start, so a concurrent claim is never overwritten (`STALE_LEASE`).
     // The file hash stays the old file's, so the version stays the old one: a later repair must not promote it to the target. The target
@@ -203,7 +206,7 @@ const repairStoppedUpdate = async (ctx: MutationCtx, install: Doc<"pluginInstall
         install.status,
     );
 
-    return { kept: [], linked, missing: [...unresolved, ...missing], moreDropped: false, outdated: true, status };
+    return { kept: [], linked, missing, moreDropped: false, outdated: true, status };
 };
 
 /** Whether repair may start on this install now. An `installing` install is repairable only after its lease expired. */
@@ -399,9 +402,7 @@ export const repairRows = async (
         missing.push(row.entryKey);
     }
 
-    const { unresolved } = await resolvePending(ctx, installId, page.filter((row) => !missing.includes(row.entryKey)) as Link[], skills);
-
-    missing.push(...unresolved);
+    await resolvePending(ctx, installId, page.filter((row) => !missing.includes(row.entryKey)) as Link[], skills);
 
     for (const row of page) {
         if (row.state !== "intent") {

@@ -51,6 +51,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 });
 
 const MODULES = {
+    chat_group_skill_index_backfill: async () => await import("../chat/group/skill-index-backfill"),
     lib_claim_once: async () => await import("../lib/claim-once"),
     plugins_install_action: async () => await import("./install-action"),
     plugins_install_steps: async () => await import("./install-steps"),
@@ -249,11 +250,11 @@ describe("a schedule below an inserted skill, through the action path", () => {
             expectedInstallId: preview.installId,
             expectedVersion: preview.targetVersion,
             markdown,
-        } as never)) as UpdateResult & { webhookSecrets: { entryKey: string; secret: string }[] };
+        } as never)) as UpdateResult & { webhookSecrets: { entryKey: string; id: string; secret: string }[] };
 
         expect(result.applied).toContain("trigger:hook");
         expect(result.webhookSecrets).toHaveLength(1);
-        expect(result.webhookSecrets[0]).toMatchObject({ entryKey: "trigger:hook" });
+        expect(result.webhookSecrets[0]).toMatchObject({ entryKey: "trigger:hook", id: expect.any(String) });
     });
 
     it("rewrites a changed schedule in place, and a schedule that becomes a webhook is replaced and returns its secret once", async () => {
@@ -289,7 +290,7 @@ describe("a schedule below an inserted skill, through the action path", () => {
                 expectedInstallId: preview.installId,
                 expectedVersion: preview.targetVersion,
                 markdown: next.markdown,
-            } as never)) as UpdateResult & { webhookSecrets: { entryKey: string; secret: string }[] };
+            } as never)) as UpdateResult & { webhookSecrets: { entryKey: string; id: string; secret: string }[] };
             const again = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: next.markdown } as never)) as PreviewResult;
 
             return { again, result };
@@ -309,6 +310,7 @@ describe("a schedule below an inserted skill, through the action path", () => {
         expect(second.result.webhookSecrets).toHaveLength(1);
         expect(second.result.webhookSecrets[0]).toMatchObject({ entryKey: "trigger:digest" });
         expect(typeof second.result.webhookSecrets[0]?.secret).toBe("string");
+        expect(second.result.webhookSecrets[0]?.id).toBe(replaced[0]._id);
         expect(replaced).toHaveLength(1);
         expect(replaced[0]).toMatchObject({ enabled: false, name: "Digest hook", type: "webhook" });
         expect(replaced[0]._id).not.toBe(before[0]._id);
@@ -359,7 +361,7 @@ describe("a changed webhook trigger", () => {
     const apply = async (next: {
         contentHash: string;
         markdown: string;
-    }): Promise<UpdateResult & { webhookSecrets: { entryKey: string; secret: string }[] }> => {
+    }): Promise<UpdateResult & { webhookSecrets: { entryKey: string; id: string; secret: string }[] }> => {
         const preview = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: next.markdown } as never)) as PreviewResult;
 
         return (await as().action(procedureAt("plugins_update", "updatePlugin"), {
@@ -571,6 +573,46 @@ describe("a webhook secret when a later step fails", () => {
         const hookAfter = after.find((row: { name: string }) => row.name === "Hook");
 
         expect(hookAfter).toMatchObject({ _id: hookBefore._id, webhookSignatureScheme: "timestamped" });
+    });
+
+    it("walks the group-chat index in its own call before the update takes the lease", async () => {
+        const next = await file("native", "1.1.0");
+        const calls: string[] = [];
+        const wrap = (key: string, name: string) => {
+            const original = registry.get(key) as object;
+
+            registry.set(
+                key,
+                Object.assign(Object.create(original), {
+                    handler: async (context: unknown, args: unknown) => {
+                        calls.push(name);
+
+                        return await (original as { handler: (...a: unknown[]) => unknown }).handler(context, args);
+                    },
+                }),
+            );
+
+            return () => registry.set(key, original);
+        };
+        const restore = [wrap("chat_group_skill_index_backfill:advanceIndex", "advance"), wrap("plugins_update_apply:beginUpdate", "begin")];
+        const preview = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: next.markdown } as never)) as PreviewResult;
+
+        try {
+            await as().action(procedureAt("plugins_update", "updatePlugin"), {
+                confirmDowngrade: false,
+                contentHash: next.contentHash,
+                expectedGeneration: preview.generation,
+                expectedInstallId: preview.installId,
+                expectedVersion: preview.targetVersion,
+                markdown: next.markdown,
+            } as never);
+        } finally {
+            for (const undo of restore) {
+                undo();
+            }
+        }
+
+        expect(calls.slice(0, 2)).toStrictEqual(["advance", "begin"]);
     });
 
     it("is not put on the error when a later step fails; the replaced webhook stays switched off", async () => {

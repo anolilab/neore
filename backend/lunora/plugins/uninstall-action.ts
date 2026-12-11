@@ -57,6 +57,9 @@ export const uninstallPlugin = authAction
             throw new LunoraError("UNPROCESSABLE", "Organization plugin installs are not available yet");
         }
 
+        // Walks the owner's group-chat index a few steps before the lease is taken: a failed scheduler hand-off then leaves nothing busy.
+        await ctx.runMutation(internal.chat.group.skill_index_backfill.advanceIndex, { userId: ctx.user.userId });
+
         const begun = await ctx.runMutation(internal.plugins.uninstall_action.beginUninstall, {
             pluginSlug: args.pluginSlug,
             userId: ctx.user.userId,

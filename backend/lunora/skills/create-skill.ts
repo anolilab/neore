@@ -8,7 +8,6 @@ import { internalMutation } from "../_generated/server";
 import { rateLimitGuard } from "../lib/rate-limiter";
 import { heldInstallForShardWrite } from "../plugins/held-install";
 import { refuseWhileErasing } from "../plugins/owner-shard";
-import { setAsideExemptAfter } from "../plugins/set-aside";
 import { systemDb } from "../lib/rls/scope";
 import { MAX_LENGTH } from "../lib/validators";
 import { invalidateSkillsCache } from "./cache";
@@ -102,9 +101,12 @@ export const insertSkill = async (ctx: MutationContext, owner: SkillOwner, args:
     await ensureSlugUnique(ctx, userId, slug);
 
     if (!owner.isPremium) {
-        // The caller's own rows — what the owner policy admits; `count()` cannot run behind it. A skill a running plugin update set aside does not count.
+        // The caller's own rows — what the owner policy admits; `count()` cannot run behind it. Only a plugin create (lease-checked by its
+        // caller) leaves out the skills its own install set aside, at any age: a repair makes the replacement before it drops that skill.
+        // Any other create counts them, so it cannot take the place a failed update gives back on restore.
         const db = systemDb(ctx);
-        const totalCount = (await db.skills.count({ userId })) - (await db.skills.count({ pluginSetAsideAt: { gt: setAsideExemptAfter(now) }, userId }));
+        const ownSetAside = plugin ? await db.skills.count({ pluginInstallId: plugin.pluginInstallId, pluginSetAsideAt: { gt: 0 }, userId }) : 0;
+        const totalCount = (await db.skills.count({ userId })) - ownSetAside;
 
         if (totalCount >= FREE_SKILL_LIMIT) {
             throw new LunoraError("UNPROCESSABLE", "Free accounts are limited to 5 skills. Upgrade to Pro for unlimited skills.");

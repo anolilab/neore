@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
 import { patchRow } from "../lib/patch";
-import { createPluginTrigger, dropTriggerRoute } from "../triggers/functions";
+import { createPluginTrigger, dropTriggerRoute, writeTriggerRoute } from "../triggers/functions";
 import { triggerRowHash } from "./entry-hash";
 import { createInstallRow, finishInstall, recordCreated, recordIntent } from "./install-steps";
 import { markerFor } from "./logic";
@@ -28,7 +28,7 @@ vi.mock("../lib/shard-routes", async (importOriginal) => {
 
 // What the links held when the old trigger's rows were deleted: a type change must settle its link after that delete.
 const deleteProbe = vi.hoisted(() => {
-    return { links: [] as { itemId?: string; pendingHash?: string }[] };
+    return { fail: false, links: [] as { itemId?: string; pendingHash?: string }[] };
 });
 
 vi.mock("../triggers/functions", async (importOriginal) => {
@@ -38,6 +38,10 @@ vi.mock("../triggers/functions", async (importOriginal) => {
         ...original,
         deleteTriggerRows: async (context: any, ...rest: [unknown, unknown?]) => {
             const { page } = await context.db.pluginItems.findMany({ consistency: "primary", where: {} });
+
+            if (deleteProbe.fail) {
+                throw new Error("delete failed");
+            }
 
             deleteProbe.links = page.map((row: { itemId?: string; pendingHash?: string }) => {
                 return { itemId: row.itemId, pendingHash: row.pendingHash };
@@ -71,6 +75,7 @@ describe("updating a trigger in place", () => {
         await loadAllFunctions();
         routes.deleted.length = 0;
         routes.set.length = 0;
+        deleteProbe.fail = false;
         harness = lunoraTest(schema as never);
     });
 
@@ -211,6 +216,7 @@ describe("rewriting a trigger of any type", () => {
         await loadAllFunctions();
         routes.deleted.length = 0;
         routes.set.length = 0;
+        deleteProbe.fail = false;
         harness = lunoraTest(schema as never);
     });
 
@@ -378,6 +384,10 @@ describe("rewriting a trigger of any type", () => {
         await run(async (context) => await context.runMutation(dropTriggerRoute, { triggerId }));
 
         expect(routes.deleted).toContain(triggerId);
+        expect(routes.set).not.toContain(after[0]._id);
+
+        await run(async (context) => await context.runMutation(writeTriggerRoute, { triggerId: after[0]._id }));
+
         expect(routes.set).toContain(after[0]._id);
         expect(link).toMatchObject({ contentHash: await triggerRowHash(HOOK), itemId: after[0]._id, pendingHash: "" });
         expect(await triggerRowHash(after[0])).toBe(await triggerRowHash(HOOK));
@@ -434,6 +444,43 @@ describe("rewriting a trigger of any type", () => {
 
         expect(after).toMatchObject({ _id: triggerId, type: "webhook" });
         expect(routes.deleted).not.toContain(triggerId);
+    });
+
+    it("returns the new trigger's id with the secret when a rewrite replaces the webhook", async () => {
+        const { installId } = await installedWith(DAILY);
+
+        const result = await rewrite(installId, HOOK);
+        const [after] = await triggers();
+
+        expect(result.triggerId).toBe(after._id);
+        expect(typeof result.webhookSecret).toBe("string");
+    });
+
+    it("writes the replacement's route from a job, so a failed swap leaves no route", async () => {
+        const { installId, triggerId } = await installedWith(DAILY);
+
+        routes.set.length = 0;
+        deleteProbe.fail = true;
+        await expect(rewrite(installId, HOOK)).rejects.toThrow("delete failed");
+        expect(routes.set).toStrictEqual([]);
+
+        deleteProbe.fail = false;
+
+        const result = await rewrite(installId, HOOK);
+
+        expect(routes.set).toStrictEqual([]);
+
+        await run(async (context) => await context.runMutation(writeTriggerRoute, { triggerId: result.triggerId }));
+        await run(async (context) => await context.runMutation(writeTriggerRoute, { triggerId: result.triggerId }));
+
+        expect(routes.set).not.toContain(triggerId);
+        expect(routes.set.filter((id) => id === result.triggerId).length).toBeGreaterThan(0);
+    });
+
+    it("writes no route for a trigger that is gone when the job runs", async () => {
+        await run(async (context) => await context.runMutation(writeTriggerRoute, { triggerId: "missing" }));
+
+        expect(routes.set).toStrictEqual([]);
     });
 
     it("rewrites nothing while the account is being deleted", async () => {

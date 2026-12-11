@@ -18,7 +18,6 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { DEFAULT_GROUP_TITLE } from "../chat/group/functions";
 import { indexedGroupUsers } from "../chat/group/skill-index";
-import { advanceOwnerIndex } from "../chat/group/skill-index-backfill";
 import { skillVisibility } from "../skills/access";
 import { releaseInstallSlot } from "./install-slots";
 import { requireOwnerShard } from "./owner-shard";
@@ -126,11 +125,7 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
 
     let scanFull = false;
 
-    // A returning owner's index may be unfinished: walk a few pages now (this runs on the owner's shard) instead of scanning.
-    if (skillIds.size > 0) {
-        await advanceOwnerIndex(ctx, userId);
-    }
-
+    // A returning owner's index may be unfinished: the action walks a few pages before this call (`advanceIndex`), so this one schedules nothing.
     const indexedUsers = skillIds.size > 0 ? await indexedGroupUsers(ctx, userId, [...skillIds], installId) : undefined;
 
     if (indexedUsers) {

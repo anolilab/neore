@@ -47,6 +47,8 @@ export const childOps = (ctx: ActionCtx, options: ChildOptions): BundleOps => {
     // Once another action has taken the install over, this one must not delete anything: the children it made now belong to that
     // action's repair (found by marker), and a rollback here would remove ones the new holder has already linked.
     let lostLease = false;
+    // The content each created skill was planned with, so the import-wide rollback keeps one the owner edited or shared meanwhile.
+    const plannedHashById = new Map<string, string>();
 
     const keepLease = async <T>(step: () => Promise<T>): Promise<T> => {
         try {
@@ -183,6 +185,8 @@ export const childOps = (ctx: ActionCtx, options: ChildOptions): BundleOps => {
                 expectedHash,
             );
 
+            plannedHashById.set(created.id, expectedHash);
+
             return created.id;
         },
         createTrigger: async (trigger, key) => {
@@ -201,7 +205,7 @@ export const childOps = (ctx: ActionCtx, options: ChildOptions): BundleOps => {
             return { triggerId: created.id, ...(created.webhookSecret !== undefined && { webhookSecret: created.webhookSecret }) };
         },
         deleteGroupChat: async (threadId) => await remove(threadId, "group"),
-        deleteSkill: async (skillId) => await remove(skillId, "skill"),
+        deleteSkill: async (skillId) => await remove(skillId, "skill", plannedHashById.get(skillId)),
         deleteTrigger: async (triggerId) => await remove(triggerId, "trigger"),
     };
 };

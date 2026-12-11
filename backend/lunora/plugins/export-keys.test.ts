@@ -187,6 +187,45 @@ describe("exporting an installed plugin", () => {
         }
     });
 
+    it("refuses a file whose skill only changed its slug between the two reads", async () => {
+        const original = registry.get("plugins_export:pluginForSelection");
+        const { v } = await import("lunorash/server");
+        const wrapper = internalQuery
+            .input({ groupChatIds: v.array(v.string()), skillIds: v.array(v.string()), triggerIds: v.array(v.string()), userId: v.string() })
+            .output(v.any())
+            .query(async ({ args, ctx }) => {
+                const answer = await ctx.runQuery(original as never, args as never);
+
+                await between.edit?.();
+
+                return answer;
+            });
+        const skillIds = await harness.run(async (context: any) => {
+            const { page } = await context.db.skills.findMany({ where: { userId: OWNER } });
+
+            return page.map((row: { _id: string }) => row._id);
+        });
+
+        registry.set("plugins_export:pluginForSelection", wrapper);
+        between.edit = async () => {
+            await harness.run(async (context: any) => await context.db.patch("skills", skillIds[0], { slug: "renamed-after-lookup" }));
+        };
+
+        try {
+            await expect(
+                harness.withIdentity({ userId: OWNER } as never).action(procedureAt("skills_bundle", "exportBundle"), {
+                    groupChatIds: [],
+                    name: "Daily brief",
+                    skillIds,
+                    triggerIds: [],
+                } as never),
+            ).rejects.toThrow("changed while it was being exported");
+        } finally {
+            registry.set("plugins_export:pluginForSelection", original);
+            between.edit = undefined;
+        }
+    });
+
     it("writes the installed skills under their declared keys, and the file reads back with the same keys", async () => {
         const skillIds = await harness.run(async (context: any) => {
             const { page } = await context.db.skills.findMany({ where: { userId: OWNER } });

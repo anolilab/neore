@@ -46,6 +46,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 });
 
 const MODULES = {
+    chat_group_skill_index_backfill: async () => await import("../chat/group/skill-index-backfill"),
     chat_group_functions: async () => await import("../chat/group/functions"),
     lib_claim_once: async () => await import("../lib/claim-once"),
     plugins_install_action: async () => await import("./install-action"),
@@ -291,6 +292,40 @@ describe("plugin install action", () => {
         }
 
         expect(released).toEqual([expect.objectContaining({ claimedAt: expect.any(Number), scope: "plugin-install" })]);
+    });
+
+    it("an uninstall walks the group-chat index in its own call before it takes the lease", async () => {
+        const calls: string[] = [];
+        const wrap = (key: string, name: string) => {
+            const original = registry.get(key) as object;
+
+            registry.set(
+                key,
+                Object.assign(Object.create(original), {
+                    handler: async (context: unknown, args: unknown) => {
+                        calls.push(name);
+
+                        return await (original as { handler: (...a: unknown[]) => unknown }).handler(context, args);
+                    },
+                }),
+            );
+
+            return () => registry.set(key, original);
+        };
+
+        await as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: hash, markdown: pluginFile(hash) } as never);
+
+        const restore = [wrap("chat_group_skill_index_backfill:advanceIndex", "advance"), wrap("plugins_uninstall_action:beginUninstall", "begin")];
+
+        try {
+            await as().action(procedureAt("plugins_uninstall_action", "uninstallPlugin"), { pluginSlug: "daily-brief" } as never);
+        } finally {
+            for (const undo of restore) {
+                undo();
+            }
+        }
+
+        expect(calls).toStrictEqual(["advance", "begin"]);
     });
 
     it("an uninstall blocked by a group chat with messages still carries the thread id and the code in the error data", async () => {

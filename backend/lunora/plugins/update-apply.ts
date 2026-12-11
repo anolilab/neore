@@ -42,10 +42,10 @@ import { skillVisibility } from "../skills/access";
 import { invalidateSkillsCache } from "../skills/cache";
 import { deleteSkillRows } from "../skills/functions";
 import { groupFingerprint } from "../chat/group/fingerprint";
-import { advanceOwnerIndex } from "../chat/group/skill-index-backfill";
 import { ensureSlugUnique, validateSlug } from "../skills/validators";
 import { heldInstall, heldInstallForShardWrite, patchInstallIf, STALE } from "./held-install";
 import { liveHashOf } from "./live-hash";
+import { recordMissingRevision } from "./pending-history";
 import { LEASE_MS, markerFor, parseMarker } from "./logic";
 import { refuseWhileErasing } from "./owner-shard";
 import { detachSkill, setAsideSlug } from "./set-aside";
@@ -74,10 +74,6 @@ export const beginUpdate = internalMutation
         if (install.generation !== args.expectedGeneration) {
             throw new LunoraError("CONFLICT", "The plugin changed while this update was being prepared. Preview it again.");
         }
-
-        // Walks the owner's group-chat index a few steps, so the removals this update makes (and the next preview) can answer from it.
-        // Before the claim: a throw in the walk must not leave the install `updating` under a live lease.
-        await advanceOwnerIndex(ctx, args.userId);
 
         const generation = install.generation + 1;
 
@@ -322,14 +318,28 @@ export const failUpdate = internalMutation
 
         for (const row of batch) {
             // A step that stopped between its row write and its link write left a pending hash: a child at the pending content is adopted, one
-            // still at the installed content is cleared, as repair does. A child that was adopted holds new content, so the install is partial.
+            // at the installed content or at the person's own edit is cleared, as repair does. A child that was adopted holds new content, so the install is partial.
             if (row.pendingHash && row.state === "created") {
                 const live = await liveHashOf(ctx, args.installId, row);
 
                 if (live === row.pendingHash) {
+                    if (row.kind === "skill") {
+                        // The rewrite's history row may have rolled back with the shard while its content patch stayed.
+                        const skill = await ctx.db.skills.findFirst({
+                            consistency: "primary",
+                            where: { pluginMarker: markerFor(args.installId, row.entryKey) },
+                        });
+
+                        if (skill) {
+                            await recordMissingRevision(ctx, skill);
+                        }
+                    }
+
                     await ctx.db.patch("pluginItems", row._id as Id<"pluginItems">, { contentHash: row.pendingHash, pendingHash: "" });
                     partial = true;
-                } else if (live === row.contentHash) {
+                } else {
+                    // Other content than either hash: the person edited the child after the update stopped. It stays at the installed hash, so
+                    // it reads as edited and is kept, and the stale pending hash no longer blocks repair or the next update.
                     await ctx.db.patch("pluginItems", row._id as Id<"pluginItems">, { pendingHash: "" });
                 }
             }
@@ -372,7 +382,7 @@ export const updateTriggerChild = internalMutation
         installId: v.string().max(128),
         userId: v.string().max(128),
     })
-    .output(v.object({ webhookSecret: v.optional(v.string()) }))
+    .output(v.object({ triggerId: v.optional(v.string()), webhookSecret: v.optional(v.string()) }))
     .mutation(async ({ args, ctx }) => {
         await heldInstallForShardWrite(ctx, args.installId as Id<"pluginInstalls">, args.generation);
         // A type change creates a row and a route; an erasure that began after `beginUpdate` must not find them behind its sweep.
@@ -419,6 +429,8 @@ export const updateTriggerChild = internalMutation
                     pluginInstallId: installId,
                     pluginMarker: markerFor(installId, entryKey),
                 },
+                // Two writes follow: the new route is written by a job that commits with the shard, so a throw leaves no route behind.
+                { routeInJob: true },
             );
 
             // The old route goes in a job that runs once this mutation commits, so a throw here rolls the old trigger back with its route.
@@ -428,7 +440,7 @@ export const updateTriggerChild = internalMutation
             // throw before it leaves the link pending, which `failUpdate` and repair settle, and the shard rolls back to the old trigger.
             await ctx.db.patch("pluginItems", linkId, { contentHash, itemId: created.triggerId, pendingHash: "" });
 
-            return created.plaintextSecret === undefined ? {} : { webhookSecret: created.plaintextSecret };
+            return { triggerId: created.triggerId, ...(created.plaintextSecret !== undefined && { webhookSecret: created.plaintextSecret }) };
         }
 
         // The checks creation makes, on the state the row ends up in.

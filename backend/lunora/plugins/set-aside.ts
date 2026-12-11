@@ -1,7 +1,8 @@
 /**
  * Skills an update sets aside before its creates (`update-apply.ts#setAsideChild`): a skill the new file drops, kept with its id, stats
  * and history while a create takes its slug and its place under the free limit. A set-aside skill carries `pluginSetAsideAt` and
- * `pluginSetAsideSlug` (the slug it held), holds a moved slug, and is left out of the free-limit count.
+ * `pluginSetAsideSlug` (the slug it held), holds a moved slug, and is left out of the
+ * free-limit count only for its own install's plugin creates (`skills/create-skill.ts#insertSkill`).
  *
  * Whatever ends that state clears both fields through here: the normal removal (the row goes), a restore after a failed update or a
  * stopped one, an update that rewrites the skill, and every path that detaches a skill from its plugin.
@@ -9,22 +10,11 @@
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { patchRow } from "../lib/patch";
-import { LEASE_MS } from "./logic";
 
 type Context = Pick<MutationCtx, "db">;
 
 /** Skills restored, dropped or detached per call: each costs about nine global statements, and a call stays far inside the budget. */
 export const SET_ASIDE_PER_CALL = 3;
-
-/**
- * The set-aside time after which a skill counts toward the free limit again: it is exempt only while the update that set it aside can
- * still be running. One that outlives its update (a failed one awaiting repair, a stopped one) counts like any other.
- */
-export const setAsideExemptAfter = (now: number): number => now - LEASE_MS;
-
-/** Whether a skill is exempt from the free-limit count at `now`. */
-export const isSetAsideExempt = (skill: { pluginSetAsideAt?: number }, now: number): boolean =>
-    skill.pluginSetAsideAt !== undefined && skill.pluginSetAsideAt > setAsideExemptAfter(now);
 
 /** The slug a set-aside skill holds meanwhile. Cut at 40 characters with trailing hyphens removed, so it stays a valid slug (`SLUG_REGEX`). */
 export const setAsideSlug = (slug: string, now: number): string => {

@@ -99,6 +99,19 @@ export const advanceOwnerIndex = async (ctx: MutationCtx, userId: string): Promi
 };
 
 /**
+ * {@link advanceOwnerIndex} in a mutation of its own. The plugin update and uninstall actions call it before the mutation that takes
+ * the install's lease: a failed scheduler hand-off after the walk then fails here, with no lease held.
+ */
+export const advanceIndex = internalMutation
+    .input({ userId: v.string().max(128) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        await advanceOwnerIndex(ctx, args.userId);
+
+        return null;
+    });
+
+/**
  * Housekeeping sweep (`shardSweeps()`): starts the walk for an owner whose index is not complete, or restarts one whose chain died
  * (a step scheduled and lost). Stands down while the account is being deleted: a row written behind the erasure would stay.
  */

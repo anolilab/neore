@@ -305,7 +305,7 @@ export const updatePlugin = authAction
             skipped: v.array(v.object({ action: vAction, entryKey: v.string() })),
             version: v.string(),
             /** The secret of a webhook an update created (its trigger changed type), shown once. */
-            webhookSecrets: v.array(v.object({ entryKey: v.string(), secret: v.string() })),
+            webhookSecrets: v.array(v.object({ entryKey: v.string(), id: v.string(), secret: v.string() })),
         }),
     )
     .action(async ({ args, ctx }) => {
@@ -411,6 +411,10 @@ export const updatePlugin = authAction
             assertSelectionImportable(entries, createKeys);
         }
 
+        // Walks the owner's group-chat index a few steps, so the removals this update makes can answer from it. Before the lease is taken:
+        // a failed scheduler hand-off then leaves the install as it was.
+        await ctx.runMutation(internal.chat.group.skill_index_backfill.advanceIndex, { userId });
+
         const generation = await ctx.runMutation(internal.plugins.update_apply.beginUpdate, {
             expectedGeneration: args.expectedGeneration,
             installId: installed.installId,
@@ -419,7 +423,7 @@ export const updatePlugin = authAction
         });
 
         const applied: string[] = [];
-        const webhookSecrets: { entryKey: string; secret: string }[] = [];
+        const webhookSecrets: { entryKey: string; id: string; secret: string }[] = [];
         let importDone = false;
         // Dropped skills set aside before any create because a create needs their place or slug: they keep their row, id and history, and the normal
         // removal after the creates deletes them. A failed update puts them back.
@@ -561,7 +565,7 @@ export const updatePlugin = authAction
                 // A new webhook's secret is issued at creation. It is returned with the result, never on a failure.
                 for (const item of created) {
                     if (item.webhookSecret !== undefined) {
-                        webhookSecrets.push({ entryKey: item.key, secret: item.webhookSecret });
+                        webhookSecrets.push({ entryKey: item.key, id: item.id, secret: item.webhookSecret });
                     }
                 }
             }
@@ -674,7 +678,7 @@ export const updatePlugin = authAction
                     continue;
                 }
 
-                const { webhookSecret } = await ctx.runMutation(internal.plugins.update_apply.updateTriggerChild, {
+                const { triggerId, webhookSecret } = await ctx.runMutation(internal.plugins.update_apply.updateTriggerChild, {
                     ...entry.plan.create,
                     contentHash: await entryHash(entry),
                     entryKey: step.entryKey,
@@ -686,8 +690,8 @@ export const updatePlugin = authAction
                 applied.push(step.entryKey);
 
                 // A secret is issued only when a type or scheme change made a new webhook; it is returned once and never logged.
-                if (webhookSecret !== undefined) {
-                    webhookSecrets.push({ entryKey: step.entryKey, secret: webhookSecret });
+                if (webhookSecret !== undefined && triggerId !== undefined) {
+                    webhookSecrets.push({ entryKey: step.entryKey, id: triggerId, secret: webhookSecret });
                 }
             }
 

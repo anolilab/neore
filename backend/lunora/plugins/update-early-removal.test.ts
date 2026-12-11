@@ -47,6 +47,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 });
 
 const MODULES = {
+    chat_group_skill_index_backfill: async () => await import("../chat/group/skill-index-backfill"),
     lib_claim_once: async () => await import("../lib/claim-once"),
     plugins_install_action: async () => await import("./install-action"),
     plugins_install_steps: async () => await import("./install-steps"),
@@ -299,19 +300,13 @@ describe("plugin update: early removal", () => {
                 ),
         );
 
-    it("a set-aside skill is not counted toward the free limit: a sixth skill is created through skill creation", async () => {
+    it("a set-aside skill still counts for a skill created outside the plugin, however fresh, so a failed update cannot leave six", async () => {
         const before = (await rowE())!;
 
-        await expect(createExtra()).rejects.toThrow("limited to 5 skills");
-        await run(async (context) => await context.db.patch("skills", before._id, { pluginSetAsideAt: Date.now() }));
-        await expect(createExtra()).resolves.toBeDefined();
-    });
-
-    it("a skill set aside longer than the lease counts again, so a failed update cannot build up free skills", async () => {
-        const before = (await rowE())!;
-
-        await run(async (context) => await context.db.patch("skills", before._id, { pluginSetAsideAt: Date.now() - LEASE_MS - 1000 }));
-        await expect(createExtra()).rejects.toThrow("limited to 5 skills");
+        for (const setAsideAt of [Date.now(), Date.now() - LEASE_MS - 1000]) {
+            await run(async (context) => await context.db.patch("skills", before._id, { pluginSetAsideAt: setAsideAt }));
+            await expect(createExtra()).rejects.toThrow("limited to 5 skills");
+        }
     });
 
     it("a free account at the limit swaps a skill: the set-aside one is deleted by the removal after the creates", async () => {

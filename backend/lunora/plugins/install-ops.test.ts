@@ -161,6 +161,26 @@ describe("child operations", () => {
         expect(calls).toEqual(["remove"]);
     });
 
+    it("deletes a skill it created with the content it planned, so a rollback keeps one the owner edited", async () => {
+        const runMutation = vi.fn(async (ref: string) => (ref === "createSkill" ? "skill-1" : { kept: false }));
+        const ops = opsWith(runMutation);
+
+        await ops.createSkill(SKILL, "skill:a");
+        await ops.deleteSkill("skill-1");
+
+        const [, args] = runMutation.mock.calls.find(([ref]) => ref === "remove") as unknown as [string, { expectedHash?: string }];
+
+        expect(args.expectedHash).toMatch(/^[\da-f]{64}$/);
+    });
+
+    it("deletes a skill it did not create with no hash", async () => {
+        const runMutation = vi.fn(async (_ref: string, _args?: unknown) => ({ kept: false }));
+
+        await opsWith(runMutation).deleteSkill("skill-9");
+
+        expect(runMutation.mock.calls[0]?.[1]).toMatchObject({ expectedHash: undefined });
+    });
+
     it("passes its lease to the delete, which checks it in the same mutation", async () => {
         const runMutation = vi.fn(async () => {
             return { kept: false };

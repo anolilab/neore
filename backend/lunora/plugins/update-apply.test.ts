@@ -503,6 +503,53 @@ describe("applying an update", () => {
         expect(links.map((row: { entryKey: string }) => row.entryKey)).toStrictEqual(["skill:analyst"]);
     });
 
+    /** A rewrite that stopped after its pending hash and its content patch, before the link settled and with no history row. */
+    const stoppedRewrite = async (instructions: string) => {
+        const { installId, skillId } = await installed();
+        const generation = await run(
+            async (context) => await context.runMutation(beginUpdate, { expectedGeneration: 1, installId, targetVersion: "1.1.0", userId: OWNER }),
+        );
+        const link = await run(async (context) => await context.db.pluginItems.findFirst({ where: { installId } }));
+
+        await run(async (context) => await context.db.patch("pluginItems", link._id, { pendingHash: await skillRowHash(REVISED) }));
+        await run(async (context) => await context.db.patch("skills", skillId, { instructions }));
+
+        const fail = async () =>
+            await run(
+                async (context) =>
+                    await context.runMutation(failUpdate, { contentHash: HASH, createKeys: [], generation, installId, keepForRepair: false, partial: false }),
+            );
+
+        return { fail, installId, link, skillId };
+    };
+
+    it("failUpdate clears a stale pending hash when the person edited the child after the update stopped, keeping the installed hash", async () => {
+        const { fail, link, skillId } = await stoppedRewrite("Edited by hand.");
+
+        await fail();
+
+        const after = await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: link._id } }));
+        const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
+
+        expect(after).toMatchObject({ contentHash: link.contentHash, pendingHash: "" });
+        expect(await skillRowHash(skill)).not.toBe(after.contentHash);
+    });
+
+    it("failUpdate puts back the history row of a rewrite whose content stayed live, as it adopts the new content", async () => {
+        const { fail, link, skillId } = await stoppedRewrite(REVISED.instructions);
+
+        await fail();
+
+        const after = await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: link._id } }));
+        const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
+        const { page } = await run(async (context) => await context.db.skillHistory.findMany({ where: { skillId } }));
+        const newest = page.toSorted((a: { version: number }, b: { version: number }) => b.version - a.version)[0];
+
+        expect(after).toMatchObject({ contentHash: await skillRowHash(REVISED), pendingHash: "" });
+        expect(newest).toMatchObject({ changeType: "plugin-update", instructions: REVISED.instructions });
+        expect(skill.currentVersion).toBe(newest.version);
+    });
+
     it("failUpdate never clears a partial mark an earlier update left", async () => {
         const { installId } = await installed();
         const generation = await run(

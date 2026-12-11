@@ -41,7 +41,6 @@ import { withPluginHeader } from "../plugins/export";
 import { heldInstall } from "../plugins/held-install";
 import { skillRowHash } from "../plugins/entry-hash";
 import { bodyHash } from "../plugins/logic";
-import { isSetAsideExempt } from "../plugins/set-aside";
 import { BUNDLE_LIMITS, buildBundleMarkdown, groupItemOf, isCustomModel, parseBundleMarkdown, skillItemOf, triggerItemOf } from "./bundle-format";
 import type { PlanEntry, PlanEnv } from "./bundle-plan";
 import { assertSelectionImportable, BundleImportError, entryKey, mayRetryImport, planBundle, runBundleImport, skillLimitFor } from "./bundle-plan";
@@ -528,7 +527,8 @@ export const exportBundle = authAction
                 again.skills.every((skill) => {
                     const first = skillSources.get(skill.id);
 
-                    return first !== undefined && skillOf(skill, skill.id) === skillOf(first, skill.id);
+                    // `skillOf` renders both reads with the first read's slug map, so a slug-only change is compared here.
+                    return first !== undefined && first.slug === skill.slug && skillOf(skill, skill.id) === skillOf(first, skill.id);
                 });
 
             if (!unchanged) {
@@ -694,7 +694,7 @@ export const loadImportContext = internalQuery
     .query(async ({ args: { userId }, ctx }) => {
         const { page: skills } = await ctx.db.skills.findMany({ where: { userId } });
 
-        return { skillCount: skills.filter((skill) => !isSetAsideExempt(skill, ctx.now)).length, slugs: skills.map((skill) => skill.slug) };
+        return { skillCount: skills.length, slugs: skills.map((skill) => skill.slug) };
     });
 
 /** A plugin file is installed by the plugin procedures, never through the bundle preview or import. */

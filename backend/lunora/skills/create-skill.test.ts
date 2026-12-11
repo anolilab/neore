@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi } from "../../test/registered-api";
 import schema from "../schema";
 import { createInstallRow } from "../plugins/install-steps";
+import { LEASE_MS } from "../plugins/logic";
 import { createPluginSkill } from "./create-skill";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
@@ -11,10 +12,12 @@ const registry = vi.hoisted(() => new Map<string, unknown>());
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
+const session = vi.hoisted(() => ({ plan: "premium" }));
+
 const sessionFrom = vi.hoisted(() => async (context: { auth: { userId?: string | null } }) => {
     const { userId } = context.auth;
 
-    return userId ? { activeOrganization: null, email: `${userId}@example.com`, id: userId, isAdmin: false, name: userId, plan: "premium", userId } : null;
+    return userId ? { activeOrganization: null, email: `${userId}@example.com`, id: userId, isAdmin: false, name: userId, plan: session.plan, userId } : null;
 });
 
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
@@ -211,5 +214,76 @@ describe("plugin skills", () => {
         await harness.run(async (context: any) => await context.db.insert("accountMoves", { createdAt: Date.now(), kind: "erasing", userId: OWNER }));
 
         await expect(harness.run(async (context: any) => await context.runMutation(createPluginSkill, pluginInput))).rejects.toThrow("being deleted");
+    });
+
+    describe("the free limit and a set-aside skill", () => {
+        const FREE = { ...pluginInput, isPremium: false };
+        const markerOf = (install: string, n: number) => `${install}:skill:s${n}`;
+
+        // Five skills of INSTALL (the free limit), the first set aside `setAsideAt` (by default longer than the lease ago).
+        const atLimitWithOldSetAside = async (setAsideAt = Date.now() - LEASE_MS - 60_000) => {
+            const ids: string[] = [];
+
+            for (let n = 1; n <= 5; n += 1) {
+                ids.push(
+                    await harness.run(
+                        async (context: any) =>
+                            await context.runMutation(createPluginSkill, { ...pluginInput, pluginMarker: markerOf(INSTALL, n), slug: `s${n}` }),
+                    ),
+                );
+            }
+
+            await harness.run(async (context: any) => await context.db.patch("skills", ids[0], { pluginSetAsideAt: setAsideAt }));
+        };
+
+        afterEach(() => {
+            session.plan = "premium";
+        });
+
+        it("a plugin create for the install that set the skill aside succeeds, however old the mark", async () => {
+            await atLimitWithOldSetAside();
+
+            await expect(
+                harness.run(async (context: any) => await context.runMutation(createPluginSkill, { ...FREE, pluginMarker: markerOf(INSTALL, 6), slug: "s6" })),
+            ).resolves.toBeTruthy();
+        });
+
+        it("an own-skill create is still refused in the same state", async () => {
+            await atLimitWithOldSetAside();
+            session.plan = "free";
+
+            await expect(
+                harness
+                    .withIdentity({ userId: OWNER } as never)
+                    .mutation(procedureAt("skills_functions", "createSkill"), { ...skillInput, slug: "own", source: { type: "editor" } } as never),
+            ).rejects.toThrow("limited to 5 skills");
+        });
+
+        it("an own-skill create is refused while an update has just set a skill aside", async () => {
+            await atLimitWithOldSetAside(Date.now());
+            session.plan = "free";
+
+            await expect(
+                harness
+                    .withIdentity({ userId: OWNER } as never)
+                    .mutation(procedureAt("skills_functions", "createSkill"), { ...skillInput, slug: "own", source: { type: "editor" } } as never),
+            ).rejects.toThrow("limited to 5 skills");
+        });
+
+        it("a plugin create for a different install is refused in the same state", async () => {
+            await atLimitWithOldSetAside();
+
+            await expect(
+                harness.run(
+                    async (context: any) =>
+                        await context.runMutation(createPluginSkill, {
+                            ...FREE,
+                            pluginInstallId: "install-2",
+                            pluginMarker: markerOf("install-2", 1),
+                            slug: "t1",
+                        }),
+                ),
+            ).rejects.toThrow("limited to 5 skills");
+        });
     });
 });
