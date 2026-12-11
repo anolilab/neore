@@ -101,4 +101,18 @@ describe("pdf viewer save link", () => {
 
         expect(host.querySelector("a")).toBeNull();
     });
+
+    it("leaves the link out for an HTML data URL, which would save as an attacker-chosen file", () => {
+        render(<PdfViewer filename="report.pdf" url="data:text/html;base64,PGgxPmhpPC9oMT4=" />);
+
+        expect(saveLink()).toBeNull();
+    });
+
+    it("keeps the link for a PDF data URL", () => {
+        const pdfData = "data:application/pdf;base64,JVBERi0=";
+
+        render(<PdfViewer filename="report.pdf" url={pdfData} />);
+
+        expect(saveLink()?.getAttribute("href")).toBe(pdfData);
+    });
 });

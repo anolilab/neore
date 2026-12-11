@@ -15,7 +15,7 @@ import "react-pdf/dist/Page/TextLayer.css";
 import { useLingui } from "@lingui/react/macro";
 import { isFetchableUrl, useFetchableOrigins } from "@ui/hooks/use-fetchable-origins";
 import cn from "@ui/utils/cn";
-import { saveOnClick } from "@ui/utils/save-from-url";
+import { safeImageDownloadUrl, saveOnClick } from "@ui/utils/save-from-url";
 import { ChevronLeft, ChevronRight, Download, Minus, Plus, ZoomIn } from "lucide-react";
 import type { FC } from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
@@ -34,6 +34,16 @@ export interface PdfViewerProps {
     url: string;
 }
 
+/** A `data:` URL of a PDF is a valid save target; any other `data:` type (HTML, SVG) would save as an attacker-chosen file. */
+const PDF_DATA_URL = /^data:application\/pdf[;,]/iu;
+
+/** The `href` of the save link: a PDF data URL, or what the image download rule allows (http(s), `blob:`), else `undefined`. */
+const pdfSaveHref = (url: string): string | undefined => {
+    const trimmed = url.trim();
+
+    return PDF_DATA_URL.test(trimmed) ? trimmed : safeImageDownloadUrl(trimmed);
+};
+
 const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSave, url }) => {
     const { t } = useLingui();
     const [numberPages, setNumberPages] = useState<number>(0);
@@ -45,8 +55,10 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
     // A URL the page may not fetch is refused before any request, as the thumbnail refuses it.
     const origins = useFetchableOrigins();
     const refused = !isFetchableUrl(url, origins);
-    // Like the panel's own links, the save link is offered only for a URL the page may fetch.
-    const showSave = !hideSave && !refused;
+    // Like the panel's own links, the save link is offered only for a URL the page may fetch, and only with a scheme
+    // a download link may carry (a `data:` URL of anything but a PDF gets no link).
+    const saveHref = pdfSaveHref(url);
+    const showSave = !hideSave && !refused && saveHref !== undefined;
     // The shared pdf.js worker, taken after commit and only for a document that will load: it renders once it is there.
     const pdfOptions = useSharedPdfOptions(loadState !== "failed" && !refused);
 
@@ -186,7 +198,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
                                 aria-label={filename ? t`Download ${filename}` : t`Download`}
                                 className="hover:bg-accent rounded p-1"
                                 download={filename}
-                                href={url}
+                                href={saveHref}
                                 onClick={saveOnClick(url, filename, "document.pdf")}
                                 rel="noopener noreferrer"
                                 target="_blank"
