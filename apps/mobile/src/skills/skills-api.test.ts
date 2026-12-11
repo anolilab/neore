@@ -72,7 +72,7 @@ const fakeClient = () => {
 };
 
 describe("watchSkills", () => {
-    it("follows the enabled-skills query and reads the full list with no arguments on each frame", () => {
+    it("follows the enabled-skills query and reads the full list, fresh, on each frame", () => {
         const fake = fakeClient();
 
         watchSkills(fake.client, vi.fn(), vi.fn(), vi.fn());
@@ -81,7 +81,7 @@ describe("watchSkills", () => {
         expect(fake.action).not.toHaveBeenCalled();
         fake.deliver();
         expect(fake.action).toHaveBeenCalledTimes(1);
-        expect(fake.action.mock.calls[0]).toEqual([api.skills.functions.getSkills, {}]);
+        expect(fake.action.mock.calls[0]).toEqual([api.skills.functions.getSkills, { fresh: true }]);
     });
 
     it("ignores the empty frame the client sends while it reloads for a new sign-in", () => {
@@ -160,10 +160,23 @@ describe("watchSkills", () => {
         expect(onRead).toHaveBeenCalledExactlyOnceWith("succeeded");
 
         onRead.mockClear();
-        fake.action.mockRejectedValueOnce(new Error("Too many requests"));
+        fake.action.mockRejectedValueOnce(Object.assign(new Error("Too many requests"), { code: "FORBIDDEN" }));
         fake.deliver();
         await drainMicrotasks();
         expect(onRead).toHaveBeenCalledExactlyOnceWith("succeeded");
+    });
+
+    it("does not call a local failure an answer from the server", async () => {
+        const fake = fakeClient();
+        const onError = vi.fn();
+        const onRead = vi.fn();
+
+        watchSkills(fake.client, vi.fn(), onError, onRead);
+        fake.action.mockRejectedValueOnce(new TypeError("skills is not iterable"));
+        fake.deliver();
+        await drainMicrotasks();
+        expect(onError).toHaveBeenCalledWith("skills is not iterable");
+        expect(onRead).not.toHaveBeenCalled();
     });
 
     it("tells a refresh whether its read answered, and runs it after a read already in flight", async () => {

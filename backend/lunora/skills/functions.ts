@@ -13,6 +13,7 @@ import { getSkillsCacheGeneration, invalidateSkillsCache, SKILLS_CACHE_NAME } fr
 import { FREE_SKILL_LIMIT } from "./constants";
 import { getEnabledSkillsForSystemPrompt } from "./executor";
 import { getToolRegistry } from "./jit-tool-loader";
+import { idGroups, isSkillOn, readSkillPages, SKILLS_PAGE } from "./listing";
 import { deleteSkillRatings } from "./rating-cascade";
 import { ensureSlugUnique, validateSlug, vSkillConfigInput } from "./validators";
 import { systemDb } from "../lib/rls/scope";
@@ -44,13 +45,13 @@ export const getAvailableSkillTools = authQuery
 
 export const getSkillsByUserInternal = internalQuery
     .input({
-        maxSkills: v.number(),
+        cursor: v.optional(v.string()),
         userId: v.string(),
     })
-    .query(async ({ args: { maxSkills, userId }, ctx: context }) => {
-        const { page: skills } = await context.db.skills.findMany({ limit: maxSkills, where: { userId } });
+    .query(async ({ args: { cursor, userId }, ctx: context }) => {
+        const { continueCursor, isDone, page } = await context.db.skills.findMany({ cursor, limit: SKILLS_PAGE, where: { userId } });
 
-        return storedRows(skills);
+        return { continueCursor: continueCursor ?? null, isDone, rows: storedRows(page) };
     });
 
 export const getUserSkillsStateInternal = internalQuery
@@ -68,13 +69,13 @@ export const getUserSkillsStateInternal = internalQuery
 
 export const getSkillsByOrganizationInternal = internalQuery
     .input({
-        maxSkills: v.number(),
+        cursor: v.optional(v.string()),
         organizationId: v.string(),
     })
-    .query(async ({ args: { maxSkills, organizationId }, ctx: context }) => {
-        const { page: skills } = await context.db.skills.findMany({ limit: maxSkills, where: { organizationId } });
+    .query(async ({ args: { cursor, organizationId }, ctx: context }) => {
+        const { continueCursor, isDone, page } = await context.db.skills.findMany({ cursor, limit: SKILLS_PAGE, where: { organizationId } });
 
-        return storedRows(skills);
+        return { continueCursor: continueCursor ?? null, isDone, rows: storedRows(page) };
     });
 
 export const getSkillsByIdsInternal = internalQuery
@@ -98,19 +99,11 @@ export const calculateSkills = internalAction
         userId: v.string(),
     })
     .action(async ({ args: { category, organizationId, organizationRole, sortBy = "recent", userId }, ctx: context }) => {
-        const MAX_SKILLS = 200;
-
-        // Fetch user and organization skills in parallel using internal queries
+        // Fetch user and organization skills in parallel using internal queries, each page by page
         const [userSkills, organizationSkills, userSkillsState] = await Promise.all([
-            context.runQuery(internal.skills.functions.getSkillsByUserInternal, {
-                maxSkills: MAX_SKILLS,
-                userId,
-            }),
+            readSkillPages((cursor) => context.runQuery(internal.skills.functions.getSkillsByUserInternal, { cursor, userId })),
             organizationId
-                ? context.runQuery(internal.skills.functions.getSkillsByOrganizationInternal, {
-                      maxSkills: MAX_SKILLS,
-                      organizationId,
-                  })
+                ? readSkillPages((cursor) => context.runQuery(internal.skills.functions.getSkillsByOrganizationInternal, { cursor, organizationId }))
                 : Promise.resolve([]),
             // Fetch userSkills entries to get enabled state
             context.runQuery(internal.skills.functions.getUserSkillsStateInternal, {
@@ -127,10 +120,9 @@ export const calculateSkills = internalAction
         // through a `userSkills` row. Re-checked, because the owner may have made
         // it private since it was installed.
         const installedIds = userSkillsState.map((entry) => entry.skillId).filter((skillId) => !listedIds.has(skillId as string));
-        const installedCandidates =
-            installedIds.length > 0
-                ? await context.runQuery(internal.skills.functions.getSkillsByIdsInternal, { skillIds: installedIds.slice(0, MAX_SKILLS) })
-                : [];
+        const installedCandidates = (
+            await Promise.all(idGroups(installedIds).map((skillIds) => context.runQuery(internal.skills.functions.getSkillsByIdsInternal, { skillIds })))
+        ).flat();
         const installedSkills = installedCandidates.filter((skill) => skill.userId !== userId && canReadSkill(skill, { organizationId, userId }));
         const installedSet = new Set(installedSkills.map((skill) => skill._id as string));
 
@@ -165,10 +157,9 @@ export const calculateSkills = internalAction
                 ...skill,
                 // Owner, or an admin of the organization it is shared with.
                 canEdit: canWriteSkill(skill, { organizationId, organizationRole, userId }),
-                // No `userSkills` row: the user's own skills default on (legacy rows
-                // predate the row), anyone else's — an organization-shared one — off.
-                // Sharing a skill never puts it into a member's prompt unasked.
-                enabled: enabledStateMap.get(skill._id) ?? skill.userId === userId,
+                // No `userSkills` row: off, own skill or not. The chat run reads the
+                // same rows, and sharing a skill never puts it into a prompt unasked.
+                enabled: isSkillOn(enabledStateMap.get(skill._id)),
                 // Installed from the marketplace: not editable here, fork to change it.
                 isInstalled: installedSet.has(skill._id as string),
             };
@@ -183,9 +174,11 @@ export const getSkills = authAction
     .use(rateLimit("library/read"))
     .input({
         category: v.optional(v.string().max(MAX_LENGTH.short)),
+        /** Skips the 30-second cache: a read that follows a change (a live frame, a reconnect) must see it, not the list from before. */
+        fresh: v.optional(v.boolean()),
         sortBy: v.optional(v.union(v.literal("recent"), v.literal("mostUsed"), v.literal("alphabetical"))),
     })
-    .action(async ({ args: { category, sortBy = "recent" }, ctx }): Promise<StoredRow<Doc<"skills">>[]> => {
+    .action(async ({ args: { category, fresh, sortBy = "recent" }, ctx }): Promise<StoredRow<Doc<"skills">>[]> => {
         const { userId } = ctx.user;
 
         // Handle anonymous users - return empty array if no userId
@@ -213,7 +206,7 @@ export const getSkills = authAction
             ttl: 30 * 1000, // 30 seconds
         });
 
-        const skills = await cache.fetch(ctx, {
+        const listArgs = {
             category: category ?? null,
             // Keyed on the user's generation, so a write invalidates every
             // combination of the other args at once (see `skills/cache.ts`).
@@ -222,7 +215,8 @@ export const getSkills = authAction
             organizationRole: ctx.user.activeOrganization?.role ?? null,
             sortBy,
             userId,
-        });
+        };
+        const skills = fresh === true ? await ctx.runAction(internal.skills.functions.calculateSkills, listArgs) : await cache.fetch(ctx, listArgs);
 
         ctx.log.event("skills.list", { count: skills.length, hasCategory: category !== undefined, sortBy });
 

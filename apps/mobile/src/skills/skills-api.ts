@@ -1,4 +1,5 @@
 import type { LunoraClient, Unsubscribe } from "@lunora/client";
+import { getErrorCode } from "@lunora/client";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 
@@ -42,7 +43,8 @@ export const watchSkills = (
 
     const readOnce = async (): Promise<boolean> => {
         try {
-            const skills = await client.action(api.skills.functions.getSkills, {});
+            // `fresh`: this read follows a change, so it must not get the list the server cached before it.
+            const skills = await client.action(api.skills.functions.getSkills, { fresh: true });
 
             if (isStopped) {
                 return false;
@@ -68,9 +70,13 @@ export const watchSkills = (
             if (isNetworkFailure(error)) {
                 onRead("failed");
             } else {
-                // A refusal is an answer: the server was reached, so the connection check ends. Without this a refused
-                // reconnect read leaves `recovering` set and every switch disabled with no retry running.
-                onRead("succeeded");
+                // A refusal the server sent (it carries a code) is an answer: the server was reached, so the connection
+                // check ends. Without this a refused reconnect read leaves `recovering` set and every switch disabled
+                // with no retry running. A local failure carries no code and proves nothing about the connection.
+                if (getErrorCode(error) !== undefined) {
+                    onRead("succeeded");
+                }
+
                 onError(error instanceof Error ? error.message : "Skills could not be loaded.");
             }
 
