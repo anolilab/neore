@@ -927,6 +927,8 @@ describe(injectionStatsOf, () => {
             injectionStatsOf({
                 cleared: 0,
                 injected: 0,
+                scopeFiltered: true,
+                vectorFetched: 5,
                 vectorScores: new Map([
                     ["a", 0.4321],
                     ["b", 0.2],
@@ -937,21 +939,36 @@ describe(injectionStatsOf, () => {
             abstained: true,
             cleared: 0,
             injected: 0,
+            scopeFiltered: true,
             topCosine: 0.43,
+            vectorFetched: 5,
             vectorHits: 2,
             vectorSearch: true,
         });
-        expect(injectionStatsOf({ cleared: 12, injected: 8, vectorScores: new Map([["a", 0.876]]), vectorSearch: true })).toMatchObject({
+        expect(
+            injectionStatsOf({
+                cleared: 12,
+                injected: 8,
+                scopeFiltered: false,
+                vectorFetched: 1,
+                vectorScores: new Map([["a", 0.876]]),
+                vectorSearch: true,
+            }),
+        ).toMatchObject({
             abstained: false,
             topCosine: 0.88,
         });
     });
 
     it("leaves the cosine out when there was no hit, so a missing search never reads as cosine 0", () => {
-        expect(injectionStatsOf({ cleared: 1, injected: 1, vectorScores: new Map(), vectorSearch: false })).toStrictEqual({
+        expect(
+            injectionStatsOf({ cleared: 1, injected: 1, scopeFiltered: false, vectorFetched: 0, vectorScores: new Map(), vectorSearch: false }),
+        ).toStrictEqual({
             abstained: false,
             cleared: 1,
             injected: 1,
+            scopeFiltered: false,
+            vectorFetched: 0,
             vectorHits: 0,
             vectorSearch: false,
         });
