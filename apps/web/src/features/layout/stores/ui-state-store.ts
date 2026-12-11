@@ -89,6 +89,8 @@ export type LayoutState = {
 };
 
 export type UserPreferences = {
+    /** This browser only: Tab inserts the suggested next prompt in an empty composer. Absent in settings saved before it existed, which counts as on (`acceptsSuggestionWithTab`). */
+    acceptSuggestionWithTab: boolean;
     hidePersonalInfo: boolean;
     lastChatId?: string;
     onboardingCompleted: boolean;
@@ -102,6 +104,10 @@ export type UserPreferences = {
     /** This browser only: where a click on a sub-agent opens it, the side panel or the main view (`features/chat/split/chat-open-place`). */
     subAgentOpenPlace: "main" | "side";
 };
+
+/** Whether Tab inserts the suggested next prompt. On unless it was switched off: a set saved before the setting has no key. */
+export const acceptsSuggestionWithTab = (preferences: Pick<Partial<UserPreferences>, "acceptSuggestionWithTab">): boolean =>
+    preferences.acceptSuggestionWithTab !== false;
 
 /** What "Reset to Defaults" restores. */
 export const defaultKeyboardShortcuts: KeyboardShortcuts = {
@@ -250,6 +256,7 @@ const defaultUIState = {
     layout: { direction: "ltr" as const, fontSize: "medium" as const, showAvatars: true, showTimestamps: true },
     modals: {} as Record<string, ModalState>,
     preferences: {
+        acceptSuggestionWithTab: true,
         hidePersonalInfo: false,
         onboardingCompleted: false,
         sendBehavior: "enter" as const,

@@ -7,6 +7,8 @@ import { act, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
+
 import type { ComposerTiptapEditorRef } from "./composer-tiptap-editor";
 import { getGhostCompletion } from "./extensions/ghost-completion";
 
@@ -65,6 +67,8 @@ vi.mock("./use-mention-prefetch", () => {
 
 const { ComposerTiptapEditor } = await import("./composer-tiptap-editor");
 
+const defaultPreferences = useUIStateStore.getState().preferences;
+
 // Mirrors the editor's clear delay for its live announcements.
 const ANNOUNCEMENT_CLEAR_MS = 4000;
 
@@ -105,6 +109,7 @@ describe("the suggested next prompt announcement", () => {
 
     afterEach(() => {
         vi.useRealTimers();
+        useUIStateStore.setState({ preferences: defaultPreferences });
     });
 
     it("says the suggestion when it is placed, then clears the announcement after the clear delay", () => {
@@ -117,6 +122,22 @@ describe("the suggested next prompt announcement", () => {
 
         tick(1);
         expect(announcedText()).toBeNull();
+    });
+
+    it("says nothing, and shows no prompt, while Tab-to-accept is switched off", () => {
+        useUIStateStore.setState((state) => {
+            return { preferences: { ...state.preferences, acceptSuggestionWithTab: false } };
+        });
+
+        const ref = createRef<ComposerTiptapEditorRef>();
+
+        render(
+            <ComposerTiptapEditor nextPromptScope="thread-1" nextPromptSuggestion="Summarize it" onChange={() => {}} onSubmit={() => {}} ref={ref} value="" />,
+        );
+        tick(ANNOUNCEMENT_CLEAR_MS);
+
+        expect(announcedText()).toBeNull();
+        expect(getGhostCompletion(ref.current!.getEditor()!.state)).toBeNull();
     });
 
     it("says nothing while the composer already has text", () => {

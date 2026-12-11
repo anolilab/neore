@@ -30,6 +30,7 @@ import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import useFavoriteModels from "@/features/chat/core/hooks/use-favorite-models";
 import { composerDraftFrom, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
 import type { PromptHistoryDirection } from "@/features/chat/core/utils/prompt-history";
+import { acceptsSuggestionWithTab, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import type { PromptVariable } from "@/features/prompts/lib/prompt-variables";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { LOAD_MARKS, useLoadMark } from "@/lib/analytics/load-marks";
@@ -695,6 +696,7 @@ const ComposerTiptapEditor = ({
     // The suggested next prompt is its own ghost source: the as-you-type controller clears what it does not own (on focus,
     // for instance). It is placed when the suggestion arrives, once: typing dismisses it, and clearing the draft does not
     // bring it back, because this runs only when the suggestion changes.
+    const tabAccepts = useUIStateStore((state) => acceptsSuggestionWithTab(state.preferences));
     const promptAnnouncementText = nextPromptSuggestion ? t`Suggested next prompt: ${nextPromptSuggestion}. Press Tab to insert.` : "";
 
     useEffect(() => {
@@ -703,7 +705,8 @@ const ComposerTiptapEditor = ({
         }
 
         // A disabled composer holds no prompt, because Tab would otherwise insert it into a draft that cannot be edited.
-        if (!nextPromptSuggestion || disabled || nextPromptHeld || readComposerText(editor) !== "") {
+        // Nor does one with Tab-to-accept switched off: a prompt nothing can accept would only sit there and be announced.
+        if (!nextPromptSuggestion || !tabAccepts || disabled || nextPromptHeld || readComposerText(editor) !== "") {
             editor.commands.setSuggestedPrompt(null);
             // The cleanup below cancels this suggestion's clear timer, so its line is cleared here instead of being left in the live region.
             // A completion's announcement is kept: the as-you-type completion it describes is still on screen.
@@ -770,7 +773,7 @@ const ComposerTiptapEditor = ({
             clearTimeout(clearAnnouncement);
             clearTimeout(restoreAnnouncement);
         };
-    }, [disabled, editor, ghostAnnouncementText, nextPromptHeld, nextPromptScope, nextPromptSuggestion, promptAnnouncementText]);
+    }, [disabled, editor, ghostAnnouncementText, nextPromptHeld, nextPromptScope, nextPromptSuggestion, promptAnnouncementText, tabAccepts]);
 
     useEffect(() => {
         if (!editor || !hasCompletionSource) {
