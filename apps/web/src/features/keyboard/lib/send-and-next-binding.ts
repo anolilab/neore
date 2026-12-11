@@ -96,9 +96,11 @@ const WINDOWS_PLATFORM = /Win/i;
 /**
  * Whether AltGr is held: the key press types a character on a layout that has one there, so it is no chord. Windows reports AltGr
  * as Ctrl and Alt together, and `getModifierState("AltGraph")` is not set by every browser.
+ * The editor's key handler is also called by ProseMirror with a plain `Event` (a Backspace it read back from the DOM): that has no
+ * `getModifierState`, and a handler that throws makes ProseMirror drop the edit and paint the old text back.
  */
 const isAltGraphPress = (event: KeyboardEvent): boolean =>
-    event.getModifierState("AltGraph") || (event.ctrlKey && event.altKey && WINDOWS_PLATFORM.test(navigator.platform));
+    event.getModifierState?.("AltGraph") === true || (event.ctrlKey && event.altKey && WINDOWS_PLATFORM.test(navigator.platform));
 
 /** Whether this key press is the command's chord, for the send setting as it is now. */
 export const isSendAndNextChord = (event: KeyboardEvent, binding: string | undefined, sendBehavior: SendBehavior): boolean => {

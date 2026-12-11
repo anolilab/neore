@@ -55,6 +55,16 @@ describe("isSendAndNextChord", () => {
         vi.restoreAllMocks();
     });
 
+    it("answers for the plain Event ProseMirror passes for a Backspace it read from the DOM, without throwing", () => {
+        // `keyEvent` in prosemirror-view: a bare `Event` with `key` set, so no `getModifierState` and no modifier flags.
+        const event = document.createEvent("Event");
+
+        event.initEvent("keydown", true, true);
+        Object.assign(event, { code: "Backspace", key: "Backspace", keyCode: 8 });
+
+        expect(isSendAndNextChord(event as KeyboardEvent, "ctrl+enter", "enter")).toBe(false);
+    });
+
     it("matches nothing while unbound", () => {
         expect(isSendAndNextChord(key({ ctrlKey: true, key: "Enter" }), "", "enter")).toBe(false);
     });
