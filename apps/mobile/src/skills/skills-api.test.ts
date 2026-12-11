@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { drainMicrotasks } from "@/lib/drain-microtasks";
 
 import type { SkillRow } from "./skills-api";
-import { setSkillEnabled, watchSkills } from "./skills-api";
+import { setSkillEnabled, SKILLS_READ_TIMEOUT_MS, watchSkills } from "./skills-api";
 
 type Callback = (data: unknown) => void;
 type Options = { onError?: (error: { message: string }) => void };
@@ -14,6 +14,9 @@ type Options = { onError?: (error: { message: string }) => void };
 const row = (id: string, isEnabled: boolean): SkillRow => {
     return { description: `About ${id}`, id, isEnabled, name: `Skill ${id}`, slug: id };
 };
+
+/** The abort signal a call to the faked `action` was given: its third argument. */
+const signalOf = (call: unknown[]): AbortSignal => (call[2] as { signal: AbortSignal }).signal;
 
 const listed = (id: string, isOn?: boolean) => {
     const skill = { _id: id, description: `About ${id}`, extra: "not for the phone", name: `Skill ${id}`, slug: id };
@@ -35,7 +38,7 @@ const fakeClient = () => {
     });
     const pendingReads: ((value: unknown) => void)[] = [];
     const action = vi.fn(
-        async () =>
+        async (..._call: unknown[]) =>
             await new Promise((resolve) => {
                 pendingReads.push(resolve);
             }),
@@ -81,7 +84,7 @@ describe("watchSkills", () => {
         expect(fake.action).not.toHaveBeenCalled();
         fake.deliver();
         expect(fake.action).toHaveBeenCalledTimes(1);
-        expect(fake.action.mock.calls[0]).toEqual([api.skills.functions.getSkills, { fresh: true }]);
+        expect(fake.action.mock.calls[0]).toEqual([api.skills.functions.getSkills, { fresh: true }, { signal: expect.any(AbortSignal) }]);
     });
 
     it("ignores the empty frame the client sends while it reloads for a new sign-in", () => {
@@ -143,6 +146,67 @@ describe("watchSkills", () => {
         expect(onUnreachable).toHaveBeenCalledOnce();
         expect(onError).not.toHaveBeenCalled();
         expect(onRows).not.toHaveBeenCalled();
+    });
+
+    it("aborts a read that has not answered by the deadline, reports it as unreachable, and lets the next read run", async () => {
+        vi.useFakeTimers();
+
+        try {
+            const fake = fakeClient();
+            const onUnreachable = vi.fn();
+            const onRows = vi.fn<(rows: SkillRow[]) => void>();
+
+            fake.action.mockImplementationOnce(
+                async (...call: unknown[]) =>
+                    await new Promise((_resolve, reject) => {
+                        signalOf(call).addEventListener("abort", () => {
+                            reject(new Error("aborted"));
+                        });
+                    }),
+            );
+            const watch = watchSkills(fake.client, onRows, vi.fn(), onUnreachable);
+
+            fake.deliver();
+            await vi.advanceTimersByTimeAsync(SKILLS_READ_TIMEOUT_MS);
+            expect(onUnreachable).toHaveBeenCalledOnce();
+            expect(onRows).not.toHaveBeenCalled();
+
+            // The stalled read is gone, not waited on: the next one starts and answers.
+            const next = watch.refresh();
+
+            await fake.answer([listed("a", true)]);
+            await expect(next).resolves.toBe(true);
+            expect(onRows).toHaveBeenCalledWith([row("a", true)]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("aborts the read in flight when the watch is stopped, without an error or an offline report", async () => {
+        const fake = fakeClient();
+        const onError = vi.fn();
+        const onUnreachable = vi.fn();
+        let signal: AbortSignal | undefined;
+
+        fake.action.mockImplementationOnce(
+            async (...call: unknown[]) =>
+                await new Promise((_resolve, reject) => {
+                    signal = signalOf(call);
+                    signal.addEventListener("abort", () => {
+                        reject(new Error("aborted"));
+                    });
+                }),
+        );
+        const stop = watchSkills(fake.client, vi.fn(), onError, onUnreachable);
+
+        fake.deliver();
+        expect(signal?.aborted).toBe(false);
+        stop();
+        await drainMicrotasks();
+
+        expect(signal?.aborted).toBe(true);
+        expect(onError).not.toHaveBeenCalled();
+        expect(onUnreachable).not.toHaveBeenCalled();
     });
 
     it("shows a refusal as an error and tells the connection check nothing, whatever code the refusal carries", async () => {

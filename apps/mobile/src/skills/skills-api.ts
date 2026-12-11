@@ -15,6 +15,9 @@ export interface SkillRow {
     slug: string;
 }
 
+/** An action has no default timeout, so a skills read that has not answered by now is aborted and counted as unanswered. */
+export const SKILLS_READ_TIMEOUT_MS = 30_000;
+
 /** The slice of the client this uses, so tests can fake it. */
 export type SkillsClient = Pick<LunoraClient, "action" | "mutation" | "subscribe">;
 
@@ -27,8 +30,9 @@ export type SkillsWatch = Unsubscribe & { refresh: () => Promise<boolean> };
  * app or the CLI moves. A skill created, renamed or deleted while off moves no frame: `refresh` (called on reconnect and
  * after a switch) covers those. One read runs at a time with one more queued behind it, shared by every caller that
  * arrives meanwhile, so a burst of frames costs two reads at most, and an answer that arrives after `stop` is dropped.
- * A read that fails on the network keeps the rows on screen and is reported through `onUnreachable`, so a dead server
- * shows as offline here too; a refusal goes to `onError`. An answered read reports itself: the rows reach `useLive`,
+ * A read that fails on the network, or has not answered after `SKILLS_READ_TIMEOUT_MS`, keeps the rows on screen and is
+ * reported through `onUnreachable`, so a dead server shows as offline here too; a refusal goes to `onError`. Stopping
+ * the watch aborts the read in flight. An answered read reports itself: the rows reach `useLive`,
  * which counts them as a successful read.
  */
 export const watchSkills = (
@@ -40,11 +44,21 @@ export const watchSkills = (
     let isStopped = false;
     let running: Promise<boolean> | undefined;
     let trailing: Promise<boolean> | undefined;
+    let inFlight: AbortController | undefined;
 
     const readOnce = async (): Promise<boolean> => {
+        const controller = new AbortController();
+        let hasTimedOut = false;
+        const timer = setTimeout(() => {
+            hasTimedOut = true;
+            controller.abort();
+        }, SKILLS_READ_TIMEOUT_MS);
+
+        inFlight = controller;
+
         try {
             // `fresh`: this read follows a change, so it must not get the list the server cached before it.
-            const skills = await client.action(api.skills.functions.getSkills, { fresh: true });
+            const skills = await client.action(api.skills.functions.getSkills, { fresh: true }, { signal: controller.signal });
 
             if (isStopped) {
                 return false;
@@ -63,7 +77,8 @@ export const watchSkills = (
                 return false;
             }
 
-            if (isNetworkFailure(error)) {
+            if (hasTimedOut || isNetworkFailure(error)) {
+                // A read that never answered is news about the connection, like one that fails on it.
                 onUnreachable();
             } else {
                 // A refusal is not news about the connection (see apps/mobile/AGENTS.md): the screen shows it and its
@@ -72,6 +87,12 @@ export const watchSkills = (
             }
 
             return false;
+        } finally {
+            clearTimeout(timer);
+
+            if (inFlight === controller) {
+                inFlight = undefined;
+            }
         }
     };
 
@@ -123,6 +144,8 @@ export const watchSkills = (
     return Object.assign(
         () => {
             isStopped = true;
+            // The read in flight has no screen to answer to: end its download.
+            inFlight?.abort();
             stopSubscription();
         },
         { refresh: read },
