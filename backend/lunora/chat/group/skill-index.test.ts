@@ -282,9 +282,9 @@ describe("the group-chat skill index", () => {
             await run(async (context) => await runInShard(OWNER, async () => await advanceOwnerIndex(context, OWNER)));
         };
 
-        it("completes the index of an owner under 200 threads in one walk, which the uninstall begin does not make", async () => {
+        it("completes the index of an owner under 100 threads in one walk, which the uninstall begin does not make", async () => {
             await installed();
-            await manyChats(150);
+            await manyChats(80);
 
             expect(await complete()).toBe(false);
 
@@ -305,6 +305,14 @@ describe("the group-chat skill index", () => {
 
             expect(state?.completedAt).toBeUndefined();
             expect(state?.cursor).toBeTruthy();
+        });
+
+        it("restarts from the first page when the stored cursor is no longer readable", async () => {
+            await manyChats(THREADS_PER_STEP + 1);
+            await run(async (context) => await context.db.insert("groupChatSkillIndex", { cursor: "not-a-cursor", userId: OWNER }));
+            await advance();
+
+            expect(await complete()).toBe(true);
         });
 
         it("does nothing for an owner whose index is complete", async () => {

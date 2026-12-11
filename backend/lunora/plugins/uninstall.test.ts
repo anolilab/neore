@@ -74,6 +74,8 @@ describe("uninstall", () => {
     it("removes an unedited skill, its links, and the install", async () => {
         const { installId, skillId } = await installed();
 
+        expect(await run(async (context) => await context.db.skillHistory.findFirst({ where: { skillId } }))).not.toBeNull();
+
         const result = await run(async (context) => {
             const begun = await uninstallRows(context, OWNER, SLUG);
 
@@ -96,6 +98,7 @@ describe("uninstall", () => {
         const { page: slots } = await run(async (context) => await context.db.pluginInstallSlots.findMany({}));
 
         expect(skill).toBeNull();
+        expect(await run(async (context) => await context.db.skillHistory.findFirst({ where: { skillId } }))).toBeNull();
         expect(links).toHaveLength(0);
         expect(install).toBeNull();
         expect(slots).toHaveLength(0);

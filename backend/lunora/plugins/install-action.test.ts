@@ -399,6 +399,64 @@ describe("plugin install action", () => {
         expect(outcome).toMatchObject({ kept: [], removed: 3 });
     });
 
+    it("finishes an uninstall when the group chat delete rejects after the thread is gone, and not when it rejects before", async () => {
+        const withGroup = buildBundleMarkdown({
+            description: "",
+            items: [
+                { key: "analyst", kind: "skill", skill: ANALYST },
+                { key: "critic", kind: "skill", skill: { ...ANALYST, name: "critic", slug: "critic" } },
+                {
+                    group: { mode: "parallel", model: "anthropic/claude-sonnet-4.6", participants: ["analyst", "critic"], title: "Panel" },
+                    key: "panel",
+                    kind: "group",
+                },
+            ],
+            name: "Grouped",
+        });
+        const groupedHash = await bodyHash(withGroup);
+
+        await as().action(procedureAt("plugins_install_action", "installPlugin"), {
+            contentHash: groupedHash,
+            markdown: withPluginHeader(withGroup, { contentHash: groupedHash, slug: "grouped", version: "1.0.0" }),
+        } as never);
+
+        const remove = procedureAt("agent_threads", "deleteAllForThreadIdAsync") as { handler: (...args: unknown[]) => Promise<unknown> };
+        const group = await harness.run(async (context: any) => await context.db.threads.findFirst({ where: { title: "Panel", userId: OWNER } }));
+        const uninstall = async () => await as().action(procedureAt("plugins_uninstall_action", "uninstallPlugin"), { pluginSlug: "grouped" } as never);
+
+        // The delete rejects before it changes anything: the thread is still there, so the error stands and the install stays busy.
+        const before = vi.spyOn(remove, "handler").mockRejectedValueOnce(new Error("hand-off failed"));
+
+        await expect(uninstall()).rejects.toThrow("hand-off failed");
+        before.mockRestore();
+
+        const row = await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { pluginSlug: "grouped" } }));
+
+        // Let the lease go so the retry below can start again.
+        await harness.run(async (context: any) => await context.db.patch("pluginInstalls", row._id, { leaseUntil: 1 }));
+
+        // The delete commits and then the hand-off rejects: the claim step here removes the thread, so it is gone when the call rejects.
+        const claim = registry.get("plugins_uninstall_action:claimGroup") as { handler: (...args: any[]) => Promise<unknown> };
+        const realClaim = claim.handler.bind(claim);
+        const claimSpy = vi.spyOn(claim, "handler").mockImplementationOnce(async (context: any, args: unknown) => {
+            const claimed = await realClaim(context, args);
+
+            await context.db.delete("threads", group._id);
+
+            return claimed;
+        });
+        const after = vi.spyOn(remove, "handler").mockRejectedValueOnce(new Error("hand-off failed"));
+
+        try {
+            expect(await uninstall()).toMatchObject({ kept: [], removed: 3 });
+        } finally {
+            after.mockRestore();
+            claimSpy.mockRestore();
+        }
+
+        expect(await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { pluginSlug: "grouped" } }))).toBeNull();
+    }, 30_000);
+
     it("refuses a preview of a plugin that holds an entry install would refuse", async () => {
         const blocked = buildBundleMarkdown({
             description: "",

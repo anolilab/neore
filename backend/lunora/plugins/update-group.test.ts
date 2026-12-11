@@ -50,6 +50,7 @@ const MODULES = {
     plugins_install_action: async () => await import("./install-action"),
     plugins_install_steps: async () => await import("./install-steps"),
     plugins_repair_resume: async () => await import("./repair-resume"),
+    plugins_uninstall_action: async () => await import("./uninstall-action"),
     plugins_update: async () => await import("./update"),
     plugins_update_apply: async () => await import("./update-apply"),
     skills_bundle: async () => await import("../skills/bundle"),
@@ -311,6 +312,19 @@ describe("plugin update with group chats", () => {
         expect(await firstGroup()).toMatchObject({ pluginMarker: before.pluginMarker, title: "My own title" });
     });
 
+    it("keeps and detaches a dropped group whose owner set a custom system prompt, with no message sent", async () => {
+        await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
+
+        const [before] = await groups();
+
+        await run(async (context) => await context.db.patch("threads", before._id, { customSystemPrompt: "Answer in French." }));
+
+        const result = await update(await fileOf(["analyst", "critic"], undefined, "1.1.0"));
+
+        expect(result.version).toBe("1.1.0");
+        expect(await firstGroup()).toMatchObject({ _id: before._id, customSystemPrompt: "Answer in French.", pluginInstallId: "", pluginMarker: "" });
+    });
+
     it("deletes a dropped group with no messages, with its link, and leaves the skills linked", async () => {
         await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
 
@@ -476,6 +490,36 @@ describe("plugin update with group chats", () => {
         expect(result.applied).toEqual(expect.arrayContaining(["group:panel", "skill:critic"]));
         expect(await groups()).toHaveLength(0);
         expect(await skillBySlug("critic")).toBeNull();
+    });
+
+    it("finishes the update when the delete of a dropped group rejects after the thread is gone", async () => {
+        await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
+
+        const [group] = await groups();
+        const retire = procedureAt("plugins_update_apply", "retireGroupChild") as { handler: (...args: any[]) => Promise<unknown> };
+        const realRetire = retire.handler.bind(retire);
+        const remove = procedureAt("agent_threads", "deleteAllForThreadIdAsync") as { handler: (...args: unknown[]) => unknown };
+        // The step that hands out the thread also removes it, so it is gone when the page call rejects.
+        const retireSpy = vi.spyOn(retire, "handler").mockImplementationOnce(async (context: any, args: unknown) => {
+            const outcome = await realRetire(context, args);
+
+            await context.db.delete("threads", group._id);
+
+            return outcome;
+        });
+        const removeSpy = vi.spyOn(remove, "handler").mockRejectedValueOnce(new Error("hand-off failed"));
+
+        try {
+            const result = await update(await fileOf(["analyst"], undefined, "1.1.0"));
+
+            expect(result.skipped).toStrictEqual([]);
+            expect(result.applied).toEqual(expect.arrayContaining(["group:panel"]));
+        } finally {
+            removeSpy.mockRestore();
+            retireSpy.mockRestore();
+        }
+
+        expect(await installRow()).toMatchObject({ status: "installed", version: "1.1.0" });
     });
 
     it("refuses before it writes when a group names a skill that is gone", async () => {

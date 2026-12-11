@@ -361,7 +361,13 @@ export const failUpdate = internalMutation
             return { next: last.entryKey, nextId: last._id as string, partial };
         }
 
-        await patchInstallIf(ctx, args.installId as Id<"pluginInstalls">, args.generation, { partial, status: "installed", updatedAt: ctx.now });
+        await patchInstallIf(ctx, args.installId as Id<"pluginInstalls">, args.generation, {
+            partial,
+            status: "installed",
+            // Back at its old version: the failed target no longer shows as pending (same as the value repair writes).
+            ...(install.targetVersion !== undefined && { targetVersion: install.version }),
+            updatedAt: ctx.now,
+        });
 
         return { partial };
     });
@@ -548,7 +554,9 @@ export const setAsideChild = internalMutation
         if (
             (await skillRowHash(skill)) !== link.contentHash ||
             skillVisibility(skill) !== "private" ||
-            (await groupUsing(ctx, skill._id as string, args.userId))
+            (await groupUsing(ctx, skill._id as string, args.userId)) ||
+            // A rated skill is detached, not deleted, when it goes (`removeChild`), so it would not free the slot the exemption assumes.
+            (await hasRatings(ctx, skill._id))
         ) {
             return false;
         }
@@ -737,6 +745,10 @@ const groupThreadHash = async (thread: Doc<"threads">, keyById: ReadonlyMap<stri
         (skillId) => keyById.get(skillId),
     );
 
+/** Whether the owner changed a group chat since the plugin made it: its hashed fields, or a custom system prompt (a plugin group never sets one). */
+const groupThreadEdited = async (thread: Doc<"threads">, link: Doc<"pluginItems">, keyById: ReadonlyMap<string, string>): Promise<boolean> =>
+    thread.customSystemPrompt !== undefined || (await groupThreadHash(thread, keyById)) !== link.contentHash;
+
 /** The group thread a marker names, if it is the owner's. */
 const groupThreadFor = async (ctx: Pick<MutationCtx, "db">, installId: string, entryKey: string, userId: string) => {
     const thread = await ctx.db
@@ -791,7 +803,7 @@ export const updateGroupChild = internalMutation
 
         const { idByKey, keyById } = await pluginSkillMaps(ctx, args.installId, args.userId);
 
-        if ((await groupThreadHash(thread, keyById)) !== link.contentHash) {
+        if (await groupThreadEdited(thread, link, keyById)) {
             throw new LunoraError("CONFLICT", `The group chat for "${args.entryKey}" was edited, so it is kept as it is`);
         }
 
@@ -934,7 +946,7 @@ export const retireGroupChild = internalMutation
         if (!message && !pin) {
             const { keyById } = await pluginSkillMaps(ctx, args.installId, args.userId);
 
-            edited = (await groupThreadHash(thread, keyById)) !== link.contentHash;
+            edited = await groupThreadEdited(thread, link, keyById);
         }
 
         if (message || pin || edited) {

@@ -11,7 +11,7 @@
  * moved on, so two chains (a sweep while one is running) cannot both advance. Each thread is reconciled, not appended, so a
  * thread the triggers already indexed, or edited mid-walk, comes out right.
  */
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
@@ -20,8 +20,8 @@ import { isAccountDeletionUnderway } from "../../gdpr/deletion-guard";
 import { currentUserShard } from "../../lib/shard-context";
 import { mutationStore, reconcileThreadIndex } from "./skill-index";
 
-/** Threads one step indexes. */
-export const THREADS_PER_STEP = 50;
+/** Threads one step indexes. Whole thread documents are read (the query has no field selection), and one mutation runs up to {@link INLINE_STEPS} steps, so the page is small. */
+export const THREADS_PER_STEP = 25;
 
 /** Indexes one page. Returns the cursor for the next step, or `undefined` when the walk is over or this step was stale. */
 const walk = async (ctx: MutationCtx, userId: string, cursor: string | null): Promise<string | undefined> => {
@@ -31,10 +31,19 @@ const walk = async (ctx: MutationCtx, userId: string, cursor: string | null): Pr
         return undefined;
     }
 
-    const { continueCursor, isDone, page } = await ctx.db
-        .query("threads")
-        .withIndex("by_userId", (q) => q.eq("userId", userId))
-        .paginate({ cursor, numItems: THREADS_PER_STEP });
+    const pageAt = (at: string | null) =>
+        ctx.db
+            .query("threads")
+            .withIndex("by_userId", (q) => q.eq("userId", userId))
+            .paginate({ cursor: at, numItems: THREADS_PER_STEP });
+    // A cursor the server no longer reads (`INVALID_CURSOR`, minted by an older build) restarts the walk; the patch below replaces it.
+    const { continueCursor, isDone, page } = await pageAt(cursor).catch((error: unknown) => {
+        if (cursor === null || !(error instanceof LunoraError) || error.code !== "INVALID_CURSOR") {
+            throw error;
+        }
+
+        return pageAt(null);
+    });
     const store = mutationStore(ctx);
 
     for (const thread of page) {

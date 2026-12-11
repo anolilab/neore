@@ -1442,6 +1442,56 @@ describe("reassignGlobalRows", () => {
         }
     });
 
+    it("keeps a duplicate install until a later call finds nothing left to detach, so a failed commit leaves it for a retry", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            const base = {
+                contentHash: "a".repeat(64),
+                createdAt: 0,
+                generation: 1,
+                pluginSlug: "dup",
+                status: "installed" as const,
+                updatedAt: 0,
+                version: "1.0.0",
+            };
+            const guestId = await harness.run(async (context: any) => {
+                await context.db.insert("pluginInstalls", { ...base, userId: "user" });
+
+                const id = await context.db.insert("pluginInstalls", { ...base, userId: "guest" });
+
+                await context.db.insert("skills", {
+                    description: "d",
+                    instructions: "i",
+                    name: "dup",
+                    pluginInstallId: id,
+                    pluginMarker: `${id}:skill:dup`,
+                    slug: "dup",
+                    userId: "user",
+                });
+
+                return id;
+            });
+            const installOf = async () => await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: guestId } }));
+
+            // The call that detaches the skill leaves the install in place: its detaches may still roll back with the shard.
+            await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+            expect(await installOf()).toBeTruthy();
+
+            for (let call = 0; call < 5; call += 1) {
+                const { done } = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+                if (done) {
+                    break;
+                }
+            }
+
+            expect(await installOf()).toBeNull();
+        } finally {
+            harness.close();
+        }
+    });
+
     it("deletes the guest's leftover install slots, a few a call, once it has no install left", async () => {
         const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
 

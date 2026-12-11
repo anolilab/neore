@@ -8,7 +8,7 @@
  * stopped one, an update that rewrites the skill, and every path that detaches a skill from its plugin.
  */
 import type { Doc } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { patchRow } from "../lib/patch";
 
 type Context = Pick<MutationCtx, "db">;
@@ -47,7 +47,7 @@ export const slugToRestore = async (ctx: Context, skill: Doc<"skills">): Promise
  * Whether anyone rated the skill. Deleting its ratings costs two global statements each, so a plugin removal detaches a rated skill
  * (it stays as the person's own) rather than risk the statement budget.
  */
-export const hasRatings = async (ctx: Context, skillId: Doc<"skills">["_id"]): Promise<boolean> => {
+export const hasRatings = async (ctx: Pick<QueryCtx, "db">, skillId: Doc<"skills">["_id"]): Promise<boolean> => {
     const stats = await ctx.db.skillStats.findFirst({ consistency: "primary", where: { skillId } });
 
     return (stats?.ratingCount ?? 0) > 0;

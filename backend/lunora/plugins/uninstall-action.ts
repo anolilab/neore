@@ -6,7 +6,8 @@ import { LunoraError, v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
-import { internalMutation } from "../_generated/server";
+import type { ActionCtx } from "../_generated/server";
+import { internalMutation, internalQuery } from "../_generated/server";
 import { authAction } from "../lib/crpc";
 import { claimGroupForDelete, finishUninstallRows, SKILLS_PER_CALL, uninstallRows } from "./uninstall";
 
@@ -28,6 +29,21 @@ export const claimGroup = internalMutation
     .input({ generation: v.number(), installId: v.string().max(128), threadId: v.string().max(128) })
     .output(v.boolean())
     .mutation(async ({ args, ctx }) => await claimGroupForDelete(ctx, args.installId, args.generation, args.threadId));
+
+export const groupChatGone = internalQuery
+    .input({ threadId: v.string().max(128) })
+    .output(v.boolean())
+    .query(async ({ args, ctx }) => (await ctx.db.threads.findFirst({ consistency: "primary", where: { _id: args.threadId as Id<"threads"> } })) === null);
+
+/**
+ * A page call of the group-chat deletion that rejected. The scheduler hand-off runs after the commit, so it can fail once the thread
+ * row is already gone: then the delete is done and the caller goes on. A thread that is still there rethrows `error`.
+ */
+export const rethrowUnlessGone = async (ctx: Pick<ActionCtx, "runQuery">, threadId: string, error: unknown): Promise<void> => {
+    if (!(await ctx.runQuery(internal.plugins.uninstall_action.groupChatGone, { threadId }))) {
+        throw error;
+    }
+};
 
 export const finishUninstall = internalMutation
     .input({
@@ -87,12 +103,23 @@ export const uninstallPlugin = authAction
                 | undefined;
 
             for (;;) {
-                const page = await ctx.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, {
-                    ...next,
-                    pluginGeneration: begun.generation,
-                    pluginInstallId: begun.installId,
-                    threadId: threadId as Id<"threads">,
-                });
+                const page = await ctx
+                    .runMutation(internal.agent.threads.deleteAllForThreadIdAsync, {
+                        ...next,
+                        pluginGeneration: begun.generation,
+                        pluginInstallId: begun.installId,
+                        threadId: threadId as Id<"threads">,
+                    })
+                    .catch(async (error: unknown) => {
+                        await rethrowUnlessGone(ctx, threadId, error);
+
+                        return null;
+                    });
+
+                if (page === null) {
+                    removedGroups += 1;
+                    break;
+                }
 
                 if (page.kept === true) {
                     keptGroups.push(threadId);

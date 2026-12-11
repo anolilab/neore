@@ -494,6 +494,14 @@ export const deleteSkillRows = async (context: MutationContext, skillId: Id<"ski
         await context.db.delete("userSkills", userSkill._id);
     }
 
+    // Revisions are shard rows (no D1 statements) and keep the instructions and the author, so they go with the skill.
+    const history = await context.db
+        .query("skillHistory")
+        .withIndex("by_skill_version", (query) => query.eq("skillId", skillId))
+        .collect();
+
+    await Promise.all(history.map((row) => context.db.delete("skillHistory", row._id)));
+
     await context.db.delete("skills", skillId);
 
     // Invalidate cache

@@ -13,6 +13,8 @@ import { internalQuery } from "../_generated/server";
 import { authAction, rateLimit } from "../lib/crpc";
 import { requirePluginFeature } from "./gate";
 import { requireOwnerShard } from "./owner-shard";
+import { hasRatings } from "./set-aside";
+import { rethrowUnlessGone } from "./uninstall-action";
 import { childOps, importFailure } from "./install-ops";
 import { assertSelectionImportable, BundleImportError, runBundleImport } from "../skills/bundle-plan";
 import type { PlanEntry } from "../skills/bundle-plan";
@@ -141,7 +143,8 @@ export const loadInstalledForUpdate = internalQuery
                         skill.userId === args.userId &&
                         currentHash === link.contentHash &&
                         skill.pluginSetAsideAt === undefined &&
-                        (await indexedGroupNames(ctx, args.userId, skill._id as string)) === false
+                        (await indexedGroupNames(ctx, args.userId, skill._id as string)) === false &&
+                        !(await hasRatings(ctx, skill._id))
                     ) {
                         sureToGo.push({ entryKey: link.entryKey, slug: skill.slug });
                     }
@@ -634,14 +637,24 @@ export const updatePlugin = authAction
                     let kept = false;
 
                     for (;;) {
-                        const page = await ctx.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, {
-                            ...next,
-                            detachSkills: false,
-                            expectedGroupFingerprint: fingerprint,
-                            pluginGeneration: generation,
-                            pluginInstallId: installed.installId,
-                            threadId: threadId as Id<"threads">,
-                        });
+                        const page = await ctx
+                            .runMutation(internal.agent.threads.deleteAllForThreadIdAsync, {
+                                ...next,
+                                detachSkills: false,
+                                expectedGroupFingerprint: fingerprint,
+                                pluginGeneration: generation,
+                                pluginInstallId: installed.installId,
+                                threadId: threadId as Id<"threads">,
+                            })
+                            .catch(async (error: unknown) => {
+                                await rethrowUnlessGone(ctx, threadId, error);
+
+                                return null;
+                            });
+
+                        if (page === null) {
+                            break;
+                        }
 
                         if (page.kept === true) {
                             kept = true;

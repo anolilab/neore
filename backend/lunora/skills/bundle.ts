@@ -641,13 +641,6 @@ export const removeImportedItem = internalMutation
             }
 
             if (skill) {
-                // The history rows are this import's own, written by `createSkill`; `deleteSkill` keeps them.
-                const history = await ctx.db
-                    .query("skillHistory")
-                    .withIndex("by_skill_version", (q) => q.eq("skillId", skill._id))
-                    .collect();
-
-                await Promise.all(history.map(async (row) => await ctx.db.delete("skillHistory", row._id)));
                 await deleteSkillRows(ctx, skill._id, userId);
             }
         } else if (kind === "trigger") {

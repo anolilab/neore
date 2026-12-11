@@ -2498,8 +2498,12 @@ export const mergePluginInstallsPage = async (ctx: MutationCtx, from: string, to
             statements += 2;
         }
 
-        // The install goes last, once nothing names it; a call that left rows behind is followed by another.
-        if (more || links.page.length > PLUGIN_MERGE_CHILDREN) {
+        // The install goes last, in a call that found nothing left to detach: the trigger and chat detaches above commit with the shard,
+        // the install delete is a global write that stays even if that commit fails, and a retry could then not find the children. A
+        // call that touched any row is followed by another.
+        const touched = skills.page.length > 0 || triggers.length > 0 || groups.length > 0 || links.page.length > 0;
+
+        if (more || touched || links.page.length > PLUGIN_MERGE_CHILDREN) {
             // The lease lapses so the next call (which skips an install under a live lease) claims the drop again. Between two calls an
             // uninstall may take the lapsed install over (update and repair refuse its status); the next claim then fails and waits for it.
             await ctx.db.patchIf("pluginInstalls", install._id, { patch: { leaseUntil: ctx.now }, where: { generation: claimedGeneration } });

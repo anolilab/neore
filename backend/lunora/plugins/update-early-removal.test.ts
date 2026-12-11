@@ -192,6 +192,44 @@ describe("plugin update: early removal", () => {
         expect(again.plan.every((step) => step.action === "same")).toBe(true);
     });
 
+    it("does not set aside a rated skill the update drops, so a free account at the limit is not left over it", async () => {
+        await completeIndex();
+
+        const rated = (await rowE())!;
+
+        await run(async (context) => {
+            const stats = await context.db.skillStats.findFirst({ where: { skillId: rated._id } });
+
+            await context.db.patch("skillStats", stats._id, { rating: 5, ratingCount: 1 });
+        });
+
+        // A rated skill is detached, not deleted, when it goes: it would not free the slot, so the create is refused as it always was.
+        await expect(apply(await fileOf(SWAPPED, "1.1.0"))).rejects.toThrow();
+
+        expect(await setAsideRows()).toHaveLength(0);
+        expect(await skillSlugs()).toStrictEqual(["a", "b", "c", "d", "e"]);
+    });
+
+    it("a failed update that returns the install to installed clears the pending target version", async () => {
+        session.plan = "premium";
+        await completeIndex();
+
+        const next = await fileOf([...FIVE.slice(0, 4), ["f", "f"]], "1.1.0");
+        const create = procedureAt("skills_create_skill", "createPluginSkill") as { handler: (...args: unknown[]) => unknown };
+        const spy = vi.spyOn(create, "handler").mockRejectedValueOnce(new Error("create failed"));
+
+        try {
+            await expect(apply(next)).rejects.toThrow();
+        } finally {
+            spy.mockRestore();
+        }
+
+        const row = await installRow();
+
+        expect(row).toMatchObject({ status: "installed", version: "1.0.0" });
+        expect(row.targetVersion ?? row.version).toBe("1.0.0");
+    });
+
     it("keeps today's order when the owner's index is not complete: the free limit refuses the create", async () => {
         const next = await fileOf(SWAPPED, "1.1.0");
 
