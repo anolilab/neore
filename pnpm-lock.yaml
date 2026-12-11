@@ -929,8 +929,8 @@ catalogs:
       specifier: 0.19.1
       version: 0.19.1
     mermaid:
-      specifier: 12.4.1
-      version: 12.4.1
+      specifier: 12.3.0
+      version: 12.3.0
   tanstack:
     '@tanstack/eslint-plugin-query':
       specifier: 5.108.7
@@ -2122,7 +2122,7 @@ importers:
         version: 1.66.6
       mermaid:
         specifier: catalog:syntax
-        version: 12.4.1
+        version: 12.3.0
       motion:
         specifier: catalog:animation
         version: 15.0.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -20331,8 +20331,8 @@ packages:
   mermaid@11.17.2:
     resolution: {integrity: sha512-V6K3C8EBdEsPFZXSKMJe6ppQOENxuHARr9GvHX4hh47lAbhMRD9qf4oEK7LoaRQxULMa80/qt5gHO73aCleBBg==}
 
-  mermaid@12.4.1:
-    resolution: {integrity: sha512-8uCLCSeow+N6CrNzAB54lbNFipC1DOPXZeOTeSlfvJaNUohg0A9eebmJNxs4Ik/OyEDqmF2thvyCzkwkmNnTtg==}
+  mermaid@12.3.0:
+    resolution: {integrity: sha512-4113TdXeLAsMruJ79OpFL5O8+LTFXhQqZ260rF3tgUmiNAtRm4Uume04I+65PRN6yZ69J4f8rVYWW8zRk65UYw==}
     engines: {node: '>=22.12.0'}
 
   metro-babel-transformer@0.87.3:
@@ -43269,7 +43269,7 @@ snapshots:
       ts-dedent: 2.3.0
       uuid: 14.0.3
 
-  mermaid@12.4.1:
+  mermaid@12.3.0:
     dependencies:
       '@braintree/sanitize-url': 7.1.2
       '@iconify/utils': 3.1.8

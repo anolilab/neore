@@ -406,10 +406,10 @@ catalogs:
     katex: 0.19.1
     # The web build runs THIS 12.x copy: `apps/web/vite.config.ts` aliases every `mermaid` import to its
     # `dist/mermaid.esm.min.mjs`, even though `@streamdown/mermaid` depends on `mermaid ^11` and installs its
-    # own 11.x copy that nothing in the web build loads. The 12.x minified file parses in Vite's es-module-lexer
-    # (the web build passes on it). 12 lays out and colours diagrams differently from 11: look at an existing
-    # diagram in the web build after a bump.
-    mermaid: 12.4.1
+    # own 11.x copy that nothing in the web build loads. The 12.x minified file parses in Vite's es-module-lexer.
+    # 12 lays out and colours diagrams differently from 11: look at an existing diagram in the web build after
+    # a bump. Held at 12.3.0 (12.4.1 is out): its diagrams were not compared here.
+    mermaid: 12.3.0
   tanstack:
     "@tanstack/eslint-plugin-query": 5.108.7
     "@tanstack/eslint-plugin-router": 1.163.0

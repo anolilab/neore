@@ -303,7 +303,10 @@ export default defineConfig(async ({ mode }) => {
             // Deduplicate React to prevent multiple instances when fumadocs packages are bundled.
             // Without this, packages in ssr.noExternal can end up with their own React copy,
             // causing hook errors like "Cannot read properties of null (reading 'useMemo')".
-            dedupe: ["react", "react-dom", "react/jsx-runtime"],
+            // `@lunora/react` for the same reason: its context lives in the module, so a second peer-hashed copy (the web app and
+            // `packages/client-runtime` resolving different ones) makes the shared hooks throw "useLunora must be used inside
+            // <LunoraProvider />" beside a mounted provider. The Storybook config dedupes it the same way.
+            dedupe: ["react", "react-dom", "react/jsx-runtime", "@lunora/react"],
             tsconfigPaths: true,
         },
         server: {
