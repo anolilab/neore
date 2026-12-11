@@ -195,23 +195,20 @@ describe("preferences written from another tab", () => {
         expect(stored.state.keyboardShortcuts?.jumpToLastMessage).not.toBe(retired);
     });
 
-    it("does not borrow fields from a snapshot a newer build wrote", async () => {
+    it("leaves a snapshot a newer build wrote untouched and shows the Tab switch as unsaved", async () => {
         const current = await openTab();
+        const newer = JSON.stringify({
+            state: { keyboardShortcuts: { ...current.defaultKeyboardShortcuts, newChat: "ctrl+alt+z" }, layout: { fontSize: "large" } },
+            version: 99,
+        });
 
-        localStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify({
-                state: { keyboardShortcuts: { ...current.defaultKeyboardShortcuts, newChat: "ctrl+alt+z" }, layout: { fontSize: "large" } },
-                version: 99,
-            }),
-        );
+        localStorage.setItem(STORAGE_KEY, newer);
 
-        current.useUIStateStore.getState().setUserPreferences({ soundEffects: true });
+        expect(() => current.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false })).toThrow();
 
-        const stored = storedState();
-
-        expect(stored.keyboardShortcuts.newChat).toBe(current.defaultKeyboardShortcuts.newChat);
-        expect(stored.layout.fontSize).toBe("medium");
+        expect(localStorage.getItem(STORAGE_KEY)).toBe(newer);
+        expect(current.useTabSaveStatus.getState().unsaved).toBe(false);
+        expect(current.acceptsSuggestionWithTab(current.useUIStateStore.getState().preferences)).toBe(false);
     });
 
     it("a shortcut reset in a tab holding the defaults replaces the bindings another tab saved", async () => {

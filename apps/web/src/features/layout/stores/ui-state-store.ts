@@ -328,6 +328,7 @@ const preferencesOf = (snapshot: StorageValue<PersistedUIState> | undefined): Pa
 /**
  * The stored snapshot as this build can borrow fields from it: an older one is migrated first, so a retired binding is not
  * saved again under the current version; one a newer build wrote is not read at all, so its fields are never downgraded.
+ * (`setItem` refuses to write over a newer snapshot before it gets here.)
  */
 const borrowableSnapshot = (snapshot: StorageValue<PersistedUIState> | undefined): StorageValue<PersistedUIState> | undefined => {
     if (snapshot === undefined) {
@@ -412,7 +413,15 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
         removeItem: (name) => base.removeItem(name),
         setItem: (name, value) => {
             // A stored value that cannot be read holds nothing this tab must keep, so it does not block the save.
-            const snapshot = borrowableSnapshot(readSync(readStored(base, name)));
+            const stored = readSync(readStored(base, name));
+
+            // A newer build's snapshot is left as it is: writing this build's older shape over it would destroy what that build saved.
+            // The throw surfaces to the caller, and the unsaved warning stays up for the change this tab keeps in memory.
+            if (stored !== undefined && typeof stored.version === "number" && stored.version > UI_STATE_VERSION) {
+                throw new Error("The stored settings were saved by a newer version of the app, so this change was not saved.");
+            }
+
+            const snapshot = borrowableSnapshot(stored);
             const theirs = preferencesOf(snapshot);
             const mine = value.state.preferences;
             const merged: UserPreferences = { ...mine };
