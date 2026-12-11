@@ -247,10 +247,14 @@ describe(saveFromUrl, () => {
             expect(clickedLinks()).toEqual([{ download: "x.csv", href: "https://api.test/x", target: "_blank" }]);
             expect(settled).toBe(true);
         } finally {
-            // Released even when an assertion fails, so the save settles and the fake clock is restored.
+            // Released even when an assertion fails, so the save settles and the fake clock is restored even if the save rejects.
             rejectNotice(new Error("notice failed"));
-            await saving;
-            vi.useRealTimers();
+
+            try {
+                await saving;
+            } finally {
+                vi.useRealTimers();
+            }
         }
     });
 
