@@ -112,21 +112,25 @@ export const useSkills = (): SkillsState => {
             setAction((current) => {
                 return { pending: { ...current.userId === userId ? current.pending : NO_PENDING, [skill.id]: isEnabled }, userId };
             });
-            settleQuietly(async () => {
-                try {
-                    const message = await setSkillEnabled(getClient(), skill.id, isEnabled);
+            const write = async () => {
+                const message = await setSkillEnabled(getClient(), skill.id, isEnabled);
 
-                    if (message === undefined && watchRef.current === watch) {
-                        // The list read after the write is the truth either way: when it fails, the switch is released
-                        // instead of waiting for a frame that may not come.
-                        await watch?.refresh();
-                    }
-
-                    setAction((current) => settleSwitch(current, userId, skill.id, message));
-                } finally {
-                    inFlight.current.delete(key);
+                if (message === undefined && watchRef.current === watch) {
+                    // The list read after the write is the truth either way: when it fails, the switch is released
+                    // instead of waiting for a frame that may not come.
+                    await watch?.refresh();
                 }
-            });
+
+                setAction((current) => settleSwitch(current, userId, skill.id, message));
+            };
+
+            settleQuietly(
+                // `finally` on the promise, not a `try` block: the React Compiler skips a hook that has one.
+                // eslint-disable-next-line unicorn/prefer-await -- see above
+                write().finally(() => {
+                    inFlight.current.delete(key);
+                }),
+            );
         },
         [control.disabled, pending, userId],
     );
