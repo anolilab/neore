@@ -474,20 +474,20 @@ describe("a changed trigger that cannot be planned", () => {
         });
         const contentHash = await bodyHash(body);
         const markdown = withPluginHeader(body, { contentHash, slug: SLUG, version: "1.1.0" });
-        const preview = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown } as never)) as PreviewResult;
+        const { page } = await harness.run(async (context: any) => await context.db.pluginInstalls.findMany({ where: { userId: OWNER } }));
 
+        // The preview refuses what the apply would, so the person is not shown an update that cannot run.
+        await expect(as().action(procedureAt("plugins_update", "previewUpdate"), { markdown } as never)).rejects.toThrow("not available");
         await expect(
             as().action(procedureAt("plugins_update", "updatePlugin"), {
                 confirmDowngrade: false,
                 contentHash,
-                expectedGeneration: preview.generation,
-                expectedInstallId: preview.installId,
-                expectedVersion: preview.targetVersion,
+                expectedGeneration: page[0].generation,
+                expectedInstallId: page[0]._id,
+                expectedVersion: "1.1.0",
                 markdown,
             } as never),
         ).rejects.toThrow("not available");
-
-        const { page } = await harness.run(async (context: any) => await context.db.pluginInstalls.findMany({ where: { userId: OWNER } }));
 
         expect(page[0]).toMatchObject({ status: "installed", version: "1.0.0" });
     });

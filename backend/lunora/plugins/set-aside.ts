@@ -33,9 +33,24 @@ export const slugToRestore = async (ctx: Context, skill: Doc<"skills">): Promise
         return skill.slug;
     }
 
+    // Only while the skill still holds the moved slug: an owner rename since then stays.
+    if (skill.slug !== setAsideSlug(skill.pluginSetAsideSlug, skill.pluginSetAsideAt)) {
+        return skill.slug;
+    }
+
     const holder = await ctx.db.skills.findFirst({ consistency: "primary", where: { slug: skill.pluginSetAsideSlug, userId: skill.userId } });
 
     return holder === null ? skill.pluginSetAsideSlug : skill.slug;
+};
+
+/**
+ * Whether anyone rated the skill. Deleting its ratings costs two global statements each, so a plugin removal detaches a rated skill
+ * (it stays as the person's own) rather than risk the statement budget.
+ */
+export const hasRatings = async (ctx: Context, skillId: Doc<"skills">["_id"]): Promise<boolean> => {
+    const stats = await ctx.db.skillStats.findFirst({ consistency: "primary", where: { skillId } });
+
+    return (stats?.ratingCount ?? 0) > 0;
 };
 
 /**

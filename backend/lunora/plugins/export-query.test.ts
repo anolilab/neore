@@ -1,6 +1,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { measureDb } from "../../test/db-cost";
 import schema from "../schema";
 import { createPluginSkill } from "../skills/create-skill";
 import { skillRowHash } from "./entry-hash";
@@ -81,6 +82,32 @@ describe("the plugin queries over linked children", () => {
         const { skillIds } = await installed(["analyst"]);
 
         expect(await select(skillIds)).toMatchObject({ slug: SLUG, version: "1.0.0" });
+    });
+
+    it("hashes no child when the selection leaves one of the plugin's skills out", async () => {
+        const { skillIds } = await installed(["analyst", "critic"]);
+
+        const { cost, result } = await measureDb(async () => await select(skillIds.slice(0, 1)));
+
+        expect(result).toBeNull();
+        // The one read of the picked skill; hashing the two children would read both again.
+        expect(cost.byTable.skills).toBeLessThanOrEqual(1);
+    });
+
+    it("stops hashing at the first child that was edited", async () => {
+        const { skillIds } = await installed(["analyst", "critic"]);
+
+        await run(async (context) => {
+            for (const id of skillIds) {
+                await context.db.patch("skills", id, { instructions: "Edited." });
+            }
+        });
+
+        const { cost, result } = await measureDb(async () => await select(skillIds));
+
+        expect(result).toBeNull();
+        // Two reads of the picked skills and one of the first child; the second child is never read.
+        expect(cost.byTable.skills).toBeLessThanOrEqual(3);
     });
 
     it("exports as a plain bundle when a skill was shared beyond its owner", async () => {

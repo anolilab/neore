@@ -48,7 +48,7 @@ import { liveHashOf } from "./live-hash";
 import { recordMissingRevision } from "./pending-history";
 import { LEASE_MS, markerFor, parseMarker } from "./logic";
 import { refuseWhileErasing } from "./owner-shard";
-import { detachSkill, setAsideSlug } from "./set-aside";
+import { detachSkill, hasRatings, setAsideSlug } from "./set-aside";
 import { groupUsing, restoreSetAsideBatch } from "./set-aside-settle";
 
 export const beginUpdate = internalMutation
@@ -613,7 +613,7 @@ export const removeChild = internalMutation
 
                 // A skill shared beyond its owner may sit in another person's group chat, on a shard this step cannot scan, and a skill
                 // the owner's own group chat names must keep its participant. Either is kept, detached from the plugin that no longer has it.
-                if (skillVisibility(skill) !== "private" || (await groupUsing(ctx, skill._id as string, args.userId))) {
+                if (skillVisibility(skill) !== "private" || (await groupUsing(ctx, skill._id as string, args.userId)) || (await hasRatings(ctx, skill._id))) {
                     await detachSkill(ctx, skill);
                     await ctx.db.delete("pluginItems", link._id as Id<"pluginItems">);
 

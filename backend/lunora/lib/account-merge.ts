@@ -2512,8 +2512,47 @@ export const mergePluginInstallsPage = async (ctx: MutationCtx, from: string, to
         return { done: false, statements };
     }
 
+    if (page.length === 0) {
+        return await dropGuestSlots(ctx, from, statements);
+    }
+
     // A skipped install is still the guest's: `busy` asks the caller to try again later, not at once.
     return { done: !busy && page.length <= PLUGIN_MERGE_INSTALLS, statements, ...(busy && { busy }) };
+};
+
+/** Slots one `dropGuestSlots` call deletes: a read of the slot's install and a delete (2) each, within the ceiling above. */
+const PLUGIN_MERGE_SLOTS = 4;
+
+/**
+ * Once the guest has no install left, deletes the slots still under its id: a create that stopped between claiming the slot and
+ * inserting or settling the install leaves one that nothing else removes. A slot a live create may still finish (no install row yet,
+ * younger than the install lease) is left.
+ */
+const dropGuestSlots = async (ctx: MutationCtx, from: string, spent: number): Promise<{ done: boolean; statements: number }> => {
+    const { page } = await ctx.db.pluginInstallSlots.findMany({ consistency: "primary", limit: PLUGIN_MERGE_SLOTS + 1, where: { userId: from } });
+    // The read is counted only when it found slots: the caller reports these statements as rows moved, and an empty read moved none.
+    let statements = spent + (page.length > 0 ? 1 : 0);
+    let deleted = 0;
+
+    for (const slot of page.slice(0, PLUGIN_MERGE_SLOTS)) {
+        const held =
+            slot.installId === undefined
+                ? slot.createdAt + LEASE_MS >= ctx.now
+                : Boolean(await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { _id: slot.installId as Id<"pluginInstalls"> } }));
+
+        statements += slot.installId === undefined ? 0 : 1;
+
+        if (held) {
+            continue;
+        }
+
+        await ctx.db.delete("pluginInstallSlots", slot._id);
+        statements += 2;
+        deleted += 1;
+    }
+
+    // Slots left that this call could not delete are not waited for: only a call that made progress asks for another.
+    return { done: page.length <= PLUGIN_MERGE_SLOTS || deleted === 0, statements };
 };
 
 export const reassignGlobalRows = internalMutation

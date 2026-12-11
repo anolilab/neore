@@ -39,8 +39,9 @@ import { MAX_LENGTH } from "../lib/validators";
 import type { BundleItem, SkillSource } from "./bundle-format";
 import { withPluginHeader } from "../plugins/export";
 import { heldInstall } from "../plugins/held-install";
-import { skillRowHash } from "../plugins/entry-hash";
-import { bodyHash } from "../plugins/logic";
+import { skillRowHash, triggerRowHash } from "../plugins/entry-hash";
+import { bodyHash, parseMarker } from "../plugins/logic";
+import { groupUsing } from "../plugins/set-aside-settle";
 import { BUNDLE_LIMITS, buildBundleMarkdown, groupItemOf, isCustomModel, parseBundleMarkdown, skillItemOf, triggerItemOf } from "./bundle-format";
 import type { PlanEntry, PlanEnv } from "./bundle-plan";
 import { assertSelectionImportable, BundleImportError, entryKey, mayRetryImport, planBundle, runBundleImport, skillLimitFor } from "./bundle-plan";
@@ -634,6 +635,11 @@ export const removeImportedItem = internalMutation
                 return { kept: true };
             }
 
+            // A plugin rollback also keeps a skill a group chat of the owner names meanwhile; it errs toward "used", which only leaves the skill for repair.
+            if (skill && lease && (await groupUsing(ctx, skill._id as string, userId))) {
+                return { kept: true };
+            }
+
             if (skill) {
                 // The history rows are this import's own, written by `createSkill`; `deleteSkill` keeps them.
                 const history = await ctx.db
@@ -649,6 +655,17 @@ export const removeImportedItem = internalMutation
 
             if (trigger && trigger.userId !== userId) {
                 return forbidden();
+            }
+
+            // A plugin rollback keeps a trigger the owner edited since it was created: its live hash no longer matches the link's.
+            if (trigger && lease) {
+                const entryKey = parseMarker(trigger.pluginMarker ?? "")?.entryKey;
+                const { page: links } = await ctx.db.pluginItems.findMany({ consistency: "primary", where: { installId: lease.installId } });
+                const link = links.find((row) => row.kind === "trigger" && row.entryKey === entryKey);
+
+                if (link && (await triggerRowHash(trigger)) !== link.contentHash) {
+                    return { kept: true };
+                }
             }
 
             if (trigger) {

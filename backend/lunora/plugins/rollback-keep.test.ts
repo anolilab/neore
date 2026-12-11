@@ -1,0 +1,188 @@
+/**
+ * What a plugin rollback, a set-aside restore and a set-aside drop keep: a skill a group names, an edited trigger, an owner's rename,
+ * and a skill with many ratings.
+ */
+import { lunoraTest } from "@lunora/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { schemaWithShardedTables } from "../lib/test-schema";
+import { removeImportedItem } from "../skills/bundle";
+import { createPluginTrigger } from "../triggers/functions";
+import { triggerRowHash } from "./entry-hash";
+import { createInstallRow, recordCreated, recordIntent } from "./install-steps";
+import { markerFor } from "./logic";
+import { setAsideSlug, slugToRestore } from "./set-aside";
+import { dropSetAsideSkill, restoreSetAsideSkill } from "./set-aside-settle";
+
+vi.mock("../lib/shard-routes", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/shard-routes")>()),
+        deleteShardRoute: async () => undefined,
+        setShardRoute: async () => undefined,
+    };
+});
+
+vi.mock("../lib/rate-limiter", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/rate-limiter")>()),
+        rateLimitGuard: async () => undefined,
+    };
+});
+
+const OWNER = "owner-a";
+const HASH = "c".repeat(64);
+const SKILL = { description: "d", instructions: "i", name: "Mine", slug: "mine", userId: OWNER };
+
+describe("plugin rollback and set-aside keeps", () => {
+    let harness: ReturnType<typeof lunoraTest>;
+
+    beforeEach(async () => {
+        const { loadAllFunctions } = await import("../_generated/functions");
+
+        await loadAllFunctions();
+        harness = lunoraTest(schemaWithShardedTables(["skills", "skillStats", "skillHistory", "triggers"]) as never);
+    });
+
+    afterEach(() => {
+        harness.close();
+    });
+
+    const run = async <T>(function_: (context: any) => Promise<T>): Promise<T> => await harness.run(async (context: any) => await function_(context));
+
+    const install = async () => {
+        const first = await run(
+            async (context) => await context.runMutation(createInstallRow, { contentHash: HASH, pluginSlug: "daily-brief", userId: OWNER, version: "1.0.0" }),
+        );
+
+        return { generation: first.generation as number, installId: first.installId as string };
+    };
+
+    it("keeps a skill a group chat names when a rollback would delete it", async () => {
+        const { generation, installId } = await install();
+        const skillId = await run(async (context) => await context.db.insert("skills", SKILL));
+
+        await run(
+            async (context) =>
+                await context.db.insert("threads", {
+                    groupChat: { mode: "round-robin", participants: [{ addedAt: Date.now(), skillId }] },
+                    status: "active",
+                    title: "Panel",
+                    userId: OWNER,
+                }),
+        );
+
+        const outcome = await run(
+            async (context) => await context.runMutation(removeImportedItem, { id: skillId, kind: "skill", lease: { generation, installId }, userId: OWNER }),
+        );
+
+        expect(outcome).toStrictEqual({ kept: true });
+        expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }))).not.toBeNull();
+    });
+
+    describe("a trigger", () => {
+        const scheduled = { cronExpression: "0 9 * * *", model: "claude-haiku-5-5", name: "Daily", type: "schedule" as const };
+
+        const made = async () => {
+            const { generation, installId } = await install();
+            const intentId = await run(
+                async (context) =>
+                    await context.runMutation(recordIntent, {
+                        contentHash: await triggerRowHash(scheduled),
+                        entryKey: "trigger:0",
+                        generation,
+                        installId,
+                        kind: "trigger",
+                        userId: OWNER,
+                    }),
+            );
+            const created = await run(
+                async (context) =>
+                    await context.runMutation(createPluginTrigger, {
+                        ...scheduled,
+                        plan: "premium",
+                        pluginInstallId: installId,
+                        pluginMarker: markerFor(installId, "trigger:0"),
+                        userId: OWNER,
+                    }),
+            );
+
+            await run(async (context) => await context.runMutation(recordCreated, { generation, installId, intentId, itemId: created.triggerId }));
+
+            return { generation, installId, triggerId: created.triggerId as string };
+        };
+        const rollBack = async (item: Awaited<ReturnType<typeof made>>) =>
+            await run(
+                async (context) =>
+                    await context.runMutation(removeImportedItem, {
+                        id: item.triggerId,
+                        kind: "trigger",
+                        lease: { generation: item.generation, installId: item.installId },
+                        userId: OWNER,
+                    }),
+            );
+
+        it("is kept by a rollback once the owner edited it", async () => {
+            const item = await made();
+
+            await run(async (context) => await context.db.patch("triggers", item.triggerId, { description: "Edited in another tab." }));
+
+            expect(await rollBack(item)).toStrictEqual({ kept: true });
+            expect(await run(async (context) => await context.db.triggers.findFirst({ where: { _id: item.triggerId } }))).not.toBeNull();
+        });
+
+        it("is deleted by a rollback while it is as the install created it", async () => {
+            const item = await made();
+
+            expect(await rollBack(item)).toStrictEqual({ kept: false });
+            expect(await run(async (context) => await context.db.triggers.findFirst({ where: { _id: item.triggerId } }))).toBeNull();
+        });
+    });
+
+    describe("a set-aside skill", () => {
+        const setAside = async (extra: Record<string, unknown> = {}) => {
+            const at = 1_700_000_000_000;
+            const skillId = await run(
+                async (context) =>
+                    await context.db.insert("skills", {
+                        ...SKILL,
+                        pluginSetAsideAt: at,
+                        pluginSetAsideSlug: "mine",
+                        slug: setAsideSlug("mine", at),
+                        ...extra,
+                    }),
+            );
+
+            return { at, skillId };
+        };
+
+        it("goes back to its old slug while it still holds the moved one", async () => {
+            const { skillId } = await setAside();
+            const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
+
+            expect(await run(async (context) => await slugToRestore(context, skill))).toBe("mine");
+        });
+
+        it("keeps the slug the owner renamed it to while it was set aside", async () => {
+            const { skillId } = await setAside({ slug: "renamed" });
+            const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
+
+            expect(await run(async (context) => await slugToRestore(context, skill))).toBe("renamed");
+
+            await run(async (context) => await restoreSetAsideSkill(context, skill, undefined));
+
+            expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }))).toMatchObject({ slug: "renamed" });
+        });
+
+        it("is detached, not deleted, when it has many ratings", async () => {
+            const { skillId } = await setAside();
+
+            await run(async (context) => await context.db.insert("skillStats", { rating: 4, ratingCount: 30, skillId }));
+
+            const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
+            const link = { contentHash: "x", pendingHash: "", state: "created" as const };
+
+            expect(await run(async (context) => await dropSetAsideSkill(context, skill, link, OWNER))).toBe(false);
+            expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }))).toMatchObject({ pluginInstallId: "" });
+        });
+    });
+});

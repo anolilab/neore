@@ -625,8 +625,8 @@ export const runBundleImport = async (
             try {
                 const removed = await removeCreated(item, ops);
 
-                // A group with messages, or a skill a plugin rollback found edited or shared, stays.
-                if (item.kind !== "trigger" && (removed as { kept?: boolean } | undefined)?.kept === true) {
+                // A group with messages, or a skill or trigger a plugin rollback found edited, shared or in use, stays.
+                if ((removed as { kept?: boolean } | undefined)?.kept === true) {
                     outcome = "kept";
                 }
             } catch {

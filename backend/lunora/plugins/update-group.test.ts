@@ -486,19 +486,21 @@ describe("plugin update with group chats", () => {
         await run(async (context) => await context.db.delete("skills", critic._id));
 
         const next = await fileOf(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" }, "1.1.0");
-        const planned = await preview(next);
+        const before = await installRow();
 
+        // The preview refuses what the apply would, so the person is not shown an update that cannot run.
+        await expect(preview(next)).rejects.toThrow("names a skill that is not in the plugin any more");
         await expect(
             as().action(procedureAt("plugins_update", "updatePlugin"), {
                 confirmDowngrade: false,
                 contentHash: next.contentHash,
-                expectedGeneration: planned.generation,
-                expectedInstallId: planned.installId,
-                expectedVersion: planned.targetVersion,
+                expectedGeneration: before.generation,
+                expectedInstallId: before._id,
+                expectedVersion: "1.1.0",
                 markdown: next.markdown,
             } as never),
         ).rejects.toThrow("names a skill that is not in the plugin any more");
-        expect(await installRow()).toMatchObject({ generation: planned.generation, status: "installed", version: "1.0.0" });
+        expect(await installRow()).toMatchObject({ generation: before.generation, status: "installed", version: "1.0.0" });
         expect(await groups()).toHaveLength(0);
     });
 

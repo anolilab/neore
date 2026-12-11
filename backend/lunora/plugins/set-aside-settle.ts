@@ -10,7 +10,7 @@ import { skillVisibility } from "../skills/access";
 import { invalidateSkillsCache } from "../skills/cache";
 import { skillRowHash } from "./entry-hash";
 import { parseMarker } from "./logic";
-import { detachSkill, SET_ASIDE_PER_CALL, slugToRestore } from "./set-aside";
+import { detachSkill, hasRatings, SET_ASIDE_PER_CALL, slugToRestore } from "./set-aside";
 
 type Context = Pick<MutationCtx, "db">;
 
@@ -78,7 +78,8 @@ export const dropSetAsideSkill = async (
         !link.pendingHash &&
         skillVisibility(skill) === "private" &&
         (await skillRowHash(skill)) === link.contentHash &&
-        !(await groupUsing(ctx, skill._id as string, userId));
+        !(await groupUsing(ctx, skill._id as string, userId)) &&
+        !(await hasRatings(ctx, skill._id));
 
     if (sure) {
         // Loaded here: `skills/functions` imports back into the plugin modules, and repair imports this file.

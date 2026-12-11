@@ -123,7 +123,7 @@ const requireUsableSkills = async (
 ): Promise<void> => {
     const [enabled, skills] = await Promise.all([
         requireEnabled ? loadEnabledAmong(context, subject.userId, skillIds) : Promise.resolve(new Set(skillIds)),
-        readSkills(context, skillIds),
+        readSkills(context, skillIds, { consistency: "primary" }),
     ]);
     const usable = new Map(skillIds.map((id, index) => [id, canUseSkillAsParticipant(skills[index], subject, enabled, id)]));
     const error = validateParticipantIds(skillIds, (id) => usable.get(id) === true);
@@ -470,7 +470,10 @@ export const createPluginGroupChat = internalMutation
 
         await rateLimitGuard({ ...ctx, rateLimitKey: "chat/create", user: { plan: tier ?? null, userId } } as never);
 
-        return await insertGroupChat(ctx, { ...fields, userId }, { plugin: { pluginInstallId, pluginMarker }, requireEnabled: false });
+        // No caller session here, so a `full` default is not granted.
+        const permissionMode = await ownerNewChatMode(ctx, userId, async () => true);
+
+        return await insertGroupChat(ctx, { ...fields, permissionMode, userId }, { plugin: { pluginInstallId, pluginMarker }, requireEnabled: false });
     });
 
 /**

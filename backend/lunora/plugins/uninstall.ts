@@ -26,7 +26,7 @@ import { patchInstallIf, STALE } from "./held-install";
 import { LEASE_MS, parseMarker } from "./logic";
 import { deleteSkillRows } from "../skills/functions";
 import { deleteTriggerRows } from "../triggers/functions";
-import { detachSkill } from "./set-aside";
+import { detachSkill, hasRatings } from "./set-aside";
 
 /** The `data.code` of a refusal that names the group chat in the way: `data.threadId` is its thread id, `data.reason` is `"has-messages"` or `"uses-skill"`. */
 export const UNINSTALL_BLOCKED_CODE = "PLUGIN_UNINSTALL_BLOCKED";
@@ -408,7 +408,7 @@ export const finishUninstallRows = async (
         const link = planned.find((row) => row.entryKey === parseMarker(skill.pluginMarker ?? "")?.entryKey);
         const changed = !link || skillVisibility(skill) !== "private" || (await skillRowHash(skill)) !== link.contentHash;
 
-        if (usedByKept.has(skillId) || usedByOthers.has(skillId) || scanFull || changed) {
+        if (usedByKept.has(skillId) || usedByOthers.has(skillId) || scanFull || changed || (await hasRatings(ctx, skill._id))) {
             await detachSkill(ctx, skill);
             result.kept.push(skill.name);
             continue;

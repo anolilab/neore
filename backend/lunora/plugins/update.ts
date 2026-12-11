@@ -15,6 +15,7 @@ import { requirePluginFeature } from "./gate";
 import { requireOwnerShard } from "./owner-shard";
 import { childOps, importFailure } from "./install-ops";
 import { assertSelectionImportable, BundleImportError, runBundleImport } from "../skills/bundle-plan";
+import type { PlanEntry } from "../skills/bundle-plan";
 import { MAX_LENGTH } from "../lib/validators";
 import { planFor } from "../skills/bundle";
 import { assertNoToolConfig, checkPluginFile } from "./install-action";
@@ -257,6 +258,8 @@ export const previewUpdate = authAction
             }),
         );
         const plan: { action: UpdateAction; entryKey: string }[] = diffUpdate(installed.children, incoming);
+
+        assertUpdateApplicable(entries, plan, installed.skillIds);
         const downgrade = isDowngrade(installed.version, header.version);
         const described = describeUpdate(plan, entries, installed.children, downgrade);
 
@@ -270,6 +273,69 @@ export const previewUpdate = authAction
             targetVersion: header.version,
         };
     });
+
+/**
+ * The refusals an update makes before it writes anything, shared by the preview and the apply so the preview never promises what
+ * the apply would refuse: an entry that cannot be planned, a group chat naming a skill that is gone, and a new item the planner blocked.
+ */
+export const assertUpdateApplicable = (
+    entries: ReadonlyArray<PlanEntry>,
+    plan: ReadonlyArray<{ action: UpdateAction; entryKey: string }>,
+    skillIds: ReadonlyArray<{ entryKey: string }>,
+): void => {
+    // An entry that cannot be planned (a trigger whose model is gone, for instance) has no content: any step but "same" for it would be
+    // skipped while the new version is recorded.
+    const unplanned = plan.filter((step) => {
+        const entry = entries.find((candidate) => candidate.key === step.entryKey);
+
+        return step.action !== "same" && entry !== undefined && entry.plan === undefined;
+    });
+
+    if (unplanned.length > 0) {
+        throw new LunoraError(
+            "BAD_REQUEST",
+            unplanned
+                .map((step) => {
+                    const entry = entries.find((candidate) => candidate.key === step.entryKey);
+
+                    return `${entry?.title ?? step.entryKey}: ${entry?.problems.join(" ") || "it cannot be planned"}`;
+                })
+                .join(" | "),
+        );
+    }
+
+    const createKeys = new Set(plan.filter((step) => step.action === "create").map((step) => step.entryKey));
+
+    // A group chat that is created or rewritten names its participants by entry key. One that is not a live skill of the plugin (the
+    // person deleted it) or a skill this update creates would leave a broken group, so the update is refused before it writes.
+    const liveSkillKeys = new Set(skillIds.map((row) => row.entryKey));
+    const brokenGroups = plan.flatMap((step) => {
+        const group = entries.find((candidate) => candidate.key === step.entryKey)?.plan;
+
+        if ((step.action !== "create" && step.action !== "update") || group?.kind !== "group") {
+            return [];
+        }
+
+        const names = [...group.create.participantKeys, ...(group.create.synthesizerKey === undefined ? [] : [group.create.synthesizerKey])];
+        const missing = names.filter(
+            (key) => !(createKeys.has(key) && entries.find((candidate) => candidate.key === key)?.plan?.kind === "skill") && !liveSkillKeys.has(key),
+        );
+
+        return missing.length === 0 ? [] : [`${step.entryKey} names ${[...new Set(missing)].join(", ")}`];
+    });
+
+    if (brokenGroups.length > 0) {
+        throw new LunoraError(
+            "UNPROCESSABLE",
+            `A group chat names a skill that is not in the plugin any more (${brokenGroups.join("; ")}). Restore or reinstall that skill, or change the group chat.`,
+        );
+    }
+
+    // Checked before anything is written: a new item the planner blocked must not be dropped while the new version is recorded.
+    if (createKeys.size > 0) {
+        assertSelectionImportable(entries, createKeys);
+    }
+};
 
 /**
  * Applies an update. Changed skills, triggers (schedule or webhook, a type change included) and group chats are rewritten in place, and
@@ -358,58 +424,9 @@ export const updatePlugin = authAction
         );
         const plan = diffUpdate(installed.children, incoming);
 
-        // An entry that cannot be planned (a trigger whose model is gone, for instance) has no content: any step but "same" for it would be
-        // skipped while the new version is recorded.
-        const unplanned = plan.filter((step) => {
-            const entry = entries.find((candidate) => candidate.key === step.entryKey);
-
-            return step.action !== "same" && entry !== undefined && entry.plan === undefined;
-        });
-
-        if (unplanned.length > 0) {
-            throw new LunoraError(
-                "BAD_REQUEST",
-                unplanned
-                    .map((step) => {
-                        const entry = entries.find((candidate) => candidate.key === step.entryKey);
-
-                        return `${entry?.title ?? step.entryKey}: ${entry?.problems.join(" ") || "it cannot be planned"}`;
-                    })
-                    .join(" | "),
-            );
-        }
+        assertUpdateApplicable(entries, plan, installed.skillIds);
 
         const createKeys = new Set(plan.filter((step) => step.action === "create").map((step) => step.entryKey));
-
-        // A group chat that is created or rewritten names its participants by entry key. One that is not a live skill of the plugin (the
-        // person deleted it) or a skill this update creates would leave a broken group, so the update is refused before it writes.
-        const liveSkillKeys = new Set(installed.skillIds.map((row) => row.entryKey));
-        const brokenGroups = plan.flatMap((step) => {
-            const group = entries.find((candidate) => candidate.key === step.entryKey)?.plan;
-
-            if ((step.action !== "create" && step.action !== "update") || group?.kind !== "group") {
-                return [];
-            }
-
-            const names = [...group.create.participantKeys, ...(group.create.synthesizerKey === undefined ? [] : [group.create.synthesizerKey])];
-            const missing = names.filter(
-                (key) => !(createKeys.has(key) && entries.find((candidate) => candidate.key === key)?.plan?.kind === "skill") && !liveSkillKeys.has(key),
-            );
-
-            return missing.length === 0 ? [] : [`${step.entryKey} names ${[...new Set(missing)].join(", ")}`];
-        });
-
-        if (brokenGroups.length > 0) {
-            throw new LunoraError(
-                "UNPROCESSABLE",
-                `A group chat names a skill that is not in the plugin any more (${brokenGroups.join("; ")}). Restore or reinstall that skill, or change the group chat.`,
-            );
-        }
-
-        // Checked before anything is written: a new item the planner blocked must not be dropped while the new version is recorded.
-        if (createKeys.size > 0) {
-            assertSelectionImportable(entries, createKeys);
-        }
 
         // Walks the owner's group-chat index a few steps, so the removals this update makes can answer from it. Before the lease is taken:
         // a failed scheduler hand-off then leaves the install as it was.

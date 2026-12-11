@@ -8,7 +8,7 @@ import { createPluginSkill } from "../skills/create-skill";
 import { skillRowHash } from "./entry-hash";
 import { createInstallRow, recordIntent } from "./install-steps";
 import { loadOwnSlugs } from "./repair-resume";
-import { loadInstalledForUpdate } from "./update";
+import { assertUpdateApplicable, loadInstalledForUpdate } from "./update";
 import { markerFor } from "./logic";
 
 const OWNER = "owner-a";
@@ -211,5 +211,37 @@ describe("update: the installed children and their live hashes", () => {
             expect(result).toHaveLength(SKILLS);
             expect(cost.byTable.skills).toBeLessThanOrEqual(1);
         });
+    });
+});
+
+describe("assertUpdateApplicable: the refusals the preview shares with the apply", () => {
+    const entry = (extra: Record<string, unknown>) => {
+        return { key: "skill:a", kind: "skill", plan: undefined, problems: [], requires: [], title: "A", view: {}, warnings: [], ...extra } as never;
+    };
+    const group = (participantKeys: string[]) =>
+        entry({ key: "group:panel", kind: "group", plan: { create: { participantKeys }, kind: "group" }, title: "Panel" });
+
+    it("refuses an entry that cannot be planned", () => {
+        const entries = [entry({ key: "trigger:t", kind: "trigger", problems: ["The model is gone."], title: "T" })];
+
+        expect(() => assertUpdateApplicable(entries, [{ action: "create", entryKey: "trigger:t" }], [])).toThrow(/T: The model is gone\./);
+        expect(() => assertUpdateApplicable(entries, [{ action: "same", entryKey: "trigger:t" }], [])).not.toThrow();
+    });
+
+    it("refuses a group chat that names a skill that is gone", () => {
+        const entries = [group(["skill:gone", "skill:here"])];
+
+        expect(() => assertUpdateApplicable(entries, [{ action: "update", entryKey: "group:panel" }], [{ entryKey: "skill:here" }])).toThrow(
+            /names skill:gone/,
+        );
+        expect(() =>
+            assertUpdateApplicable(entries, [{ action: "update", entryKey: "group:panel" }], [{ entryKey: "skill:gone" }, { entryKey: "skill:here" }]),
+        ).not.toThrow();
+    });
+
+    it("refuses a new item the planner blocked", () => {
+        const entries = [entry({ plan: { create: {}, kind: "skill" }, problems: ["The slug is taken."] })];
+
+        expect(() => assertUpdateApplicable(entries, [{ action: "create", entryKey: "skill:a" }], [])).toThrow(/The slug is taken\./);
     });
 });

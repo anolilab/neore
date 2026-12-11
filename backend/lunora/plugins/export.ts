@@ -103,6 +103,12 @@ export const pluginForSelection = internalQuery
         }
 
         const { page: links } = await ctx.db.pluginItems.findMany({ consistency: "primary", where: { installId } });
+
+        // A selection that leaves a link out is no plugin file: no child needs hashing to say so.
+        if (picked.length !== links.length) {
+            return null;
+        }
+
         const children = [];
         const skillKeys: SkillKeyCache = new Map();
 
@@ -124,6 +130,11 @@ export const pluginForSelection = internalQuery
                 }
             } else {
                 currentHash = await liveHashOf(ctx, installId, link, skillKeys);
+            }
+
+            // The first child that is not this version's settles it: the rest need no hash.
+            if (link.state !== "created" || link.pendingHash || currentHash !== link.contentHash) {
+                return null;
             }
 
             children.push({ contentHash: link.contentHash, currentHash, id: link.itemId ?? "", pendingHash: link.pendingHash, state: link.state });

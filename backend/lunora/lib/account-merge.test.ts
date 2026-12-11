@@ -1441,6 +1441,41 @@ describe("reassignGlobalRows", () => {
         }
     });
 
+    it("deletes the guest's leftover install slots, a few a call, once it has no install left", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < 6; index += 1) {
+                    await context.db.insert("pluginInstallSlots", { createdAt: 0, pluginSlug: `plugin-${String(index)}`, userId: "guest" });
+                }
+
+                await context.db.insert("pluginInstallSlots", { createdAt: 0, pluginSlug: "theirs", userId: "user" });
+            });
+
+            const counts: number[] = [];
+            let calls = 0;
+
+            for (; calls < 10; calls += 1) {
+                const result = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+                counts.push(result.statements);
+
+                if (result.done) {
+                    break;
+                }
+            }
+
+            const slots = await harness.run(async (context: any) => await context.db.pluginInstallSlots.findMany({}));
+
+            expect(slots.page.map((slot: any) => slot.userId)).toStrictEqual(["user"]);
+            expect(calls).toBeGreaterThan(0);
+            expect(Math.max(...counts)).toBeLessThanOrEqual(24);
+        } finally {
+            harness.close();
+        }
+    });
+
     it("leaves a guest install alone while the new account's install of the plugin is being uninstalled, and moves it once that one is gone", async () => {
         const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
 
