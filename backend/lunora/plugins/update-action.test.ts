@@ -152,6 +152,7 @@ describe("plugin update action", () => {
             contentHash: next.contentHash,
             expectedGeneration: preview.generation,
             expectedInstallId: preview.installId,
+            expectedVersion: preview.targetVersion,
             markdown: next.markdown,
         } as never)) as UpdateResult;
     };
@@ -250,6 +251,7 @@ describe("plugin update action", () => {
             contentHash,
             expectedGeneration: 1,
             expectedInstallId: await currentInstallId(),
+            expectedVersion: "1.1.0",
             markdown,
         } as never)) as UpdateResult;
 
@@ -281,6 +283,7 @@ describe("plugin update action", () => {
             contentHash,
             expectedGeneration: 1,
             expectedInstallId: await currentInstallId(),
+            expectedVersion: "1.1.0",
             markdown,
         } as never)) as UpdateResult;
 
@@ -359,6 +362,7 @@ describe("plugin update action", () => {
                     contentHash: next.contentHash,
                     expectedGeneration: preview.generation,
                     expectedInstallId: preview.installId,
+                    expectedVersion: preview.targetVersion,
                     markdown: next.markdown,
                 } as never),
             ).rejects.toThrow("Plugins are not available for this account yet");
@@ -366,6 +370,26 @@ describe("plugin update action", () => {
             variables.PLUGINS_ALLOWED_USERS = saved;
         }
 
+        expect(await installRow()).toMatchObject({ status: "installed", version: "1.0.0" });
+    });
+
+    it("refuses an update whose file has another version than the preview showed, though the body is the same", async () => {
+        const shown = await fileOf(["analyst", "critic", "reviewer"], "1.1.0");
+        const swapped = await fileOf(["analyst", "critic", "reviewer"], "1.2.0");
+        const preview = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: shown.markdown } as never)) as PreviewResult;
+
+        expect(swapped.contentHash).toBe(shown.contentHash);
+
+        await expect(
+            as().action(procedureAt("plugins_update", "updatePlugin"), {
+                confirmDowngrade: false,
+                contentHash: swapped.contentHash,
+                expectedGeneration: preview.generation,
+                expectedInstallId: preview.installId,
+                expectedVersion: preview.targetVersion,
+                markdown: swapped.markdown,
+            } as never),
+        ).rejects.toThrow("not the one that was previewed");
         expect(await installRow()).toMatchObject({ status: "installed", version: "1.0.0" });
     });
 
@@ -383,6 +407,7 @@ describe("plugin update action", () => {
                 contentHash: next.contentHash,
                 expectedGeneration: preview.generation - 1,
                 expectedInstallId: preview.installId,
+                expectedVersion: preview.targetVersion,
                 markdown: next.markdown,
             } as never),
         ).rejects.toThrow("Preview it again");
@@ -418,6 +443,7 @@ describe("plugin update action", () => {
                 contentHash: next.contentHash,
                 expectedGeneration: preview.generation,
                 expectedInstallId: preview.installId,
+                expectedVersion: preview.targetVersion,
                 markdown: next.markdown,
             } as never),
         ).rejects.toThrow("Preview it again");
@@ -436,6 +462,7 @@ describe("plugin update action", () => {
                     contentHash: next.contentHash,
                     expectedGeneration: preview.generation,
                     expectedInstallId: preview.installId,
+                    expectedVersion: preview.targetVersion,
                     markdown: next.markdown,
                 } as never),
             ).rejects.toThrow();

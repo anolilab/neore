@@ -150,14 +150,24 @@ describe("collectPluginsForExport", () => {
         const ctx = {
             db: {
                 pluginInstalls: reader([...Array.from({ length: 150 }, (_, index) => install(`n${String(index)}`, USER)), install("x", OTHER)]),
+                pluginInstallSlots: reader([
+                    ...Array.from({ length: 120 }, (_, index) => {
+                        return { _id: `s${String(index)}`, createdAt: 4, pluginSlug: `p-${String(index)}`, userId: USER };
+                    }),
+                    { _id: "sx", createdAt: 4, pluginSlug: "other", userId: OTHER },
+                ]),
                 pluginItems: reader([...Array.from({ length: 250 }, (_, index) => item(`a${String(index)}`, USER)), item("b0", OTHER)]),
             },
         };
         const { handler } = collectPluginsForExport as unknown as {
-            handler: (c: unknown, a: unknown) => Promise<{ continueCursor?: string; installs: object[]; items: object[]; readBytes: number }>;
+            handler: (
+                c: unknown,
+                a: unknown,
+            ) => Promise<{ continueCursor?: string; hasMore?: boolean; installs: object[]; items: object[]; readBytes: number; slots: object[] }>;
         };
         const installs: object[] = [];
         const items: object[] = [];
+        const slots: object[] = [];
         let calls = 0;
 
         for (let cursor: string | undefined; ;) {
@@ -165,6 +175,7 @@ describe("collectPluginsForExport", () => {
 
             installs.push(...page.installs);
             items.push(...page.items);
+            slots.push(...page.slots);
             calls += 1;
 
             expect(page.readBytes).toBeGreaterThan(0);
@@ -178,8 +189,12 @@ describe("collectPluginsForExport", () => {
 
         expect(installs).toHaveLength(150);
         expect(items).toHaveLength(250);
-        expect(calls).toBe(2 + 3);
+        expect(slots).toHaveLength(120);
+        expect(calls).toBe(2 + 3 + 2);
         expect(installs[0]).toEqual({ id: "n0", installedAt: 1, pluginSlug: "p-n0", status: "installed", updatedAt: 2, version: "1.0.0" });
         expect(items[0]).toEqual({ createdAt: 3, entryKey: "skill:a0", installId: "i1", itemId: "child-a0", kind: "skill", state: "created" });
+        expect(slots[0]).toEqual({ createdAt: 4, pluginSlug: "p-0", userId: USER });
+        expect(await handler(ctx, { cursor: "s:", peek: true, userId: USER })).toMatchObject({ hasMore: true });
+        expect(await handler(ctx, { cursor: "s:", peek: true, userId: "nobody" })).toMatchObject({ hasMore: false });
     });
 });

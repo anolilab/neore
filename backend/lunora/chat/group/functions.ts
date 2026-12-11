@@ -382,6 +382,8 @@ export const createPluginGroupChat = internalMutation
         debateRounds: v.optional(v.number()),
         // The install generation the caller started under: a create under an older one is refused.
         generation: v.optional(v.number()),
+        /** The owner's tier as the caller decided it (a premium plan or an admin); a caller that leaves it out is charged by its plan. */
+        isPremium: v.optional(v.boolean()),
         mode: vGroupChatMode,
         model: v.string().max(MAX_LENGTH.short),
         organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
@@ -394,7 +396,7 @@ export const createPluginGroupChat = internalMutation
         userId: v.string().max(MAX_LENGTH.id),
     })
     .output(v.object({ threadId: v.string() }))
-    .mutation(async ({ args: { generation, plan, pluginInstallId, pluginMarker, userId, ...fields }, ctx }) => {
+    .mutation(async ({ args: { generation, isPremium, plan, pluginInstallId, pluginMarker, userId, ...fields }, ctx }) => {
         const { organizationId, skillIds } = fields;
         const existing = await ctx.db
             .query("threads")
@@ -459,7 +461,14 @@ export const createPluginGroupChat = internalMutation
             await heldInstallForShardWrite(ctx, pluginInstallId as Id<"pluginInstalls">, generation);
         }
 
-        await rateLimitGuard({ ...ctx, rateLimitKey: "chat/create", user: { plan, userId } } as never);
+        // As in `createPluginSkill`: a premium or admin owner with no plan is not charged at the free tier.
+        let tier = plan;
+
+        if (isPremium !== undefined) {
+            tier = isPremium ? (plan ?? "premium") : undefined;
+        }
+
+        await rateLimitGuard({ ...ctx, rateLimitKey: "chat/create", user: { plan: tier ?? null, userId } } as never);
 
         return await insertGroupChat(ctx, { ...fields, userId }, { plugin: { pluginInstallId, pluginMarker }, requireEnabled: false });
     });

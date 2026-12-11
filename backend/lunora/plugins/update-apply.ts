@@ -387,10 +387,11 @@ export const updateTriggerChild = internalMutation
                 },
             );
 
-            await deleteTriggerRows(ctx, trigger._id as Id<"triggers">);
-
-            // The link names the new row: export and the account data export find the child by this id.
+            // The link names the new row: export and the account data export find the child by this id. It is patched before the old
+            // rows go, so the old route's delete is the last global write: a failing patch rolls the shard back with the route still there.
             await ctx.db.patch("pluginItems", linkId, { contentHash, itemId: created.triggerId, pendingHash: "" });
+
+            await deleteTriggerRows(ctx, trigger._id as Id<"triggers">);
 
             return created.plaintextSecret === undefined ? {} : { webhookSecret: created.plaintextSecret };
         }

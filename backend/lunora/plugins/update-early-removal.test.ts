@@ -77,7 +77,7 @@ const procedureAt = (module: keyof typeof MODULES, name: string): never => {
     return procedure as never;
 };
 
-type PreviewResult = { generation: number; installId: string; plan: { action: string; entryKey: string }[] };
+type PreviewResult = { generation: number; installId: string; plan: { action: string; entryKey: string }[]; targetVersion: string };
 
 const SLUG_SHAPE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const OWNER = "owner-a";
@@ -133,6 +133,7 @@ describe("plugin update: early removal", () => {
             contentHash: file.contentHash,
             expectedGeneration: shown.generation,
             expectedInstallId: shown.installId,
+            expectedVersion: shown.targetVersion,
             markdown: file.markdown,
         } as never);
     };

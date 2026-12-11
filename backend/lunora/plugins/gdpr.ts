@@ -5,6 +5,7 @@
  */
 import { v } from "lunorash/server";
 
+import type { Doc } from "../_generated/dataModel";
 import { internalQuery, type MutationCtx } from "../_generated/server";
 import { type BatchResult, deleteOneByOne } from "../gdpr/batch";
 
@@ -28,59 +29,115 @@ export const erasePluginsForUser = async (ctx: MutationCtx, userId: string): Pro
     return { hasMore: items.length >= PAGE || installs.length >= PAGE || slots.length >= PAGE };
 };
 
-/** Rows read per page for the export, installs and links alike. */
+/** Rows read per page for the export, installs, links and slots alike. */
 const EXPORT_PAGE = 100;
 
+const PHASES = ["i", "t", "s"] as const;
+
+type Phase = (typeof PHASES)[number];
+
+/** The phase a cursor names (`i:` installs, `t:` links, `s:` install slots; none is the start) and that table's own cursor. */
+const parseCursor = (cursor: string | undefined): { own: string | null; phase: Phase } => {
+    const phase = PHASES.find((name) => cursor?.startsWith(`${name}:`)) ?? "i";
+    const own = cursor === undefined ? "" : cursor.slice(2);
+
+    return { own: own === "" ? null : own, phase };
+};
+
 /**
- * One page of the person's plugin data for the account export: installs first, then links. A cursor names its table
- * (`i:` installs, `t:` links) and carries that table's own cursor, so each is followed to its end across calls. `readBytes` is
+ * One page of the person's plugin data for the account export: installs, then links, then install slots. A cursor names its table
+ * (`i:`, `t:`, `s:`) and carries that table's own cursor, so each is followed to its end across calls. `readBytes` is
  * the page's size as read, for the export action's read budget. The action reads the pages itself (no workflow step result
  * carries them, which a persisted step caps at 1 MiB). No content hashes: they say nothing about the person.
+ * With `peek`, nothing is returned but `hasMore`: whether any row remains from the cursor on, for an export that ran out of budget.
  */
 export const collectPluginsForExport = internalQuery
-    .input({ cursor: v.optional(v.string().max(600)), userId: v.string() })
-    .output(v.object({ continueCursor: v.optional(v.string()), installs: v.array(v.any()), items: v.array(v.any()), readBytes: v.number() }))
-    .query(async ({ args: { cursor, userId }, ctx }) => {
+    .input({ cursor: v.optional(v.string().max(600)), peek: v.optional(v.boolean()), userId: v.string() })
+    .output(
+        v.object({
+            continueCursor: v.optional(v.string()),
+            hasMore: v.optional(v.boolean()),
+            installs: v.array(v.any()),
+            items: v.array(v.any()),
+            readBytes: v.number(),
+            slots: v.array(v.any()),
+        }),
+    )
+    .query(async ({ args: { cursor, peek, userId }, ctx }) => {
         const size = (rows: unknown[]): number => new TextEncoder().encode(JSON.stringify(rows)).byteLength;
+        // One call per table: the three `findMany` signatures do not unify, so they are not picked from a map.
+        const read = async (phase: Phase, own: string | null, limit: number): Promise<{ continueCursor?: string | null; isDone: boolean; page: unknown[] }> => {
+            const options = { consistency: "primary", cursor: own, limit, where: { userId } } as const;
 
-        if (cursor === undefined || cursor.startsWith("i:")) {
-            const own = cursor === undefined || cursor === "i:" ? null : cursor.slice(2);
-            const page = await ctx.db.pluginInstalls.findMany({ consistency: "primary", cursor: own, limit: EXPORT_PAGE, where: { userId } });
-            const installs = page.page.map((install) => {
-                return {
-                    id: install._id,
-                    installedAt: install.installedAt,
-                    pluginSlug: install.pluginSlug,
-                    status: install.status,
-                    updatedAt: install.updatedAt,
-                    version: install.version,
-                };
-            });
+            if (phase === "i") {
+                return await ctx.db.pluginInstalls.findMany(options);
+            }
 
+            return phase === "t" ? await ctx.db.pluginItems.findMany(options) : await ctx.db.pluginInstallSlots.findMany(options);
+        };
+
+        if (peek) {
+            const start = parseCursor(cursor);
+            const remaining = PHASES.slice(PHASES.indexOf(start.phase));
+
+            for (const phase of remaining) {
+                const first = await read(phase, phase === start.phase ? start.own : null, 1);
+
+                if (first.page.length > 0) {
+                    return { hasMore: true, installs: [], items: [], readBytes: 0, slots: [] };
+                }
+            }
+
+            return { hasMore: false, installs: [], items: [], readBytes: 0, slots: [] };
+        }
+
+        const { own, phase } = parseCursor(cursor);
+        const page = await read(phase, own, EXPORT_PAGE);
+        const next = PHASES[PHASES.indexOf(phase) + 1];
+        let continueCursor: string | undefined = `${phase}:${page.continueCursor}`;
+
+        if (page.isDone || !page.continueCursor) {
+            continueCursor = next === undefined ? undefined : `${next}:`;
+        }
+
+        const empty = { continueCursor, installs: [], items: [], readBytes: size(page.page), slots: [] };
+
+        if (phase === "i") {
             return {
-                continueCursor: page.isDone || !page.continueCursor ? "t:" : `i:${page.continueCursor}`,
-                installs,
-                items: [],
-                readBytes: size(page.page),
+                ...empty,
+                installs: (page.page as Doc<"pluginInstalls">[]).map((install) => {
+                    return {
+                        id: install._id,
+                        installedAt: install.installedAt,
+                        pluginSlug: install.pluginSlug,
+                        status: install.status,
+                        updatedAt: install.updatedAt,
+                        version: install.version,
+                    };
+                }),
             };
         }
 
-        const own = cursor === "t:" ? null : cursor.slice(2);
-        const page = await ctx.db.pluginItems.findMany({ consistency: "primary", cursor: own, limit: EXPORT_PAGE, where: { userId } });
+        if (phase === "t") {
+            return {
+                ...empty,
+                items: (page.page as Doc<"pluginItems">[]).map((item) => {
+                    return {
+                        createdAt: item.createdAt,
+                        entryKey: item.entryKey,
+                        installId: item.installId,
+                        itemId: item.itemId,
+                        kind: item.kind,
+                        state: item.state,
+                    };
+                }),
+            };
+        }
 
         return {
-            continueCursor: page.isDone || !page.continueCursor ? undefined : `t:${page.continueCursor}`,
-            installs: [],
-            items: page.page.map((item) => {
-                return {
-                    createdAt: item.createdAt,
-                    entryKey: item.entryKey,
-                    installId: item.installId,
-                    itemId: item.itemId,
-                    kind: item.kind,
-                    state: item.state,
-                };
+            ...empty,
+            slots: (page.page as Doc<"pluginInstallSlots">[]).map((slot) => {
+                return { createdAt: slot.createdAt, pluginSlug: slot.pluginSlug, userId: slot.userId };
             }),
-            readBytes: size(page.page),
         };
     });

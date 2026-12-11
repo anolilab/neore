@@ -1441,6 +1441,44 @@ describe("reassignGlobalRows", () => {
         }
     });
 
+    it("leaves a guest install alone while the new account's install of the plugin is being uninstalled, and moves it once that one is gone", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            const base = { contentHash: "a".repeat(64), createdAt: 0, generation: 1, pluginSlug: "shared", updatedAt: 0, version: "1.0.0" };
+            const { guestInstall, userInstall } = await harness.run(async (context: any) => {
+                const userId = await context.db.insert("pluginInstalls", { ...base, leaseUntil: context.now + 60_000, status: "uninstalling", userId: "user" });
+                const guestId = await context.db.insert("pluginInstalls", { ...base, status: "installed", userId: "guest" });
+
+                return { guestInstall: guestId, userInstall: userId };
+            });
+
+            const first = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+            expect(first).toMatchObject({ busy: true, done: false });
+            expect(await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: guestInstall } }))).toMatchObject({
+                status: "installed",
+                userId: "guest",
+            });
+
+            await harness.run(async (context: any) => await context.db.delete("pluginInstalls", userInstall));
+
+            for (let call = 0; call < 5; call += 1) {
+                const { done } = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+                if (done) {
+                    break;
+                }
+            }
+
+            expect(await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: guestInstall } }))).toMatchObject({
+                userId: "user",
+            });
+        } finally {
+            harness.close();
+        }
+    });
+
     it("spends a duplicate install's skills and links over several calls, each within an invocation's D1 queries", async () => {
         const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
 

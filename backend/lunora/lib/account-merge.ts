@@ -2405,6 +2405,15 @@ export const mergePluginInstallsPage = async (ctx: MutationCtx, from: string, to
             continue;
         }
 
+        // The new account's install is being uninstalled (a live lease): dropping the guest's install as a duplicate would leave neither
+        // once that uninstall finishes. It waits; when the install is gone its slot is free and the guest's install moves. A lapsed
+        // uninstall is not waited for: a stalled one must not block the merge forever, so that install still counts as the duplicate's twin.
+        if (target.status === "uninstalling" && target.leaseUntil !== undefined && target.leaseUntil > ctx.now) {
+            busy = true;
+
+            continue;
+        }
+
         // A duplicate costs up to two dozen D1 statements (its skills and links are global rows), so it gets a call to itself.
         if (statements > 2) {
             return { done: false, statements };
@@ -2433,7 +2442,8 @@ export const mergePluginInstallsPage = async (ctx: MutationCtx, from: string, to
 
         for (const skill of skills.page.slice(0, PLUGIN_MERGE_CHILDREN)) {
             await detachSkill(ctx, skill);
-            statements += 2;
+            // The slug holder read (a set-aside skill), then the patch that reads before it writes.
+            statements += 3;
         }
 
         const triggers = await ctx.db
@@ -2478,7 +2488,8 @@ export const mergePluginInstallsPage = async (ctx: MutationCtx, from: string, to
 
         await releaseInstallSlot(ctx, installId);
         await ctx.db.delete("pluginInstalls", install._id);
-        statements += 4;
+        // The slot read (1), the slot delete (2) and the install delete (2).
+        statements += 5;
 
         return { done: false, statements };
     }

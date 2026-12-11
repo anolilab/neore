@@ -81,7 +81,7 @@ const procedureAt = (module: keyof typeof MODULES, name: string): never => {
     return procedure as never;
 };
 
-type PreviewResult = { generation: number; installId: string; plan: { action: string; entryKey: string }[] };
+type PreviewResult = { generation: number; installId: string; plan: { action: string; entryKey: string }[]; targetVersion: string };
 type UpdateResult = { applied: string[]; skipped: { action: string; entryKey: string }[]; version: string };
 
 const OWNER = "owner-a";
@@ -148,6 +148,7 @@ describe("a schedule below an inserted skill, through the action path", () => {
             contentHash: next.contentHash,
             expectedGeneration: 1,
             expectedInstallId: preview.installId,
+            expectedVersion: preview.targetVersion,
             markdown: next.markdown,
         } as never)) as UpdateResult;
 
@@ -179,6 +180,7 @@ describe("a schedule below an inserted skill, through the action path", () => {
             contentHash,
             expectedGeneration: preview.generation,
             expectedInstallId: preview.installId,
+            expectedVersion: preview.targetVersion,
             markdown,
         } as never)) as UpdateResult & { webhookSecrets: { entryKey: string; secret: string }[] };
 
@@ -218,6 +220,7 @@ describe("a schedule below an inserted skill, through the action path", () => {
                 contentHash: next.contentHash,
                 expectedGeneration: preview.generation,
                 expectedInstallId: preview.installId,
+                expectedVersion: preview.targetVersion,
                 markdown: next.markdown,
             } as never)) as UpdateResult & { webhookSecrets: { entryKey: string; secret: string }[] };
             const again = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: next.markdown } as never)) as PreviewResult;
@@ -297,6 +300,7 @@ describe("a changed webhook trigger", () => {
             contentHash: next.contentHash,
             expectedGeneration: preview.generation,
             expectedInstallId: preview.installId,
+            expectedVersion: preview.targetVersion,
             markdown: next.markdown,
         } as never)) as never;
     };
@@ -409,6 +413,7 @@ describe("a changed trigger that cannot be planned", () => {
                 contentHash,
                 expectedGeneration: preview.generation,
                 expectedInstallId: preview.installId,
+                expectedVersion: preview.targetVersion,
                 markdown,
             } as never),
         ).rejects.toThrow("not available");
@@ -486,6 +491,7 @@ describe("a webhook secret when a later step fails", () => {
                     contentHash: next.contentHash,
                     expectedGeneration: preview.generation,
                     expectedInstallId: preview.installId,
+                    expectedVersion: preview.targetVersion,
                     markdown: next.markdown,
                 } as never),
             ).rejects.toThrow("injected failure");
@@ -520,6 +526,7 @@ describe("a webhook secret when a later step fails", () => {
                 contentHash: next.contentHash,
                 expectedGeneration: preview.generation,
                 expectedInstallId: preview.installId,
+                expectedVersion: preview.targetVersion,
                 markdown: next.markdown,
             } as never)
             .catch((error: unknown) => error);

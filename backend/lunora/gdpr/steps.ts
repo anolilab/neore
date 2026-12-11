@@ -841,23 +841,36 @@ export const generateExportFile = internalAction
 
         // The plugin installs and links (`plugins/gdpr.ts`), read here a page per query so no workflow step result carries them, within
         // what the ACP sessions left of the read budget; past it the section is marked as cut, as the neighbours' are.
-        const plugins: { installs: unknown[]; items: unknown[]; truncated: boolean } = { installs: [], items: [], truncated: false };
+        const plugins: { installs: unknown[]; items: unknown[]; slots: unknown[]; truncated: boolean } = {
+            installs: [],
+            items: [],
+            slots: [],
+            truncated: false,
+        };
         const pluginsBudget = pluginsReadBudget(readBytes(acpSessions));
         let pluginReadBytes = 0;
 
         for (let cursor: string | undefined; ;) {
             if (pluginReadBytes >= pluginsBudget) {
-                plugins.truncated = true;
+                // Cut only when a row is left: a budget used up exactly (or none at all) over an end that was reached is not a cut.
+                const left: { hasMore?: boolean } = await context.runQuery(internal.plugins.gdpr.collectPluginsForExport, {
+                    cursor,
+                    peek: true,
+                    userId: args.userId,
+                });
+
+                plugins.truncated = left.hasMore === true;
                 break;
             }
 
-            const page: { continueCursor?: string; installs: unknown[]; items: unknown[]; readBytes: number } = await context.runQuery(
+            const page: { continueCursor?: string; installs: unknown[]; items: unknown[]; readBytes: number; slots: unknown[] } = await context.runQuery(
                 internal.plugins.gdpr.collectPluginsForExport,
                 { cursor, userId: args.userId },
             );
 
             plugins.installs.push(...page.installs);
             plugins.items.push(...page.items);
+            plugins.slots.push(...page.slots);
             pluginReadBytes += page.readBytes;
 
             if (page.continueCursor === undefined) {

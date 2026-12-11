@@ -75,7 +75,7 @@ const procedureAt = (module: keyof typeof MODULES, name: string): never => {
     return procedure as never;
 };
 
-type PreviewResult = { generation: number; installId: string; plan: { action: string; entryKey: string }[] };
+type PreviewResult = { generation: number; installId: string; plan: { action: string; entryKey: string }[]; targetVersion: string };
 type UpdateResult = { applied: string[]; skipped: { action: string; entryKey: string }[]; version: string };
 
 const OWNER = "owner-a";
@@ -159,6 +159,7 @@ describe("plugin update with group chats", () => {
             contentHash: next.contentHash,
             expectedGeneration: planned.generation,
             expectedInstallId: planned.installId,
+            expectedVersion: planned.targetVersion,
             markdown: next.markdown,
         } as never)) as UpdateResult;
     };
@@ -470,6 +471,7 @@ describe("plugin update with group chats", () => {
                 contentHash: next.contentHash,
                 expectedGeneration: planned.generation,
                 expectedInstallId: planned.installId,
+                expectedVersion: planned.targetVersion,
                 markdown: next.markdown,
             } as never),
         ).rejects.toThrow("names a skill that is not in the plugin any more");
@@ -508,6 +510,7 @@ describe("plugin update with group chats", () => {
                     contentHash: next.contentHash,
                     expectedGeneration: planned.generation,
                     expectedInstallId: planned.installId,
+                    expectedVersion: planned.targetVersion,
                     markdown: next.markdown,
                 } as never),
             ).rejects.toThrow();

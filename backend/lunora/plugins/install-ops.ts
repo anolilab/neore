@@ -147,6 +147,7 @@ export const childOps = (ctx: ActionCtx, options: ChildOptions): BundleOps => {
                 const { threadId } = await ctx.runMutation(internal.chat.group.functions.createPluginGroupChat, {
                     ...group,
                     ...link,
+                    isPremium,
                     plan,
                     pluginMarker: markerFor(installId, key),
                     userId,

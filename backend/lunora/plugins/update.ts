@@ -220,6 +220,8 @@ export const updatePlugin = authAction
         expectedGeneration: v.number(),
         /** The install `previewUpdate` returned: a reinstall starts again at generation 1, so the generation alone does not name it. */
         expectedInstallId: v.string().max(128),
+        /** The version `previewUpdate` showed: the body hash leaves out the header, so a changed `pluginVersion` is caught here. */
+        expectedVersion: v.string().max(64),
         markdown: v.string().max(MAX_LENGTH.document),
     })
     .use(rateLimit("plugins/install"))
@@ -254,6 +256,10 @@ export const updatePlugin = authAction
 
         if (installed.generation !== args.expectedGeneration || installed.installId !== args.expectedInstallId) {
             throw new LunoraError("CONFLICT", "The plugin changed since it was previewed. Preview it again before updating.");
+        }
+
+        if (header.version !== args.expectedVersion) {
+            throw new LunoraError("CONFLICT", "The file's version is not the one that was previewed. Preview it again before updating.");
         }
 
         if (isDowngrade(installed.version, header.version) && !args.confirmDowngrade) {
