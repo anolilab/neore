@@ -67,6 +67,7 @@ const saveLink = (): HTMLAnchorElement | null => host.querySelector<HTMLAnchorEl
 
 afterEach(() => {
     act(() => root.render(<></>));
+    vi.restoreAllMocks();
 });
 
 describe("pdf viewer save link", () => {
@@ -113,19 +114,23 @@ describe("pdf viewer save link", () => {
         expect(saveLink()).toBeNull();
     });
 
-    it("saves from the link's own href when it is clicked", async () => {
-        // The click is the save: the helper must fetch the same URL the anchor points to.
+    it("saves the link's own href under the file's name when it is clicked", async () => {
+        // The click is the save: the fetch goes to the link's href, and the saved file carries the file's name.
         const fetchMock = vi.fn(async () => new Response("%PDF", { headers: { "content-type": "application/pdf" } }));
+        const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
         vi.stubGlobal("fetch", fetchMock);
-        render(<PdfViewer filename="report.pdf" url={PDF_URL} />);
+        Object.assign(URL, { createObjectURL: () => "blob:https://files.example/1", revokeObjectURL: () => {} });
+        // A leading space: the raw prop differs from the href, so a click that used the prop would fetch the wrong address.
+        render(<PdfViewer filename="report.pdf" url={` ${PDF_URL}`} />);
 
         act(() => {
             saveLink()?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
         });
 
+        expect(fetchMock).toHaveBeenCalledWith(PDF_URL, expect.anything());
         await vi.waitFor(() => {
-            expect(fetchMock).toHaveBeenCalledWith(PDF_URL, expect.anything());
+            expect((clickSpy.mock.contexts as HTMLAnchorElement[]).map((anchor) => anchor.download)).toEqual(["report.pdf"]);
         });
     });
 

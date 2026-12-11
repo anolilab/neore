@@ -52,7 +52,9 @@ const pdfSaveHref = (url: string): string | undefined => {
     return DATA_URL.test(trimmed) ? undefined : safeImageDownloadUrl(trimmed);
 };
 
-const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSave, url }) => {
+const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSave, url: rawUrl }) => {
+    // Every use below takes the trimmed address, so the preview, the origin check and the save link agree on one URL.
+    const url = rawUrl.trim();
     const { t } = useLingui();
     const [numberPages, setNumberPages] = useState<number>(0);
     const [loadState, setLoadState] = useState<"failed" | "loaded" | "loading">("loading");
@@ -206,7 +208,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
                         {saveTarget !== undefined && (
                             <a
                                 aria-label={filename ? t`Download ${filename}` : t`Download`}
-                                className="hover:bg-accent rounded p-1"
+                                className="hover:bg-accent inline-flex items-center justify-center rounded p-1 pointer-coarse:size-11"
                                 download={filename}
                                 href={saveTarget}
                                 onClick={saveOnClick(saveTarget, filename, "document.pdf")}
