@@ -99,11 +99,11 @@ describe("reading a set-aside skill", () => {
     it("lists and gets a skill with both fields set, for its owner", async () => {
         const skillId = await seed("private");
         const listed = await harness.run(
-            async (context: any) => await context.runQuery(procedureAt("skills_functions", "getSkillsByUserInternal"), { maxSkills: 10, userId: OWNER }),
+            async (context: any) => await context.runQuery(procedureAt("skills_functions", "getSkillsByUserInternal"), { userId: OWNER }),
         );
         const got = await harness.withIdentity({ userId: OWNER } as never).query(procedureAt("skills_functions", "getSkill"), { skillId } as never);
 
-        expect(listed[0]).toMatchObject({ pluginSetAsideAt: 1234, pluginSetAsideSlug: "analyst-old" });
+        expect(listed.rows[0]).toMatchObject({ pluginSetAsideAt: 1234, pluginSetAsideSlug: "analyst-old" });
         expect(got).toMatchObject({ isOwner: true, pluginSetAsideAt: 1234, pluginSetAsideSlug: "analyst-old" });
     });
 
