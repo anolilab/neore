@@ -31306,6 +31306,14 @@ msgstr "发送一条消息开始"
 msgid "Send a new verification link"
 msgstr "发送新的验证链接"
 
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+msgid "Send and open next thread"
+msgstr "发送并打开下一个对话"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Send and Open Next Thread"
+msgstr "发送并打开下一个对话"
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Send answer"
 msgstr "发送回答"
@@ -31380,6 +31388,11 @@ msgstr "立即发送排队消息 {0}"
 #: src/features/develop/components/review-thread.tsx
 msgid "Send reply now"
 msgstr "立即发送回复"
+
+#. placeholder {0}: defaultShortcut("sendAndNextThread")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Send the message, then open the next thread in the sidebar, or a new chat after the last one. Does nothing while a reply is running ({0}). The default key works only while Enter sends; in the other send modes it stays unbound until you record another key."
+msgstr "发送消息，然后打开侧边栏中的下一个对话；最后一个对话之后打开新聊天。回复正在运行时不执行任何操作（{0}）。默认按键仅在 Enter 发送时有效；在其他发送模式下保持未绑定，直到你录制其他按键。"
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Send the secret as <0>X-Gitlab-Token</0>, in plain text, as GitLab's secret token works. GitLab does not sign the body and sends no timestamp, so the secret is a bearer token: whoever holds it can send any request. Every delivery must also carry <1>X-Gitlab-Event-UUID</1>, which GitLab sends itself. Each accepted delivery is remembered by that UUID and its body, and a resend of it is answered as a duplicate. Requests carrying other signature headers are rejected."

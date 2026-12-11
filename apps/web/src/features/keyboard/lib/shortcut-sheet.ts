@@ -44,6 +44,7 @@ export const SHORTCUT_ENTRIES: ReadonlyArray<ShortcutEntry> = [
     { action: "audioRecord", group: "composer", id: "audioRecord" },
     { action: "increaseEffort", group: "composer", id: "increaseEffort" },
     { action: "decreaseEffort", group: "composer", id: "decreaseEffort" },
+    { action: "sendAndNextThread", group: "composer", id: "sendAndNextThread" },
     // Fixed in the composer (`prompt-search-key.ts`): Ctrl, literally, so it stays out of the browser's reload.
     { fixed: "control+r", group: "composer", id: "promptSearch" },
     { fixed: "arrowup+arrowdown", group: "threadList", id: "listNavigate" },

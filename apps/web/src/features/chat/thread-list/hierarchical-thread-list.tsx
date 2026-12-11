@@ -46,6 +46,7 @@ import { renameFocusTarget } from "./rename-focus-target";
 import RenameThreadDialog from "./rename-thread-dialog";
 import SnoozeUntilDialog from "./snooze-until-dialog";
 import SortableThreadItem from "./sortable-thread-item";
+import { useSidebarThreadOrderStore } from "./stores/sidebar-thread-order-store";
 import { selectSectionFilter, useThreadListUIStore } from "./stores/thread-list-ui-store";
 import { isThreadLocked } from "./thread-lock";
 import type { BranchNode, GroupType, HierarchicalThreadListProperties, MinimalThreadRelationship, ThreadGroup } from "./types";
@@ -807,6 +808,15 @@ const HierarchicalThreadList: FC<
 
         return flattened;
     }, [threadGroups, expandedThreads]);
+
+    // The order the person sees, for the commands that move to the next thread from outside the list (the composer's send and next).
+    useEffect(() => {
+        const order = flattenedThreads.map((node) => node.threadId);
+
+        useSidebarThreadOrderStore.getState().setOrder(order);
+
+        return () => useSidebarThreadOrderStore.getState().clearOrder(order);
+    }, [flattenedThreads]);
 
     const navigate = useNavigate({ from: "/chat/$threadId" });
     const {

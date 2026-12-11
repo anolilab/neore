@@ -23,9 +23,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/to
 import cn from "@neore/ui/utils/cn";
 import { formatNumber } from "@neore/ui/utils/locale-format";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { AlertTriangleIcon, EditIcon, InfoIcon, XIcon } from "lucide-react";
 import type { ChangeEvent, DragEvent, FC } from "react";
-import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, startTransition, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import useInviteOnly from "@/features/auth/hooks/use-invite-only";
@@ -46,6 +47,7 @@ import {
     uploadedAttachment,
 } from "@/features/chat/core/adapters/lunora-attachment-adapter";
 import { useChatActions, useChatIsStreaming, useChatLunora, useChatThread } from "@/features/chat/core/context/chat-context";
+import type { SendOutcome } from "@/features/chat/core/context/send-message";
 import useComparisonChat from "@/features/chat/core/hooks/use-comparison-chat";
 import usePendingSend, { holdForSignIn } from "@/features/chat/core/hooks/use-pending-send";
 import useRunnerCapabilities from "@/features/chat/core/hooks/use-runner-capabilities";
@@ -63,6 +65,8 @@ import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button";
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
 import { restoreLiveComposerFor } from "@/features/chat/split/pane-state";
+import { pickNextThread } from "@/features/chat/thread-list/lib/next-thread";
+import { useSidebarThreadOrderStore } from "@/features/chat/thread-list/stores/sidebar-thread-order-store";
 import AutoReadReplies from "@/features/chat/voice-mode/auto-read-replies";
 import VoiceModeButton from "@/features/chat/voice-mode/voice-mode-button";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
@@ -1258,8 +1262,10 @@ const ComposerInput = ({
     // `true` when the press did something with the draft (sent, queued, held, or said why not); `false` when it refused it
     // without a word, so a send that waited on uploads can say why it did not go out.
     // `explicitQueue` is the queue button's: it queues even where a send would steer. Any other argument (an event from a button) is a send.
+    // `onSent` runs only with the outcome of a plain message's `sendMessage`: not for a queued, steered, held or waiting draft,
+    // or a command, which `true` also reports. The outcome says whether the gateway took it (`started`).
     const handleSubmit = useCallback(
-        (explicitQueue?: boolean): boolean => {
+        (explicitQueue?: boolean, onSent?: (outcome: SendOutcome) => void): boolean => {
             // Read the draft from the store, not the render: a key pressed right after typing runs the handler of
             // the previous render, which still sees the old (possibly empty) draft.
             // The draft's not-typed mark goes with it, down every path out (`draft-origin.ts`).
@@ -1474,7 +1480,11 @@ const ComposerInput = ({
             } else {
                 // Fire-and-forget: sendMessage updates optimistic state synchronously
                 // (clears composer, shows Thinking...) then runs the fetch in the background
-                void sendMessage(draftText, draftAttachments, { draftFrom });
+                const sending = sendMessage(draftText, draftAttachments, { draftFrom });
+
+                if (onSent) {
+                    void sending.then(onSent);
+                }
             }
 
             onSubmitProp?.();
@@ -1517,6 +1527,40 @@ const ComposerInput = ({
     const queueMessage = useCallback((): void => {
         handleSubmit(true);
     }, [handleSubmit]);
+
+    const navigate = useNavigate();
+
+    // `composer.sendAndNextThread`: sends the draft, then opens the next thread in the sidebar's order (the new-chat view after the
+    // last one). Nothing happens while a reply runs or starts in this thread, where a send would only queue behind it; an empty
+    // draft sends nothing, so it moves nothing. The move waits for the gateway to take the message (`started`, which resolves before
+    // the reply streams), so a draft held for sign-in, refused or failed stays here, and so does a person who left meanwhile.
+    const sendAndNextThread = useCallback((): void => {
+        if (!isThreadComposer || isStreaming || isSendStarting(threadId)) {
+            return;
+        }
+
+        handleSubmit(false, (outcome) => {
+            const { mounted, threadId: currentThreadId } = composerStateRef.current;
+
+            if (!outcome.started || !mounted || currentThreadId !== threadId) {
+                return;
+            }
+
+            const next = pickNextThread(useSidebarThreadOrderStore.getState().order, threadId);
+
+            if (next.type === "stay") {
+                return;
+            }
+
+            startTransition(() => {
+                if (next.type === "new") {
+                    void navigate({ search: {}, to: "/chat" });
+                } else {
+                    void navigate({ params: { threadId: next.threadId }, to: "/chat/$threadId" });
+                }
+            });
+        });
+    }, [handleSubmit, isStreaming, isThreadComposer, navigate, threadId]);
 
     // "Send as a new chat" from outside the chat UI (the native shell's Quick
     // Composer — see `core/utils/composer-submit.ts`). Only the full new-thread
@@ -2155,6 +2199,7 @@ const ComposerInput = ({
                 onSelectChat={compact ? undefined : handleSelectChat}
                 onSelectFileUpload={compact ? undefined : handleSelectFileUpload}
                 onSelectVaultFile={compact ? undefined : handleSelectVaultFile}
+                onSendAndNext={isThreadComposer ? sendAndNextThread : undefined}
                 onSteer={canSteer ? handleSteer : undefined}
                 onSubmit={handleSubmit}
                 placeholder={placeholder ?? t`Type your message...`}

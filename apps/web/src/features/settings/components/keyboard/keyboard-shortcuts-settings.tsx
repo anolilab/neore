@@ -53,6 +53,7 @@ const keyboardShortcutSchema = z
         newChat: shortcutValueSchema,
         newTemporaryChat: shortcutValueSchema,
         openModelPicker: shortcutValueSchema,
+        sendAndNextThread: shortcutValueSchema,
         sidebarLeft: shortcutValueSchema,
         sidebarRight: shortcutValueSchema,
     })
@@ -170,6 +171,7 @@ const KeyboardShortcutsSettings: FC = () => {
         newChat: t`New Chat`,
         newTemporaryChat: t`New Temporary Chat`,
         openModelPicker: t`Open Model Picker`,
+        sendAndNextThread: t`Send and Open Next Thread`,
         sidebarLeft: t`Sidebar Left`,
         sidebarRight: t`Sidebar Right`,
     };
@@ -189,6 +191,7 @@ const KeyboardShortcutsSettings: FC = () => {
         newChat: t`Start a new chat (${defaultShortcut("newChat")})`,
         newTemporaryChat: t`Start a new temporary chat (${defaultShortcut("newTemporaryChat")})`,
         openModelPicker: t`Open the model picker in the composer (${defaultShortcut("openModelPicker")})`,
+        sendAndNextThread: t`Send the message, then open the next thread in the sidebar, or a new chat after the last one. Does nothing while a reply is running (${defaultShortcut("sendAndNextThread")}). The default key works only while Enter sends; in the other send modes it stays unbound until you record another key.`,
         sidebarLeft: t`Toggle left sidebar (${defaultShortcut("sidebarLeft")})`,
         sidebarRight: t`Toggle right sidebar (${defaultShortcut("sidebarRight")})`,
     };

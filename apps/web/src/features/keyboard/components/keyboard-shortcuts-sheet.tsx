@@ -10,6 +10,7 @@ import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-
 import type { KeyboardShortcuts } from "@/features/layout/stores/ui-state-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
+import { activeSendAndNextChord, isCommandOrCtrlEnter } from "../lib/send-and-next-binding";
 import type { ComposerSendRowId, ShortcutGroupId } from "../lib/shortcut-sheet";
 import { composerSendRows, matchesShortcutQuery, resolveShortcuts, SHORTCUT_GROUP_ORDER } from "../lib/shortcut-sheet";
 
@@ -97,6 +98,7 @@ const KeyboardShortcutsSheet = ({ shortcuts }: { shortcuts: Partial<KeyboardShor
         nextTab: t`Next chat tab (split view)`,
         openModelPicker: t`Open model picker`,
         prevItem: t`Previous item`,
+        sendAndNextThread: t`Send and open next thread`,
         previousTab: t`Previous chat tab (split view)`,
         promptSearch: t`Search sent prompts (in the composer)`,
         sidebarLeft: t`Toggle left sidebar`,
@@ -109,13 +111,18 @@ const KeyboardShortcutsSheet = ({ shortcuts }: { shortcuts: Partial<KeyboardShor
         sendMessage: t`Send message`,
     };
 
-    const resolved = resolveShortcuts(shortcuts, isMac).map((item) => {
+    // The command's key as it acts for this send setting: its Cmd/Ctrl+Enter default is listed only while Enter sends.
+    const sendAndNextChord = activeSendAndNextChord(shortcuts.sendAndNextThread, sendBehavior);
+    const resolved = resolveShortcuts({ ...shortcuts, sendAndNextThread: sendAndNextChord }, isMac).map((item) => {
         return { group: item.entry.group, id: item.entry.id, keys: item.keys, label: labels[item.entry.id] ?? item.entry.id };
     });
     // The send chords follow the user's send setting, so they are built here rather than from the stored bindings.
-    const sendRows = composerSendRows(sendBehavior, isMac).map((row) => {
-        return { group: "composer" as const, id: row.id, keys: row.keys, label: sendLabels[row.id] };
-    });
+    // Cmd/Ctrl+Enter then sends and moves on, so "send from any mode" no longer describes it.
+    const sendRows = composerSendRows(sendBehavior, isMac)
+        .filter((row) => !(row.id === "sendAnywhere" && isCommandOrCtrlEnter(sendAndNextChord)))
+        .map((row) => {
+            return { group: "composer" as const, id: row.id, keys: row.keys, label: sendLabels[row.id] };
+        });
     const sections = SHORTCUT_GROUP_ORDER.map((group) => {
         return {
             group,

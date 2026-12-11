@@ -103,6 +103,12 @@ describe("find in thread shortcut", () => {
         expect(mergeKeyboardShortcuts({ findInThread: "ctrl+g", focusSearch: "" }).findInThread).toBe("ctrl+g");
     });
 
+    it("leaves Send and Next Thread unbound for a set that already uses Cmd/Ctrl+Enter, and fills it otherwise", () => {
+        expect(mergeKeyboardShortcuts({ newChat: "ctrl+enter" }).sendAndNextThread).toBe("");
+        expect(mergeKeyboardShortcuts({ newChat: "ctrl+j" }).sendAndNextThread).toBe("ctrl+enter");
+        expect(mergeKeyboardShortcuts({ newChat: "ctrl+enter", sendAndNextThread: "ctrl+enter" }).sendAndNextThread).toBe("ctrl+enter");
+    });
+
     it("fills every default for nothing saved", () => {
         expect(mergeKeyboardShortcuts(undefined)).toEqual(defaultKeyboardShortcuts);
     });

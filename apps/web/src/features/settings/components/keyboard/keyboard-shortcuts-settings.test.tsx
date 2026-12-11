@@ -101,6 +101,7 @@ describe("KeyboardShortcutsSettings", () => {
             "newChat",
             "newTemporaryChat",
             "openModelPicker",
+            "sendAndNextThread",
             "sidebarLeft",
             "sidebarRight",
         ]);

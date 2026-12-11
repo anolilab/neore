@@ -20,6 +20,7 @@ import { requestComposerSubmit } from "@/features/chat/core/utils/composer-submi
 import { clearSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { setDraftBound } from "@/features/chat/split/composer-drafts";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
+import { useSidebarThreadOrderStore } from "@/features/chat/thread-list/stores/sidebar-thread-order-store";
 
 import type { ComposerInputAreaRef } from "./composer-input-area";
 import type { ComposerTiptapEditorRef } from "./composer-tiptap/composer-tiptap-editor";
@@ -32,6 +33,8 @@ const harness = vi.hoisted(() => {
         /** Every mutation the composer calls through `useCRPC`, with its arguments. */
         mutate: vi.fn(async (_args: unknown) => undefined),
         mustSignIn: true,
+        /** The router's `navigate`, which the send-and-next command calls once its message is out. */
+        navigate: vi.fn(),
         /** A send held through sign-in, handed back once by `usePendingSend`. */
         pending: undefined as { draftFrom?: string; text: string } | undefined,
         /** The runner's report: `steer` gives the composer its steer control. */
@@ -52,6 +55,10 @@ const harness = vi.hoisted(() => {
 
 vi.mock("@/features/connection/hooks/use-connection", () => {
     return { useConnectionView: () => harness.view };
+});
+
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("@tanstack/react-router")>()), useNavigate: () => harness.navigate };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -185,6 +192,7 @@ vi.mock("./composer-tiptap/use-composer-autocomplete", () => {
 const InputArea = ({
     onPaste,
     onQueue,
+    onSendAndNext,
     onSteer,
     onSubmit,
     ref,
@@ -192,6 +200,7 @@ const InputArea = ({
 }: {
     onPaste?: (event: unknown) => void;
     onQueue?: () => void;
+    onSendAndNext?: () => void;
     onSteer?: () => void;
     onSubmit: () => void;
     ref?: Ref<ComposerInputAreaRef>;
@@ -209,6 +218,11 @@ const InputArea = ({
             <button onClick={onSubmit} type="button">
                 Send message
             </button>
+            {onSendAndNext && (
+                <button onClick={onSendAndNext} type="button">
+                    Send and next
+                </button>
+            )}
             {onQueue && (
                 <button onClick={onQueue} type="button">
                     Queue message
@@ -866,5 +880,109 @@ describe("ComposerInput and the draft's not-typed mark", () => {
         await waitFor(() => {
             expect(useChatUIStore.getState()).toMatchObject({ composerDraftFrom: undefined, composerText: "my earlier message" });
         });
+    });
+});
+
+describe("ComposerInput send and next thread", () => {
+    beforeEach(() => {
+        harness.mustSignIn = false;
+        harness.isStreaming = false;
+        harness.threadId = "thread-b";
+        harness.sseStreamState = null;
+        useSidebarThreadOrderStore.getState().setOrder(["thread-a", "thread-b", "thread-c"]);
+        useChatUIStore.getState().setComposerText("ship it");
+    });
+
+    afterEach(() => {
+        harness.threadId = undefined;
+        harness.isStreaming = false;
+        harness.sendMessage.mockReset();
+        harness.sendMessage.mockResolvedValue(undefined);
+        useSidebarThreadOrderStore.getState().setOrder([]);
+        useChatUIStore.getState().clearComposer();
+        useChatUIStore.getState().setIsSubmitting(false);
+        vi.clearAllMocks();
+    });
+
+    const press = () => fireEvent.click(screen.getByRole("button", { name: "Send and next" }));
+
+    it("opens the next thread once the message has gone out", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+
+        expect(harness.sendMessage).toHaveBeenCalledWith("ship it", [], { draftFrom: undefined });
+        await waitFor(() => {
+            expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
+        });
+    });
+
+    it("opens the new-chat view after the last thread", async () => {
+        harness.threadId = "thread-c";
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+
+        await waitFor(() => {
+            expect(harness.navigate).toHaveBeenCalledWith({ search: {}, to: "/chat" });
+        });
+    });
+
+    it("stays when the send was held for sign-in or refused", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, signIn: true, started: false } as never);
+        renderComposer();
+        press();
+
+        await waitFor(() => {
+            expect(harness.sendMessage).toHaveBeenCalledOnce();
+        });
+        harness.sendMessage.mockResolvedValueOnce({ refused: true, started: false } as never);
+        useChatUIStore.getState().setIsSubmitting(false);
+        useChatUIStore.getState().setComposerText("ship it");
+        press();
+
+        await waitFor(() => {
+            expect(harness.sendMessage).toHaveBeenCalledTimes(2);
+        });
+        expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    it("stays and sends when the thread is not in the sidebar list", async () => {
+        useSidebarThreadOrderStore.getState().setOrder(["thread-a"]);
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+
+        await waitFor(() => {
+            expect(harness.sendMessage).toHaveBeenCalledOnce();
+        });
+        expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    it("does nothing while a reply is running in the thread", () => {
+        harness.isStreaming = true;
+        harness.sseStreamState = "stream-1";
+        renderComposer();
+        press();
+
+        expect(harness.sendMessage).not.toHaveBeenCalled();
+        expect(harness.navigate).not.toHaveBeenCalled();
+        expect(usePromptQueueStore.getState().queues["thread-b"]).toBeUndefined();
+    });
+
+    it("does nothing for an empty draft", () => {
+        useChatUIStore.getState().setComposerText("  ");
+        renderComposer();
+        press();
+
+        expect(harness.sendMessage).not.toHaveBeenCalled();
+        expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    it("is not offered in the new-chat composer", () => {
+        harness.threadId = undefined;
+        renderComposer();
+
+        expect(screen.queryByRole("button", { name: "Send and next" })).toBeNull();
     });
 });

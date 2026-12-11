@@ -30,6 +30,7 @@ import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import useFavoriteModels from "@/features/chat/core/hooks/use-favorite-models";
 import { composerDraftFrom, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
 import type { PromptHistoryDirection } from "@/features/chat/core/utils/prompt-history";
+import { isSendAndNextChord } from "@/features/keyboard/lib/send-and-next-binding";
 import { acceptsSuggestionWithTab, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import type { PromptVariable } from "@/features/prompts/lib/prompt-variables";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
@@ -130,12 +131,19 @@ export interface ComposerTiptapEditorProps {
      * (or return `false`) and Ctrl+R stays the browser's reload.
      */
     onPromptSearch?: () => boolean;
+
     /** Called when a chat is selected from the @ popup, to attach its text */
     onSelectChat?: (chat: ChatReference) => void;
     /** Called when "Upload new file" is selected from the @ popup */
     onSelectFileUpload?: () => void;
     /** Called when a vault file is selected from the @ popup */
     onSelectVaultFile?: (file: VaultFileRef) => void;
+
+    /**
+     * The `sendAndNextThread` chord (Settings > Keyboard, Cmd/Ctrl+Enter while Enter sends): sends, then opens the next thread. Checked
+     * ahead of the send keys, so that chord runs this and not `onSubmit`. Omit where the command is not offered; the keys then act as usual.
+     */
+    onSendAndNext?: () => void;
     /** Called on submit (Enter without Shift) */
     onSubmit: () => void;
 
@@ -218,6 +226,7 @@ const ComposerTiptapEditor = ({
     onSelectChat,
     onSelectFileUpload,
     onSelectVaultFile,
+    onSendAndNext,
     onSubmit,
     placeholder: placeholderProp,
     nextPromptScope = null,
@@ -317,11 +326,11 @@ const ComposerTiptapEditor = ({
     // shortcuts read the options captured when the editor was built, so a handler assigned onto it later is lost; the
     // extensions read this ref at key time instead. No popup check here: an open popup (one with items) takes Enter, the
     // arrows and Escape on `window` in the capture phase, and a match without items must still let Enter send.
-    const keyHandlersRef = useRef({ isStreaming, onCancel, onHistoryNavigate, onPromptSearch, onSubmit });
+    const keyHandlersRef = useRef({ isStreaming, onCancel, onHistoryNavigate, onPromptSearch, onSendAndNext, onSubmit });
 
     useLayoutEffect(() => {
-        keyHandlersRef.current = { isStreaming, onCancel, onHistoryNavigate, onPromptSearch, onSubmit };
-    }, [isStreaming, onCancel, onHistoryNavigate, onPromptSearch, onSubmit]);
+        keyHandlersRef.current = { isStreaming, onCancel, onHistoryNavigate, onPromptSearch, onSendAndNext, onSubmit };
+    }, [isStreaming, onCancel, onHistoryNavigate, onPromptSearch, onSendAndNext, onSubmit]);
 
     // Create editor
     const editor = useEditor({
@@ -333,7 +342,24 @@ const ComposerTiptapEditor = ({
             // The composer's paste handler runs first (capture phase) and prevents a paste it turns into a file; the editor
             // then leaves that paste alone, so a long text is never both attached and inserted.
             handlePaste: (_view, event) => event.defaultPrevented,
-            handleKeyDown: (_view, event) => {
+            handleKeyDown: (view, event) => {
+                // Asked before the extensions' keymaps, so the command's chord is taken here and the send key never also fires.
+                // An IME confirming a candidate also reports Enter; it must not send.
+                const sendAndNext = keyHandlersRef.current.onSendAndNext;
+                const { keyboardShortcuts, preferences } = useUIStateStore.getState();
+
+                if (
+                    sendAndNext &&
+                    !view.composing &&
+                    !event.isComposing &&
+                    isSendAndNextChord(event, keyboardShortcuts.sendAndNextThread, preferences.sendBehavior)
+                ) {
+                    event.preventDefault();
+                    sendAndNext();
+
+                    return true;
+                }
+
                 // `code` is the physical key: on a Cyrillic or Greek layout `key` is not "v" for the same shortcut.
                 if (event.shiftKey && (event.ctrlKey || event.metaKey) && (event.code === "KeyV" || event.key.toLowerCase() === "v")) {
                     plainPasteKeyAt.current = event.timeStamp;
