@@ -327,7 +327,7 @@ const LearnedProceduresSettings: FC = () => {
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const { data: userSettings } = useUserSettings();
-    const effective = useEffectiveSetting();
+    const managed = useEffectiveSetting();
     const updateSettings = useUpdateUserSettings();
     const regionId = useId();
     const [archivedOpen, setArchivedOpen] = useState(false);
@@ -337,7 +337,7 @@ const LearnedProceduresSettings: FC = () => {
 
     // OPT-IN: absent means off. Capture also needs memory, so with memory off the switch can only be turned off.
     const enabled = userSettings?.learnedSkillsEnabled === true;
-    const memoryEnabled = effective("memoryEnabled", userSettings?.memoryEnabled) ?? false;
+    const memoryEnabled = managed.value("memoryEnabled", userSettings?.memoryEnabled) ?? false;
 
     // The list is bounded by the server (every active and archived row the caps allow, at most 300) and has no cursor.
     // Read by refetches, not a subscription: every procedure a run reads bumps its use counter, which would push up to 300 rows of

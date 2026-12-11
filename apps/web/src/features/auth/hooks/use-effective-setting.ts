@@ -1,12 +1,19 @@
 "use client";
 
+import { useLingui } from "@lingui/react/macro";
 import type { ReturnOf } from "@lunora/react";
 import type { api } from "@neore/backend/api";
 import { useQuery } from "@tanstack/react-query";
 
+import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 type OrganizationPolicy = ReturnOf<typeof api.auth.organization_policy.getOrganizationPolicy>;
+
+/** The policy is a `.global()` row written from other shards: it is read again each minute and on focus, never subscribed to. */
+const POLICY_REFRESH_MS = 60_000;
+
+const entryOf = (policy: OrganizationPolicy | null | undefined, key: string) => policy?.policy.settings?.[key];
 
 /**
  * The value a run of the active organization reads for a setting the organization manages (`effectiveSetting` in the
@@ -14,7 +21,7 @@ type OrganizationPolicy = ReturnOf<typeof api.auth.organization_policy.getOrgani
  * the person's own value (`undefined`: never chosen). Callers keep their own meaning for an `undefined` result.
  */
 export const effectiveSettingOf = (policy: OrganizationPolicy | null | undefined, key: string, stored: boolean | undefined): boolean | undefined => {
-    const entry = policy?.policy.settings?.[key];
+    const entry = entryOf(policy, key);
 
     if (entry === undefined) {
         return stored;
@@ -23,13 +30,43 @@ export const effectiveSettingOf = (policy: OrganizationPolicy | null | undefined
     return entry.locked ? entry.value : (stored ?? entry.value);
 };
 
+/** Whether the policy locks `key`: the person cannot change it. */
+export const isSettingLocked = (policy: OrganizationPolicy | null | undefined, key: string): boolean => entryOf(policy, key)?.locked === true;
+
 /**
- * `effective(key, stored)`: what a run reads for the setting, so a switch shows what will happen and not only what the
- * person stored. The policy is the active organization's; with none, or while it loads, the stored value stands.
+ * What a settings switch shows for a managed setting: the value a run reads (`value`), whether the organization locks it
+ * (`locked`) and a sentence for a switch that cannot be changed or whose value is unknown (`note`). The policy is the active
+ * organization's, keyed by it, so a switch of organizations never shows the other's. With no organization, the stored value
+ * stands. A policy that cannot be read is not guessed at: the switch is `unavailable` and says so.
  */
 export const useEffectiveSetting = () => {
     const crpc = useCRPC();
-    const { data: policy } = useQuery(crpc.auth.organization_policy.getOrganizationPolicy.queryOptions({}));
+    const { t } = useLingui();
+    const { data: session } = useAuthSession();
+    const { data: organization } = useAuthActiveOrganization();
+    const userId = session?.user?.id ?? null;
+    const organizationId = organization?.id ?? null;
+    const options = crpc.auth.organization_policy.getOrganizationPolicy.queryOptions({});
+    const { data: policy, isError } = useQuery({
+        ...options,
+        enabled: organizationId !== null,
+        queryKey: [...options.queryKey, userId, organizationId],
+        refetchInterval: POLICY_REFRESH_MS,
+        refetchOnWindowFocus: "always",
+        staleTime: 0,
+    });
+    const unavailable = organizationId !== null && isError;
 
-    return (key: string, stored: boolean | undefined): boolean | undefined => effectiveSettingOf(policy, key, stored);
+    return {
+        locked: (key: string): boolean => isSettingLocked(policy, key),
+        note: (key: string): string | undefined => {
+            if (unavailable) {
+                return t`Your organization's policy could not be read, so this setting may not apply.`;
+            }
+
+            return isSettingLocked(policy, key) ? t`Managed by your organization.` : undefined;
+        },
+        unavailable,
+        value: (key: string, stored: boolean | undefined): boolean | undefined => effectiveSettingOf(policy, key, stored),
+    };
 };

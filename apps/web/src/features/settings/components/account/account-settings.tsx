@@ -56,7 +56,7 @@ const AccountSettings: FC = () => {
     } = useUserPreferences();
     const userSettingsQuery = useUserSettings();
     const userSettings = userSettingsQuery.data;
-    const effective = useEffectiveSetting();
+    const managed = useEffectiveSetting();
     const retentionHours = userSettings?.temporaryChatRetentionHours ?? 24;
     const [retentionInput, setRetentionInput] = useState(retentionHours.toString());
     const { direction, setDirection } = useLayoutState();
@@ -80,7 +80,7 @@ const AccountSettings: FC = () => {
     const currentTimezone = userSettings?.timezone;
     const isEnableFollowupSuggestions = userSettings?.enableFollowupSuggestions !== false;
     // OPT-IN: absent means off, matching the backend gate (`agent/thread-summaries.ts`).
-    const isThreadSummariesEnabled = effective("threadSummariesEnabled", userSettings?.threadSummariesEnabled) === true;
+    const isThreadSummariesEnabled = managed.value("threadSummariesEnabled", userSettings?.threadSummariesEnabled) === true;
     // Off (0) or a percentage of the model's context window; absent means off.
     const autoCompactThreshold = userSettings?.autoCompactThreshold ?? 0;
     // Opt-in: absent means off.
@@ -90,7 +90,7 @@ const AccountSettings: FC = () => {
     const isComposerAutocompleteEnabled = userSettings?.composerAutocompleteEnabled === true;
     const isResumeLastChat = userSettings?.resumeLastChat === true;
     // Absent means on: a reply interrupted by a deploy or crash continues by itself.
-    const isResumeInterruptedRuns = effective("resumeInterruptedRuns", userSettings?.resumeInterruptedRuns) !== false;
+    const isResumeInterruptedRuns = managed.value("resumeInterruptedRuns", userSettings?.resumeInterruptedRuns) !== false;
     // Absent means on: a reply paused by a usage limit resumes by itself once the limit resets.
     const isResumeAfterUsageLimit = userSettings?.resumeAfterUsageLimit !== false;
     // Opt-in: absent means off.
@@ -381,6 +381,7 @@ const AccountSettings: FC = () => {
                             <Switch
                                 aria-describedby="thread-summaries-description"
                                 checked={isThreadSummariesEnabled}
+                                disabled={managed.locked("threadSummariesEnabled") || managed.unavailable}
                                 id="thread-summaries"
                                 onCheckedChange={(checked) => {
                                     handleUpdateSetting(
@@ -391,7 +392,12 @@ const AccountSettings: FC = () => {
                                 }}
                             />
                         }
-                        description={t`Off by default. While a long chat sits idle, condense its older messages into notes so the assistant keeps them in mind. Uses a small amount of credits. Turning it off deletes the summaries already made.`}
+                        description={
+                            <>
+                                {t`Off by default. While a long chat sits idle, condense its older messages into notes so the assistant keeps them in mind. Uses a small amount of credits. Turning it off deletes the summaries already made.`}{" "}
+                                {managed.note("threadSummariesEnabled")}
+                            </>
+                        }
                         descriptionId="thread-summaries-description"
                         htmlFor="thread-summaries"
                         title={t`Summarise long chats`}
@@ -541,6 +547,7 @@ const AccountSettings: FC = () => {
                             <Switch
                                 aria-describedby="resume-interrupted-runs-description"
                                 checked={isResumeInterruptedRuns}
+                                disabled={managed.locked("resumeInterruptedRuns") || managed.unavailable}
                                 id="resume-interrupted-runs"
                                 onCheckedChange={(checked) => {
                                     handleUpdateSetting(
@@ -551,7 +558,12 @@ const AccountSettings: FC = () => {
                                 }}
                             />
                         }
-                        description={t`When a reply is cut off by an update or an outage, it continues from its last finished step, up to 3 times. A reply interrupted while a tool was running is never continued.`}
+                        description={
+                            <>
+                                {t`When a reply is cut off by an update or an outage, it continues from its last finished step, up to 3 times. A reply interrupted while a tool was running is never continued.`}{" "}
+                                {managed.note("resumeInterruptedRuns")}
+                            </>
+                        }
                         descriptionId="resume-interrupted-runs-description"
                         htmlFor="resume-interrupted-runs"
                         title={t`Continue interrupted replies`}

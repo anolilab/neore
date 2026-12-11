@@ -55,11 +55,20 @@ vi.mock("@neore/backend/api", () => {
 
 // What the active organization's policy makes of a setting; none unless a test sets one.
 const policy = vi.hoisted(() => {
-    return { overrides: {} as Record<string, boolean> };
+    return { locked: new Set<string>(), overrides: {} as Record<string, boolean>, unavailable: false };
 });
 
 vi.mock("@/features/auth/hooks/use-effective-setting", () => {
-    return { useEffectiveSetting: () => (key: string, stored: boolean | undefined) => policy.overrides[key] ?? stored };
+    return {
+        useEffectiveSetting: () => {
+            return {
+                locked: (key: string) => policy.locked.has(key),
+                note: (key: string) => (policy.locked.has(key) ? "Managed by your organization." : undefined),
+                unavailable: policy.unavailable,
+                value: (key: string, stored: boolean | undefined) => policy.overrides[key] ?? stored,
+            };
+        },
+    };
 });
 
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
@@ -185,6 +194,8 @@ const eraseRetired = async (): Promise<void> => {
 beforeEach(() => {
     vi.clearAllMocks();
     policy.overrides = {};
+    policy.locked = new Set();
+    policy.unavailable = false;
     harness.stats = { byType: {}, capped: false, hasDigests: false, pinned: 0, retired: 0, retiredCapped: false, total: 0 };
     harness.statsFail = false;
     harness.statsReads = 0;
@@ -193,6 +204,16 @@ beforeEach(() => {
 });
 
 describe("MemorySettings under an organization policy", () => {
+    it("makes the memory switch read-only while the policy locks it", async () => {
+        policy.locked = new Set(["memoryEnabled"]);
+        renderSettings();
+
+        const memory = await screen.findByRole("switch", { name: "Enable memory" });
+
+        expect(memory.matches(":disabled, [data-disabled]")).toBe(true);
+        expect(screen.getByText("Managed by your organization.")).toBeTruthy();
+    });
+
     it("shows the switch as a run reads it, and leaves the imports to the stored value the backend gates on", async () => {
         policy.overrides = { memoryEnabled: true };
         renderSettings();

@@ -21052,6 +21052,10 @@ msgstr "Manage your organizations and memberships"
 msgid "Manage your system prompts for threads. Use them via slash commands or set as default for new threads."
 msgstr "Manage your system prompts for threads. Use them via slash commands or set as default for new threads."
 
+#: src/features/auth/hooks/use-effective-setting.ts
+msgid "Managed by your organization."
+msgstr "Managed by your organization."
+
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Managed Postgres with schema migrations and backups"
 msgstr "Managed Postgres with schema migrations and backups"
@@ -41451,6 +41455,10 @@ msgstr "Your organization does not allow agents on your computer."
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Your organization manages the Daily Brief."
 msgstr "Your organization manages the Daily Brief."
+
+#: src/features/auth/hooks/use-effective-setting.ts
+msgid "Your organization's policy could not be read, so this setting may not apply."
+msgstr "Your organization's policy could not be read, so this setting may not apply."
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Your organization's projects, summed over every member, for the selected period"

@@ -40,7 +40,7 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import type { AuthMutationCtx } from "../lib/crpc";
 import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
-import { policyOrganizationOf, readRunSetting } from "../auth/lib/run-settings";
+import { policyOrganizationOf, readRunPolicy, runSetting } from "../auth/lib/run-settings";
 import { patchThread } from "../agent/table-writes";
 import { isDeviceEligibleThread } from "../devices/internal";
 import { getConnectorMcpServers, withMcpServerGrants } from "../connectors/lib/grant-runtime";
@@ -144,9 +144,10 @@ const quickCheckAllowed = async (
     const thread = await ctx.db.get("threads", threadId);
 
     // The opt-in as the thread's organization sets it: a lock overrides the person's own value, a default fills one they never chose.
-    if (
-        (await readRunSetting(ctx, thread?.userId ?? userId, policyOrganizationOf(thread, startedIn), "autoApproveLowRisk", prefs?.autoApproveLowRisk)) !== true
-    ) {
+    const policy = await readRunPolicy(ctx, thread?.userId ?? userId, policyOrganizationOf(thread, startedIn));
+
+    // A policy that could not be read at all may hold a lock on this very setting: an opt-in is not taken on a guess.
+    if ((policy.kind === "unreadable" && policy.failed === true) || runSetting("autoApproveLowRisk", prefs?.autoApproveLowRisk, policy) !== true) {
         return false;
     }
 

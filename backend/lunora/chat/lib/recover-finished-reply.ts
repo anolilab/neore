@@ -144,7 +144,7 @@ export const recoverFinishedReply = async (ctx: Pick<ActionCtx, "runMutation" | 
     const organizationId = policyOrganizationOf(thread, reply.organizationId);
     const prefs = await callOnShard(
         internal.auth.functions.getUserPreferencesQuery,
-        { ...(organizationId && { organizationId }), userId },
+        { ...(organizationId && { organizationId }), ...(thread?.userId && { policyUserId: thread.userId }), userId },
         { shardKey: userId },
     ).catch(() => null);
     // As a normal finish decides it (`mayExtractMemory`).

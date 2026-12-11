@@ -11,7 +11,7 @@ import type { QueryCtx } from "../../_generated/server";
 import { logger } from "../../lib/logger";
 import { getMemberByOrganizationAndUser } from "./better-auth-queries";
 import type { ManagedSettingKey, OrganizationPolicy } from "./organization-policy";
-import { effectiveSetting, isManagedSetting, readPolicyState } from "./organization-policy";
+import { effectiveSetting, isManagedSetting, MANAGED_SETTINGS, readPolicyState } from "./organization-policy";
 
 const policyLogger = logger.scope("organization-policy");
 
@@ -27,8 +27,11 @@ export const SAFE_VALUE = {
 export type RunPolicy =
     | { kind: "none" }
     | { kind: "policy"; policy: OrganizationPolicy }
-    /** `locked`: the keys the stored text still marks locked; none when it says nothing usable. */
-    | { kind: "unreadable"; locked: ReadonlySet<string> };
+    /**
+     * `locked`: the keys the stored text still marks locked; none when it says nothing usable. `failed`: the read itself failed, so
+     * nothing is known of the policy (not even that it exists): a gate that must not open on a guess refuses.
+     */
+    | { failed?: true; kind: "unreadable"; locked: ReadonlySet<string> };
 
 export const NO_RUN_POLICY: RunPolicy = { kind: "none" };
 
@@ -52,6 +55,14 @@ const salvageLockedKeys = (document: string): ReadonlySet<string> => {
 
     if (typeof settings !== "object" || settings === null || Array.isArray(settings)) {
         return new Set();
+    }
+
+    // JSON.parse keeps the LAST of a repeated key, so a later entry may have replaced a locked one: the document cannot say which
+    // locks it means, and every managed setting counts as locked.
+    const repeated = Object.keys(MANAGED_SETTINGS).some((key) => document.split(`"${key}"`).length > 2);
+
+    if (repeated) {
+        return new Set(Object.keys(MANAGED_SETTINGS));
     }
 
     return new Set(
@@ -107,7 +118,7 @@ export const readRunPolicy = async (context: Pick<QueryCtx, "db">, userId: strin
     } catch (error: unknown) {
         policyLogger.warn("The organization policy could not be read; the person's own values apply", { error, organizationId });
 
-        return { kind: "unreadable", locked: new Set() };
+        return { failed: true, kind: "unreadable", locked: new Set() };
     }
 };
 

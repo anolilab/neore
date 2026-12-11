@@ -746,7 +746,7 @@ export const runStreamingAgent = internalAction
                 if (!threadStatelessMode) {
                     try {
                         // Read on the person's own shard: this one may be a thread owner's, which has no row for a collaborator.
-                        const resumable = await readResumeInterruptedRuns(userId, policyOrganization);
+                        const resumable = await readResumeInterruptedRuns(userId, policyOrganization, thread.userId);
 
                         await ctx.runMutation(internal.chat.streaming.persistent.interrupted.registerResumableRun, {
                             epoch: runEpoch,

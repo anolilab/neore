@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { effectiveSettingOf } from "./use-effective-setting";
+import { effectiveSettingOf, isSettingLocked } from "./use-effective-setting";
 
 const policy = (settings: Record<string, { locked: boolean; value: boolean }>) => {
     return { policy: { schemaVersion: 1 as const, settings }, revision: 1, updatedAt: 1 };
@@ -19,5 +19,13 @@ describe("effectiveSettingOf", () => {
         expect(effectiveSettingOf(defaults, "memoryEnabled", undefined)).toBe(true);
         expect(effectiveSettingOf(defaults, "memoryEnabled", false)).toBe(false);
         expect(effectiveSettingOf(policy({ memoryEnabled: { locked: true, value: false } }), "memoryEnabled", true)).toBe(false);
+    });
+
+    it("knows which settings the policy locks", () => {
+        const locked = policy({ memoryEnabled: { locked: true, value: false }, threadSummariesEnabled: { locked: false, value: true } });
+
+        expect(isSettingLocked(locked, "memoryEnabled")).toBe(true);
+        expect(isSettingLocked(locked, "threadSummariesEnabled")).toBe(false);
+        expect(isSettingLocked(null, "memoryEnabled")).toBe(false);
     });
 });

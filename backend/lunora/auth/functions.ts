@@ -1265,6 +1265,11 @@ export const getUserPreferencesQuery = internalQuery
     .input({
         /** The organization the run started in. */
         organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        /**
+         * Whose membership decides whether the policy applies, when the read runs on the sender's shard and cannot read the thread: the
+         * thread's owner, which a collaborator outside the organization is not. Omitted: the thread's owner when `threadId` names one, else `userId`.
+         */
+        policyUserId: v.optional(v.string().max(MAX_LENGTH.id)),
         /** A continuation's thread: its own organization is the space, as for every other read of the run (`policyOrganizationOf`). */
         threadId: v.optional(v.id("threads")),
         userId: v.string(),
@@ -1291,9 +1296,9 @@ export const getUserPreferencesQuery = internalQuery
             timezone: v.optional(v.string()),
         }),
     )
-    .query(async ({ args: { organizationId, threadId, userId }, ctx: context }) => {
+    .query(async ({ args: { organizationId, policyUserId, threadId, userId }, ctx: context }) => {
         // Started beside the settings read, so it adds no wait; it never rejects, so a failed settings read below cannot hide it.
-        const policyRead = readThreadPolicy(context, userId, threadId, organizationId);
+        const policyRead = readThreadPolicy(context, policyUserId ?? userId, threadId, organizationId);
 
         try {
             const userSettings = await context.db

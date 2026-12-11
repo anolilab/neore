@@ -1,0 +1,123 @@
+/**
+ * The hook behind the settings switches: the policy is the active organization's and is read for it only, a switch of
+ * organization reads again, and a policy that cannot be read is reported rather than guessed at.
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderHook, waitFor } from "@testing-library/react";
+import type { FC, ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useEffectiveSetting } from "./use-effective-setting";
+
+const harness = vi.hoisted(() => {
+    return {
+        fail: false,
+        organizationId: null as string | null,
+        read: vi.fn(async (organizationId: string) => {
+            return {
+                policy: { schemaVersion: 1 as const, settings: { memoryEnabled: { locked: true, value: organizationId === "org-a" } } },
+                revision: 1,
+                updatedAt: 1,
+            };
+        }),
+    };
+});
+
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return { t: (strings: TemplateStringsArray) => strings.join("") };
+        },
+    };
+});
+
+vi.mock("@/features/auth/hooks/use-auth-session", () => {
+    return {
+        useAuthActiveOrganization: () => {
+            return { data: harness.organizationId === null ? null : { id: harness.organizationId } };
+        },
+        useAuthSession: () => {
+            return { data: { user: { id: "user-1" } } };
+        },
+    };
+});
+
+vi.mock("@/lib/lunora/crpc", () => {
+    return {
+        useCRPC: () => {
+            return {
+                auth: {
+                    organization_policy: {
+                        getOrganizationPolicy: {
+                            queryOptions: () => {
+                                return {
+                                    queryFn: async () => {
+                                        if (harness.fail) {
+                                            throw new Error("The organization policy could not be read");
+                                        }
+
+                                        return await harness.read(harness.organizationId ?? "");
+                                    },
+                                    queryKey: ["getOrganizationPolicy", {}],
+                                };
+                            },
+                        },
+                    },
+                },
+            };
+        },
+    };
+});
+
+const wrapper = (): FC<{ children: ReactNode }> => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    return ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+};
+
+beforeEach(() => {
+    harness.fail = false;
+    harness.organizationId = null;
+    harness.read.mockClear();
+});
+
+describe("useEffectiveSetting", () => {
+    it("reads no policy without an active organization, and the stored value stands", () => {
+        const { result } = renderHook(() => useEffectiveSetting(), { wrapper: wrapper() });
+
+        expect(result.current.value("memoryEnabled", false)).toBe(false);
+        expect(result.current.unavailable).toBe(false);
+        expect(harness.read).not.toHaveBeenCalled();
+    });
+
+    it("applies the active organization's lock, and reads again for another organization", async () => {
+        harness.organizationId = "org-a";
+
+        const { rerender, result } = renderHook(() => useEffectiveSetting(), { wrapper: wrapper() });
+
+        await waitFor(() => {
+            expect(result.current.locked("memoryEnabled")).toBe(true);
+        });
+        expect(result.current.value("memoryEnabled", false)).toBe(true);
+
+        harness.organizationId = "org-b";
+        rerender();
+
+        await waitFor(() => {
+            expect(result.current.value("memoryEnabled", true)).toBe(false);
+        });
+        expect(harness.read).toHaveBeenCalledTimes(2);
+    });
+
+    it("reports a policy that cannot be read, and says so, instead of showing the stored value as what a run reads", async () => {
+        harness.fail = true;
+        harness.organizationId = "org-a";
+
+        const { result } = renderHook(() => useEffectiveSetting(), { wrapper: wrapper() });
+
+        await waitFor(() => {
+            expect(result.current.unavailable).toBe(true);
+        });
+        expect(result.current.note("memoryEnabled")).toContain("could not be read");
+    });
+});

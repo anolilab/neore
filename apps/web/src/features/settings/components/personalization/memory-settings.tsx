@@ -138,7 +138,7 @@ const MemorySettings: FC = () => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const { data: userSettings } = useUserSettings();
-    const effective = useEffectiveSetting();
+    const managed = useEffectiveSetting();
     const updateSettingsMutation = useUpdateUserSettings();
     const typeLabels = useMemoryTypeLabels();
     const filterLabelId = useId();
@@ -147,7 +147,7 @@ const MemorySettings: FC = () => {
     // OPT-IN: absent means off, matching the backend's `isMemoryEnabled`.
     const memoryEnabled = userSettings?.memoryEnabled ?? false;
     // The switch shows what a run reads (an organization default or lock); the list and the imports follow the stored value, as the backend gates them.
-    const memorySwitchOn = effective("memoryEnabled", userSettings?.memoryEnabled) ?? false;
+    const memorySwitchOn = managed.value("memoryEnabled", userSettings?.memoryEnabled) ?? false;
 
     // Fetch memories list (skip when memory is disabled to avoid unnecessary API calls)
     const { data: memories, refetch: refetchMemories } = useQuery({
@@ -361,7 +361,15 @@ const MemorySettings: FC = () => {
             title={t`Memory`}
         >
             <SettingsRow
-                control={<Switch checked={memorySwitchOn} id="memory-enabled-switch" onCheckedChange={handleToggleMemory} />}
+                control={
+                    <Switch
+                        checked={memorySwitchOn}
+                        disabled={managed.locked("memoryEnabled") || managed.unavailable}
+                        id="memory-enabled-switch"
+                        onCheckedChange={handleToggleMemory}
+                    />
+                }
+                description={managed.note("memoryEnabled")}
                 htmlFor="memory-enabled-switch"
                 title={t`Enable memory`}
             />

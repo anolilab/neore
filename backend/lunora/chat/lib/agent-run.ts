@@ -1360,8 +1360,12 @@ export const createRunSteering = (
  * `userSettings` row for them. A failed read leaves it OFF: the run is then not resumed, which costs a convenience, where
  * resuming a run the person opted out of would not.
  */
-export const readResumeInterruptedRuns = async (userId: string, organizationId?: string | null): Promise<boolean> =>
-    await callOnShard(internal.auth.functions.getUserPreferencesQuery, { ...(organizationId && { organizationId }), userId }, { shardKey: userId })
+export const readResumeInterruptedRuns = async (userId: string, organizationId?: string | null, ownerId?: string): Promise<boolean> =>
+    await callOnShard(
+        internal.auth.functions.getUserPreferencesQuery,
+        { ...(organizationId && { organizationId }), ...(ownerId && { policyUserId: ownerId }), userId },
+        { shardKey: userId },
+    )
         .then((prefs) => prefs.resumeInterruptedRuns !== false)
         .catch(() => false);
 
@@ -1619,14 +1623,31 @@ export const endStoppedRun = async (
  * `userId`'s alone (shared during the pause; `memoryAllowedInChat`, which a failed check fails closed), as saved otherwise.
  * A prompt with no block is sent as saved, without a check.
  */
-const replayedInstructions = async (ctx: Pick<ActionCtx, "runQuery">, saved: string, threadId: string, userId: string): Promise<string> => {
+const replayedInstructions = async (
+    ctx: Pick<ActionCtx, "runQuery">,
+    saved: string,
+    threadId: string,
+    userId: string,
+    /** The continuation's preferences, memory setting included as the chat's organization policy now sets it. */
+    preferences: Promise<{ memoryEnabled: boolean }>,
+): Promise<string> => {
     const withoutMemory = withoutMemoryContext(saved);
 
-    if (withoutMemory === saved || (await memoryAllowedInChat(ctx, threadId, userId))) {
+    if (withoutMemory === saved) {
         return saved;
     }
 
-    streamLogger.info("[AgentRun] The chat is no longer the owner's alone: the resumed run's prompt goes without its memory block");
+    // Memory may have been locked off, or the person's own switch turned off, while the run waited: its saved block does not go out again.
+    const [allowed, memoryOn] = await Promise.all([
+        memoryAllowedInChat(ctx, threadId, userId),
+        preferences.then((prefs) => prefs.memoryEnabled === true).catch(() => false),
+    ]);
+
+    if (allowed && memoryOn) {
+        return saved;
+    }
+
+    streamLogger.info("[AgentRun] The chat is no longer the owner's alone, or memory is off: the resumed run's prompt goes without its memory block");
 
     return withoutMemory;
 };
@@ -1745,6 +1766,11 @@ export const resumeApprovedRun = async (
             ? readResumeProcedures(ctx, config.procedureScopes, threadId, userId, runOrganizationId)
             : undefined;
 
+    const resumePreferences = ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, {
+        ...(runOrganizationId && { organizationId: runOrganizationId }),
+        threadId: threadId as Id<"threads">,
+        userId,
+    });
     const [toolResult, userProviderKeys, preferences, instructions] = await Promise.all([
         buildAgentTools(ctx, {
             ...(options.admittedRun && { admittedRun: true }),
@@ -1776,12 +1802,8 @@ export const resumeApprovedRun = async (
             userId,
         }),
         loadUserProviderKeys(ctx, userId),
-        ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, {
-            ...(runOrganizationId && { organizationId: runOrganizationId }),
-            threadId: threadId as Id<"threads">,
-            userId,
-        }),
-        config.instructions === undefined ? undefined : replayedInstructions(ctx, config.instructions, threadId, userId),
+        resumePreferences,
+        config.instructions === undefined ? undefined : replayedInstructions(ctx, config.instructions, threadId, userId, resumePreferences),
     ]);
 
     // Set once the continuation has a result: a run that fails after it still leaves the record of its auto-approved calls.

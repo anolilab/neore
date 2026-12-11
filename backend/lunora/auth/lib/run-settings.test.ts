@@ -127,6 +127,14 @@ describe("readRunPolicy", () => {
             await read('{"schemaVersion":2,"settings":{"memoryEnabled":{"locked":true,"value":true},"threadSummariesEnabled":{"locked":false,"value":true}}}'),
         ).toEqual({ kind: "unreadable", locked: new Set(["memoryEnabled"]) });
 
+        // A repeated key keeps only its last entry, which may have replaced a locked one: every managed setting then counts as locked.
+        expect(
+            await read('{"schemaVersion":2,"settings":{"memoryEnabled":{"locked":true,"value":true},"memoryEnabled":{"locked":false,"value":true}}}'),
+        ).toEqual({
+            kind: "unreadable",
+            locked: new Set(Object.keys(MANAGED_SETTINGS)),
+        });
+
         for (const document of ["{ not json", '{"schemaVersion":2}', '{"settings":[]}', "null"]) {
             expect(await read(document)).toEqual({ kind: "unreadable", locked: new Set() });
         }
@@ -137,7 +145,7 @@ describe("readRunPolicy", () => {
             throw new Error("d1 down");
         });
 
-        expect(await readRunPolicy(failing, USER, ORG)).toEqual({ kind: "unreadable", locked: new Set() });
+        expect(await readRunPolicy(failing, USER, ORG)).toEqual({ failed: true, kind: "unreadable", locked: new Set() });
     });
 });
 
@@ -186,6 +194,20 @@ describe("a person who left the organization", () => {
         const read = await run(async (ctx) => await ctx.runQuery(getUserPreferencesQuery, { threadId, userId: "collaborator" }));
 
         expect(read).toMatchObject({ memoryEnabled: false });
+    });
+
+    it("takes the thread owner's membership from the caller when the read runs where the thread cannot be read", async () => {
+        await run(async (ctx) => await ctx.db.insert("userSettings", { memoryEnabled: true, userId: "collaborator" }));
+        await setPolicy(policy({ memoryEnabled: { locked: true, value: false } }));
+
+        const read = async (policyUserId?: string) =>
+            await run(
+                async (ctx) =>
+                    await ctx.runQuery(getUserPreferencesQuery, { organizationId: ORG, ...(policyUserId && { policyUserId }), userId: "collaborator" }),
+            );
+
+        expect(await read()).toMatchObject({ memoryEnabled: true });
+        expect(await read(USER)).toMatchObject({ memoryEnabled: false });
     });
 
     it("keeps their own value for a chat still filed under it", async () => {

@@ -13,6 +13,7 @@ import AccountSettings from "./account-settings";
 const HIDE_PERSONAL_INFO = /Hide Personal Information/;
 const VIM_KEYS = /Vim keys in the composer/;
 const RESUME_AFTER_LIMIT = /Resume after a usage limit/;
+const MANAGED_NOTE = /Managed by your organization/;
 const SUMMARISE_LONG_CHATS = /Summarise long chats/;
 const CONTINUE_INTERRUPTED = /Continue interrupted replies/;
 const SNOOZE_UNTIL_RESET = /Snooze chats until the limit resets/;
@@ -51,11 +52,20 @@ const savedSettings: Record<string, unknown> = { temporaryChatRetentionHours: 24
 
 // What the active organization's policy makes of a setting; none unless a test sets one.
 const policy = vi.hoisted(() => {
-    return { overrides: {} as Record<string, boolean> };
+    return { locked: new Set<string>(), overrides: {} as Record<string, boolean>, unavailable: false };
 });
 
 vi.mock("@/features/auth/hooks/use-effective-setting", () => {
-    return { useEffectiveSetting: () => (key: string, stored: boolean | undefined) => policy.overrides[key] ?? stored };
+    return {
+        useEffectiveSetting: () => {
+            return {
+                locked: (key: string) => policy.locked.has(key),
+                note: (key: string) => (policy.locked.has(key) ? "Managed by your organization." : undefined),
+                unavailable: policy.unavailable,
+                value: (key: string, stored: boolean | undefined) => policy.overrides[key] ?? stored,
+            };
+        },
+    };
 });
 
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
@@ -114,6 +124,17 @@ describe("AccountSettings", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         policy.overrides = {};
+        policy.locked = new Set();
+        policy.unavailable = false;
+    });
+
+    it("makes a locked switch read-only and says why, and does the same for every managed switch when the policy cannot be read", () => {
+        policy.locked = new Set(["threadSummariesEnabled"]);
+        render(<AccountSettings />);
+
+        expect(screen.getByRole("switch", { name: SUMMARISE_LONG_CHATS }).matches(":disabled, [data-disabled]")).toBe(true);
+        expect(screen.getByRole("switch", { name: CONTINUE_INTERRUPTED }).matches(":disabled, [data-disabled]")).toBe(false);
+        expect(screen.getAllByText(MANAGED_NOTE)).toHaveLength(1);
     });
 
     it("shows idle summaries and resuming interrupted runs as a run reads them, not only as stored", () => {

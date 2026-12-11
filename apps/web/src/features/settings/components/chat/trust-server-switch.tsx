@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useId } from "react";
 
+import { useEffectiveSetting } from "@/features/auth/hooks/use-effective-setting";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -24,9 +25,11 @@ export const TrustServerSwitch: FC<{ server: TrustableServer }> = ({ server }) =
     const detailsId = useId();
     const settingsOptions = crpc.chat.tool_permissions.getToolPermissionSettings.queryOptions({});
     const { data: settings } = useQuery(settingsOptions);
+    const managed = useEffectiveSetting();
     const { isPending, mutate } = useMutation(crpc.chat.tool_permissions.setLowRiskTrustedServer.mutationOptions());
 
-    if (settings?.autoApproveLowRisk !== true) {
+    // Shown while runs use the quick check: an organization that locks it on makes trust live even where the person stored off.
+    if (settings === undefined || managed.value("autoApproveLowRisk", settings.autoApproveLowRisk) !== true) {
         return null;
     }
 

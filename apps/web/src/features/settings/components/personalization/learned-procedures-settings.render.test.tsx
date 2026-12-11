@@ -53,11 +53,20 @@ vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
 
 // What the active organization's policy makes of a setting; none unless a test sets one.
 const policy = vi.hoisted(() => {
-    return { overrides: {} as Record<string, boolean> };
+    return { locked: new Set<string>(), overrides: {} as Record<string, boolean>, unavailable: false };
 });
 
 vi.mock("@/features/auth/hooks/use-effective-setting", () => {
-    return { useEffectiveSetting: () => (key: string, stored: boolean | undefined) => policy.overrides[key] ?? stored };
+    return {
+        useEffectiveSetting: () => {
+            return {
+                locked: (key: string) => policy.locked.has(key),
+                note: (key: string) => (policy.locked.has(key) ? "Managed by your organization." : undefined),
+                unavailable: policy.unavailable,
+                value: (key: string, stored: boolean | undefined) => policy.overrides[key] ?? stored,
+            };
+        },
+    };
 });
 
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
@@ -216,6 +225,8 @@ const rowOf = async (title: string): Promise<HTMLElement> => {
 describe("LearnedProceduresSettings", () => {
     beforeEach(() => {
         policy.overrides = {};
+        policy.locked = new Set();
+        policy.unavailable = false;
         // A dialog's scroll area watches its size with a ResizeObserver and reads getAnimations; jsdom has neither.
         Element.prototype.getAnimations = () => [];
         vi.stubGlobal(
