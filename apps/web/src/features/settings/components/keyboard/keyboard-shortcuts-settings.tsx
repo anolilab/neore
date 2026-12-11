@@ -391,7 +391,7 @@ const KeyboardShortcutsSettings: FC = () => {
                                                         }
                                                     />
                                                     <Button
-                                                        aria-label={`${isRecording === key ? t`Stop` : t`Record`} ${shortcutLabels[key]}`}
+                                                        aria-label={isRecording === key ? t`Stop ${shortcutLabels[key]}` : t`Record ${shortcutLabels[key]}`}
                                                         disabled={isResetting}
                                                         onClick={() => {
                                                             if (isRecording === key) {
@@ -407,7 +407,7 @@ const KeyboardShortcutsSettings: FC = () => {
                                                         {isRecording === key ? t`Stop` : t`Record`}
                                                     </Button>
                                                     <Button
-                                                        aria-label={`${t`Clear`} ${shortcutLabels[key]}`}
+                                                        aria-label={t`Clear ${shortcutLabels[key]}`}
                                                         disabled={!field.state.value}
                                                         onClick={() => {
                                                             form.setFieldValue(key, "");

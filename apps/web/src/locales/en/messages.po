@@ -7168,6 +7168,11 @@ msgstr "Cleanup failed"
 msgid "Clear"
 msgstr "Clear"
 
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Clear {0}"
+msgstr "Clear {0}"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
 msgid "Clear all"
@@ -28495,6 +28500,11 @@ msgstr "Reconnecting…"
 msgid "Record"
 msgstr "Record"
 
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Record {0}"
+msgstr "Record {0}"
+
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Record audio"
 msgstr "Record audio"
@@ -33487,6 +33497,11 @@ msgstr "Stocks"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Stop"
 msgstr "Stop"
+
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Stop {0}"
+msgstr "Stop {0}"
 
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Stop {name}"

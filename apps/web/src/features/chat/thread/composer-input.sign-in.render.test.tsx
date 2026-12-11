@@ -1064,6 +1064,83 @@ describe("ComposerInput send and next thread", () => {
         }
     });
 
+    describe("a composer that mounts after the focus request gave up", () => {
+        const lateMount = async (moveFocusTo?: HTMLElement) => {
+            harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+            renderComposer();
+            press();
+            await settled();
+
+            vi.useFakeTimers();
+
+            const area = document.createElement("div");
+            const textbox = document.createElement("textarea");
+
+            area.dataset.focusArea = "thread";
+            textbox.setAttribute("role", "textbox");
+            document.body.appendChild(area);
+
+            try {
+                act(() => {
+                    harness.focusComposer.mock.calls[0]?.[1]?.(false);
+                });
+                act(() => {
+                    vi.advanceTimersByTime(16 * 200);
+                });
+                moveFocusTo?.focus();
+                area.appendChild(textbox);
+                act(() => {
+                    vi.advanceTimersByTime(32);
+                });
+
+                // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+                return { focused: document.activeElement === textbox, suppressed: isComposerAutofocusSuppressed() };
+            } finally {
+                area.remove();
+                vi.useRealTimers();
+            }
+        };
+
+        it("takes focus when the person has not moved it", async () => {
+            expect(await lateMount()).toStrictEqual({ focused: true, suppressed: false });
+        });
+
+        it("leaves focus where the person moved it", async () => {
+            const other = document.createElement("button");
+
+            document.body.appendChild(other);
+
+            try {
+                expect(await lateMount(other)).toStrictEqual({ focused: false, suppressed: false });
+            } finally {
+                other.remove();
+            }
+        });
+    });
+
+    it("stops waiting for a composer that never mounts, and brings autofocus back", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        vi.useFakeTimers();
+
+        try {
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            act(() => {
+                vi.advanceTimersByTime(60_000);
+            });
+
+            expect(isComposerAutofocusSuppressed()).toBe(false);
+            expect(harness.router.listeners.size).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("leaves autofocus alone when the send stays in the thread", async () => {
         harness.sendMessage.mockResolvedValueOnce({ refused: true, started: false } as never);
         renderComposer();

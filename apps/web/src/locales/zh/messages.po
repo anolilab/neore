@@ -7169,6 +7169,11 @@ msgstr "清理失败"
 msgid "Clear"
 msgstr "清除"
 
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Clear {0}"
+msgstr "清除{0}"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
 msgid "Clear all"
@@ -28492,6 +28497,11 @@ msgstr "正在重新连接…"
 msgid "Record"
 msgstr "录制"
 
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Record {0}"
+msgstr "录制{0}"
+
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Record audio"
 msgstr "录音"
@@ -33484,6 +33494,11 @@ msgstr "股票"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Stop"
 msgstr "停止"
+
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Stop {0}"
+msgstr "停止录制{0}"
 
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Stop {name}"

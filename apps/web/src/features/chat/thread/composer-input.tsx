@@ -501,16 +501,22 @@ interface NavigationWatch {
     stop: () => void;
 }
 
+/** How long the wait for the next thread's composer may last before autofocus comes back anyway (a locked or missing composer never mounts). */
+const AUTOFOCUS_RELEASE_MS = 30_000;
+
 /**
- * Lets composers autofocus again once the one in the thread just opened has mounted (it loads lazily, and may take any time): a person who
- * moved focus while the route changed must not have it taken by an editor that mounts after the guarded request gave up. There is no
- * deadline; the caller ends the wait early when a later navigation replaces the one that started the handoff.
+ * Lets composers autofocus again once the one in the thread just opened has mounted (it loads lazily, and may take a while): a person who
+ * moved focus while the route changed must not have it taken by an editor that mounts after the guarded request gave up. `onReleased` gets
+ * the editor that mounted, or null when the wait ran out. The caller ends the wait early when a later navigation replaces the handoff's.
  */
-const releaseAutofocusWhenMounted = (onReleased: () => void): (() => void) => {
+const releaseAutofocusWhenMounted = (onReleased: (editor: HTMLElement | null) => void): (() => void) => {
+    const deadline = Date.now() + AUTOFOCUS_RELEASE_MS;
     let frame = 0;
     const tick = (): void => {
-        if (threadFocusArea.current?.querySelector(COMPOSER_INPUT)) {
-            onReleased();
+        const editor = threadFocusArea.current?.querySelector<HTMLElement>(COMPOSER_INPUT) ?? null;
+
+        if (editor || Date.now() >= deadline) {
+            onReleased(editor);
 
             return;
         }
@@ -567,11 +573,18 @@ const openNextThread = async (
         let unsubscribe = (): void => {};
         let cancelRelease = (): void => {};
         // Autofocus comes back when the next composer has mounted, or when the person navigates again before it does.
-        const finish = (): void => {
+        const finish = (editor: HTMLElement | null = null): void => {
             finished = true;
             unsubscribe();
             cancelRelease();
             setComposerAutofocusSuppressed(false);
+
+            // A composer that mounted after the focus request gave up takes focus now, unless the person moved it meanwhile.
+            const current = document.activeElement;
+
+            if (editor && [document.body, focusedAtPress, null].includes(current)) {
+                editor.focus();
+            }
         };
         const cancelFocus = focusComposerWhenMounted(
             threadFocusArea,

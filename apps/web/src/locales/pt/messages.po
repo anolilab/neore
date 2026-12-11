@@ -7169,6 +7169,11 @@ msgstr "Falha na limpeza"
 msgid "Clear"
 msgstr "Limpar"
 
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Clear {0}"
+msgstr "Limpar {0}"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
 msgid "Clear all"
@@ -28492,6 +28497,11 @@ msgstr "Reconectando…"
 msgid "Record"
 msgstr "Gravar"
 
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Record {0}"
+msgstr "Gravar {0}"
+
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Record audio"
 msgstr "Gravar áudio"
@@ -33484,6 +33494,11 @@ msgstr "Ações"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Stop"
 msgstr "Parar"
+
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Stop {0}"
+msgstr "Parar gravação de {0}"
 
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Stop {name}"

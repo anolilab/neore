@@ -116,10 +116,6 @@ describe("clipboard chords", () => {
         expect(isAllowedSendAndNextChord(chord)).toBe(false);
     });
 
-    it("still allows Cmd+Enter", () => {
-        expect(isAllowedSendAndNextChord("cmd+enter")).toBe(true);
-    });
-
     it.each(
         ["backspace", "delete", "arrowleft", "arrowright", "arrowup", "arrowdown", "home", "end"].flatMap((editKey) => [
             `ctrl+${editKey}`,
@@ -148,10 +144,6 @@ describe("undo and redo chords", () => {
         expect(isAllowedSendAndNextChord(chord)).toBe(false);
         expect(activeSendAndNextChord(chord, "enter")).toBeUndefined();
         expect(isSendAndNextChord(key({ ctrlKey: true, key: "z" }), "ctrl+z", "enter")).toBe(false);
-    });
-
-    it("still allows Cmd+Enter", () => {
-        expect(isAllowedSendAndNextChord("cmd+enter")).toBe(true);
     });
 });
 
@@ -250,5 +242,19 @@ describe("the desktop dictation chord", () => {
     it.each(["ctrl+shift+d", "cmd+shift+d", "ctrl+shift+y"])("refuses %s, which the shell takes to start dictation", (chord) => {
         expect(isAllowedSendAndNextChord(chord)).toBe(false);
         expect(activeSendAndNextChord(chord, "enter")).toBeUndefined();
+    });
+});
+
+describe("window-manager chords", () => {
+    it.each(["alt+tab", "alt+f4", "alt+space", "alt+escape", "alt+esc", "alt+shift+tab"])(
+        "refuses %s, which Windows takes before the page sees it, and reads a saved one as unbound",
+        (chord) => {
+            expect(isAllowedSendAndNextChord(chord)).toBe(false);
+            expect(activeSendAndNextChord(chord, "enter")).toBeUndefined();
+        },
+    );
+
+    it("still allows Alt+Enter", () => {
+        expect(isAllowedSendAndNextChord("alt+enter")).toBe(true);
     });
 });

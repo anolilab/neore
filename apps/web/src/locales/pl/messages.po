@@ -7169,6 +7169,11 @@ msgstr "Czyszczenie nie powiodło się"
 msgid "Clear"
 msgstr "Wyczyść"
 
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Clear {0}"
+msgstr "Wyczyść: {0}"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
 msgid "Clear all"
@@ -28492,6 +28497,11 @@ msgstr "Ponowne łączenie…"
 msgid "Record"
 msgstr "Nagraj"
 
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Record {0}"
+msgstr "Nagraj: {0}"
+
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Record audio"
 msgstr "Nagraj dźwięk"
@@ -33484,6 +33494,11 @@ msgstr "Akcje giełdowe"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Stop"
 msgstr "Zatrzymaj"
+
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Stop {0}"
+msgstr "Zatrzymaj nagrywanie: {0}"
 
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Stop {name}"

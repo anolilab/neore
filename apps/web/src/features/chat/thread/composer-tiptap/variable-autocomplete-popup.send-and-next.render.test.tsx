@@ -140,26 +140,19 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
         expect(reachedEditor).not.toHaveBeenCalled();
     });
 
-    it("a Tab chord the command is bound to reaches the editor, while a plain Tab still commits the variable", () => {
+    it("a Tab chord is never the command's (the window manager takes Alt+Tab), so the list commits on it as on a plain Tab", () => {
         const onReplace = vi.fn();
 
         useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "alt+tab" });
-        // Without this the test would pass with the command missing.
-        expect(activeSendAndNextChord("alt+tab", "enter")).toBe("alt+tab");
+        expect(activeSendAndNextChord("alt+tab", "enter")).toBeUndefined();
 
         globalThis.addEventListener("keydown", reachedEditor);
         renderOpen(onReplace, true);
+        press({ altKey: true, ctrlKey: false, key: "Tab" });
+        press({ ctrlKey: false, key: "Tab" });
 
-        const chord = press({ altKey: true, ctrlKey: false, key: "Tab" });
-
-        expect(onReplace).not.toHaveBeenCalled();
-        expect(chord.defaultPrevented).toBe(false);
-        expect(reachedEditor).toHaveBeenCalledOnce();
-
-        const plain = press({ ctrlKey: false, key: "Tab" });
-
-        expect(onReplace).toHaveBeenCalledOnce();
-        expect(plain.defaultPrevented).toBe(true);
+        expect(onReplace).toHaveBeenCalledTimes(2);
+        expect(reachedEditor).not.toHaveBeenCalled();
     });
 
     it("a closed list leaves Ctrl+Enter to the editor", () => {

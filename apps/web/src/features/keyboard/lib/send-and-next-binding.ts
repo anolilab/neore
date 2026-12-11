@@ -51,6 +51,13 @@ const BROWSER_RESERVED_CHORDS = new Set(
         "ctrl+shift+f",
         "ctrl+g",
         "ctrl+l",
+        // The window manager's own: Windows takes these before any page sees them.
+        "alt+tab",
+        "alt+shift+tab",
+        "alt+f4",
+        "alt+space",
+        "alt+escape",
+        "alt+esc",
     ].map((chord) => chordIdentity(chord)),
 );
 
