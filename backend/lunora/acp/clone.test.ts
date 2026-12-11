@@ -113,6 +113,11 @@ const readySession = async () => {
     return { device, threadId: opened.threadId as string };
 };
 
+const cancelClone = async (threadId: string, callId: string, userId = ownerId) =>
+    await as(userId).mutation(remote.cancelHostClone as never, { callId, threadId } as never);
+
+const cancelCalls = async () => await rows("deviceCalls", { toolName: "acp_cancel" });
+
 const cloneCalls = async () => await rows("deviceCalls", { toolName: "acp_clone" });
 
 /** The computer's answer to a clone call: claims it, then reports `fields` over the call's signed result. */
@@ -469,5 +474,91 @@ describe("getHostClone", () => {
         await expect(cloneStatus(other.threadId, callId)).resolves.toEqual({ state: "unknown" });
         await expect(cloneStatus(mine.threadId, sendId as string)).resolves.toEqual({ state: "unknown" });
         await expect(cloneStatus(mine.threadId, "not-an-id")).resolves.toEqual({ state: "unknown" });
+    });
+});
+
+describe("cancelHostClone", () => {
+    it("queues a stop for the host session that names the clone's call id where a turn's id goes", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await clone(threadId)) as { callId: string };
+
+        await expect(cancelClone(threadId, callId)).resolves.toEqual({ sent: true });
+
+        const [call] = await cancelCalls();
+        const envelope = JSON.parse(call?.envelope as string) as Row;
+
+        expect(envelope).toMatchObject({ deviceId: device.deviceId, tool: "acp_cancel" });
+        expect(envelope.input).toEqual({ sessionId: "host-s1", turnId: callId });
+        expect(call?.threadId).toBe(threadId);
+    });
+
+    it("does not queue a second stop while the first is on its way", async () => {
+        const { threadId } = await readySession();
+        const { callId } = (await clone(threadId)) as { callId: string };
+
+        await cancelClone(threadId, callId);
+        await expect(cancelClone(threadId, callId)).resolves.toEqual({ sent: true });
+        expect(await cancelCalls()).toHaveLength(1);
+    });
+
+    it("queues nothing for a clone that has ended, and says so", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await clone(threadId)) as { callId: string };
+
+        await answer(device, callId, { status: "completed" });
+
+        await expect(cancelClone(threadId, callId)).resolves.toEqual({ reason: "done", sent: false });
+        expect(await cancelCalls()).toHaveLength(0);
+    });
+
+    it("is the owner's alone: a stranger's thread is not found and a stranger's clone reads as done", async () => {
+        const mine = await readySession();
+        const { callId } = (await clone(mine.threadId)) as { callId: string };
+        const stranger = await insertUser();
+
+        await expect(cancelClone(mine.threadId, callId, stranger)).rejects.toThrow(NOT_FOUND);
+        expect(await cancelCalls()).toHaveLength(0);
+    });
+
+    it("takes only a clone call: another chat's clone, a call of another kind and a made-up id read as done", async () => {
+        const mine = await readySession();
+        const other = await readySession();
+        const { callId } = (await clone(other.threadId)) as { callId: string };
+        const sendId = await run(
+            async (ctx) =>
+                await ctx.db.insert("deviceCalls", {
+                    createdAt: Date.now(),
+                    deadline: Date.now() + 600_000,
+                    deviceId: mine.device.deviceId,
+                    deviceName: "Laptop",
+                    envelope: "",
+                    input: "{}",
+                    signature: "",
+                    status: "claimed",
+                    taintedBy: [],
+                    threadId: mine.threadId,
+                    toolName: "acp_send",
+                    userId: ownerId,
+                }),
+        );
+
+        await expect(cancelClone(mine.threadId, callId)).resolves.toEqual({ reason: "done", sent: false });
+        await expect(cancelClone(mine.threadId, sendId as string)).resolves.toEqual({ reason: "done", sent: false });
+        await expect(cancelClone(mine.threadId, "nonsense")).resolves.toEqual({ reason: "done", sent: false });
+        expect(await cancelCalls()).toHaveLength(0);
+    });
+
+    it("goes out even when the computer has not been heard from lately, as Stop does", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await clone(threadId)) as { callId: string };
+
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId, { lastSeenAt: 1 }));
+
+        await expect(cancelClone(threadId, callId)).resolves.toEqual({ sent: true });
+        expect(await cancelCalls()).toHaveLength(1);
+    });
+
+    it("shows the cancelled phrase for a clone the computer stopped", async () => {
+        await expect(failedWith("the clone was cancelled")).resolves.toEqual({ reason: "The clone was cancelled.", state: "failed" });
     });
 });

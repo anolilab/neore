@@ -29,7 +29,7 @@ import { discardNewThread } from "../chat/side-chat";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
-import { createAcpCall } from "../devices/lib/acp-call";
+import { createAcpCall, createAcpCancelCall } from "../devices/lib/acp-call";
 import { isDeviceInScope } from "../devices/lib/scope";
 import { ACP_CLAIM_WINDOW_MS, MAX_DEVICES_PER_USER } from "../devices/lib/constants";
 import { countOpenCalls, isDeviceOnline, isDeviceOutdated } from "../devices/lib/state";
@@ -1576,6 +1576,7 @@ const CLONE_REASONS: ReadonlySet<string> = new Set([
     "the clone's folder would not be inside the shared folder",
     "the clone's staging folder could not be made on this computer",
     "the clone could not be moved into the shared folder",
+    "the clone was cancelled",
     "the repository was not found, or this computer's git may not read it",
     "the request was too close to its end to clone in time",
     "the shared folder changed while the clone ran",
@@ -1727,4 +1728,67 @@ export const getHostClone = authQuery
         }
 
         return { reason: cloneReasonOf(call), state: "failed" as const };
+    });
+
+/** Whether this cancel call, still open, already names this clone: a second press does not queue a second one. */
+const cancelsClone = (call: Doc<"deviceCalls">, cloneCallId: string): boolean => {
+    try {
+        return call.toolName === "acp_cancel" && (JSON.parse(call.input) as { turnId?: unknown }).turnId === cloneCallId;
+    } catch {
+        return false;
+    }
+};
+
+/**
+ * Asks the computer to stop a clone this caller started and that is still open. The computer finds the clone by its call id, which
+ * rides in the stop command where a turn's id would (`acp/lib/finish.ts` sends the same command for a turn): a clone has no turn, so an
+ * app that does not know this finds nothing by that id and does nothing, and the clone ends as it would have. This never says the clone
+ * stopped: the answer of the clone itself, read through `getHostClone`, does. The owner's own host thread and own clone call only; one
+ * already ended, another's or unknown reads as `done`. A cancel waits for no one, as Stop does, and a second press while the first is
+ * on its way queues nothing.
+ */
+export const cancelHostClone = authMutation
+    .use(rateLimit("hosts/answer"))
+    .input({ callId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
+    .output(v.object({ reason: v.optional(v.union(v.literal("busy"), v.literal("done"), v.literal("unpaired"))), sent: v.boolean() }))
+    .mutation(async ({ args, ctx }) => {
+        const { userId } = ctx.user;
+        const thread = await ownHostThread(ctx, args.threadId, userId);
+
+        if (!thread) {
+            throw new LunoraError("NOT_FOUND", "Thread not found");
+        }
+
+        const callId = ctx.db.normalizeId("deviceCalls", args.callId);
+        const call = callId ? await ctx.db.deviceCalls.findFirst({ where: { _id: callId, threadId: args.threadId, toolName: "acp_clone", userId } }) : null;
+
+        if (!call || (call.status !== "claimed" && call.status !== "pending") || ctx.now >= call.deadline) {
+            return { reason: "done" as const, sent: false };
+        }
+
+        const session = await sessionOfThread(ctx, args.threadId);
+
+        if (!session) {
+            return { reason: "unpaired" as const, sent: false };
+        }
+
+        const queued = await countOpenCalls(ctx, call.deviceId, (open) => open.status !== "completed" && cancelsClone(open, args.callId), 1);
+
+        if (queued > 0) {
+            return { sent: true };
+        }
+
+        const result = await createAcpCancelCall(
+            ctx,
+            { deviceId: call.deviceId, hostSessionId: session.hostSessionId, threadId: args.threadId, turnId: args.callId, userId },
+            ctx.now,
+        );
+
+        if ("error" in result) {
+            return { reason: result.error === "busy" ? ("busy" as const) : ("unpaired" as const), sent: false };
+        }
+
+        ctx.log.event("acp.cancel_clone", { sent: true });
+
+        return { sent: true };
     });
