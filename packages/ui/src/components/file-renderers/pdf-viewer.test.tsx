@@ -102,8 +102,13 @@ describe("pdf viewer save link", () => {
         expect(host.querySelector("a")).toBeNull();
     });
 
-    it("leaves the link out for an HTML data URL, which would save as an attacker-chosen file", () => {
-        render(<PdfViewer filename="report.pdf" url="data:text/html;base64,PGgxPmhpPC9oMT4=" />);
+    // The last case: a non-breaking space survives the URL parser, so the raw string resolves same-origin; trimmed, it is external.
+    it.each([
+        ["an HTML data URL, which would save as an attacker-chosen file", "data:text/html;base64,PGgxPmhpPC9oMT4="],
+        ["a raster data URL, which would save as a broken PDF", "data:image/png;base64,iVBORw0KGgo="],
+        ["a URL whose trimmed form leaves the page's origin", "\u{A0}https://elsewhere.example/report.pdf"],
+    ])("leaves the link out for %s", (_label, url) => {
+        render(<PdfViewer filename="report.pdf" url={url} />);
 
         expect(saveLink()).toBeNull();
     });

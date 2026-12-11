@@ -36,12 +36,20 @@ export interface PdfViewerProps {
 
 /** A `data:` URL of a PDF is a valid save target; any other `data:` type (HTML, SVG) would save as an attacker-chosen file. */
 const PDF_DATA_URL = /^data:application\/pdf[;,]/iu;
+const DATA_URL = /^data:/iu;
 
-/** The `href` of the save link: a PDF data URL, or what the image download rule allows (http(s), `blob:`), else `undefined`. */
+/**
+ * The `href` of the save link: a PDF data URL, or an http(s) or `blob:` URL. Any other `data:` URL is refused, even a
+ * raster image, since a download would save its bytes under the PDF's name. `undefined` means no link.
+ */
 const pdfSaveHref = (url: string): string | undefined => {
     const trimmed = url.trim();
 
-    return PDF_DATA_URL.test(trimmed) ? trimmed : safeImageDownloadUrl(trimmed);
+    if (PDF_DATA_URL.test(trimmed)) {
+        return trimmed;
+    }
+
+    return DATA_URL.test(trimmed) ? undefined : safeImageDownloadUrl(trimmed);
 };
 
 const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSave, url }) => {
@@ -55,10 +63,11 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
     // A URL the page may not fetch is refused before any request, as the thumbnail refuses it.
     const origins = useFetchableOrigins();
     const refused = !isFetchableUrl(url, origins);
-    // Like the panel's own links, the save link is offered only for a URL the page may fetch, and only with a scheme
-    // a download link may carry (a `data:` URL of anything but a PDF gets no link).
+    // Like the panel's own links, the save link is offered only for a URL the page may fetch. The check runs on the
+    // trimmed href the link actually navigates to, not the raw prop: whitespace the URL parser keeps can make the raw
+    // string look same-origin while the link goes elsewhere.
     const saveHref = pdfSaveHref(url);
-    const showSave = !hideSave && !refused && saveHref !== undefined;
+    const showSave = !hideSave && !refused && saveHref !== undefined && isFetchableUrl(saveHref, origins);
     // The shared pdf.js worker, taken after commit and only for a document that will load: it renders once it is there.
     const pdfOptions = useSharedPdfOptions(loadState !== "failed" && !refused);
 
