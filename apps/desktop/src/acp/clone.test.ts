@@ -423,6 +423,7 @@ describe("cancelling a clone", () => {
 
         const bin = await mkdtemp(path.join(tmpdir(), "neore-fake-git-"));
         const controller = new AbortController();
+        let running: Promise<void> | undefined;
 
         try {
             // A git that has said something that reads as a refused connection and then hangs.
@@ -432,7 +433,7 @@ describe("cancelling a clone", () => {
             );
             await chmod(path.join(bin, "git"), 0o755);
 
-            const running = runGit(["clone"], { PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` }, 60_000, controller.signal);
+            running = runGit(["clone"], { PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` }, 60_000, controller.signal);
 
             // Only once git has said its piece: the cancel has to win over what git printed, not over silence.
             await vi.waitFor(() => {
@@ -442,8 +443,15 @@ describe("cancelling a clone", () => {
 
             await expect(running).rejects.toThrow(CANCELLED);
         } finally {
-            // A failed expectation above must not leave the stand-in git sleeping.
+            // A failed expectation above must not leave the stand-in git sleeping, nor its rejection unobserved.
             controller.abort();
+
+            try {
+                await running;
+            } catch {
+                // Its rejection is the one expected above, or the test already failed.
+            }
+
             await rm(bin, { force: true, recursive: true });
         }
     });
@@ -467,14 +475,22 @@ describe("cancelling a clone", () => {
         expect(await readdir(shared)).toEqual([]);
     });
 
-    it("removes what a cancelled clone had made in the staging folder and in the shared one", async () => {
+    it("hands the clone's signal to git, and removes what a cancelled clone had made in the staging folder and in the shared one", async () => {
         const controller = new AbortController();
-        const run: RunGit = async (args) => {
+        // Stops only when the signal it is given is aborted, as git does: a clone that did not pass the signal on would never end.
+        const run: RunGit = async (args, _env, _timeout, signal) => {
             await mkdir(args.at(-1) as string);
             await writeFile(path.join(args.at(-1) as string, "half"), "x");
-            controller.abort();
 
-            throw new Error(CANCELLED);
+            await new Promise<void>((_resolve, reject) => {
+                signal?.addEventListener("abort", () => reject(new Error(CANCELLED)));
+                setTimeout(() => {
+                    controller.abort();
+                }, 20);
+                setTimeout(() => {
+                    reject(new Error("the signal never reached git"));
+                }, 500);
+            });
         };
 
         await expect(cloneRepo({ ...request(), signal: controller.signal }, run, {})).rejects.toThrow(CANCELLED);
