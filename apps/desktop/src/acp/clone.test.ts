@@ -348,14 +348,11 @@ describe(runGit, () => {
         await expect(runGit(["-C", "/elsewhere/no-such-folder", "status"], process.env, 30_000)).rejects.toThrow(FIXED_PHRASE);
     });
 
-    it("names an unreachable host with a fixed phrase, and quotes neither the address nor the proxy", async () => {
-        // A proxy nobody listens on: the clone fails to connect without any network, and git's line names the proxy and the address.
+    it("names an unreachable host with a fixed phrase, and quotes neither the address nor the port", async () => {
+        // The discard port of this computer: nothing listens there, so the clone fails to connect without leaving the machine, and git's
+        // line names the address. No proxy setting is involved, so no environment of the person's can send it elsewhere.
         await expect(
-            runGit(
-                ["-c", "http.proxy=http://127.0.0.1:9", "clone", "--quiet", "--", "https://github.com/a/b.git", path.join(staging, "never")],
-                gitEnvironment(process.env),
-                30_000,
-            ),
+            runGit(["clone", "--quiet", "--", "https://127.0.0.1:9/a/b.git", path.join(staging, "never")], gitEnvironment(process.env), 30_000),
         ).rejects.toThrow(new Error(UNREACHABLE));
     });
 });
