@@ -88,7 +88,7 @@ const WINDOWS_PLATFORM = /Win/i;
  * as Ctrl and Alt together, and `getModifierState("AltGraph")` is not set by every browser.
  */
 const isAltGraphPress = (event: KeyboardEvent): boolean =>
-    event.getModifierState?.("AltGraph") === true || (event.ctrlKey && event.altKey && WINDOWS_PLATFORM.test(globalThis.navigator?.platform ?? ""));
+    event.getModifierState("AltGraph") || (event.ctrlKey && event.altKey && WINDOWS_PLATFORM.test(navigator.platform));
 
 /** Whether this key press is the command's chord, for the send setting as it is now. */
 export const isSendAndNextChord = (event: KeyboardEvent, binding: string | undefined, sendBehavior: SendBehavior): boolean => {
