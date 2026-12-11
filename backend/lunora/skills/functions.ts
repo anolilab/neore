@@ -120,9 +120,10 @@ export const calculateSkills = internalAction
         // through a `userSkills` row. Re-checked, because the owner may have made
         // it private since it was installed.
         const installedIds = userSkillsState.map((entry) => entry.skillId).filter((skillId) => !listedIds.has(skillId as string));
-        const installedCandidates = (
-            await Promise.all(idGroups(installedIds).map((skillIds) => context.runQuery(internal.skills.functions.getSkillsByIdsInternal, { skillIds })))
-        ).flat();
+        const installedGroups = await Promise.all(
+            idGroups(installedIds).map((skillIds) => context.runQuery(internal.skills.functions.getSkillsByIdsInternal, { skillIds })),
+        );
+        const installedCandidates = installedGroups.flat();
         const installedSkills = installedCandidates.filter((skill) => skill.userId !== userId && canReadSkill(skill, { organizationId, userId }));
         const installedSet = new Set(installedSkills.map((skill) => skill._id as string));
 

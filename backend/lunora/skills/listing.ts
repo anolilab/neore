@@ -20,7 +20,6 @@ export const readSkillPages = async <T>(readPage: (cursor: string | undefined) =
 
     while (rows.length < MAX_LISTED_SKILLS) {
         // Pages are read one after another: each one starts where the last ended.
-        // eslint-disable-next-line no-await-in-loop
         const page = await readPage(cursor);
 
         rows.push(...page.rows);

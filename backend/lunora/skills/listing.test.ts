@@ -29,7 +29,7 @@ describe("readSkillPages", () => {
     });
 
     it("stops at the ceiling and lists no more than it", async () => {
-        const { readPage } = pagesOf(Array.from({ length: 20 }, () => SKILLS_PAGE));
+        const { readPage } = pagesOf([SKILLS_PAGE, SKILLS_PAGE, SKILLS_PAGE, SKILLS_PAGE, SKILLS_PAGE, SKILLS_PAGE]);
 
         const rows = await readSkillPages(readPage);
 
