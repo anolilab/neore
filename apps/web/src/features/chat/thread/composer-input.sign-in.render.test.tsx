@@ -883,6 +883,18 @@ describe("ComposerInput and the draft's not-typed mark", () => {
     });
 });
 
+/** A send that resolves when the test says so, to act between the key press and the gateway's answer. */
+const deferredSend = () => {
+    const held = {} as { promise: Promise<{ refused: boolean; started: boolean }>; resolve: (outcome: { refused: boolean; started: boolean }) => void };
+
+    // The tsconfig lib predates `Promise.withResolvers`.
+    held.promise = new Promise((resolve: (outcome: { refused: boolean; started: boolean }) => void) => {
+        held.resolve = resolve;
+    });
+
+    return held;
+};
+
 describe("ComposerInput send and next thread", () => {
     beforeEach(() => {
         harness.mustSignIn = false;
@@ -948,6 +960,53 @@ describe("ComposerInput send and next thread", () => {
         await waitFor(() => {
             expect(harness.sendMessage).toHaveBeenCalledTimes(2);
         });
+        // The decision is made once the send resolves: let that settle before asserting nothing moved.
+        await act(async () => {
+            await Promise.resolve();
+        });
+        expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    it("moves to the thread that was next when the key was pressed, though the sidebar re-sorts while the send runs", async () => {
+        const send = deferredSend();
+
+        harness.sendMessage.mockReturnValueOnce(send.promise as never);
+        renderComposer();
+        press();
+        act(() => {
+            useSidebarThreadOrderStore.getState().setOrder(["thread-a", "thread-b", "thread-x", "thread-c"]);
+        });
+        await act(async () => {
+            send.resolve({ refused: false, started: true });
+            await send.promise;
+        });
+
+        expect(harness.navigate).toHaveBeenCalledOnce();
+        expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
+    });
+
+    it("does not move when the person left the chat and came back before the send resolved", async () => {
+        const send = deferredSend();
+        const element = (placeholder: string) => (
+            <QueryClientProvider client={new QueryClient()}>
+                <ComposerInput placeholder={placeholder} />
+            </QueryClientProvider>
+        );
+
+        harness.sendMessage.mockReturnValueOnce(send.promise as never);
+
+        const { rerender } = render(element("one"));
+
+        press();
+        harness.threadId = "thread-z";
+        rerender(element("two"));
+        harness.threadId = "thread-b";
+        rerender(element("three"));
+        await act(async () => {
+            send.resolve({ refused: false, started: true });
+            await send.promise;
+        });
+
         expect(harness.navigate).not.toHaveBeenCalled();
     });
 

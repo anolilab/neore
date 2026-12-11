@@ -8,6 +8,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import type { CodeHighlightThemeId, MermaidThemeId } from "@/features/appearance/lib/code-themes";
 import type { ContrastId, DensityId, MainFontId } from "@/features/appearance/lib/display-preferences";
 import type { AccentChoice, ExplicitAppearance } from "@/features/appearance/lib/native-appearance";
+import { editorChordIdentity } from "@/features/keyboard/lib/shortcut-identity";
 
 const platformModifier = "ctrl";
 
@@ -227,7 +228,10 @@ export const mergeKeyboardShortcuts = (saved: Partial<KeyboardShortcuts> | undef
     // default chords would make both fire, so the new action stays unbound there; a binding the user saved for it is theirs and stays.
     for (const key of ["archiveThread", "deleteThread", "sendAndNextThread"] as const) {
         const defaultChord = defaultKeyboardShortcuts[key];
-        const takenBySaved = defaultChord !== undefined && Object.values(saved ?? {}).includes(defaultChord);
+        // Compared as the editor reads a chord: a saved `cmd+enter` or `meta+enter` is the default `ctrl+enter`.
+        const takenBySaved =
+            defaultChord !== undefined &&
+            Object.values(saved ?? {}).some((chord) => typeof chord === "string" && editorChordIdentity(chord) === editorChordIdentity(defaultChord));
 
         if (saved?.[key] === undefined && takenBySaved) {
             merged[key] = "";

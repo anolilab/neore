@@ -10,3 +10,6 @@ export const shortcutIdentity = (value: string): string => {
 
     return [...[...modifiers].toSorted((a, b) => a.localeCompare(b)), key].join("+");
 };
+
+/** A chord as the editor sees it: Command and Control are one key (`eventToShortcut` spells both `ctrl`), so `cmd+enter` is `ctrl+enter`. */
+export const editorChordIdentity = (value: string): string => shortcutIdentity(value.toLowerCase().replaceAll(/\b(?:cmd|command|meta)\b/gu, "ctrl"));

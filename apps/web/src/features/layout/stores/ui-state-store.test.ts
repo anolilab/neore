@@ -109,6 +109,12 @@ describe("find in thread shortcut", () => {
         expect(mergeKeyboardShortcuts({ newChat: "ctrl+enter", sendAndNextThread: "ctrl+enter" }).sendAndNextThread).toBe("ctrl+enter");
     });
 
+    it("reads a saved Command+Enter or Meta+Enter as the default Ctrl+Enter, as the editor does", () => {
+        expect(mergeKeyboardShortcuts({ newChat: "cmd+enter" }).sendAndNextThread).toBe("");
+        expect(mergeKeyboardShortcuts({ newChat: "meta+enter" }).sendAndNextThread).toBe("");
+        expect(mergeKeyboardShortcuts({ newChat: "Command+Enter" }).sendAndNextThread).toBe("");
+    });
+
     it("fills every default for nothing saved", () => {
         expect(mergeKeyboardShortcuts(undefined)).toEqual(defaultKeyboardShortcuts);
     });

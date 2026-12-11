@@ -516,10 +516,11 @@ const ComposerInput = ({
     const { clear: clearThreadContext } = useClearContext(threadId);
     // The chat this composer shows now, and whether it is still mounted: a `/clear` that finishes after the person moved to
     // another chat must leave that chat's draft alone.
-    const composerStateRef = useRef({ mounted: true, threadId });
+    // `visits` counts the chats this composer has shown, so a send-and-next that began in one chat can tell the person left and came back.
+    const composerStateRef = useRef({ mounted: true, threadId, visits: 0 });
 
     useEffect(() => {
-        composerStateRef.current = { mounted: true, threadId };
+        composerStateRef.current = { mounted: true, threadId, visits: composerStateRef.current.visits + 1 };
 
         return () => {
             composerStateRef.current = { ...composerStateRef.current, mounted: false };
@@ -1545,16 +1546,15 @@ const ComposerInput = ({
             return;
         }
 
+        // Chosen now, from the order the person sees as they press the key: the sidebar may re-sort while the send is in flight.
+        const next = pickNextThread(useSidebarThreadOrderStore.getState().order, threadId);
+        const { visits } = composerStateRef.current;
+
         handleSubmit(false, (outcome) => {
-            const { mounted, threadId: currentThreadId } = composerStateRef.current;
+            const state = composerStateRef.current;
 
-            if (!outcome.started || !mounted || currentThreadId !== threadId) {
-                return;
-            }
-
-            const next = pickNextThread(useSidebarThreadOrderStore.getState().order, threadId);
-
-            if (next.type === "stay") {
+            // Not if the person already left this chat (or left and came back): their own navigation wins.
+            if (!outcome.started || !state.mounted || state.threadId !== threadId || state.visits !== visits || next.type === "stay") {
                 return;
             }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { activeSendAndNextChord, isSendAndNextChord } from "./send-and-next-binding";
+import { activeSendAndNextChord, isAllowedSendAndNextChord, isSendAndNextChord } from "./send-and-next-binding";
 
 const key = (init: KeyboardEventInit) => new KeyboardEvent("keydown", init);
 
@@ -46,5 +46,37 @@ describe("isSendAndNextChord", () => {
 
     it("matches nothing while unbound", () => {
         expect(isSendAndNextChord(key({ ctrlKey: true, key: "Enter" }), "", "enter")).toBe(false);
+    });
+});
+
+describe("isAllowedSendAndNextChord", () => {
+    it.each(["ctrl+enter", "cmd+enter", "meta+enter", "alt+enter", "ctrl+shift+enter", "ctrl+alt+j", "ctrl+shift+s"])("allows %s", (chord) => {
+        expect(isAllowedSendAndNextChord(chord)).toBe(true);
+    });
+
+    it.each(["r", "enter", "space", "ctrl+space", "shift+r", "shift+1", "shift+enter", "arrowdown"])(
+        "refuses %s, which types text or has no Cmd/Ctrl or Alt",
+        (chord) => {
+            expect(isAllowedSendAndNextChord(chord)).toBe(false);
+        },
+    );
+
+    it.each(["ctrl+r", "control+r", "cmd+r", "ctrl+k", "ctrl+shift+n", "ctrl+b", "ctrl+a", "control+alt+1"])(
+        "refuses %s, which another command answers to",
+        (chord) => {
+            expect(isAllowedSendAndNextChord(chord)).toBe(false);
+        },
+    );
+});
+
+describe("a binding the command refuses", () => {
+    it("is unbound at runtime, so a plain letter in a draft is typed and not sent", () => {
+        expect(activeSendAndNextChord("r", "enter")).toBeUndefined();
+        expect(isSendAndNextChord(key({ key: "r" }), "r", "enter")).toBe(false);
+        expect(isSendAndNextChord(key({ key: " " }), "space", "enter")).toBe(false);
+    });
+
+    it("does not take Ctrl+R from the composer's prompt search", () => {
+        expect(isSendAndNextChord(key({ ctrlKey: true, key: "r" }), "ctrl+r", "enter")).toBe(false);
     });
 });

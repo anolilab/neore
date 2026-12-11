@@ -1,4 +1,5 @@
 import { isValidShortcut } from "@neore/backend/auth/shortcut";
+import { formatShortcutForDisplay } from "@neore/ui/utils/keyboard-shortcuts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -216,6 +217,36 @@ describe("KeyboardShortcutsSettings", () => {
             expect((screen.getByRole("button", { name: "Save Shortcuts" }) as HTMLButtonElement).disabled).toBe(true);
         });
         expect(screen.getAllByRole("alert")).toHaveLength(1);
+    });
+
+    it("keeps a key that types text, or the prompt search's Ctrl+R, out of the Send and Open Next Thread field", async () => {
+        renderSettings();
+
+        const field = screen.getByLabelText("Send and Open Next Thread") as HTMLInputElement;
+
+        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Thread" }));
+        fireEvent.keyDown(document, { key: "r" });
+        fireEvent.keyUp(document, { key: "r" });
+        expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
+
+        recordShortcut("Send and Open Next Thread", "r");
+        expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
+
+        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Thread" }));
+        fireEvent.keyDown(document, { altKey: true, key: "Enter" });
+        fireEvent.keyUp(document, { altKey: true, key: "Enter" });
+        await waitFor(() => {
+            expect(field.value).toBe(formatShortcutForDisplay("alt+enter"));
+        });
+    });
+
+    it("shows a saved Send and Open Next Thread chord that the command refuses as cleared", () => {
+        act(() => {
+            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, sendAndNextThread: "ctrl+r" } });
+        });
+        renderSettings();
+
+        expect((screen.getByLabelText("Send and Open Next Thread") as HTMLInputElement).value).toBe("Not set");
     });
 
     it("saves the defaults to the server on reset", async () => {

@@ -16,6 +16,7 @@ import * as z from "zod";
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { findEffortConflicts } from "@/features/keyboard/lib/recorded-shortcut-converter";
+import { isAllowedSendAndNextChord } from "@/features/keyboard/lib/send-and-next-binding";
 import { shortcutIdentity } from "@/features/keyboard/lib/shortcut-identity";
 import { SHORTCUT_ENTRIES, TAB_SHORTCUT_CHORDS } from "@/features/keyboard/lib/shortcut-sheet";
 import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
@@ -26,6 +27,10 @@ import { useCRPC } from "@/lib/lunora/crpc";
 // Same rule the backend applies on save (`@neore/backend/auth/shortcut`); "" is a cleared binding.
 const DUPLICATE_SHORTCUT_MESSAGE = "Already used by another action";
 const shortcutValueSchema = z.string().refine(isValidShortcut, { error: "Not a valid shortcut" });
+// Send and Next Thread takes its chord before the editor inserts text, and ahead of the commands it would shadow (Ctrl+R's prompt search).
+const sendAndNextValueSchema = z.string().refine((value) => value === "" || isAllowedSendAndNextChord(value), {
+    error: "Use Cmd/Ctrl or Alt with a key another action does not use",
+});
 
 // Exactly the shortcuts this page edits. The store holds more (navigation, audio) that stay fixed.
 // Strict, so a key added to the form without a schema entry fails instead of being saved unchecked.
@@ -53,7 +58,7 @@ const keyboardShortcutSchema = z
         newChat: shortcutValueSchema,
         newTemporaryChat: shortcutValueSchema,
         openModelPicker: shortcutValueSchema,
-        sendAndNextThread: shortcutValueSchema,
+        sendAndNextThread: sendAndNextValueSchema,
         sidebarLeft: shortcutValueSchema,
         sidebarRight: shortcutValueSchema,
     })
@@ -128,8 +133,15 @@ type KeyboardShortcutForm = z.infer<typeof keyboardShortcutSchema>;
 
 const EDITABLE_SHORTCUT_KEYS = Object.keys(keyboardShortcutSchema.shape) as (keyof KeyboardShortcutForm)[];
 
+// A saved Send and Next Thread chord the command now refuses (a bare key, Space, Ctrl+R) shows as cleared, as the composer leaves it unbound.
 const pickEditableShortcuts = (shortcuts: Partial<KeyboardShortcuts>): KeyboardShortcutForm =>
-    Object.fromEntries(EDITABLE_SHORTCUT_KEYS.map((key) => [key, shortcuts[key] ?? ""])) as KeyboardShortcutForm;
+    Object.fromEntries(
+        EDITABLE_SHORTCUT_KEYS.map((key) => {
+            const value = shortcuts[key] ?? "";
+
+            return [key, key === "sendAndNextThread" && value !== "" && !isAllowedSendAndNextChord(value) ? "" : value];
+        }),
+    ) as KeyboardShortcutForm;
 
 const isDuplicate = (errors: unknown[] | undefined): boolean =>
     (errors ?? []).some((error) => (error as { message?: string } | undefined)?.message === DUPLICATE_SHORTCUT_MESSAGE);
@@ -264,7 +276,7 @@ const KeyboardShortcutsSettings: FC = () => {
             // Stop recording on key up
             const handleKeyUp = () => {
                 // Keep a combination the backend would refuse out of the form, so Save never greys out unexplained.
-                if (isValidShortcut(shortcut)) {
+                if (isValidShortcut(shortcut) && (isRecording !== "sendAndNextThread" || isAllowedSendAndNextChord(shortcut))) {
                     form.setFieldValue(isRecording as keyof KeyboardShortcutForm, shortcut);
                 } else {
                     toast.error(invalidShortcutMessage);

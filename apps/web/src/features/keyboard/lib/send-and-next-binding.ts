@@ -1,14 +1,46 @@
+import { isValidShortcut } from "@neore/backend/auth/shortcut";
 import { eventToShortcut } from "@neore/ui/utils/keyboard-shortcuts";
 
 import type { SendBehavior } from "@/features/chat/thread/composer-tiptap/send-behavior";
+import { defaultKeyboardShortcuts } from "@/features/layout/stores/ui-state-store";
 
-import { shortcutIdentity } from "./shortcut-identity";
+import { editorChordIdentity as chordIdentity } from "./shortcut-identity";
+import { SHORTCUT_ENTRIES, TAB_SHORTCUT_CHORDS } from "./shortcut-sheet";
 
 /** Cmd/Ctrl+Enter, the chord that sends in every send mode (`send-behavior.ts`) and the command's default. */
 const MOD_ENTER = "ctrl+enter";
 
-/** A chord as the editor sees it: Command and Control are one key (`eventToShortcut` spells both `ctrl`). */
-const chordIdentity = (value: string): string => shortcutIdentity(value.toLowerCase().replaceAll(/\b(?:cmd|command|meta)\b/gu, "ctrl"));
+/**
+ * Chords another command answers to by default, the fixed ones (Ctrl+R prompt search, the list's keys, the split view's tabs) included.
+ * The composer asks for this command's chord first, so one of these would be taken from its owner.
+ */
+const reservedChords = (): Set<string> =>
+    new Set(
+        [
+            ...Object.entries(defaultKeyboardShortcuts)
+                .filter(([key]) => key !== "sendAndNextThread")
+                .map(([, chord]) => chord),
+            ...SHORTCUT_ENTRIES.flatMap((entry) => ("fixed" in entry ? [entry.fixed] : [])),
+            ...TAB_SHORTCUT_CHORDS,
+        ]
+            .filter((chord) => chord !== "")
+            .map((chord) => chordIdentity(chord)),
+    );
+
+/**
+ * Whether a chord may be bound to this command. The composer takes the chord before the editor inserts text, so it needs Cmd/Ctrl or
+ * Alt (a bare letter, Space or Shift+letter would send the draft as it is typed), and it must not be one another command uses by default.
+ */
+export const isAllowedSendAndNextChord = (value: string): boolean => {
+    if (!isValidShortcut(value)) {
+        return false;
+    }
+
+    const parts = chordIdentity(value).split("+");
+    const key = parts.pop() ?? "";
+
+    return (parts.includes("ctrl") || parts.includes("alt")) && key !== "" && key !== "space" && !reservedChords().has(chordIdentity(value));
+};
 
 /** Whether the binding is Cmd/Ctrl+Enter, the chord that sends from any send mode. */
 export const isCommandOrCtrlEnter = (binding: string | undefined): boolean => binding !== undefined && chordIdentity(binding) === MOD_ENTER;
@@ -19,7 +51,7 @@ export const isCommandOrCtrlEnter = (binding: string | undefined): boolean => bi
  * a mode that sends elsewhere, the command leaves it alone and stays unbound until the person records another chord.
  */
 export const activeSendAndNextChord = (binding: string | undefined, sendBehavior: SendBehavior): string | undefined => {
-    if (!binding?.trim()) {
+    if (!binding?.trim() || !isAllowedSendAndNextChord(binding)) {
         return undefined;
     }
 

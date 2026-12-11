@@ -10,9 +10,10 @@ import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-
 import type { KeyboardShortcuts } from "@/features/layout/stores/ui-state-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
-import { activeSendAndNextChord, isCommandOrCtrlEnter } from "../lib/send-and-next-binding";
+import { activeSendAndNextChord } from "../lib/send-and-next-binding";
+import { editorChordIdentity } from "../lib/shortcut-identity";
 import type { ComposerSendRowId, ShortcutGroupId } from "../lib/shortcut-sheet";
-import { composerSendRows, matchesShortcutQuery, resolveShortcuts, SHORTCUT_GROUP_ORDER } from "../lib/shortcut-sheet";
+import { composerSendRows, matchesShortcutQuery, resolveShortcuts, SHORTCUT_GROUP_ORDER, shortcutToKeys } from "../lib/shortcut-sheet";
 
 const isEditableTarget = (target: EventTarget | null): boolean =>
     target instanceof HTMLElement &&
@@ -117,9 +118,10 @@ const KeyboardShortcutsSheet = ({ shortcuts }: { shortcuts: Partial<KeyboardShor
         return { group: item.entry.group, id: item.entry.id, keys: item.keys, label: labels[item.entry.id] ?? item.entry.id };
     });
     // The send chords follow the user's send setting, so they are built here rather than from the stored bindings.
-    // Cmd/Ctrl+Enter then sends and moves on, so "send from any mode" no longer describes it.
+    // The command takes its chord ahead of the send keys, so a send or new-line row on that chord is no longer what the key does.
+    const sendAndNextKeys = sendAndNextChord === undefined ? "" : shortcutToKeys(editorChordIdentity(sendAndNextChord), isMac).join("+");
     const sendRows = composerSendRows(sendBehavior, isMac)
-        .filter((row) => !(row.id === "sendAnywhere" && isCommandOrCtrlEnter(sendAndNextChord)))
+        .filter((row) => sendAndNextKeys === "" || row.keys.join("+") !== sendAndNextKeys)
         .map((row) => {
             return { group: "composer" as const, id: row.id, keys: row.keys, label: sendLabels[row.id] };
         });
