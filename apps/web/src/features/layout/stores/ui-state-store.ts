@@ -326,6 +326,26 @@ const preferencesOf = (snapshot: StorageValue<PersistedUIState> | undefined): Pa
 };
 
 /**
+ * The stored snapshot as this build can borrow fields from it: an older one is migrated first, so a retired binding is not
+ * saved again under the current version; one a newer build wrote is not read at all, so its fields are never downgraded.
+ */
+const borrowableSnapshot = (snapshot: StorageValue<PersistedUIState> | undefined): StorageValue<PersistedUIState> | undefined => {
+    if (snapshot === undefined) {
+        return undefined;
+    }
+
+    const version = typeof snapshot.version === "number" ? snapshot.version : 0;
+
+    if (version > UI_STATE_VERSION) {
+        return undefined;
+    }
+
+    const migrated = migrateUIState(snapshot.state, version);
+
+    return readSync({ ...snapshot, state: migrated as PersistedUIState });
+};
+
+/**
  * What the store actions asked the next write to do. Comparing against the baseline cannot tell a key the caller set to
  * its baseline value, or cleared, from a key it never touched, so the actions say which they meant.
  */
@@ -392,7 +412,7 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
         removeItem: (name) => base.removeItem(name),
         setItem: (name, value) => {
             // A stored value that cannot be read holds nothing this tab must keep, so it does not block the save.
-            const snapshot = readSync(readStored(base, name));
+            const snapshot = borrowableSnapshot(readSync(readStored(base, name)));
             const theirs = preferencesOf(snapshot);
             const mine = value.state.preferences;
             const merged: UserPreferences = { ...mine };

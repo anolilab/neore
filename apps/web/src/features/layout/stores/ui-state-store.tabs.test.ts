@@ -135,11 +135,12 @@ describe("preferences written from another tab", () => {
         expect(storedPreferences().acceptSuggestionWithTab).toBe(true);
     });
 
-    it("keeps the chat text size another tab saved when a stale tab toggles the Tab switch", async () => {
+    it("keeps the chat text size and appearance another tab saved when a stale tab toggles the Tab switch", async () => {
         const changer = await openTab();
         const stale = await openTab();
 
         changer.useUIStateStore.getState().setLayoutState({ fontSize: "large" });
+        changer.useUIStateStore.getState().setAppearance({ density: "compact" });
         stale.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false });
 
         expect(storedState().layout.fontSize).toBe("large");
@@ -147,18 +148,6 @@ describe("preferences written from another tab", () => {
         const fresh = await openTab();
 
         expect(fresh.useUIStateStore.getState().layout.fontSize).toBe("large");
-        expect(fresh.acceptsSuggestionWithTab(fresh.useUIStateStore.getState().preferences)).toBe(false);
-    });
-
-    it("keeps the appearance another tab saved when a stale tab toggles the Tab switch", async () => {
-        const changer = await openTab();
-        const stale = await openTab();
-
-        changer.useUIStateStore.getState().setAppearance({ density: "compact" });
-        stale.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false });
-
-        const fresh = await openTab();
-
         expect(fresh.useUIStateStore.getState().appearance.density).toBe("compact");
         expect(fresh.acceptsSuggestionWithTab(fresh.useUIStateStore.getState().preferences)).toBe(false);
     });
@@ -186,6 +175,43 @@ describe("preferences written from another tab", () => {
         const fresh = await openTab();
 
         expect(fresh.useUIStateStore.getState().keyboardShortcuts.newChat).toBe("ctrl+alt+n");
+    });
+
+    it("migrates an older tab's snapshot before borrowing its shortcuts, so a retired binding is not saved as a choice", async () => {
+        const current = await openTab();
+        const retired = "ctrl+shift+j";
+
+        // An older app tab wrote a version 1 snapshot after this tab loaded: it still holds the retired jump binding.
+        localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({ state: { keyboardShortcuts: { ...current.defaultKeyboardShortcuts, jumpToLastMessage: retired } }, version: 1 }),
+        );
+
+        current.useUIStateStore.getState().setUserPreferences({ soundEffects: true });
+
+        const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+
+        expect(stored.version).toBe(current.UI_STATE_VERSION);
+        expect(stored.state.keyboardShortcuts?.jumpToLastMessage).not.toBe(retired);
+    });
+
+    it("does not borrow fields from a snapshot a newer build wrote", async () => {
+        const current = await openTab();
+
+        localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({
+                state: { keyboardShortcuts: { ...current.defaultKeyboardShortcuts, newChat: "ctrl+alt+z" }, layout: { fontSize: "large" } },
+                version: 99,
+            }),
+        );
+
+        current.useUIStateStore.getState().setUserPreferences({ soundEffects: true });
+
+        const stored = storedState();
+
+        expect(stored.keyboardShortcuts.newChat).toBe(current.defaultKeyboardShortcuts.newChat);
+        expect(stored.layout.fontSize).toBe("medium");
     });
 
     it("a shortcut reset in a tab holding the defaults replaces the bindings another tab saved", async () => {

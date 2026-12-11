@@ -776,6 +776,34 @@ const ComposerTiptapEditor = ({
         };
     }, [disabled, editor, ghostAnnouncementText, nextPromptHeld, nextPromptScope, nextPromptSuggestion, promptAnnouncementText, tabAccepts]);
 
+    // With Tab-to-accept off no prompt is placed, so the listener above is not there to see the person type. A document edit still
+    // dismisses this reply's suggestion, so turning Tab-to-accept back on does not bring it back after a draft was typed and cleared.
+    useEffect(() => {
+        if (!editor || editor.isDestroyed || !nextPromptSuggestion || tabAccepts) {
+            return undefined;
+        }
+
+        const onTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+            if (!transaction.docChanged) {
+                return;
+            }
+
+            const placed = lastPlacedPromptRef.current;
+
+            if (placed?.scope === nextPromptScope && placed.text === nextPromptSuggestion) {
+                placed.dismissed = true;
+            } else {
+                lastPlacedPromptRef.current = { dismissed: true, scope: nextPromptScope, text: nextPromptSuggestion };
+            }
+        };
+
+        editor.on("transaction", onTransaction);
+
+        return () => {
+            editor.off("transaction", onTransaction);
+        };
+    }, [editor, nextPromptScope, nextPromptSuggestion, tabAccepts]);
+
     useEffect(() => {
         if (!editor || !hasCompletionSource) {
             return undefined;
