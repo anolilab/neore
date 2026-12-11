@@ -23,7 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/to
 import cn from "@neore/ui/utils/cn";
 import { formatNumber } from "@neore/ui/utils/locale-format";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { AlertTriangleIcon, EditIcon, InfoIcon, XIcon } from "lucide-react";
 import type { ChangeEvent, DragEvent, FC } from "react";
 import { memo, startTransition, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -1530,6 +1530,7 @@ const ComposerInput = ({
     }, [handleSubmit]);
 
     const navigate = useNavigate();
+    const router = useRouter();
 
     // `composer.sendAndNextThread`: sends the draft, then opens the next thread in the sidebar's order (the new-chat view after the
     // last one). While a reply runs the press is the plain send: it queues or steers the draft as the chord always did, and the
@@ -1549,12 +1550,21 @@ const ComposerInput = ({
         // Chosen now, from the order the person sees as they press the key: the sidebar may re-sort while the send is in flight.
         const next = pickNextThread(useSidebarThreadOrderStore.getState().order, threadId);
         const { visits } = composerStateRef.current;
+        // The router's latest location moves when a navigation starts, before its loaders finish and this chat unmounts.
+        const pressedAt = router.latestLocation.href;
 
         handleSubmit(false, (outcome) => {
             const state = composerStateRef.current;
 
-            // Not if the person already left this chat (or left and came back): their own navigation wins.
-            if (!outcome.started || !state.mounted || state.threadId !== threadId || state.visits !== visits || next.type === "stay") {
+            // Not if the person already left this chat (or left and came back, or is mid-navigation): their own choice wins.
+            if (
+                !outcome.started ||
+                !state.mounted ||
+                state.threadId !== threadId ||
+                state.visits !== visits ||
+                router.latestLocation.href !== pressedAt ||
+                next.type === "stay"
+            ) {
                 return;
             }
 
@@ -1566,7 +1576,7 @@ const ComposerInput = ({
                 }
             });
         });
-    }, [handleSubmit, isStreaming, isThreadComposer, navigate, threadId]);
+    }, [handleSubmit, isStreaming, isThreadComposer, navigate, router, threadId]);
 
     // "Send as a new chat" from outside the chat UI (the native shell's Quick
     // Composer — see `core/utils/composer-submit.ts`). Only the full new-thread

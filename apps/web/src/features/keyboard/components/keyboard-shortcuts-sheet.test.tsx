@@ -77,5 +77,7 @@ describe("KeyboardShortcutsSheet composer send rows", () => {
 
         expect(screen.getByText("New line in message")).toBeTruthy();
         expect(screen.getByText("Send message")).toBeTruthy();
+        // A bare Enter would send as it is typed: the command stays unbound and has no row.
+        expect(screen.queryByText("Send and open next thread")).toBeNull();
     });
 });

@@ -228,10 +228,12 @@ export const mergeKeyboardShortcuts = (saved: Partial<KeyboardShortcuts> | undef
     // default chords would make both fire, so the new action stays unbound there; a binding the user saved for it is theirs and stays.
     for (const key of ["archiveThread", "deleteThread", "sendAndNextThread"] as const) {
         const defaultChord = defaultKeyboardShortcuts[key];
-        // Compared as the editor reads a chord: a saved `cmd+enter` or `meta+enter` is the default `ctrl+enter`.
-        const takenBySaved =
-            defaultChord !== undefined &&
-            Object.values(saved ?? {}).some((chord) => typeof chord === "string" && editorChordIdentity(chord) === editorChordIdentity(defaultChord));
+        // Send and Next Thread is compared as the editor reads a chord: a saved `cmd+enter` or `meta+enter` is the default `ctrl+enter`.
+        const sameChord = (chord: string): boolean =>
+            key === "sendAndNextThread" && defaultChord !== undefined
+                ? editorChordIdentity(chord) === editorChordIdentity(defaultChord)
+                : chord === defaultChord;
+        const takenBySaved = defaultChord !== undefined && Object.values(saved ?? {}).some((chord) => typeof chord === "string" && sameChord(chord));
 
         if (saved?.[key] === undefined && takenBySaved) {
             merged[key] = "";
