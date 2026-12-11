@@ -198,7 +198,7 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
  * behaviour, and so does a link with no URL.
  */
 export const saveOnClick =
-    (url: string | undefined, filename?: string, fallbackName?: string) =>
+    (url: string | undefined, filename?: string, fallbackName?: string, options?: SaveOptions) =>
     (event: MouseEvent<HTMLAnchorElement>): void => {
         if (!url || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
             return;
@@ -206,5 +206,5 @@ export const saveOnClick =
 
         event.preventDefault();
         // It does not reject: a failed fetch falls back to opening the URL.
-        saveFromUrl(url, filename, fallbackName).catch(() => undefined);
+        saveFromUrl(url, filename, fallbackName, options).catch(() => undefined);
     };

@@ -211,7 +211,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
                                 className="hover:bg-accent inline-flex items-center justify-center rounded p-1 pointer-coarse:size-11"
                                 download={filename}
                                 href={saveTarget}
-                                onClick={saveOnClick(saveTarget, filename, "document.pdf")}
+                                onClick={saveOnClick(saveTarget, filename, "document.pdf", { headersDeadlineMs: PDF_LOAD_TIMEOUT_MS })}
                                 rel="noopener noreferrer"
                                 target="_blank"
                             >

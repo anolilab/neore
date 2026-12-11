@@ -134,6 +134,29 @@ describe("pdf viewer save link", () => {
         });
     });
 
+    it("holds a slow save open past the one-second default, so a slow PDF is saved rather than opened", () => {
+        vi.useFakeTimers();
+        let signal: AbortSignal | null | undefined;
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn((_url: string, init?: RequestInit) => {
+                signal = init?.signal;
+
+                return new Promise<Response>(() => {});
+            }),
+        );
+        render(<PdfViewer filename="report.pdf" url={PDF_URL} />);
+
+        act(() => {
+            saveLink()?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+        });
+        vi.advanceTimersByTime(2000);
+
+        expect(signal?.aborted).toBe(false);
+        vi.useRealTimers();
+    });
+
     it("keeps the link for a PDF data URL", () => {
         const pdfData = "data:application/pdf;base64,JVBERi0=";
 
