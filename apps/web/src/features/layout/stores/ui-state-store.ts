@@ -277,16 +277,15 @@ const defaultUIState = {
 /** What the store writes to storage (`partialize`). */
 type PersistedUIState = Pick<UIStateStore, "appearance" | "keyboardShortcuts" | "layout" | "preferences" | "rightSidebarWidth" | "search" | "sidebars">;
 
-/** The snapshot a `getItem` result holds when it is not a promise (`localStorage` is synchronous); `undefined` for none. */
-const readSync = <S>(stored: StorageValue<S> | PromiseLike<StorageValue<S> | null> | null): StorageValue<S> | undefined =>
-    stored !== null && "state" in stored ? stored : undefined;
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * Storage for the persisted UI state that does not let this tab's older copy of `preferences` undo another tab's change.
- * Every write is a whole snapshot, so a tab that loaded before another tab switched a preference off would write that
- * preference back on with its next change of anything. A key this tab has not changed since it last read or wrote
- * storage takes the stored value; a key it changed itself keeps this tab's value.
+ * The snapshot a `getItem` result holds when it is not a promise (`localStorage` is synchronous) and holds a readable
+ * `state` object; `undefined` for anything else, so a malformed snapshot counts as absent rather than blocking a save.
  */
+const readSync = <S>(stored: StorageValue<S> | PromiseLike<StorageValue<S> | null> | null): StorageValue<S> | undefined =>
+    isRecord(stored) && isRecord(stored.state) ? (stored as StorageValue<S>) : undefined;
+
 /** The stored value, or `null` when storage holds something that does not parse: a corrupt value must not block saving. */
 const readStored = (base: PersistStorage<PersistedUIState>, name: string): StorageValue<PersistedUIState> | null => {
     try {
@@ -294,6 +293,19 @@ const readStored = (base: PersistStorage<PersistedUIState>, name: string): Stora
     } catch {
         return null;
     }
+};
+
+/**
+ * Storage for the persisted UI state that does not let this tab's older copy of `preferences` undo another tab's change.
+ * Every write is a whole snapshot, so a tab that loaded before another tab switched a preference off would write that
+ * preference back on with its next change of anything. A key this tab has not changed since it last read or wrote
+ * storage takes the stored value; a key it changed itself keeps this tab's value.
+ */
+/** The preferences in a readable snapshot, or `undefined` when the snapshot holds none as an object. */
+const preferencesOf = (snapshot: StorageValue<PersistedUIState> | undefined): Partial<UserPreferences> | undefined => {
+    const preferences = snapshot?.state.preferences;
+
+    return isRecord(preferences) ? preferences : undefined;
 };
 
 const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> | undefined): PersistStorage<PersistedUIState> | undefined => {
@@ -310,7 +322,7 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
             const snapshot = readSync(stored);
 
             if (snapshot !== undefined) {
-                known = snapshot.state.preferences ?? {};
+                known = preferencesOf(snapshot) ?? {};
             }
 
             return stored;
@@ -318,7 +330,7 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
         removeItem: (name) => base.removeItem(name),
         setItem: (name, value) => {
             // A stored value that cannot be read holds nothing this tab must keep, so it does not block the save.
-            const theirs = readSync(readStored(base, name))?.state.preferences as Partial<UserPreferences> | undefined;
+            const theirs = preferencesOf(readSync(readStored(base, name)));
             const mine = value.state.preferences;
             const merged: UserPreferences = { ...mine };
 

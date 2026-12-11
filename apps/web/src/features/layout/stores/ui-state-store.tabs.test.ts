@@ -52,6 +52,17 @@ describe("preferences written from another tab", () => {
         expect(storedPreferences().acceptSuggestionWithTab).toBe(false);
     });
 
+    it("saves a preference over a stored snapshot whose state is null or not an object", async () => {
+        for (const malformed of ['{"state":null,"version":2}', "5", '{"state":{"preferences":"x"},"version":2}']) {
+            localStorage.setItem(STORAGE_KEY, malformed);
+            const tab = await openTab();
+
+            tab.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false });
+
+            expect(storedPreferences().acceptSuggestionWithTab).toBe(false);
+        }
+    });
+
     it("keeps Tab-to-accept off when a tab holding an older copy writes its snapshot", async () => {
         const older = await openTab();
         const newer = await openTab();
@@ -59,11 +70,15 @@ describe("preferences written from another tab", () => {
         newer.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false });
         expect(storedPreferences().acceptSuggestionWithTab).toBe(false);
 
-        // The older tab still holds the switch on; any change it makes writes its whole snapshot.
+        // The older tab still holds the switch on; any change it makes writes its whole snapshot, and repeated changes do too.
         older.useUIStateStore.getState().setUserPreferences({ showTimestamps: false });
 
         expect(storedPreferences().acceptSuggestionWithTab).toBe(false);
         expect(storedPreferences().showTimestamps).toBe(false);
+
+        older.useUIStateStore.getState().setUserPreferences({ soundEffects: true });
+
+        expect(storedPreferences().acceptSuggestionWithTab).toBe(false);
 
         const fresh = await openTab();
 
@@ -101,17 +116,6 @@ describe("preferences written from another tab", () => {
 
         expect(storedPreferences().sendBehavior).toBe("modEnter");
         expect(storedPreferences().soundEffects).toBe(true);
-    });
-
-    it("keeps the other tab's value across repeated writes from the older tab", async () => {
-        const older = await openTab();
-        const newer = await openTab();
-
-        newer.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false });
-        older.useUIStateStore.getState().setUserPreferences({ showTimestamps: false });
-        older.useUIStateStore.getState().setUserPreferences({ soundEffects: true });
-
-        expect(storedPreferences().acceptSuggestionWithTab).toBe(false);
     });
 
     it("lets the older tab change the switch itself", async () => {
