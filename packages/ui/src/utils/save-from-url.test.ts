@@ -134,9 +134,11 @@ describe(saveFromUrl, () => {
     });
 
     it("calls onFailure once, before the new tab opens, when the fetch fails", async () => {
+        // The fallback has not run yet when the callback runs. Record that here, and assert it below: an assertion made
+        // inside the callback would be swallowed by the helper's own guard around the callback.
+        const clicksWhenFailureSeen: number[] = [];
         const onFailure = vi.fn(() => {
-            // The fallback has not run yet.
-            expect(clickedLinks()).toEqual([]);
+            clicksWhenFailureSeen.push(clickedLinks().length);
         });
 
         vi.stubGlobal(
@@ -147,6 +149,7 @@ describe(saveFromUrl, () => {
         );
         await saveFromUrl("https://api.test/x", "x.csv", undefined, { onFailure });
 
+        expect(clicksWhenFailureSeen).toEqual([0]);
         expect(onFailure).toHaveBeenCalledTimes(1);
         expect(clickedLinks()).toEqual([{ download: "x.csv", href: "https://api.test/x", target: "_blank" }]);
     });
