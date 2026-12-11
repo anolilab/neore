@@ -248,7 +248,7 @@ describe("useSkills", () => {
             await drainMicrotasks();
         });
 
-        expect(harness.action.mock.calls.length).toBe(reads);
+        expect(harness.action.mock.calls).toHaveLength(reads);
     });
 
     it("shows another account none of the previous one's refusal, and ignores that write's late answer", async () => {
