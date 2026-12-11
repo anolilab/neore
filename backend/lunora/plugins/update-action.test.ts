@@ -163,7 +163,7 @@ describe("plugin update action", () => {
         const preview = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: next.markdown } as never)) as PreviewResult;
 
         expect(preview).toMatchObject({ downgrade: false, installedVersion: "1.0.0", targetVersion: "1.1.0" });
-        expect(preview.plan).toContainEqual({ action: "create", entryKey: "skill:reviewer" });
+        expect(preview.plan).toContainEqual(expect.objectContaining({ action: "create", entryKey: "skill:reviewer" }));
 
         const result = await updateTo(["analyst", "critic", "reviewer"], "1.1.0");
 
@@ -183,7 +183,7 @@ describe("plugin update action", () => {
             markdown,
         } as never)) as PreviewResult;
 
-        expect(preview.plan).toContainEqual({ action: "delete", entryKey: "skill:critic" });
+        expect(preview.plan).toContainEqual(expect.objectContaining({ action: "delete", entryKey: "skill:critic" }));
 
         const result = await updateTo(["analyst"], "1.1.0");
 
@@ -193,6 +193,74 @@ describe("plugin update action", () => {
         const names = rows.map((row: { name: string }) => row.name);
 
         expect(names).toEqual(["analyst"]);
+    });
+
+    it("previews an edited child as kept, with its kind, title and the reason", async () => {
+        const [critic] = await run(async (context) => {
+            const { page } = await context.db.skills.findMany({ where: { name: "critic" } });
+
+            return page;
+        });
+
+        await run(async (context) => await context.db.patch("skills", critic._id, { instructions: "Changed by the owner." }));
+
+        const next = await fileOf(["analyst", "critic"], "1.1.0");
+        const preview = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: next.markdown } as never)) as PreviewResult & {
+            plan: { action: string; entryKey: string; kind: string; reason?: string; title: string }[];
+        };
+
+        expect(preview.plan).toContainEqual({
+            action: "keep-edited",
+            entryKey: "skill:critic",
+            kind: "skill",
+            reason: "Kept as it is: you edited it.",
+            title: "critic",
+        });
+        // An unedited child with nothing to explain carries no reason.
+        expect(preview.plan.find((step) => step.entryKey === "skill:analyst")).toStrictEqual({
+            action: "same",
+            entryKey: "skill:analyst",
+            kind: "skill",
+            title: "analyst",
+        });
+    });
+
+    it("previews a dropped edited child as detached, naming it from the installed row", async () => {
+        const [critic] = await run(async (context) => {
+            const { page } = await context.db.skills.findMany({ where: { name: "critic" } });
+
+            return page;
+        });
+
+        await run(async (context) => await context.db.patch("skills", critic._id, { instructions: "Changed by the owner." }));
+
+        const next = await fileOf(["analyst"], "1.1.0");
+        const preview = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: next.markdown } as never)) as PreviewResult & {
+            plan: { entryKey: string; reason?: string; title: string }[];
+        };
+
+        expect(preview.plan.find((step) => step.entryKey === "skill:critic")).toMatchObject({
+            action: "detach",
+            reason: expect.stringContaining("you edited it, and the new version drops it"),
+            title: "critic",
+        });
+    });
+
+    it("lists what a downgrade replaces", async () => {
+        const next = await fileOf(["analyst"], "0.9.0");
+        const preview = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: next.markdown } as never)) as PreviewResult & {
+            replaces: { action: string; entryKey: string; title: string }[];
+        };
+
+        expect(preview.downgrade).toBe(true);
+        expect(preview.replaces).toEqual([expect.objectContaining({ action: "delete", entryKey: "skill:critic", kind: "skill", title: "critic" })]);
+
+        const forward = await fileOf(["analyst", "critic"], "1.1.0");
+        const upgrade = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: forward.markdown } as never)) as PreviewResult & {
+            replaces: unknown[];
+        };
+
+        expect(upgrade.replaces).toStrictEqual([]);
     });
 
     it("keeps the last skill when the person has edited it: detached, with its marker cleared, and reported", async () => {
@@ -219,8 +287,8 @@ describe("plugin update action", () => {
 
         const preview = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: next.markdown } as never)) as PreviewResult;
 
-        expect(preview.plan).toContainEqual({ action: "create", entryKey: "skill:reviewer" });
-        expect(preview.plan).toContainEqual({ action: "same", entryKey: "skill:critic" });
+        expect(preview.plan).toContainEqual(expect.objectContaining({ action: "create", entryKey: "skill:reviewer" }));
+        expect(preview.plan).toContainEqual(expect.objectContaining({ action: "same", entryKey: "skill:critic" }));
         expect(preview.plan).not.toContainEqual(expect.objectContaining({ action: "delete" }));
 
         const result = await updateTo(["analyst", "reviewer", "critic"], "1.1.0");
@@ -243,8 +311,8 @@ describe("plugin update action", () => {
 
         const preview = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown } as never)) as PreviewResult;
 
-        expect(preview.plan).toContainEqual({ action: "create", entryKey: "skill:critic-two" });
-        expect(preview.plan).toContainEqual({ action: "delete", entryKey: "skill:critic" });
+        expect(preview.plan).toContainEqual(expect.objectContaining({ action: "create", entryKey: "skill:critic-two" }));
+        expect(preview.plan).toContainEqual(expect.objectContaining({ action: "delete", entryKey: "skill:critic" }));
 
         const result = (await as().action(procedureAt("plugins_update", "updatePlugin"), {
             confirmDowngrade: false,
@@ -276,7 +344,7 @@ describe("plugin update action", () => {
 
         const preview = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown } as never)) as PreviewResult;
 
-        expect(preview.plan).toContainEqual({ action: "update", entryKey: "skill:critic" });
+        expect(preview.plan).toContainEqual(expect.objectContaining({ action: "update", entryKey: "skill:critic" }));
 
         const result = (await as().action(procedureAt("plugins_update", "updatePlugin"), {
             confirmDowngrade: false,
@@ -297,7 +365,7 @@ describe("plugin update action", () => {
 
         const again = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown } as never)) as PreviewResult;
 
-        expect(again.plan).toContainEqual({ action: "same", entryKey: "skill:critic" });
+        expect(again.plan).toContainEqual(expect.objectContaining({ action: "same", entryKey: "skill:critic" }));
     });
 
     it("reports a removal as skipped when a group chat still names the skill", async () => {

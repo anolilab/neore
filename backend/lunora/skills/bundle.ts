@@ -590,7 +590,8 @@ export const removeImportedItem = internalMutation
         }
 
         if (kind === "skill") {
-            const skill = await ctx.db.skills.findFirst({ where: { _id: id as Id<"skills"> } });
+            // From the primary: a replica may not have the skill this import just made, and a miss would leave it behind.
+            const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: id as Id<"skills"> } });
 
             if (skill && skill.userId !== userId) {
                 return forbidden();

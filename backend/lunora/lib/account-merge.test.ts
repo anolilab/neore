@@ -1539,6 +1539,47 @@ describe("reassignGlobalRows", () => {
         }
     });
 
+    it("charges a leftover-slot move its real cost, so a page of such installs stays within an invocation's D1 queries", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            const base = { contentHash: "a".repeat(64), createdAt: 0, generation: 1, status: "installed" as const, updatedAt: 0, version: "1.0.0" };
+
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < 6; index += 1) {
+                    const pluginSlug = `p${String(index)}`;
+                    const id = await context.db.insert("pluginInstalls", { ...base, pluginSlug, userId: "guest" });
+
+                    await context.db.insert("pluginInstallSlots", { createdAt: 0, installId: id, pluginSlug, userId: "guest" });
+                    // The new account's leftover slot: no install id, older than the lease.
+                    await context.db.insert("pluginInstallSlots", { createdAt: 0, pluginSlug, userId: "user" });
+                }
+            });
+
+            const queries: number[] = [];
+
+            for (let call = 0; call < 10; call += 1) {
+                const count = { queries: 0 };
+                const { done } = await harness.run(
+                    async (context: any) => await mergePluginInstallsPage({ ...context, db: counting(context.db, count) }, "guest", "user"),
+                );
+
+                queries.push(count.queries);
+
+                if (done) {
+                    break;
+                }
+            }
+
+            const { page: installs } = await harness.run(async (context: any) => await context.db.pluginInstalls.findMany({}));
+
+            expect(Math.max(...queries)).toBeLessThanOrEqual(50);
+            expect(installs.filter((install: any) => install.userId === "user")).toHaveLength(6);
+        } finally {
+            harness.close();
+        }
+    });
+
     it("moves an install with its links, links first and a few a call, so a merge stopped midway never splits them", async () => {
         const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
 

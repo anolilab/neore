@@ -11,6 +11,7 @@ import { schemaWithShardedTables } from "../lib/test-schema";
 import { buildBundleMarkdown } from "../skills/bundle-format";
 import { withPluginHeader } from "./export";
 import { bodyHash } from "./logic";
+import { UNINSTALL_BLOCKED_CODE } from "./uninstall";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -41,10 +42,12 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 });
 
 const MODULES = {
+    chat_group_functions: async () => await import("../chat/group/functions"),
     lib_claim_once: async () => await import("../lib/claim-once"),
     plugins_install_action: async () => await import("./install-action"),
     plugins_install_steps: async () => await import("./install-steps"),
     plugins_repair_resume: async () => await import("./repair-resume"),
+    plugins_uninstall_action: async () => await import("./uninstall-action"),
     skills_bundle: async () => await import("../skills/bundle"),
     skills_create_skill: async () => await import("../skills/create-skill"),
 } as const;
@@ -104,6 +107,54 @@ describe("plugin install action", () => {
 
         expect(preview).toMatchObject({ contentHash: hash, pluginSlug: "daily-brief", pluginVersion: "1.0.0" });
         expect(preview).toMatchObject({ items: [expect.objectContaining({ kind: "skill", title: "analyst" })] });
+    });
+
+    it("previews what the person agrees to: a skill, a schedule, a webhook and a group's participants", async () => {
+        const model = "anthropic/claude-sonnet-4.6";
+        const rich = buildBundleMarkdown({
+            description: "",
+            items: [
+                { key: "analyst", kind: "skill", skill: ANALYST },
+                { key: "critic", kind: "skill", skill: { ...ANALYST, name: "critic", slug: "critic" } },
+                {
+                    key: "digest",
+                    kind: "trigger",
+                    trigger: { cronExpression: "0 9 * * 1", model, name: "Digest", timezone: "Europe/Berlin", type: "schedule" },
+                },
+                {
+                    key: "hook",
+                    kind: "trigger",
+                    trigger: {
+                        filters: [{ op: "equals", path: "action", value: "opened" }],
+                        inputTemplate: "Summarise {{payload}}",
+                        model,
+                        name: "Hook",
+                        systemPrompt: "Act only on opened pull requests.",
+                        type: "webhook",
+                    },
+                },
+                { group: { mode: "parallel", model, participants: ["analyst", "critic"], synthesizer: "critic", title: "Panel" }, key: "panel", kind: "group" },
+            ],
+            name: "Rich",
+        });
+        const richHash = await bodyHash(rich);
+        const preview = await as().action(procedureAt("plugins_install_action", "previewPlugin"), {
+            markdown: withPluginHeader(rich, { contentHash: richHash, slug: "rich", version: "1.0.0" }),
+        } as never);
+        const item = (key: string) => (preview as { items: Record<string, unknown>[] }).items.find((entry) => entry.key === key);
+
+        expect(item("skill:analyst")).toMatchObject({ skill: { description: "Analyst skill", name: "analyst" } });
+        expect(item("trigger:digest")).toMatchObject({ trigger: { schedule: "0 9 * * 1", timezone: "Europe/Berlin", type: "schedule" } });
+        // What the trigger will run unattended: its input template, system prompt and filters.
+        expect(item("trigger:hook")).toMatchObject({
+            trigger: {
+                filters: [expect.stringContaining("action")],
+                systemPrompt: "Act only on opened pull requests.",
+                task: "Summarise {{payload}}",
+                type: "webhook",
+            },
+        });
+        expect(item("group:panel")).toMatchObject({ group: { mode: "parallel", participants: ["analyst", "critic"], synthesizer: "critic" } });
     });
 
     it("refuses preview and install for an account that is not on the plugins allowlist, and writes nothing", async () => {
@@ -209,6 +260,48 @@ describe("plugin install action", () => {
         }
 
         expect(released).toEqual([expect.objectContaining({ claimedAt: expect.any(Number), scope: "plugin-install" })]);
+    });
+
+    it("an uninstall blocked by a group chat with messages still carries the thread id and the code in the error data", async () => {
+        const model = "anthropic/claude-sonnet-4.6";
+        const withGroup = buildBundleMarkdown({
+            description: "",
+            items: [
+                { key: "analyst", kind: "skill", skill: ANALYST },
+                { key: "critic", kind: "skill", skill: { ...ANALYST, name: "critic", slug: "critic" } },
+                { group: { mode: "parallel", model, participants: ["analyst", "critic"], title: "Panel" }, key: "panel", kind: "group" },
+            ],
+            name: "Grouped",
+        });
+        const groupedHash = await bodyHash(withGroup);
+
+        await as().action(procedureAt("plugins_install_action", "installPlugin"), {
+            contentHash: groupedHash,
+            markdown: withPluginHeader(withGroup, { contentHash: groupedHash, slug: "grouped", version: "1.0.0" }),
+        } as never);
+
+        const group = await harness.run(async (context: any) => await context.db.threads.findFirst({ where: { title: "Panel", userId: OWNER } }));
+
+        expect(group).not.toBeNull();
+        await harness.run(async (context: any) => {
+            await context.db.insert("messages", {
+                message: { content: "hello", role: "user" },
+                order: 0,
+                status: "success",
+                stepOrder: 0,
+                text: "hello",
+                threadId: group._id,
+                tool: false,
+                userId: OWNER,
+            });
+        });
+
+        const refusal = await as()
+            .action(procedureAt("plugins_uninstall_action", "uninstallPlugin"), { pluginSlug: "grouped" } as never)
+            .catch((error: unknown) => error);
+
+        expect((refusal as Error).message).toContain("has messages");
+        expect((refusal as { data?: unknown }).data).toMatchObject({ code: UNINSTALL_BLOCKED_CODE, reason: "has-messages", threadId: group._id });
     });
 
     it("refuses a preview of a plugin that holds an entry install would refuse", async () => {

@@ -217,7 +217,7 @@ describe("plugin update: early removal", () => {
         const next = await fileOf(SWAPPED, "1.1.0");
         const shown = await preview(next.markdown);
 
-        expect(shown.plan).toContainEqual({ action: "detach", entryKey: "skill:e" });
+        expect(shown.plan).toContainEqual(expect.objectContaining({ action: "detach", entryKey: "skill:e" }));
     });
 
     it("stops before any create when a skill that was sure to go is kept after all", async () => {
@@ -397,6 +397,95 @@ describe("plugin update: early removal", () => {
         // The update run again finishes, and the restored skill reads as unedited.
         await expect(apply(next)).resolves.toMatchObject({ skipped: [] });
         expect(await skillSlugs()).toStrictEqual(["a", "b", "c", "d", "e"]);
+    });
+
+    it("a restore that fails leaves the install needs-repair, and repair deletes the set-aside skill and creates the new one", async () => {
+        await completeIndex();
+        const oldE = (await rowE())!;
+        const next = await fileOf(SWAPPED, "1.1.0");
+        const create = procedureAt("skills_create_skill", "createPluginSkill") as { handler: (...args: unknown[]) => unknown };
+        const restore = procedureAt("plugins_update_apply", "restoreSetAside") as { handler: (...args: unknown[]) => unknown };
+        const createSpy = vi.spyOn(create, "handler").mockRejectedValueOnce(new Error("create failed"));
+        const restoreSpy = vi.spyOn(restore, "handler").mockRejectedValue(new Error("restore failed"));
+
+        try {
+            await expect(apply(next)).rejects.toThrow();
+        } finally {
+            createSpy.mockRestore();
+            restoreSpy.mockRestore();
+        }
+
+        expect(await setAsideRows()).toHaveLength(1);
+        expect(await installRow()).toMatchObject({ status: "needs-repair" });
+
+        await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
+            contentHash: next.contentHash,
+            markdown: next.markdown,
+            pluginSlug: SLUG,
+        } as never);
+
+        expect(await setAsideRows()).toHaveLength(0);
+        expect(await skillSlugs()).toStrictEqual(["a", "b", "c", "d", "e"]);
+        // The old row is gone; the skill at slug `e` is the one the new file made.
+        expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: oldE._id } }))).toBeNull();
+        expect(await rowE()).toMatchObject({ slug: "e" });
+        expect((await rowE())!._id).not.toBe(oldE._id);
+        expect(await installRow()).toMatchObject({ status: "installed", version: "1.1.0" });
+    });
+
+    it("restoreSetAside refuses after a takeover bumped the generation, and changes no skill", async () => {
+        const before = (await rowE())!;
+        const install = (await installRow()) as { _id: string; generation: number };
+        const moved = setAsideSlug("e", 1);
+
+        await run(async (context) => await context.db.patch("skills", before._id, { pluginSetAsideAt: 1, pluginSetAsideSlug: "e", slug: moved }));
+        await run(async (context) => await context.db.patch("pluginInstalls", install._id, { generation: install.generation + 1, status: "updating" }));
+
+        const restore = procedureAt("plugins_update_apply", "restoreSetAside") as { handler: (...args: unknown[]) => Promise<unknown> };
+
+        await expect(run(async (context) => await restore.handler(context, { generation: install.generation, installId: install._id }))).rejects.toThrow();
+        expect(await rowE()).toMatchObject({ pluginSetAsideAt: 1, slug: moved });
+    });
+
+    it("restoreSetAside's fence is a conditional write: a read that still shows the old generation does not let a takeover through", async () => {
+        const before = (await rowE())!;
+        const install = (await installRow()) as { _id: string; generation: number };
+        const moved = setAsideSlug("e", 1);
+
+        await run(async (context) => await context.db.patch("skills", before._id, { pluginSetAsideAt: 1, pluginSetAsideSlug: "e", slug: moved }));
+        await run(async (context) => await context.db.patch("pluginInstalls", install._id, { generation: install.generation + 1, status: "updating" }));
+
+        const restore = procedureAt("plugins_update_apply", "restoreSetAside") as { handler: (...args: unknown[]) => Promise<unknown> };
+        const stale = { ...(await installRow()), generation: install.generation, leaseUntil: Date.now() + 60_000, status: "updating" };
+
+        // A lagging replica: every `pluginInstalls` read shows the install as it was before the takeover.
+        await expect(
+            run(async (context) => {
+                const db = new Proxy(context.db, {
+                    get: (target, key) =>
+                        key === "pluginInstalls"
+                            ? new Proxy(target.pluginInstalls, { get: (table, name) => (name === "findFirst" ? async () => stale : table[name]) })
+                            : target[key],
+                });
+                const ctx = Object.assign(Object.create(Object.getPrototypeOf(context) as object), context, { db });
+
+                return await restore.handler(ctx, { generation: install.generation, installId: install._id });
+            }),
+        ).rejects.toThrow();
+        expect(await rowE()).toMatchObject({ pluginSetAsideAt: 1, slug: moved });
+    });
+
+    it("restoreSetAside stamps the install row when it holds the lease", async () => {
+        const install = (await installRow()) as { _id: string; generation: number };
+
+        await run(
+            async (context) => await context.db.patch("pluginInstalls", install._id, { leaseUntil: Date.now() + 60_000, status: "updating", updatedAt: 1 }),
+        );
+
+        const restore = procedureAt("plugins_update_apply", "restoreSetAside") as { handler: (...args: unknown[]) => Promise<unknown> };
+
+        await run(async (context) => await restore.handler(context, { generation: install.generation, installId: install._id }));
+        expect(((await installRow()) as { updatedAt: number }).updatedAt).toBeGreaterThan(1);
     });
 
     it("detaching a set-aside skill clears the mark and gives its old slug back when free, else keeps the moved one", async () => {

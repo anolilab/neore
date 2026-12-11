@@ -81,34 +81,37 @@ export const releaseSlotById = async (ctx: MutationCtx, slotId: Id<"pluginInstal
 };
 
 /**
- * Moves the slot held for an install to another person. False when that person already holds a slot for the plugin (a live one:
- * the caller drops the install instead); a leftover slot of theirs is deleted and the move retried. No slot is a move done.
+ * Moves the slot held for an install to another person. `moved` is false when that person already holds a slot for the plugin (a
+ * live one: the caller drops the install instead); a leftover slot of theirs is deleted and the move retried. No slot is a move
+ * done. `statements` is the D1 work the call did (a patch or delete reads before it writes), for the caller's budget.
  */
-export const moveInstallSlot = async (ctx: MutationCtx, installId: string, to: string): Promise<boolean> => {
+export const moveInstallSlot = async (ctx: MutationCtx, installId: string, to: string): Promise<{ moved: boolean; statements: number }> => {
     const slot = await ctx.db.pluginInstallSlots.findFirst({ consistency: "primary", where: { installId } });
 
     if (!slot || slot.userId === to) {
-        return true;
+        return { moved: true, statements: 1 };
     }
 
     try {
         await ctx.db.patch("pluginInstallSlots", slot._id, { userId: to });
 
-        return true;
+        return { moved: true, statements: 3 };
     } catch (error) {
         if (!isUniqueViolation(error)) {
             throw error;
         }
     }
 
+    // The slot read, the failed patch (2), the other slot read.
     const theirs = await ctx.db.pluginInstallSlots.findFirst({ consistency: "primary", where: { pluginSlug: slot.pluginSlug, userId: to } });
 
+    // `isLeftover` may read the install too.
     if (!theirs || !(await isLeftover(ctx, theirs))) {
-        return false;
+        return { moved: false, statements: 5 };
     }
 
     await ctx.db.delete("pluginInstallSlots", theirs._id);
     await ctx.db.patch("pluginInstallSlots", slot._id, { userId: to });
 
-    return true;
+    return { moved: true, statements: 9 };
 };

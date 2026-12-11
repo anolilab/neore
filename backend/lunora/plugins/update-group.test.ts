@@ -226,7 +226,7 @@ describe("plugin update with group chats", () => {
 
         const next = await fileOf(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" }, "1.1.0");
 
-        expect(await planOf(next)).toContainEqual({ action: "create", entryKey: "group:panel" });
+        expect(await planOf(next)).toContainEqual(expect.objectContaining({ action: "create", entryKey: "group:panel" }));
 
         const result = await update(next);
 
@@ -271,7 +271,7 @@ describe("plugin update with group chats", () => {
             "1.1.0",
         );
 
-        expect(await planOf(next)).toContainEqual({ action: "update", entryKey: "group:panel" });
+        expect(await planOf(next)).toContainEqual(expect.objectContaining({ action: "update", entryKey: "group:panel" }));
 
         const result = await update(next);
 
@@ -302,7 +302,7 @@ describe("plugin update with group chats", () => {
 
         const next = await fileOf(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Renamed" }, "1.1.0");
 
-        expect(await planOf(next)).toContainEqual({ action: "keep-edited", entryKey: "group:panel" });
+        expect(await planOf(next)).toContainEqual(expect.objectContaining({ action: "keep-edited", entryKey: "group:panel" }));
 
         const result = await update(next);
 
@@ -315,7 +315,7 @@ describe("plugin update with group chats", () => {
 
         const next = await fileOf(["analyst", "critic"], undefined, "1.1.0");
 
-        expect(await planOf(next)).toContainEqual({ action: "delete", entryKey: "group:panel" });
+        expect(await planOf(next)).toContainEqual(expect.objectContaining({ action: "delete", entryKey: "group:panel" }));
 
         const result = await update(next);
 
@@ -485,7 +485,7 @@ describe("plugin update with group chats", () => {
         const next = await fileOf(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" }, "1.1.0");
         const planned = await preview(next);
 
-        expect(planned.plan).toContainEqual({ action: "delete", entryKey: "skill:panel" });
+        expect(planned.plan).toContainEqual(expect.objectContaining({ action: "delete", entryKey: "skill:panel" }));
 
         const result = await update(next);
 
@@ -533,8 +533,8 @@ describe("plugin update with group chats", () => {
 
         const again = await preview(next);
 
-        expect(again.plan).toContainEqual({ action: "update", entryKey: "group:panel" });
-        expect(again.plan).toContainEqual({ action: "same", entryKey: "skill:reviewer" });
+        expect(again.plan).toContainEqual(expect.objectContaining({ action: "update", entryKey: "group:panel" }));
+        expect(again.plan).toContainEqual(expect.objectContaining({ action: "same", entryKey: "skill:reviewer" }));
 
         const finished = await update(next);
 

@@ -94,6 +94,17 @@ describe("plugin table reads", () => {
         expect(offenders).toStrictEqual([]);
     });
 
+    it("reads the skill an install rollback removes from the primary", () => {
+        // `skills/bundle.ts#removeImportedItem` is the rollback of a plugin create: a replica that has not seen the new skill would
+        // report it removed and leave it behind.
+        const source = readFileSync(join(import.meta.dirname, "../skills/bundle.ts"), "utf8");
+        const start = source.indexOf("export const removeImportedItem");
+        const end = source.indexOf("\nexport const ", start + 1);
+
+        expect(start).toBeGreaterThan(-1);
+        expect(readsWithoutPrimary("skills/bundle.ts", source.slice(start, end === -1 ? undefined : end), "skills")).toStrictEqual([]);
+    });
+
     it("reads consistency from the top level of the argument, in any property order, and ignores comments", () => {
         const check = (code: string) => readsWithoutPrimary("x.ts", code, "skills");
 

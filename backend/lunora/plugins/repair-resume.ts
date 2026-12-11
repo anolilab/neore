@@ -28,6 +28,7 @@ import { refuseWhileErasing, requireOwnerShard } from "./owner-shard";
 import { childIdByMarker, repairableNow, repairRows } from "./repair";
 import { LEASE_MS, markerFor } from "./logic";
 import { vPluginItemKind } from "./validators";
+import { countKinds } from "./update-preview";
 
 const vEntry = v.object({ contentHash: v.string().max(128), entryKey: v.string().max(256), kind: vPluginItemKind });
 
@@ -438,167 +439,188 @@ export const repairPlugin = authAction
         }),
     )
     .action(async ({ args, ctx }) => {
-        if (ctx.user.activeOrganization) {
-            throw new LunoraError("UNPROCESSABLE", "Organization plugin installs are not available yet");
-        }
+        const attempt = async (): Promise<{ created: string[]; kept: string[]; status: "installed" | "needs-repair"; unmatchedGroups: string[] }> => {
+            if (ctx.user.activeOrganization) {
+                throw new LunoraError("UNPROCESSABLE", "Organization plugin installs are not available yet");
+            }
 
-        refuseUnderKillSwitch();
+            refuseUnderKillSwitch();
 
-        const { hash, header } = await checkPluginFile(args.markdown);
+            const { hash, header } = await checkPluginFile(args.markdown);
 
-        if (header.slug !== args.pluginSlug || hash !== args.contentHash) {
-            throw new LunoraError("BAD_REQUEST", "This is not the file the plugin was installed from. Preview it again to repair it.");
-        }
+            if (header.slug !== args.pluginSlug || hash !== args.contentHash) {
+                throw new LunoraError("BAD_REQUEST", "This is not the file the plugin was installed from. Preview it again to repair it.");
+            }
 
-        const { userId } = ctx.user;
-        const ownSlugs = await ctx.runQuery(internal.plugins.repair_resume.loadOwnSlugs, { pluginSlug: args.pluginSlug, userId });
-        const { entries } = await planFor(ctx, args.markdown, undefined, { ownSlugs });
+            const { userId } = ctx.user;
+            const ownSlugs = await ctx.runQuery(internal.plugins.repair_resume.loadOwnSlugs, { pluginSlug: args.pluginSlug, userId });
+            const { entries } = await planFor(ctx, args.markdown, undefined, { ownSlugs });
 
-        assertNoToolConfig(entries);
+            assertNoToolConfig(entries);
 
-        // Every entry of the file, plannable or not: one that cannot be planned now (its model is gone) still gets an intent row, so
-        // repair cannot finish without it. Its hash is the hash of nothing.
-        const planned = await Promise.all(
-            entries.map(async (entry) => {
-                return { contentHash: await entryHash(entry), entryKey: entry.key, kind: entry.kind };
-            }),
-        );
-        const begin = async () =>
-            await ctx.runMutation(internal.plugins.repair_resume.beginRepair, {
-                contentHash: hash,
-                entries: planned,
-                fileKeys: entries.map((entry) => entry.key),
-                pluginSlug: args.pluginSlug,
-                userId,
-                version: header.version,
-            });
-        let begun = await begin();
-        const kept = [...begun.kept];
+            // Every entry of the file, plannable or not: one that cannot be planned now (its model is gone) still gets an intent row, so
+            // repair cannot finish without it. Its hash is the hash of nothing.
+            const planned = await Promise.all(
+                entries.map(async (entry) => {
+                    return { contentHash: await entryHash(entry), entryKey: entry.key, kind: entry.kind };
+                }),
+            );
+            const begin = async () =>
+                await ctx.runMutation(internal.plugins.repair_resume.beginRepair, {
+                    contentHash: hash,
+                    entries: planned,
+                    fileKeys: entries.map((entry) => entry.key),
+                    pluginSlug: args.pluginSlug,
+                    userId,
+                    version: header.version,
+                });
+            let begun = await begin();
+            const kept = [...begun.kept];
 
-        // Dropped children are detached a few per call (a mutation has a statement budget); nothing is created or finished until none remain.
-        while (begun.moreDropped) {
-            begun = await begin();
-            kept.push(...begun.kept);
-        }
+            // Dropped children are detached a few per call (a mutation has a statement budget); nothing is created or finished until none remain.
+            while (begun.moreDropped) {
+                begun = await begin();
+                kept.push(...begun.kept);
+            }
 
-        // Every call remaps the groups, the one that created nothing too: an earlier call may have stopped after its last skill was
-        // made and before the groups were pointed at it.
-        const remapGroups = async (generation: number, installId: string): Promise<string[]> => {
-            const groups = await ctx.runMutation(internal.plugins.repair_resume.remapGroupParticipants, { generation, installId, userId });
+            // Every call remaps the groups, the one that created nothing too: an earlier call may have stopped after its last skill was
+            // made and before the groups were pointed at it.
+            const remapGroups = async (generation: number, installId: string): Promise<string[]> => {
+                const groups = await ctx.runMutation(internal.plugins.repair_resume.remapGroupParticipants, { generation, installId, userId });
 
-            return groups.length === 0
-                ? []
-                : await ctx.runMutation(internal.plugins.repair_resume.groupsNamingGoneSkills, { entryKeys: groups, installId, userId });
-        };
+                return groups.length === 0
+                    ? []
+                    : await ctx.runMutation(internal.plugins.repair_resume.groupsNamingGoneSkills, { entryKeys: groups, installId, userId });
+            };
 
-        if (begun.missing.length === 0) {
-            // A remap is owed: the lease is held. The install stays `needs-repair` if the remap throws, so the next call does it again.
-            if (begun.remapOwed) {
-                try {
-                    const unmatchedGroups = await remapGroups(begun.generation, begun.installId);
+            if (begun.missing.length === 0) {
+                // A remap is owed: the lease is held. The install stays `needs-repair` if the remap throws, so the next call does it again.
+                if (begun.remapOwed) {
+                    try {
+                        const unmatchedGroups = await remapGroups(begun.generation, begun.installId);
 
-                    if (begun.unresolved.length > 0) {
-                        await ctx.runMutation(internal.plugins.install_steps.markNeedsRepair, { generation: begun.generation, installId: begun.installId });
+                        if (begun.unresolved.length > 0) {
+                            await ctx.runMutation(internal.plugins.install_steps.markNeedsRepair, { generation: begun.generation, installId: begun.installId });
 
-                        return { created: [], kept, status: "needs-repair", unmatchedGroups };
+                            return { created: [], kept, status: "needs-repair", unmatchedGroups };
+                        }
+
+                        await ctx.runMutation(internal.plugins.repair_resume.finishRepair, {
+                            generation: begun.generation,
+                            installId: begun.installId,
+                            partial: begun.outdated || unmatchedGroups.length > 0,
+                        });
+
+                        return { created: [], kept, status: "installed", unmatchedGroups };
+                    } catch (error) {
+                        await ctx
+                            .runMutation(internal.plugins.install_steps.markNeedsRepair, { generation: begun.generation, installId: begun.installId })
+                            .catch(() => undefined);
+
+                        throw error;
                     }
+                }
 
+                const unmatchedGroups = await remapGroups(begun.generation, begun.installId);
+
+                // An install already finished by `beginRepair` becomes partial while a group still names a gone skill.
+                if (begun.status === "installed" && unmatchedGroups.length > 0) {
                     await ctx.runMutation(internal.plugins.repair_resume.finishRepair, {
                         generation: begun.generation,
                         installId: begun.installId,
-                        partial: begun.outdated || unmatchedGroups.length > 0,
+                        partial: true,
                     });
-
-                    return { created: [], kept, status: "installed", unmatchedGroups };
-                } catch (error) {
-                    await ctx
-                        .runMutation(internal.plugins.install_steps.markNeedsRepair, { generation: begun.generation, installId: begun.installId })
-                        .catch(() => undefined);
-
-                    throw error;
                 }
+
+                return { created: [], kept, status: begun.status, unmatchedGroups };
             }
 
-            const unmatchedGroups = await remapGroups(begun.generation, begun.installId);
+            const missingKeys = new Set(begun.missing.map((entry) => entry.entryKey));
+            const intentByKey = new Map(begun.missing.map((entry) => [entry.entryKey, entry.intentId] as const));
+            const hashByKey = new Map(planned.map((entry) => [entry.entryKey, entry.contentHash] as const));
 
-            // An install already finished by `beginRepair` becomes partial while a group still names a gone skill.
-            if (begun.status === "installed" && unmatchedGroups.length > 0) {
+            try {
+                assertSelectionImportable(entries, missingKeys);
+            } catch (error) {
+                // An entry that cannot be planned now stays an intent: the install is left for repair, not held under this lease.
+                await ctx.runMutation(internal.plugins.install_steps.markNeedsRepair, { generation: begun.generation, installId: begun.installId });
+
+                throw error;
+            }
+
+            const plan = ctx.user.plan ?? undefined;
+            const isPremium = plan === "premium" || ctx.user.isAdmin === true;
+            const ops = childOps(ctx, {
+                generation: begun.generation,
+                installId: begun.installId,
+                intentFor: async (key) => {
+                    const intentId = intentByKey.get(key);
+
+                    if (intentId === undefined) {
+                        throw new LunoraError("CONFLICT", `No intent row for "${key}"`);
+                    }
+
+                    await ctx.runMutation(internal.plugins.repair_resume.setIntentHash, {
+                        contentHash: hashByKey.get(key) ?? "",
+                        generation: begun.generation,
+                        installId: begun.installId,
+                        intentId,
+                    });
+
+                    return intentId;
+                },
+                isPremium,
+                plan,
+                userId,
+                version: header.version,
+            });
+
+            try {
+                const knownIds = new Map(begun.existing.map((row) => [row.entryKey, row.itemId] as const));
+                const created = await runBundleImport(entries, missingKeys, ops, { keepOnRateLimit: true, knownIds });
+
+                const unmatchedGroups = await remapGroups(begun.generation, begun.installId);
+
+                // A child whose pending hash is still unresolved keeps the install in needs-repair, with its target version unchanged.
+                if (begun.unresolved.length > 0) {
+                    await ctx.runMutation(internal.plugins.install_steps.markNeedsRepair, { generation: begun.generation, installId: begun.installId });
+
+                    return { created: created.map((item) => item.key), kept, status: "needs-repair", unmatchedGroups };
+                }
+
                 await ctx.runMutation(internal.plugins.repair_resume.finishRepair, {
                     generation: begun.generation,
                     installId: begun.installId,
-                    partial: true,
-                });
-            }
-
-            return { created: [], kept, status: begun.status, unmatchedGroups };
-        }
-
-        const missingKeys = new Set(begun.missing.map((entry) => entry.entryKey));
-        const intentByKey = new Map(begun.missing.map((entry) => [entry.entryKey, entry.intentId] as const));
-        const hashByKey = new Map(planned.map((entry) => [entry.entryKey, entry.contentHash] as const));
-
-        try {
-            assertSelectionImportable(entries, missingKeys);
-        } catch (error) {
-            // An entry that cannot be planned now stays an intent: the install is left for repair, not held under this lease.
-            await ctx.runMutation(internal.plugins.install_steps.markNeedsRepair, { generation: begun.generation, installId: begun.installId });
-
-            throw error;
-        }
-
-        const plan = ctx.user.plan ?? undefined;
-        const isPremium = plan === "premium" || ctx.user.isAdmin === true;
-        const ops = childOps(ctx, {
-            generation: begun.generation,
-            installId: begun.installId,
-            intentFor: async (key) => {
-                const intentId = intentByKey.get(key);
-
-                if (intentId === undefined) {
-                    throw new LunoraError("CONFLICT", `No intent row for "${key}"`);
-                }
-
-                await ctx.runMutation(internal.plugins.repair_resume.setIntentHash, {
-                    contentHash: hashByKey.get(key) ?? "",
-                    generation: begun.generation,
-                    installId: begun.installId,
-                    intentId,
+                    partial: begun.outdated || unmatchedGroups.length > 0,
                 });
 
-                return intentId;
-            },
-            isPremium,
-            plan,
-            userId,
-            version: header.version,
-        });
+                return { created: created.map((item) => item.key), kept, status: "installed", unmatchedGroups };
+            } catch (error) {
+                // Guarded: a lease that expired meanwhile makes this throw too, and the import's own error (and its retry hint) is the one to show.
+                await ctx
+                    .runMutation(internal.plugins.install_steps.markNeedsRepair, { generation: begun.generation, installId: begun.installId })
+                    .catch(() => undefined);
+
+                throw importFailure(error);
+            }
+        };
 
         try {
-            const knownIds = new Map(begun.existing.map((row) => [row.entryKey, row.itemId] as const));
-            const created = await runBundleImport(entries, missingKeys, ops, { keepOnRateLimit: true, knownIds });
+            const result = await attempt();
 
-            const unmatchedGroups = await remapGroups(begun.generation, begun.installId);
-
-            // A child whose pending hash is still unresolved keeps the install in needs-repair, with its target version unchanged.
-            if (begun.unresolved.length > 0) {
-                await ctx.runMutation(internal.plugins.install_steps.markNeedsRepair, { generation: begun.generation, installId: begun.installId });
-
-                return { created: created.map((item) => item.key), kept, status: "needs-repair", unmatchedGroups };
-            }
-
-            await ctx.runMutation(internal.plugins.repair_resume.finishRepair, {
-                generation: begun.generation,
-                installId: begun.installId,
-                partial: begun.outdated || unmatchedGroups.length > 0,
+            // Counts only.
+            ctx.log.event("plugins.repair", {
+                ...countKinds(result.created),
+                created: result.created.length,
+                kept: result.kept.length,
+                status: result.status,
+                unmatchedGroups: result.unmatchedGroups.length,
             });
 
-            return { created: created.map((item) => item.key), kept, status: "installed", unmatchedGroups };
+            return result;
         } catch (error) {
-            // Guarded: a lease that expired meanwhile makes this throw too, and the import's own error (and its retry hint) is the one to show.
-            await ctx
-                .runMutation(internal.plugins.install_steps.markNeedsRepair, { generation: begun.generation, installId: begun.installId })
-                .catch(() => undefined);
+            ctx.log.event("plugins.repair_failed", {});
 
-            throw importFailure(error);
+            throw error;
         }
     });

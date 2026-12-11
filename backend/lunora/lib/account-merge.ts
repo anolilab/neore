@@ -2333,6 +2333,18 @@ const PLUGIN_MERGE_INSTALLS = 6;
 const PLUGIN_MERGE_CHILDREN = 4;
 
 /**
+ * The most statements one install of a page can cost: the target read (1), the links read (1), up to `PLUGIN_MERGE_CHILDREN` links
+ * moved (2 each), a leftover slot move (9) and the install patch (2).
+ */
+const PLUGIN_MERGE_INSTALL_STATEMENTS = 2 + PLUGIN_MERGE_CHILDREN * 2 + 9 + 2;
+
+/**
+ * The statements a page may reach, the page's own read included. Half the 50 an invocation may send: the call that runs the page has
+ * spent some on its own reads before it, and plans its later work on what the page reports.
+ */
+const PLUGIN_MERGE_STATEMENT_CEILING = 24;
+
+/**
  * Moves the guest's plugin installs to the new account, one install per plugin: for a plugin the new account already has, the
  * guest's install is not moved. Its children (skills, triggers, group chats) are detached, as an uninstall keeps an edited one,
  * and its links and the install row are deleted. A duplicate takes as many calls as it has rows (`done: false`); the rest of the
@@ -2345,6 +2357,11 @@ export const mergePluginInstallsPage = async (ctx: MutationCtx, from: string, to
     let busy = false;
 
     for (const install of page.slice(0, PLUGIN_MERGE_INSTALLS)) {
+        // The rest of the installs wait for the next call: it finds them again, as the installs moved are no longer the guest's.
+        if (statements + PLUGIN_MERGE_INSTALL_STATEMENTS > PLUGIN_MERGE_STATEMENT_CEILING) {
+            return { done: false, statements, ...(busy && { busy }) };
+        }
+
         // An action holding the install (a live lease) is using its rows: left alone this page, and found again by a later one.
         if (install.leaseUntil !== undefined && install.leaseUntil > ctx.now) {
             busy = true;
@@ -2374,9 +2391,9 @@ export const mergePluginInstallsPage = async (ctx: MutationCtx, from: string, to
             }
 
             // The slot moves first; a person who already holds one for the plugin gets this install dropped below, as a duplicate.
-            const slotMoved = await moveInstallSlot(ctx, installId, to);
+            const { moved: slotMoved, statements: slotStatements } = await moveInstallSlot(ctx, installId, to);
 
-            statements += 3;
+            statements += slotStatements;
 
             if (slotMoved) {
                 // Only while the install is still the one read: an action that took it over since (a new generation) keeps it for a later page.

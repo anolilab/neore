@@ -1,5 +1,6 @@
 import { lunoraTest } from "@lunora/testing";
 import { env } from "cloudflare:workers";
+import { LunoraError } from "lunorash/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { deleteAllForThreadIdAsync } from "../agent/threads";
@@ -10,7 +11,7 @@ import { skillRowHash } from "./entry-hash";
 import { createInstallRow, finishInstall, recordCreated, recordIntent } from "./install-steps";
 import { ROOT_SHARD_KEY, runInShard } from "../lib/shard-context";
 import { markerFor } from "./logic";
-import { claimGroupForDelete, finishUninstallRows, SKILLS_PER_CALL, uninstallRows } from "./uninstall";
+import { claimGroupForDelete, finishUninstallRows, SKILLS_PER_CALL, UNINSTALL_BLOCKED_CODE, uninstallRows } from "./uninstall";
 
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
@@ -284,7 +285,12 @@ describe("uninstall", () => {
             });
         });
 
-        await expect(run(async (context) => await uninstallRows(context, OWNER, SLUG))).rejects.toThrow("has messages");
+        const refusal = await run(async (context) => await uninstallRows(context, OWNER, SLUG)).catch((error: unknown) => error);
+
+        expect(refusal).toBeInstanceOf(LunoraError);
+        expect((refusal as LunoraError).message).toContain("has messages");
+        // The client links to the blocking group chat: its thread id is in the error data, not only its title in the message.
+        expect((refusal as LunoraError).data).toMatchObject({ code: UNINSTALL_BLOCKED_CODE, reason: "has-messages", threadId });
 
         const install = await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }));
 
@@ -295,19 +301,23 @@ describe("uninstall", () => {
     it("still refuses when someone else's group chat uses a skill of the plugin", async () => {
         const { skillId } = await installed();
 
-        await run(async (context) => {
-            await context.db.insert("threads", {
-                groupChat: {
-                    mode: "round-robin",
-                    participants: [{ addedAt: Date.now(), skillId }],
-                },
-                status: "active",
-                title: "Someone else's panel",
-                userId: OWNER,
-            });
-        });
+        const otherThreadId = await run(
+            async (context) =>
+                await context.db.insert("threads", {
+                    groupChat: {
+                        mode: "round-robin",
+                        participants: [{ addedAt: Date.now(), skillId }],
+                    },
+                    status: "active",
+                    title: "Someone else's panel",
+                    userId: OWNER,
+                }),
+        );
 
-        await expect(run(async (context) => await uninstallRows(context, OWNER, SLUG))).rejects.toThrow("uses a skill of this plugin");
+        const refusal = await run(async (context) => await uninstallRows(context, OWNER, SLUG)).catch((error: unknown) => error);
+
+        expect((refusal as LunoraError).message).toContain("uses a skill of this plugin");
+        expect((refusal as LunoraError).data).toMatchObject({ code: UNINSTALL_BLOCKED_CODE, reason: "uses-skill", threadId: otherThreadId });
     });
 
     it("keeps a group that got a message after the begin check, and detaches it rather than deleting it", async () => {

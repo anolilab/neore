@@ -103,8 +103,23 @@ describe("install slots", () => {
             return { guest: guestId as string };
         });
 
-        expect(await run(async (context) => await moveInstallSlot(context, guest, "user"))).toBe(false);
+        expect(await run(async (context) => await moveInstallSlot(context, guest, "user"))).toMatchObject({ moved: false, statements: 5 });
         expect(await slotsOf("guest")).toHaveLength(1);
         expect(await slotsOf("user")).toHaveLength(1);
+    });
+
+    it("reports the D1 statements a move spent: more on the leftover path", async () => {
+        const { guest } = await run(async (context) => {
+            const guestId = await context.db.insert("pluginInstalls", { ...install, pluginSlug: "brief", userId: "guest" });
+
+            await context.db.insert("pluginInstallSlots", { createdAt: 0, installId: guestId, pluginSlug: "brief", userId: "guest" });
+            // A leftover: no install id, older than the lease.
+            await context.db.insert("pluginInstallSlots", { createdAt: 0, pluginSlug: "brief", userId: "user" });
+
+            return { guest: guestId as string };
+        });
+
+        expect(await run(async (context) => await moveInstallSlot(context, guest, "user"))).toStrictEqual({ moved: true, statements: 9 });
+        expect(await run(async (context) => await moveInstallSlot(context, guest, "user"))).toStrictEqual({ moved: true, statements: 1 });
     });
 });

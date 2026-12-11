@@ -27,11 +27,26 @@ import { liveHashOf, pluginSkillsByKey } from "./live-hash";
 import type { SkillKeyCache } from "./live-hash";
 import { diffUpdate, isDowngrade, markerFor } from "./logic";
 import type { UpdateAction } from "./logic";
+import { countKinds, describeUpdate } from "./update-preview";
+import type { PreviewChild } from "./update-preview";
 import { vPluginItemKind } from "./validators";
 
 type GroupDeleteCursor = { cursor?: string; deltaCursor?: string; messagesDone: boolean; pinsDone: boolean; streamOrder?: number; streamsDone: boolean };
 
 const vAction = v.union(v.literal("create"), v.literal("delete"), v.literal("detach"), v.literal("keep-edited"), v.literal("same"), v.literal("update"));
+
+const vSchedulePoint = v.object({ cron: v.string(), timezone: v.string() });
+const previewStepFields = {
+    action: vAction,
+    entryKey: v.string(),
+    kind: vPluginItemKind,
+    /** Set when the step makes a webhook with a new URL; its secret is shown once, after the update. */
+    newWebhook: v.optional(v.boolean()),
+    /** Why, where the action is not the obvious one: kept because edited, detached, a group rewritten or kept, a type change. */
+    reason: v.optional(v.string()),
+    schedule: v.optional(v.object({ from: vSchedulePoint, to: vSchedulePoint })),
+    title: v.string(),
+};
 
 /** The installed plugin and, for each child, the hash it was installed with and its live hash now. */
 export const loadInstalledForUpdate = internalQuery
@@ -43,11 +58,20 @@ export const loadInstalledForUpdate = internalQuery
                 children: v.array(
                     v.object({
                         contentHash: v.string(),
+                        /** A trigger child's stored cron expression and time zone; empty for any other kind or a missing row. */
+                        cronExpression: v.string(),
                         currentHash: v.string(),
                         entryKey: v.string(),
+                        /** A group chat child with a message or a pin: an update that drops it keeps it. */
+                        hasMessages: v.boolean(),
                         kind: vPluginItemKind,
+                        timezone: v.string(),
+                        /** The child's name as it is now (empty for a missing row), for the preview. */
+                        title: v.string(),
                         /** A trigger child's stored type; empty for any other kind or a missing row. */
                         triggerType: v.string(),
+                        /** A webhook child's stored signature scheme; empty for any other. */
+                        webhookScheme: v.string(),
                     }),
                 ),
                 generation: v.number(),
@@ -75,7 +99,7 @@ export const loadInstalledForUpdate = internalQuery
 
         const installId = install._id as string;
         const { page } = await ctx.db.pluginItems.findMany({ consistency: "primary", where: { installId } });
-        const children: { contentHash: string; currentHash: string; entryKey: string; kind: "group" | "skill" | "trigger"; triggerType: string }[] = [];
+        const children: (PreviewChild & { contentHash: string })[] = [];
         const ownSlugs: { entryKey: string; slug: string }[] = [];
         const skillIds: { entryKey: string; skillId: string }[] = [];
         const sureToGo: SureSkill[] = [];
@@ -123,6 +147,11 @@ export const loadInstalledForUpdate = internalQuery
             }
 
             let triggerType = "";
+            let cronExpression = "";
+            let timezone = "";
+            let title = link.kind === "skill" ? (skills.get(link.entryKey)?.name ?? "") : "";
+            let webhookScheme = "";
+            let hasMessages = false;
 
             if (link.kind === "trigger") {
                 const trigger = await ctx.db
@@ -131,9 +160,46 @@ export const loadInstalledForUpdate = internalQuery
                     .first();
 
                 triggerType = trigger?.type ?? "";
+                cronExpression = trigger?.cronExpression ?? "";
+                timezone = trigger?.timezone ?? "";
+                title = trigger?.name ?? "";
+                webhookScheme = trigger?.type === "webhook" ? (trigger.webhookSignatureScheme ?? "timestamped") : "";
+            } else if (link.kind === "group") {
+                const thread = await ctx.db
+                    .query("threads")
+                    .withIndex("by_plugin_marker", (q) => q.eq("pluginMarker", markerFor(installId, link.entryKey)))
+                    .first();
+
+                title = thread?.title ?? "";
+
+                if (thread) {
+                    const threadId = thread._id as Id<"threads">;
+                    const message = await ctx.db
+                        .query("messages")
+                        .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", threadId))
+                        .first();
+
+                    hasMessages =
+                        message !== null ||
+                        (await ctx.db
+                            .query("threadPins")
+                            .withIndex("by_thread", (q) => q.eq("threadId", threadId))
+                            .first()) !== null;
+                }
             }
 
-            children.push({ contentHash: link.contentHash, currentHash, entryKey: link.entryKey, kind: link.kind, triggerType });
+            children.push({
+                contentHash: link.contentHash,
+                cronExpression,
+                currentHash,
+                entryKey: link.entryKey,
+                hasMessages,
+                kind: link.kind,
+                timezone,
+                title,
+                triggerType,
+                webhookScheme,
+            });
         }
 
         return { children, generation: install.generation, installId, ownSlugs, skillIds, status: install.status, sureToGo, version: install.version };
@@ -147,7 +213,9 @@ export const previewUpdate = authAction
             generation: v.number(),
             installedVersion: v.string(),
             installId: v.string(),
-            plan: v.array(v.object({ action: vAction, entryKey: v.string() })),
+            plan: v.array(v.object({ ...previewStepFields })),
+            /** For a downgrade: the children it rewrites or removes. Empty otherwise. */
+            replaces: v.array(v.object({ ...previewStepFields })),
             targetVersion: v.string(),
         }),
     )
@@ -186,13 +254,16 @@ export const previewUpdate = authAction
             }),
         );
         const plan: { action: UpdateAction; entryKey: string }[] = diffUpdate(installed.children, incoming);
+        const downgrade = isDowngrade(installed.version, header.version);
+        const described = describeUpdate(plan, entries, installed.children, downgrade);
 
         return {
-            downgrade: isDowngrade(installed.version, header.version),
+            downgrade,
             generation: installed.generation,
             installedVersion: installed.version,
             installId: installed.installId,
-            plan,
+            plan: described.plan,
+            replaces: described.replaces,
             targetVersion: header.version,
         };
     });
@@ -633,13 +704,20 @@ export const updatePlugin = authAction
 
             // The creates did not commit: the skills set aside go back, a few a call. Otherwise they stay set aside and the repair that finishes
             // the update removes them. Not tied to a live lease (see `restoreSetAside`); a failure here leaves them for repair.
+            let restoreIncomplete = false;
+
             if (setAside && !keepForRepair) {
+                restoreIncomplete = true;
+
                 for (let call = 0; call < 20; call += 1) {
                     const restored = await ctx
                         .runMutation(internal.plugins.update_apply.restoreSetAside, { generation, installId: installed.installId })
                         .catch(() => undefined);
 
                     if (restored?.more !== true) {
+                        // A throw leaves `restored` unset: skills may still be set aside.
+                        restoreIncomplete = restored === undefined;
+
                         break;
                     }
                 }
@@ -651,15 +729,35 @@ export const updatePlugin = authAction
                     createKeys: [...createKeys],
                     generation,
                     installId: installed.installId,
-                    keepForRepair,
+                    // Skills still set aside keep the install for repair, which puts them back (or removes them with the new file).
+                    keepForRepair: keepForRepair || restoreIncomplete,
                     partial: applied.length > 0 || skipped.length > 0 || importDone,
                 })
                 .catch(() => undefined);
+
+            ctx.log.event("plugins.update_failed", { applied: applied.length, keptForRepair: keepForRepair || restoreIncomplete, skipped: skipped.length });
 
             // A secret issued before the failure is not sent on the error, which may be logged: the trigger it belongs to is switched
             // off, and `triggers.rotateWebhookSecret` issues a new one.
             throw importFailure(error);
         }
+
+        // Counts only: the result carries webhook secrets, which must not reach a log.
+        // Each applied key is counted under what the plan did with it: a create, a rewrite in place, or a removal (a delete or a detach).
+        const actionOf = new Map(plan.map((step) => [step.entryKey, step.action]));
+        const appliedAs = (...actions: string[]) => countKinds(applied.filter((key) => actions.includes(actionOf.get(key) ?? "")));
+        const prefixed = (prefix: string, counts: ReturnType<typeof countKinds>) =>
+            Object.fromEntries(Object.entries(counts).map(([kind, count]) => [`${prefix}${kind[0]!.toUpperCase()}${kind.slice(1)}`, count]));
+
+        ctx.log.event("plugins.update", {
+            ...prefixed("created", appliedAs("create")),
+            ...prefixed("rewritten", appliedAs("update")),
+            ...prefixed("removed", appliedAs("delete", "detach")),
+            applied: applied.length,
+            downgrade: isDowngrade(installed.version, header.version),
+            skipped: skipped.length,
+            webhookSecrets: webhookSecrets.length,
+        });
 
         return { applied, skipped, version: header.version, webhookSecrets };
     });

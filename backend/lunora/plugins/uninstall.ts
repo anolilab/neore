@@ -29,6 +29,12 @@ import { deleteSkillRows } from "../skills/functions";
 import { deleteTriggerRows } from "../triggers/functions";
 import { detachSkill } from "./set-aside";
 
+/** The `data.code` of a refusal that names the group chat in the way: `data.threadId` is its thread id, `data.reason` is `"has-messages"` or `"uses-skill"`. */
+export const UNINSTALL_BLOCKED_CODE = "PLUGIN_UNINSTALL_BLOCKED";
+
+const blockedBy = (message: string, threadId: string, reason: "has-messages" | "uses-skill"): LunoraError =>
+    new LunoraError("CONFLICT", message, { data: { code: UNINSTALL_BLOCKED_CODE, reason, threadId } });
+
 /** How many of the owner's threads a scan reads. A scan that reaches it cannot prove a group is clear, so it refuses. */
 const GROUP_SCAN_LIMIT = 300;
 
@@ -108,7 +114,11 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
             .first();
 
         if (message) {
-            throw new LunoraError("CONFLICT", `"${group.title ?? "A group chat"}" has messages. Delete it yourself first, then uninstall the plugin.`);
+            throw blockedBy(
+                `"${group.title ?? "A group chat"}" has messages. Delete it yourself first, then uninstall the plugin.`,
+                group._id as string,
+                "has-messages",
+            );
         }
 
         groups.push(group._id as string);
@@ -130,7 +140,7 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
         const [user] = indexedUsers.users;
 
         if (user) {
-            throw new LunoraError("CONFLICT", `"${user.title ?? "A group chat"}" uses a skill of this plugin. Change that group chat first.`);
+            throw blockedBy(`"${user.title ?? "A group chat"}" uses a skill of this plugin. Change that group chat first.`, user._id as string, "uses-skill");
         }
     } else if (skillIds.size > 0) {
         const threads = await ctx.db
@@ -147,7 +157,7 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
         );
 
         if (user) {
-            throw new LunoraError("CONFLICT", `"${user.title ?? "A group chat"}" uses a skill of this plugin. Change that group chat first.`);
+            throw blockedBy(`"${user.title ?? "A group chat"}" uses a skill of this plugin. Change that group chat first.`, user._id as string, "uses-skill");
         }
     }
 

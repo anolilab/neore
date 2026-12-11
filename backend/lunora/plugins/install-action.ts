@@ -78,7 +78,38 @@ export const previewPlugin = authAction
     .output(
         v.object({
             contentHash: v.string(),
-            items: v.array(v.object({ key: v.string(), kind: vKind, title: v.string(), warnings: v.array(v.string()) })),
+            items: v.array(
+                v.object({
+                    /** A group chat's participants (skill names) and synthesizer. */
+                    group: v.optional(
+                        v.object({
+                            debateRounds: v.optional(v.number()),
+                            mode: v.string(),
+                            model: v.string(),
+                            participants: v.array(v.string()),
+                            synthesizer: v.optional(v.string()),
+                        }),
+                    ),
+                    key: v.string(),
+                    kind: vKind,
+                    skill: v.optional(v.object({ description: v.string(), instructions: v.string(), model: v.optional(v.string()), name: v.string() })),
+                    title: v.string(),
+                    /** A schedule trigger's cron and timezone, or `type: "webhook"` (its secret does not exist until install). */
+                    trigger: v.optional(
+                        v.object({
+                            description: v.optional(v.string()),
+                            filters: v.array(v.string()),
+                            model: v.string(),
+                            schedule: v.optional(v.string()),
+                            systemPrompt: v.optional(v.string()),
+                            task: v.optional(v.string()),
+                            timezone: v.optional(v.string()),
+                            type: v.union(v.literal("schedule"), v.literal("webhook")),
+                        }),
+                    ),
+                    warnings: v.array(v.string()),
+                }),
+            ),
             name: v.string(),
             pluginSlug: v.string(),
             pluginVersion: v.string(),
@@ -101,7 +132,28 @@ export const previewPlugin = authAction
         return {
             contentHash: hash,
             items: entries.map((entry) => {
-                return { key: entry.key, kind: entry.kind, title: entry.title, warnings: entry.warnings };
+                const { group, skill, trigger } = entry.view;
+
+                return {
+                    key: entry.key,
+                    kind: entry.kind,
+                    title: entry.title,
+                    warnings: entry.warnings,
+                    ...(group && { group }),
+                    ...(skill && { skill: { description: skill.description, instructions: skill.instructions, model: skill.model, name: skill.name } }),
+                    ...(trigger && {
+                        trigger: {
+                            description: trigger.description,
+                            filters: trigger.filters,
+                            model: trigger.model,
+                            schedule: trigger.schedule,
+                            systemPrompt: trigger.systemPrompt,
+                            task: trigger.task,
+                            timezone: trigger.timezone,
+                            type: trigger.type,
+                        },
+                    }),
+                };
             }),
             name,
             pluginSlug: header.slug,
@@ -221,6 +273,13 @@ export const installPlugin = authAction
 
                 throw error;
             }
+
+            // Counts only: the result carries a webhook secret, which must not reach a log.
+            ctx.log.event("plugins.install", {
+                groupChats: items.filter((item) => item.kind === "group").length,
+                skills: items.filter((item) => item.kind === "skill").length,
+                triggers: items.filter((item) => item.kind === "trigger").length,
+            });
 
             return { installId, items };
         } finally {

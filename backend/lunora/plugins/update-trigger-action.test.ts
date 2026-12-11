@@ -141,7 +141,7 @@ describe("a schedule below an inserted skill, through the action path", () => {
         const next = await fileOf(["critic", "analyst"], "1.1.0");
         const preview = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: next.markdown } as never)) as PreviewResult;
 
-        expect(preview.plan).toContainEqual({ action: "same", entryKey: "trigger:digest" });
+        expect(preview.plan).toContainEqual(expect.objectContaining({ action: "same", entryKey: "trigger:digest" }));
 
         const result = (await as().action(procedureAt("plugins_update", "updatePlugin"), {
             confirmDowngrade: false,
@@ -160,6 +160,73 @@ describe("a schedule below an inserted skill, through the action path", () => {
 
         expect(after.map((row: { _id: string }) => row._id)).toStrictEqual(before.map((row: { _id: string }) => row._id));
         expect(after[0]).toMatchObject({ cronExpression: DIGEST.cronExpression, enabled: before[0].enabled, name: DIGEST.name });
+    });
+
+    it("previews a schedule change with the old and the new schedule, and a new webhook as a new webhook", async () => {
+        const body = buildBundleMarkdown({
+            description: "",
+            items: [
+                { key: "analyst", kind: "skill" as const, skill: skill("analyst") },
+                { key: "digest", kind: "trigger" as const, trigger: { ...DIGEST, cronExpression: "0 10 * * 1", timezone: "Europe/Berlin" } },
+                { key: "hook", kind: "trigger" as const, trigger: { model: DIGEST.model, name: "New hook", type: "webhook" as const } },
+            ],
+            name: "Daily brief",
+        });
+        const contentHash = await bodyHash(body);
+        const markdown = withPluginHeader(body, { contentHash, slug: SLUG, version: "1.1.0" });
+        const preview = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown } as never)) as Omit<PreviewResult, "plan"> & {
+            plan: { action: string; entryKey: string; kind: string; newWebhook?: boolean; reason?: string; schedule?: unknown; title: string }[];
+        };
+        const digest = preview.plan.find((step) => step.entryKey === "trigger:digest");
+        const hook = preview.plan.find((step) => step.entryKey === "trigger:hook");
+
+        expect(digest).toMatchObject({
+            action: "update",
+            kind: "trigger",
+            reason: expect.stringContaining("0 9 * * 1"),
+            schedule: { from: { cron: "0 9 * * 1", timezone: "" }, to: { cron: "0 10 * * 1", timezone: "Europe/Berlin" } },
+            title: "Weekly digest",
+        });
+        expect(digest?.newWebhook).toBeUndefined();
+        expect(hook).toMatchObject({
+            action: "create",
+            kind: "trigger",
+            newWebhook: true,
+            reason: expect.stringContaining("secret is shown once"),
+            title: "New hook",
+        });
+    });
+
+    it("a preview of an installed webhook shows neither its stored secret nor the one install returned", async () => {
+        const hookFile = async (version: string) => {
+            const body = buildBundleMarkdown({
+                description: "",
+                items: [{ key: "hook", kind: "trigger" as const, trigger: { model: DIGEST.model, name: "Installed hook", type: "webhook" as const } }],
+                name: "Hooked",
+            });
+            const contentHash = await bodyHash(body);
+
+            return { contentHash, markdown: withPluginHeader(body, { contentHash, slug: "hooked", version }) };
+        };
+        const first = await hookFile("1.0.0");
+        const installed = (await as().action(procedureAt("plugins_install_action", "installPlugin"), {
+            contentHash: first.contentHash,
+            markdown: first.markdown,
+        } as never)) as { items: { webhookSecret?: string }[] };
+        const issued = installed.items[0]?.webhookSecret;
+        const rows = await schedules();
+        const stored = rows.find((row: { type: string }) => row.type === "webhook")?.webhookSecret as string | undefined;
+
+        // Both values exist, so the absence below can fail.
+        expect(issued).toBeTruthy();
+        expect(stored).toBeTruthy();
+
+        const next = await hookFile("1.1.0");
+        const preview = await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: next.markdown } as never);
+        const json = JSON.stringify(preview);
+
+        expect(json).not.toContain(issued as string);
+        expect(json).not.toContain(stored as string);
     });
 
     it("returns the secret of a webhook that the update adds under a new key", async () => {
@@ -234,7 +301,7 @@ describe("a schedule below an inserted skill, through the action path", () => {
         expect(first.result.webhookSecrets).toStrictEqual([]);
         expect(rewritten).toHaveLength(1);
         expect(rewritten[0]).toMatchObject({ _id: before[0]._id, cronExpression: "0 10 * * 1", enabled: false });
-        expect(first.again.plan).toContainEqual({ action: "same", entryKey: "trigger:digest" });
+        expect(first.again.plan).toContainEqual(expect.objectContaining({ action: "same", entryKey: "trigger:digest" }));
 
         const second = await apply(steps[1]!);
         const replaced = await schedules();
@@ -245,7 +312,7 @@ describe("a schedule below an inserted skill, through the action path", () => {
         expect(replaced).toHaveLength(1);
         expect(replaced[0]).toMatchObject({ enabled: false, name: "Digest hook", type: "webhook" });
         expect(replaced[0]._id).not.toBe(before[0]._id);
-        expect(second.again.plan).toContainEqual({ action: "same", entryKey: "trigger:digest" });
+        expect(second.again.plan).toContainEqual(expect.objectContaining({ action: "same", entryKey: "trigger:digest" }));
     });
 });
 
@@ -320,7 +387,7 @@ describe("a changed webhook trigger", () => {
         expect(after[0]).toMatchObject({ _id: before._id, enabled: false, name: "Renamed hook", webhookSecret: before.webhookSecret });
         const { plan } = await previewOf(next);
 
-        expect(plan).toContainEqual({ action: "same", entryKey: "trigger:hook" });
+        expect(plan).toContainEqual(expect.objectContaining({ action: "same", entryKey: "trigger:hook" }));
 
         const { page } = await run(async (context) => await context.db.pluginInstalls.findMany({ where: { userId: OWNER } }));
 
@@ -336,7 +403,7 @@ describe("a changed webhook trigger", () => {
 
         const { plan } = await previewOf(next);
 
-        expect(plan).toContainEqual({ action: "keep-edited", entryKey: "trigger:hook" });
+        expect(plan).toContainEqual(expect.objectContaining({ action: "keep-edited", entryKey: "trigger:hook" }));
 
         const result = await apply(next);
         const [after] = await hooks();
@@ -371,7 +438,7 @@ describe("a changed webhook trigger", () => {
         expect(after[0]._id).not.toBe(before._id);
         const { plan } = await previewOf(next);
 
-        expect(plan).toContainEqual({ action: "same", entryKey: "trigger:hook" });
+        expect(plan).toContainEqual(expect.objectContaining({ action: "same", entryKey: "trigger:hook" }));
     });
 });
 
@@ -542,6 +609,6 @@ describe("a webhook secret when a later step fails", () => {
 
         const retry = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: next.markdown } as never)) as PreviewResult;
 
-        expect(retry.plan).toContainEqual({ action: "same", entryKey: "trigger:hook" });
+        expect(retry.plan).toContainEqual(expect.objectContaining({ action: "same", entryKey: "trigger:hook" }));
     });
 });

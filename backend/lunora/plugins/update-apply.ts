@@ -255,7 +255,7 @@ const childExists = async (ctx: Pick<MutationCtx, "db">, link: { entryKey: strin
  * An update that stopped on an error. Every child step is one mutation, so each child is either at the old content or the new
  * one, and running the update again finishes what is left. Normally the install goes back to `installed` at its old version and
  * the intent rows of creations that were rolled back are removed. When rows could not be removed or a rate limit kept them
- * (`keepForRepair`), the install is `needs-repair` and holds the new file's hash, so repair accepts the new file to finish them.
+ * (`keepForRepair`, also when set-aside skills could not all be put back), the install is `needs-repair` and holds the new file's hash, so repair accepts the new file to finish them.
  */
 export const failUpdate = internalMutation
     .input({
@@ -528,11 +528,8 @@ export const restoreSetAside = internalMutation
     .input({ generation: v.number(), installId: v.string().max(128) })
     .output(v.object({ more: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
-        const install = await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { _id: args.installId as Id<"pluginInstalls"> } });
-
-        if (!install || install.generation !== args.generation || install.status !== "updating") {
-            throw new LunoraError("CONFLICT", STALE);
-        }
+        // The conditional write fences the batch: a takeover that bumped the generation or moved the status makes it refuse.
+        await patchInstallIf(ctx, args.installId as Id<"pluginInstalls">, args.generation, { updatedAt: ctx.now }, STALE, "updating");
 
         return await restoreSetAsideBatch(ctx, args.installId);
     });
