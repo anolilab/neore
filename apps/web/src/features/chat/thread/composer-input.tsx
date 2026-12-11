@@ -64,7 +64,9 @@ import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features
 import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button";
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
+import { focusComposerWhenMounted } from "@/features/chat/split/focus-composer";
 import { restoreLiveComposerFor } from "@/features/chat/split/pane-state";
+import type { NextThread } from "@/features/chat/thread-list/lib/next-thread";
 import { pickNextThread } from "@/features/chat/thread-list/lib/next-thread";
 import { useSidebarThreadOrderStore } from "@/features/chat/thread-list/stores/sidebar-thread-order-store";
 import AutoReadReplies from "@/features/chat/voice-mode/auto-read-replies";
@@ -483,6 +485,23 @@ AttachmentItem.displayName = "AttachmentItem";
 /**
  * Main ComposerInput component.
  */
+/** The page's thread area (the single view's chat, or the split view's panes): where the composer of the thread just opened mounts. */
+const threadFocusArea = {
+    get current(): HTMLElement | null {
+        return document.querySelector<HTMLElement>('[data-focus-area="thread"]');
+    },
+};
+
+/**
+ * Opens the thread `send and next` chose, then moves focus into the composer that follows: the one typed in is gone or hidden by then
+ * (the single view mounts a new composer, the split view swaps the pane). A focus the person moved meanwhile is left alone.
+ */
+const openNextThread = (navigate: ReturnType<typeof useNavigate>, next: Exclude<NextThread, { type: "stay" }>): void => {
+    const opened = navigate(next.type === "new" ? { search: {}, to: "/chat" } : { params: { threadId: next.threadId }, to: "/chat/$threadId" });
+
+    void Promise.resolve(opened).then(() => focusComposerWhenMounted(threadFocusArea, () => undefined));
+};
+
 const ComposerInput = ({
     autoFocus = true,
     className,
@@ -1570,11 +1589,7 @@ const ComposerInput = ({
             }
 
             startTransition(() => {
-                if (next.type === "new") {
-                    void navigate({ search: {}, to: "/chat" });
-                } else {
-                    void navigate({ params: { threadId: next.threadId }, to: "/chat/$threadId" });
-                }
+                openNextThread(navigate, next);
             });
         });
     }, [handleSubmit, isComparisonValid, isStreaming, isThreadComposer, navigate, router, threadId]);

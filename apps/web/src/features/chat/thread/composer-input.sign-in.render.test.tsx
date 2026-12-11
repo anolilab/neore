@@ -30,6 +30,8 @@ import { appendPlainText, composerCoreExtensionOptions, pastePlainText } from ".
 
 const harness = vi.hoisted(() => {
     return {
+        /** Moves focus into the composer of the thread just opened, once the route has changed. */
+        focusComposer: vi.fn(),
         isStreaming: false,
         /** Every mutation the composer calls through `useCRPC`, with its arguments. */
         mutate: vi.fn(async (_args: unknown) => undefined),
@@ -144,6 +146,10 @@ vi.mock("@/features/layout/hooks/use-ui-state", () => {
             return { sendBehavior: "enter" };
         },
     };
+});
+
+vi.mock("@/features/chat/split/focus-composer", () => {
+    return { focusComposerWhenMounted: harness.focusComposer };
 });
 
 vi.mock("@/features/chat/core/hooks/use-comparison-chat", () => {
@@ -925,10 +931,10 @@ describe("ComposerInput send and next thread", () => {
     });
 
     const press = () => fireEvent.click(screen.getByRole("button", { name: "Send and next" }));
-    // The send's outcome is a resolved promise: one flush of the microtasks settles it, so the result is asserted straight after.
+    // Awaits the promise the composer got from its last send, so what its outcome did is there to assert straight after.
     const settled = () =>
         act(async () => {
-            await Promise.resolve();
+            await harness.sendMessage.mock.results.at(-1)?.value;
             await Promise.resolve();
         });
 
@@ -942,6 +948,8 @@ describe("ComposerInput send and next thread", () => {
 
         expect(harness.navigate).toHaveBeenCalledOnce();
         expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
+        // Focus follows into the composer of the thread that opened, and not before the route has moved.
+        expect(harness.focusComposer).toHaveBeenCalledOnce();
         expect(usePromptQueueStore.getState().queues["thread-b"]).toBeUndefined();
         expect(harness.mutate).not.toHaveBeenCalled();
     });

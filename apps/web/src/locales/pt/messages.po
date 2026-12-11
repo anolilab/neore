@@ -35066,10 +35066,6 @@ msgstr "Esse não é um endereço de repositório compatível."
 msgid "That key combination cannot be used as a shortcut"
 msgstr "Essa combinação de teclas não pode ser usada como atalho"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Use Cmd/Ctrl or Alt with a key that is not a paste, cut or copy key or another action's key"
-msgstr "Use Cmd/Ctrl ou Alt com uma tecla que não seja de colar, recortar ou copiar nem de outra ação"
-
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "That link could not be read."
 msgstr "Não foi possível ler esse link."
@@ -39095,6 +39091,10 @@ msgstr "Casos de uso — o que o Neore faz"
 #: src/routes/(public)/use-cases/index.tsx
 msgid "Use cases for Neore: routines, approvals and messaging apps"
 msgstr "Casos de uso do Neore: rotinas, aprovações e apps de mensagens"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Use Cmd/Ctrl or Alt with a key that is not a paste, cut or copy key or another action's key"
+msgstr "Use Cmd/Ctrl ou Alt com uma tecla que não seja de colar, recortar ou copiar nem de outra ação"
 
 #: src/features/chat/thread/composer-draw-dialog.tsx
 msgid "Use Drawing"
