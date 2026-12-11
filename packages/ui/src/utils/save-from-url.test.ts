@@ -207,10 +207,23 @@ describe(saveFromUrl, () => {
 
         expect(fetchMock).toHaveBeenCalledTimes(2);
         expect(onFailure).toHaveBeenCalledTimes(1);
-        expect(clickedLinks()).toEqual([
-            { download: "x.csv", href: "https://api.test/x", target: "_blank" },
-            { download: "x.csv", href: "blob:https://app.test/1", target: "" },
-        ]);
+        // The replacement save takes over: no fallback link next to it.
+        expect(clickedLinks()).toEqual([{ download: "x.csv", href: "blob:https://app.test/1", target: "" }]);
+    });
+
+    it("downloads once, through the replacement, when onFailure retries the save", async () => {
+        const retries: Promise<void>[] = [];
+        const onFailure = vi.fn(() => {
+            retries.push(saveFromUrl("https://api.test/x", "x.csv", undefined, { headersDeadlineMs: null }));
+        });
+
+        vi.stubGlobal("fetch", failThenSave());
+        await saveFromUrl("https://api.test/x", "x.csv", undefined, { onFailure });
+        await Promise.all(retries);
+
+        expect(clickedLinks().filter((link) => link.target === "_blank")).toEqual([]);
+        expect(clickedLinks()).toHaveLength(1);
+        expect(clickedLinks()[0]?.href).toBe("blob:https://app.test/1");
     });
 
     it("saves once when two retries of a failed save start together", async () => {

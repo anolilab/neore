@@ -255,6 +255,12 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
                 // Reporting is best-effort; the new tab below is the recovery.
             }
 
+            // A retry started by the callback is registered again: it takes over, and a second download from the new
+            // tab would save the file twice.
+            if (savesInFlight.has(url)) {
+                return;
+            }
+
             clickAnchor(url, saveName(filename, undefined, fallbackName), true);
 
             return;
