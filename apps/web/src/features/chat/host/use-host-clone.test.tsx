@@ -6,7 +6,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CLONE_MEMORY_MS } from "./host-clone-memory";
+import { clearClones, CLONE_MEMORY_MS } from "./host-clone-memory";
 import useHostClone, { CLONE_POLL_MS, CLONE_WAIT_MS } from "./use-host-clone";
 
 const notify = vi.hoisted(() => vi.fn());
@@ -396,6 +396,32 @@ describe("use host clone", () => {
         const { result: later } = mountClone("thread-1", "session-1");
 
         await waitFor(() => expect(later.current.state).toEqual({ directory: "neore", kind: "done" }));
+    });
+
+    it("does not remember a clone whose answer arrives after the session ended", async () => {
+        const answers: ((value: unknown) => void)[] = [];
+
+        backend.send = () =>
+            new Promise((resolve) => {
+                answers.push(resolve);
+            });
+
+        const { result, unmount } = mountClone("thread-1", "session-1");
+
+        act(() => result.current.start("https://github.com/a/b"));
+        await waitFor(() => expect(result.current.state.kind).toBe("sending"));
+        unmount();
+
+        // Another account signed in on this tab before the answer came.
+        clearClones();
+
+        await act(async () => {
+            answers[0]?.({ callId: "call-1", directory: "neore", sent: true });
+            await Promise.resolve();
+        });
+
+        expect(mountClone("thread-1", "session-1").result.current.state).toEqual({ kind: "idle" });
+        expect(sessionStorage).toHaveLength(0);
     });
 
     it("does not show a remembered clone for another session or chat, or one that is old", async () => {

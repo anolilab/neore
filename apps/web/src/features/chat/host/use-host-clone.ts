@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { notifyNative } from "@/lib/native/bridge";
 
-import { forgetClone, recallClone, rememberClone } from "./host-clone-memory";
+import { cloneMemoryGeneration, forgetClone, recallClone, rememberClone } from "./host-clone-memory";
 
 /** Why the backend refused to send the clone (`acp.remote.cloneRepository`). */
 export type CloneRefusal = "busy" | "ended" | "invalid" | "locked" | "offline" | "outdated" | "rate_limited" | "unpaired";
@@ -74,8 +74,12 @@ const useHostClone = (threadId: string, sessionId: string): { reset: () => void;
         networkMode: "always",
         // Here, not in the per-call callbacks of `mutate`: those are dropped when the person leaves the chat before the answer arrives, and
         // the call would then be lost to the page even though the computer is cloning.
-        onSuccess: (result) => {
-            if (result.sent && result.callId !== undefined) {
+        // The session the request was made in: an answer that arrives after it ended (another account signed in) is not remembered.
+        onMutate: () => {
+            return { generation: cloneMemoryGeneration() };
+        },
+        onSuccess: (result, _variables, context) => {
+            if (result.sent && result.callId !== undefined && context?.generation === cloneMemoryGeneration()) {
                 rememberClone(threadId, sessionId, { callId: result.callId, ...(result.directory !== undefined && { directory: result.directory }) });
             }
         },

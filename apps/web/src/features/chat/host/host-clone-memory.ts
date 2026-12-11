@@ -60,8 +60,15 @@ export const rememberClone = (threadId: string, sessionId: string, clone: Rememb
     }
 };
 
+/** Counts the sessions that ended: a clone asked for before one ended must not be remembered after it. */
+const sessions = { ended: 0 };
+
+export const cloneMemoryGeneration = (): number => sessions.ended;
+
 /** Drops every remembered clone: the session that asked for them has ended, and the folder names in them are not the next person's. */
 export const clearClones = (): void => {
+    sessions.ended += 1;
+
     try {
         const store = storage();
 
