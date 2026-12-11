@@ -22,6 +22,7 @@ import { clearSendStarting, markSendStarting } from "@/features/chat/core/utils/
 import { setDraftBound } from "@/features/chat/split/composer-drafts";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 import { useSidebarThreadOrderStore } from "@/features/chat/thread-list/stores/sidebar-thread-order-store";
+import { isComposerAutofocusSuppressed, setComposerAutofocusSuppressed } from "@/features/keyboard/lib/send-and-next-binding";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import type { ComposerInputAreaRef } from "./composer-input-area";
@@ -937,6 +938,7 @@ describe("ComposerInput send and next thread", () => {
     });
 
     afterEach(() => {
+        setComposerAutofocusSuppressed(false);
         harness.threadId = undefined;
         harness.isStreaming = false;
         harness.followUpSteer = false;
@@ -1000,6 +1002,56 @@ describe("ComposerInput send and next thread", () => {
         expect(harness.focusComposer.mock.calls[0]?.[2]).toBe(baseline);
         baseline.remove();
         moved.remove();
+    });
+
+    it("keeps the next thread's composer from autofocusing while the route changes, so the guarded request owns focus", async () => {
+        const navigation = deferredSend();
+
+        harness.navigate.mockReturnValueOnce(navigation.promise);
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        expect(isComposerAutofocusSuppressed()).toBe(false);
+        press();
+        await settled();
+
+        // The route has not committed: a composer that mounts now must not take focus on its own.
+        expect(isComposerAutofocusSuppressed()).toBe(true);
+        await act(async () => {
+            navigation.resolve({ refused: false, started: true });
+            await Promise.resolve();
+        });
+        expect(isComposerAutofocusSuppressed()).toBe(true);
+        setComposerAutofocusSuppressed(false);
+    });
+
+    it("leaves autofocus alone when the send stays in the thread", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: true, started: false } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        expect(harness.navigate).not.toHaveBeenCalled();
+        expect(isComposerAutofocusSuppressed()).toBe(false);
+    });
+
+    it("sends and stays when the sidebar publishes no order (it is closed), and moves on again once it does", async () => {
+        useSidebarThreadOrderStore.getState().setOrder([]);
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+
+        expect(harness.sendMessage).toHaveBeenCalledOnce();
+        await settled();
+        expect(harness.navigate).not.toHaveBeenCalled();
+
+        useSidebarThreadOrderStore.getState().setOrder(["thread-a", "thread-b", "thread-c"]);
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        useChatUIStore.getState().setIsSubmitting(false);
+        useChatUIStore.getState().setComposerText("ship it");
+        press();
+        await settled();
+
+        expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
     });
 
     it("opens the new-chat view after the last thread", async () => {

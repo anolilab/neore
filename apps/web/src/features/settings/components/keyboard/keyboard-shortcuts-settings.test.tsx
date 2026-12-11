@@ -220,7 +220,7 @@ describe("KeyboardShortcutsSettings", () => {
         expect(screen.getAllByRole("alert")).toHaveLength(1);
     });
 
-    it("keeps a key that types text, or the prompt search's Ctrl+R, out of the Send and Open Next Thread field", async () => {
+    it("keeps a key that types text, or the prompt search's Ctrl+R, out of the Send and Open Next Thread field", () => {
         renderSettings();
 
         const field = screen.getByLabelText("Send and Open Next Thread") as HTMLInputElement;
@@ -238,9 +238,19 @@ describe("KeyboardShortcutsSettings", () => {
         fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Thread" }));
         fireEvent.keyDown(document, { altKey: true, key: "Enter" });
         fireEvent.keyUp(document, { altKey: true, key: "Enter" });
-        await waitFor(() => {
-            expect(field.value).toBe(formatShortcutForDisplay("alt+enter"));
-        });
+        expect(field.value).toBe(formatShortcutForDisplay("alt+enter"));
+    });
+
+    it("refuses a recorded Ctrl+Tab, which the browser takes before the page sees it", () => {
+        renderSettings();
+
+        const field = screen.getByLabelText("Send and Open Next Thread") as HTMLInputElement;
+
+        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Thread" }));
+        fireEvent.keyDown(document, { ctrlKey: true, key: "Tab" });
+        fireEvent.keyUp(document, { ctrlKey: true, key: "Tab" });
+
+        expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
     });
 
     it("refuses a recorded Ctrl+Alt+J, which Windows reads as AltGr and the command would never run on", () => {

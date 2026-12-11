@@ -28,6 +28,16 @@ const reservedChords = (): Set<string> =>
     );
 
 /**
+ * Chords a browser takes for its own tabs and windows before a page sees them (Cmd counts as Ctrl here, as everywhere in this file):
+ * the key press switches or closes the tab, so a binding on one could be saved and listed but never ran.
+ */
+const BROWSER_RESERVED_CHORDS = new Set(
+    ["ctrl+tab", "ctrl+shift+tab", "ctrl+w", "ctrl+pageup", "ctrl+pagedown", "ctrl+t", "ctrl+n", "ctrl+shift+n", "ctrl+shift+t"].map((chord) =>
+        chordIdentity(chord),
+    ),
+);
+
+/**
  * Whether the chord pastes, cuts or copies in the editor or the browser: Cmd/Ctrl with V, X or C (plain paste, Cmd/Ctrl+Shift+V, included),
  * Shift with V, X, C, Insert or Delete, and Cmd/Ctrl+Insert. The composer takes its chord before the editor acts on it, so binding one of
  * these would send the draft on a paste, cut or copy. `parts` are the modifiers of the chord and `key` its last part.
@@ -53,7 +63,7 @@ const EDITING_KEYS = new Set(["arrowdown", "arrowleft", "arrowright", "arrowup",
  * Whether a chord may be bound to this command. The composer takes the chord before the editor inserts text, so it needs Cmd/Ctrl or
  * Alt (a bare letter, Space or Shift+letter would send the draft as it is typed), it must not be a paste, cut, copy, undo or redo chord or a word,
  * line or document editing chord (Ctrl+Backspace, Alt+Left, Cmd+Right ...), it must not hold Ctrl and Alt together (Windows reports AltGr
- * that way, so `isAltGraphPress` would never let the chord run; Cmd counts as Ctrl), and it must not be one another command uses by default.
+ * that way, so `isAltGraphPress` would never let the chord run; Cmd counts as Ctrl), and it must not be a chord the browser takes for its tabs (Ctrl+Tab, Ctrl+W, Ctrl+PageUp ...), and it must not be one another command uses by default.
  */
 export const isAllowedSendAndNextChord = (value: string): boolean => {
     if (!isValidShortcut(value)) {
@@ -71,6 +81,7 @@ export const isAllowedSendAndNextChord = (value: string): boolean => {
         !EDITING_KEYS.has(key) &&
         !isClipboardChord(parts, key) &&
         !isUndoRedoChord(parts, key) &&
+        !BROWSER_RESERVED_CHORDS.has(chordIdentity(value)) &&
         !reservedChords().has(chordIdentity(value))
     );
 };
@@ -110,20 +121,6 @@ export const isSendAndNextChord = (event: KeyboardEvent, binding: string | undef
     }
 
     return activeSendAndNextChord(binding, sendBehavior) !== undefined;
-};
-
-/**
- * Whether the key press belongs to the command: the editor it goes to offers the command (`offered`) and the press is the chord the
- * command answers to now. A suggestion list yields such a press to the editor; any other key press stays the list's own.
- */
-export const isSendAndNextKeyPress = (event: KeyboardEvent, offered: boolean | undefined): boolean => {
-    if (!offered) {
-        return false;
-    }
-
-    const { keyboardShortcuts, preferences } = useUIStateStore.getState();
-
-    return isSendAndNextChord(event, keyboardShortcuts.sendAndNextThread, preferences.sendBehavior);
 };
 
 /** The physical key a press came from: `code` is the same on every layout and modifier state, `key` is the fallback. */
@@ -179,3 +176,36 @@ export const isHeldSendAndNextKeyRepeat = (event: KeyboardEvent): boolean => {
 
     return false;
 };
+
+/**
+ * Whether the key press belongs to the editor, not to a suggestion list: the key that ran the command is still down and repeating (so a
+ * list never picks on it, whatever modifiers are held now and whether or not this editor offers the command), or the editor offers the
+ * command (`offered`) and the press is the chord it answers to now. Any other key press stays the list's own.
+ */
+export const isSendAndNextKeyPress = (event: KeyboardEvent, offered: boolean | undefined): boolean => {
+    if (isHeldSendAndNextKeyRepeat(event)) {
+        return true;
+    }
+
+    if (!offered) {
+        return false;
+    }
+
+    const { keyboardShortcuts, preferences } = useUIStateStore.getState();
+
+    return isSendAndNextChord(event, keyboardShortcuts.sendAndNextThread, preferences.sendBehavior);
+};
+
+/** Set while a send-and-next handoff is opening the next thread: the composer that mounts there must not take focus on its own. */
+const autofocus = { suppressed: false };
+
+/**
+ * Makes the handoff's guarded focus request the only owner of focus: a composer mounting while this is set does not autofocus, so a person
+ * who tabbed to another control while the route changed is not pulled back into the next thread's draft.
+ */
+export const setComposerAutofocusSuppressed = (suppressed: boolean): void => {
+    autofocus.suppressed = suppressed;
+};
+
+/** Whether a composer that mounts now must leave focus alone (see `setComposerAutofocusSuppressed`). */
+export const isComposerAutofocusSuppressed = (): boolean => autofocus.suppressed;

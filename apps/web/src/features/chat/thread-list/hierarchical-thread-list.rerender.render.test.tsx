@@ -9,6 +9,9 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { useMemo, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
+
+import { useSidebarThreadOrderStore } from "./stores/sidebar-thread-order-store";
 import type { BranchNode, LoadingStates, ThreadGroup } from "./types";
 
 const renders = vi.hoisted(() => new Map<string, number>());
@@ -405,10 +408,28 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
+    useUIStateStore.getState().setSidebarStates({ left: { isMobileOpen: false, isOpen: true } });
     vi.unstubAllGlobals();
 });
 
 describe("the sidebar thread list", () => {
+    it("publishes its order only while the left sidebar is shown, so send and next never opens a hidden thread", () => {
+        useUIStateStore.getState().setSidebarStates({ left: { isMobileOpen: false, isOpen: false } });
+        render(<HierarchicalThreadList {...listProps} currentThreadId={first} />);
+
+        expect(useSidebarThreadOrderStore.getState().order).toStrictEqual([]);
+
+        act(() => useUIStateStore.getState().setSidebarStates({ left: { isMobileOpen: false, isOpen: true } }));
+        expect(useSidebarThreadOrderStore.getState().order).toStrictEqual(threadIds);
+
+        act(() => useUIStateStore.getState().setSidebarStates({ left: { isMobileOpen: false, isOpen: false } }));
+        expect(useSidebarThreadOrderStore.getState().order).toStrictEqual([]);
+
+        // The mobile sheet counts as shown while it is open.
+        act(() => useUIStateStore.getState().setSidebarStates({ left: { isMobileOpen: true, isOpen: false } }));
+        expect(useSidebarThreadOrderStore.getState().order).toStrictEqual(threadIds);
+    });
+
     it("drops a selected thread the list no longer shows, so bulk delete never takes it", () => {
         const setSelectedThreadIds = vi.fn();
 

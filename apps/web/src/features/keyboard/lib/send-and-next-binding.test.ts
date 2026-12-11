@@ -1,6 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { activeSendAndNextChord, isAllowedSendAndNextChord, isSendAndNextChord } from "./send-and-next-binding";
+import {
+    activeSendAndNextChord,
+    holdSendAndNextKey,
+    isAllowedSendAndNextChord,
+    isSendAndNextChord,
+    isSendAndNextKeyPress,
+    releaseSendAndNextKey,
+} from "./send-and-next-binding";
 
 const key = (init: KeyboardEventInit) => new KeyboardEvent("keydown", init);
 
@@ -172,5 +179,55 @@ describe("a binding the command refuses", () => {
 
     it("does not take Ctrl+R from the composer's prompt search", () => {
         expect(isSendAndNextChord(key({ ctrlKey: true, key: "r" }), "ctrl+r", "enter")).toBe(false);
+    });
+});
+
+describe("browser-reserved chords", () => {
+    it.each([
+        "ctrl+tab",
+        "ctrl+shift+tab",
+        "ctrl+w",
+        "ctrl+pageup",
+        "ctrl+pagedown",
+        "ctrl+t",
+        "ctrl+n",
+        "ctrl+shift+n",
+        "ctrl+shift+t",
+        "cmd+w",
+        "control+tab",
+    ])("refuses %s, which the browser takes for its tabs", (chord) => {
+        expect(isAllowedSendAndNextChord(chord)).toBe(false);
+    });
+
+    it.each(["ctrl+tab", "ctrl+w", "ctrl+pagedown"])("leaves a saved %s unbound at runtime", (chord) => {
+        expect(activeSendAndNextChord(chord, "enter")).toBeUndefined();
+    });
+});
+
+describe("a suggestion list and the held trigger key", () => {
+    afterEach(() => {
+        releaseSendAndNextKey();
+    });
+
+    const enter = (init: KeyboardEventInit = {}) => key({ code: "Enter", key: "Enter", ...init });
+
+    it.each([true, false, undefined])("yields the repeat of the held key, with the editor offering the command: %s", (offered) => {
+        holdSendAndNextKey(enter({ ctrlKey: true }));
+
+        expect(isSendAndNextKeyPress(enter({ repeat: true }), offered)).toBe(true);
+    });
+
+    it("takes a fresh Enter press as the list's own, and ends the hold", () => {
+        holdSendAndNextKey(enter({ ctrlKey: true }));
+
+        expect(isSendAndNextKeyPress(enter(), true)).toBe(false);
+        expect(isSendAndNextKeyPress(enter({ repeat: true }), true)).toBe(false);
+    });
+
+    it("takes Enter after the key was released as the list's own", () => {
+        holdSendAndNextKey(enter({ ctrlKey: true }));
+        globalThis.dispatchEvent(new KeyboardEvent("keyup", { code: "Enter", key: "Enter" }));
+
+        expect(isSendAndNextKeyPress(enter({ repeat: true }), true)).toBe(false);
     });
 });

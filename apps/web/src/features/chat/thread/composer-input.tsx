@@ -64,7 +64,7 @@ import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features
 import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button";
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
-import { focusComposerWhenMounted } from "@/features/chat/split/focus-composer";
+import { COMPOSER_INPUT, FOCUS_FRAMES, focusComposerWhenMounted } from "@/features/chat/split/focus-composer";
 import { restoreLiveComposerFor } from "@/features/chat/split/pane-state";
 import { showThreadInSplitView } from "@/features/chat/split/split-layout-store";
 import type { NextThread } from "@/features/chat/thread-list/lib/next-thread";
@@ -73,6 +73,7 @@ import { useSidebarThreadOrderStore } from "@/features/chat/thread-list/stores/s
 import AutoReadReplies from "@/features/chat/voice-mode/auto-read-replies";
 import VoiceModeButton from "@/features/chat/voice-mode/voice-mode-button";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
+import { setComposerAutofocusSuppressed } from "@/features/keyboard/lib/send-and-next-binding";
 import { useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { trackEvent } from "@/lib/analytics";
@@ -501,6 +502,27 @@ interface NavigationWatch {
 }
 
 /**
+ * Lets composers autofocus again once the one in the thread just opened has mounted (it loads lazily), or after `FOCUS_FRAMES` frames:
+ * a person who moved focus while the route changed must not have it taken by an editor that mounts after the guarded request gave up.
+ */
+const releaseAutofocusWhenMounted = (): void => {
+    let frames = 0;
+    const tick = (): void => {
+        frames += 1;
+
+        if (threadFocusArea.current?.querySelector(COMPOSER_INPUT) || frames >= FOCUS_FRAMES) {
+            setComposerAutofocusSuppressed(false);
+
+            return;
+        }
+
+        requestAnimationFrame(tick);
+    };
+
+    tick();
+};
+
+/**
  * Opens the thread `send and next` chose, then moves focus into the composer that follows: the one typed in is gone or hidden by then
  * (the single view mounts a new composer, the split view swaps the pane). `focusedAtPress` is the element that had focus when the shortcut
  * fired: a focus the person moved elsewhere since, while the navigation was pending, is left alone.
@@ -514,6 +536,11 @@ const openNextThread = async (
     isCurrent: () => boolean,
     stopWatch: () => void,
 ): Promise<void> => {
+    // The composer that mounts in the next thread must not autofocus: the guarded request below is the only owner of focus for this handoff.
+    setComposerAutofocusSuppressed(true);
+
+    let focusPending = false;
+
     try {
         // With the split view on, the chat's pane is selected first: a route that already names the chat would leave focus in the sending pane.
         if (next.type === "thread" && useUIStateStore.getState().preferences.splitViewEnabled === true) {
@@ -530,9 +557,14 @@ const openNextThread = async (
 
         stopWatch();
         await navigate(next.type === "new" ? { search: {}, to: "/chat" } : { params: { threadId: next.threadId }, to: "/chat/$threadId" });
-        focusComposerWhenMounted(threadFocusArea, () => undefined, focusedAtPress);
+        focusPending = true;
+        focusComposerWhenMounted(threadFocusArea, releaseAutofocusWhenMounted, focusedAtPress);
     } finally {
         stopWatch();
+
+        if (!focusPending) {
+            setComposerAutofocusSuppressed(false);
+        }
     }
 };
 

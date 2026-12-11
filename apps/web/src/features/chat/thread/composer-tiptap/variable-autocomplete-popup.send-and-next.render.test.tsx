@@ -6,7 +6,7 @@
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { activeSendAndNextChord } from "@/features/keyboard/lib/send-and-next-binding";
+import { activeSendAndNextChord, holdSendAndNextKey, releaseSendAndNextKey } from "@/features/keyboard/lib/send-and-next-binding";
 import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 vi.mock("@lingui/react/macro", () => {
@@ -48,6 +48,7 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
     });
 
     afterEach(() => {
+        releaseSendAndNextKey();
         useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: defaultKeyboardShortcuts.sendAndNextThread });
         vi.unstubAllGlobals();
         globalThis.removeEventListener("keydown", reachedEditor);
@@ -163,5 +164,25 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
 
         expect(onReplace).not.toHaveBeenCalled();
         expect(reachedEditor).toHaveBeenCalledOnce();
+    });
+
+    it("leaves the repeat of the held trigger key to the editor, even after Ctrl was released or where the command is not offered", () => {
+        const onReplace = vi.fn();
+
+        globalThis.addEventListener("keydown", reachedEditor);
+        renderOpen(onReplace, false);
+        holdSendAndNextKey(new KeyboardEvent("keydown", { code: "Enter", ctrlKey: true, key: "Enter" }));
+
+        const repeat = press({ code: "Enter", ctrlKey: false, repeat: true });
+
+        expect(onReplace).not.toHaveBeenCalled();
+        expect(repeat.defaultPrevented).toBe(false);
+        expect(reachedEditor).toHaveBeenCalledOnce();
+
+        // A fresh press of the key selects as usual.
+        const fresh = press({ code: "Enter", ctrlKey: false });
+
+        expect(onReplace).toHaveBeenCalledOnce();
+        expect(fresh.defaultPrevented).toBe(true);
     });
 });

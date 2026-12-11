@@ -30,7 +30,12 @@ import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import useFavoriteModels from "@/features/chat/core/hooks/use-favorite-models";
 import { composerDraftFrom, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
 import type { PromptHistoryDirection } from "@/features/chat/core/utils/prompt-history";
-import { holdSendAndNextKey, isHeldSendAndNextKeyRepeat, isSendAndNextChord } from "@/features/keyboard/lib/send-and-next-binding";
+import {
+    holdSendAndNextKey,
+    isComposerAutofocusSuppressed,
+    isHeldSendAndNextKeyRepeat,
+    isSendAndNextChord,
+} from "@/features/keyboard/lib/send-and-next-binding";
 import { acceptsSuggestionWithTab, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import type { PromptVariable } from "@/features/prompts/lib/prompt-variables";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
@@ -334,7 +339,7 @@ const ComposerTiptapEditor = ({
 
     // Create editor
     const editor = useEditor({
-        autofocus: autoFocus ? "end" : false,
+        autofocus: autoFocus && !isComposerAutofocusSuppressed() ? "end" : false,
         coreExtensionOptions: composerCoreExtensionOptions,
         editable: !disabled,
         editorProps: {

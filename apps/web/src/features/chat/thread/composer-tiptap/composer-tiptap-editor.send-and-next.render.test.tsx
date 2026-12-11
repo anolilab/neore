@@ -6,7 +6,7 @@ import { act, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { activeSendAndNextChord, releaseSendAndNextKey } from "@/features/keyboard/lib/send-and-next-binding";
+import { activeSendAndNextChord, releaseSendAndNextKey, setComposerAutofocusSuppressed } from "@/features/keyboard/lib/send-and-next-binding";
 import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import type { ComposerTiptapEditorRef } from "./composer-tiptap-editor";
@@ -145,6 +145,39 @@ describe("ComposerTiptapEditor send and next thread key", () => {
 
         return { editor, element, onSubmit, view };
     };
+
+    /* eslint-disable testing-library/no-node-access -- where focus went is what is under test */
+    it("autofocuses on mount, except while a send-and-next handoff is opening the next thread", async () => {
+        const mountFresh = async () => {
+            const view = render(<ComposerTiptapEditor onChange={() => undefined} onSubmit={vi.fn()} value="" />);
+
+            await act(async () => {
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 50);
+                });
+            });
+
+            // eslint-disable-next-line testing-library/no-container -- the editor has no role to query by
+            return { editable: view.container.querySelector(".ProseMirror"), view };
+        };
+
+        const ordinary = await mountFresh();
+
+        expect(document.activeElement).toBe(ordinary.editable);
+        ordinary.view.unmount();
+
+        setComposerAutofocusSuppressed(true);
+
+        try {
+            const handoff = await mountFresh();
+
+            expect(document.activeElement).not.toBe(handoff.editable);
+            handoff.view.unmount();
+        } finally {
+            setComposerAutofocusSuppressed(false);
+        }
+    });
+    /* eslint-enable testing-library/no-node-access */
 
     it("enter: Ctrl+Enter runs the command once and does not also send, and a held chord's repeats do nothing", async () => {
         const onSendAndNext = vi.fn();
