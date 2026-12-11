@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { clearLastAccountHint } from "@/features/auth/lib/last-account-hint";
 import { clearPromptQueues } from "@/features/chat/core/stores/prompt-queue-session";
+import { clearClones } from "@/features/chat/host/host-clone-memory";
 import { dropStoredDrafts } from "@/features/chat/split/composer-drafts";
 import { clearThreadListCache } from "@/features/chat/thread-list/lib/thread-list-cache";
 import { useReleasePushOnSignOut } from "@/features/notifications/hooks/use-release-push-on-sign-out";
@@ -60,6 +61,7 @@ const SignOut = () => {
                         // The sign-in page that follows must not paint the chat layout optimistically for this account.
                         clearLastAccountHint();
                         clearPromptQueues();
+                        clearClones();
                         resetAnalyticsIdentity();
                         // Only after the session ends: a failed sign-out keeps the badge.
                         await setNativeBadge(0);

@@ -3,7 +3,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CLONE_MEMORY_MS, forgetClone, recallClone, rememberClone } from "./host-clone-memory";
+import { clearClones, CLONE_MEMORY_MS, forgetClone, recallClone, rememberClone } from "./host-clone-memory";
 
 beforeEach(() => {
     sessionStorage.clear();
@@ -46,6 +46,36 @@ describe("host clone memory", () => {
         sessionStorage.setItem("neore:host-clone:t1:s1", raw);
 
         expect(recallClone("t1", "s1", 2000)).toBeUndefined();
+    });
+
+    it("drops a stale or unreadable entry it reads, instead of leaving the folder name in the tab", () => {
+        rememberClone("t1", "s1", { callId: "c1", directory: "neore" }, 1000);
+
+        expect(recallClone("t1", "s1", 1001 + CLONE_MEMORY_MS)).toBeUndefined();
+        expect(sessionStorage.getItem("neore:host-clone:t1:s1")).toBeNull();
+    });
+
+    it("removes entries gone stale when it writes another, and keeps fresh ones", () => {
+        rememberClone("old", "s1", { callId: "c1", directory: "secret" }, 1000);
+        rememberClone("recent", "s1", { callId: "c2" }, 1000 + CLONE_MEMORY_MS);
+        rememberClone("new", "s1", { callId: "c3" }, 1001 + CLONE_MEMORY_MS);
+
+        expect(sessionStorage.getItem("neore:host-clone:old:s1")).toBeNull();
+        expect(sessionStorage.getItem("neore:host-clone:recent:s1")).not.toBeNull();
+        expect(sessionStorage.getItem("neore:host-clone:new:s1")).not.toBeNull();
+    });
+
+    it("drops every remembered clone when the session ends, and nothing else in the tab", () => {
+        sessionStorage.setItem("neore:prompt-queue:t1", "kept");
+        rememberClone("t1", "s1", { callId: "c1", directory: "neore" });
+        rememberClone("t2", "s2", { callId: "c2" });
+
+        clearClones();
+
+        expect(recallClone("t1", "s1")).toBeUndefined();
+        expect(recallClone("t2", "s2")).toBeUndefined();
+        expect(sessionStorage).toHaveLength(1);
+        expect(sessionStorage.getItem("neore:prompt-queue:t1")).toBe("kept");
     });
 
     it("does nothing, and says nothing, when the browser refuses storage", () => {
