@@ -226,14 +226,22 @@ describe(saveFromUrl, () => {
         const onFailure = vi.fn(() => pendingNotice as unknown as void);
 
         vi.stubGlobal("fetch", failThenSave());
-        await saveFromUrl("https://api.test/x", "x.csv", undefined, { onFailure });
+
+        // Not awaited yet: the save must reach the fallback while the notice is still pending.
+        const saving = saveFromUrl("https://api.test/x", "x.csv", undefined, { onFailure });
+
+        // A macrotask lets every pending continuation of the failed fetch run before the assertions.
+        await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+        });
 
         expect(onFailure).toHaveBeenCalledOnce();
         expect(subscribe).toHaveBeenCalledOnce();
         expect(clickedLinks()).toEqual([{ download: "x.csv", href: "https://api.test/x", target: "_blank" }]);
 
-        // Only now reject the notice, so the helper's handler is what must absorb it.
+        // Only now reject the notice, so the helper's handler is what must absorb it, then let the save settle.
         rejectNotice(new Error("notice failed"));
+        await saving;
     });
 
     describe("body stall", () => {
