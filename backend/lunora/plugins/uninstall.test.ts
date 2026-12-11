@@ -301,6 +301,63 @@ describe("uninstall", () => {
         expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }))).not.toBeNull();
     });
 
+    it("lets a retry keep a group that gained a message after the first step", async () => {
+        const { installId, skillId } = await installed();
+        const otherSkillId = await run(
+            async (context) =>
+                await context.runMutation(createPluginSkill, {
+                    description: "Critic",
+                    instructions: "Critique.",
+                    isPremium: true,
+                    name: "Critic",
+                    plan: "premium",
+                    pluginInstallId: installId,
+                    pluginMarker: markerFor(installId, "skill:critic"),
+                    slug: "critic",
+                    source: { type: "plugin" as const, version: "1.0.0" },
+                    userId: OWNER,
+                }),
+        );
+        const { threadId } = await run(
+            async (context) =>
+                await context.runMutation(createPluginGroupChat, {
+                    mode: "round-robin",
+                    model: "claude-haiku-5-5",
+                    plan: "premium",
+                    pluginInstallId: installId,
+                    pluginMarker: markerFor(installId, "group:panel"),
+                    skillIds: [skillId, otherSkillId],
+                    title: "Panel",
+                    userId: OWNER,
+                }),
+        );
+
+        const first = await run(async (context) => await uninstallRows(context, OWNER, SLUG));
+
+        expect(first.groups).toEqual([threadId]);
+
+        await run(async (context) => {
+            await context.db.insert("messages", {
+                message: { content: "hello", role: "user" },
+                order: 0,
+                status: "success",
+                stepOrder: 0,
+                text: "hello",
+                threadId,
+                tool: false,
+                userId: OWNER,
+            });
+            // The first action died: its lease lapsed.
+            await context.db.patch("pluginInstalls", installId, { leaseUntil: 1 });
+        });
+
+        const retry = await run(async (context) => await uninstallRows(context, OWNER, SLUG));
+
+        expect(retry.groups).toEqual([threadId]);
+        expect(await run(async (context) => await claimGroupForDelete(context, installId, retry.generation, threadId))).toBe(false);
+        expect(await run(async (context) => await context.db.threads.findFirst({ where: { _id: threadId } }))).toMatchObject({ pluginInstallId: "" });
+    });
+
     it("still refuses when someone else's group chat uses a skill of the plugin", async () => {
         const { skillId } = await installed();
 

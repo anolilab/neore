@@ -35,7 +35,7 @@ import {
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
-import { patchRow } from "../lib/patch";
+import { patchRow, withoutUndefined } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
 import { groupRowHash, normalizeGroupTitle, skillRowHash, triggerRowHash } from "./entry-hash";
 import { skillVisibility } from "../skills/access";
@@ -192,8 +192,9 @@ export const updateSkillChild = internalMutation
         }
 
         // The slug is part of the content hash, so the row must take the planned slug or it reads as edited on the next update.
-        // A field the new version leaves out is removed, so the row matches the hash recorded below.
-        await patchRow(ctx.db, "skills", current, {
+        // The write is conditional on the row just read: an edit or share made on another shard since then moves `updatedAt`, and a
+        // write over it would undo that change.
+        const changes = {
             category: args.category,
             config: args.config,
             description: args.description,
@@ -210,17 +211,33 @@ export const updateSkillChild = internalMutation
             updatedAt: ctx.now,
             variables: args.variables,
             version: args.version,
-        });
+        };
+        const { applied, doc } = await ctx.db.patchIf("skills", skill._id, { patch: withoutUndefined(changes), where: { updatedAt: current.updatedAt } });
+
+        if (!applied || !doc) {
+            throw new LunoraError("CONFLICT", `The skill for "${args.entryKey}" changed while it was updated, so it is kept as it is`);
+        }
+
+        // A field the new version leaves out is removed, so the row matches the hash recorded below.
+        const dropped = Object.fromEntries(
+            Object.entries(changes)
+                .filter(([key, value]) => value === undefined && key in doc)
+                .map(([key]) => [key, undefined]),
+        );
+
+        if (Object.keys(dropped).length > 0) {
+            await patchRow(ctx.db, "skills", { ...doc, _id: current._id }, dropped);
+        }
 
         await invalidateSkillsCache(ctx, skill.userId);
 
-        await ctx.db.patch("pluginItems", link._id as Id<"pluginItems">, { contentHash: args.contentHash, pendingHash: "" });
-
-        // The version number is the last global write. The history row above is in the shard transaction and a global write is not rolled
-        // back with it, so a version that advanced earlier would outlive a history row a later throw took away.
+        // The version number is a global write, and the history row above is in the shard transaction, which a later throw rolls
+        // back. It goes before the link settles: a throw then leaves the link pending, and the recovery for a missing revision runs.
         if (contentChanged) {
             await patchRow(ctx.db, "skills", current, { currentVersion });
         }
+
+        await ctx.db.patch("pluginItems", link._id as Id<"pluginItems">, { contentHash: args.contentHash, pendingHash: "" });
 
         return true;
     });

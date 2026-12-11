@@ -8,6 +8,7 @@ import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { walkIndexSteps } from "../chat/group/skill-index-backfill";
 import { authAction } from "../lib/crpc";
 import { claimGroupForDelete, finishUninstallRows, SKILLS_PER_CALL, uninstallRows } from "./uninstall";
 
@@ -74,7 +75,9 @@ export const uninstallPlugin = authAction
         }
 
         // Walks the owner's group-chat index a few steps before the lease is taken: a failed scheduler hand-off then leaves nothing busy.
-        await ctx.runMutation(internal.chat.group.skill_index_backfill.advanceIndex, { userId: ctx.user.userId });
+        await walkIndexSteps(
+            async (scheduleRest) => await ctx.runMutation(internal.chat.group.skill_index_backfill.advanceIndex, { scheduleRest, userId: ctx.user.userId }),
+        );
 
         const begun = await ctx.runMutation(internal.plugins.uninstall_action.beginUninstall, {
             pluginSlug: args.pluginSlug,

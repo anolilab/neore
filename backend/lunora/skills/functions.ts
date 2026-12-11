@@ -4,7 +4,7 @@ import { LunoraError } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx as MutationContext } from "../_generated/server";
-import { internalAction, internalQuery } from "../_generated/server";
+import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { ActionCache } from "../lib/action-cache";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { omit } from "../lib/collections";
@@ -455,6 +455,33 @@ export const updateSkill = authMutation
         },
     );
 
+/** Revisions one mutation deletes. */
+export const HISTORY_PAGE = 50;
+
+/** Deletes up to {@link HISTORY_PAGE} revisions of a skill and returns whether more remain. */
+const deleteHistoryPage = async (context: MutationContext, skillId: Id<"skills">): Promise<boolean> => {
+    const { isDone, page } = await context.db
+        .query("skillHistory")
+        .withIndex("by_skill_version", (query) => query.eq("skillId", skillId))
+        .paginate({ cursor: null, numItems: HISTORY_PAGE });
+
+    await Promise.all(page.map((row) => context.db.delete("skillHistory", row._id)));
+
+    return !isDone;
+};
+
+/** Deletes what a long history left after the skill itself went, a page per run, scheduling itself while rows remain. */
+export const purgeSkillHistory = internalMutation
+    .input({ skillId: v.id("skills") })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        if (await deleteHistoryPage(ctx, args.skillId)) {
+            await ctx.scheduler.runAfter(0, internal.skills.functions.purgeSkillHistory, { skillId: args.skillId });
+        }
+
+        return null;
+    });
+
 /**
  * Removes a skill and everything that hangs off it, for its owner: stats, the
  * owner's installation, every user's ratings, the imported files. Returns how many
@@ -494,13 +521,11 @@ export const deleteSkillRows = async (context: MutationContext, skillId: Id<"ski
         await context.db.delete("userSkills", userSkill._id);
     }
 
-    // Revisions are shard rows (no D1 statements) and keep the instructions and the author, so they go with the skill.
-    const history = await context.db
-        .query("skillHistory")
-        .withIndex("by_skill_version", (query) => query.eq("skillId", skillId))
-        .collect();
-
-    await Promise.all(history.map((row) => context.db.delete("skillHistory", row._id)));
+    // Revisions are shard rows (no D1 statements) and keep the instructions and the author, so they go with the skill. A long history
+    // goes a page at a time: the rest is left to a follow-up job, so one mutation never reads more than a page of them.
+    if (await deleteHistoryPage(context, skillId)) {
+        await context.scheduler.runAfter(0, internal.skills.functions.purgeSkillHistory, { skillId });
+    }
 
     await context.db.delete("skills", skillId);
 

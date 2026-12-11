@@ -12,7 +12,7 @@ import { beginUpdate, failUpdate, finishUpdate, removeChild, updateSkillChild } 
 
 // The fields each write to a skill row sets, in order: a version number must not advance ahead of the history row it describes.
 const skillWrites = vi.hoisted(() => {
-    return { calls: [] as string[][] };
+    return { calls: [] as string[][], pendingAtVersion: undefined as undefined | string };
 });
 
 vi.mock("../lib/patch", async (importOriginal) => {
@@ -23,6 +23,12 @@ vi.mock("../lib/patch", async (importOriginal) => {
         patchRow: async (db: unknown, table: string, row: unknown, changes: object) => {
             if (table === "skills") {
                 skillWrites.calls.push(Object.keys(changes));
+
+                if ("currentVersion" in changes) {
+                    const { page } = await (db as any).pluginItems.findMany({ where: {} });
+
+                    skillWrites.pendingAtVersion = page[0]?.pendingHash;
+                }
             }
 
             return await original.patchRow(db as never, table as never, row as never, changes);
@@ -200,15 +206,80 @@ describe("applying an update", () => {
                 }),
         );
 
-        expect(skillWrites.calls).toHaveLength(2);
-        expect(skillWrites.calls[0]).not.toContain("currentVersion");
-        expect(skillWrites.calls[1]).toEqual(["currentVersion"]);
+        expect(skillWrites.calls.at(-1)).toEqual(["currentVersion"]);
+        expect(skillWrites.calls.slice(0, -1).flat()).not.toContain("currentVersion");
 
         const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
         const { page } = await run(async (context) => await context.db.skillHistory.findMany({ where: { skillId } }));
 
         expect(skill?.currentVersion).toBe(2);
         expect(page.map((row: { version: number }) => row.version).toSorted((a: number, b: number) => a - b)).toEqual([1, 2]);
+    });
+
+    it("refuses when the skill changes between the re-read and the write", async () => {
+        const { installId, skillId } = await installed();
+        const generation = await run(
+            async (context) => await context.runMutation(beginUpdate, { expectedGeneration: 1, installId, targetVersion: "1.1.0", userId: OWNER }),
+        );
+
+        // An edit from another shard that lands after the re-read: only `updatedAt` moves, so the hash checks still pass.
+        interleaved.write = async (context) => {
+            const { patchIf } = context.db;
+
+            context.db.patchIf = async (...arguments_: unknown[]) => {
+                await context.db.patch("skills", skillId, { updatedAt: Date.now() + 1000 });
+
+                return await patchIf.apply(context.db, arguments_);
+            };
+        };
+
+        await expect(
+            run(
+                async (context) =>
+                    await context.runMutation(updateSkillChild, {
+                        contentHash: await skillRowHash(REVISED),
+                        description: REVISED.description,
+                        entryKey: "skill:analyst",
+                        generation,
+                        installId,
+                        instructions: REVISED.instructions,
+                        name: REVISED.name,
+                        pluginVersion: "1.1.0",
+                        slug: REVISED.slug,
+                        userId: OWNER,
+                    }),
+            ),
+        ).rejects.toThrow("changed while it was updated");
+
+        const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
+
+        expect(skill).not.toMatchObject({ instructions: REVISED.instructions });
+    });
+
+    it("writes the version before it settles the link, so a failed version write leaves the link pending", async () => {
+        const { installId } = await installed();
+        const generation = await run(
+            async (context) => await context.runMutation(beginUpdate, { expectedGeneration: 1, installId, targetVersion: "1.1.0", userId: OWNER }),
+        );
+
+        skillWrites.pendingAtVersion = undefined;
+        await run(
+            async (context) =>
+                await context.runMutation(updateSkillChild, {
+                    contentHash: await skillRowHash(REVISED),
+                    description: REVISED.description,
+                    entryKey: "skill:analyst",
+                    generation,
+                    installId,
+                    instructions: REVISED.instructions,
+                    name: REVISED.name,
+                    pluginVersion: "1.1.0",
+                    slug: REVISED.slug,
+                    userId: OWNER,
+                }),
+        );
+
+        expect(skillWrites.pendingAtVersion).toBe(await skillRowHash(REVISED));
     });
 
     it("settles links that share an entry key one by one across calls, skipping none", async () => {

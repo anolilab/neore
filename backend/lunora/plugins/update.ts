@@ -10,6 +10,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { internalQuery } from "../_generated/server";
+import { walkIndexSteps } from "../chat/group/skill-index-backfill";
 import { authAction, rateLimit } from "../lib/crpc";
 import { requirePluginFeature } from "./gate";
 import { requireOwnerShard } from "./owner-shard";
@@ -436,7 +437,7 @@ export const updatePlugin = authAction
 
         // Walks the owner's group-chat index a few steps, so the removals this update makes can answer from it. Before the lease is taken:
         // a failed scheduler hand-off then leaves the install as it was.
-        await ctx.runMutation(internal.chat.group.skill_index_backfill.advanceIndex, { userId });
+        await walkIndexSteps(async (scheduleRest) => await ctx.runMutation(internal.chat.group.skill_index_backfill.advanceIndex, { scheduleRest, userId }));
 
         const generation = await ctx.runMutation(internal.plugins.update_apply.beginUpdate, {
             expectedGeneration: args.expectedGeneration,

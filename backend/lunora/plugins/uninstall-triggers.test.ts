@@ -209,6 +209,20 @@ describe("uninstall of triggers", () => {
         expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: begun.installId } }))).toBeNull();
     });
 
+    it("reads the runs of one trigger per call", async () => {
+        const { triggerIds } = await installed(2);
+
+        for (const triggerId of triggerIds) {
+            await addRuns(triggerId, 3);
+        }
+
+        const begun = await run(async (context) => await uninstallRows(context, OWNER, SLUG));
+        const first = await run(async (context) => await finishUninstallRows(context, begun.installId, begun.generation, { pendingSkills: [] }));
+
+        expect(first).toMatchObject({ hasMore: true, removed: 1 });
+        expect(routeDeletes).toHaveLength(1);
+    });
+
     it("deletes a trigger with very many runs in one call and leaves the rest to a scheduled purge", async () => {
         const { triggerIds } = await installed(1);
         const [triggerId] = triggerIds;

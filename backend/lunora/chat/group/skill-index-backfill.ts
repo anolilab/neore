@@ -3,7 +3,7 @@
  * (`groupChatSkillIndex.completedAt`), which is what lets readers use it instead of their bounded scan.
  *
  * Run by the shard housekeeping sweep ({@link sweepGroupSkillIndex}), so it reaches every shard active in the last 30 days;
- * an update or uninstall of a shard idle longer walks a few pages itself ({@link advanceOwnerIndex}). It is not a `defineMigration`:
+ * an update or uninstall of a shard idle longer walks a few pages itself ({@link advanceIndex}). It is not a `defineMigration`:
  * a migration rewrites rows of its own table and cannot fill another one.
  *
  * One page of threads per step, read through `by_userId`, whose key no thread edit changes (a thread archived or moved
@@ -21,8 +21,8 @@ import { requireOwnerShard } from "../../plugins/owner-shard";
 import { currentUserShard } from "../../lib/shard-context";
 import { mutationStore, reconcileThreadIndex } from "./skill-index";
 
-/** Threads one step indexes. Whole thread documents are read (the query has no field selection), and one mutation runs up to {@link INLINE_STEPS} steps, so the page is small. */
-export const THREADS_PER_STEP = 25;
+/** Threads one step indexes. Whole thread documents are read (the query has no field selection) and a custom system prompt can be 2 MB, so a page of 10 stays inside the shard's 32 MiB read limit. */
+export const THREADS_PER_STEP = 10;
 
 /** Indexes one page. Returns the cursor for the next step, or `undefined` when the walk is over or this step was stale. */
 const walk = async (ctx: MutationCtx, userId: string, cursor: string | null): Promise<string | undefined> => {
@@ -74,54 +74,62 @@ const step = async (ctx: MutationCtx, userId: string, cursor: string | null): Pr
     }
 };
 
-/** Steps {@link advanceOwnerIndex} runs inline. */
-const INLINE_STEPS = 4;
+/** Calls the plugin update and uninstall actions make to {@link advanceIndex}, one step each. */
+export const INDEX_STEPS_PER_ACTION = 4;
 
 /**
- * Walks up to {@link INLINE_STEPS} pages for an owner whose index is not complete, on the owner's shard, so a returning owner does
- * not wait for the housekeeping sweep. The inline steps schedule nothing; one step is scheduled after the last, if the walk is not
- * done. A no-op for a complete index and while the account is being erased.
+ * Walks one page for an owner whose index is not complete, on the owner's shard, so a returning owner does not wait for the
+ * housekeeping sweep. Returns `true` when there is nothing left to walk (a complete index, an account being erased, a stale
+ * step). With `scheduleRest`, a walk that is not done schedules its next step. One step per mutation keeps the read of a page of
+ * large threads inside the shard's per-transaction limit.
  */
-export const advanceOwnerIndex = async (ctx: MutationCtx, userId: string): Promise<void> => {
+export const advanceOwnerIndex = async (ctx: MutationCtx, userId: string, scheduleRest = false): Promise<boolean> => {
     if (await isAccountDeletionUnderway(ctx, userId)) {
-        return;
+        return true;
     }
 
     const state = await ctx.db.groupChatSkillIndex.findFirst({ where: { userId } });
 
     if (state?.completedAt !== undefined) {
-        return;
+        return true;
     }
 
-    let cursor: string | null = state?.cursor ?? null;
+    const next = await walk(ctx, userId, state?.cursor ?? null);
 
-    for (let i = 0; i < INLINE_STEPS; i += 1) {
-        const next = await walk(ctx, userId, cursor);
-
-        if (next === undefined) {
-            return;
-        }
-
-        cursor = next;
+    if (next === undefined) {
+        return true;
     }
 
-    await scheduleStep(ctx, cursor as string);
+    if (scheduleRest) {
+        await scheduleStep(ctx, next);
+    }
+
+    return false;
 };
 
 /**
- * {@link advanceOwnerIndex} in a mutation of its own. The plugin update and uninstall actions call it before the mutation that takes
- * the install's lease: a failed scheduler hand-off after the walk then fails here, with no lease held.
+ * {@link advanceOwnerIndex} in a mutation of its own, returning whether the walk is over. The plugin update and uninstall actions
+ * call it up to {@link INDEX_STEPS_PER_ACTION} times before the mutation that takes the install's lease (the last call schedules
+ * the rest): a failed scheduler hand-off then fails here, with no lease held.
  */
 export const advanceIndex = internalMutation
-    .input({ userId: v.string().max(128) })
-    .output(v.null())
+    .input({ scheduleRest: v.optional(v.boolean()), userId: v.string().max(128) })
+    .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
         // The rows belong on the owner's shard, where account erasure cleans them; a request that reached another shard writes none.
         requireOwnerShard(args.userId, "index walk");
-        await advanceOwnerIndex(ctx, args.userId);
 
-        return null;
+        return await advanceOwnerIndex(ctx, args.userId, args.scheduleRest);
     });
+
+/** Runs `advance` (one {@link advanceIndex} call; its argument says whether this is the last) until the walk is over or the step budget is spent. */
+export const walkIndexSteps = async (advance: (scheduleRest: boolean) => Promise<boolean>): Promise<void> => {
+    for (let i = 1; i <= INDEX_STEPS_PER_ACTION; i += 1) {
+        if (await advance(i === INDEX_STEPS_PER_ACTION)) {
+            return;
+        }
+    }
+};
 
 /**
  * Housekeeping sweep (`shardSweeps()`): starts the walk for an owner whose index is not complete, or restarts one whose chain died

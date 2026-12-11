@@ -1527,6 +1527,36 @@ describe("reassignGlobalRows", () => {
         }
     });
 
+    it("reads past held guest slots to the expired ones behind them, and reports not done while any slot remains", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < 6; index += 1) {
+                    await context.db.insert("pluginInstallSlots", { createdAt: context.now, pluginSlug: `held-${String(index)}`, userId: "guest" });
+                }
+
+                for (let index = 0; index < 2; index += 1) {
+                    await context.db.insert("pluginInstallSlots", { createdAt: 0, pluginSlug: `old-${String(index)}`, userId: "guest" });
+                }
+            });
+
+            const first = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+            const left = await harness.run(async (context: any) => await context.db.pluginInstallSlots.findMany({ where: { userId: "guest" } }));
+
+            expect(first).toMatchObject({ done: false });
+            expect(left.page.map((slot: any) => slot.pluginSlug).toSorted((a: string, b: string) => a.localeCompare(b))).toStrictEqual(
+                Array.from({ length: 6 }, (_, index) => `held-${String(index)}`),
+            );
+
+            const second = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+            expect(second).toMatchObject({ busy: true, done: false });
+        } finally {
+            harness.close();
+        }
+    });
+
     it("leaves a guest install alone while the new account's install of the plugin is being uninstalled, and moves it once that one is gone", async () => {
         const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
 

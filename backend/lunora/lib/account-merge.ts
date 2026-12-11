@@ -2531,36 +2531,77 @@ export const mergePluginInstallsPage = async (ctx: MutationCtx, from: string, to
 /** Slots one `dropGuestSlots` call deletes: a read of the slot's install and a delete (2) each, within the ceiling above. */
 const PLUGIN_MERGE_SLOTS = 4;
 
+/** The most statements one slot costs `dropGuestSlots`: the install read (1) and the delete (2). */
+const PLUGIN_MERGE_SLOT_STATEMENTS = 3;
+
 /**
  * Once the guest has no install left, deletes the slots still under its id: a create that stopped between claiming the slot and
  * inserting or settling the install leaves one that nothing else removes. A slot a live create may still finish (no install row yet,
- * younger than the install lease) is left.
+ * younger than the install lease) is left, and the walk reads past it, within the statement ceiling, so an expired slot behind it is
+ * still found. Done only when no slot of the guest remains; a call that left a held slot returns `busy`, so the merge asks again
+ * later, after the lease has lapsed.
  */
-const dropGuestSlots = async (ctx: MutationCtx, from: string, spent: number): Promise<{ done: boolean; statements: number }> => {
-    const { page } = await ctx.db.pluginInstallSlots.findMany({ consistency: "primary", limit: PLUGIN_MERGE_SLOTS + 1, where: { userId: from } });
-    // The read is counted only when it found slots: the caller reports these statements as rows moved, and an empty read moved none.
-    let statements = spent + (page.length > 0 ? 1 : 0);
+const dropGuestSlots = async (ctx: MutationCtx, from: string, spent: number): Promise<{ busy?: boolean; done: boolean; statements: number }> => {
+    let statements = spent;
     let deleted = 0;
+    let held = 0;
+    let cursor: string | undefined;
+    let exhausted = false;
+    let cut = false;
 
-    for (const slot of page.slice(0, PLUGIN_MERGE_SLOTS)) {
-        const held =
-            slot.installId === undefined
-                ? slot.createdAt + LEASE_MS >= ctx.now
-                : Boolean(await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { _id: slot.installId as Id<"pluginInstalls"> } }));
+    while (deleted < PLUGIN_MERGE_SLOTS && statements + PLUGIN_MERGE_SLOT_STATEMENTS + 1 <= PLUGIN_MERGE_STATEMENT_CEILING) {
+        const read = await ctx.db.pluginInstallSlots.findMany({
+            consistency: "primary",
+            ...(cursor !== undefined && { cursor }),
+            limit: PLUGIN_MERGE_SLOTS,
+            where: { userId: from },
+        });
 
-        statements += slot.installId === undefined ? 0 : 1;
+        // The read is counted only when it found slots: the caller reports these statements as rows moved, and an empty read moved none.
+        statements += read.page.length > 0 ? 1 : 0;
 
-        if (held) {
-            continue;
+        for (const slot of read.page) {
+            if (deleted >= PLUGIN_MERGE_SLOTS || statements + PLUGIN_MERGE_SLOT_STATEMENTS > PLUGIN_MERGE_STATEMENT_CEILING) {
+                cut = true;
+                break;
+            }
+
+            const live =
+                slot.installId === undefined
+                    ? slot.createdAt + LEASE_MS >= ctx.now
+                    : Boolean(await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { _id: slot.installId as Id<"pluginInstalls"> } }));
+
+            statements += slot.installId === undefined ? 0 : 1;
+
+            if (live) {
+                held += 1;
+                continue;
+            }
+
+            await ctx.db.delete("pluginInstallSlots", slot._id);
+            statements += 2;
+            deleted += 1;
         }
 
-        await ctx.db.delete("pluginInstallSlots", slot._id);
-        statements += 2;
-        deleted += 1;
+        if (read.isDone) {
+            exhausted = !cut;
+            break;
+        }
+
+        if (read.continueCursor === null || read.continueCursor === undefined) {
+            break;
+        }
+
+        cursor = read.continueCursor;
     }
 
-    // Slots left that this call could not delete are not waited for: only a call that made progress asks for another.
-    return { done: page.length <= PLUGIN_MERGE_SLOTS || deleted === 0, statements };
+    // Nothing of the guest's is left only when the walk reached the end and held no slot back.
+    if (exhausted && held === 0) {
+        return { done: true, statements };
+    }
+
+    // Held slots with no progress to make wait for their lease; a call that deleted something asks for the next one at once.
+    return { done: false, statements, ...(deleted === 0 && { busy: true }) };
 };
 
 export const reassignGlobalRows = internalMutation

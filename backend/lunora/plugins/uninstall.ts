@@ -112,7 +112,9 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
             .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", group._id as Id<"threads">))
             .first();
 
-        if (message) {
+        // A retry (the install is already `uninstalling`) keeps a group that gained a message since the first step: the delete step
+        // detaches it, as it does a group that got one between the steps of a first run.
+        if (message && install.status !== "uninstalling") {
             throw blockedBy(
                 `"${group.title ?? "A group chat"}" has messages. Delete it yourself first, then uninstall the plugin.`,
                 group._id as string,
@@ -281,8 +283,11 @@ export interface UninstallFinished {
  */
 export const SKILLS_PER_CALL = 3;
 
-/** Triggers one finish call handles. A delete reads one batch of the trigger's runs and its claims and deletes its webhook route (a D1 statement). */
-export const TRIGGERS_PER_CALL = 3;
+/**
+ * Triggers one finish call handles. A delete reads one batch of the trigger's runs (each can hold a webhook payload of about 1 MiB)
+ * and its claims and deletes its webhook route (a D1 statement), so one trigger a call keeps the read under the shard's 32 MiB.
+ */
+export const TRIGGERS_PER_CALL = 1;
 
 /** Links one finish call deletes: each is a read and a delete against the invocation's D1 queries. */
 const LINKS_PER_CALL = 10;

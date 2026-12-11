@@ -11,7 +11,7 @@ import schema from "../../schema";
 import { createPluginSkill } from "../../skills/create-skill";
 import { erasePersistentStreamsForUser } from "../gdpr";
 import { indexedGroupUsers } from "./skill-index";
-import { advanceIndex, advanceOwnerIndex, sweepGroupSkillIndex, THREADS_PER_STEP } from "./skill-index-backfill";
+import { advanceIndex, advanceOwnerIndex, INDEX_STEPS_PER_ACTION, sweepGroupSkillIndex, THREADS_PER_STEP, walkIndexSteps } from "./skill-index-backfill";
 
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
@@ -54,7 +54,7 @@ describe("the group-chat skill index", () => {
     };
     const sweep = async () => {
         // Each step schedules the next; the harness does not run the scheduler, so a sweep is repeated until the mark is set.
-        for (let index = 0; index < 20; index += 1) {
+        for (let index = 0; index < 40; index += 1) {
             await run(async (context) => await runInShard(OWNER, async () => await context.runMutation(sweepGroupSkillIndex, {})));
 
             if (await complete()) {
@@ -282,9 +282,9 @@ describe("the group-chat skill index", () => {
             await run(async (context) => await runInShard(OWNER, async () => await advanceOwnerIndex(context, OWNER)));
         };
 
-        it("completes the index of an owner under 100 threads in one walk, which the uninstall begin does not make", async () => {
+        it("completes the index of an owner within the action's step budget, which the uninstall begin does not do", async () => {
             await installed();
-            await manyChats(80);
+            await manyChats(THREADS_PER_STEP * (INDEX_STEPS_PER_ACTION - 1));
 
             expect(await complete()).toBe(false);
 
@@ -292,9 +292,57 @@ describe("the group-chat skill index", () => {
 
             expect(await complete()).toBe(false);
 
-            await run(async (context) => await runInShard(OWNER, async () => await context.runMutation(advanceIndex, { userId: OWNER })));
+            await run(
+                async (context) =>
+                    await runInShard(
+                        OWNER,
+                        async () => await walkIndexSteps(async (scheduleRest) => await context.runMutation(advanceIndex, { scheduleRest, userId: OWNER })),
+                    ),
+            );
 
             expect(await complete()).toBe(true);
+        });
+
+        it("walks one page per mutation and reports whether the walk is over", async () => {
+            await manyChats(THREADS_PER_STEP * 2 + 1);
+
+            const calls: boolean[] = [];
+
+            await run(
+                async (context) =>
+                    await runInShard(OWNER, async () => {
+                        await walkIndexSteps(async (scheduleRest) => {
+                            const done = await context.runMutation(advanceIndex, { scheduleRest, userId: OWNER });
+
+                            calls.push(done);
+
+                            return done;
+                        });
+                    }),
+            );
+
+            expect(calls).toStrictEqual([false, false, true]);
+            expect(await complete()).toBe(true);
+        });
+
+        it("stops after the step budget and leaves the rest of a larger owner's threads", async () => {
+            await manyChats(THREADS_PER_STEP * (INDEX_STEPS_PER_ACTION + 2));
+
+            let calls = 0;
+
+            await run(
+                async (context) =>
+                    await runInShard(OWNER, async () => {
+                        await walkIndexSteps(async (scheduleRest) => {
+                            calls += 1;
+
+                            return await context.runMutation(advanceIndex, { scheduleRest, userId: OWNER });
+                        });
+                    }),
+            );
+
+            expect(calls).toBe(INDEX_STEPS_PER_ACTION);
+            expect(await complete()).toBe(false);
         });
 
         it("writes no index state on a shard that is not the owner's", async () => {
@@ -309,7 +357,7 @@ describe("the group-chat skill index", () => {
             expect(state).toBeNull();
         });
 
-        it("walks part of a larger owner's threads inline and leaves the rest", async () => {
+        it("walks a single page of a larger owner's threads and leaves the rest", async () => {
             await manyChats(THREADS_PER_STEP * 5 + 1);
             await advance();
 
@@ -320,7 +368,7 @@ describe("the group-chat skill index", () => {
         });
 
         it("restarts from the first page when the stored cursor is no longer readable", async () => {
-            await manyChats(THREADS_PER_STEP + 1);
+            await manyChats(THREADS_PER_STEP - 1);
             await run(async (context) => await context.db.insert("groupChatSkillIndex", { cursor: "not-a-cursor", userId: OWNER }));
             await advance();
 
