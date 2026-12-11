@@ -2,7 +2,8 @@
 
 import { withoutFocusAreaKeys } from "@neore/backend/auth/shortcut";
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import type { PersistStorage, StorageValue } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 
 import type { CodeHighlightThemeId, MermaidThemeId } from "@/features/appearance/lib/code-themes";
 import type { ContrastId, DensityId, MainFontId } from "@/features/appearance/lib/display-preferences";
@@ -273,6 +274,63 @@ const defaultUIState = {
     } as Record<string, SidebarStateValue>,
 };
 
+/** What the store writes to storage (`partialize`). */
+type PersistedUIState = Pick<UIStateStore, "appearance" | "keyboardShortcuts" | "layout" | "preferences" | "rightSidebarWidth" | "search" | "sidebars">;
+
+/** The snapshot a `getItem` result holds when it is not a promise (`localStorage` is synchronous); `undefined` for none. */
+const readSync = <S>(stored: StorageValue<S> | PromiseLike<StorageValue<S> | null> | null): StorageValue<S> | undefined =>
+    stored !== null && "state" in stored ? stored : undefined;
+
+/**
+ * Storage for the persisted UI state that does not let this tab's older copy of `preferences` undo another tab's change.
+ * Every write is a whole snapshot, so a tab that loaded before another tab switched a preference off would write that
+ * preference back on with its next change of anything. A key this tab has not changed since it last read or wrote
+ * storage takes the stored value; a key it changed itself keeps this tab's value.
+ */
+const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> | undefined): PersistStorage<PersistedUIState> | undefined => {
+    if (base === undefined) {
+        return undefined;
+    }
+
+    // The preferences this tab held when it last read or wrote storage: what its own changes are measured against.
+    let known: Partial<UserPreferences> = defaultUIState.preferences;
+
+    return {
+        getItem: (name) => {
+            const stored = base.getItem(name);
+            const snapshot = readSync(stored);
+
+            if (snapshot !== undefined) {
+                known = snapshot.state.preferences ?? {};
+            }
+
+            return stored;
+        },
+        removeItem: (name) => base.removeItem(name),
+        setItem: (name, value) => {
+            const theirs = readSync(base.getItem(name))?.state.preferences as Partial<UserPreferences> | undefined;
+            const mine = value.state.preferences;
+            const merged: UserPreferences = { ...mine };
+
+            if (theirs !== undefined) {
+                for (const key of Object.keys(theirs) as (keyof UserPreferences)[]) {
+                    if (JSON.stringify(mine[key]) === JSON.stringify(known[key])) {
+                        // Assigned through a wide record: `key` names a different property type each time round.
+                        (merged as Record<string, unknown>)[key] = theirs[key];
+                    }
+                }
+            }
+
+            // What this tab holds, not what it wrote: its memory is still the older copy, so the next write measures against that.
+            known = mine;
+
+            return base.setItem(name, { ...value, state: { ...value.state, preferences: merged } });
+        },
+    };
+};
+
+const uiStateStorage = createPreferencesMergingStorage(createJSONStorage<PersistedUIState>(() => localStorage));
+
 interface UIStateStore {
     // Actions
     addRecentSearch: (query: string) => void;
@@ -307,7 +365,7 @@ interface UIStateStore {
 }
 
 export const useUIStateStore = create<UIStateStore>()(
-    persist(
+    persist<UIStateStore, [], [], PersistedUIState>(
         (set) => {
             return {
                 ...defaultUIState,
@@ -473,8 +531,9 @@ export const useUIStateStore = create<UIStateStore>()(
             };
         },
         {
-            migrate: (persisted, version) => migrateUIState(persisted, version),
+            migrate: (persisted, version) => migrateUIState(persisted, version) as PersistedUIState,
             name: "neore-ui-state",
+            storage: uiStateStorage,
             // 1: the thread actions' retired defaults are dropped from sets saved before (`migrateUIState`).
             // 2: the jump's retired Ctrl+Shift+J default is dropped from sets saved before.
             version: UI_STATE_VERSION,
@@ -490,7 +549,7 @@ export const useUIStateStore = create<UIStateStore>()(
                     keyboardShortcuts: mergeKeyboardShortcuts(saved.keyboardShortcuts),
                 };
             },
-            partialize: (state) => {
+            partialize: (state): PersistedUIState => {
                 return {
                     appearance: state.appearance,
                     keyboardShortcuts: state.keyboardShortcuts,

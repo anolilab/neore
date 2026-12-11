@@ -1,0 +1,95 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { UserPreferences } from "./ui-state-store";
+
+type StoreModule = typeof import("./ui-state-store");
+
+const STORAGE_KEY = "neore-ui-state";
+
+/** A browser tab: its own module instance, so its own store and its own in-memory copy over the shared `localStorage`. */
+const openTab = async (): Promise<StoreModule> => {
+    vi.resetModules();
+
+    return await import("./ui-state-store");
+};
+
+const storedPreferences = (): Partial<UserPreferences> => JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}").state.preferences;
+
+describe("preferences written from another tab", () => {
+    beforeEach(() => {
+        localStorage.clear();
+    });
+
+    it("keeps Tab-to-accept off when a tab holding an older copy writes its snapshot", async () => {
+        const older = await openTab();
+        const newer = await openTab();
+
+        newer.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false });
+        expect(storedPreferences().acceptSuggestionWithTab).toBe(false);
+
+        // The older tab still holds the switch on; any change it makes writes its whole snapshot.
+        older.useUIStateStore.getState().setUserPreferences({ showTimestamps: false });
+
+        expect(storedPreferences().acceptSuggestionWithTab).toBe(false);
+        expect(storedPreferences().showTimestamps).toBe(false);
+
+        const fresh = await openTab();
+
+        expect(fresh.acceptsSuggestionWithTab(fresh.useUIStateStore.getState().preferences)).toBe(false);
+    });
+
+    it("keeps the switch off for a browser whose saved settings predate it", async () => {
+        // A set saved before the setting existed: no `acceptSuggestionWithTab` key at all.
+        localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({ state: { preferences: { hidePersonalInfo: false, sendBehavior: "enter", showTimestamps: true } }, version: 2 }),
+        );
+
+        const older = await openTab();
+        const newer = await openTab();
+
+        expect(older.acceptsSuggestionWithTab(older.useUIStateStore.getState().preferences)).toBe(true);
+
+        newer.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false });
+        older.useUIStateStore.getState().setUserPreferences({ soundEffects: true });
+
+        expect(storedPreferences().acceptSuggestionWithTab).toBe(false);
+
+        const fresh = await openTab();
+
+        expect(fresh.acceptsSuggestionWithTab(fresh.useUIStateStore.getState().preferences)).toBe(false);
+    });
+
+    it("keeps the send behaviour another tab chose", async () => {
+        const older = await openTab();
+        const newer = await openTab();
+
+        newer.useUIStateStore.getState().setUserPreferences({ sendBehavior: "modEnter" });
+        older.useUIStateStore.getState().setUserPreferences({ soundEffects: true });
+
+        expect(storedPreferences().sendBehavior).toBe("modEnter");
+        expect(storedPreferences().soundEffects).toBe(true);
+    });
+
+    it("keeps the other tab's value across repeated writes from the older tab", async () => {
+        const older = await openTab();
+        const newer = await openTab();
+
+        newer.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false });
+        older.useUIStateStore.getState().setUserPreferences({ showTimestamps: false });
+        older.useUIStateStore.getState().setUserPreferences({ soundEffects: true });
+
+        expect(storedPreferences().acceptSuggestionWithTab).toBe(false);
+    });
+
+    it("lets the older tab change the switch itself", async () => {
+        const older = await openTab();
+        const newer = await openTab();
+
+        newer.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false });
+        older.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false });
+        older.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: true });
+
+        expect(storedPreferences().acceptSuggestionWithTab).toBe(true);
+    });
+});
