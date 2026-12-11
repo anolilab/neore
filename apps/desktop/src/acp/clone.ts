@@ -31,6 +31,8 @@ export interface CloneRequest {
     expiresAt: number;
     /** The shared folder the new one goes in, from the person's approval. */
     folderPath: string;
+    /** Aborted when the person cancels: git is stopped and nothing is left behind. A clone already moved into place is not undone. */
+    signal?: AbortSignal;
     /** Where the clone is made before it is moved in: a folder of the app's own, outside every shared folder. */
     stagingRoot: string;
     /** `https://<host>/<owner>/<name>.git`, already checked by the core. */
@@ -38,7 +40,7 @@ export interface CloneRequest {
 }
 
 /** Runs git with these arguments and environment; tests swap it. Rejects with a fixed phrase; git's own output is not passed on. */
-export type RunGit = (args: ReadonlyArray<string>, env: NodeJS.ProcessEnv, timeoutMs: number) => Promise<void>;
+export type RunGit = (args: ReadonlyArray<string>, env: NodeJS.ProcessEnv, timeoutMs: number, signal?: AbortSignal) => Promise<void>;
 
 /**
  * Flags that keep a clone to what was asked: https only and no submodules. The computer's own git setup (its credential
@@ -79,6 +81,7 @@ export const NEEDS_SIGN_IN = "git needs to be signed in on this computer, or the
 export const NOT_FOUND = "the repository was not found, or this computer's git may not read it";
 export const UNREACHABLE = "this computer could not reach that host";
 export const GIT_FAILED = "git could not clone the repository";
+export const CANCELLED = "the clone was cancelled";
 
 const LINE_BREAK = /\r?\n/u;
 const NOT_FOUND_LINES = /repository .* not found|Repository not found|returned error: 404/u;
@@ -108,32 +111,44 @@ export const gitFailure = (stderr: string): string => {
     return UNREACHABLE_LINES.test(verdict) ? UNREACHABLE : GIT_FAILED;
 };
 
-export const runGit: RunGit = async (args, env, timeoutMs) =>
+export const runGit: RunGit = async (args, env, timeoutMs, signal) =>
     await new Promise<void>((resolve, reject) => {
         // `git` is the person's own, found on their PATH like the agents they run; the arguments are fixed flags and a checked address.
         // eslint-disable-next-line sonarjs/no-os-command-from-path
-        execFile("git", [...args], { env, killSignal: "SIGKILL", maxBuffer: 64 * 1024, timeout: timeoutMs, windowsHide: true }, (error, _stdout, stderr) => {
-            if (error === null) {
-                resolve();
+        execFile(
+            "git",
+            [...args],
+            { env, killSignal: "SIGKILL", maxBuffer: 64 * 1024, signal, timeout: timeoutMs, windowsHide: true },
+            (error, _stdout, stderr) => {
+                if (error === null) {
+                    resolve();
 
-                return;
-            }
+                    return;
+                }
 
-            if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-                reject(new Error("git is not installed on this computer"));
+                // Before the other branches: an aborted git is also `killed`, and its stderr is cut off mid-line.
+                if (signal?.aborted === true) {
+                    reject(new Error(CANCELLED));
 
-                return;
-            }
+                    return;
+                }
 
-            if ((error as { killed?: boolean }).killed === true) {
-                reject(new Error("git did not finish the clone in time"));
+                if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+                    reject(new Error("git is not installed on this computer"));
 
-                return;
-            }
+                    return;
+                }
 
-            // Git's own lines can quote a local path, and the signed answer is stored by the backend: only a fixed phrase leaves.
-            reject(new Error(gitFailure(stderr)));
-        });
+                if ((error as { killed?: boolean }).killed === true) {
+                    reject(new Error("git did not finish the clone in time"));
+
+                    return;
+                }
+
+                // Git's own lines can quote a local path, and the signed answer is stored by the backend: only a fixed phrase leaves.
+                reject(new Error(gitFailure(stderr)));
+            },
+        );
     });
 
 /** The shared folder's real path, or a thrown phrase when it is gone or is not a folder. */
@@ -273,6 +288,13 @@ export const cloneRepo = async (
         throw tooLate;
     }
 
+    // A function, not a property read: the signal changes while git runs, which a narrowed read would not see.
+    const cancelled = (): boolean => request.signal?.aborted === true;
+
+    if (cancelled()) {
+        throw new Error(CANCELLED);
+    }
+
     const root = await sharedFolderRoot(request.folderPath);
     const destination = path.join(root, request.directory);
 
@@ -302,7 +324,12 @@ export const cloneRepo = async (
 
         const cloned = path.join(staging, request.directory);
 
-        await run(gitArguments(request.url, cloned), gitEnvironment(env), left);
+        await run(gitArguments(request.url, cloned), gitEnvironment(env), left, request.signal);
+
+        // Last chance to stop: once the clone is renamed into the shared folder it is the person's folder, and a cancel is too late.
+        if (cancelled()) {
+            throw new Error(CANCELLED);
+        }
 
         try {
             // A shared folder replaced by a link since the start would take the rename somewhere else.
@@ -327,3 +354,62 @@ export const cloneRepo = async (
 
     await quietly(async () => await rm(staging, { force: true, recursive: true }));
 };
+
+/** How long a cancel that came before its clone is kept, and how many are kept: every Stop of an ordinary turn arrives here too. */
+export const EARLY_CANCEL_MS = 10 * 60_000;
+const EARLY_CANCELS_KEPT = 50;
+
+/**
+ * The clones running on this computer, by the id of the call that asked for each, so a cancel the backend sends can stop the one it names.
+ * A cancel may be delivered before its clone (the two are relayed side by side): it is kept for a short time and met when the clone starts.
+ */
+export class CloneRuns {
+    private readonly running = new Map<string, AbortController>();
+
+    private readonly early = new Map<string, number>();
+
+    public constructor(private readonly now: () => number = Date.now) {}
+
+    /** Starts keeping a clone; its signal is aborted already when its cancel came first. */
+    public begin(callId: string): AbortSignal {
+        const controller = new AbortController();
+
+        this.running.set(callId, controller);
+
+        if (this.early.delete(callId)) {
+            controller.abort();
+        }
+
+        return controller.signal;
+    }
+
+    /** The clone ended, whichever way. */
+    public end(callId: string): void {
+        this.running.delete(callId);
+    }
+
+    /** Stops the clone this call id names, or remembers the id for a clone that has not started yet. An id that is no clone costs nothing but a slot. */
+    public cancel(callId: string): void {
+        const running = this.running.get(callId);
+
+        if (running !== undefined) {
+            running.abort();
+
+            return;
+        }
+
+        const now = this.now();
+
+        for (const [id, at] of this.early) {
+            if (now - at > EARLY_CANCEL_MS) {
+                this.early.delete(id);
+            }
+        }
+
+        if (this.early.size >= EARLY_CANCELS_KEPT) {
+            this.early.delete(this.early.keys().next().value as string);
+        }
+
+        this.early.set(callId, now);
+    }
+}

@@ -16,7 +16,7 @@ import { pathToFileURL } from "node:url";
 import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, WebContents } from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker } from "electron";
 
-import { cloneRepo } from "../acp/clone";
+import { cloneRepo, CloneRuns } from "../acp/clone";
 import type { AcpCommand, AppliedCall } from "../acp/commands";
 import { HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
 import { EarlySends, NEVER_OPENED } from "../acp/early-sends";
@@ -500,6 +500,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /** The clones running now, so a cancel can reach the one it names. */
+    const cloneRuns = new CloneRuns();
+
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */
     const applyCommand = (command: AcpCommand, call: AppliedCall): "accepted" | Promise<"accepted"> | typeof HELD => {
         const core = requireCore();
@@ -512,20 +515,29 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // The turn may have ended already; that is not a refusal.
                 (server?.acp ?? requireAcp()).cancelTurn(command.sessionId, command.turnId, { keepQueue: command.keepQueue === true });
                 (server?.early ?? requireEarly()).cancel(command.sessionId, command.turnId);
+                // A running clone has no turn: the backend names it by its call id, in the turn's place.
+                cloneRuns.cancel(command.turnId);
 
                 return "accepted";
             }
             case "clone": {
                 // The call stays open until the clone ends (the receipt says it was cut off until then): the folder it made is the answer.
                 return (async () => {
-                    await cloneRepo({
-                        approvedFolders: (JSON.parse(core.acpView()) as AcpView).consents.map((consent) => consent.folderPath),
-                        directory: command.directory,
-                        expiresAt: call.expiresAt,
-                        folderPath: command.folderPath,
-                        stagingRoot: path.join(app.getPath("userData"), "clone-staging"),
-                        url: command.url,
-                    });
+                    const signal = cloneRuns.begin(call.callId);
+
+                    try {
+                        await cloneRepo({
+                            approvedFolders: (JSON.parse(core.acpView()) as AcpView).consents.map((consent) => consent.folderPath),
+                            directory: command.directory,
+                            expiresAt: call.expiresAt,
+                            folderPath: command.folderPath,
+                            signal,
+                            stagingRoot: path.join(app.getPath("userData"), "clone-staging"),
+                            url: command.url,
+                        });
+                    } finally {
+                        cloneRuns.end(call.callId);
+                    }
 
                     return "accepted" as const;
                 })();

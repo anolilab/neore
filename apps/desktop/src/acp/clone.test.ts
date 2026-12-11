@@ -6,7 +6,21 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { RunGit } from "./clone";
-import { CLONE_TIMEOUT_MS, cloneRepo, GIT_FAILED, gitArguments, gitEnvironment, gitFailure, NEEDS_SIGN_IN, NOT_FOUND, runGit, UNREACHABLE } from "./clone";
+import {
+    CANCELLED,
+    CLONE_TIMEOUT_MS,
+    cloneRepo,
+    CloneRuns,
+    EARLY_CANCEL_MS,
+    GIT_FAILED,
+    gitArguments,
+    gitEnvironment,
+    gitFailure,
+    NEEDS_SIGN_IN,
+    NOT_FOUND,
+    runGit,
+    UNREACHABLE,
+} from "./clone";
 
 const STAGING_PHRASE = /^the clone's staging folder could not be made on this computer$/u;
 const QUOTED_FROM_GIT = /someone|corp\.example|\.ssh/u;
@@ -398,5 +412,150 @@ describe(gitFailure, () => {
         expect(phrase).not.toMatch(QUOTED_FROM_GIT);
         // The core signs the first 200 characters of what it is given.
         expect(phrase.length).toBeLessThanOrEqual(200);
+    });
+});
+
+describe("cancelling a clone", () => {
+    it("stops git and answers the cancel phrase, not what git had printed before it was killed", async ({ skip }) => {
+        if (process.platform === "win32") {
+            skip();
+        }
+
+        const bin = await mkdtemp(path.join(tmpdir(), "neore-fake-git-"));
+
+        try {
+            // A git that has said something that reads as a refused connection and then hangs.
+            await writeFile(path.join(bin, "git"), "#!/bin/sh\necho 'fatal: unable to access: Failed to connect' >&2\nexec sleep 30\n");
+            await chmod(path.join(bin, "git"), 0o755);
+
+            const controller = new AbortController();
+            const running = runGit(["clone"], { PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` }, 60_000, controller.signal);
+
+            setTimeout(() => {
+                controller.abort();
+            }, 200);
+
+            await expect(running).rejects.toThrow(CANCELLED);
+        } finally {
+            await rm(bin, { force: true, recursive: true });
+        }
+    });
+
+    it("starts nothing when the cancel came first", async () => {
+        const controller = new AbortController();
+        let ran = false;
+
+        controller.abort();
+
+        await expect(
+            cloneRepo(
+                { ...request(), signal: controller.signal },
+                async () => {
+                    ran = true;
+                },
+                {},
+            ),
+        ).rejects.toThrow(CANCELLED);
+        expect(ran).toBe(false);
+        expect(await readdir(shared)).toEqual([]);
+    });
+
+    it("removes what a cancelled clone had made in the staging folder and in the shared one", async () => {
+        const controller = new AbortController();
+        const run: RunGit = async (args) => {
+            await mkdir(args.at(-1) as string);
+            await writeFile(path.join(args.at(-1) as string, "half"), "x");
+            controller.abort();
+
+            throw new Error(CANCELLED);
+        };
+
+        await expect(cloneRepo({ ...request(), signal: controller.signal }, run, {})).rejects.toThrow(CANCELLED);
+        expect(await readdir(shared)).toEqual([]);
+        expect(await readdir(path.join(staging, "clones"))).toEqual([]);
+    });
+
+    it("does not move a finished clone in when the cancel came as git ended", async () => {
+        const controller = new AbortController();
+        const run: RunGit = async (args) => {
+            await mkdir(args.at(-1) as string);
+            await writeFile(path.join(args.at(-1) as string, "README.md"), "x");
+            controller.abort();
+        };
+
+        await expect(cloneRepo({ ...request(), signal: controller.signal }, run, {})).rejects.toThrow(CANCELLED);
+        expect(await readdir(shared)).toEqual([]);
+        expect(await readdir(path.join(staging, "clones"))).toEqual([]);
+    });
+
+    it("leaves a clone alone that was already moved in", async () => {
+        const controller = new AbortController();
+        const run: RunGit = async (args) => {
+            await mkdir(args.at(-1) as string);
+            await writeFile(path.join(args.at(-1) as string, "README.md"), "x");
+        };
+
+        await cloneRepo({ ...request(), signal: controller.signal }, run, {});
+        controller.abort();
+
+        expect(await readdir(path.join(shared, "neore"))).toEqual(["README.md"]);
+    });
+});
+
+describe(CloneRuns, () => {
+    it("aborts the clone the call id names and no other", () => {
+        const runs = new CloneRuns();
+        const first = runs.begin("call-1");
+        const second = runs.begin("call-2");
+
+        runs.cancel("call-1");
+
+        expect(first.aborted).toBe(true);
+        expect(second.aborted).toBe(false);
+    });
+
+    it("meets a cancel that arrived before its clone started", () => {
+        const runs = new CloneRuns();
+
+        runs.cancel("call-1");
+
+        expect(runs.begin("call-1").aborted).toBe(true);
+        // Used once: a later clone under the same id would be a different call.
+        runs.end("call-1");
+
+        expect(runs.begin("call-1").aborted).toBe(false);
+    });
+
+    it("forgets a cancel nobody asked for after a while, so an ordinary Stop leaves nothing behind", () => {
+        let now = 1_000_000;
+        const runs = new CloneRuns(() => now);
+
+        runs.cancel("a-turn");
+        now += EARLY_CANCEL_MS + 1;
+        // Another id is cancelled later; the old note is pruned then.
+        runs.cancel("another-turn");
+
+        expect(runs.begin("a-turn").aborted).toBe(false);
+    });
+
+    it("keeps only the newest few cancels that no clone claimed", () => {
+        const runs = new CloneRuns();
+
+        for (let index = 0; index < 60; index += 1) {
+            runs.cancel(`turn-${index}`);
+        }
+
+        expect(runs.begin("turn-0").aborted).toBe(false);
+        expect(runs.begin("turn-59").aborted).toBe(true);
+    });
+
+    it("does not abort a clone that has ended", () => {
+        const runs = new CloneRuns();
+        const signal = runs.begin("call-1");
+
+        runs.end("call-1");
+        runs.cancel("call-1");
+
+        expect(signal.aborted).toBe(false);
     });
 });
