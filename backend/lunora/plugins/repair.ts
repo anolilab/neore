@@ -16,6 +16,7 @@ import { liveHashOf, pluginSkillsByKey } from "./live-hash";
 import type { PluginSkills, SkillKeyCache } from "./live-hash";
 import { requireOwnerShard } from "./owner-shard";
 import { patchRow } from "../lib/patch";
+import { ensureSkillRows } from "../skills/create-skill";
 import { patchInstallIf, STALE } from "./held-install";
 import { markerFor } from "./logic";
 import { detachSkill } from "./set-aside";
@@ -44,6 +45,18 @@ export const childIdByMarker = async (
         .first();
 
     return row && row.userId === userId ? (row._id as string) : undefined;
+};
+
+/**
+ * A skill found by its marker may belong to a create that stopped before its stats, history or owner row were written (the skill row
+ * commits first): completes them, as the create's own retry does.
+ */
+const completeSkillRows = async (ctx: MutationCtx, row: { entryKey: string; kind: ChildKind }, skills: PluginSkills): Promise<void> => {
+    const skill = row.kind === "skill" ? skills.get(row.entryKey) : undefined;
+
+    if (skill) {
+        await ensureSkillRows(ctx, skill, true);
+    }
 };
 
 /**
@@ -164,6 +177,7 @@ const repairStoppedUpdate = async (ctx: MutationCtx, install: Doc<"pluginInstall
             continue;
         }
 
+        await completeSkillRows(ctx, row, skills);
         await ctx.db.patch("pluginItems", row._id as Id<"pluginItems">, { itemId: childId, state: "created" });
         linked += 1;
     }
@@ -208,12 +222,14 @@ export const DETACH_PER_CALL = 5;
  * link goes. A dropped group chat is detached by nothing in place: its link goes only when its thread is gone or never made, and
  * stays while the thread exists, as update leaves it. At most {@link DETACH_PER_CALL} children are handled; `more` says some remain.
  */
-const detachDropped = async (
+export const detachDropped = async (
     ctx: MutationCtx,
     installId: string,
     userId: string,
     rows: Link[],
     fileKeys: ReadonlySet<string>,
+    /** `"leave"` skips a set-aside skill (it is deleted only once the creates are done), `"only"` handles nothing else. */
+    setAside: "leave" | "only" = "leave",
 ): Promise<{ kept: string[]; more: boolean }> => {
     const kept: string[] = [];
     let handled = 0;
@@ -233,6 +249,15 @@ const detachDropped = async (
             }
         }
 
+        const skill =
+            row.state === "created" && row.kind === "skill" ? await ctx.db.skills.findFirst({ consistency: "primary", where: { pluginMarker: marker } }) : null;
+        const isSetAside = skill !== null && skill.userId === userId && skill.pluginSetAsideAt !== undefined;
+
+        // A set-aside skill waits for the creates: deleting it now loses it when a create then stops on a rate limit.
+        if (setAside === "only" ? !isSetAside : isSetAside) {
+            continue;
+        }
+
         if (handled >= DETACH_PER_CALL) {
             return { kept, more: true };
         }
@@ -240,8 +265,6 @@ const detachDropped = async (
         handled += 1;
 
         if (row.state === "created" && row.kind === "skill") {
-            const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { pluginMarker: marker } });
-
             if (skill && skill.userId === userId) {
                 // A skill the update set aside is deleted when still sure to go, as the update's own removal would; any other is kept.
                 const deleted = skill.pluginSetAsideAt !== undefined && (await dropSetAsideSkill(ctx, skill, row, userId));
@@ -395,8 +418,21 @@ export const repairRows = async (
             continue;
         }
 
+        await completeSkillRows(ctx, row, skills);
         await ctx.db.patch("pluginItems", row._id as Id<"pluginItems">, { itemId: childId, state: "created" });
         linked += 1;
+    }
+
+    // With nothing left to create, a skill the update set aside and the file dropped is deleted now. With children still to create it
+    // waits for the action to finish them (`settleDroppedSetAside`): a create that stops on a rate limit must not cost the old skill.
+    if (fileKeys !== undefined && missing.length === 0) {
+        const late = await detachDropped(ctx, installId, userId, allRows as Link[], fileKeys, "only");
+
+        kept.push(...late.kept);
+
+        if (late.more) {
+            return { kept, linked, missing: [], moreDropped: true, outdated: false, status: "needs-repair" };
+        }
     }
 
     const outdated = await anyOutdated(ctx, installId, entryHashes, missing);

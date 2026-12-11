@@ -1203,7 +1203,13 @@ export const purgeTriggerExecutions = internalMutation
  * (the rest goes on the scheduler). Returns how many runs went in this call. `deleteTrigger` rate-limits first; the bundle
  * rollback does not.
  */
-export const deleteTriggerRows = async (context: MutationCtx, triggerId: Id<"triggers">): Promise<number> => {
+export const deleteTriggerRows = async (
+    context: MutationCtx,
+    triggerId: Id<"triggers">,
+    // The route is a `.global()` write the shard transaction cannot take back. A caller that may still throw after this call hands the
+    // route to a job (`dropTriggerRoute`) that runs only once the shard's writes commit; the others delete it inline.
+    options: { routeInJob?: boolean } = {},
+): Promise<number> => {
     const { deleted, more } = await deleteRunBatch(context, triggerId);
 
     // Delete the trigger
@@ -1222,10 +1228,31 @@ export const deleteTriggerRows = async (context: MutationCtx, triggerId: Id<"tri
         await context.scheduler.runAfter(0, internal.lib.claim_once.purgeClaimsWithPrefix, { prefix: deliveryPrefix, scope: TRIGGER_DELIVERY_SCOPE });
     }
 
-    await deleteShardRoute(context, "trigger", triggerId);
+    if (options.routeInJob === true) {
+        // Retried with no cap: the route names a gone trigger, which the webhook answers as not found, but it is still a row to remove.
+        await runAfterWithRetry(context.scheduler, 0, internal.triggers.functions.dropTriggerRoute, { triggerId }, CLEANUP_RETRY);
+    } else {
+        await deleteShardRoute(context, "trigger", triggerId);
+    }
 
     return deleted;
 };
+
+/**
+ * Removes the shard route of a trigger `deleteTriggerRows` deleted with `routeInJob`, after that write committed. A trigger row that
+ * is still there keeps its route. A failed delete throws and is retried by the scheduler. Until it runs, the route names a trigger
+ * that is gone: the webhook handler reads the trigger on the owner's shard and answers a generic 404 without running anything.
+ */
+export const dropTriggerRoute = internalMutation
+    .input({ triggerId: v.string().max(200) })
+    .output(v.null())
+    .mutation(async ({ args: { triggerId }, ctx }) => {
+        if ((await ctx.db.get("triggers", triggerId as Id<"triggers">)) === null) {
+            await deleteShardRoute(ctx, "trigger", triggerId);
+        }
+
+        return null;
+    });
 
 /** Delete a trigger */
 export const deleteTrigger = authMutation

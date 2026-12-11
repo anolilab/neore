@@ -35,6 +35,9 @@ type GroupDeleteCursor = { cursor?: string; deltaCursor?: string; messagesDone: 
 
 const vAction = v.union(v.literal("create"), v.literal("delete"), v.literal("detach"), v.literal("keep-edited"), v.literal("same"), v.literal("update"));
 
+/** Calls the failure cleanup may make (`FAIL_LINKS_PER_CALL` links each): far past any bundle, so a loop that never ends cannot hold the action. */
+const FAIL_UPDATE_MAX_CALLS = 60;
+
 const vSchedulePoint = v.object({ cron: v.string(), timezone: v.string() });
 const previewStepFields = {
     action: vAction,
@@ -723,17 +726,35 @@ export const updatePlugin = authAction
                 }
             }
 
-            await ctx
-                .runMutation(internal.plugins.update_apply.failUpdate, {
-                    contentHash: hash,
-                    createKeys: [...createKeys],
-                    generation,
-                    installId: installed.installId,
-                    // Skills still set aside keep the install for repair, which puts them back (or removes them with the new file).
-                    keepForRepair: keepForRepair || restoreIncomplete,
-                    partial: applied.length > 0 || skipped.length > 0 || importDone,
-                })
-                .catch(() => undefined);
+            // A few links a call: each call says where it stopped until the install is released. A call that throws leaves the install
+            // `updating`, as any lost failure step does, for its lease to lapse and repair to finish.
+            let failedAfter: string | undefined;
+            let failedAfterId: string | undefined;
+            let failedPartial = applied.length > 0 || skipped.length > 0 || importDone;
+
+            for (let call = 0; call < FAIL_UPDATE_MAX_CALLS; call += 1) {
+                const settled = await ctx
+                    .runMutation(internal.plugins.update_apply.failUpdate, {
+                        after: failedAfter,
+                        afterId: failedAfterId,
+                        contentHash: hash,
+                        createKeys: [...createKeys],
+                        generation,
+                        installId: installed.installId,
+                        // Skills still set aside keep the install for repair, which puts them back (or removes them with the new file).
+                        keepForRepair: keepForRepair || restoreIncomplete,
+                        partial: failedPartial,
+                    })
+                    .catch(() => undefined);
+
+                if (settled?.next === undefined) {
+                    break;
+                }
+
+                failedAfter = settled.next;
+                failedAfterId = settled.nextId;
+                failedPartial = settled.partial;
+            }
 
             ctx.log.event("plugins.update_failed", { applied: applied.length, keptForRepair: keepForRepair || restoreIncomplete, skipped: skipped.length });
 

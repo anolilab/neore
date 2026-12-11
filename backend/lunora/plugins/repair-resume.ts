@@ -25,7 +25,7 @@ import { refuseUnderKillSwitch } from "./gate";
 import { heldInstall, heldInstallForShardWrite, patchInstallIf, STALE } from "./held-install";
 import { pluginSkillsByKey } from "./live-hash";
 import { refuseWhileErasing, requireOwnerShard } from "./owner-shard";
-import { childIdByMarker, repairableNow, repairRows } from "./repair";
+import { childIdByMarker, detachDropped, repairableNow, repairRows } from "./repair";
 import { LEASE_MS, markerFor } from "./logic";
 import { vPluginItemKind } from "./validators";
 import { countKinds } from "./update-preview";
@@ -276,6 +276,9 @@ export const loadOwnSlugs = internalQuery
         return slugs;
     });
 
+/** Distinct skills from outside the plugin that one check looks up: a plugin has at most 9 group chats, so this is generous. */
+const OUTSIDE_SKILL_LOOKUPS = 20;
+
 /** The group chats among `entryKeys` of the install that still name a skill that is gone: a repair finishes partial while any remains. */
 export const groupsNamingGoneSkills = internalMutation
     .input({ entryKeys: v.array(v.string().max(256)).max(100), installId: v.string().max(128), userId: v.string().max(128) })
@@ -286,6 +289,29 @@ export const groupsNamingGoneSkills = internalMutation
         const installSkills = await pluginSkillsByKey(ctx, args.installId);
         const known = new Set([...installSkills.values()].map((skill) => skill._id as string));
         const dead: string[] = [];
+        // One primary lookup per distinct skill id, however many groups name it.
+        const outside = new Map<string, boolean>();
+
+        // A skill the owner added from outside the plugin is read; one that is gone from the primary is dead. Past the bound the rest
+        // are not looked up and read as gone, so the install stays partial and a later repair checks again.
+        const isGone = async (skillId: string): Promise<boolean> => {
+            if (known.has(skillId)) {
+                return false;
+            }
+
+            const cached = outside.get(skillId);
+
+            if (cached !== undefined) {
+                return cached;
+            }
+
+            const gone =
+                outside.size >= OUTSIDE_SKILL_LOOKUPS || !(await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: skillId as Id<"skills"> } }));
+
+            outside.set(skillId, gone);
+
+            return gone;
+        };
 
         for (const key of args.entryKeys) {
             const marker = markerFor(args.installId, key);
@@ -305,8 +331,7 @@ export const groupsNamingGoneSkills = internalMutation
             ];
 
             for (const skillId of named) {
-                // A skill the owner added from outside the plugin is read; one that is gone from the primary is dead.
-                if (!known.has(skillId) && !(await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: skillId as Id<"skills"> } }))) {
+                if (await isGone(skillId)) {
                     dead.push(key);
                     break;
                 }
@@ -318,8 +343,8 @@ export const groupsNamingGoneSkills = internalMutation
 
 /**
  * Points each group chat of the install at the skill repair made in place of a deleted one, exactly: `replacedItemId` on a skill link
- * is the id the group named, the link's `itemId` the new one. Order and every other participant stay. A link's old id is cleared once no
- * group of the install names it, so an interrupted call is finished by the next. Returns the install's linked group chats (entry keys).
+ * is the id the group named, the link's `itemId` the new one. Order and every other participant stay. The old id is cleared by
+ * `clearRemappedIds`, once these patches are committed, so an interrupted call is finished by the next. Returns the install's linked group chats (entry keys).
  * Bounded by the bundle limits: at most 9 skill links and 9 group chats.
  */
 export const remapGroupParticipants = internalMutation
@@ -344,7 +369,6 @@ export const remapGroupParticipants = internalMutation
         }
 
         const groups: string[] = [];
-        const named = new Set<string>();
 
         for (const link of page) {
             if (link.kind !== "group" || link.state !== "created") {
@@ -386,23 +410,84 @@ export const remapGroupParticipants = internalMutation
                     groupChat: { ...stored, participants, ...(synthesizerSkillId !== undefined && { synthesizerSkillId }) },
                 });
             }
+        }
 
-            for (const participant of participants) {
-                named.add(participant.skillId);
+        return groups;
+    });
+
+/**
+ * Clears a skill link's old id once no group of the install names it. A call of its own, after the group patches committed: those
+ * are shard-local and roll back with a failed call, while this write to a `.global()` row would not, and the next repair still needs
+ * the old id to find the groups. It reads the groups itself, so an interrupted remap clears nothing.
+ */
+export const clearRemappedIds = internalMutation
+    .input({ generation: v.number(), installId: v.string().max(128), userId: v.string().max(128) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        requireOwnerShard(args.userId, "repair");
+
+        const install = await heldInstall(ctx, args.installId as Id<"pluginInstalls">, args.generation);
+
+        if (install.userId !== args.userId) {
+            throw new LunoraError("NOT_FOUND", "That plugin is not installed");
+        }
+
+        const { page } = await ctx.db.pluginItems.findMany({ consistency: "primary", where: { installId: args.installId } });
+        const owed = page.filter((link) => link.state === "created" && link.replacedItemId);
+
+        if (owed.length === 0) {
+            return null;
+        }
+
+        const named = new Set<string>();
+
+        for (const link of page) {
+            if (link.kind !== "group" || link.state !== "created") {
+                continue;
             }
 
-            if (synthesizerSkillId !== undefined) {
-                named.add(synthesizerSkillId);
+            const thread = await ctx.db
+                .query("threads")
+                .withIndex("by_plugin_marker", (q) => q.eq("pluginMarker", markerFor(args.installId, link.entryKey)))
+                .first();
+            const stored = thread && thread.userId === args.userId ? thread.groupChat : undefined;
+
+            for (const skillId of [
+                ...(stored?.participants.map((participant) => participant.skillId) ?? []),
+                ...(stored?.synthesizerSkillId ? [stored.synthesizerSkillId] : []),
+            ]) {
+                named.add(skillId);
             }
         }
 
-        for (const link of page) {
-            if (link.state === "created" && link.replacedItemId && !named.has(link.replacedItemId)) {
+        for (const link of owed) {
+            if (!named.has(link.replacedItemId as string)) {
                 await ctx.db.patch("pluginItems", link._id, { replacedItemId: "" });
             }
         }
 
-        return groups;
+        return null;
+    });
+
+/**
+ * Deletes the skills the update set aside and the file dropped, once the repair's creates are done (`beginRepair` leaves them while a
+ * child is still to be made: a create stopped by a rate limit must not cost the old skill). A few a call; `more` says to call again.
+ */
+export const settleDroppedSetAside = internalMutation
+    .input({ fileKeys: v.array(v.string().max(256)), generation: v.number(), installId: v.string().max(128), userId: v.string().max(128) })
+    .output(v.object({ kept: v.array(v.string()), more: v.boolean() }))
+    .mutation(async ({ args, ctx }) => {
+        requireOwnerShard(args.userId, "repair");
+
+        const install = await heldInstall(ctx, args.installId as Id<"pluginInstalls">, args.generation);
+
+        if (install.userId !== args.userId) {
+            throw new LunoraError("NOT_FOUND", "That plugin is not installed");
+        }
+
+        const { page } = await ctx.db.pluginItems.findMany({ consistency: "primary", where: { installId: args.installId } });
+
+        return await detachDropped(ctx, args.installId, args.userId, page as never, new Set(args.fileKeys), "only");
     });
 
 /** The id of the child that carries a marker, if it exists and belongs to the owner: what a create that threw may have left behind. */
@@ -431,6 +516,8 @@ export const repairPlugin = authAction
     .output(
         v.object({
             created: v.array(v.string()),
+            /** The children made now, as install returns them: a new webhook's id and its one-time secret. */
+            items: v.array(v.object({ id: v.string(), key: v.string(), kind: vPluginItemKind, title: v.string(), webhookSecret: v.optional(v.string()) })),
             // Children an interrupted update meant to drop: now the person's own, no longer part of the plugin.
             kept: v.array(v.string()),
             status: v.union(v.literal("installed"), v.literal("needs-repair")),
@@ -439,7 +526,13 @@ export const repairPlugin = authAction
         }),
     )
     .action(async ({ args, ctx }) => {
-        const attempt = async (): Promise<{ created: string[]; kept: string[]; status: "installed" | "needs-repair"; unmatchedGroups: string[] }> => {
+        const attempt = async (): Promise<{
+            created: string[];
+            items: Awaited<ReturnType<typeof runBundleImport>>;
+            kept: string[];
+            status: "installed" | "needs-repair";
+            unmatchedGroups: string[];
+        }> => {
             if (ctx.user.activeOrganization) {
                 throw new LunoraError("UNPROCESSABLE", "Organization plugin installs are not available yet");
             }
@@ -488,6 +581,9 @@ export const repairPlugin = authAction
             const remapGroups = async (generation: number, installId: string): Promise<string[]> => {
                 const groups = await ctx.runMutation(internal.plugins.repair_resume.remapGroupParticipants, { generation, installId, userId });
 
+                // After the group patches committed, never in the same call.
+                await ctx.runMutation(internal.plugins.repair_resume.clearRemappedIds, { generation, installId, userId });
+
                 return groups.length === 0
                     ? []
                     : await ctx.runMutation(internal.plugins.repair_resume.groupsNamingGoneSkills, { entryKeys: groups, installId, userId });
@@ -502,7 +598,7 @@ export const repairPlugin = authAction
                         if (begun.unresolved.length > 0) {
                             await ctx.runMutation(internal.plugins.install_steps.markNeedsRepair, { generation: begun.generation, installId: begun.installId });
 
-                            return { created: [], kept, status: "needs-repair", unmatchedGroups };
+                            return { created: [], items: [], kept, status: "needs-repair", unmatchedGroups };
                         }
 
                         await ctx.runMutation(internal.plugins.repair_resume.finishRepair, {
@@ -511,7 +607,7 @@ export const repairPlugin = authAction
                             partial: begun.outdated || unmatchedGroups.length > 0,
                         });
 
-                        return { created: [], kept, status: "installed", unmatchedGroups };
+                        return { created: [], items: [], kept, status: "installed", unmatchedGroups };
                     } catch (error) {
                         await ctx
                             .runMutation(internal.plugins.install_steps.markNeedsRepair, { generation: begun.generation, installId: begun.installId })
@@ -532,7 +628,7 @@ export const repairPlugin = authAction
                     });
                 }
 
-                return { created: [], kept, status: begun.status, unmatchedGroups };
+                return { created: [], items: [], kept, status: begun.status, unmatchedGroups };
             }
 
             const missingKeys = new Set(begun.missing.map((entry) => entry.entryKey));
@@ -579,13 +675,26 @@ export const repairPlugin = authAction
                 const knownIds = new Map(begun.existing.map((row) => [row.entryKey, row.itemId] as const));
                 const created = await runBundleImport(entries, missingKeys, ops, { keepOnRateLimit: true, knownIds });
 
+                // The creates are done: the skills the update set aside and the file dropped can go now.
+                for (let more = true; more;) {
+                    const settled = await ctx.runMutation(internal.plugins.repair_resume.settleDroppedSetAside, {
+                        fileKeys: entries.map((entry) => entry.key),
+                        generation: begun.generation,
+                        installId: begun.installId,
+                        userId,
+                    });
+
+                    kept.push(...settled.kept);
+                    more = settled.more;
+                }
+
                 const unmatchedGroups = await remapGroups(begun.generation, begun.installId);
 
                 // A child whose pending hash is still unresolved keeps the install in needs-repair, with its target version unchanged.
                 if (begun.unresolved.length > 0) {
                     await ctx.runMutation(internal.plugins.install_steps.markNeedsRepair, { generation: begun.generation, installId: begun.installId });
 
-                    return { created: created.map((item) => item.key), kept, status: "needs-repair", unmatchedGroups };
+                    return { created: created.map((item) => item.key), items: created, kept, status: "needs-repair", unmatchedGroups };
                 }
 
                 await ctx.runMutation(internal.plugins.repair_resume.finishRepair, {
@@ -594,7 +703,7 @@ export const repairPlugin = authAction
                     partial: begun.outdated || unmatchedGroups.length > 0,
                 });
 
-                return { created: created.map((item) => item.key), kept, status: "installed", unmatchedGroups };
+                return { created: created.map((item) => item.key), items: created, kept, status: "installed", unmatchedGroups };
             } catch (error) {
                 // Guarded: a lease that expired meanwhile makes this throw too, and the import's own error (and its retry hint) is the one to show.
                 await ctx

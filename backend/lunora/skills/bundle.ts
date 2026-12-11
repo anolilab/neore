@@ -39,16 +39,17 @@ import { MAX_LENGTH } from "../lib/validators";
 import type { BundleItem, SkillSource } from "./bundle-format";
 import { withPluginHeader } from "../plugins/export";
 import { heldInstall } from "../plugins/held-install";
+import { skillRowHash } from "../plugins/entry-hash";
 import { bodyHash } from "../plugins/logic";
 import { isSetAsideExempt } from "../plugins/set-aside";
 import { BUNDLE_LIMITS, buildBundleMarkdown, groupItemOf, isCustomModel, parseBundleMarkdown, skillItemOf, triggerItemOf } from "./bundle-format";
 import type { PlanEntry, PlanEnv } from "./bundle-plan";
-import { assertSelectionImportable, BundleImportError, mayRetryImport, planBundle, runBundleImport, skillLimitFor } from "./bundle-plan";
+import { assertSelectionImportable, BundleImportError, entryKey, mayRetryImport, planBundle, runBundleImport, skillLimitFor } from "./bundle-plan";
 import { isSelectableTextModel } from "@neore/ai/models";
 import { getToolRegistry } from "./jit-tool-loader";
 import { deleteTriggerRows } from "../triggers/functions";
 import { deleteSkillRows } from "./functions";
-import { canReadSkill } from "./access";
+import { canReadSkill, skillVisibility } from "./access";
 import { toSkillSlug } from "./markdown";
 import { pickFreeSlug } from "./slug";
 import { storedRow } from "../lib/stored-row";
@@ -334,7 +335,10 @@ export const loadBundleSources = internalQuery
         const notFound = (): never => {
             throw new LunoraError("NOT_FOUND", "One of the items to export was not found");
         };
-        const skills = await Promise.all(args.skillIds.map(async (skillId) => storedRow(await ctx.db.skills.findFirst({ where: { _id: skillId } }))));
+        // From the primary: an export that labels the file with a plugin's version reads the same state that version was judged on.
+        const skills = await Promise.all(
+            args.skillIds.map(async (skillId) => storedRow(await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: skillId } }))),
+        );
         const triggers = await Promise.all(args.triggerIds.map(async (triggerId) => await ctx.db.get("triggers", triggerId)));
         const threads = await Promise.all(args.groupChatIds.map(async (threadId) => await ctx.db.get("threads", threadId)));
 
@@ -507,6 +511,31 @@ export const exportBundle = authAction
                   triggerIds,
                   userId,
               });
+
+        // The version and the unedited verdict come from a later read than the content. They describe the content only if it did not move
+        // in between: it is read again, and a file whose items differ is refused instead of written under the plugin's name and version.
+        if (plugin) {
+            const again = await ctx.runQuery(internal.skills.bundle.loadBundleSources, {
+                groupChatIds,
+                skillIds: [...skillSources.keys()] as Id<"skills">[],
+                triggerIds,
+                userId,
+            });
+            const skillOf = (source: SkillSource, id: string): string => JSON.stringify(skillItemOf(source, { isKnownTool, slug: slugById.get(id) }));
+            const unchanged =
+                JSON.stringify(again.triggers) === JSON.stringify(sources.triggers) &&
+                JSON.stringify(again.groupChats) === JSON.stringify(sources.groupChats) &&
+                again.skills.every((skill) => {
+                    const first = skillSources.get(skill.id);
+
+                    return first !== undefined && skillOf(skill, skill.id) === skillOf(first, skill.id);
+                });
+
+            if (!unchanged) {
+                throw new LunoraError("CONFLICT", "The plugin changed while it was being exported. Export it again.");
+            }
+        }
+
         const keyById = new Map((plugin?.keys ?? []).map((child) => [child.id, child.key] as const));
         const keyed = <T extends BundleItem>(item: T, id: string): T => {
             const key = keyById.get(id);
@@ -568,6 +597,8 @@ export const exportBundle = authAction
  */
 export const removeImportedItem = internalMutation
     .input({
+        /** A plugin rollback of a skill: the content hash the install planned for it. A skill that no longer matches, or is shared, was edited or shared meanwhile and is kept. */
+        expectedHash: v.optional(v.string().max(MAX_LENGTH.id)),
         id: v.string().max(MAX_LENGTH.id),
         kind: vKind,
         // A plugin rollback: the delete happens only while the action still holds the install, checked in this same mutation so a
@@ -576,7 +607,7 @@ export const removeImportedItem = internalMutation
         userId: v.string().max(MAX_LENGTH.id),
     })
     .output(v.object({ kept: v.boolean(), leaseLost: v.optional(v.boolean()) }))
-    .mutation(async ({ args: { id, kind, lease, userId }, ctx }) => {
+    .mutation(async ({ args: { expectedHash, id, kind, lease, userId }, ctx }) => {
         const forbidden = (): never => {
             throw new LunoraError("FORBIDDEN", "Not authorized to remove this item");
         };
@@ -595,6 +626,12 @@ export const removeImportedItem = internalMutation
 
             if (skill && skill.userId !== userId) {
                 return forbidden();
+            }
+
+            // A plugin's rollback keeps a skill the owner edited or shared since it was created (another tab): it stays linked by its marker,
+            // and repair reads it as an edited child. A plain bundle import keeps its rollback as it was: it passes no hash.
+            if (skill && expectedHash !== undefined && ((await skillRowHash(skill)) !== expectedHash || skillVisibility(skill) !== "private")) {
+                return { kept: true };
             }
 
             if (skill) {
@@ -678,7 +715,8 @@ export const planFor = async (
     selected: ReadonlySet<string> | undefined,
     // `ownSlugs`: the slug each of the plugin's installed skills holds, by entry key. An update may keep it under that key only.
     // `freedSlugs`: slugs of skills an update removes before it creates, so a new skill may take them and they do not count against the limit.
-    options: { freedSlugs?: ReadonlyArray<string>; ownSlugs?: ReadonlyArray<{ entryKey: string; slug: string }> } = {},
+    // `selectAll`: plan as if every entry were picked, so the skill quota applies to the whole file (a plugin installs all of its entries).
+    options: { freedSlugs?: ReadonlyArray<string>; ownSlugs?: ReadonlyArray<{ entryKey: string; slug: string }>; selectAll?: boolean } = {},
 ): Promise<{ bundle: { description: string; name: string }; entries: PlanEntry[]; env: PlanEnv }> => {
     const parsed = parseBundleMarkdown(markdown);
 
@@ -699,7 +737,12 @@ export const planFor = async (
         skillLimit: skillLimitFor(ctx.user),
     };
 
-    return { bundle: parsed.bundle, entries: planBundle(parsed.bundle, selected, env), env };
+    const picked =
+        selected === undefined && options.selectAll === true
+            ? new Set(parsed.bundle.entries.map((entry) => entryKey(entry.kind, entry.index, entry.declaredKey)))
+            : selected;
+
+    return { bundle: parsed.bundle, entries: planBundle(parsed.bundle, picked, env), env };
 };
 
 /**

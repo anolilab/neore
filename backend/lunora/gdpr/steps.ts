@@ -25,6 +25,7 @@ import { collectAcpSessionPages } from "../acp/gdpr";
 import { BROWSER_EXPORT_BYTES, browserExportPageKey, readAllBrowserPages } from "../browser/export-pages";
 import { readAllTaskSuggestionPages, taskSuggestionsExportPageKey, taskSuggestionsSectionBudget } from "../tasks/export-pages";
 import { collectAllFeedback } from "../feedback/gdpr";
+import { capPluginsToFile } from "../plugins/gdpr";
 import { collectAllTriggers } from "../triggers/export-pages";
 import { attachProjectRuleFiles, collectAllOwnedProjects, collectAllRepositories } from "../projects/export-pages";
 import {
@@ -636,6 +637,9 @@ const EXPORT_ACTIVITY_CAP = 5000;
 /** The export JSON is built whole in memory before it is stored; this is the largest one we will write. */
 const MAX_EXPORT_BYTES = 32 * 1024 * 1024;
 
+/** Held back from the file's size limit for the text the suggestion and chat-file splices add after the plugin section is measured. */
+const PLUGINS_SPLICE_SLACK_BYTES = 2048;
+
 /** The share of the export trigger run history may take; past it, the oldest runs are left out and marked as cut. */
 const TRIGGER_EXPORT_BYTES = 8 * 1024 * 1024;
 
@@ -1113,6 +1117,12 @@ export const generateExportFile = internalAction
         };
 
         const usageBytes = usageJson === undefined ? 0 : textBytes(usageJson);
+        // The plugin rows take what the other sections leave under the file's size limit (usage JSON included), before the suggestions and the
+        // chat files do: past it they are cut and the section says so, so the file is still written.
+        const withoutPlugins =
+            textBytes(JSON.stringify({ ...exportData, plugins: { installs: [], items: [], slots: [], truncated: true } }, null, 2)) + usageBytes;
+
+        exportData.plugins = capPluginsToFile(plugins, MAX_EXPORT_BYTES - withoutPlugins - PLUGINS_SPLICE_SLACK_BYTES);
         // The task suggestions, every page the workflow stored under the run's prefix (`tasks/export-pages.ts`), read from their objects.
         // They take what every section above leaves under the file's size limit (usage JSON included), up to their own share: past it the
         // history is cut and flagged (`taskSuggestionsCut`: the rows after the last page kept, accepted ones first, are left out) and the export is

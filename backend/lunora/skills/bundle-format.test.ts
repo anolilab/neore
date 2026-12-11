@@ -213,6 +213,14 @@ describe("refusals", () => {
         expect(!parsed.ok && parsed.errors.join(" ")).toMatch(RE_1);
     });
 
+    it("rejects a plugin version longer than an install stores", () => {
+        const header = (version: string) => `---\nbundle: 2\nplugin: daily-brief\npluginVersion: ${version}\ncontentHash: ${"a".repeat(64)}\nname: x\n---\n`;
+        const long = `1.2.${"3".repeat(40)}`;
+
+        expect(parseBundleMarkdown(header("1.2.3")).ok).toBe(true);
+        expect(parseBundleMarkdown(header(long)).ok).toBe(false);
+    });
+
     it("rejects a file that is not a bundle", () => {
         expect(parseBundleMarkdown("---\nname: a-skill\ndescription: d\n---\nbody").ok).toBe(false);
         expect(parseBundleMarkdown("just text").ok).toBe(false);
@@ -322,8 +330,8 @@ describe("only whitelisted fields are read", () => {
 
 describe("export builders", () => {
     const SECRETS = {
-        apiKey: "sk-live-1234567890",
-        basicAuthUrl: "https://user:hunter2@example.com/icon.png",
+        apiKey: "sk-live-1234567890", // secret-scanner:allow a fake value the export must leave out
+        basicAuthUrl: "https://user:hunter2@example.com/icon.png", // secret-scanner:allow a fake value the export must leave out
         botId: "bot_secret_9",
         connectorTool: "connector:github:create_issue",
         defaultValue: "default-token-xyz",

@@ -82,14 +82,20 @@ export const releaseSlotById = async (ctx: MutationCtx, slotId: Id<"pluginInstal
 
 /**
  * Moves the slot held for an install to another person. `moved` is false when that person already holds a slot for the plugin (a
- * live one: the caller drops the install instead); a leftover slot of theirs is deleted and the move retried. No slot is a move
- * done. `statements` is the D1 work the call did (a patch or delete reads before it writes), for the caller's budget.
+ * live one: the caller drops the install instead); a leftover slot of theirs is deleted and the move retried. An install no slot names
+ * (its create stopped between the install row and the slot) gets a slot of its own under the new person, so a concurrent install of
+ * the same plugin by them cannot take the plugin's place. `statements` is the D1 work the call did (a patch or delete reads before it
+ * writes), for the caller's budget.
  */
 export const moveInstallSlot = async (ctx: MutationCtx, installId: string, to: string): Promise<{ moved: boolean; statements: number }> => {
     const slot = await ctx.db.pluginInstallSlots.findFirst({ consistency: "primary", where: { installId } });
 
-    if (!slot || slot.userId === to) {
+    if (slot?.userId === to) {
         return { moved: true, statements: 1 };
+    }
+
+    if (!slot) {
+        return await claimSlotFor(ctx, installId, to);
     }
 
     try {
@@ -114,4 +120,47 @@ export const moveInstallSlot = async (ctx: MutationCtx, installId: string, to: s
     await ctx.db.patch("pluginInstallSlots", slot._id, { userId: to });
 
     return { moved: true, statements: 9 };
+};
+
+/** The slot of an install that has none: taken for the new owner, like a create takes it. At most 10 statements. */
+const claimSlotFor = async (ctx: MutationCtx, installId: string, to: string): Promise<{ moved: boolean; statements: number }> => {
+    const install = await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { _id: installId as Id<"pluginInstalls"> } });
+
+    // The slot read and the install read.
+    if (!install) {
+        return { moved: true, statements: 2 };
+    }
+
+    const insert = async () => await ctx.db.insert("pluginInstallSlots", { createdAt: ctx.now, installId, pluginSlug: install.pluginSlug, userId: to });
+
+    try {
+        await insert();
+
+        return { moved: true, statements: 4 };
+    } catch (error) {
+        if (!isUniqueViolation(error)) {
+            throw error;
+        }
+    }
+
+    const theirs = await ctx.db.pluginInstallSlots.findFirst({ consistency: "primary", where: { pluginSlug: install.pluginSlug, userId: to } });
+
+    // Two reads, the failed insert (2) and the other slot read.
+    if (!theirs || !(await isLeftover(ctx, theirs))) {
+        return { moved: false, statements: 6 };
+    }
+
+    await ctx.db.delete("pluginInstallSlots", theirs._id);
+
+    try {
+        await insert();
+    } catch (error) {
+        if (isUniqueViolation(error)) {
+            return { moved: false, statements: 10 };
+        }
+
+        throw error;
+    }
+
+    return { moved: true, statements: 10 };
 };

@@ -24,7 +24,7 @@ import { deleteSkillRatings } from "./rating-cascade";
 export const eraseSkillsForUser = async (ctx: MutationCtx, userId: string): Promise<void> => {
     // Direct userId tables
     const [skills, userSkills, invocations, learned] = await Promise.all([
-        ctx.db.skills.findMany({ where: { userId } }).then((result) => result.page),
+        ctx.db.skills.findMany({ consistency: "primary", where: { userId } }).then((result) => result.page),
         ctx.db
             .query("userSkills")
             .withIndex("by_user_and_skill", (q) => q.eq("userId", userId))

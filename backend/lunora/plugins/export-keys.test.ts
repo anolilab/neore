@@ -6,6 +6,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi } from "../../test/registered-api";
+import { internalQuery } from "../_generated/server";
 import { schemaWithShardedTables } from "../lib/test-schema";
 import { buildBundleMarkdown, parseBundleMarkdown } from "../skills/bundle-format";
 import { withPluginHeader } from "./export";
@@ -57,6 +58,11 @@ beforeAll(async () => {
         }
     }
 }, 60_000);
+
+/** A skill edit the wrapped plugin lookup makes before it answers: a write that lands between the export's two reads. */
+const between = vi.hoisted(() => {
+    return { edit: undefined as (() => Promise<void>) | undefined };
+});
 
 const procedureAt = (module: keyof typeof MODULES, name: string): never => {
     const procedure = registry.get(`${module}:${name}`);
@@ -140,6 +146,45 @@ describe("exporting an installed plugin", () => {
         } as never)) as { markdown: string };
 
         expect(exported.markdown).not.toContain("plugin: tuned-plugin");
+    });
+
+    it("refuses a file whose content changed between the read of the content and the read of the plugin's version", async () => {
+        const original = registry.get("plugins_export:pluginForSelection");
+        const { v } = await import("lunorash/server");
+        const wrapper = internalQuery
+            .input({ groupChatIds: v.array(v.string()), skillIds: v.array(v.string()), triggerIds: v.array(v.string()), userId: v.string() })
+            .output(v.any())
+            .query(async ({ args, ctx }) => {
+                const answer = await ctx.runQuery(original as never, args as never);
+
+                await between.edit?.();
+
+                return answer;
+            });
+        const skillIds = await harness.run(async (context: any) => {
+            const { page } = await context.db.skills.findMany({ where: { userId: OWNER } });
+
+            return page.map((row: { _id: string }) => row._id);
+        });
+
+        registry.set("plugins_export:pluginForSelection", wrapper);
+        between.edit = async () => {
+            await harness.run(async (context: any) => await context.db.patch("skills", skillIds[0], { instructions: "Edited right after the plugin lookup." }));
+        };
+
+        try {
+            await expect(
+                harness.withIdentity({ userId: OWNER } as never).action(procedureAt("skills_bundle", "exportBundle"), {
+                    groupChatIds: [],
+                    name: "Daily brief",
+                    skillIds,
+                    triggerIds: [],
+                } as never),
+            ).rejects.toThrow("changed while it was being exported");
+        } finally {
+            registry.set("plugins_export:pluginForSelection", original);
+            between.edit = undefined;
+        }
     });
 
     it("writes the installed skills under their declared keys, and the file reads back with the same keys", async () => {

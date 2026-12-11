@@ -123,7 +123,7 @@ export const previewPlugin = authAction
         requirePluginFeature(ctx.user.userId, "plugins");
 
         const { hash, header, name } = await checkPluginFile(args.markdown);
-        const { entries } = await planFor(ctx, args.markdown, undefined);
+        const { entries } = await planFor(ctx, args.markdown, undefined, { selectAll: true });
 
         assertNoToolConfig(entries);
         // The rules install applies: a preview that lists an entry install would refuse is refused here, naming the problem.
@@ -200,7 +200,7 @@ export const installPlugin = authAction
         }
 
         try {
-            const { entries } = await planFor(ctx, args.markdown, undefined);
+            const { entries } = await planFor(ctx, args.markdown, undefined, { selectAll: true });
 
             assertNoToolConfig(entries);
             const selected = new Set(entries.map((entry) => entry.key));

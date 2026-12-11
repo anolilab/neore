@@ -56,6 +56,9 @@ const PLUGIN_HEADER_KEYS = ["plugin", "pluginVersion", "contentHash"] as const;
 
 const PLUGIN_SLUG_RE = /^[a-z][a-z0-9-]{0,63}$/u;
 const PLUGIN_VERSION_RE = /^\d+\.\d+\.\d+$/u;
+
+/** The longest version an install or update stores (`createInstallRow`, `beginUpdate`): a longer one is refused in the header, not when it is applied. */
+export const PLUGIN_VERSION_MAX_LENGTH = 32;
 const CONTENT_HASH_RE = /^[0-9a-f]{64}$/u;
 
 /**
@@ -616,8 +619,8 @@ const readPluginHeader = (frontmatter: Record<string, unknown>): { header: Plugi
         errors.push("The plugin slug must be lowercase letters, digits and dashes, starting with a letter");
     }
 
-    if (!PLUGIN_VERSION_RE.test(header.version)) {
-        errors.push("The plugin version must be major.minor.patch");
+    if (!PLUGIN_VERSION_RE.test(header.version) || header.version.length > PLUGIN_VERSION_MAX_LENGTH) {
+        errors.push(`The plugin version must be major.minor.patch, at most ${String(PLUGIN_VERSION_MAX_LENGTH)} characters`);
     }
 
     if (!CONTENT_HASH_RE.test(header.contentHash)) {

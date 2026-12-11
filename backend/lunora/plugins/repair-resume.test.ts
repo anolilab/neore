@@ -1,12 +1,12 @@
 import { lunoraTest } from "@lunora/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
 import { removeImportedItem } from "../skills/bundle";
 import { createPluginSkill } from "../skills/create-skill";
 import { createInstallRow, markNeedsRepair, recordCreated, recordIntent } from "./install-steps";
 import { ROOT_SHARD_KEY, runInShard } from "../lib/shard-context";
-import { markerFor } from "./logic";
+import { LEASE_MS, markerFor } from "./logic";
 import { beginRepairRows } from "./repair-resume";
 
 const OWNER = "owner-a";
@@ -25,6 +25,7 @@ describe("repair: taking over a stopped install", () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         harness.close();
     });
 
@@ -128,7 +129,76 @@ describe("repair: taking over a stopped install", () => {
         expect(intentId).toBeTruthy();
     });
 
+    it("completes the stats, owner row and first history of a skill it adopts by marker", async () => {
+        const first = await run(
+            async (context) => await context.runMutation(createInstallRow, { contentHash: HASH, pluginSlug: SLUG, userId: OWNER, version: "1.0.0" }),
+        );
+
+        await run(
+            async (context) =>
+                await context.runMutation(recordIntent, {
+                    contentHash: HASH,
+                    entryKey: "skill:analyst",
+                    generation: first.generation,
+                    installId: first.installId,
+                    kind: "skill",
+                    userId: OWNER,
+                }),
+        );
+
+        const skillId = await run(
+            async (context) =>
+                await context.runMutation(createPluginSkill, {
+                    description: "Analyst",
+                    instructions: "Analyse.",
+                    isPremium: true,
+                    name: "Analyst",
+                    plan: "premium",
+                    pluginInstallId: first.installId,
+                    pluginMarker: markerFor(first.installId, "skill:analyst"),
+                    slug: "analyst",
+                    source: { type: "plugin" as const, version: "1.0.0" },
+                    userId: OWNER,
+                }),
+        );
+
+        // The create stopped after the skill row: none of its bookkeeping rows exist.
+        await run(async (context) => {
+            const history = await context.db.skillHistory.findMany({ where: { skillId } });
+            const owners = await context.db.userSkills.findMany({ where: { skillId } });
+            const stats = await context.db.skillStats.findMany({ where: { skillId } });
+
+            for (const row of history.page) {
+                await context.db.delete("skillHistory", row._id);
+            }
+
+            for (const row of owners.page) {
+                await context.db.delete("userSkills", row._id);
+            }
+
+            for (const row of stats.page) {
+                await context.db.delete("skillStats", row._id);
+            }
+        });
+        await run(async (context) => await context.runMutation(markNeedsRepair, { generation: first.generation, installId: first.installId }));
+        await run(async (context) => await beginRepairRows(context, OWNER, SLUG, HASH));
+
+        const rows = await run(async (context) => {
+            const history = await context.db.skillHistory.findMany({ where: { skillId } });
+            const owner = await context.db.userSkills.findMany({ where: { skillId, userId: OWNER } });
+            const stats = await context.db.skillStats.findMany({ where: { skillId } });
+
+            return { history: history.page, owner: owner.page, stats: stats.page };
+        });
+
+        expect(rows.history).toHaveLength(1);
+        expect(rows.owner).toMatchObject([{ enabled: true }]);
+        expect(rows.stats).toHaveLength(1);
+    });
+
     it("gives an entry the install never reached its own intent row, and holds the install while the action creates it", async () => {
+        vi.useFakeTimers({ now: 1_000_000, toFake: ["Date"] });
+
         const first = await run(
             async (context) => await context.runMutation(createInstallRow, { contentHash: HASH, pluginSlug: SLUG, userId: OWNER, version: "1.0.0" }),
         );
@@ -143,7 +213,7 @@ describe("repair: taking over a stopped install", () => {
         const install = await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: first.installId } }));
 
         expect(install).toMatchObject({ generation: first.generation + 1, status: "installing" });
-        expect(install?.leaseUntil).toBeGreaterThan(Date.now());
+        expect(install?.leaseUntil).toBe(1_000_000 + LEASE_MS);
 
         // A second repair (or an uninstall) cannot start while this one holds the lease.
         await expect(run(async (context) => await beginRepairRows(context, OWNER, SLUG, HASH, entries))).rejects.toThrow("still being installed");

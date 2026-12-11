@@ -123,7 +123,8 @@ describe("repair through the action", () => {
             pluginSlug: "daily-brief",
         } as never);
 
-        expect(result).toMatchObject({ status: "installed" });
+        // The result names what was made, as install does (a webhook's id and one-time secret travel the same way).
+        expect(result).toMatchObject({ created: [expect.any(String)], items: [{ kind: "skill", title: "analyst" }], status: "installed" });
 
         const restored = await run(async (context) => {
             const { page } = await context.db.skills.findMany({ where: { userId: OWNER } });

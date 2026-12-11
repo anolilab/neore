@@ -8,7 +8,7 @@ type Handler = { handler: (ctx: unknown, args: unknown) => Promise<string> };
 
 type PluginPage = { continueCursor?: string; hasMore?: boolean; installs: unknown[]; items: unknown[]; readBytes: number; slots: unknown[] };
 
-const exportWith = async (pluginQuery: (args: { cursor?: string; peek?: boolean }) => PluginPage) => {
+const exportWith = async (pluginQuery: (args: { cursor?: string; peek?: boolean }) => PluginPage, fillerBytes = 0) => {
     let written: Blob | undefined;
     const ctx = {
         runQuery: async (reference: { __lunoraRef?: string }, args: { cursor?: string; peek?: boolean }) => {
@@ -51,7 +51,7 @@ const exportWith = async (pluginQuery: (args: { cursor?: string; peek?: boolean 
 
     await (generateExportFile as unknown as Handler).handler(ctx, {
         browserPrefix: "gdpr-exports/browser-user-1/run-1/",
-        conversations: "",
+        conversations: "c".repeat(fillerBytes),
         files: {},
         profile: {},
         prompts: {},
@@ -60,6 +60,9 @@ const exportWith = async (pluginQuery: (args: { cursor?: string; peek?: boolean 
         userEmail: "user@example.test",
         userId: "user-1",
     });
+
+    // The real store refuses a blob past the limit (`maxSize`), so the size is part of the answer.
+    expect(written!.size).toBeLessThanOrEqual(32 * 1024 * 1024);
 
     return JSON.parse(await written!.text()) as { plugins: { items: unknown[]; slots: unknown[]; truncated: boolean } };
 };
@@ -100,5 +103,22 @@ describe("generateExportFile and the plugin rows", () => {
         });
 
         expect(file.plugins.slots).toEqual([{ createdAt: 1, pluginSlug: "daily-brief", userId: "user-1" }]);
+    });
+
+    it("cuts the plugin rows to what the rest of the export leaves under the file's size limit, and marks the section as cut", async () => {
+        const row = { entryKey: "x".repeat(100 * 1024) };
+        const file = await exportWith(
+            (args) => {
+                if (args.peek) {
+                    return { hasMore: false, installs: [], items: [], readBytes: 0, slots: [] };
+                }
+
+                return { installs: [], items: [row, row, row], readBytes: 10, slots: [] };
+            },
+            32 * 1024 * 1024 - 150 * 1024,
+        );
+
+        expect(file.plugins.truncated).toBe(true);
+        expect(file.plugins.items).toHaveLength(1);
     });
 });

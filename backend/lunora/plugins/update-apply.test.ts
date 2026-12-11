@@ -1,5 +1,5 @@
 import { lunoraTest } from "@lunora/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
 import { createPluginSkill } from "../skills/create-skill";
@@ -9,6 +9,26 @@ import { patchInstallIf } from "./held-install";
 import { diffUpdate, markerFor } from "./logic";
 import { loadInstalledForUpdate } from "./update";
 import { beginUpdate, failUpdate, finishUpdate, removeChild, updateSkillChild } from "./update-apply";
+
+// The fields each write to a skill row sets, in order: a version number must not advance ahead of the history row it describes.
+const skillWrites = vi.hoisted(() => {
+    return { calls: [] as string[][] };
+});
+
+vi.mock("../lib/patch", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../lib/patch")>();
+
+    return {
+        ...original,
+        patchRow: async (db: unknown, table: string, row: unknown, changes: object) => {
+            if (table === "skills") {
+                skillWrites.calls.push(Object.keys(changes));
+            }
+
+            return await original.patchRow(db as never, table as never, row as never, changes);
+        },
+    };
+});
 
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
@@ -69,6 +89,33 @@ describe("applying an update", () => {
         return { installId, skillId };
     };
 
+    it("takes the metadata lengths skill creation takes, so a file the planner accepted is not refused after the claim", async () => {
+        const { installId, skillId } = await installed();
+        const generation = await run(
+            async (context) => await context.runMutation(beginUpdate, { expectedGeneration: 1, installId, targetVersion: "1.1.0", userId: OWNER }),
+        );
+        const long = { category: "c".repeat(400), icon: "i".repeat(3000), tags: ["t".repeat(400)], version: "v".repeat(100) };
+
+        await run(
+            async (context) =>
+                await context.runMutation(updateSkillChild, {
+                    ...long,
+                    contentHash: await skillRowHash({ ...REVISED, ...long }),
+                    description: REVISED.description,
+                    entryKey: "skill:analyst",
+                    generation,
+                    installId,
+                    instructions: REVISED.instructions,
+                    name: REVISED.name,
+                    pluginVersion: "1.1.0",
+                    slug: REVISED.slug,
+                    userId: OWNER,
+                }),
+        );
+
+        expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }))).toMatchObject(long);
+    });
+
     it("rewrites an unedited skill in place, links the new hash, and returns the install to installed at the new version", async () => {
         const { installId, skillId } = await installed();
 
@@ -107,6 +154,92 @@ describe("applying an update", () => {
         expect(skill).toMatchObject({ instructions: REVISED.instructions, source: { type: "plugin", version: "1.1.0" } });
         expect(link).toMatchObject({ contentHash: await skillRowHash(REVISED), pendingHash: "" });
         expect(install).toMatchObject({ status: "installed", version: "1.1.0" });
+    });
+
+    it("advances the skill's version in the last write, after its history row, so a later throw cannot keep a version without its history", async () => {
+        const { installId, skillId } = await installed();
+        const generation = await run(
+            async (context) => await context.runMutation(beginUpdate, { expectedGeneration: 1, installId, targetVersion: "1.1.0", userId: OWNER }),
+        );
+
+        skillWrites.calls.length = 0;
+        await run(
+            async (context) =>
+                await context.runMutation(updateSkillChild, {
+                    contentHash: await skillRowHash(REVISED),
+                    description: REVISED.description,
+                    entryKey: "skill:analyst",
+                    generation,
+                    installId,
+                    instructions: REVISED.instructions,
+                    name: REVISED.name,
+                    pluginVersion: "1.1.0",
+                    slug: REVISED.slug,
+                    userId: OWNER,
+                }),
+        );
+
+        expect(skillWrites.calls).toHaveLength(2);
+        expect(skillWrites.calls[0]).not.toContain("currentVersion");
+        expect(skillWrites.calls[1]).toEqual(["currentVersion"]);
+
+        const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
+        const { page } = await run(async (context) => await context.db.skillHistory.findMany({ where: { skillId } }));
+
+        expect(skill?.currentVersion).toBe(2);
+        expect(page.map((row: { version: number }) => row.version).toSorted((a: number, b: number) => a - b)).toEqual([1, 2]);
+    });
+
+    it("settles links that share an entry key one by one across calls, skipping none", async () => {
+        const { installId } = await installed();
+        const generation = await run(
+            async (context) => await context.runMutation(beginUpdate, { expectedGeneration: 1, installId, targetVersion: "1.1.0", userId: OWNER }),
+        );
+
+        // Nothing makes an entry key unique on a link: twelve intents under one key, more than one call settles.
+        for (let index = 0; index < 12; index += 1) {
+            await run(
+                async (context) =>
+                    await context.runMutation(recordIntent, {
+                        contentHash: "b".repeat(64),
+                        entryKey: "skill:twin",
+                        generation,
+                        installId,
+                        kind: "skill",
+                        userId: OWNER,
+                    }),
+            );
+        }
+
+        let after: string | undefined;
+        let afterId: string | undefined;
+
+        for (;;) {
+            const settled = await run(
+                async (context) =>
+                    await context.runMutation(failUpdate, {
+                        after,
+                        afterId,
+                        contentHash: HASH,
+                        createKeys: ["skill:twin"],
+                        generation,
+                        installId,
+                        keepForRepair: false,
+                        partial: false,
+                    }),
+            );
+
+            if (settled.next === undefined) {
+                break;
+            }
+
+            after = settled.next;
+            afterId = settled.nextId;
+        }
+
+        const { page } = await run(async (context) => await context.db.pluginItems.findMany({ where: { installId } }));
+
+        expect(page.map((row: { entryKey: string }) => row.entryKey)).toEqual(["skill:analyst"]);
     });
 
     it("rewrites nothing while the account is being deleted, so no history row is left behind its sweep", async () => {
@@ -507,6 +640,59 @@ describe("applying an update", () => {
             generation: generation + 1,
             status: "needs-repair",
         });
+    });
+
+    it("failUpdate settles a large bundle's links a few a call, and releases the install only on the last call", async () => {
+        const { installId } = await installed();
+        const generation = await run(
+            async (context) => await context.runMutation(beginUpdate, { expectedGeneration: 1, installId, targetVersion: "1.1.0", userId: OWNER }),
+        );
+        const keys = Array.from({ length: 12 }, (_, index) => `skill:big-${String(index).padStart(2, "0")}`);
+
+        for (const entryKey of keys) {
+            await run(
+                async (context) =>
+                    await context.runMutation(recordIntent, { contentHash: "b".repeat(64), entryKey, generation, installId, kind: "skill", userId: OWNER }),
+            );
+        }
+
+        let after: string | undefined;
+        let calls = 0;
+
+        for (;;) {
+            const settled = await run(
+                async (context) =>
+                    await context.runMutation(failUpdate, {
+                        after,
+                        contentHash: HASH,
+                        createKeys: keys,
+                        generation,
+                        installId,
+                        keepForRepair: false,
+                        partial: false,
+                    }),
+            );
+
+            calls += 1;
+
+            if (settled.next === undefined) {
+                break;
+            }
+
+            // Still the update's: no other action may take it while the cleanup is under way.
+            expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }))).toMatchObject({
+                status: "updating",
+            });
+            after = settled.next;
+        }
+
+        // 13 links, five a call.
+        expect(calls).toBe(3);
+        expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }))).toMatchObject({ status: "installed" });
+
+        const { page } = await run(async (context) => await context.db.pluginItems.findMany({ where: { installId } }));
+
+        expect(page.map((row: { entryKey: string }) => row.entryKey)).toEqual(["skill:analyst"]);
     });
 
     it("failUpdate removes only the links of its own attempt, not an intent for a key it did not create", async () => {

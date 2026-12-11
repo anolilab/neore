@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
 import { patchRow } from "../lib/patch";
-import { createPluginTrigger } from "../triggers/functions";
+import { createPluginTrigger, dropTriggerRoute } from "../triggers/functions";
 import { triggerRowHash } from "./entry-hash";
 import { createInstallRow, finishInstall, recordCreated, recordIntent } from "./install-steps";
 import { markerFor } from "./logic";
@@ -22,6 +22,28 @@ vi.mock("../lib/shard-routes", async (importOriginal) => {
         },
         setShardRoute: async (_context: unknown, _kind: string, id: string) => {
             routes.set.push(id);
+        },
+    };
+});
+
+// What the links held when the old trigger's rows were deleted: a type change must settle its link after that delete.
+const deleteProbe = vi.hoisted(() => {
+    return { links: [] as { itemId?: string; pendingHash?: string }[] };
+});
+
+vi.mock("../triggers/functions", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../triggers/functions")>();
+
+    return {
+        ...original,
+        deleteTriggerRows: async (context: any, ...rest: [unknown, unknown?]) => {
+            const { page } = await context.db.pluginItems.findMany({ consistency: "primary", where: {} });
+
+            deleteProbe.links = page.map((row: { itemId?: string; pendingHash?: string }) => {
+                return { itemId: row.itemId, pendingHash: row.pendingHash };
+            });
+
+            return await (original.deleteTriggerRows as (...args: unknown[]) => Promise<number>)(context, ...rest);
         },
     };
 });
@@ -349,6 +371,12 @@ describe("rewriting a trigger of any type", () => {
         expect(after[0]).toMatchObject({ enabled: false, pluginInstallId: installId, pluginMarker: markerFor(installId, INSTALL_KEY), type: "webhook" });
         expect(after[0].cronExpression).toBeUndefined();
         expect(executions.page).toHaveLength(0);
+        // The old route is a global write: it goes in a job that runs once the shard commits, not inside the mutation.
+        expect(routes.deleted).not.toContain(triggerId);
+        expect(harness.scheduler.list().map((job) => job.args)).toContainEqual({ triggerId });
+
+        await run(async (context) => await context.runMutation(dropTriggerRoute, { triggerId }));
+
         expect(routes.deleted).toContain(triggerId);
         expect(routes.set).toContain(after[0]._id);
         expect(link).toMatchObject({ contentHash: await triggerRowHash(HOOK), itemId: after[0]._id, pendingHash: "" });
@@ -373,7 +401,28 @@ describe("rewriting a trigger of any type", () => {
         expect(result.webhookSecret).toBeUndefined();
         expect(after).toMatchObject({ cronExpression: DAILY.cronExpression, type: "schedule" });
         expect(after.webhookSecret).toBeUndefined();
-        expect(routes.deleted).toContain(triggerId);
+        expect(routes.deleted).not.toContain(triggerId);
+        expect(harness.scheduler.list().map((job) => job.args)).toContainEqual({ triggerId });
+    });
+
+    it("settles the link only after the old trigger's rows are deleted, so the link is the mutation's last global write", async () => {
+        const { installId, triggerId } = await installedWith(DAILY);
+
+        deleteProbe.links = [];
+        await rewrite(installId, HOOK);
+
+        // At the delete the link still names the old trigger and is pending; afterwards it names the new one.
+        expect(deleteProbe.links).toHaveLength(1);
+        expect(deleteProbe.links[0]?.pendingHash).not.toBe("");
+        expect(deleteProbe.links[0]?.itemId).toBe(triggerId);
+    });
+
+    it("keeps the route of a trigger that still exists when the route job runs", async () => {
+        const { triggerId } = await installedWith(HOOK);
+
+        await run(async (context) => await context.runMutation(dropTriggerRoute, { triggerId }));
+
+        expect(routes.deleted).not.toContain(triggerId);
     });
 
     it("keeps the old webhook and its route when the replacement cannot be made", async () => {

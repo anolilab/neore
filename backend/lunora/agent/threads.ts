@@ -508,7 +508,8 @@ export const deleteAllForThreadIdAsync = internalMutation
         pluginGeneration: v.optional(v.number()),
         // Set only by a plugin uninstall, which drives every page itself: the first call rechecks, in its transaction, that the group
         // is still the plugin's and still empty, and detaches and keeps it otherwise (`kept`). An incomplete page returns its
-        // continuation (`next`) for the caller to pass back instead of scheduling the next page, so one party owns the pagination.
+        // continuation (`next`) for the caller to pass back, so one party owns the pagination until the thread row is gone; the pages after that go
+        // to the scheduled chain, so a caller that dies then leaves nothing behind.
         // Ordinary deletes leave it unset and keep their scheduled chain.
         pluginInstallId: v.optional(v.string()),
     })
@@ -551,15 +552,16 @@ export const deleteAllForThreadIdAsync = internalMutation
 
             let fenced = false;
 
-            if (!message && !pin && args.pluginGeneration !== undefined) {
+            if (args.pluginGeneration !== undefined) {
                 const install = await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { _id: args.pluginInstallId as Id<"pluginInstalls"> } });
 
-                // A caller that lost the install writes nothing: the action that took it over decides this group.
+                // Before any write, the keeping of a busy group included (it clears the marker and detaches skills): a caller that lost the
+                // install writes nothing, and the action that took it over decides this group.
                 if (!install || install.generation !== args.pluginGeneration) {
                     return { isDone: true, kept: true };
                 }
 
-                fenced = args.expectedGroupFingerprint !== undefined && groupFingerprint(group) !== args.expectedGroupFingerprint;
+                fenced = !message && !pin && args.expectedGroupFingerprint !== undefined && groupFingerprint(group) !== args.expectedGroupFingerprint;
             }
 
             if (message || pin || fenced) {
@@ -639,7 +641,10 @@ export const deleteAllForThreadIdAsync = internalMutation
             // The purge's first page ended the organization share (and set `deletingAt`, which sharing refuses), so the grants'
             // revoke does not end it again: that would spend global statements this page has already planned for the pin routes.
             await revokeThreadGrants(ctx, args.threadId, { purge: true, shareEnded: true });
-        } else if (args.pluginInstallId === undefined) {
+        } else if (args.pluginInstallId === undefined || messagesResult.isDone) {
+            // A plugin caller that drives the pages itself hands the rest to this chain once the thread row is gone: its leftovers (streams,
+            // pins, the isDone cleanup) are found by nothing else, and a caller that died after this page would never come back to them.
+            // It reports done: what is left no longer belongs to the plugin, and it continues without `pluginInstallId`.
             await ctx.scheduler.runAfter(0, internal.agent.threads.deleteAllForThreadIdAsync, {
                 cursor: messagesResult.cursor,
                 deltaCursor: streamResult.deltaCursor,
@@ -649,6 +654,8 @@ export const deleteAllForThreadIdAsync = internalMutation
                 streamsDone: streamResult.isDone,
                 threadId: args.threadId,
             });
+
+            return { isDone: args.pluginInstallId !== undefined };
         } else {
             return {
                 isDone,

@@ -122,4 +122,26 @@ describe("install slots", () => {
         expect(await run(async (context) => await moveInstallSlot(context, guest, "user"))).toStrictEqual({ moved: true, statements: 9 });
         expect(await run(async (context) => await moveInstallSlot(context, guest, "user"))).toStrictEqual({ moved: true, statements: 1 });
     });
+
+    it("claims a slot for the new owner of an install no slot names, so their own install of the plugin is refused", async () => {
+        const guest = await run(async (context) => (await context.db.insert("pluginInstalls", { ...install, pluginSlug: "brief", userId: "guest" })) as string);
+
+        expect(await run(async (context) => await moveInstallSlot(context, guest, "user"))).toMatchObject({ moved: true });
+        expect(await slotsOf("user")).toMatchObject([{ installId: guest, pluginSlug: "brief" }]);
+        await expect(run(async (context) => await claimInstallSlot(context, "user", "brief"))).rejects.toThrow("already installed");
+    });
+
+    it("reports a slot-less install as not moved while the new owner holds a live slot for the plugin", async () => {
+        const guest = await run(async (context) => {
+            const guestId = await context.db.insert("pluginInstalls", { ...install, pluginSlug: "brief", userId: "guest" });
+            const userId = await context.db.insert("pluginInstalls", { ...install, pluginSlug: "brief", userId: "user" });
+
+            await context.db.insert("pluginInstallSlots", { createdAt: 0, installId: userId, pluginSlug: "brief", userId: "user" });
+
+            return guestId as string;
+        });
+
+        expect(await run(async (context) => await moveInstallSlot(context, guest, "user"))).toMatchObject({ moved: false });
+        expect(await slotsOf("user")).toHaveLength(1);
+    });
 });

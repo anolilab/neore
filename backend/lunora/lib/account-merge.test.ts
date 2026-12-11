@@ -1920,6 +1920,8 @@ describe("reassignGlobalRows", () => {
         it("skips an install an action holds, asks to be tried again, and finishes once the lease has ended", async () => {
             const harness = open();
 
+            vi.useFakeTimers({ now: 1_000_000, toFake: ["Date"] });
+
             try {
                 const { held, settled } = await harness.run(async (context: any) => {
                     const heldId = await context.db.insert("pluginInstalls", {
@@ -1951,6 +1953,7 @@ describe("reassignGlobalRows", () => {
                 expect(after.busy).toBeUndefined();
                 expect(end.every((row: any) => row.userId === "user")).toBe(true);
             } finally {
+                vi.useRealTimers();
                 harness.close();
             }
         });

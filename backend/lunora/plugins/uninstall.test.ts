@@ -593,27 +593,91 @@ describe("uninstall", () => {
         });
 
         // A group with pins is kept at its first page, so the continuation is driven from the state a first page of an empty group
-        // leaves: messages and streams done, pins still to go.
-        const pages: { isDone: boolean; next?: object }[] = [];
-        let next: object | undefined = { messagesDone: true, pinsDone: false, streamsDone: true };
+        // leaves: messages and streams done, pins still to go. The thread row is gone by then, so the page hands the rest to the
+        // scheduled chain (which a caller that died could not lose) and reports done.
+        const first = await run(
+            async (context) =>
+                await context.runMutation(deleteAllForThreadIdAsync, {
+                    messagesDone: true,
+                    pinsDone: false,
+                    pluginInstallId: installId,
+                    streamsDone: true,
+                    threadId,
+                }),
+        );
 
-        for (;;) {
-            const page = await run(async (context) => await context.runMutation(deleteAllForThreadIdAsync, { ...next, pluginInstallId: installId, threadId }));
+        expect(first).toEqual({ isDone: true });
 
-            pages.push(page);
+        const jobs = harness.scheduler.list().filter((job) => (job.args as { threadId?: string }).threadId === threadId);
+
+        expect(jobs).toHaveLength(1);
+        expect(jobs[0]!.args).not.toHaveProperty("pluginInstallId");
+
+        let next: object | undefined = jobs[0]!.args as object;
+
+        for (let call = 0; call < 10; call += 1) {
+            const page = await run(async (context) => await context.runMutation(deleteAllForThreadIdAsync, next as never));
 
             if (page.isDone) {
                 break;
             }
 
-            next = page.next;
+            next = harness.scheduler.list().findLast((job) => (job.args as { threadId?: string }).threadId === threadId)!.args as object;
         }
 
-        expect(pages.length).toBeGreaterThan(1);
-        expect(pages[0]).toMatchObject({ isDone: false, next: expect.any(Object) });
         const { page: pins } = await run(async (context) => await context.db.threadPins.findMany({ where: { threadId } }));
 
         expect(pins).toHaveLength(0);
+    });
+
+    it("hands the streams of a deleted group to the scheduled chain once its thread row is gone", async () => {
+        const { installId, skillId } = await installed();
+        const secondSkillId = await run(
+            async (context) =>
+                await context.runMutation(createPluginSkill, {
+                    description: "Critic",
+                    instructions: "Critique.",
+                    isPremium: true,
+                    name: "Critic",
+                    plan: "premium",
+                    pluginInstallId: installId,
+                    pluginMarker: markerFor(installId, "skill:critic"),
+                    slug: "critic",
+                    source: { type: "plugin" as const, version: "1.0.0" },
+                    userId: OWNER,
+                }),
+        );
+        const { threadId } = await run(
+            async (context) =>
+                await context.runMutation(createPluginGroupChat, {
+                    mode: "round-robin",
+                    model: "claude-haiku-5-5",
+                    plan: "premium",
+                    pluginInstallId: installId,
+                    pluginMarker: markerFor(installId, "group:streams"),
+                    skillIds: [skillId, secondSkillId],
+                    title: "Streaming panel",
+                    userId: OWNER,
+                }),
+        );
+
+        await run(async (context) => {
+            await context.db.insert("streamingMessages", {
+                order: 0,
+                state: { kind: "streaming", lastHeartbeat: Date.now() },
+                stateKind: "streaming",
+                stepOrder: 0,
+                threadId,
+                userId: OWNER,
+            } as never);
+        });
+
+        const page = await run(async (context) => await context.runMutation(deleteAllForThreadIdAsync, { pluginInstallId: installId, threadId }));
+
+        // The thread row went on this page, but the streams are not finished (one more pass finds none): a scheduled job takes that over.
+        expect(page).toEqual({ isDone: true });
+        expect(await run(async (context) => await context.db.threads.findFirst({ where: { _id: threadId } }))).toBeNull();
+        expect(harness.scheduler.list().map((job) => job.args)).toContainEqual(expect.objectContaining({ messagesDone: true, streamsDone: false, threadId }));
     });
 
     it("keeps a group that has pins but no messages, detached, because its deletion would need a second page", async () => {

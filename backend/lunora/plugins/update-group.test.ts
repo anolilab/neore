@@ -405,6 +405,28 @@ describe("plugin update with group chats", () => {
             expect(group.pluginInstallId).toBeTruthy();
         });
 
+        it("writes nothing for a caller that lost the install, even when the group has gained a message", async () => {
+            await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
+
+            const group = await firstGroup();
+            const row = await installRow();
+
+            await addMessage(group._id);
+
+            const page = await deletePage({
+                detachSkills: true,
+                pluginGeneration: row.generation + 1,
+                pluginInstallId: row._id,
+                threadId: group._id,
+            });
+
+            expect(page).toMatchObject({ isDone: true, kept: true });
+            // Keeping a busy group clears its marker and detaches its skills: a stale caller does neither.
+            expect(await firstGroup()).toMatchObject({ pluginInstallId: group.pluginInstallId, pluginMarker: group.pluginMarker });
+            expect(await markerOf("analyst")).toBeTruthy();
+            expect(await markerOf("critic")).toBeTruthy();
+        });
+
         it("never stops a later page", async () => {
             await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
 

@@ -2334,9 +2334,9 @@ const PLUGIN_MERGE_CHILDREN = 4;
 
 /**
  * The most statements one install of a page can cost: the target read (1), the links read (1), up to `PLUGIN_MERGE_CHILDREN` links
- * moved (2 each), a leftover slot move (9) and the install patch (2).
+ * moved (2 each), a leftover slot move or claim (10) and the install patch (2).
  */
-const PLUGIN_MERGE_INSTALL_STATEMENTS = 2 + PLUGIN_MERGE_CHILDREN * 2 + 9 + 2;
+const PLUGIN_MERGE_INSTALL_STATEMENTS = 2 + PLUGIN_MERGE_CHILDREN * 2 + 10 + 2;
 
 /**
  * The statements a page may reach, the page's own read included. Half the 50 an invocation may send: the call that runs the page has
@@ -2357,16 +2357,17 @@ export const mergePluginInstallsPage = async (ctx: MutationCtx, from: string, to
     let busy = false;
 
     for (const install of page.slice(0, PLUGIN_MERGE_INSTALLS)) {
-        // The rest of the installs wait for the next call: it finds them again, as the installs moved are no longer the guest's.
-        if (statements + PLUGIN_MERGE_INSTALL_STATEMENTS > PLUGIN_MERGE_STATEMENT_CEILING) {
-            return { done: false, statements, ...(busy && { busy }) };
-        }
-
-        // An action holding the install (a live lease) is using its rows: left alone this page, and found again by a later one.
+        // An action holding the install (a live lease) is using its rows: left alone this page, and found again by a later one. Checked
+        // before the ceiling, so a held install behind the ceiling still reports `busy` and is not taken for done.
         if (install.leaseUntil !== undefined && install.leaseUntil > ctx.now) {
             busy = true;
 
             continue;
+        }
+
+        // The rest of the installs wait for the next call: it finds them again, as the installs moved are no longer the guest's.
+        if (statements + PLUGIN_MERGE_INSTALL_STATEMENTS > PLUGIN_MERGE_STATEMENT_CEILING) {
+            return { done: false, statements, ...(busy && { busy }) };
         }
 
         const installId = install._id as string;

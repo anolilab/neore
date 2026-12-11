@@ -9,6 +9,7 @@ import type { ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/internal";
 import { BundleImportError } from "../skills/bundle-plan";
 import type { BundleOps } from "../skills/bundle-plan";
+import { skillRowHash } from "./entry-hash";
 import { markerFor } from "./logic";
 import type { ChildKind } from "./logic";
 
@@ -61,12 +62,13 @@ export const childOps = (ctx: ActionCtx, options: ChildOptions): BundleOps => {
 
     // A create that failed for another reason can follow a takeover, so each delete checks, in the mutation that deletes, that this
     // action still holds the install.
-    const remove = async (id: string, kind: ChildKind): Promise<{ kept: boolean; leaseLost?: boolean } | undefined> => {
+    // `expectedHash`: for a skill, the content the install planned, so a rollback keeps one the owner edited or shared meanwhile.
+    const remove = async (id: string, kind: ChildKind, expectedHash?: string): Promise<{ kept: boolean; leaseLost?: boolean } | undefined> => {
         if (lostLease) {
             return undefined;
         }
 
-        const outcome = await ctx.runMutation(internal.skills.bundle.removeImportedItem, { id, kind, lease: { generation, installId }, userId });
+        const outcome = await ctx.runMutation(internal.skills.bundle.removeImportedItem, { expectedHash, id, kind, lease: { generation, installId }, userId });
 
         if (outcome.leaseLost === true) {
             lostLease = true;
@@ -76,7 +78,7 @@ export const childOps = (ctx: ActionCtx, options: ChildOptions): BundleOps => {
     };
 
     /** One child: its intent first, then the create, then its link to the child. */
-    const linked = async <T extends { id: string }>(kind: ChildKind, key: string, create: () => Promise<T>): Promise<T> => {
+    const linked = async <T extends { id: string }>(kind: ChildKind, key: string, create: () => Promise<T>, expectedHash?: string): Promise<T> => {
         const intentId = await keepLease(async () => await intentFor(key, kind));
         let created: T;
 
@@ -101,7 +103,7 @@ export const childOps = (ctx: ActionCtx, options: ChildOptions): BundleOps => {
                 }
 
                 if (childId !== null) {
-                    const removed = await remove(childId, kind)
+                    const removed = await remove(childId, kind, expectedHash)
                         .then((outcome) => outcome !== undefined && !outcome.kept)
                         .catch(() => false);
 
@@ -122,7 +124,7 @@ export const childOps = (ctx: ActionCtx, options: ChildOptions): BundleOps => {
             // The child is not in the import's rollback list yet, so it is removed here. A lost lease keeps it: its marker lets the
             // new holder's repair link it. A child that cannot be removed is named, so the install is kept for repair.
             if (!lostLease) {
-                const removed = await remove(created.id, kind)
+                const removed = await remove(created.id, kind, expectedHash)
                     .then((outcome) => outcome !== undefined && !outcome.kept)
                     .catch(() => false);
 
@@ -159,21 +161,27 @@ export const childOps = (ctx: ActionCtx, options: ChildOptions): BundleOps => {
             return created.id;
         },
         createSkill: async (skill, key) => {
-            const created = await linked("skill", key, async () => {
-                return {
-                    id: await ctx.runMutation(internal.skills.create_skill.createPluginSkill, {
-                        ...skill,
-                        ...link,
-                        enabled: false,
-                        isPremium,
-                        plan,
-                        pluginMarker: markerFor(installId, key),
-                        source: { type: "plugin", version },
-                        userId,
-                        visibility: "private",
-                    }),
-                };
-            });
+            const expectedHash = await skillRowHash(skill);
+            const created = await linked(
+                "skill",
+                key,
+                async () => {
+                    return {
+                        id: await ctx.runMutation(internal.skills.create_skill.createPluginSkill, {
+                            ...skill,
+                            ...link,
+                            enabled: false,
+                            isPremium,
+                            plan,
+                            pluginMarker: markerFor(installId, key),
+                            source: { type: "plugin", version },
+                            userId,
+                            visibility: "private",
+                        }),
+                    };
+                },
+                expectedHash,
+            );
 
             return created.id;
         },

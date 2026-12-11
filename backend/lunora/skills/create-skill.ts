@@ -169,7 +169,7 @@ export const insertSkill = async (ctx: MutationContext, owner: SkillOwner, args:
 
 /** Writes the bookkeeping rows (stats, the owner's enabled row, the first history entry) of a skill that lacks any of them. */
 // Primary reads: a lagging replica must not report a row missing that an earlier try wrote, or the retry inserts a duplicate.
-const ensureSkillRows = async (ctx: MutationContext, skill: Doc<"skills">, enabled: boolean): Promise<void> => {
+export const ensureSkillRows = async (ctx: MutationContext, skill: Doc<"skills">, enabled: boolean): Promise<void> => {
     const skillId = skill._id as Id<"skills">;
     const { userId } = skill;
 

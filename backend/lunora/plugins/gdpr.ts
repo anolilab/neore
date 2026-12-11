@@ -10,23 +10,97 @@ import { internalQuery, type MutationCtx } from "../_generated/server";
 import { type BatchResult, deleteOneByOne } from "../gdpr/batch";
 
 /**
- * Rows per table per call. The tables are `.global()`, so every delete reads its row and then deletes it (two D1 statements) and
- * one invocation allows about 50: three page reads and up to 3 x 7 deletes at two each is 45.
+ * Links and slots per call. The tables are `.global()`, so every delete reads its row and then deletes it (two D1 statements) and
+ * one invocation allows about 50: three page reads, 6 + 6 deletes at two each, and the installs below (39 to 45 in all).
  */
-const PAGE = 7;
+const PAGE = 6;
 
-/** One batch of the person's links, installs and install slots. `hasMore` while either table may hold more; the workflow calls again. */
+/** Installs per call: each costs a read of its own links and its delete (3 statements). */
+const INSTALL_PAGE = 4;
+
+/**
+ * Links a call may delete by their install, beyond the person's own page. A guest merge moves an install's links to the new account
+ * before the install itself, so a merge stopped by the erasure leaves links that name the new account on an install of the guest's:
+ * the erasure removes them with it, and the install stays until none is left.
+ */
+const STRAY_LINKS = 3;
+
+/** One batch of the person's links, installs and install slots. `hasMore` while any may remain; the workflow calls again. */
 export const erasePluginsForUser = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
     const { page: items } = await ctx.db.pluginItems.findMany({ consistency: "primary", limit: PAGE, where: { userId } });
-    const { page: installs } = await ctx.db.pluginInstalls.findMany({ consistency: "primary", limit: PAGE, where: { userId } });
+    const { page: installs } = await ctx.db.pluginInstalls.findMany({ consistency: "primary", limit: INSTALL_PAGE + 1, where: { userId } });
 
     const { page: slots } = await ctx.db.pluginInstallSlots.findMany({ consistency: "primary", limit: PAGE, where: { userId } });
 
     await deleteOneByOne(slots, async (row) => await ctx.db.delete("pluginInstallSlots", row._id));
     await deleteOneByOne(items, async (row) => await ctx.db.delete("pluginItems", row._id));
-    await deleteOneByOne(installs, async (row) => await ctx.db.delete("pluginInstalls", row._id));
 
-    return { hasMore: items.length >= PAGE || installs.length >= PAGE || slots.length >= PAGE };
+    let strayBudget = STRAY_LINKS;
+    let installsLeft = installs.length > INSTALL_PAGE;
+
+    for (const install of installs.slice(0, INSTALL_PAGE)) {
+        // The links the install names, whoever they now belong to (the person's own were deleted above).
+        const { page: strays } = await ctx.db.pluginItems.findMany({
+            consistency: "primary",
+            limit: strayBudget + 1,
+            where: { installId: install._id as string },
+        });
+
+        await deleteOneByOne(strays.slice(0, strayBudget), async (row) => await ctx.db.delete("pluginItems", row._id));
+
+        if (strays.length > strayBudget) {
+            // The install is the way to these links: it stays until the next call finds the rest.
+            installsLeft = true;
+            strayBudget = 0;
+
+            continue;
+        }
+
+        strayBudget -= strays.length;
+        await ctx.db.delete("pluginInstalls", install._id);
+    }
+
+    return { hasMore: items.length >= PAGE || installsLeft || slots.length >= PAGE };
+};
+
+/** What a row adds in the written file: its lines indented to the depth of the section's arrays, plus the line break and comma around it. */
+const rowBytesInFile = (row: unknown): number => new TextEncoder().encode(JSON.stringify(row, null, 2).replaceAll("\n", "\n      ")).byteLength + 8;
+
+/**
+ * The plugin section held to `budget` bytes of the export file, installs first, then links, then slots: the rows past it are left out
+ * and `truncated` says so, as the other sections do when the file's size limit leaves them less than they read.
+ */
+export const capPluginsToFile = <Section extends { installs: unknown[]; items: unknown[]; slots: unknown[]; truncated: boolean }>(
+    section: Section,
+    budget: number,
+): Section => {
+    let left = budget;
+    let cut = section.truncated;
+    const keep = (rows: unknown[]): unknown[] => {
+        const kept: unknown[] = [];
+
+        for (const row of rows) {
+            const bytes = rowBytesInFile(row);
+
+            if (bytes > left) {
+                // Once a row does not fit, no later one is kept either, so the section never skips a row in the middle.
+                left = 0;
+                cut = true;
+
+                return kept;
+            }
+
+            left -= bytes;
+            kept.push(row);
+        }
+
+        return kept;
+    };
+    const installs = keep(section.installs);
+    const items = keep(section.items);
+    const slots = keep(section.slots);
+
+    return { ...section, installs, items, slots, truncated: cut };
 };
 
 /** Rows read per page for the export, installs, links and slots alike. */

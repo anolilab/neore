@@ -36,6 +36,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { patchRow } from "../lib/patch";
+import { MAX_LENGTH } from "../lib/validators";
 import { groupRowHash, normalizeGroupTitle, skillRowHash, triggerRowHash } from "./entry-hash";
 import { skillVisibility } from "../skills/access";
 import { invalidateSkillsCache } from "../skills/cache";
@@ -100,24 +101,25 @@ export const beginUpdate = internalMutation
     });
 
 export const updateSkillChild = internalMutation
+    // The same bounds skill creation takes (`skillCreateFields`), written inline because codegen cannot read them through a reference. A file the planner accepted cannot fail here after the install was claimed.
     .input({
-        category: v.optional(v.string().max(128)),
+        category: v.optional(v.string().max(MAX_LENGTH.short)),
         config: v.optional(v.any()),
         contentHash: v.string().max(128),
-        description: v.string().max(4096),
+        description: v.string().max(MAX_LENGTH.long),
         entryKey: v.string().max(256),
         generation: v.number(),
-        icon: v.optional(v.string().max(2048)),
+        icon: v.optional(v.string().max(MAX_LENGTH.url)),
         installId: v.string().max(128),
-        instructions: v.string().max(65_536),
-        name: v.string().max(256),
+        instructions: v.string().max(MAX_LENGTH.document),
+        name: v.string().max(MAX_LENGTH.short),
         /** The plugin version this update brings: the skill's `source` records it. */
         pluginVersion: v.string().max(32),
-        slug: v.string().max(256),
-        tags: v.optional(v.array(v.string().max(256))),
+        slug: v.string().max(MAX_LENGTH.short),
+        tags: v.optional(v.array(v.string().max(MAX_LENGTH.short))),
         userId: v.string().max(128),
         variables: v.optional(v.any()),
-        version: v.optional(v.string().max(64)),
+        version: v.optional(v.string().max(MAX_LENGTH.short)),
     })
     .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
@@ -186,7 +188,6 @@ export const updateSkillChild = internalMutation
         await patchRow(ctx.db, "skills", skill, {
             category: args.category,
             config: args.config,
-            currentVersion,
             description: args.description,
             icon: args.icon,
             instructions: args.instructions,
@@ -206,6 +207,12 @@ export const updateSkillChild = internalMutation
         await invalidateSkillsCache(ctx, skill.userId);
 
         await ctx.db.patch("pluginItems", link._id as Id<"pluginItems">, { contentHash: args.contentHash, pendingHash: "" });
+
+        // The version number is the last global write. The history row above is in the shard transaction and a global write is not rolled
+        // back with it, so a version that advanced earlier would outlive a history row a later throw took away.
+        if (contentChanged) {
+            await patchRow(ctx.db, "skills", skill, { currentVersion });
+        }
 
         return true;
     });
@@ -257,8 +264,18 @@ const childExists = async (ctx: Pick<MutationCtx, "db">, link: { entryKey: strin
  * the intent rows of creations that were rolled back are removed. When rows could not be removed or a rate limit kept them
  * (`keepForRepair`, also when set-aside skills could not all be put back), the install is `needs-repair` and holds the new file's hash, so repair accepts the new file to finish them.
  */
+/**
+ * Links one `failUpdate` call settles. Each costs up to a few D1 statements (the live hash read of a pending child, the child's own
+ * lookup, a patch or delete at two statements each), and an invocation allows about 50.
+ */
+export const FAIL_LINKS_PER_CALL = 5;
+
 export const failUpdate = internalMutation
     .input({
+        /** The entry key the previous call stopped at: this call settles the links after it. Unset on the first call. */
+        after: v.optional(v.string().max(256)),
+        /** The id of the link the previous call stopped at: links may share an entry key, so the cursor is the pair. */
+        afterId: v.optional(v.string().max(128)),
         contentHash: v.string().max(128),
         /** The entry keys this update tried to create. A link among them whose child the rollback removed is dropped, so the next update creates it again. */
         createKeys: v.array(v.string().max(256)),
@@ -268,7 +285,8 @@ export const failUpdate = internalMutation
         /** Some child was rewritten, removed, kept, detached or created before the failure, so the old version no longer describes every child. */
         partial: v.boolean(),
     })
-    .output(v.null())
+    // `next` and `nextId` are set while links are left: the caller calls again with them as `after` and `afterId`, and `partial` as the new `partial`.
+    .output(v.object({ next: v.optional(v.string()), nextId: v.optional(v.string()), partial: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         const install = await heldInstall(ctx, args.installId as Id<"pluginInstalls">, args.generation);
 
@@ -280,33 +298,44 @@ export const failUpdate = internalMutation
                 updatedAt: ctx.now,
             });
 
-            return null;
+            return { partial: true };
         }
 
         const { page } = await ctx.db.pluginItems.findMany({ consistency: "primary", where: { installId: args.installId } });
-        // A failure never clears a partial mark an earlier update or repair left.
+        // Settled in (entry key, id) order, a few a call, so a bundle with many children never needs more statements than one invocation
+        // allows. Links can share an entry key (nothing makes it unique), so the id breaks the tie; one comparison does both the sort and the cursor.
+        const compare = (a: { _id: unknown; entryKey: string }, b: { _id: unknown; entryKey: string }): number => {
+            if (a.entryKey !== b.entryKey) {
+                return a.entryKey < b.entryKey ? -1 : 1;
+            }
+
+            if (a._id === b._id) {
+                return 0;
+            }
+
+            return (a._id as string) < (b._id as string) ? -1 : 1;
+        };
+        const ordered = page.toSorted(compare).filter((row) => args.after === undefined || compare(row, { _id: args.afterId ?? "", entryKey: args.after }) > 0);
+        const batch = ordered.slice(0, FAIL_LINKS_PER_CALL);
+        // A failure never clears a partial mark an earlier update, repair or call left.
         let partial = args.partial || install.partial === true;
 
-        // A step that stopped between its row write and its link write left a pending hash: a child at the pending content is adopted, one
-        // still at the installed content is cleared, as repair does. A child that was adopted holds new content, so the install is partial.
-        for (const row of page) {
-            if (!row.pendingHash || row.state !== "created") {
-                continue;
+        for (const row of batch) {
+            // A step that stopped between its row write and its link write left a pending hash: a child at the pending content is adopted, one
+            // still at the installed content is cleared, as repair does. A child that was adopted holds new content, so the install is partial.
+            if (row.pendingHash && row.state === "created") {
+                const live = await liveHashOf(ctx, args.installId, row);
+
+                if (live === row.pendingHash) {
+                    await ctx.db.patch("pluginItems", row._id as Id<"pluginItems">, { contentHash: row.pendingHash, pendingHash: "" });
+                    partial = true;
+                } else if (live === row.contentHash) {
+                    await ctx.db.patch("pluginItems", row._id as Id<"pluginItems">, { pendingHash: "" });
+                }
             }
 
-            const live = await liveHashOf(ctx, args.installId, row);
-
-            if (live === row.pendingHash) {
-                await ctx.db.patch("pluginItems", row._id as Id<"pluginItems">, { contentHash: row.pendingHash, pendingHash: "" });
-                partial = true;
-            } else if (live === row.contentHash) {
-                await ctx.db.patch("pluginItems", row._id as Id<"pluginItems">, { pendingHash: "" });
-            }
-        }
-
-        // Only the links of this attempt: its intents (an intent has no child yet) and the links of the children it created whose
-        // rollback removed the child. The install is released afterwards, so no new update can record links while this runs.
-        for (const row of page) {
+            // Only the links of this attempt: its intents (an intent has no child yet) and the links of the children it created whose
+            // rollback removed the child. The install is released afterwards, so no new update can record links while this runs.
             if (!args.createKeys.includes(row.entryKey)) {
                 continue;
             }
@@ -316,9 +345,15 @@ export const failUpdate = internalMutation
             }
         }
 
+        if (ordered.length > batch.length) {
+            const last = batch.at(-1)!;
+
+            return { next: last.entryKey, nextId: last._id as string, partial };
+        }
+
         await patchInstallIf(ctx, args.installId as Id<"pluginInstalls">, args.generation, { partial, status: "installed", updatedAt: ctx.now });
 
-        return null;
+        return { partial };
     });
 
 /**
@@ -373,8 +408,7 @@ export const updateTriggerChild = internalMutation
         const schemeChanged = type === "webhook" && (trigger.webhookSignatureScheme ?? "timestamped") !== webhookSignatureScheme;
 
         if (trigger.type !== type || schemeChanged) {
-            // Pending first, as for any rewrite. The new trigger is made before the old one goes: the old webhook route is a global
-            // write the shard transaction cannot take back, so a create that fails must find it still in place.
+            // Pending first, as for any rewrite. The new trigger is made before the old one goes.
             await ctx.db.patch("pluginItems", linkId, { pendingHash: contentHash });
 
             const created = await insertTrigger(
@@ -387,11 +421,12 @@ export const updateTriggerChild = internalMutation
                 },
             );
 
-            // The link names the new row: export and the account data export find the child by this id. It is patched before the old
-            // rows go, so the old route's delete is the last global write: a failing patch rolls the shard back with the route still there.
-            await ctx.db.patch("pluginItems", linkId, { contentHash, itemId: created.triggerId, pendingHash: "" });
+            // The old route goes in a job that runs once this mutation commits, so a throw here rolls the old trigger back with its route.
+            await deleteTriggerRows(ctx, trigger._id as Id<"triggers">, { routeInJob: true });
 
-            await deleteTriggerRows(ctx, trigger._id as Id<"triggers">);
+            // The link names the new row: export and the account data export find the child by this id. It is the last global write: a
+            // throw before it leaves the link pending, which `failUpdate` and repair settle, and the shard rolls back to the old trigger.
+            await ctx.db.patch("pluginItems", linkId, { contentHash, itemId: created.triggerId, pendingHash: "" });
 
             return created.plaintextSecret === undefined ? {} : { webhookSecret: created.plaintextSecret };
         }

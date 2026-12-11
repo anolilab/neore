@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ROOT_SHARD_KEY, runInShard } from "../lib/shard-context";
 import schema from "../schema";
 import { removeImportedItem } from "../skills/bundle";
+import { skillRowHash } from "./entry-hash";
 import { createInstallRow, deleteInstall, finishInstall, markNeedsRepair, recordCreated, recordIntent } from "./install-steps";
 
 const OWNER = "owner-a";
@@ -108,6 +109,51 @@ describe("install steps", () => {
 
         expect(outcome).toStrictEqual({ kept: true, leaseLost: true });
         expect(skill).not.toBeNull();
+    });
+
+    describe("a plugin rollback of a skill", () => {
+        const created = async () => {
+            const { generation, installId } = await run(async (context) => await context.runMutation(createInstallRow, start));
+            const row = { description: "d", instructions: "i", name: "Mine", slug: "mine", userId: OWNER };
+            const skillId = await run(async (context) => await context.db.insert("skills", row));
+
+            return { expectedHash: await skillRowHash(row), generation, installId, skillId };
+        };
+        const rollBack = async (made: Awaited<ReturnType<typeof created>>) =>
+            await run(
+                async (context) =>
+                    await context.runMutation(removeImportedItem, {
+                        expectedHash: made.expectedHash,
+                        id: made.skillId,
+                        kind: "skill",
+                        lease: { generation: made.generation, installId: made.installId },
+                        userId: OWNER,
+                    }),
+            );
+
+        it("removes a skill that is still what the install created", async () => {
+            const made = await created();
+
+            expect(await rollBack(made)).toStrictEqual({ kept: false });
+            expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: made.skillId } }))).toBeNull();
+        });
+
+        it("keeps a skill the owner edited meanwhile", async () => {
+            const made = await created();
+
+            await run(async (context) => await context.db.patch("skills", made.skillId, { instructions: "Edited in another tab." }));
+
+            expect(await rollBack(made)).toStrictEqual({ kept: true });
+            expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: made.skillId } }))).not.toBeNull();
+        });
+
+        it("keeps a skill the owner shared meanwhile", async () => {
+            const made = await created();
+
+            await run(async (context) => await context.db.patch("skills", made.skillId, { visibility: "public" }));
+
+            expect(await rollBack(made)).toStrictEqual({ kept: true });
+        });
     });
 
     it("refuses to start an install on the root shard or another person's shard", async () => {

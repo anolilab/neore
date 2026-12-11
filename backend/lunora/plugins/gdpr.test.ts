@@ -8,6 +8,7 @@ const OTHER = "user-b";
 
 interface Row {
     _id: string;
+    installId?: string;
     userId: string;
 }
 
@@ -19,7 +20,7 @@ const fakeCtx = (tables: { pluginInstalls: Row[]; pluginInstallSlots?: Row[]; pl
 
     const reader = (rows: Row[]) => {
         return {
-            findMany: async ({ consistency, limit, where }: { consistency?: string; limit: number; where: { userId: string } }) => {
+            findMany: async ({ consistency, limit, where }: { consistency?: string; limit: number; where: Record<string, string> }) => {
                 // A replica that lags shows nothing: only a primary read sees the rows.
                 if (consistency !== "primary") {
                     return { page: [] };
@@ -28,7 +29,11 @@ const fakeCtx = (tables: { pluginInstalls: Row[]; pluginInstallSlots?: Row[]; pl
                 await Promise.resolve();
                 statements += 1;
 
-                return { page: rows.filter((row) => row.userId === where.userId).slice(0, limit) };
+                return {
+                    page: rows
+                        .filter((row) => Object.entries(where).every(([key, value]) => (row as unknown as Record<string, string>)[key] === value))
+                        .slice(0, limit),
+                };
             },
         };
     };
@@ -76,6 +81,47 @@ describe("erasePluginsForUser", () => {
             "pluginItems:item-1",
             "pluginItems:item-2",
         ]);
+    });
+
+    it("erases links that a stopped guest merge moved to the new account, with the install they name", async () => {
+        const { ctx, deleted } = fakeCtx({
+            pluginInstalls: rows("install", USER, 1),
+            // Moved to the other account before the merge stopped: they name the guest's install but carry the new user id.
+            pluginItems: [
+                { _id: "moved-0", installId: "install-0", userId: OTHER },
+                { _id: "moved-1", installId: "install-0", userId: OTHER },
+                { _id: "kept", installId: "install-9", userId: OTHER },
+            ],
+        });
+
+        expect(await erasePluginsForUser(ctx, USER)).toEqual({ hasMore: false });
+        expect(deleted.toSorted((a, b) => a.localeCompare(b))).toEqual(["pluginInstalls:install-0", "pluginItems:moved-0", "pluginItems:moved-1"]);
+    });
+
+    it("keeps the install until every link it names is gone, when there are more than a call removes", async () => {
+        const { ctx, deleted } = fakeCtx({
+            pluginInstalls: rows("install", USER, 1),
+            pluginItems: Array.from({ length: 8 }, (_, index) => {
+                return { _id: `moved-${String(index)}`, installId: "install-0", userId: OTHER };
+            }),
+        });
+        let calls = 0;
+
+        for (;;) {
+            calls += 1;
+
+            const { hasMore } = await erasePluginsForUser(ctx, USER);
+
+            if (!hasMore) {
+                break;
+            }
+
+            expect(deleted).not.toContain("pluginInstalls:install-0");
+        }
+
+        expect(calls).toBeGreaterThan(1);
+        expect(deleted.filter((entry) => entry.startsWith("pluginItems:"))).toHaveLength(8);
+        expect(deleted).toContain("pluginInstalls:install-0");
     });
 
     it("takes several bounded calls for a large account, and leaves other people's rows alone", async () => {

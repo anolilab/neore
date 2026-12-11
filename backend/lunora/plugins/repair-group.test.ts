@@ -303,4 +303,106 @@ describe("repair of a plugin group chat whose skill was deleted", () => {
         await expect(repair(file)).resolves.toMatchObject({ status: "installed", unmatchedGroups: ["group:panel"] });
         expect(await installRow()).toMatchObject({ partial: true, status: "installed" });
     });
+
+    it("keeps the replaced id on the link when the call that clears it fails, so the next repair still finds the groups", async () => {
+        const file = await breakSkills(["a"]);
+        const oldId = participantIds(await groupRow())[0];
+        const clear = procedureAt("plugins_repair_resume", "clearRemappedIds") as { handler: (...args: unknown[]) => Promise<unknown> };
+        const original = clear.handler;
+        const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+        clear.handler = async () => {
+            throw new Error("interrupted");
+        };
+
+        try {
+            await expect(repair(file)).rejects.toThrow();
+        } finally {
+            clear.handler = original;
+            spy.mockRestore();
+        }
+
+        const fresh = await skillBySlug("a");
+        const linksOf = async () => {
+            const { _id: installId } = await installRow();
+
+            const found = await run(async (context) => await context.db.pluginItems.findMany({ where: { installId } }));
+
+            return found.page as { entryKey: string; replacedItemId?: string }[];
+        };
+        const links = await linksOf();
+
+        // The groups were pointed at the new skill, and the link still holds the old id.
+        expect(participantIds(await groupRow())).toContain(fresh._id);
+        expect(links.find((link) => link.entryKey === "skill:a")).toMatchObject({ replacedItemId: oldId });
+
+        await expect(repair(file)).resolves.toMatchObject({ status: "installed", unmatchedGroups: [] });
+        const after = await linksOf();
+
+        expect(after.map((link) => link.replacedItemId || "")).toEqual(["", "", ""]);
+    });
+
+    it("looks up each skill from outside the plugin once however many times the group names it, and no more than a bound", async () => {
+        await breakSkills([]);
+
+        const group = await groupRow();
+        const template = await skillBySlug("a");
+        const outside = await run(async (context) => {
+            const ids: string[] = [];
+
+            const { _creationTime, _id, ...rest } = template;
+
+            for (let index = 0; index < 25; index += 1) {
+                ids.push(await context.db.insert("skills", { ...rest, pluginInstallId: "", pluginMarker: "", slug: `outside-${index}` }));
+            }
+
+            return ids;
+        });
+
+        await run(
+            async (context) =>
+                await context.db.patch("threads", group._id, {
+                    groupChat: {
+                        ...group.groupChat,
+                        participants: outside.map((skillId) => {
+                            return { addedAt: 1, skillId };
+                        }),
+                        synthesizerSkillId: outside[0],
+                    },
+                }),
+        );
+
+        const install = await installRow();
+        const names = procedureAt("plugins_repair_resume", "groupsNamingGoneSkills") as { handler: (...args: unknown[]) => Promise<string[]> };
+        let lookups = 0;
+        const result = await run(async (context) => {
+            const counting = new Proxy(context.db, {
+                get: (target, property, receiver) => {
+                    const value = Reflect.get(target, property, receiver);
+
+                    return property === "skills"
+                        ? new Proxy(value, {
+                              get: (table, method, tableReceiver) => {
+                                  const original = Reflect.get(table, method, tableReceiver);
+
+                                  return method === "findFirst"
+                                      ? async (...args: unknown[]) => {
+                                            lookups += 1;
+
+                                            return await original.apply(table, args);
+                                        }
+                                      : original;
+                              },
+                          })
+                        : value;
+                },
+            });
+
+            return await names.handler({ ...context, db: counting }, { entryKeys: ["group:panel"], installId: install._id, userId: OWNER });
+        });
+
+        // 25 distinct outside skills plus the synthesizer naming the first again: the lookups stop at the bound, and the rest read as gone.
+        expect(lookups).toBeLessThanOrEqual(20);
+        expect(result).toEqual(["group:panel"]);
+    });
 });

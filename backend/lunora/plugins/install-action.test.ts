@@ -18,10 +18,14 @@ const registry = vi.hoisted(() => new Map<string, unknown>());
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
+const account = vi.hoisted(() => {
+    return { plan: "premium" };
+});
+
 const sessionFrom = vi.hoisted(() => async (context: { auth: { userId?: string | null } }) => {
     const { userId } = context.auth;
 
-    return userId ? { activeOrganization: null, email: `${userId}@example.com`, id: userId, isAdmin: false, name: userId, plan: "premium", userId } : null;
+    return userId ? { activeOrganization: null, email: `${userId}@example.com`, id: userId, isAdmin: false, name: userId, plan: account.plan, userId } : null;
 });
 
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
@@ -101,6 +105,33 @@ describe("plugin install action", () => {
 
             return page;
         });
+
+    it("refuses a preview and an install of a plugin with more skills than a free account may hold", async () => {
+        const slugs = ["one", "two", "three", "four", "five", "six"];
+        const big = buildBundleMarkdown({
+            description: "",
+            items: slugs.map((slug) => {
+                return { key: slug, kind: "skill" as const, skill: { ...ANALYST, name: slug, slug } };
+            }),
+            name: "Big",
+        });
+        const bigHash = await bodyHash(big);
+        const markdown = withPluginHeader(big, { contentHash: bigHash, slug: "big-plugin", version: "1.0.0" });
+
+        account.plan = "free";
+
+        try {
+            await expect(as().action(procedureAt("plugins_install_action", "previewPlugin"), { markdown } as never)).rejects.toThrow(
+                "Free accounts are limited",
+            );
+            await expect(as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: bigHash, markdown } as never)).rejects.toThrow(
+                "Free accounts are limited",
+            );
+            expect(await installs()).toHaveLength(0);
+        } finally {
+            account.plan = "premium";
+        }
+    });
 
     it("previews the file and returns the hash of its body", async () => {
         const preview = await as().action(procedureAt("plugins_install_action", "previewPlugin"), { markdown: pluginFile(hash) } as never);
