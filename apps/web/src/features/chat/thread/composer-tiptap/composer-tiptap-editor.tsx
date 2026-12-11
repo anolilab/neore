@@ -348,21 +348,23 @@ const ComposerTiptapEditor = ({
                 const sendAndNext = keyHandlersRef.current.onSendAndNext;
                 const { keyboardShortcuts, preferences } = useUIStateStore.getState();
 
-                if (
-                    sendAndNext &&
-                    !view.composing &&
-                    !event.isComposing &&
-                    isSendAndNextChord(event, keyboardShortcuts.sendAndNextThread, preferences.sendBehavior)
-                ) {
-                    event.preventDefault();
+                if (!view.composing && !event.isComposing && isSendAndNextChord(event, keyboardShortcuts.sendAndNextThread, preferences.sendBehavior)) {
+                    // A held key repeats its keydown. The repeats are taken in every editor, one with the command or not: after
+                    // the first press navigated away, a repeat that reached the ordinary submit keymap would send the draft the
+                    // next thread restored.
+                    if (event.repeat) {
+                        event.preventDefault();
 
-                    // A held key repeats its keydown. The command runs once per press; the repeats are taken here, so no later
-                    // handler sends the draft that the first press left behind in the next thread.
-                    if (!event.repeat) {
-                        sendAndNext();
+                        return true;
                     }
 
-                    return true;
+                    // Only the thread composer has the command; elsewhere the first press falls through to the ordinary send.
+                    if (sendAndNext) {
+                        event.preventDefault();
+                        sendAndNext();
+
+                        return true;
+                    }
                 }
 
                 // `code` is the physical key: on a Cyrillic or Greek layout `key` is not "v" for the same shortcut.

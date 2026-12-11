@@ -186,6 +186,15 @@ describe("ComposerTiptapEditor send and next thread key", () => {
         expect(onSubmit).toHaveBeenCalledOnce();
     });
 
+    it("an editor without the command: a held chord's repeats do not send the draft", async () => {
+        const { element, onSubmit } = await mount({});
+
+        press(element, { ctrlKey: true, key: "Enter", repeat: true });
+        press(element, { ctrlKey: true, key: "Enter", repeat: true });
+
+        expect(onSubmit).not.toHaveBeenCalled();
+    });
+
     it("an editor without the command keeps Ctrl+Enter as a plain send", async () => {
         const { element, onSubmit } = await mount({});
 
