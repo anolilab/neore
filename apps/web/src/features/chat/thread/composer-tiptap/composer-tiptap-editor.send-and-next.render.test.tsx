@@ -126,6 +126,18 @@ describe("ComposerTiptapEditor send and next thread key", () => {
         expect(onSubmit).not.toHaveBeenCalled();
     });
 
+    it("enter: a held chord runs the command once, and its repeats do nothing", async () => {
+        const onSendAndNext = vi.fn();
+        const { element, onSubmit } = await mount({ onSendAndNext });
+
+        press(element, { ctrlKey: true, key: "Enter" });
+        press(element, { ctrlKey: true, key: "Enter", repeat: true });
+        press(element, { ctrlKey: true, key: "Enter", repeat: true });
+
+        expect(onSendAndNext).toHaveBeenCalledOnce();
+        expect(onSubmit).not.toHaveBeenCalled();
+    });
+
     it("enter: Cmd+Enter runs it too, and plain Enter still only sends", async () => {
         const onSendAndNext = vi.fn();
         const { element, onSubmit } = await mount({ onSendAndNext });

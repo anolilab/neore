@@ -355,7 +355,12 @@ const ComposerTiptapEditor = ({
                     isSendAndNextChord(event, keyboardShortcuts.sendAndNextThread, preferences.sendBehavior)
                 ) {
                     event.preventDefault();
-                    sendAndNext();
+
+                    // A held key repeats its keydown. The command runs once per press; the repeats are taken here, so no later
+                    // handler sends the draft that the first press left behind in the next thread.
+                    if (!event.repeat) {
+                        sendAndNext();
+                    }
 
                     return true;
                 }
