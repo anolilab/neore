@@ -112,7 +112,11 @@ const useHostClone = (threadId: string, sessionId: string): { reset: () => void;
     }, [waiting, startedCallId]);
 
     const clear = () => {
-        forgetClone(threadId, sessionId);
+        // Only a result this page has shown is the person's to dismiss: a call remembered while this page was away is still unseen.
+        if (started !== undefined) {
+            forgetClone(threadId, sessionId);
+        }
+
         setStarted(undefined);
         setRefused(undefined);
         setUnreachable(false);

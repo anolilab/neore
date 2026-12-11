@@ -366,6 +366,38 @@ describe("use host clone", () => {
         await waitFor(() => expect(back.current.state).toEqual({ directory: "neore", kind: "done" }));
     });
 
+    it("keeps a clone the person has not seen when a page that came back before its answer is dismissed", async () => {
+        backend.statuses = [{ state: "done" }];
+
+        const answers: ((value: unknown) => void)[] = [];
+
+        backend.send = () =>
+            new Promise((resolve) => {
+                answers.push(resolve);
+            });
+
+        const { result, unmount } = mountClone("thread-1", "session-1");
+
+        act(() => result.current.start("https://github.com/a/b"));
+        await waitFor(() => expect(result.current.state.kind).toBe("sending"));
+        unmount();
+
+        // Back in the chat before the backend answered: this page has nothing to show yet.
+        const { result: early, unmount: leaveEarly } = mountClone("thread-1", "session-1");
+
+        await act(async () => {
+            answers[0]?.({ callId: "call-1", directory: "neore", sent: true });
+            await Promise.resolve();
+        });
+
+        act(() => early.current.reset());
+        leaveEarly();
+
+        const { result: later } = mountClone("thread-1", "session-1");
+
+        await waitFor(() => expect(later.current.state).toEqual({ directory: "neore", kind: "done" }));
+    });
+
     it("does not show a remembered clone for another session or chat, or one that is old", async () => {
         backend.statuses = [{ state: "done" }];
 
