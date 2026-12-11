@@ -152,7 +152,9 @@ const MemorySettings: FC = () => {
     // the list shows under either, so what a run stores for someone whose switch an organization turned on can be seen and deleted.
     const memoryNote = managed.note("memoryEnabled");
     const memorySwitchOn = managed.value("memoryEnabled", userSettings?.memoryEnabled) ?? false;
-    const memoryListShown = memoryEnabled || memorySwitchOn;
+    const { data: stats, isError: statsFailed, refetch: refetchStats } = useMemoryStats();
+    // Shown under either switch, and whenever memories are stored: leaving the workspace that turned memory on must not hide what it created.
+    const memoryListShown = memoryEnabled || memorySwitchOn || (stats?.total ?? 0) > 0;
 
     // Fetch memories list (skip when memory is disabled to avoid unnecessary API calls)
     const { data: memories, refetch: refetchMemories } = useQuery({
@@ -163,8 +165,6 @@ const MemorySettings: FC = () => {
         enabled: memoryListShown,
         refetchOnWindowFocus: "always",
     });
-
-    const { data: stats, isError: statsFailed, refetch: refetchStats } = useMemoryStats();
 
     // Moved by every change made here, so the open retired list is read again too (a delete takes retired rows with it).
     const [readCount, setReadCount] = useState(0);

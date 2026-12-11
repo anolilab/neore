@@ -473,7 +473,7 @@ const LearnedProceduresSettings: FC = () => {
                         aria-describedby="learned-procedures-description"
                         checked={enabled}
                         // Off until the settings load; with memory off it can still be turned off, never on.
-                        disabled={userSettings === undefined || managed.pending || managed.unavailable || (!memoryEnabled && !enabled)}
+                        disabled={userSettings === undefined || (!enabled && (managed.pending || managed.unavailable || !memoryEnabled))}
                         id="learned-procedures-switch"
                         onCheckedChange={toggle}
                     />

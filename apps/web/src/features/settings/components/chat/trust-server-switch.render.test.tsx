@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TrustServerSwitch } from "./trust-server-switch";
 
 const harness = vi.hoisted(() => {
-    return { quickCheckOn: false, trusted: [] as string[] };
+    return { pending: false, quickCheckOn: false, trusted: [] as string[], unavailable: false };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -28,7 +28,11 @@ vi.mock("@neore/backend/chat/low-risk-trust", () => {
 vi.mock("@/features/auth/hooks/use-effective-setting", () => {
     return {
         useEffectiveSetting: () => {
-            return { value: (_key: string, stored: boolean | undefined) => (harness.quickCheckOn ? true : (stored ?? false)) };
+            return {
+                pending: harness.pending,
+                unavailable: harness.unavailable,
+                value: (_key: string, stored: boolean | undefined) => (harness.quickCheckOn ? true : (stored ?? false)),
+            };
         },
     };
 });
@@ -73,8 +77,10 @@ const renderSwitch = () => {
 };
 
 beforeEach(() => {
+    harness.pending = false;
     harness.quickCheckOn = false;
     harness.trusted = [];
+    harness.unavailable = false;
 });
 
 describe("TrustServerSwitch", () => {
@@ -94,6 +100,19 @@ describe("TrustServerSwitch", () => {
         renderSwitch();
 
         expect(await screen.findByRole("switch")).toBeTruthy();
+    });
+
+    it("offers no new trust while the policy is loading or could not be read, though the stored quick check is on", async () => {
+        harness.quickCheckOn = true;
+        harness.unavailable = true;
+
+        const { client } = renderSwitch();
+
+        await waitFor(() => {
+            expect(client.getQueryData(["tool-permission-settings"])).toBeDefined();
+        });
+
+        expect(screen.queryByRole("switch")).toBeNull();
     });
 
     it("keeps a trust already given revocable though the active organization turns the check off", async () => {

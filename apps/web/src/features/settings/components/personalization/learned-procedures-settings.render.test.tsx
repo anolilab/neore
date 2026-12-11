@@ -502,6 +502,14 @@ describe("LearnedProceduresSettings", () => {
         expect(screen.getByText(NEEDS_MEMORY)).toBeTruthy();
     });
 
+    it("still lets the person turn learning off while the organization's policy is unknown", () => {
+        policy.unavailable = true;
+        harness.settings = { learnedSkillsEnabled: true, memoryEnabled: true };
+        renderCard();
+
+        expect(screen.getByRole("switch", { name: "Save learned procedures" }).matches(":disabled, [data-disabled]")).toBe(false);
+    });
+
     it("offers no enablement while the organization's policy is unknown, since a lock on memory may be in it", () => {
         policy.unavailable = true;
         harness.settings = { learnedSkillsEnabled: false, memoryEnabled: true };

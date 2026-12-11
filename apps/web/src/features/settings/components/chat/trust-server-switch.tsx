@@ -37,7 +37,8 @@ export const TrustServerSwitch: FC<{ server: TrustableServer }> = ({ server }) =
 
     // A new trust is offered while runs use the quick check (an organization that locks it on makes trust live even where the person
     // stored off). A trust already given is account-wide, so it stays revocable wherever the active organization turns the check off.
-    if (!trusted && managed.value("autoApproveLowRisk", settings.autoApproveLowRiskStored) !== true) {
+    // Not on a guess: while the policy is loading or could not be read, no new trust is offered.
+    if (!trusted && (managed.pending || managed.unavailable || managed.value("autoApproveLowRisk", settings.autoApproveLowRiskStored) !== true)) {
         return null;
     }
 

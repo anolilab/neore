@@ -191,11 +191,7 @@ export const readThreadSetting = async (
     startedIn: string | null | undefined,
     key: ManagedSettingKey,
     stored: boolean | undefined,
-): Promise<boolean | undefined> => {
-    const thread = await context.db.get("threads", threadId);
-
-    return await readRunSetting(context, thread?.userId ?? userId, policyOrganizationOf(thread, startedIn), key, stored);
-};
+): Promise<boolean | undefined> => runSetting(key, stored, await readThreadPolicy(context, userId, threadId, startedIn));
 
 /** `runSetting` for a caller with a database and an organization: reads the policy only when there is an organization. */
 export const readRunSetting = async (
