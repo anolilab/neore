@@ -214,12 +214,13 @@ describe(saveFromUrl, () => {
 
     it("handles a failure notice that rejects through a thenable from another realm", async () => {
         // A thenable is not an instance of this realm's Promise, so only a thenable-aware check sees its rejection.
+        // The notice's rejection is only seen when something subscribes to it: the assertion on `then` below is what fails if
+        // the helper drops the callback's return value.
+        const subscribe = vi.fn((_resolve: unknown, reject: (reason: unknown) => void) => reject(new Error("notice failed")));
         const foreignRejection = {};
 
         // eslint-disable-next-line unicorn/no-thenable -- a thenable that is not this realm's Promise is the case under test
-        Object.defineProperty(foreignRejection, "then", {
-            value: (_resolve: unknown, reject: (reason: unknown) => void) => reject(new Error("notice failed")),
-        });
+        Object.defineProperty(foreignRejection, "then", { value: subscribe });
 
         const onFailure = vi.fn(() => foreignRejection as unknown as void);
 
@@ -227,6 +228,7 @@ describe(saveFromUrl, () => {
         await saveFromUrl("https://api.test/x", "x.csv", undefined, { onFailure });
 
         expect(onFailure).toHaveBeenCalledOnce();
+        expect(subscribe).toHaveBeenCalledOnce();
         expect(clickedLinks()).toEqual([{ download: "x.csv", href: "https://api.test/x", target: "_blank" }]);
     });
 
