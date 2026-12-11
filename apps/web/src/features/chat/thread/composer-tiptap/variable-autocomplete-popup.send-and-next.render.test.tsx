@@ -1,7 +1,6 @@
 /**
- * The variable list is open with items: it takes Cmd/Ctrl+Enter, as it takes Enter, on `window` in the capture phase, ahead of the
- * editor. The chord commits the highlighted variable and does not reach the editor's `sendAndNextThread` check; with the list closed
- * the key goes on to the editor.
+ * The variable list is open with items: it takes Enter on `window` in the capture phase, ahead of the editor, but leaves a Ctrl, Cmd or
+ * Alt chord to the editor, so the `sendAndNextThread` chord is not spent committing the highlighted variable.
  */
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -53,8 +52,8 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
         reachedEditor.mockReset();
     });
 
-    const press = () => {
-        const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ctrlKey: true, key: "Enter" });
+    const press = (init: KeyboardEventInit = {}) => {
+        const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ctrlKey: true, key: "Enter", ...init });
 
         act(() => {
             document.body.dispatchEvent(event);
@@ -63,7 +62,7 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
         return event;
     };
 
-    it("an open list takes Ctrl+Enter to commit its variable, so the editor never sees the chord", () => {
+    it("an open list leaves Ctrl+Enter to the editor and takes plain Enter", () => {
         const onReplace = vi.fn();
         const { keyboardShortcuts, preferences } = useUIStateStore.getState();
 
@@ -77,9 +76,14 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
 
         const event = press();
 
+        expect(onReplace).not.toHaveBeenCalled();
+        expect(event.defaultPrevented).toBe(false);
+        expect(reachedEditor).toHaveBeenCalledOnce();
+
+        const plain = press({ ctrlKey: false });
+
         expect(onReplace).toHaveBeenCalledOnce();
-        expect(event.defaultPrevented).toBe(true);
-        expect(reachedEditor).not.toHaveBeenCalled();
+        expect(plain.defaultPrevented).toBe(true);
     });
 
     it("a closed list leaves Ctrl+Enter to the editor", () => {

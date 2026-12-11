@@ -162,7 +162,12 @@ const defaultShortcut = (key: keyof KeyboardShortcutForm): string => formatShort
 const withoutDefaultShortcut = (description: string, key: keyof KeyboardShortcutForm): string => {
     const combo = defaultShortcut(key);
 
-    return combo ? description.replace(` (${combo})`, "").replace(`(${combo})`, "").trim() : description;
+    if (!combo) {
+        return description;
+    }
+
+    // Half-width or full-width parentheses, the latter in the Japanese catalog, and the space before them if any.
+    return description.replace(new RegExp(String.raw`\s*[(（]${combo.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`)}[)）]`), "").trim();
 };
 
 const KeyboardShortcutsSettings: FC = () => {

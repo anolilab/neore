@@ -247,7 +247,7 @@ describe("ComposerTiptapEditor send and next thread key", () => {
         expect(onSendAndNext).toHaveBeenCalledOnce();
     });
 
-    it("an open :shortcode list: the command is bound, the chord does nothing, and the list keeps its own keys", async () => {
+    it("an open :shortcode list: the chord runs the command and the list keeps its own keys", async () => {
         vi.stubGlobal(
             "ResizeObserver",
             class {
@@ -277,7 +277,7 @@ describe("ComposerTiptapEditor send and next thread key", () => {
 
         press(element, { ctrlKey: true, key: "Enter" });
 
-        expect(onSendAndNext).toHaveBeenCalledOnce();
+        expect(onSendAndNext).toHaveBeenCalledTimes(2);
         expect(onSubmit).not.toHaveBeenCalled();
         expect(screen.getByRole("listbox", { name: "Emoji suggestions" })).toBeTruthy();
 
@@ -305,7 +305,7 @@ describe("ComposerTiptapEditor send and next thread key", () => {
             "",
         ],
         ["@ mention", () => undefined, " @"],
-    ])("a recorded Ctrl+Shift+Enter does nothing while the %s list is open, and runs once it is closed", async (_name, openList, typed) => {
+    ])("a recorded Ctrl+Shift+Enter runs the command while the %s list is open", async (_name, openList, typed) => {
         useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "ctrl+shift+enter" });
         openList();
         const onSendAndNext = vi.fn();
@@ -319,7 +319,7 @@ describe("ComposerTiptapEditor send and next thread key", () => {
 
         press(element, { ctrlKey: true, key: "Enter", shiftKey: true });
 
-        expect(onSendAndNext).not.toHaveBeenCalled();
+        expect(onSendAndNext).toHaveBeenCalledOnce();
         expect(onSubmit).not.toHaveBeenCalled();
     });
 

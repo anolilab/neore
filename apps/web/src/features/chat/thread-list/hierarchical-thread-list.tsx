@@ -810,13 +810,20 @@ const HierarchicalThreadList: FC<
     }, [threadGroups, expandedThreads]);
 
     // The order the person sees, for the commands that move to the next thread from outside the list (the composer's send and next).
+    // Not while the loading screen shows: the rows are not on screen yet, and a search over them would name a thread nobody has seen.
+    const isLoaded = Boolean(threadsData);
+
     useEffect(() => {
+        if (!isLoaded) {
+            return undefined;
+        }
+
         const order = flattenedThreads.map((node) => node.threadId);
 
         useSidebarThreadOrderStore.getState().setOrder(order);
 
         return () => useSidebarThreadOrderStore.getState().clearOrder(order);
-    }, [flattenedThreads]);
+    }, [flattenedThreads, isLoaded]);
 
     const navigate = useNavigate({ from: "/chat/$threadId" });
     const {

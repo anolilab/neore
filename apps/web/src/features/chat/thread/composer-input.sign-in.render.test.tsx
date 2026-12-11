@@ -38,8 +38,15 @@ const harness = vi.hoisted(() => {
         mustSignIn: true,
         /** The router's `navigate`, which the send-and-next command calls once its message is out. */
         navigate: vi.fn(),
-        /** The router's latest location, which moves when a navigation starts. */
-        router: { latestLocation: { href: "/chat/thread-b" } },
+        /** The router's `subscribe`, which tells a navigation has started: `startNavigation` calls what is subscribed. */
+        router: {
+            listeners: new Set<() => void>(),
+            subscribe(_event: string, listener: () => void) {
+                harness.router.listeners.add(listener);
+
+                return () => harness.router.listeners.delete(listener);
+            },
+        },
         /** A send held through sign-in, handed back once by `usePendingSend`. */
         pending: undefined as { draftFrom?: string; text: string } | undefined,
         /** The runner's report: `steer` gives the composer its steer control. */
@@ -892,6 +899,13 @@ describe("ComposerInput and the draft's not-typed mark", () => {
     });
 });
 
+/** The router starts a navigation. */
+const startNavigation = () => {
+    for (const listener of harness.router.listeners) {
+        listener();
+    }
+};
+
 /** A send that resolves when the test says so, to act between the key press and the gateway's answer. */
 const deferredSend = () => {
     const held = {} as { promise: Promise<{ refused: boolean; started: boolean }>; resolve: (outcome: { refused: boolean; started: boolean }) => void };
@@ -909,7 +923,7 @@ describe("ComposerInput send and next thread", () => {
         harness.mustSignIn = false;
         harness.isStreaming = false;
         harness.threadId = "thread-b";
-        harness.router.latestLocation.href = "/chat/thread-b";
+        harness.router.listeners.clear();
         harness.sseStreamState = null;
         useSidebarThreadOrderStore.getState().setOrder(["thread-a", "thread-b", "thread-c"]);
         useChatUIStore.getState().setComposerText("ship it");
@@ -1034,7 +1048,23 @@ describe("ComposerInput send and next thread", () => {
         renderComposer();
         press();
         // The route has not committed: this composer still shows thread-b and is mounted.
-        harness.router.latestLocation.href = "/chat/thread-x";
+        startNavigation();
+        await act(async () => {
+            send.resolve({ refused: false, started: true });
+            await send.promise;
+        });
+
+        expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    it("does not move when a navigation started and returned to this chat before the send resolved", async () => {
+        const send = deferredSend();
+
+        harness.sendMessage.mockReturnValueOnce(send.promise as never);
+        renderComposer();
+        press();
+        // Nothing committed, so this composer and the URL are as they were at the key press.
+        startNavigation();
         await act(async () => {
             send.resolve({ refused: false, started: true });
             await send.promise;

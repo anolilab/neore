@@ -66,6 +66,7 @@ import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
 import { focusComposerWhenMounted } from "@/features/chat/split/focus-composer";
 import { restoreLiveComposerFor } from "@/features/chat/split/pane-state";
+import { showThreadInSplitView } from "@/features/chat/split/split-layout-store";
 import type { NextThread } from "@/features/chat/thread-list/lib/next-thread";
 import { pickNextThread } from "@/features/chat/thread-list/lib/next-thread";
 import { useSidebarThreadOrderStore } from "@/features/chat/thread-list/stores/sidebar-thread-order-store";
@@ -482,9 +483,6 @@ const AttachmentItem = memo<{
 
 AttachmentItem.displayName = "AttachmentItem";
 
-/**
- * Main ComposerInput component.
- */
 /** The page's thread area (the single view's chat, or the split view's panes): where the composer of the thread just opened mounts. */
 const threadFocusArea = {
     get current(): HTMLElement | null {
@@ -497,12 +495,27 @@ const threadFocusArea = {
  * (the single view mounts a new composer, the split view swaps the pane). `focusedAtPress` is the element that had focus when the shortcut
  * fired: a focus the person moved elsewhere since, while the navigation was pending, is left alone.
  */
-const openNextThread = (navigate: ReturnType<typeof useNavigate>, next: Exclude<NextThread, { type: "stay" }>, focusedAtPress: Element | null): void => {
-    const opened = navigate(next.type === "new" ? { search: {}, to: "/chat" } : { params: { threadId: next.threadId }, to: "/chat/$threadId" });
+const openNextThread = async (
+    navigate: ReturnType<typeof useNavigate>,
+    next: Exclude<NextThread, { type: "stay" }>,
+    focusedAtPress: Element | null,
+): Promise<void> => {
+    // With the split view on, the chat's pane is selected first: a route that already names the chat would leave focus in the sending pane.
+    if (next.type === "thread" && useUIStateStore.getState().preferences.splitViewEnabled === true) {
+        try {
+            await showThreadInSplitView(next.threadId);
+        } catch {
+            // A saved layout that cannot be read leaves the pane hidden, and the route still opens the chat.
+        }
+    }
 
-    void Promise.resolve(opened).then(() => focusComposerWhenMounted(threadFocusArea, () => undefined, focusedAtPress));
+    await navigate(next.type === "new" ? { search: {}, to: "/chat" } : { params: { threadId: next.threadId }, to: "/chat/$threadId" });
+    focusComposerWhenMounted(threadFocusArea, () => undefined, focusedAtPress);
 };
 
+/**
+ * Main ComposerInput component.
+ */
 const ComposerInput = ({
     autoFocus = true,
     className,
@@ -1551,6 +1564,15 @@ const ComposerInput = ({
 
     const navigate = useNavigate();
     const router = useRouter();
+    // The navigation watch of the latest send-and-next press: released when the send settles, the next press starts, or the composer unmounts.
+    const navigationSinceSendRef = useRef<{ started: boolean; stop: () => void } | null>(null);
+
+    useEffect(
+        () => () => {
+            navigationSinceSendRef.current?.stop();
+        },
+        [],
+    );
 
     // `composer.sendAndNextThread`: sends the draft, then opens the next thread in the sidebar's order (the new-chat view after the
     // last one). While a reply runs the press is the plain send: it queues or steers the draft as the chord always did, and the
@@ -1571,27 +1593,29 @@ const ComposerInput = ({
         // Chosen now, from the order the person sees as they press the key: the sidebar may re-sort while the send is in flight.
         const next = pickNextThread(useSidebarThreadOrderStore.getState().order, threadId);
         const { visits } = composerStateRef.current;
-        // The router's latest location moves when a navigation starts, before its loaders finish and this chat unmounts.
-        const pressedAt = router.latestLocation.href;
         const focusedAtPress = document.activeElement;
+
+        // Any navigation that starts after the key press, even one that comes back to this URL before it commits, is the person's own choice.
+        navigationSinceSendRef.current?.stop();
+        const watch = { started: false, stop: () => {} };
+
+        watch.stop = router.subscribe("onBeforeNavigate", () => {
+            watch.started = true;
+        });
+        navigationSinceSendRef.current = watch;
 
         handleSubmit(false, (outcome) => {
             const state = composerStateRef.current;
 
+            watch.stop();
+
             // Not if the person already left this chat (or left and came back, or is mid-navigation): their own choice wins.
-            if (
-                !outcome.started ||
-                !state.mounted ||
-                state.threadId !== threadId ||
-                state.visits !== visits ||
-                router.latestLocation.href !== pressedAt ||
-                next.type === "stay"
-            ) {
+            if (!outcome.started || !state.mounted || state.threadId !== threadId || state.visits !== visits || watch.started || next.type === "stay") {
                 return;
             }
 
             startTransition(() => {
-                openNextThread(navigate, next, focusedAtPress);
+                void openNextThread(navigate, next, focusedAtPress);
             });
         });
     }, [handleSubmit, isComparisonValid, isStreaming, isThreadComposer, navigate, router, threadId]);

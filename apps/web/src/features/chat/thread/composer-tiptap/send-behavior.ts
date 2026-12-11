@@ -32,3 +32,6 @@ export const sendShortcutLabel = (behavior: SendBehavior): string | undefined =>
 
     return behavior === "shiftEnter" ? "Shift+Enter" : undefined;
 };
+
+/** Whether Ctrl, Cmd or Alt is held: the key is a chord (the editor's send chords), not a pick in a suggestion list. */
+export const hasCommandModifier = (event: { altKey: boolean; ctrlKey: boolean; metaKey: boolean }): boolean => event.ctrlKey || event.metaKey || event.altKey;

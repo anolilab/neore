@@ -30,6 +30,7 @@ import { useLunoraActionOptions } from "@/lib/lunora/crpc";
 import type { ComposerSlashState, SlashCommandMatch } from "./extensions/slash-command";
 import { clearedCommandRange, isBareCommand, isPrefixOfCommand } from "./extensions/slash-command";
 import { POPUP_ENTER_MOTION, POPUP_ROW_MOTION } from "./popup-motion";
+import { hasCommandModifier } from "./send-behavior";
 
 /** A prompt row as the backend sends it: an unset optional column is absent, never `null`. */
 type SavedPrompt = StoredRow<Doc<"prompts">>;
@@ -473,7 +474,7 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
                 event.preventDefault();
                 event.stopPropagation();
                 setSelectedIndex((previous) => (previous - 1 + itemCount) % itemCount);
-            } else if (event.key === "Enter" && !event.shiftKey) {
+            } else if (event.key === "Enter" && !event.shiftKey && !hasCommandModifier(event)) {
                 event.preventDefault();
                 event.stopPropagation();
                 onCommitSelection();

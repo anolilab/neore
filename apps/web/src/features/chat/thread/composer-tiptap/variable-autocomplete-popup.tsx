@@ -20,6 +20,7 @@ import { COMMON_VARIABLE_CATEGORIES, formatVariable, getAllFilteredVariables } f
 
 import type { VariableAutocompleteMatch } from "./extensions/variable-autocomplete";
 import { POPUP_ENTER_MOTION, POPUP_ROW_MOTION } from "./popup-motion";
+import { hasCommandModifier } from "./send-behavior";
 
 // ============================================================================
 // Types
@@ -123,7 +124,7 @@ const VariableAutocompletePopup: FC<VariableAutocompletePopupProps> = ({
             event.preventDefault();
             event.stopPropagation();
             setSelectedIndex((previous) => (previous - 1 + items.length) % items.length);
-        } else if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") {
+        } else if ((event.key === "Enter" && !event.shiftKey && !hasCommandModifier(event)) || event.key === "Tab") {
             event.preventDefault();
             event.stopPropagation();
             const selected = items[selectedIndex];

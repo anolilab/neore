@@ -36,6 +36,7 @@ import { mentionableChats } from "../chat-reference";
 import type { FileMentionMatch } from "./extensions/file-mention";
 import { POPUP_ENTER_MOTION, POPUP_ROW_MOTION } from "./popup-motion";
 import { partitionByProject, projectThreadIds } from "./project-mentions";
+import { hasCommandModifier } from "./send-behavior";
 
 // ============================================================================
 // Types
@@ -309,7 +310,7 @@ const FileMentionPopup: FC<FileMentionPopupProps> = ({
             event.preventDefault();
             event.stopPropagation();
             setSelectedIndex((previous) => (previous - 1 + totalItems) % totalItems);
-        } else if (event.key === "Enter" && !event.shiftKey) {
+        } else if (event.key === "Enter" && !event.shiftKey && !hasCommandModifier(event)) {
             event.preventDefault();
             event.stopPropagation();
 

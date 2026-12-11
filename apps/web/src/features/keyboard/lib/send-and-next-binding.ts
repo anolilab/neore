@@ -104,7 +104,10 @@ const isAltGraphPress = (event: KeyboardEvent): boolean =>
 
 /** Whether this key press is the command's chord, for the send setting as it is now. */
 export const isSendAndNextChord = (event: KeyboardEvent, binding: string | undefined, sendBehavior: SendBehavior): boolean => {
-    const chord = activeSendAndNextChord(binding, sendBehavior);
+    // The key is compared first, so a keystroke that is not the binding never builds the reserved-chord set `activeSendAndNextChord` checks.
+    if (!binding?.trim() || isAltGraphPress(event) || chordIdentity(eventToShortcut(event)) !== chordIdentity(binding)) {
+        return false;
+    }
 
-    return chord !== undefined && !isAltGraphPress(event) && chordIdentity(eventToShortcut(event)) === chordIdentity(chord);
+    return activeSendAndNextChord(binding, sendBehavior) !== undefined;
 };
