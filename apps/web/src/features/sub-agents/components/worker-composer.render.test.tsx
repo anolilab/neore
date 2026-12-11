@@ -3,10 +3,11 @@
  * and it shows the worker's live cloud browser as the chat composer does.
  */
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 import { focusNextArea } from "@/features/keyboard/lib/focus-areas";
+import { holdSendAndNextKey, releaseSendAndNextKey } from "@/features/keyboard/lib/send-and-next-binding";
 
 vi.mock("@lingui/react/macro", () => {
     const t = (strings: TemplateStringsArray | string, ...values: unknown[]) =>
@@ -20,7 +21,7 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 const { sent } = vi.hoisted(() => {
-    return { sent: { onSuccess: undefined as (() => void) | undefined } };
+    return { sent: { count: 0, onSuccess: undefined as (() => void) | undefined } };
 });
 
 vi.mock("@tanstack/react-query", () => {
@@ -29,6 +30,7 @@ vi.mock("@tanstack/react-query", () => {
             return {
                 isPending: false,
                 mutate: (_input: unknown, options: { onSuccess: () => void }) => {
+                    sent.count += 1;
                     sent.onSuccess = options.onSuccess;
                 },
             };
@@ -68,6 +70,27 @@ vi.mock("@/features/chat/browser-live-view/browser-live-view", () => {
 const { default: WorkerComposer } = await import("./worker-composer");
 
 describe("the worker composer", () => {
+    afterEach(() => {
+        releaseSendAndNextKey();
+        sent.count = 0;
+    });
+
+    it("does not send the saved draft on the repeat of the key that ran send-and-next, but does on a fresh Enter", () => {
+        render(<WorkerComposer archived={false} busy={false} followUp="queue" workerId="w0" />);
+
+        const box = screen.getByLabelText("Message the worker") as HTMLTextAreaElement;
+
+        fireEvent.change(box, { target: { value: "saved draft" } });
+        holdSendAndNextKey(new KeyboardEvent("keydown", { code: "Enter", ctrlKey: true, key: "Enter" }));
+        fireEvent.keyDown(box, { code: "Enter", key: "Enter", repeat: true });
+
+        expect(sent.count).toBe(0);
+
+        fireEvent.keyDown(box, { code: "Enter", key: "Enter" });
+
+        expect(sent.count).toBe(1);
+    });
+
     it("is a focus area for F6, as the cloud composer is, so F6 reaches it", () => {
         render(<WorkerComposer archived={false} busy={false} followUp="queue" workerId="w1" />);
 

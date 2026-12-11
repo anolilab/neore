@@ -54,6 +54,15 @@ const pullRequestCounts = vi.hoisted(() => {
     };
 });
 
+/** Whether the viewport is the mobile one, which `useMediaMatch` reports to the list. */
+const viewport = vi.hoisted(() => {
+    return { mobile: false };
+});
+
+vi.mock("rooks", async (importOriginal) => {
+    return { ...(await importOriginal<Record<string, unknown>>()), useMediaMatch: () => viewport.mobile };
+});
+
 // An admin impersonating the owner hides the chat's archive and delete; these tests act as the owner themselves.
 vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
     return { useImpersonating: () => false };
@@ -413,6 +422,23 @@ afterEach(() => {
 });
 
 describe("the sidebar thread list", () => {
+    it("follows the mobile drawer's flag on a mobile viewport, and not the desktop one", () => {
+        viewport.mobile = true;
+        useUIStateStore.getState().setSidebarStates({ left: { isMobileOpen: false, isOpen: true } });
+
+        try {
+            const { unmount } = render(<HierarchicalThreadList {...listProps} currentThreadId={first} />);
+
+            expect(useSidebarThreadOrderStore.getState().order).toStrictEqual([]);
+
+            act(() => useUIStateStore.getState().setSidebarStates({ left: { isMobileOpen: true, isOpen: false } }));
+            expect(useSidebarThreadOrderStore.getState().order).toStrictEqual(threadIds);
+            unmount();
+        } finally {
+            viewport.mobile = false;
+        }
+    });
+
     it("publishes its order only while the left sidebar is shown, so send and next never opens a hidden thread", () => {
         useUIStateStore.getState().setSidebarStates({ left: { isMobileOpen: false, isOpen: false } });
         render(<HierarchicalThreadList {...listProps} currentThreadId={first} />);
@@ -425,9 +451,9 @@ describe("the sidebar thread list", () => {
         act(() => useUIStateStore.getState().setSidebarStates({ left: { isMobileOpen: false, isOpen: false } }));
         expect(useSidebarThreadOrderStore.getState().order).toStrictEqual([]);
 
-        // The mobile sheet counts as shown while it is open.
+        // A drawer opened on mobile and left open across a resize to desktop is not the visible list: the desktop flag decides there.
         act(() => useUIStateStore.getState().setSidebarStates({ left: { isMobileOpen: true, isOpen: false } }));
-        expect(useSidebarThreadOrderStore.getState().order).toStrictEqual(threadIds);
+        expect(useSidebarThreadOrderStore.getState().order).toStrictEqual([]);
     });
 
     it("drops a selected thread the list no longer shows, so bulk delete never takes it", () => {

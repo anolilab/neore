@@ -241,6 +241,32 @@ describe("KeyboardShortcutsSettings", () => {
         expect(field.value).toBe(formatShortcutForDisplay("alt+enter"));
     });
 
+    it("tells the field's description that the stored chord does not run the command in a send mode where Enter does not send", () => {
+        act(() => {
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "modEnter" });
+        });
+
+        try {
+            renderSettings();
+
+            const field = screen.getByLabelText("Send and Open Next Thread");
+            // eslint-disable-next-line testing-library/no-node-access -- the description is found by the id the field names
+            const note = document.querySelector(`[id="${CSS.escape(field.getAttribute("aria-describedby") ?? "")}"]`);
+
+            expect(note?.textContent).toContain("does not run the command in the current send mode");
+
+            act(() => {
+                useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+            });
+
+            expect(field.getAttribute("aria-describedby")).toBeNull();
+        } finally {
+            act(() => {
+                useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+            });
+        }
+    });
+
     it("refuses a recorded Ctrl+Tab, which the browser takes before the page sees it", () => {
         renderSettings();
 

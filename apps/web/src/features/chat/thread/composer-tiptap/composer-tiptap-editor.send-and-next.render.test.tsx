@@ -147,21 +147,26 @@ describe("ComposerTiptapEditor send and next thread key", () => {
     };
 
     /* eslint-disable testing-library/no-node-access -- where focus went is what is under test */
-    it("autofocuses on mount, except while a send-and-next handoff is opening the next thread", async () => {
-        const mountFresh = async () => {
-            const view = render(<ComposerTiptapEditor onChange={() => undefined} onSubmit={vi.fn()} value="" />);
+    it("autofocuses on mount, except while a send-and-next handoff is opening the next thread", () => {
+        const mountFresh = () => {
+            // The editor focuses from a timer it starts when it is created, and the focus command from a frame: advance the fake clock past both.
+            vi.useFakeTimers();
 
-            await act(async () => {
-                await new Promise((resolve) => {
-                    setTimeout(resolve, 50);
+            try {
+                const view = render(<ComposerTiptapEditor onChange={() => undefined} onSubmit={vi.fn()} value="" />);
+
+                act(() => {
+                    vi.advanceTimersByTime(50);
                 });
-            });
 
-            // eslint-disable-next-line testing-library/no-container -- the editor has no role to query by
-            return { editable: view.container.querySelector(".ProseMirror"), view };
+                // eslint-disable-next-line testing-library/no-container -- the editor has no role to query by
+                return { editable: view.container.querySelector(".ProseMirror"), view };
+            } finally {
+                vi.useRealTimers();
+            }
         };
 
-        const ordinary = await mountFresh();
+        const ordinary = mountFresh();
 
         expect(document.activeElement).toBe(ordinary.editable);
         ordinary.view.unmount();
@@ -169,7 +174,7 @@ describe("ComposerTiptapEditor send and next thread key", () => {
         setComposerAutofocusSuppressed(true);
 
         try {
-            const handoff = await mountFresh();
+            const handoff = mountFresh();
 
             expect(document.activeElement).not.toBe(handoff.editable);
             handoff.view.unmount();

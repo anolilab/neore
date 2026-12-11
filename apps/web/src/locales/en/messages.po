@@ -36819,6 +36819,10 @@ msgstr "This is too short: at least {minLength} characters."
 msgid "This is your organization's URL namespace"
 msgstr "This is your organization's URL namespace"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "This key does not run the command in the current send mode. Record another key to use it."
+msgstr "This key does not run the command in the current send mode. Record another key to use it."
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "This link has ended."
 msgstr "This link has ended."

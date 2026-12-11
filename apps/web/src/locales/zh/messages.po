@@ -36816,6 +36816,10 @@ msgstr "太短了：至少 {minLength} 个字符。"
 msgid "This is your organization's URL namespace"
 msgstr "这是你的组织的 URL 命名空间"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "This key does not run the command in the current send mode. Record another key to use it."
+msgstr "此按键在当前发送模式下不会运行该命令。请录制其他按键以使用它。"
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "This link has ended."
 msgstr "此链接已失效。"

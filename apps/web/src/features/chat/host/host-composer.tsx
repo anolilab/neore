@@ -26,6 +26,7 @@ import { cleanPromptText } from "@/features/chat/core/utils/prompt-queue";
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
+import { isHeldSendAndNextKeyRepeat } from "@/features/keyboard/lib/send-and-next-binding";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 import DiffCommentsDraft from "./diff-comments-draft";
@@ -881,6 +882,13 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+        // The key that ran send-and-next is still down: its repeat is not a send, in this composer or the next thread's.
+        if (isHeldSendAndNextKeyRepeat(event.nativeEvent)) {
+            event.preventDefault();
+
+            return;
+        }
+
         const chosen = choices[active];
 
         // Shift+Enter and Shift+Tab keep their usual meaning (a newline, the previous control), Ctrl/Cmd+Enter still sends, and an

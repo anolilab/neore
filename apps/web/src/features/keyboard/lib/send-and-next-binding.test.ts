@@ -231,3 +231,10 @@ describe("a suggestion list and the held trigger key", () => {
         expect(isSendAndNextKeyPress(enter({ repeat: true }), true)).toBe(false);
     });
 });
+
+describe("the desktop dictation chord", () => {
+    it.each(["ctrl+shift+d", "cmd+shift+d", "ctrl+shift+y"])("refuses %s, which the shell takes to start dictation", (chord) => {
+        expect(isAllowedSendAndNextChord(chord)).toBe(false);
+        expect(activeSendAndNextChord(chord, "enter")).toBeUndefined();
+    });
+});

@@ -16,7 +16,7 @@ import * as z from "zod";
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { findEffortConflicts } from "@/features/keyboard/lib/recorded-shortcut-converter";
-import { isAllowedSendAndNextChord } from "@/features/keyboard/lib/send-and-next-binding";
+import { activeSendAndNextChord, isAllowedSendAndNextChord } from "@/features/keyboard/lib/send-and-next-binding";
 import { shortcutIdentity } from "@/features/keyboard/lib/shortcut-identity";
 import { SHORTCUT_ENTRIES, TAB_SHORTCUT_CHORDS } from "@/features/keyboard/lib/shortcut-sheet";
 import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
@@ -213,6 +213,7 @@ const KeyboardShortcutsSettings: FC = () => {
         sidebarRight: t`Toggle right sidebar (${defaultShortcut("sidebarRight")})`,
     };
     const { keyboardShortcuts, resetKeyboardShortcuts, setKeyboardShortcuts } = useKeyboardShortcuts();
+    const sendBehavior = useUIStateStore((state) => state.preferences.sendBehavior);
     const crpc = useCRPC();
 
     const { mutateAsync: updateUserSettings } = useMutation(crpc.auth.functions.updateUserSettings.mutationOptions());
@@ -358,52 +359,68 @@ const KeyboardShortcutsSettings: FC = () => {
                             <SettingsRow
                                 control={
                                     <form.AppField name={key}>
-                                        {(field) => (
-                                            <div className="flex items-center gap-2">
-                                                <Input
-                                                    // The field names its own error, so a person who comes back to it hears why it was refused.
-                                                    aria-describedby={isDuplicate(field.state.meta.errors) ? `${key}-error` : undefined}
-                                                    aria-invalid={isDuplicate(field.state.meta.errors) || undefined}
-                                                    className="w-32"
-                                                    id={key}
-                                                    placeholder={t`Not set`}
-                                                    readOnly
-                                                    value={
-                                                        isRecording === key
-                                                            ? formatShortcutForDisplay(pressedKeys.join("+")) || t`Press keys...`
-                                                            : formatShortcutForDisplay(field.state.value || "") || t`Not set`
-                                                    }
-                                                />
-                                                <Button
-                                                    aria-label={`${isRecording === key ? t`Stop` : t`Record`} ${shortcutLabels[key]}`}
-                                                    disabled={isResetting}
-                                                    onClick={() => {
-                                                        if (isRecording === key) {
-                                                            stopRecording();
-                                                        } else {
-                                                            startRecording(key);
+                                        {(field) => {
+                                            // The stored chord does not run the command in this send mode (the default, while Enter does not send).
+                                            const isInactive =
+                                                key === "sendAndNextThread" &&
+                                                field.state.value !== "" &&
+                                                activeSendAndNextChord(field.state.value, sendBehavior) === undefined;
+                                            const describedBy = [isDuplicate(field.state.meta.errors) && `${key}-error`, isInactive && `${key}-inactive`]
+                                                .filter(Boolean)
+                                                .join(" ");
+
+                                            return (
+                                                <div className="flex items-center gap-2">
+                                                    {isInactive && (
+                                                        <span className="sr-only" id={`${key}-inactive`}>
+                                                            {t`This key does not run the command in the current send mode. Record another key to use it.`}
+                                                        </span>
+                                                    )}
+                                                    <Input
+                                                        // The field names its own error, so a person who comes back to it hears why it was refused.
+                                                        aria-describedby={describedBy || undefined}
+                                                        aria-invalid={isDuplicate(field.state.meta.errors) || undefined}
+                                                        className="w-32"
+                                                        id={key}
+                                                        placeholder={t`Not set`}
+                                                        readOnly
+                                                        value={
+                                                            isRecording === key
+                                                                ? formatShortcutForDisplay(pressedKeys.join("+")) || t`Press keys...`
+                                                                : formatShortcutForDisplay(field.state.value || "") || t`Not set`
                                                         }
-                                                    }}
-                                                    size="sm"
-                                                    type="button"
-                                                    variant={isRecording === key ? "destructive" : "outline"}
-                                                >
-                                                    {isRecording === key ? t`Stop` : t`Record`}
-                                                </Button>
-                                                <Button
-                                                    aria-label={`${t`Clear`} ${shortcutLabels[key]}`}
-                                                    disabled={!field.state.value}
-                                                    onClick={() => {
-                                                        form.setFieldValue(key, "");
-                                                    }}
-                                                    size="sm"
-                                                    type="button"
-                                                    variant="ghost"
-                                                >
-                                                    {t`Clear`}
-                                                </Button>
-                                            </div>
-                                        )}
+                                                    />
+                                                    <Button
+                                                        aria-label={`${isRecording === key ? t`Stop` : t`Record`} ${shortcutLabels[key]}`}
+                                                        disabled={isResetting}
+                                                        onClick={() => {
+                                                            if (isRecording === key) {
+                                                                stopRecording();
+                                                            } else {
+                                                                startRecording(key);
+                                                            }
+                                                        }}
+                                                        size="sm"
+                                                        type="button"
+                                                        variant={isRecording === key ? "destructive" : "outline"}
+                                                    >
+                                                        {isRecording === key ? t`Stop` : t`Record`}
+                                                    </Button>
+                                                    <Button
+                                                        aria-label={`${t`Clear`} ${shortcutLabels[key]}`}
+                                                        disabled={!field.state.value}
+                                                        onClick={() => {
+                                                            form.setFieldValue(key, "");
+                                                        }}
+                                                        size="sm"
+                                                        type="button"
+                                                        variant="ghost"
+                                                    >
+                                                        {t`Clear`}
+                                                    </Button>
+                                                </div>
+                                            );
+                                        }}
                                     </form.AppField>
                                 }
                                 description={

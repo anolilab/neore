@@ -33,7 +33,7 @@ import { appendPlainText, composerCoreExtensionOptions, pastePlainText } from ".
 const harness = vi.hoisted(() => {
     return {
         /** Moves focus into the composer of the thread just opened, once the route has changed. */
-        focusComposer: vi.fn(),
+        focusComposer: vi.fn((_area?: unknown, _settled?: (focused: boolean) => void, _from?: unknown) => vi.fn()),
         isStreaming: false,
         /** Every mutation the composer calls through `useCRPC`, with its arguments. */
         mutate: vi.fn(async (_args: unknown) => undefined),
@@ -164,7 +164,7 @@ vi.mock("@/features/chat/split/split-layout-store", async (importOriginal) => {
 });
 
 vi.mock("@/features/chat/split/focus-composer", () => {
-    return { focusComposerWhenMounted: harness.focusComposer };
+    return { COMPOSER_INPUT: '[role="textbox"]', FOCUS_FRAMES: 60, focusComposerWhenMounted: harness.focusComposer };
 });
 
 vi.mock("@/features/chat/core/hooks/use-comparison-chat", () => {
@@ -1054,6 +1054,28 @@ describe("ComposerInput send and next thread", () => {
         expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
     });
 
+    it("stops the focus retry and releases autofocus when the person navigates again while the next composer is still loading", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        expect(harness.focusComposer).toHaveBeenCalledOnce();
+
+        const cancelFocus = harness.focusComposer.mock.results[0]?.value as ReturnType<typeof vi.fn>;
+
+        expect(cancelFocus).not.toHaveBeenCalled();
+        expect(isComposerAutofocusSuppressed()).toBe(true);
+        // Browser Back, or another chat: not the command's own navigation, which has already finished.
+        act(() => {
+            startNavigation();
+        });
+
+        expect(cancelFocus).toHaveBeenCalledOnce();
+        expect(isComposerAutofocusSuppressed()).toBe(false);
+        expect(harness.router.listeners.size).toBe(0);
+    });
+
     it("opens the new-chat view after the last thread", async () => {
         harness.threadId = "thread-c";
         harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
@@ -1123,7 +1145,9 @@ describe("ComposerInput send and next thread", () => {
         harness.sendMessage.mockReturnValueOnce(send.promise as never);
         renderComposer();
         press();
-        // Nothing committed, so this composer and the URL are as they were at the key press.
+        // Away and back: two navigations start, and the second returns to the URL the key was pressed on. This composer stays mounted on
+        // thread-b throughout, so only the watch can tell the person navigated.
+        startNavigation();
         startNavigation();
         await act(async () => {
             send.resolve({ refused: false, started: true });
@@ -1254,6 +1278,10 @@ describe("ComposerInput send and next thread", () => {
         expect(harness.navigate).toHaveBeenCalledOnce();
         expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
         expect(harness.focusComposer).toHaveBeenCalledOnce();
+        // The focus retry watches for a later navigation until it settles; once it has, no listener is left.
+        act(() => {
+            harness.focusComposer.mock.calls[0]?.[1]?.(true);
+        });
         expect(harness.router.listeners.size).toBe(0);
     });
 

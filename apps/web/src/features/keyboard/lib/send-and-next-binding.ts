@@ -38,6 +38,12 @@ const BROWSER_RESERVED_CHORDS = new Set(
 );
 
 /**
+ * The desktop shell's dictation accelerator (Cmd/Ctrl+Shift+D, or Y on Windows on arm64), registered system-wide while dictation is on: the
+ * shell starts dictation and the composer never sees the key. Both letters are reserved, since the binding is stored once for every device.
+ */
+const DICTATION_CHORDS = new Set(["ctrl+shift+d", "ctrl+shift+y"].map((chord) => chordIdentity(chord)));
+
+/**
  * Whether the chord pastes, cuts or copies in the editor or the browser: Cmd/Ctrl with V, X or C (plain paste, Cmd/Ctrl+Shift+V, included),
  * Shift with V, X, C, Insert or Delete, and Cmd/Ctrl+Insert. The composer takes its chord before the editor acts on it, so binding one of
  * these would send the draft on a paste, cut or copy. `parts` are the modifiers of the chord and `key` its last part.
@@ -82,6 +88,7 @@ export const isAllowedSendAndNextChord = (value: string): boolean => {
         !isClipboardChord(parts, key) &&
         !isUndoRedoChord(parts, key) &&
         !BROWSER_RESERVED_CHORDS.has(chordIdentity(value)) &&
+        !DICTATION_CHORDS.has(chordIdentity(value)) &&
         !reservedChords().has(chordIdentity(value))
     );
 };

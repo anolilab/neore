@@ -505,8 +505,9 @@ interface NavigationWatch {
  * Lets composers autofocus again once the one in the thread just opened has mounted (it loads lazily), or after `FOCUS_FRAMES` frames:
  * a person who moved focus while the route changed must not have it taken by an editor that mounts after the guarded request gave up.
  */
-const releaseAutofocusWhenMounted = (): void => {
+const releaseAutofocusWhenMounted = (): (() => void) => {
     let frames = 0;
+    let frame = 0;
     const tick = (): void => {
         frames += 1;
 
@@ -516,10 +517,12 @@ const releaseAutofocusWhenMounted = (): void => {
             return;
         }
 
-        requestAnimationFrame(tick);
+        frame = requestAnimationFrame(tick);
     };
 
     tick();
+
+    return () => cancelAnimationFrame(frame);
 };
 
 /**
@@ -528,6 +531,8 @@ const releaseAutofocusWhenMounted = (): void => {
  * fired: a focus the person moved elsewhere since, while the navigation was pending, is left alone.
  * `isCurrent` says the press is still the person's latest intent: the layout read can take a while, and a chat they open meanwhile wins.
  * `stopWatch` ends the navigation watch, before the command's own navigation so that it does not count as the person's.
+ * `router` tells of any later navigation: the person went elsewhere (Back, another chat) while the destination composer was still
+ * loading, so the focus retry ends and no composer is pulled into focus.
  */
 const openNextThread = async (
     navigate: ReturnType<typeof useNavigate>,
@@ -535,6 +540,7 @@ const openNextThread = async (
     focusedAtPress: Element | null,
     isCurrent: () => boolean,
     stopWatch: () => void,
+    router: ReturnType<typeof useRouter>,
 ): Promise<void> => {
     // The composer that mounts in the next thread must not autofocus: the guarded request below is the only owner of focus for this handoff.
     setComposerAutofocusSuppressed(true);
@@ -558,7 +564,28 @@ const openNextThread = async (
         stopWatch();
         await navigate(next.type === "new" ? { search: {}, to: "/chat" } : { params: { threadId: next.threadId }, to: "/chat/$threadId" });
         focusPending = true;
-        focusComposerWhenMounted(threadFocusArea, releaseAutofocusWhenMounted, focusedAtPress);
+
+        let settled = false;
+        let unsubscribe = (): void => {};
+        let cancelRelease = (): void => {};
+        const cancelFocus = focusComposerWhenMounted(
+            threadFocusArea,
+            () => {
+                settled = true;
+                unsubscribe();
+                cancelRelease = releaseAutofocusWhenMounted();
+            },
+            focusedAtPress,
+        );
+
+        if (!settled) {
+            unsubscribe = router.subscribe("onBeforeNavigate", () => {
+                unsubscribe();
+                cancelFocus();
+                cancelRelease();
+                setComposerAutofocusSuppressed(false);
+            });
+        }
     } finally {
         stopWatch();
 
@@ -1691,7 +1718,7 @@ const ComposerInput = ({
 
                 watch.handedOff = true;
                 startTransition(() => {
-                    void openNextThread(navigate, next, focusedAtPress, isCurrent, watch.stop);
+                    void openNextThread(navigate, next, focusedAtPress, isCurrent, watch.stop, router);
                 });
             };
         });

@@ -36816,6 +36816,10 @@ msgstr "短すぎます。{minLength}文字以上にしてください。"
 msgid "This is your organization's URL namespace"
 msgstr "組織の URL 名前空間です"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "This key does not run the command in the current send mode. Record another key to use it."
+msgstr "このキーは現在の送信モードではコマンドを実行しません。使うには別のキーを記録してください。"
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "This link has ended."
 msgstr "このリンクは終了しました。"

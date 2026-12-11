@@ -36816,6 +36816,10 @@ msgstr "Das ist zu kurz: mindestens {minLength} Zeichen."
 msgid "This is your organization's URL namespace"
 msgstr "Dies ist der URL-Namespace deiner Organisation"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "This key does not run the command in the current send mode. Record another key to use it."
+msgstr "Diese Taste führt den Befehl im aktuellen Sendemodus nicht aus. Zeichne eine andere Taste auf, um ihn zu verwenden."
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "This link has ended."
 msgstr "Dieser Link ist nicht mehr gültig."

@@ -6,12 +6,14 @@ import { Plural, useLingui } from "@lingui/react/macro";
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
+import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Loader2, Trash2, X } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { lazy, memo, startTransition, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useMediaMatch } from "rooks";
 
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
@@ -814,7 +816,9 @@ const HierarchicalThreadList: FC<
     // Not while the loading screen shows: the rows are not on screen yet, and a search over them would name a thread nobody has seen.
     const isLoaded = Boolean(threadsData);
     // A closed left sidebar slides the list off screen without unmounting it, so its rows are not a visible order: send and next stays put.
-    const isSidebarShown = useUIStateStore((state) => state.sidebars.left?.isOpen === true || state.sidebars.left?.isMobileOpen === true);
+    // The desktop sidebar and the mobile drawer have their own flags, and only the one for the current viewport says the list is on screen.
+    const isMobileViewport = useMediaMatch(MOBILE_BREAKPOINT_QUERY);
+    const isSidebarShown = useUIStateStore((state) => (isMobileViewport ? state.sidebars.left?.isMobileOpen : state.sidebars.left?.isOpen) === true);
 
     useEffect(() => {
         if (!isLoaded || !isSidebarShown) {
