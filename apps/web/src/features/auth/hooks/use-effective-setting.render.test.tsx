@@ -109,6 +109,21 @@ describe("useEffectiveSetting", () => {
         expect(harness.read).toHaveBeenCalledTimes(2);
     });
 
+    it("offers nothing for edit until the first answer arrives, then only what the policy does not lock", async () => {
+        harness.organizationId = "org-a";
+
+        const { result } = renderHook(() => useEffectiveSetting(), { wrapper: wrapper() });
+
+        expect(result.current.pending).toBe(true);
+        expect(result.current.readOnly("threadSummariesEnabled")).toBe(true);
+
+        await waitFor(() => {
+            expect(result.current.pending).toBe(false);
+        });
+        expect(result.current.readOnly("memoryEnabled")).toBe(true);
+        expect(result.current.readOnly("threadSummariesEnabled")).toBe(false);
+    });
+
     it("reports a policy that cannot be read, and says so, instead of showing the stored value as what a run reads", async () => {
         harness.fail = true;
         harness.organizationId = "org-a";

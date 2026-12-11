@@ -60,6 +60,7 @@ vi.mock("@/features/auth/hooks/use-effective-setting", () => {
         useEffectiveSetting: () => {
             return {
                 locked: (key: string) => policy.locked.has(key),
+                readOnly: (key: string) => policy.locked.has(key) || policy.unavailable,
                 note: (key: string) => (policy.locked.has(key) ? "Managed by your organization." : undefined),
                 unavailable: policy.unavailable,
                 value: (key: string, stored: boolean | undefined) => policy.overrides[key] ?? stored,

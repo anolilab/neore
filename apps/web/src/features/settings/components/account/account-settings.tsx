@@ -381,7 +381,7 @@ const AccountSettings: FC = () => {
                             <Switch
                                 aria-describedby="thread-summaries-description"
                                 checked={isThreadSummariesEnabled}
-                                disabled={managed.locked("threadSummariesEnabled") || managed.unavailable}
+                                disabled={managed.readOnly("threadSummariesEnabled")}
                                 id="thread-summaries"
                                 onCheckedChange={(checked) => {
                                     handleUpdateSetting(
@@ -547,7 +547,7 @@ const AccountSettings: FC = () => {
                             <Switch
                                 aria-describedby="resume-interrupted-runs-description"
                                 checked={isResumeInterruptedRuns}
-                                disabled={managed.locked("resumeInterruptedRuns") || managed.unavailable}
+                                disabled={managed.readOnly("resumeInterruptedRuns")}
                                 id="resume-interrupted-runs"
                                 onCheckedChange={(checked) => {
                                     handleUpdateSetting(

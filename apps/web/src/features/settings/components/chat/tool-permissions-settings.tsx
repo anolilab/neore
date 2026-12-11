@@ -238,6 +238,7 @@ const QuickCheckSetting: FC<QuickCheckProps> = ({ checked, isManaged, isSaving, 
     const { t } = useLingui();
     const switchId = useId();
     const detailsId = useId();
+    const noteId = useId();
 
     return (
         <SettingsCard
@@ -265,9 +266,19 @@ const QuickCheckSetting: FC<QuickCheckProps> = ({ checked, isManaged, isSaving, 
                         </ul>
                     </CollapsibleContent>
                 </Collapsible>
-                <Switch aria-describedby={detailsId} checked={checked} disabled={isSaving || isManaged} id={switchId} onCheckedChange={onChange} />
+                <Switch
+                    aria-describedby={note ? `${detailsId} ${noteId}` : detailsId}
+                    checked={checked}
+                    disabled={isSaving || isManaged}
+                    id={switchId}
+                    onCheckedChange={onChange}
+                />
             </div>
-            {note && <p className="text-muted-foreground pb-3 text-xs">{note}</p>}
+            {note && (
+                <p className="text-muted-foreground pb-3 text-xs" id={noteId}>
+                    {note}
+                </p>
+            )}
         </SettingsCard>
     );
 };
@@ -369,8 +380,8 @@ const ToolPermissionsSettings: FC = () => {
             <NewChatPermissionModeSetting />
 
             <QuickCheckSetting
-                checked={managed.value("autoApproveLowRisk", settings?.autoApproveLowRisk) === true}
-                isManaged={managed.locked("autoApproveLowRisk") || managed.unavailable}
+                checked={managed.value("autoApproveLowRisk", settings?.autoApproveLowRiskStored) === true}
+                isManaged={managed.readOnly("autoApproveLowRisk")}
                 isSaving={isSavingQuickCheck}
                 note={managed.note("autoApproveLowRisk")}
                 onChange={handleQuickCheck}

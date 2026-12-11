@@ -129,7 +129,8 @@ export const getOrganizationPolicy = authQuery
             return null;
         }
 
-        const row = await context.db.organizationPolicies.findFirst({ where: { organizationId } });
+        // From the primary, as a run reads it: a lock an owner just set must show on the page as it holds for the next run.
+        const row = await context.db.organizationPolicies.findFirst({ consistency: "primary", where: { organizationId } });
 
         if (!row) {
             return null;

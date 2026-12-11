@@ -134,6 +134,8 @@ const ConfirmDeleteDialog: FC<ConfirmDeleteDialogProps> = ({ busy, confirmLabel,
     );
 };
 
+const MEMORY_NOTE_ID = "memory-enabled-note";
+
 const MemorySettings: FC = () => {
     const { t } = useLingui();
     const crpc = useCRPC();
@@ -147,6 +149,7 @@ const MemorySettings: FC = () => {
     // OPT-IN: absent means off, matching the backend's `isMemoryEnabled`.
     const memoryEnabled = userSettings?.memoryEnabled ?? false;
     // The switch shows what a run reads (an organization default or lock); the list and the imports follow the stored value, as the backend gates them.
+    const memoryNote = managed.note("memoryEnabled");
     const memorySwitchOn = managed.value("memoryEnabled", userSettings?.memoryEnabled) ?? false;
 
     // Fetch memories list (skip when memory is disabled to avoid unnecessary API calls)
@@ -363,13 +366,15 @@ const MemorySettings: FC = () => {
             <SettingsRow
                 control={
                     <Switch
+                        aria-describedby={memoryNote ? MEMORY_NOTE_ID : undefined}
                         checked={memorySwitchOn}
-                        disabled={managed.locked("memoryEnabled") || managed.unavailable}
+                        disabled={managed.readOnly("memoryEnabled")}
                         id="memory-enabled-switch"
                         onCheckedChange={handleToggleMemory}
                     />
                 }
-                description={managed.note("memoryEnabled")}
+                description={memoryNote}
+                descriptionId={MEMORY_NOTE_ID}
                 htmlFor="memory-enabled-switch"
                 title={t`Enable memory`}
             />

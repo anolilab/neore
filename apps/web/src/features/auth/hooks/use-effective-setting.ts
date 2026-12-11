@@ -47,7 +47,11 @@ export const useEffectiveSetting = () => {
     const userId = session?.user?.id ?? null;
     const organizationId = organization?.id ?? null;
     const options = crpc.auth.organization_policy.getOrganizationPolicy.queryOptions({});
-    const { data: policy, isError } = useQuery({
+    const {
+        data: policy,
+        isError,
+        isPending,
+    } = useQuery({
         ...options,
         enabled: organizationId !== null,
         queryKey: [...options.queryKey, userId, organizationId],
@@ -56,9 +60,13 @@ export const useEffectiveSetting = () => {
         staleTime: 0,
     });
     const unavailable = organizationId !== null && isError;
+    // The first answer has not arrived: a lock may be there, so nothing is offered for edit yet.
+    const pending = organizationId !== null && isPending && !isError;
 
     return {
         locked: (key: string): boolean => isSettingLocked(policy, key),
+        /** Whether the switch for `key` cannot be changed: locked, its policy unknown, or not yet read. */
+        readOnly: (key: string): boolean => unavailable || pending || isSettingLocked(policy, key),
         note: (key: string): string | undefined => {
             if (unavailable) {
                 return t`Your organization's policy could not be read, so this setting may not apply.`;
@@ -66,6 +74,7 @@ export const useEffectiveSetting = () => {
 
             return isSettingLocked(policy, key) ? t`Managed by your organization.` : undefined;
         },
+        pending,
         unavailable,
         value: (key: string, stored: boolean | undefined): boolean | undefined => effectiveSettingOf(policy, key, stored),
     };

@@ -29,7 +29,7 @@ export const TrustServerSwitch: FC<{ server: TrustableServer }> = ({ server }) =
     const { isPending, mutate } = useMutation(crpc.chat.tool_permissions.setLowRiskTrustedServer.mutationOptions());
 
     // Shown while runs use the quick check: an organization that locks it on makes trust live even where the person stored off.
-    if (settings === undefined || managed.value("autoApproveLowRisk", settings.autoApproveLowRisk) !== true) {
+    if (settings === undefined || managed.value("autoApproveLowRisk", settings.autoApproveLowRiskStored) !== true) {
         return null;
     }
 

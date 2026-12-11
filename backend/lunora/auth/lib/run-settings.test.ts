@@ -135,6 +135,12 @@ describe("readRunPolicy", () => {
             locked: new Set(Object.keys(MANAGED_SETTINGS)),
         });
 
+        // A setting's name as a value, not as a repeated key, is no sign of an ambiguous lock.
+        expect(await read('{"schemaVersion":2,"note":"memoryEnabled","settings":{"threadSummariesEnabled":{"locked":true,"value":false}}}')).toEqual({
+            kind: "unreadable",
+            locked: new Set(["threadSummariesEnabled"]),
+        });
+
         for (const document of ["{ not json", '{"schemaVersion":2}', '{"settings":[]}', "null"]) {
             expect(await read(document)).toEqual({ kind: "unreadable", locked: new Set() });
         }

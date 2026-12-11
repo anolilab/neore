@@ -446,6 +446,8 @@ export const getToolPermissionSettings = authQuery
         v.object({
             // The opt-in quick check for low-risk calls (`chat/lib/low-risk-approval.ts`). Off unless the user turned it on.
             autoApproveLowRisk: v.boolean(),
+            // What the person stored, absent when they never chose: the page merges it with the organization's policy.
+            autoApproveLowRiskStored: v.optional(v.boolean()),
             builtIn: v.array(
                 v.object({
                     available: v.boolean(),
@@ -470,6 +472,7 @@ export const getToolPermissionSettings = authQuery
 
         return {
             autoApproveLowRisk: prefs?.autoApproveLowRisk === true,
+            ...(prefs?.autoApproveLowRisk !== undefined && { autoApproveLowRiskStored: prefs.autoApproveLowRisk }),
             builtIn: listBuiltInTools().map(({ available, category, name }) => {
                 return { available, category, defaultMode: defaultToolPermission("builtin", undefined, name), key: toolPermissionKey("builtin", name), name };
             }),
