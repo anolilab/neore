@@ -135,6 +135,15 @@ describe("readRunPolicy", () => {
             locked: new Set(Object.keys(MANAGED_SETTINGS)),
         });
 
+        // A key spelled with an escape may repeat a name the text search cannot see: the document counts as ambiguous.
+        expect(
+            await read(
+                String.raw`{"schemaVersion":2,"settings":{"memoryEnabled":{"locked":true,"value":false},"memory\u0045nabled":{"locked":false,"value":true}}}`,
+            ),
+        ).toEqual({
+            kind: "unreadable",
+            locked: new Set(Object.keys(MANAGED_SETTINGS)),
+        });
         // A setting's name as a value, not as a repeated key, is no sign of an ambiguous lock.
         expect(await read('{"schemaVersion":2,"note":"memoryEnabled","settings":{"threadSummariesEnabled":{"locked":true,"value":false}}}')).toEqual({
             kind: "unreadable",

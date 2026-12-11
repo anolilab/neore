@@ -828,7 +828,8 @@ describe("a run the watchdog reads wrongly", () => {
 
     it("reads the person's opt-out under the organization the thread is filed under", async () => {
         await harness.run(async (ctx: any) => await ctx.db.patch("threads", ids.threadId, { organizationId: "org-1" }));
-        await startRunThatDiesInStepTwo();
+        // The preference is read before the first model call, so a run that completes shows it.
+        await run();
 
         expect(modelState.prefsReads).toStrictEqual([{ organizationId: "org-1", shardKey: OWNER, userId: OWNER }]);
     });

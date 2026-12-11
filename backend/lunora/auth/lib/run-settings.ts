@@ -59,7 +59,10 @@ const salvageLockedKeys = (document: string): ReadonlySet<string> => {
 
     // JSON.parse keeps the LAST of a repeated key, so a later entry may have replaced a locked one: the document cannot say which
     // locks it means, and every managed setting counts as locked.
-    const repeated = Object.keys(MANAGED_SETTINGS).some((key) => (document.match(new RegExp(String.raw`"${key}"\s*:`, "g"))?.length ?? 0) > 1);
+    // An escaped name (a backslash-u sequence) can spell a key the text search cannot see, so any escape in the document is ambiguous too.
+    const repeated =
+        document.includes(String.raw`\u`) ||
+        Object.keys(MANAGED_SETTINGS).some((key) => (document.match(new RegExp(String.raw`"${key}"\s*:`, "g"))?.length ?? 0) > 1);
 
     if (repeated) {
         return new Set(Object.keys(MANAGED_SETTINGS));

@@ -205,6 +205,14 @@ beforeEach(() => {
 });
 
 describe("MemorySettings under an organization policy", () => {
+    it("lists what a run stored for someone whose switch an organization turned on, though they stored off", async () => {
+        policy.overrides = { memoryEnabled: true };
+        harness.stats = { ...harness.stats, total: 4 };
+        renderSettings();
+
+        expect(await screen.findByText("4 memories")).toBeTruthy();
+    });
+
     it("makes the memory switch read-only while the policy locks it", async () => {
         policy.locked = new Set(["memoryEnabled"]);
         renderSettings();

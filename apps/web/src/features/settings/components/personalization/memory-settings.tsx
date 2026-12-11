@@ -148,9 +148,11 @@ const MemorySettings: FC = () => {
 
     // OPT-IN: absent means off, matching the backend's `isMemoryEnabled`.
     const memoryEnabled = userSettings?.memoryEnabled ?? false;
-    // The switch shows what a run reads (an organization default or lock); the list and the imports follow the stored value, as the backend gates them.
+    // The switch shows what a run reads (an organization default or lock). The imports follow the stored value, as the backend gates them;
+    // the list shows under either, so what a run stores for someone whose switch an organization turned on can be seen and deleted.
     const memoryNote = managed.note("memoryEnabled");
     const memorySwitchOn = managed.value("memoryEnabled", userSettings?.memoryEnabled) ?? false;
+    const memoryListShown = memoryEnabled || memorySwitchOn;
 
     // Fetch memories list (skip when memory is disabled to avoid unnecessary API calls)
     const { data: memories, refetch: refetchMemories } = useQuery({
@@ -158,7 +160,7 @@ const MemorySettings: FC = () => {
         // on the bot owner's shard never reach a live query (docs/agents/lunora-upstream.md). It is read again whenever the
         // person comes back to the page, and after each change made here (`refresh`).
         ...crpc.memory.functions.listUserMemories.queryOptions({}, { live: false }),
-        enabled: memoryEnabled,
+        enabled: memoryListShown,
         refetchOnWindowFocus: "always",
     });
 
@@ -436,7 +438,7 @@ const MemorySettings: FC = () => {
                 <MemoryExportButton />
             </div>
 
-            {memoryEnabled && (
+            {memoryListShown && (
                 <>
                     <MemoryDigestCard />
 
