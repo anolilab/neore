@@ -114,8 +114,8 @@ export const gitFailure = (stderr: string): string => {
 export const runGit: RunGit = async (args, env, timeoutMs, signal) =>
     await new Promise<void>((resolve, reject) => {
         // `git` is the person's own, found on their PATH like the agents they run; the arguments are fixed flags and a checked address.
-        // eslint-disable-next-line sonarjs/no-os-command-from-path
         execFile(
+            // eslint-disable-next-line sonarjs/no-os-command-from-path -- see above
             "git",
             [...args],
             { env, killSignal: "SIGKILL", maxBuffer: 64 * 1024, signal, timeout: timeoutMs, windowsHide: true },
@@ -206,7 +206,7 @@ const FOLDER_CHANGED = "the shared folder changed while the clone ran";
 const STAGING_FAILED = "the clone's staging folder could not be made on this computer";
 const STAGING_SHARED = "the app's data folder is inside a shared folder, so the clone cannot be made safely";
 /** The reasons a move may be refused with as they are; any other failure of it is signed as a fixed phrase, never its own text. */
-const MOVE_REFUSALS: ReadonlySet<string> = new Set([FOLDER_CHANGED, OTHER_VOLUME]);
+const MOVE_REFUSALS: ReadonlySet<string> = new Set([CANCELLED, FOLDER_CHANGED, OTHER_VOLUME]);
 
 /**
  * Moves the finished clone onto the empty folder reserved for it. A rename does not follow a link in the last part of the path and
@@ -289,11 +289,13 @@ export const cloneRepo = async (
     }
 
     // A function, not a property read: the signal changes while git runs, which a narrowed read would not see.
-    const cancelled = (): boolean => request.signal?.aborted === true;
+    const stopIfCancelled = (): void => {
+        if (request.signal?.aborted === true) {
+            throw new Error(CANCELLED);
+        }
+    };
 
-    if (cancelled()) {
-        throw new Error(CANCELLED);
-    }
+    stopIfCancelled();
 
     const root = await sharedFolderRoot(request.folderPath);
     const destination = path.join(root, request.directory);
@@ -322,20 +324,22 @@ export const cloneRepo = async (
             throw tooLate;
         }
 
+        // A stop that came while the staging folder was being made: git is not started at all.
+        stopIfCancelled();
+
         const cloned = path.join(staging, request.directory);
 
         await run(gitArguments(request.url, cloned), gitEnvironment(env), left, request.signal);
-
-        // Last chance to stop: once the clone is renamed into the shared folder it is the person's folder, and a cancel is too late.
-        if (cancelled()) {
-            throw new Error(CANCELLED);
-        }
 
         try {
             // A shared folder replaced by a link since the start would take the rename somewhere else.
             if ((await realpath(request.folderPath)) !== root) {
                 throw new Error(FOLDER_CHANGED);
             }
+
+            // Last chance to stop, after the last wait before the move: once the clone is renamed into the shared folder it is the person's
+            // folder, and a cancel is too late.
+            stopIfCancelled();
 
             await publish(cloned, destination);
         } catch (error) {
@@ -399,6 +403,9 @@ export class CloneRuns {
         }
 
         const now = this.now();
+
+        // Asked again, it is the newest: a repeat does not take a slot, and does not let the oldest other one be pushed out.
+        this.early.delete(callId);
 
         for (const [id, at] of this.early) {
             if (now - at > EARLY_CANCEL_MS) {

@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, readdir, realpath, rename, rm, stat, symlink, ut
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { RunGit } from "./clone";
 import {
@@ -425,15 +425,20 @@ describe("cancelling a clone", () => {
 
         try {
             // A git that has said something that reads as a refused connection and then hangs.
-            await writeFile(path.join(bin, "git"), "#!/bin/sh\necho 'fatal: unable to access: Failed to connect' >&2\nexec sleep 30\n");
+            await writeFile(
+                path.join(bin, "git"),
+                `#!/bin/sh\necho 'fatal: unable to access: Failed to connect' >&2\ntouch "${path.join(bin, "said")}"\nexec sleep 30\n`,
+            );
             await chmod(path.join(bin, "git"), 0o755);
 
             const controller = new AbortController();
             const running = runGit(["clone"], { PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` }, 60_000, controller.signal);
 
-            setTimeout(() => {
-                controller.abort();
-            }, 200);
+            // Only once git has said its piece: the cancel has to win over what git printed, not over silence.
+            await vi.waitFor(() => {
+                expect(existsSync(path.join(bin, "said"))).toBe(true);
+            });
+            controller.abort();
 
             await expect(running).rejects.toThrow(CANCELLED);
         } finally {
@@ -484,6 +489,36 @@ describe("cancelling a clone", () => {
         };
 
         await expect(cloneRepo({ ...request(), signal: controller.signal }, run, {})).rejects.toThrow(CANCELLED);
+        expect(await readdir(shared)).toEqual([]);
+        expect(await readdir(path.join(staging, "clones"))).toEqual([]);
+    });
+
+    it("does not start git when the cancel came while the staging folder was being made", async () => {
+        const controller = new AbortController();
+        let ran = false;
+        let asked = 0;
+        // The clock is read at the start, for the staging folder, and again once it exists: the cancel comes with that last read.
+        const now = () => {
+            asked += 1;
+
+            if (asked === 3) {
+                controller.abort();
+            }
+
+            return Date.now();
+        };
+
+        await expect(
+            cloneRepo(
+                { ...request(), signal: controller.signal },
+                async () => {
+                    ran = true;
+                },
+                {},
+                now,
+            ),
+        ).rejects.toThrow(CANCELLED);
+        expect(ran).toBe(false);
         expect(await readdir(shared)).toEqual([]);
         expect(await readdir(path.join(staging, "clones"))).toEqual([]);
     });
@@ -547,6 +582,21 @@ describe(CloneRuns, () => {
 
         expect(runs.begin("turn-0").aborted).toBe(false);
         expect(runs.begin("turn-59").aborted).toBe(true);
+    });
+
+    it("keeps a waiting clone's cancel when a repeat of another arrives at the cap", () => {
+        const runs = new CloneRuns();
+
+        runs.cancel("clone-call");
+
+        for (let index = 1; index < 50; index += 1) {
+            runs.cancel(`turn-${index}`);
+        }
+
+        // The same id again, with the store full: it takes no new slot, so nothing else is pushed out.
+        runs.cancel("turn-49");
+
+        expect(runs.begin("clone-call").aborted).toBe(true);
     });
 
     it("does not abort a clone that has ended", () => {
