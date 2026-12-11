@@ -193,45 +193,6 @@ describe(saveFromUrl, () => {
         expect(clickedLinks()).toEqual([{ download: "x.csv", href: "https://api.test/x", target: "_blank" }]);
     });
 
-    it("starts a new request when onFailure retries the same URL", async () => {
-        let retry: Promise<void> | undefined;
-        const onFailure = vi.fn(() => {
-            if (onFailure.mock.calls.length === 1) {
-                retry = saveFromUrl("https://api.test/x", "x.csv");
-            }
-        });
-        const fetchMock = failThenSave();
-
-        vi.stubGlobal("fetch", fetchMock);
-        await saveFromUrl("https://api.test/x", "x.csv", undefined, { onFailure });
-        await retry;
-
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-        expect(onFailure).toHaveBeenCalledTimes(1);
-        // The replacement save takes over: no fallback link next to it.
-        expect(clickedLinks()).toEqual([{ download: "x.csv", href: "blob:https://app.test/1", target: "" }]);
-    });
-
-    it("handles a failure notice that rejects through a plain thenable", async () => {
-        // A thenable is not a Promise, so the helper must subscribe to it to see its rejection.
-        // The notice's rejection is only seen when something subscribes to it: the assertion on `then` below is what fails if
-        // the helper drops the callback's return value.
-        const subscribe = vi.fn((_resolve: unknown, reject: (reason: unknown) => void) => reject(new Error("notice failed")));
-        const foreignRejection = {};
-
-        // eslint-disable-next-line unicorn/no-thenable -- a thenable that is not this realm's Promise is the case under test
-        Object.defineProperty(foreignRejection, "then", { value: subscribe });
-
-        const onFailure = vi.fn(() => foreignRejection as unknown as void);
-
-        vi.stubGlobal("fetch", failThenSave());
-        await saveFromUrl("https://api.test/x", "x.csv", undefined, { onFailure });
-
-        expect(onFailure).toHaveBeenCalledOnce();
-        expect(subscribe).toHaveBeenCalledOnce();
-        expect(clickedLinks()).toEqual([{ download: "x.csv", href: "https://api.test/x", target: "_blank" }]);
-    });
-
     it("saves once when two retries of a failed save start together", async () => {
         const retries: Promise<void>[] = [];
         const onFailure = vi.fn(() => {
@@ -247,6 +208,34 @@ describe(saveFromUrl, () => {
             expect(clickedLinks().filter((link) => link.target === "")).toHaveLength(1);
         });
         expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(onFailure).toHaveBeenCalledTimes(1);
+        // The replacement takes over: the only download is the blob, with no fallback link beside it.
+        expect(clickedLinks()).toEqual([{ download: "x.csv", href: "blob:https://app.test/1", target: "" }]);
+    });
+
+    it("handles a failure notice that rejects through a plain thenable", async () => {
+        // The notice stays pending until the test rejects it. The fallback must open while it is still pending, and the
+        // save must resolve without waiting for the notice: an implementation that awaited the notice would hang here.
+        let rejectNotice: (reason: unknown) => void = () => {};
+        const subscribe = vi.fn((_resolve: unknown, reject: (reason: unknown) => void) => {
+            rejectNotice = reject;
+        });
+        const pendingNotice = {};
+
+        // eslint-disable-next-line unicorn/no-thenable -- a thenable that is not this realm's Promise is the case under test
+        Object.defineProperty(pendingNotice, "then", { value: subscribe });
+
+        const onFailure = vi.fn(() => pendingNotice as unknown as void);
+
+        vi.stubGlobal("fetch", failThenSave());
+        await saveFromUrl("https://api.test/x", "x.csv", undefined, { onFailure });
+
+        expect(onFailure).toHaveBeenCalledOnce();
+        expect(subscribe).toHaveBeenCalledOnce();
+        expect(clickedLinks()).toEqual([{ download: "x.csv", href: "https://api.test/x", target: "_blank" }]);
+
+        // Only now reject the notice, so the helper's handler is what must absorb it.
+        rejectNotice(new Error("notice failed"));
     });
 
     describe("body stall", () => {
@@ -269,6 +258,8 @@ describe(saveFromUrl, () => {
             ["after one chunk", true],
             ["before any byte", false],
         ])("aborts a body that stops delivering bytes %s, reports it, and lets the URL be saved again", async (_when, sendsChunk) => {
+            // Each case has its own URL: a save left pending by one case must not hold the other case's URL in flight.
+            const url = `https://api.test/stuck-${sendsChunk ? "after-chunk" : "before-byte"}`;
             const onFailure = vi.fn();
             const signals: AbortSignal[] = [];
             const fetchMock = vi
@@ -296,7 +287,7 @@ describe(saveFromUrl, () => {
 
             vi.stubGlobal("fetch", fetchMock);
 
-            const saving = saveFromUrl("https://api.test/stuck", "stuck.txt", undefined, { onFailure });
+            const saving = saveFromUrl(url, "stuck.txt", undefined, { onFailure });
 
             await vi.advanceTimersByTimeAsync(STALL_MS - 1);
 
@@ -311,10 +302,10 @@ describe(saveFromUrl, () => {
             await saving;
 
             expect(onFailure).toHaveBeenCalledTimes(1);
-            expect(clickedLinks()).toEqual([{ download: "stuck.txt", href: "https://api.test/stuck", target: "_blank" }]);
+            expect(clickedLinks()).toEqual([{ download: "stuck.txt", href: url, target: "_blank" }]);
 
             // The in-flight entry is released: a second save starts a new request.
-            await saveFromUrl("https://api.test/stuck", "stuck.txt", undefined, { onFailure });
+            await saveFromUrl(url, "stuck.txt", undefined, { onFailure });
 
             expect(fetchMock).toHaveBeenCalledTimes(2);
             expect(onFailure).toHaveBeenCalledTimes(1);
