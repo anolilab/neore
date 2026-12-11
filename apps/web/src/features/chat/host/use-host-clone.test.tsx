@@ -636,8 +636,11 @@ describe("cancelling a clone", () => {
 
         expect(result.current.cancelling).toBe(true);
 
+        // In two steps: the wait is started by an effect that runs after the answer has been rendered, so the clock moves only then.
         await act(async () => {
             answers[0]?.({ sent: true });
+        });
+        await act(async () => {
             await vi.advanceTimersByTimeAsync(CANCEL_RETRY_MS + 1);
         });
 
