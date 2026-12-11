@@ -1,8 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
+import { useTabSaveStatus, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import TabAcceptSuggestionSetting from "./tab-accept-suggestion-setting";
 
@@ -22,6 +22,7 @@ const defaultPreferences = useUIStateStore.getState().preferences;
 describe("the Tab-to-accept setting", () => {
     beforeEach(() => {
         useUIStateStore.setState({ preferences: defaultPreferences });
+        useTabSaveStatus.setState({ unsaved: undefined });
     });
 
     it("is on by default, and on for a saved set that has no key for it", () => {
@@ -61,6 +62,28 @@ describe("the Tab-to-accept setting", () => {
 
         expect(screen.getByRole("switch", { name: SWITCH_NAME }).getAttribute("aria-checked")).toBe("false");
         expect(screen.getByRole("alert").textContent).toContain("this browser did not save it");
+        expect(screen.getByRole("switch", { name: SWITCH_NAME }).getAttribute("aria-describedby")).toContain(screen.getByRole("alert").id);
+        refused.mockRestore();
+    });
+
+    it("keeps the warning until a snapshot that holds the Tab value is written, whichever setting writes it", async () => {
+        const user = userEvent.setup();
+        const refused = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+            throw new DOMException("storage full", "QuotaExceededError");
+        });
+
+        render(<TabAcceptSuggestionSetting />);
+
+        await user.click(screen.getByRole("switch", { name: SWITCH_NAME }));
+
+        expect(screen.getByRole("alert")).toBeTruthy();
+
+        act(() => {
+            useUIStateStore.getState().setUserPreferences({ showTimestamps: false });
+        });
+
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.getByRole("switch", { name: SWITCH_NAME }).getAttribute("aria-describedby")).not.toContain("unsaved");
         refused.mockRestore();
     });
 });

@@ -316,6 +316,22 @@ interface WriteIntent {
 const writeIntent: WriteIntent = { keys: new Set(), reset: false };
 
 /**
+ * Whether the Tab preference this tab holds has reached storage. `unsaved` is the value set here that no snapshot write
+ * has stored yet, `undefined` when nothing is waiting. It is not persisted, and it survives a failed write, a missing
+ * storage adapter and the settings row unmounting: it clears when a snapshot that holds that value is written.
+ */
+export const useTabSaveStatus = create<{ unsaved: boolean | undefined }>()(() => {
+    return { unsaved: undefined };
+});
+
+/** A reset replaces the Tab value this tab holds with the default, so an unsaved Tab value now waiting is the default. */
+const retargetUnsavedTab = (): void => {
+    if (useTabSaveStatus.getState().unsaved !== undefined) {
+        useTabSaveStatus.setState({ unsaved: defaultUIState.preferences.acceptSuggestionWithTab });
+    }
+};
+
+/**
  * Storage for the persisted UI state that does not let this tab's older copy of `preferences` undo another tab's change.
  * Every write is a whole snapshot, so a tab that loaded before another tab switched a preference off would write that
  * preference back on with its next change of anything. A key this tab has not changed since it last read or wrote
@@ -335,7 +351,8 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
             const snapshot = readSync(stored);
 
             if (snapshot !== undefined) {
-                known = preferencesOf(snapshot) ?? {};
+                // What hydration selects: a snapshot without object preferences hydrates the defaults, so those are the baseline.
+                known = preferencesOf(snapshot) ?? defaultUIState.preferences;
             }
 
             return stored;
@@ -348,15 +365,31 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
             const merged: UserPreferences = { ...mine };
 
             if (theirs !== undefined && !writeIntent.reset) {
-                for (const key of Object.keys(theirs) as (keyof UserPreferences)[]) {
-                    if (!writeIntent.keys.has(key) && JSON.stringify(mine[key]) === JSON.stringify(known[key])) {
-                        // Assigned through a wide record: `key` names a different property type each time round.
+                // The union of both sides: a key another tab cleared is absent from `theirs` and must not be written back.
+                const keys = new Set([...Object.keys(mine), ...Object.keys(theirs)]) as Set<keyof UserPreferences>;
+
+                for (const key of keys) {
+                    if (writeIntent.keys.has(key) || JSON.stringify(mine[key]) !== JSON.stringify(known[key])) {
+                        continue;
+                    }
+
+                    // Assigned through a wide record: `key` names a different property type each time round.
+                    if (Object.hasOwn(theirs, key)) {
                         (merged as Record<string, unknown>)[key] = theirs[key];
+                    } else {
+                        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- `key` names a preference the other tab cleared.
+                        delete (merged as Record<string, unknown>)[key];
                     }
                 }
             }
 
             const written = base.setItem(name, { ...value, state: { ...value.state, preferences: merged } });
+
+            const { unsaved } = useTabSaveStatus.getState();
+
+            if (unsaved !== undefined && acceptsSuggestionWithTab(merged) === unsaved) {
+                useTabSaveStatus.setState({ unsaved: undefined });
+            }
 
             // This tab's memory and the pending intent move on only once the write is accepted: a failed write (storage full) leaves them in place.
             known = mine;
@@ -492,10 +525,12 @@ export const useUIStateStore = create<UIStateStore>()(
                 },
                 resetUIState: () => {
                     writeIntent.reset = true;
+                    retargetUnsavedTab();
                     set(defaultUIState);
                 },
                 resetUserPreferences: () => {
                     writeIntent.reset = true;
+                    retargetUnsavedTab();
                     set({ preferences: defaultUIState.preferences });
                 },
                 setAppearance: (appearance: Partial<AppearanceSettings>) => {
@@ -553,6 +588,11 @@ export const useUIStateStore = create<UIStateStore>()(
                 setUserPreferences: (preferences: Partial<UserPreferences>) => {
                     for (const key of Object.keys(preferences) as (keyof UserPreferences)[]) {
                         writeIntent.keys.add(key);
+                    }
+
+                    // Marked before the write: a refused write throws out of `set`, and without an adapter `set` never writes.
+                    if ("acceptSuggestionWithTab" in preferences) {
+                        useTabSaveStatus.setState({ unsaved: acceptsSuggestionWithTab(preferences) });
                     }
 
                     set((state) => {

@@ -207,6 +207,73 @@ describe("preferences written from another tab", () => {
         });
     });
 
+    it("does not write back a preference another tab cleared when a stale tab saves something else", async () => {
+        const seeded = await openTab();
+
+        seeded.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false });
+
+        const cleared = await openTab();
+        const stale = await openTab();
+
+        cleared.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: undefined });
+        expect("acceptSuggestionWithTab" in storedPreferences()).toBe(false);
+
+        stale.useUIStateStore.getState().setUserPreferences({ showTimestamps: false });
+
+        expect("acceptSuggestionWithTab" in storedPreferences()).toBe(false);
+        expect(storedPreferences().showTimestamps).toBe(false);
+
+        const fresh = await openTab();
+
+        expect(fresh.acceptsSuggestionWithTab(fresh.useUIStateStore.getState().preferences)).toBe(true);
+    });
+
+    it("keeps what another tab saved when a tab recovered from missing preferences saves something else", async () => {
+        localStorage.setItem(STORAGE_KEY, '{"state":{"preferences":null},"version":2}');
+
+        const recovered = await openTab();
+        const other = await openTab();
+
+        other.useUIStateStore.getState().setUserPreferences({ soundEffects: true });
+        expect(storedPreferences().soundEffects).toBe(true);
+
+        recovered.useUIStateStore.getState().setUserPreferences({ showTimestamps: false });
+
+        expect(storedPreferences().soundEffects).toBe(true);
+    });
+
+    describe("the save status of the Tab preference", () => {
+        it("stays unsaved when the browser has no storage, and clears once a snapshot holding the value is written", async () => {
+            const denied = vi.spyOn(globalThis, "localStorage", "get").mockImplementation(() => {
+                throw new DOMException("denied", "SecurityError");
+            });
+            const tab = await openTab();
+
+            tab.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false });
+
+            expect(tab.useTabSaveStatus.getState().unsaved).toBe(false);
+            expect(tab.acceptsSuggestionWithTab(tab.useUIStateStore.getState().preferences)).toBe(false);
+
+            denied.mockRestore();
+        });
+
+        it("stays unsaved across a refused write and clears on the next successful write", async () => {
+            const tab = await openTab();
+            const refused = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+                throw new DOMException("storage full", "QuotaExceededError");
+            });
+
+            expect(() => tab.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false })).toThrow();
+            expect(tab.useTabSaveStatus.getState().unsaved).toBe(false);
+
+            tab.useUIStateStore.getState().setUserPreferences({ showTimestamps: false });
+
+            expect(tab.useTabSaveStatus.getState().unsaved).toBeUndefined();
+            expect(storedPreferences().acceptSuggestionWithTab).toBe(false);
+            refused.mockRestore();
+        });
+    });
+
     it("hydrates the default preferences from a snapshot whose preferences are null", async () => {
         localStorage.setItem(STORAGE_KEY, '{"state":{"preferences":null},"version":2}');
         const tab = await openTab();
