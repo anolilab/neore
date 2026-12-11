@@ -22,7 +22,10 @@ describe("preferences written from another tab", () => {
 
     it("does not treat a save that storage refused as stored, so a later save keeps the opt-out", async () => {
         // A stored snapshot with the switch on, as a browser that has saved settings before holds.
-        (await openTab()).useUIStateStore.getState().setUserPreferences({ showTimestamps: true });
+        const seeded = await openTab();
+
+        seeded.useUIStateStore.getState().setUserPreferences({ showTimestamps: true });
+
         const older = await openTab();
         const refused = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
             throw new DOMException("storage full", "QuotaExceededError");
@@ -33,6 +36,7 @@ describe("preferences written from another tab", () => {
         } catch {
             // The refused write surfaces to the caller; the tab keeps its own value in memory.
         }
+
         older.useUIStateStore.getState().setUserPreferences({ showTimestamps: false });
 
         expect(storedPreferences().acceptSuggestionWithTab).toBe(false);
