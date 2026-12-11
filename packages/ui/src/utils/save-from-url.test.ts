@@ -185,6 +185,30 @@ describe(saveFromUrl, () => {
         expect(clickedLinks()).toEqual([{ download: "x.csv", href: "https://api.test/x", target: "_blank" }]);
     });
 
+    it("starts a new request when onFailure retries the same URL", async () => {
+        let retry: Promise<void> | undefined;
+        const onFailure = vi.fn(() => {
+            if (onFailure.mock.calls.length === 1) {
+                retry = saveFromUrl("https://api.test/x", "x.csv");
+            }
+        });
+        const fetchMock = vi
+            .fn()
+            .mockImplementationOnce(answer("", "text/plain", false))
+            .mockImplementationOnce(answer("rows", "text/csv"));
+
+        vi.stubGlobal("fetch", fetchMock);
+        await saveFromUrl("https://api.test/x", "x.csv", undefined, { onFailure });
+        await retry;
+
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(onFailure).toHaveBeenCalledTimes(1);
+        expect(clickedLinks()).toEqual([
+            { download: "x.csv", href: "https://api.test/x", target: "_blank" },
+            { download: "x.csv", href: "blob:https://app.test/1", target: "" },
+        ]);
+    });
+
     it("does not call onFailure when the file is saved", async () => {
         const onFailure = vi.fn();
 
@@ -307,6 +331,11 @@ describe(saveFromUrl, () => {
             await saving;
 
             expect(chunkEveryMs * chunks).toBeGreaterThan(STALL_MS);
+            expect(signal?.aborted).toBe(false);
+
+            // The stall timer is cleared at the end of the body: it must not fire after the save.
+            await vi.advanceTimersByTimeAsync(STALL_MS * 2);
+
             expect(signal?.aborted).toBe(false);
             expect(onFailure).not.toHaveBeenCalled();
             expect(saved?.size).toBe(3 * chunks);

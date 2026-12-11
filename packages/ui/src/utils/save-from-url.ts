@@ -229,10 +229,25 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
 
     savesInFlight.add(url);
 
+    // Released exactly once: a retry started from `onFailure` registers the same URL again, and the `finally` below must
+    // not drop that entry.
+    let released = false;
+    const release = (): void => {
+        if (released) {
+            return;
+        }
+
+        released = true;
+        savesInFlight.delete(url);
+    };
+
     try {
         const blob = await fetchBlob(url, options.headersDeadlineMs === undefined ? HEADERS_DEADLINE_MS : options.headersDeadlineMs);
 
         if (!blob) {
+            // Released first, so a callback that retries this URL starts a new save instead of being ignored.
+            release();
+
             // A callback that throws must not cost the reader the fallback.
             try {
                 options.onFailure?.();
@@ -251,7 +266,7 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
         // Revoked on the next task: the click has already handed the blob to the download.
         setTimeout(() => URL.revokeObjectURL(blobUrl), 0);
     } finally {
-        savesInFlight.delete(url);
+        release();
     }
 };
 
