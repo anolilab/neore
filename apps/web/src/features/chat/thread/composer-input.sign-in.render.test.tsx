@@ -164,7 +164,7 @@ vi.mock("@/features/chat/split/split-layout-store", async (importOriginal) => {
 });
 
 vi.mock("@/features/chat/split/focus-composer", () => {
-    return { COMPOSER_INPUT: '[role="textbox"]', FOCUS_FRAMES: 60, focusComposerWhenMounted: harness.focusComposer };
+    return { COMPOSER_INPUT: '[role="textbox"]', focusComposerWhenMounted: harness.focusComposer };
 });
 
 vi.mock("@/features/chat/core/hooks/use-comparison-chat", () => {
@@ -1024,6 +1024,46 @@ describe("ComposerInput send and next thread", () => {
         setComposerAutofocusSuppressed(false);
     });
 
+    it("keeps autofocus off however long the next composer takes to mount, then restores it once it has", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        vi.useFakeTimers();
+
+        const area = document.createElement("div");
+
+        area.dataset.focusArea = "thread";
+        document.body.appendChild(area);
+
+        try {
+            // The guarded focus request gave up (the person moved focus): the editor is still loading.
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            // Far past the 60 frames the wait once had.
+            act(() => {
+                vi.advanceTimersByTime(16 * 200);
+            });
+
+            expect(isComposerAutofocusSuppressed()).toBe(true);
+
+            const textbox = document.createElement("div");
+
+            textbox.setAttribute("role", "textbox");
+            area.appendChild(textbox);
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            expect(isComposerAutofocusSuppressed()).toBe(false);
+        } finally {
+            area.remove();
+            vi.useRealTimers();
+        }
+    });
+
     it("leaves autofocus alone when the send stays in the thread", async () => {
         harness.sendMessage.mockResolvedValueOnce({ refused: true, started: false } as never);
         renderComposer();
@@ -1278,10 +1318,18 @@ describe("ComposerInput send and next thread", () => {
         expect(harness.navigate).toHaveBeenCalledOnce();
         expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
         expect(harness.focusComposer).toHaveBeenCalledOnce();
-        // The focus retry watches for a later navigation until it settles; once it has, no listener is left.
+        // The watch for a later navigation lasts until the next composer has mounted; once it has, no listener is left.
+        const area = document.createElement("div");
+        const textbox = document.createElement("div");
+
+        area.dataset.focusArea = "thread";
+        textbox.setAttribute("role", "textbox");
+        area.appendChild(textbox);
+        document.body.appendChild(area);
         act(() => {
             harness.focusComposer.mock.calls[0]?.[1]?.(true);
         });
+        area.remove();
         expect(harness.router.listeners.size).toBe(0);
     });
 

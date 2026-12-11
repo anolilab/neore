@@ -28,13 +28,30 @@ const reservedChords = (): Set<string> =>
     );
 
 /**
- * Chords a browser takes for its own tabs and windows before a page sees them (Cmd counts as Ctrl here, as everywhere in this file):
+ * Chords a browser takes for its own tabs, windows, printing, saving, finding and address bar before a page sees them (Cmd counts as Ctrl here, as everywhere in this file):
  * the key press switches or closes the tab, so a binding on one could be saved and listed but never ran.
  */
 const BROWSER_RESERVED_CHORDS = new Set(
-    ["ctrl+tab", "ctrl+shift+tab", "ctrl+w", "ctrl+pageup", "ctrl+pagedown", "ctrl+t", "ctrl+n", "ctrl+shift+n", "ctrl+shift+t"].map((chord) =>
-        chordIdentity(chord),
-    ),
+    [
+        "ctrl+tab",
+        "ctrl+shift+tab",
+        "ctrl+w",
+        "ctrl+pageup",
+        "ctrl+pagedown",
+        "ctrl+t",
+        "ctrl+n",
+        "ctrl+shift+n",
+        "ctrl+shift+t",
+        // Print, save, open, find and the address bar.
+        "ctrl+p",
+        "ctrl+shift+p",
+        "ctrl+s",
+        "ctrl+o",
+        "ctrl+f",
+        "ctrl+shift+f",
+        "ctrl+g",
+        "ctrl+l",
+    ].map((chord) => chordIdentity(chord)),
 );
 
 /**

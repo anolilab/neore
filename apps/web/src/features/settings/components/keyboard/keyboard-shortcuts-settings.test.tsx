@@ -250,16 +250,22 @@ describe("KeyboardShortcutsSettings", () => {
             renderSettings();
 
             const field = screen.getByLabelText("Send and Open Next Thread");
-            // eslint-disable-next-line testing-library/no-node-access -- the description is found by the id the field names
-            const note = document.querySelector(`[id="${CSS.escape(field.getAttribute("aria-describedby") ?? "")}"]`);
+            // The accessible description is the text of every element the field names, in order.
+            const describedBy = (element: HTMLElement) =>
+                (element.getAttribute("aria-describedby") ?? "")
+                    .split(" ")
+                    .filter(Boolean)
+                    // eslint-disable-next-line testing-library/no-node-access -- the description is found by the ids the field names
+                    .map((id) => document.querySelector(`#${CSS.escape(id)}`)?.textContent ?? "")
+                    .join(" ");
 
-            expect(note?.textContent).toContain("does not run the command in the current send mode");
+            expect(describedBy(field)).toContain("does not run the command in the current send mode");
 
             act(() => {
                 useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
             });
 
-            expect(field.getAttribute("aria-describedby")).toBeNull();
+            expect(describedBy(field)).toBe("");
         } finally {
             act(() => {
                 useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });

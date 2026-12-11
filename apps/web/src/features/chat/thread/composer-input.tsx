@@ -64,7 +64,7 @@ import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features
 import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button";
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
-import { COMPOSER_INPUT, FOCUS_FRAMES, focusComposerWhenMounted } from "@/features/chat/split/focus-composer";
+import { COMPOSER_INPUT, focusComposerWhenMounted } from "@/features/chat/split/focus-composer";
 import { restoreLiveComposerFor } from "@/features/chat/split/pane-state";
 import { showThreadInSplitView } from "@/features/chat/split/split-layout-store";
 import type { NextThread } from "@/features/chat/thread-list/lib/next-thread";
@@ -502,17 +502,15 @@ interface NavigationWatch {
 }
 
 /**
- * Lets composers autofocus again once the one in the thread just opened has mounted (it loads lazily), or after `FOCUS_FRAMES` frames:
- * a person who moved focus while the route changed must not have it taken by an editor that mounts after the guarded request gave up.
+ * Lets composers autofocus again once the one in the thread just opened has mounted (it loads lazily, and may take any time): a person who
+ * moved focus while the route changed must not have it taken by an editor that mounts after the guarded request gave up. There is no
+ * deadline; the caller ends the wait early when a later navigation replaces the one that started the handoff.
  */
-const releaseAutofocusWhenMounted = (): (() => void) => {
-    let frames = 0;
+const releaseAutofocusWhenMounted = (onReleased: () => void): (() => void) => {
     let frame = 0;
     const tick = (): void => {
-        frames += 1;
-
-        if (threadFocusArea.current?.querySelector(COMPOSER_INPUT) || frames >= FOCUS_FRAMES) {
-            setComposerAutofocusSuppressed(false);
+        if (threadFocusArea.current?.querySelector(COMPOSER_INPUT)) {
+            onReleased();
 
             return;
         }
@@ -565,25 +563,28 @@ const openNextThread = async (
         await navigate(next.type === "new" ? { search: {}, to: "/chat" } : { params: { threadId: next.threadId }, to: "/chat/$threadId" });
         focusPending = true;
 
-        let settled = false;
+        let finished = false;
         let unsubscribe = (): void => {};
         let cancelRelease = (): void => {};
+        // Autofocus comes back when the next composer has mounted, or when the person navigates again before it does.
+        const finish = (): void => {
+            finished = true;
+            unsubscribe();
+            cancelRelease();
+            setComposerAutofocusSuppressed(false);
+        };
         const cancelFocus = focusComposerWhenMounted(
             threadFocusArea,
             () => {
-                settled = true;
-                unsubscribe();
-                cancelRelease = releaseAutofocusWhenMounted();
+                cancelRelease = releaseAutofocusWhenMounted(finish);
             },
             focusedAtPress,
         );
 
-        if (!settled) {
+        if (!finished) {
             unsubscribe = router.subscribe("onBeforeNavigate", () => {
-                unsubscribe();
                 cancelFocus();
-                cancelRelease();
-                setComposerAutofocusSuppressed(false);
+                finish();
             });
         }
     } finally {

@@ -195,12 +195,24 @@ describe("browser-reserved chords", () => {
         "ctrl+shift+t",
         "cmd+w",
         "control+tab",
+        "ctrl+p",
+        "cmd+p",
+        "ctrl+shift+p",
+        "ctrl+s",
+        "ctrl+o",
+        "ctrl+f",
+        "ctrl+shift+f",
+        "ctrl+g",
+        "ctrl+l",
     ])("refuses %s, which the browser takes for its tabs", (chord) => {
         expect(isAllowedSendAndNextChord(chord)).toBe(false);
     });
 
-    it.each(["ctrl+tab", "ctrl+w", "ctrl+pagedown"])("leaves a saved %s unbound at runtime", (chord) => {
+    it.each(["ctrl+tab", "ctrl+w", "ctrl+pagedown", "ctrl+p", "ctrl+s", "ctrl+l"])("leaves a saved %s unbound at runtime", (chord) => {
         expect(activeSendAndNextChord(chord, "enter")).toBeUndefined();
+        const last = chord.split("+").pop() ?? "";
+
+        expect(isSendAndNextChord(key({ ctrlKey: true, key: last }), chord, "enter")).toBe(false);
     });
 });
 
