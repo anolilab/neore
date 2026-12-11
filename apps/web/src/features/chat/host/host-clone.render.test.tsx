@@ -285,6 +285,6 @@ describe("cancel a running clone", () => {
         await open();
 
         expect(screen.getByRole("status").textContent).toContain("The cancel could not be sent. The clone is still running.");
-        expect(screen.getByRole("button", { name: "Cancel the clone" }).getAttribute("aria-disabled")).toBeNull();
+        expect(screen.getByRole("button", { name: "Cancel the clone" }).hasAttribute("aria-disabled")).toBe(false);
     });
 });
