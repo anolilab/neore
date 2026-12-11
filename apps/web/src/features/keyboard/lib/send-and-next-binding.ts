@@ -81,9 +81,18 @@ export const activeSendAndNextChord = (binding: string | undefined, sendBehavior
     return sendBehavior !== "enter" && isCommandOrCtrlEnter(binding) ? undefined : binding;
 };
 
+const WINDOWS_PLATFORM = /Win/i;
+
+/**
+ * Whether AltGr is held: the key press types a character on a layout that has one there, so it is no chord. Windows reports AltGr
+ * as Ctrl and Alt together, and `getModifierState("AltGraph")` is not set by every browser.
+ */
+const isAltGraphPress = (event: KeyboardEvent): boolean =>
+    event.getModifierState?.("AltGraph") === true || (event.ctrlKey && event.altKey && WINDOWS_PLATFORM.test(globalThis.navigator?.platform ?? ""));
+
 /** Whether this key press is the command's chord, for the send setting as it is now. */
 export const isSendAndNextChord = (event: KeyboardEvent, binding: string | undefined, sendBehavior: SendBehavior): boolean => {
     const chord = activeSendAndNextChord(binding, sendBehavior);
 
-    return chord !== undefined && chordIdentity(eventToShortcut(event)) === chordIdentity(chord);
+    return chord !== undefined && !isAltGraphPress(event) && chordIdentity(eventToShortcut(event)) === chordIdentity(chord);
 };

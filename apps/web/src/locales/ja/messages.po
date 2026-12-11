@@ -35066,6 +35066,10 @@ msgstr "サポートされていないリポジトリのアドレスです。"
 msgid "That key combination cannot be used as a shortcut"
 msgstr "そのキーの組み合わせはショートカットとして使用できません"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Use Cmd/Ctrl or Alt with a key that is not a paste, cut or copy key or another action's key"
+msgstr "Cmd/Ctrl または Alt と、貼り付け・切り取り・コピーのキーや他の操作のキーではないキーを組み合わせてください"
+
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "That link could not be read."
 msgstr "そのリンクを読み取れませんでした。"

@@ -1537,7 +1537,8 @@ const ComposerInput = ({
     // thread stays. The move waits for the gateway to take the message (`started` resolves before the reply streams): a draft held
     // for sign-in, refused or failed stays, and so does a person who left.
     const sendAndNextThread = useCallback((): void => {
-        if (!isThreadComposer) {
+        // A comparison send fans out to several models and has no single reply to wait for: it stays a plain send.
+        if (!isThreadComposer || isComparisonValid) {
             return;
         }
 
@@ -1576,7 +1577,7 @@ const ComposerInput = ({
                 }
             });
         });
-    }, [handleSubmit, isStreaming, isThreadComposer, navigate, router, threadId]);
+    }, [handleSubmit, isComparisonValid, isStreaming, isThreadComposer, navigate, router, threadId]);
 
     // "Send as a new chat" from outside the chat UI (the native shell's Quick
     // Composer — see `core/utils/composer-submit.ts`). Only the full new-thread
@@ -2215,7 +2216,7 @@ const ComposerInput = ({
                 onSelectChat={compact ? undefined : handleSelectChat}
                 onSelectFileUpload={compact ? undefined : handleSelectFileUpload}
                 onSelectVaultFile={compact ? undefined : handleSelectVaultFile}
-                onSendAndNext={isThreadComposer ? sendAndNextThread : undefined}
+                onSendAndNext={isThreadComposer && !isComparisonValid ? sendAndNextThread : undefined}
                 onSteer={canSteer ? handleSteer : undefined}
                 onSubmit={handleSubmit}
                 placeholder={placeholder ?? t`Type your message...`}

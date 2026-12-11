@@ -244,6 +244,7 @@ const KeyboardShortcutsSettings: FC = () => {
 
     // A string, not `t`: a new function identity per render would tear down the recording listeners mid-press.
     const invalidShortcutMessage = t`That key combination cannot be used as a shortcut`;
+    const invalidSendAndNextMessage = t`Use Cmd/Ctrl or Alt with a key that is not a paste, cut or copy key or another action's key`;
 
     // Handle keyboard recording
     useEffect(() => {
@@ -279,7 +280,7 @@ const KeyboardShortcutsSettings: FC = () => {
                 if (isValidShortcut(shortcut) && (isRecording !== "sendAndNextThread" || isAllowedSendAndNextChord(shortcut))) {
                     form.setFieldValue(isRecording as keyof KeyboardShortcutForm, shortcut);
                 } else {
-                    toast.error(invalidShortcutMessage);
+                    toast.error(isValidShortcut(shortcut) ? invalidSendAndNextMessage : invalidShortcutMessage);
                 }
 
                 setIsRecording(undefined);
@@ -294,7 +295,7 @@ const KeyboardShortcutsSettings: FC = () => {
         return () => {
             controller.abort();
         };
-    }, [isRecording, form, invalidShortcutMessage]);
+    }, [isRecording, form, invalidShortcutMessage, invalidSendAndNextMessage]);
 
     const startRecording = (field: string) => {
         setIsRecording(field);

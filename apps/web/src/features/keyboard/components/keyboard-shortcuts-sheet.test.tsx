@@ -56,12 +56,12 @@ describe("KeyboardShortcutsSheet composer send rows", () => {
         });
     });
 
-    it("drops the send-from-any-mode row while Cmd/Ctrl+Enter is the command's chord", () => {
+    it("keeps the send-from-any-mode row while Cmd/Ctrl+Enter is the command's chord: the new-chat composer still sends on it", () => {
         renderSheet("enter", "cmd+enter");
 
         expect(screen.getByText("Send message")).toBeTruthy();
         expect(screen.getByText("Send and open next thread")).toBeTruthy();
-        expect(screen.queryByText("Send from any mode")).toBeNull();
+        expect(screen.getByText("Send from any mode")).toBeTruthy();
     });
 
     it("keeps every send row when the command's chord takes none of their keys", () => {

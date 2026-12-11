@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useLoginPromptStore } from "@/features/auth/stores/login-prompt-store";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import { useModelStore } from "@/features/chat/core/stores/model-store";
 import type { QueuedChatPrompt } from "@/features/chat/core/stores/prompt-queue-store";
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { requestComposerRestore } from "@/features/chat/core/utils/composer-restore";
@@ -924,6 +925,12 @@ describe("ComposerInput send and next thread", () => {
     });
 
     const press = () => fireEvent.click(screen.getByRole("button", { name: "Send and next" }));
+    // The send's outcome is a resolved promise: one flush of the microtasks settles it, so the result is asserted straight after.
+    const settled = () =>
+        act(async () => {
+            await Promise.resolve();
+            await Promise.resolve();
+        });
 
     it("opens the next thread once the message has gone out", async () => {
         harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
@@ -931,9 +938,12 @@ describe("ComposerInput send and next thread", () => {
         press();
 
         expect(harness.sendMessage).toHaveBeenCalledWith("ship it", [], { draftFrom: undefined });
-        await waitFor(() => {
-            expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
-        });
+        await settled();
+
+        expect(harness.navigate).toHaveBeenCalledOnce();
+        expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
+        expect(usePromptQueueStore.getState().queues["thread-b"]).toBeUndefined();
+        expect(harness.mutate).not.toHaveBeenCalled();
     });
 
     it("opens the new-chat view after the last thread", async () => {
@@ -942,9 +952,9 @@ describe("ComposerInput send and next thread", () => {
         renderComposer();
         press();
 
-        await waitFor(() => {
-            expect(harness.navigate).toHaveBeenCalledWith({ search: {}, to: "/chat" });
-        });
+        await settled();
+
+        expect(harness.navigate).toHaveBeenCalledWith({ search: {}, to: "/chat" });
     });
 
     it("stays when the send was held for sign-in or refused", async () => {
@@ -952,21 +962,16 @@ describe("ComposerInput send and next thread", () => {
         renderComposer();
         press();
 
-        await waitFor(() => {
-            expect(harness.sendMessage).toHaveBeenCalledOnce();
-        });
+        expect(harness.sendMessage).toHaveBeenCalledOnce();
+        await settled();
         harness.sendMessage.mockResolvedValueOnce({ refused: true, started: false } as never);
         useChatUIStore.getState().setIsSubmitting(false);
         useChatUIStore.getState().setComposerText("ship it");
         press();
 
-        await waitFor(() => {
-            expect(harness.sendMessage).toHaveBeenCalledTimes(2);
-        });
+        expect(harness.sendMessage).toHaveBeenCalledTimes(2);
         // The decision is made once the send resolves: let that settle before asserting nothing moved.
-        await act(async () => {
-            await Promise.resolve();
-        });
+        await settled();
         expect(harness.navigate).not.toHaveBeenCalled();
     });
 
@@ -1035,9 +1040,9 @@ describe("ComposerInput send and next thread", () => {
         renderComposer();
         press();
 
-        await waitFor(() => {
-            expect(harness.sendMessage).toHaveBeenCalledOnce();
-        });
+        expect(harness.sendMessage).toHaveBeenCalledOnce();
+        await settled();
+
         expect(harness.navigate).not.toHaveBeenCalled();
     });
 
@@ -1060,24 +1065,11 @@ describe("ComposerInput send and next thread", () => {
         renderComposer();
         press();
 
-        await waitFor(() => {
-            expect(harness.mutate).toHaveBeenCalledWith(expect.objectContaining({ streamId: "stream-1", text: "ship it" }), expect.anything());
-        });
+        await settled();
+
+        expect(harness.mutate).toHaveBeenCalledWith(expect.objectContaining({ streamId: "stream-1", text: "ship it" }), expect.anything());
         expect(harness.sendMessage).not.toHaveBeenCalled();
         expect(harness.navigate).not.toHaveBeenCalled();
-    });
-
-    it("still moves to the next thread on a started send when the thread is idle", async () => {
-        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
-        renderComposer();
-        press();
-
-        await waitFor(() => {
-            expect(harness.navigate).toHaveBeenCalledOnce();
-        });
-        expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
-        expect(usePromptQueueStore.getState().queues["thread-b"]).toBeUndefined();
-        expect(harness.mutate).not.toHaveBeenCalled();
     });
 
     it("does nothing for an empty draft", () => {
@@ -1087,6 +1079,14 @@ describe("ComposerInput send and next thread", () => {
 
         expect(harness.sendMessage).not.toHaveBeenCalled();
         expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    it("is not offered in a comparison, which fans out to several models and stays a plain send", () => {
+        useModelStore.setState({ comparisonMode: true, selectedModelsForComparison: ["model-a", "model-b"] as never });
+        renderComposer();
+
+        expect(screen.queryByRole("button", { name: "Send and next" })).toBeNull();
+        useModelStore.setState({ comparisonMode: false, selectedModelsForComparison: [] });
     });
 
     it("is not offered in the new-chat composer", () => {

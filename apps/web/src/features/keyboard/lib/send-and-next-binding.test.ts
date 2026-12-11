@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { activeSendAndNextChord, isAllowedSendAndNextChord, isSendAndNextChord } from "./send-and-next-binding";
 
@@ -42,6 +42,17 @@ describe("isSendAndNextChord", () => {
 
     it("matches a rebound chord in any send mode", () => {
         expect(isSendAndNextChord(key({ ctrlKey: true, key: "Enter", shiftKey: true }), "ctrl+shift+enter", "modEnter")).toBe(true);
+    });
+
+    it("does not match a character typed with AltGr, whether the browser reports AltGraph or Ctrl and Alt together on Windows", () => {
+        expect(isSendAndNextChord(key({ altKey: true, ctrlKey: true, key: "q", modifierAltGraph: true }), "ctrl+alt+q", "enter")).toBe(false);
+        expect(isSendAndNextChord(key({ altKey: true, key: "q", modifierAltGraph: true }), "alt+q", "enter")).toBe(false);
+        expect(isSendAndNextChord(key({ altKey: true, key: "q" }), "alt+q", "enter")).toBe(true);
+
+        vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+
+        expect(isSendAndNextChord(key({ altKey: true, ctrlKey: true, key: "q" }), "ctrl+alt+q", "enter")).toBe(false);
+        vi.restoreAllMocks();
     });
 
     it("matches nothing while unbound", () => {

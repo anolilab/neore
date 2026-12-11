@@ -35066,6 +35066,10 @@ msgstr "这不是受支持的代码仓库地址。"
 msgid "That key combination cannot be used as a shortcut"
 msgstr "该组合键不能用作快捷键"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Use Cmd/Ctrl or Alt with a key that is not a paste, cut or copy key or another action's key"
+msgstr "请使用 Cmd/Ctrl 或 Alt 搭配一个不是粘贴、剪切、复制键，也不属于其他操作的按键"
+
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "That link could not be read."
 msgstr "无法读取该链接。"

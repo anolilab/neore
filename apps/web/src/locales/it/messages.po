@@ -35066,6 +35066,10 @@ msgstr "Questo non è un indirizzo di repository supportato."
 msgid "That key combination cannot be used as a shortcut"
 msgstr "Questa combinazione di tasti non può essere usata come scorciatoia"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Use Cmd/Ctrl or Alt with a key that is not a paste, cut or copy key or another action's key"
+msgstr "Usa Cmd/Ctrl o Alt con un tasto che non serva a incollare, tagliare o copiare e non appartenga a un'altra azione"
+
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "That link could not be read."
 msgstr "Impossibile leggere quel link."

@@ -3,6 +3,7 @@ import { formatShortcutForDisplay } from "@neore/ui/utils/keyboard-shortcuts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -231,6 +232,8 @@ describe("KeyboardShortcutsSettings", () => {
 
         recordShortcut("Send and Open Next Thread", "r");
         expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
+        // The refusal says what the field needs, not only that the key cannot be a shortcut.
+        expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(expect.stringContaining("Use Cmd/Ctrl or Alt with a key"));
 
         fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Thread" }));
         fireEvent.keyDown(document, { altKey: true, key: "Enter" });

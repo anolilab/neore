@@ -2,7 +2,7 @@
  * The `sendAndNextThread` binding through the REAL composer editor: while Enter sends, Ctrl/Cmd+Enter runs the command
  * and the send key does not also fire; where the chord is the send chord, or no handler is given, it sends as before.
  */
-import { act, render, waitFor } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -99,10 +99,7 @@ describe("ComposerTiptapEditor send and next thread key", () => {
         const onSubmit = vi.fn();
         const view = render(<ComposerTiptapEditor onChange={() => undefined} onSubmit={onSubmit} ref={ref} value="" {...props} />);
 
-        await waitFor(() => {
-            expect(ref.current?.getEditor()).toBeTruthy();
-        });
-
+        // The editor is built by the time render has flushed its effects.
         const editor = ref.current!.getEditor()!;
         // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access -- the editor has no role to query by
         const element = view.container.querySelector(".ProseMirror") as HTMLElement;
@@ -116,17 +113,7 @@ describe("ComposerTiptapEditor send and next thread key", () => {
         return { element, onSubmit };
     };
 
-    it("enter: Ctrl+Enter runs the command once and does not also send", async () => {
-        const onSendAndNext = vi.fn();
-        const { element, onSubmit } = await mount({ onSendAndNext });
-
-        press(element, { ctrlKey: true, key: "Enter" });
-
-        expect(onSendAndNext).toHaveBeenCalledOnce();
-        expect(onSubmit).not.toHaveBeenCalled();
-    });
-
-    it("enter: a held chord runs the command once, and its repeats do nothing", async () => {
+    it("enter: Ctrl+Enter runs the command once and does not also send, and a held chord's repeats do nothing", async () => {
         const onSendAndNext = vi.fn();
         const { element, onSubmit } = await mount({ onSendAndNext });
 
@@ -186,20 +173,31 @@ describe("ComposerTiptapEditor send and next thread key", () => {
         expect(onSubmit).toHaveBeenCalledOnce();
     });
 
-    it("an editor without the command: a held chord's repeats do not send the draft", async () => {
+    it("an editor without the command keeps Ctrl+Enter as a plain send, and a held chord's repeats do not send the draft", async () => {
         const { element, onSubmit } = await mount({});
 
         press(element, { ctrlKey: true, key: "Enter", repeat: true });
         press(element, { ctrlKey: true, key: "Enter", repeat: true });
 
         expect(onSubmit).not.toHaveBeenCalled();
-    });
-
-    it("an editor without the command keeps Ctrl+Enter as a plain send", async () => {
-        const { element, onSubmit } = await mount({});
 
         press(element, { ctrlKey: true, key: "Enter" });
 
         expect(onSubmit).toHaveBeenCalledOnce();
+    });
+
+    it("a character typed with AltGr neither runs the command nor sends", async () => {
+        useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "ctrl+alt+q" });
+        const onSendAndNext = vi.fn();
+        const { element, onSubmit } = await mount({ onSendAndNext });
+
+        press(element, { altKey: true, ctrlKey: true, key: "q", modifierAltGraph: true });
+
+        expect(onSendAndNext).not.toHaveBeenCalled();
+        expect(onSubmit).not.toHaveBeenCalled();
+
+        press(element, { altKey: true, ctrlKey: true, key: "q" });
+
+        expect(onSendAndNext).toHaveBeenCalledOnce();
     });
 });

@@ -35066,6 +35066,10 @@ msgstr "Cette adresse de dépôt n'est pas prise en charge."
 msgid "That key combination cannot be used as a shortcut"
 msgstr "Cette combinaison de touches ne peut pas servir de raccourci"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Use Cmd/Ctrl or Alt with a key that is not a paste, cut or copy key or another action's key"
+msgstr "Utilisez Cmd/Ctrl ou Alt avec une touche qui n'est ni de collage, de coupe ou de copie, ni celle d'une autre action"
+
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "That link could not be read."
 msgstr "Ce lien n’a pas pu être lu."

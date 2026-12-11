@@ -344,6 +344,8 @@ const ComposerTiptapEditor = ({
             handlePaste: (_view, event) => event.defaultPrevented,
             handleKeyDown: (view, event) => {
                 // Asked before the extensions' keymaps, so the command's chord is taken here and the send key never also fires.
+                // An open popup with items (slash, @ mention, variable) takes Enter, whatever its modifiers, on `window` in the capture phase,
+                // so it wins over this chord while it is open; a closed one has no listener and the chord is ours.
                 // An IME confirming a candidate also reports Enter; it must not send.
                 const sendAndNext = keyHandlersRef.current.onSendAndNext;
                 const { keyboardShortcuts, preferences } = useUIStateStore.getState();
