@@ -113,6 +113,22 @@ describe("pdf viewer save link", () => {
         expect(saveLink()).toBeNull();
     });
 
+    it("saves from the link's own href when it is clicked", async () => {
+        // The click is the save: the helper must fetch the same URL the anchor points to.
+        const fetchMock = vi.fn(async () => new Response("%PDF", { headers: { "content-type": "application/pdf" } }));
+
+        vi.stubGlobal("fetch", fetchMock);
+        render(<PdfViewer filename="report.pdf" url={PDF_URL} />);
+
+        act(() => {
+            saveLink()?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+        });
+
+        await vi.waitFor(() => {
+            expect(fetchMock).toHaveBeenCalledWith(PDF_URL, expect.anything());
+        });
+    });
+
     it("keeps the link for a PDF data URL", () => {
         const pdfData = "data:application/pdf;base64,JVBERi0=";
 

@@ -67,7 +67,8 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
     // trimmed href the link actually navigates to, not the raw prop: whitespace the URL parser keeps can make the raw
     // string look same-origin while the link goes elsewhere.
     const saveHref = pdfSaveHref(url);
-    const showSave = !hideSave && !refused && saveHref !== undefined && isFetchableUrl(saveHref, origins);
+    // The link's destination and its click both use this one value, so an ordinary click saves what the link points at.
+    const saveTarget = !hideSave && !refused && saveHref !== undefined && isFetchableUrl(saveHref, origins) ? saveHref : undefined;
     // The shared pdf.js worker, taken after commit and only for a document that will load: it renders once it is there.
     const pdfOptions = useSharedPdfOptions(loadState !== "failed" && !refused);
 
@@ -199,16 +200,16 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
                     </button>
                 </div>
 
-                {(filename || showSave) && (
+                {(filename || saveTarget !== undefined) && (
                     <div className="flex min-w-0 items-center gap-2">
                         {filename && <span className="text-muted-foreground max-w-[120px] truncate text-xs">{filename}</span>}
-                        {showSave && (
+                        {saveTarget !== undefined && (
                             <a
                                 aria-label={filename ? t`Download ${filename}` : t`Download`}
                                 className="hover:bg-accent rounded p-1"
                                 download={filename}
-                                href={saveHref}
-                                onClick={saveOnClick(url, filename, "document.pdf")}
+                                href={saveTarget}
+                                onClick={saveOnClick(saveTarget, filename, "document.pdf")}
                                 rel="noopener noreferrer"
                                 target="_blank"
                             >
