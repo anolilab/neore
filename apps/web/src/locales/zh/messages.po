@@ -36444,6 +36444,10 @@ msgstr "无法将此内容添加到此聊天。"
 msgid "This change is too large to write a guide for."
 msgstr "此变更过大，无法为其撰写指南。"
 
+#: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
+msgid "This change took effect in this tab, but this browser did not save it. It will be lost when you reload."
+msgstr "更改已在此标签页生效，但此浏览器未能保存。重新加载后将丢失。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change, or your instructions, are too large for that computer to take in one message."
 msgstr "此变更或你的指令过大，那台电脑无法在一条消息中接收。"

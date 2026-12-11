@@ -134,7 +134,6 @@ describe("the suggested next prompt announcement", () => {
         render(
             <ComposerTiptapEditor nextPromptScope="thread-1" nextPromptSuggestion="Summarize it" onChange={() => {}} onSubmit={() => {}} ref={ref} value="" />,
         );
-        tick(ANNOUNCEMENT_CLEAR_MS);
 
         expect(announcedText()).toBeNull();
         expect(getGhostCompletion(ref.current!.getEditor()!.state)).toBeNull();

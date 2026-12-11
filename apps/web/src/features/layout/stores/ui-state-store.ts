@@ -295,12 +295,6 @@ const readStored = (base: PersistStorage<PersistedUIState>, name: string): Stora
     }
 };
 
-/**
- * Storage for the persisted UI state that does not let this tab's older copy of `preferences` undo another tab's change.
- * Every write is a whole snapshot, so a tab that loaded before another tab switched a preference off would write that
- * preference back on with its next change of anything. A key this tab has not changed since it last read or wrote
- * storage takes the stored value; a key it changed itself keeps this tab's value.
- */
 /** The preferences in a readable snapshot, or `undefined` when the snapshot holds none as an object. */
 const preferencesOf = (snapshot: StorageValue<PersistedUIState> | undefined): Partial<UserPreferences> | undefined => {
     const preferences = snapshot?.state.preferences;
@@ -308,6 +302,25 @@ const preferencesOf = (snapshot: StorageValue<PersistedUIState> | undefined): Pa
     return isRecord(preferences) ? preferences : undefined;
 };
 
+/**
+ * What the store actions asked the next write to do. Comparing against the baseline cannot tell a key the caller set to
+ * its baseline value, or cleared, from a key it never touched, so the actions say which they meant.
+ */
+interface WriteIntent {
+    /** Keys `setUserPreferences` was given since the last accepted write: they keep this tab's value, or are omitted when cleared. */
+    keys: Set<keyof UserPreferences>;
+    /** A reset ran since the last accepted write: this tab's preferences replace the stored ones without merging. */
+    reset: boolean;
+}
+
+const writeIntent: WriteIntent = { keys: new Set(), reset: false };
+
+/**
+ * Storage for the persisted UI state that does not let this tab's older copy of `preferences` undo another tab's change.
+ * Every write is a whole snapshot, so a tab that loaded before another tab switched a preference off would write that
+ * preference back on with its next change of anything. A key this tab has not changed since it last read or wrote
+ * storage takes the stored value; a key it changed itself keeps this tab's value.
+ */
 const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> | undefined): PersistStorage<PersistedUIState> | undefined => {
     if (base === undefined) {
         return undefined;
@@ -334,9 +347,9 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
             const mine = value.state.preferences;
             const merged: UserPreferences = { ...mine };
 
-            if (theirs !== undefined) {
+            if (theirs !== undefined && !writeIntent.reset) {
                 for (const key of Object.keys(theirs) as (keyof UserPreferences)[]) {
-                    if (JSON.stringify(mine[key]) === JSON.stringify(known[key])) {
+                    if (!writeIntent.keys.has(key) && JSON.stringify(mine[key]) === JSON.stringify(known[key])) {
                         // Assigned through a wide record: `key` names a different property type each time round.
                         (merged as Record<string, unknown>)[key] = theirs[key];
                     }
@@ -345,8 +358,10 @@ const createPreferencesMergingStorage = (base: PersistStorage<PersistedUIState> 
 
             const written = base.setItem(name, { ...value, state: { ...value.state, preferences: merged } });
 
-            // This tab's memory moves on only once the write is accepted: a failed write (storage full) leaves the older copy in place.
+            // This tab's memory and the pending intent move on only once the write is accepted: a failed write (storage full) leaves them in place.
             known = mine;
+            writeIntent.keys.clear();
+            writeIntent.reset = false;
 
             return written;
         },
@@ -476,9 +491,11 @@ export const useUIStateStore = create<UIStateStore>()(
                     set({ sidebars: {} });
                 },
                 resetUIState: () => {
+                    writeIntent.reset = true;
                     set(defaultUIState);
                 },
                 resetUserPreferences: () => {
+                    writeIntent.reset = true;
                     set({ preferences: defaultUIState.preferences });
                 },
                 setAppearance: (appearance: Partial<AppearanceSettings>) => {
@@ -534,6 +551,10 @@ export const useUIStateStore = create<UIStateStore>()(
                     });
                 },
                 setUserPreferences: (preferences: Partial<UserPreferences>) => {
+                    for (const key of Object.keys(preferences) as (keyof UserPreferences)[]) {
+                        writeIntent.keys.add(key);
+                    }
+
                     set((state) => {
                         return {
                             preferences: { ...state.preferences, ...preferences },
@@ -571,6 +592,8 @@ export const useUIStateStore = create<UIStateStore>()(
                     ...saved,
                     appearance: { ...current.appearance, ...saved.appearance },
                     keyboardShortcuts: mergeKeyboardShortcuts(saved.keyboardShortcuts),
+                    // A snapshot whose `preferences` is not an object (null, a string) hydrates the defaults instead.
+                    preferences: isRecord(saved.preferences) ? saved.preferences : current.preferences,
                 };
             },
             partialize: (state): PersistedUIState => {

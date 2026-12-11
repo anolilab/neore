@@ -128,4 +128,91 @@ describe("preferences written from another tab", () => {
 
         expect(storedPreferences().acceptSuggestionWithTab).toBe(true);
     });
+
+    describe("a reset or an explicit change in a tab holding an older copy", () => {
+        // The stale tab's baseline already holds the default, so only the caller's intent separates "reset" from "untouched".
+        const staleTabBesideAnotherTabsChoice = async () => {
+            const older = await openTab();
+            const newer = await openTab();
+
+            newer.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: false, soundEffects: true });
+
+            return older;
+        };
+
+        it("resetUserPreferences removes the other tab's values from storage", async () => {
+            const older = await staleTabBesideAnotherTabsChoice();
+
+            older.useUIStateStore.getState().resetUserPreferences();
+
+            expect(storedPreferences().acceptSuggestionWithTab).toBe(true);
+            expect(storedPreferences().soundEffects).toBe(false);
+
+            const fresh = await openTab();
+
+            expect(fresh.acceptsSuggestionWithTab(fresh.useUIStateStore.getState().preferences)).toBe(true);
+            expect(fresh.useUIStateStore.getState().preferences.soundEffects).toBe(false);
+        });
+
+        it("resetUIState removes the other tab's values from storage", async () => {
+            const older = await staleTabBesideAnotherTabsChoice();
+
+            older.useUIStateStore.getState().resetUIState();
+
+            const fresh = await openTab();
+
+            expect(fresh.acceptsSuggestionWithTab(fresh.useUIStateStore.getState().preferences)).toBe(true);
+            expect(fresh.useUIStateStore.getState().preferences.soundEffects).toBe(false);
+        });
+
+        it("a key set to the value this tab already held is written over the other tab's value", async () => {
+            const older = await staleTabBesideAnotherTabsChoice();
+
+            older.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: true });
+
+            expect(storedPreferences().acceptSuggestionWithTab).toBe(true);
+            // A key the caller did not supply still takes the other tab's value.
+            expect(storedPreferences().soundEffects).toBe(true);
+        });
+
+        it("a key cleared explicitly is omitted from storage, and a reload reads the default", async () => {
+            const older = await staleTabBesideAnotherTabsChoice();
+
+            older.useUIStateStore.getState().setUserPreferences({ acceptSuggestionWithTab: undefined });
+
+            expect("acceptSuggestionWithTab" in storedPreferences()).toBe(false);
+
+            const fresh = await openTab();
+
+            expect(fresh.acceptsSuggestionWithTab(fresh.useUIStateStore.getState().preferences)).toBe(true);
+        });
+
+        it("keeps the reset for the next save when storage refuses the first write", async () => {
+            const older = await staleTabBesideAnotherTabsChoice();
+            const refused = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+                throw new DOMException("storage full", "QuotaExceededError");
+            });
+
+            try {
+                older.useUIStateStore.getState().resetUserPreferences();
+            } catch {
+                // The refused write surfaces to the caller.
+            }
+
+            refused.mockRestore();
+            older.useUIStateStore.getState().setUserPreferences({ showTimestamps: false });
+
+            expect(storedPreferences().acceptSuggestionWithTab).toBe(true);
+            expect(storedPreferences().soundEffects).toBe(false);
+        });
+    });
+
+    it("hydrates the default preferences from a snapshot whose preferences are null", async () => {
+        localStorage.setItem(STORAGE_KEY, '{"state":{"preferences":null},"version":2}');
+        const tab = await openTab();
+
+        // Read before any write: the composer and the settings switch read this on first render.
+        expect(tab.acceptsSuggestionWithTab(tab.useUIStateStore.getState().preferences)).toBe(true);
+        expect(tab.useUIStateStore.getState().preferences.sendBehavior).toBe("enter");
+    });
 });

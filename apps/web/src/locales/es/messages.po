@@ -36444,6 +36444,10 @@ msgstr "Esto no se puede añadir a este chat."
 msgid "This change is too large to write a guide for."
 msgstr "Este cambio es demasiado grande para escribir una guía."
 
+#: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
+msgid "This change took effect in this tab, but this browser did not save it. It will be lost when you reload."
+msgstr "El cambio se aplicó en esta pestaña, pero este navegador no lo guardó. Se perderá al volver a cargar la página."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change, or your instructions, are too large for that computer to take in one message."
 msgstr "Este cambio, o tus instrucciones, son demasiado grandes para que ese ordenador los procese en un solo mensaje."

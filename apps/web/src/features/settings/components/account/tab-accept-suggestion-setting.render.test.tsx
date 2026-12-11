@@ -48,4 +48,19 @@ describe("the Tab-to-accept setting", () => {
 
         expect(useUIStateStore.getState().preferences.acceptSuggestionWithTab).toBe(true);
     });
+
+    it("keeps the switch as set and says so when the browser refuses the save", async () => {
+        const user = userEvent.setup();
+        const refused = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new DOMException("storage full", "QuotaExceededError");
+        });
+
+        render(<TabAcceptSuggestionSetting />);
+
+        await user.click(screen.getByRole("switch", { name: SWITCH_NAME }));
+
+        expect(screen.getByRole("switch", { name: SWITCH_NAME }).getAttribute("aria-checked")).toBe("false");
+        expect(screen.getByRole("alert").textContent).toContain("this browser did not save it");
+        refused.mockRestore();
+    });
 });

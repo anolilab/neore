@@ -36444,6 +36444,10 @@ msgstr "Tego nie można dodać do tego czatu."
 msgid "This change is too large to write a guide for."
 msgstr "Ta zmiana jest zbyt duża, aby napisać do niej przewodnik."
 
+#: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
+msgid "This change took effect in this tab, but this browser did not save it. It will be lost when you reload."
+msgstr "Zmiana działa w tej karcie, ale przeglądarka jej nie zapisała. Zniknie po ponownym załadowaniu strony."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change, or your instructions, are too large for that computer to take in one message."
 msgstr "Ta zmiana lub Twoje instrukcje są zbyt duże, aby tamten komputer przyjął je w jednej wiadomości."
