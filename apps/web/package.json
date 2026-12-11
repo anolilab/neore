@@ -183,6 +183,7 @@
         "@eslint/css": "catalog:lint",
         "@lingui/babel-plugin-lingui-macro": "catalog:i18n",
         "@lingui/cli": "catalog:i18n",
+        "@lingui/format-po": "catalog:i18n",
         "@lingui/vite-plugin": "catalog:i18n",
         "@lunora/wire": "catalog:lunora",
         "@playwright/test": "catalog:test",
