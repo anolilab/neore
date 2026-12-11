@@ -21051,7 +21051,7 @@ msgstr "管理对话的系统提示词。通过斜杠命令使用，或设为新
 
 #: src/features/auth/hooks/use-effective-setting.ts
 msgid "Managed by your organization."
-msgstr"由你的组织管理。"
+msgstr "由你的组织管理。"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Managed Postgres with schema migrations and backups"
@@ -41455,7 +41455,7 @@ msgstr "每日简报由你的组织管理。"
 
 #: src/features/auth/hooks/use-effective-setting.ts
 msgid "Your organization's policy could not be read, so this setting may not apply."
-msgstr"无法读取你的组织策略，因此此设置可能不会生效。"
+msgstr "无法读取你的组织策略，因此此设置可能不会生效。"
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Your organization's projects, summed over every member, for the selected period"

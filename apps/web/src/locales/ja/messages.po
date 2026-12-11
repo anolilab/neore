@@ -21051,7 +21051,7 @@ msgstr "スレッドのシステムプロンプトを管理します。スラッ
 
 #: src/features/auth/hooks/use-effective-setting.ts
 msgid "Managed by your organization."
-msgstr"組織によって管理されています。"
+msgstr "組織によって管理されています。"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Managed Postgres with schema migrations and backups"
@@ -41455,7 +41455,7 @@ msgstr "Daily Brief は組織によって管理されています。"
 
 #: src/features/auth/hooks/use-effective-setting.ts
 msgid "Your organization's policy could not be read, so this setting may not apply."
-msgstr"組織のポリシーを読み取れなかったため、この設定が適用されない場合があります。"
+msgstr "組織のポリシーを読み取れなかったため、この設定が適用されない場合があります。"
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Your organization's projects, summed over every member, for the selected period"

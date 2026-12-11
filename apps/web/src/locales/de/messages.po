@@ -21051,7 +21051,7 @@ msgstr "Verwalte deine System-Prompts für Threads. Verwende sie über Slash-Bef
 
 #: src/features/auth/hooks/use-effective-setting.ts
 msgid "Managed by your organization."
-msgstr"Von deiner Organisation verwaltet."
+msgstr "Von deiner Organisation verwaltet."
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Managed Postgres with schema migrations and backups"
@@ -41455,7 +41455,7 @@ msgstr "Deine Organisation verwaltet den Daily Brief."
 
 #: src/features/auth/hooks/use-effective-setting.ts
 msgid "Your organization's policy could not be read, so this setting may not apply."
-msgstr"Die Richtlinie deiner Organisation konnte nicht gelesen werden, daher gilt diese Einstellung möglicherweise nicht."
+msgstr "Die Richtlinie deiner Organisation konnte nicht gelesen werden, daher gilt diese Einstellung möglicherweise nicht."
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Your organization's projects, summed over every member, for the selected period"

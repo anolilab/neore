@@ -212,6 +212,8 @@ interface GateArgs {
     messageAt?: number;
     /** The organization the run started in: the space of a thread with none of its own (`policyOrganizationOf`). */
     organizationId?: string;
+    /** The thread's owner, whose membership decides the organization's policy when the job runs where the thread cannot be read. */
+    policyUserId?: string;
     /** Where the messages sent into the reply start in `userMessage`. */
     steeredFrom?: number;
     threadId?: Id<"threads">;
@@ -262,6 +264,7 @@ const runExtractionGate = async (ctx: ActionContext, args: GateArgs): Promise<Ga
     // In the space of the turn's thread, else of the organization the run started in: that organization's policy applies.
     const memoryEnabled = await ctx.runQuery(internal.memory.functions.isMemoryEnabled, {
         ...(args.organizationId && { organizationId: args.organizationId }),
+        ...(args.policyUserId && { policyUserId: args.policyUserId }),
         ...(args.threadId && { threadId: args.threadId }),
         userId: args.userId,
     });
@@ -334,6 +337,8 @@ export const extractMemories = internalAction
         messageAt: v.optional(v.number()),
         /** The organization the run started in: the space of a thread with none of its own (`policyOrganizationOf`). */
         organizationId: v.optional(v.string()),
+        /** The thread's owner: whose membership decides the organization's policy where the thread cannot be read (`memory/functions.ts#readMemoryEnabled`). */
+        policyUserId: v.optional(v.string()),
         /** When the user sent the prompt: a quote from it is ranked by this, not by when the job ran. */
         promptAt: v.optional(v.number()),
         /** The user's message the turn answered; a memory's quote links to it. */

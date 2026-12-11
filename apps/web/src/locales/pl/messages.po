@@ -21051,7 +21051,7 @@ msgstr "Zarządzaj promptami systemowymi dla wątków. Używaj ich przez komendy
 
 #: src/features/auth/hooks/use-effective-setting.ts
 msgid "Managed by your organization."
-msgstr"Zarządzane przez Twoją organizację."
+msgstr "Zarządzane przez Twoją organizację."
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Managed Postgres with schema migrations and backups"
@@ -41455,7 +41455,7 @@ msgstr "Daily Brief jest zarządzany przez twoją organizację."
 
 #: src/features/auth/hooks/use-effective-setting.ts
 msgid "Your organization's policy could not be read, so this setting may not apply."
-msgstr"Nie udało się odczytać zasad Twojej organizacji, więc to ustawienie może nie obowiązywać."
+msgstr "Nie udało się odczytać zasad Twojej organizacji, więc to ustawienie może nie obowiązywać."
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Your organization's projects, summed over every member, for the selected period"

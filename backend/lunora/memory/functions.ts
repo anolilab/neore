@@ -81,7 +81,7 @@ export const readMemoryEnabled = async (
     ctx: Pick<QueryCtx, "db">,
     userId: string,
     /** The space the run is in (`policyOrganizationOf`): the thread's organization, else the one the run started in. None reads no policy. */
-    space: { organizationId?: string | null; threadId?: Id<"threads"> } = {},
+    space: { organizationId?: string | null; policyUserId?: string; threadId?: Id<"threads"> } = {},
 ): Promise<boolean> => {
     const settings = await ctx.db
         .query("userSettings")
@@ -90,7 +90,7 @@ export const readMemoryEnabled = async (
     const thread = space.threadId ? await ctx.db.get("threads", space.threadId) : null;
     const organizationId = policyOrganizationOf(thread, space.organizationId);
 
-    return (await readRunSetting(ctx, thread?.userId ?? userId, organizationId, "memoryEnabled", settings?.memoryEnabled)) === true;
+    return (await readRunSetting(ctx, thread?.userId ?? space.policyUserId ?? userId, organizationId, "memoryEnabled", settings?.memoryEnabled)) === true;
 };
 
 /** Where a memory the user asked for comes from (`remember.ts`): the chat, its owner, the turn's prompt and its reply. */
@@ -2828,9 +2828,17 @@ export const getUserTimeZone = internalQuery
 
 /** Whether memory is on for the person in the space of `organizationId`, else of the thread `threadId`'s organization (none: personal). */
 export const isMemoryEnabled = internalQuery
-    .input({ organizationId: v.optional(v.string().max(MAX_LENGTH.id)), threadId: v.optional(v.id("threads")), userId: v.string() })
+    .input({
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        /** The thread's owner, for a read on a shard that cannot read the thread: whose membership decides the policy. */
+        policyUserId: v.optional(v.string().max(MAX_LENGTH.id)),
+        threadId: v.optional(v.id("threads")),
+        userId: v.string(),
+    })
     .output(v.boolean())
-    .query(async ({ args: { organizationId, threadId, userId }, ctx }) => readMemoryEnabled(ctx, userId, { organizationId, threadId }));
+    .query(async ({ args: { organizationId, policyUserId, threadId, userId }, ctx }) =>
+        readMemoryEnabled(ctx, userId, { organizationId, policyUserId, threadId }),
+    );
 
 /**
  * Whether a thread is a temporary chat. Temporary chats are meant to leave no

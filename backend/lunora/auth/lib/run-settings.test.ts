@@ -77,6 +77,13 @@ beforeEach(() => {
 });
 
 describe("runSetting", () => {
+    it.each(Object.keys(MANAGED_SETTINGS) as ManagedSettingKey[])(
+        "reads %s as its safe value when the lookup failed outright, since no lock can be ruled out",
+        (key) => {
+            expect(runSetting(key, true, { failed: true, kind: "unreadable", locked: new Set() })).toBe(SAFE_VALUE[key]);
+        },
+    );
+
     it("has a safe value for every managed setting", () => {
         expect(Object.keys(SAFE_VALUE).toSorted(compareStrings)).toEqual(Object.keys(MANAGED_SETTINGS).toSorted(compareStrings));
     });
@@ -180,6 +187,23 @@ describe("a person who left the organization", () => {
                 ORG,
             ),
         ).toBe(NO_RUN_POLICY);
+        // A former member is in no policy even when the policy read itself fails.
+        expect(
+            await readRunPolicy(
+                {
+                    db: {
+                        member: { findFirst: async () => null },
+                        organizationPolicies: {
+                            findFirst: async () => {
+                                throw new Error("d1 down");
+                            },
+                        },
+                    },
+                } as never,
+                USER,
+                ORG,
+            ),
+        ).toBe(NO_RUN_POLICY);
         expect(
             await readRunPolicy(
                 memberRead(async () => {
@@ -223,6 +247,19 @@ describe("a person who left the organization", () => {
 
         expect(await read()).toMatchObject({ memoryEnabled: true });
         expect(await read(USER)).toMatchObject({ memoryEnabled: false });
+    });
+
+    it("holds the memory lock for an extraction job on the sender's shard when the job carries the thread's owner", async () => {
+        await run(async (ctx) => await ctx.db.insert("userSettings", { memoryEnabled: true, userId: "collaborator" }));
+        await setPolicy(policy({ memoryEnabled: { locked: true, value: false } }));
+
+        const enabled = async (policyUserId?: string) =>
+            await run(
+                async (ctx) => await ctx.runQuery(isMemoryEnabled, { organizationId: ORG, ...(policyUserId && { policyUserId }), userId: "collaborator" }),
+            );
+
+        expect(await enabled()).toBe(true);
+        expect(await enabled(USER)).toBe(false);
     });
 
     it("keeps their own value for a chat still filed under it", async () => {

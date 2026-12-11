@@ -1002,6 +1002,8 @@ export const afterRun = async (
         learnedSkills?: boolean;
         /** The space the run is in (`policyOrganizationOf`): its policy applies to the memory and summary jobs this schedules. */
         organizationId?: string | null;
+        /** The thread's owner, sent with the memory job: it runs on the sender's shard, which cannot read the thread, and the owner's membership decides the policy. */
+        policyUserId?: string;
         /** The run's project, the scope a procedure captured outside a bot is saved in. */
         projectId?: string;
         prompt: string;
@@ -1202,6 +1204,7 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
             // When it was said, not when the reply ended or the job runs: a reply or a pause can cross midnight.
             messageAt: args.promptAt ?? args.timingStart ?? Date.now(),
             ...(args.organizationId && { organizationId: args.organizationId }),
+            ...(args.policyUserId && { policyUserId: args.policyUserId }),
             ...(args.promptAt !== undefined && { promptAt: args.promptAt }),
             ...(args.promptMessageId && { promptMessageId: args.promptMessageId }),
             // Extraction reads only the start of the prompt, so a quote comes from there; the cap keeps a long prompt from doubling the job's payload.

@@ -28,13 +28,18 @@ export const TrustServerSwitch: FC<{ server: TrustableServer }> = ({ server }) =
     const managed = useEffectiveSetting();
     const { isPending, mutate } = useMutation(crpc.chat.tool_permissions.setLowRiskTrustedServer.mutationOptions());
 
-    // Shown while runs use the quick check: an organization that locks it on makes trust live even where the person stored off.
-    if (settings === undefined || managed.value("autoApproveLowRisk", settings.autoApproveLowRiskStored) !== true) {
+    if (settings === undefined) {
         return null;
     }
 
     const id = server.kind === "mcp" ? mcpTrustId(server.name, server.url) : connectorTrustId(server.slug);
     const trusted = settings.lowRiskTrustedServers.includes(id);
+
+    // A new trust is offered while runs use the quick check (an organization that locks it on makes trust live even where the person
+    // stored off). A trust already given is account-wide, so it stays revocable wherever the active organization turns the check off.
+    if (!trusted && managed.value("autoApproveLowRisk", settings.autoApproveLowRiskStored) !== true) {
+        return null;
+    }
 
     const handleChange = (next: boolean) => {
         mutate(

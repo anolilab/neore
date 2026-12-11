@@ -21051,7 +21051,7 @@ msgstr "Gerencie seus prompts de sistema para conversas. Use-os com comandos de 
 
 #: src/features/auth/hooks/use-effective-setting.ts
 msgid "Managed by your organization."
-msgstr"Gerido pela sua organização."
+msgstr "Gerido pela sua organização."
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Managed Postgres with schema migrations and backups"
@@ -41455,7 +41455,7 @@ msgstr "Sua organização gerencia o Daily Brief."
 
 #: src/features/auth/hooks/use-effective-setting.ts
 msgid "Your organization's policy could not be read, so this setting may not apply."
-msgstr"Não foi possível ler a política da sua organização, por isso esta configuração pode não ser aplicada."
+msgstr "Não foi possível ler a política da sua organização, por isso esta configuração pode não ser aplicada."
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Your organization's projects, summed over every member, for the selected period"

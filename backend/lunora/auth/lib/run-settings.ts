@@ -3,8 +3,10 @@
  * `runSetting`, so a lock overrides what the user stored before it was set, and a default fills a setting the user never chose.
  *
  * The policy applies to a run in the organization's space only, and only for a member: a run with no organization, or one
- * by a person who has left it, reads no policy and keeps the user's own value. A policy that cannot be read fails closed only for the locks that can still be read: such a setting
- * takes its `SAFE_VALUE`, and every other setting, defaults included, keeps the user's own value.
+ * by a person who has left it, reads no policy and keeps the user's own value. A stored document that cannot be parsed fails
+ * closed only for the locks it can still state: such a setting takes its `SAFE_VALUE`, and every other setting, defaults
+ * included, keeps the user's own value. A lookup that failed outright knows nothing, not even whether a lock exists: every
+ * managed setting reads as its `SAFE_VALUE` for that run.
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
@@ -100,12 +102,30 @@ export const readRunPolicy = async (context: Pick<QueryCtx, "db">, userId: strin
 
     try {
         // Side by side: the membership read adds no wait to the policy read.
-        const [member, row] = await Promise.all([
+        // A failed policy read is held back until the membership is known: a person who is no longer a member is in no policy.
+        const [member, read] = await Promise.all([
             stillMember(context, organizationId, userId),
-            context.db.organizationPolicies.findFirst({ consistency: "primary", where: { organizationId } }),
+            context.db.organizationPolicies
+                .findFirst({ consistency: "primary", where: { organizationId } })
+                .then((found) => {
+                    return { ok: true as const, row: found };
+                })
+                .catch((error: unknown) => {
+                    return { error, ok: false as const };
+                }),
         ]);
 
-        if (!member || !row) {
+        if (!member) {
+            return NO_RUN_POLICY;
+        }
+
+        if (!read.ok) {
+            throw read.error;
+        }
+
+        const { row } = read;
+
+        if (!row) {
             return NO_RUN_POLICY;
         }
 
@@ -119,20 +139,29 @@ export const readRunPolicy = async (context: Pick<QueryCtx, "db">, userId: strin
 
         return { kind: "unreadable", locked: salvageLockedKeys(row.document) };
     } catch (error: unknown) {
-        policyLogger.warn("The organization policy could not be read; the person's own values apply", { error, organizationId });
+        policyLogger.warn("The organization policy could not be read; managed settings read as their safe values", { error, organizationId });
 
         return { failed: true, kind: "unreadable", locked: new Set() };
     }
 };
 
-/** `readRunPolicy` for the space of a thread when one is named (`policyOrganizationOf`), else for `startedIn`. A thread that cannot be read leaves `startedIn`. */
+/** `readRunPolicy` for the space of a thread when one is named (`policyOrganizationOf`), else for `startedIn`. A thread that cannot be read is a failed lookup, not a chat with no organization. */
 export const readThreadPolicy = async (
     context: Pick<QueryCtx, "db">,
     userId: string,
     threadId: Doc<"threads">["_id"] | undefined,
     startedIn: string | null | undefined,
 ): Promise<RunPolicy> => {
-    const thread = threadId ? await context.db.get("threads", threadId).catch(() => null) : null;
+    let thread: Awaited<ReturnType<typeof context.db.get<"threads">>> | null = null;
+
+    if (threadId) {
+        try {
+            thread = await context.db.get("threads", threadId);
+        } catch {
+            // A named chat that cannot be read has an organization nobody knows: the starting one is not put in its place.
+            return { failed: true, kind: "unreadable", locked: new Set() };
+        }
+    }
 
     return await readRunPolicy(context, thread?.userId ?? userId, policyOrganizationOf(thread, startedIn));
 };
@@ -150,7 +179,8 @@ export const runSetting = (key: ManagedSettingKey, stored: boolean | undefined, 
         return effectiveSetting(key, stored, policy);
     }
 
-    return policy.locked.has(key) ? SAFE_VALUE[key] : stored;
+    // A lookup that failed outright cannot say there is no lock: nothing is taken from the person's own value on a guess.
+    return policy.failed === true || policy.locked.has(key) ? SAFE_VALUE[key] : stored;
 };
 
 /** `readRunSetting` in the space of a thread (`policyOrganizationOf`): the thread's organization, else the one the run started in. */
