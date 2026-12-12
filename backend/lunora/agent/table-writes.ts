@@ -153,6 +153,21 @@ const fieldsWake = (fields: Pick<ThreadPatch, "awaitingInput" | "status">, faile
     fields.awaitingInput !== undefined || fields.status === "error" || failed;
 
 /**
+ * Moves the thread's run counter up by one and returns it: each run and each edit that starts generating takes the next. A stop by
+ * run id compares the run's own number with the thread's, so a newer run or edit, even one purged since, marks it replaced.
+ */
+export const takeThreadRunSeq = async (db: Database, threadId: Id<"threads">): Promise<number> => {
+    const row = await db.get("threads", threadId);
+    const runSeq = (row?.runSeq ?? 0) + 1;
+
+    if (row) {
+        await patchRow(db, "threads", row, { runSeq });
+    }
+
+    return runSeq;
+};
+
+/**
  * The one writer of a thread's run state; `agent/threads.ts#updateThread` delegates here. A write that ends a pause or records a
  * reply removes `awaitingInput` (`patchesWithoutAwaitingInput`); a write that pauses for the owner or fails (`failed`: the run
  * failed in place, whatever status the thread goes back to) removes `snoozedUntil`. Each removal is in the same write as its cause.

@@ -57,7 +57,10 @@ export const resumeClaimedRun = async (ctx: MutationCtx, args: ResumeClaimedRunA
 
     await releaseHeldResults(ctx, threadId);
 
+    // The continuation is the same run to a stop by id: it keeps the number of the reply's first stream (`replyKey`, set when the
+    // run first paused and carried through later pauses), so the run the caller named is not read as replaced by it.
     const streamId = await persistentTextStreaming.createStream(ctx, {
+        ...(config.replyKey !== undefined && { continuesStreamId: config.replyKey }),
         messageId: approvalId,
         streamingConfig: {
             contentType: "text",

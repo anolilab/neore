@@ -58,7 +58,7 @@ interface Fixture {
     routes?: ReadonlyArray<RouteDefinition>;
     scopes?: ApiScopes;
     /** What `stopRun` answers, or the error it throws. Default: it stopped the run. */
-    stop?: { stopped: boolean } | { throws: unknown };
+    stop?: { outcome?: string; status?: string; stopped: boolean } | { throws: unknown };
     thread?: Record<string, unknown>;
     threadsFail?: unknown;
 }
@@ -92,7 +92,7 @@ const setup = (fixture: Fixture = {}) => {
                     throw fixture.stop.throws;
                 }
 
-                return fixture.stop ?? { stopped: true };
+                return fixture.stop ?? { status: "stopped", stopped: true };
             }
             case "chat_streaming_persistent_library:getChunksAfter": {
                 if (fixture.chunksFail) {
@@ -476,7 +476,7 @@ describe("MCP write tools", () => {
         const { calls, result } = await send({}, { streamId: "s1", threadId: "t1" }, "stop_run");
 
         expect(result?.isError).toBe(false);
-        expect(result?.structuredContent).toStrictEqual({ stopped: true, streamId: "s1" });
+        expect(result?.structuredContent).toStrictEqual({ status: "stopped", stopped: true, streamId: "s1" });
         expect(calls.find((entry) => entry.name === "chat_functions:stopRun")?.args).toStrictEqual({ streamId: "s1", threadId: "t1" });
     });
 
@@ -486,6 +486,28 @@ describe("MCP write tools", () => {
 
         expect(result?.isError).toBe(true);
         expect(result?.structuredContent).toMatchObject({ error: { code: "conflict" } });
+    });
+
+    it("answers a stop of a replaced run with 409 run_superseded and the run's final status, over REST and MCP", async () => {
+        const stop = { outcome: "superseded", status: "error", stopped: false };
+        const rest = await setup({ scopes: WRITE_SCOPES, stop }).request("/threads/t1/runs/s1/stop", { method: "POST" });
+
+        expect(rest.status).toBe(409);
+        expect(await rest.json()).toMatchObject({ error: { code: "run_superseded", details: { status: "error" } } });
+
+        const { result } = await send({ stop }, { streamId: "s1", threadId: "t1" }, "stop_run");
+
+        expect(result?.isError).toBe(true);
+        expect(result?.structuredContent).toMatchObject({ error: { code: "run_superseded", details: { status: "error" } } });
+    });
+
+    it("answers a stop of an id that is no run of the thread with 404 not_found over REST", async () => {
+        const rest = await setup({ scopes: WRITE_SCOPES, stop: { outcome: "not_found", stopped: false } }).request("/threads/t1/runs/s1/stop", {
+            method: "POST",
+        });
+
+        expect(rest.status).toBe(404);
+        expect(await rest.json()).toMatchObject({ error: { code: "not_found" } });
     });
 
     it("lists the write tools for a chat:write key, with the right arguments", async () => {

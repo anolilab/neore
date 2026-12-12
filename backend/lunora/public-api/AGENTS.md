@@ -27,3 +27,11 @@
   `isValidClientMessageId`.
 - **`reasoningEffort` on `/chat`** — an integer 0 to 100 (the app's slider scale; the CLI's `--effort`), forwarded to
   `runChatStart` as the send's effort. The MCP `create_thread` and `send_message` tools take it too, as they are this route.
+- **`POST /threads/{threadId}/runs/{streamId}/stop`** (`stop_run`) — calls `chat_functions.stopRun`, whose live check and stop are one
+  transaction (`stopActiveForThread`). A run that is not live stops nothing; `readRunStopOutcome` says why, and the route answers 200 with
+  the final `status` for the thread's latest ended run (a retry reads the same), 409 `run_superseded` when a newer run or app edit has started since (`threads.runSeq` past the run's own, which every
+  stream insert, edit save and chat media reply takes in `takeThreadRunSeq`, so a purged replacement still counts; a tool-approval continuation
+  keeps its paused run's number via `continuesStreamId` (a key naming no stream takes none), a browser-local reply takes its number at save (`saveLocalTurnHandler`), not at start, and headless replies take none), and 404
+  for an id that is no run of the thread. `stopRun` takes `streamId` as a bounded string, never `v.id`, so an id that passes the route's path check but names no run answers 404, not a validation 500; one the path check refuses (`idParameter`) answers 400.
+  Ended streams are purged after `STREAM_RETENTION_MS`, after which their id answers 404. A run that failed reads `error`
+  (`runFailed`, set with its last chunk) though that chunk closed the stream as `done`. Outcome and `status` are the NAMED stream's: an approval pause ends it `done`, and the continuation (a new stream, same `runSeq`) is neither stopped nor reported by that id.

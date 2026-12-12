@@ -9,7 +9,7 @@ import { LunoraError, v } from "lunorash/server";
 import { syncActiveAgent } from "../../../agent/agent-switch";
 import { addMessagesHandler, deleteMessage } from "../../../agent/messages";
 import { parentOf } from "../../../agent/branch-rows";
-import { patchThread } from "../../../agent/table-writes";
+import { patchThread, takeThreadRunSeq } from "../../../agent/table-writes";
 import { internal } from "../../../_generated/internal";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../../../_generated/server";
@@ -50,20 +50,34 @@ const LIVE_STREAM_PAGE = 50;
 export const insertPersistentStream = async (
     ctx: MutationCtx,
     {
+        continuesStreamId,
         messageId,
         streamingConfig,
         threadId,
         userId,
     }: {
+        /**
+         * The reply this stream continues (a tool-approval continuation): one run to a stop by id, so it keeps that run's number.
+         * A key that names no stream (the reply's first stream was purged, or a headless reply's own key) takes no new number: the
+         * continuation reads the thread's current one, so it never marks an earlier run replaced.
+         */
+        continuesStreamId?: string;
         messageId: string;
         streamingConfig: Omit<Doc<"persistentStreams">["streamingConfig"], "researchDepth"> & { researchDepth?: string };
         threadId: string;
         userId: string;
     },
 ): Promise<Id<"persistentStreams">> => {
+    const continued =
+        continuesStreamId === undefined
+            ? null
+            : await ctx.db.persistentStreams.findFirst({ where: { _id: continuesStreamId as Id<"persistentStreams">, threadId } });
+    const thread = continuesStreamId === undefined || continued?.runSeq !== undefined ? null : await ctx.db.get("threads", threadId as Id<"threads">);
+    const runSeq = continuesStreamId === undefined ? await takeThreadRunSeq(ctx.db, threadId as Id<"threads">) : (continued?.runSeq ?? thread?.runSeq ?? 0);
     const streamId = (await ctx.db.insert("persistentStreams", {
         expiresAt: ctx.now + STREAM_TTL_MS,
         messageId,
+        runSeq,
         status: "pending",
         streamingConfig,
         threadId,
@@ -101,6 +115,7 @@ const endSupersededManualWaits = async (ctx: MutationCtx, threadId: string, newS
 
 export const createStream = internalMutation
     .input({
+        continuesStreamId: v.optional(v.string().max(MAX_LENGTH.id)),
         messageId: v.string(),
         streamingConfig: v.object({
             contentType: v.string(),
@@ -117,6 +132,12 @@ export const createStream = internalMutation
         userId: v.string(),
     })
     .mutation(async ({ args, ctx }) => await insertPersistentStream(ctx, args));
+
+/** A chat media reply (image, audio, video) has no stream row; it takes the thread's next run number so a stop reads earlier runs as replaced. */
+export const takeMediaReplyRunSeq = internalMutation
+    .input({ threadId: v.string().max(MAX_LENGTH.id) })
+    .output(v.number())
+    .mutation(async ({ args, ctx }) => await takeThreadRunSeq(ctx.db, args.threadId as Id<"threads">));
 
 /**
  * Whether a run may start writing `stream`: only once, and only while nothing
@@ -232,8 +253,10 @@ export const addChunk = internalMutation
         if (status !== stream.status) {
             // The run is over: a steer it never took keeps no text on the row (`withoutQueuedText`).
             const steers = args.final ? withoutQueuedText(stream.steers as SteerEntry[] | undefined) : undefined;
+            // A failed run's last chunk closes the stream as `done` all the same; the row keeps that it failed for a stop by id.
+            const failed = args.final && args.runEnd === "failed";
 
-            await ctx.db.patch("persistentStreams", args.streamId, { status, ...(steers && { steers }) });
+            await ctx.db.patch("persistentStreams", args.streamId, { status, ...(steers && { steers }), ...(failed && { runFailed: true as const }) });
         }
 
         // The run's end: one event per reply, keyed by its stream. A redelivered end finds the event and writes nothing more.

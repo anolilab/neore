@@ -97,6 +97,7 @@ import { checkRateLimit, createRatelimit, getRateLimitKey, getUserTier } from ".
 import { threadsLinkedToReference } from "../source-control/pr-threads";
 import { mediaJobStamp } from "./media-abandon";
 import { hasLiveStream } from "./streaming/persistent/library";
+import { readRunStopOutcome } from "./streaming/persistent/run-outcome";
 import type { FalAudioResponse } from "./lib/fal-media-parsing";
 import { extractFalAudioUrl, resolveFalVideoUrl } from "./lib/fal-media-parsing";
 import { canRunPaidModel, INTERNAL_PREFIX_RE, readRunPlan, setRunOrganizationId, setRunSessionOrganizationUnknown } from "./lib/agent-run";
@@ -5934,7 +5935,15 @@ export const abortThreadStream = authMutation
 export const stopRun = authMutation
     .use(rateLimit("chat/update"))
     .input({ streamId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
-    .output(v.object({ stopped: v.boolean() }))
+    .output(
+        v.object({
+            /** When nothing was stopped: the run had ended as the thread's latest (`finished`), a newer run replaced it, or it is not a run of this thread. */
+            outcome: v.optional(v.union(v.literal("finished"), v.literal("superseded"), v.literal("not_found"))),
+            /** `stopped` when this call ended the run, else the ended run's final status (`done`, `error`, `timeout`). */
+            status: v.optional(v.string()),
+            stopped: v.boolean(),
+        }),
+    )
     .mutation(async ({ args: { streamId, threadId }, ctx: context }) => {
         const { userId } = context.user;
 
@@ -5944,11 +5953,19 @@ export const stopRun = authMutation
 
         const stopped = await context.runMutation(internal.chat.streaming.persistent.library.stopActiveForThread, { streamId, threadId });
 
-        const subAgents = stopped && !(await hasLiveStream(context, threadId)) ? await cancelSubAgentRunsForStop(context, threadId, userId) : 0;
+        if (!stopped) {
+            const state = await readRunStopOutcome(context, threadId, streamId);
+
+            context.log.event("chat.stop_run", { outcome: state.outcome, stopped });
+
+            return { stopped, ...state };
+        }
+
+        const subAgents = (await hasLiveStream(context, threadId)) ? 0 : await cancelSubAgentRunsForStop(context, threadId, userId);
 
         context.log.event("chat.stop_run", { stopped, subAgents });
 
-        return { stopped };
+        return { status: "stopped", stopped };
     });
 
 /**
@@ -5977,6 +5994,14 @@ const savePendingMediaMessage = async (
 
     if (!saved) {
         throw new LunoraError("INTERNAL_SERVER_ERROR", "Failed to save the pending media message");
+    }
+
+    // A new reply of the chat, as a text send is, so a stop reads earlier runs as replaced. Taken after the save: a refused save
+    // takes no number, and a failed take only leaves an earlier run reading as the latest, so it never fails the generation.
+    try {
+        await context.runMutation(internal.chat.streaming.persistent.library.takeMediaReplyRunSeq, { threadId: args.threadId });
+    } catch (error) {
+        chatLogger.warn("[savePendingMediaMessage] could not take the thread's run number", { error: error instanceof Error ? error.message : String(error) });
     }
 
     return { messageId: saved._id };

@@ -8,7 +8,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
-import { addChunk } from "./streaming/persistent/library";
+import { takeThreadRunSeq } from "../agent/table-writes";
+import { addChunk, insertPersistentStream, takeMediaReplyRunSeq } from "./streaming/persistent/library";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -76,19 +77,21 @@ const fieldOf = async (id: string, key: string): Promise<unknown> => {
 const runningThread = async (): Promise<string> =>
     await run(async (context) => await context.db.insert("threads", { model: "m", status: "running", title: "t", userId: OWNER }));
 
-const insertStream = async (threadId: string, status: "done" | "streaming", extra: Record<string, unknown> = {}) =>
-    await run(
-        async (context) =>
-            await context.db.insert("persistentStreams", {
-                expiresAt: Date.now() + 60_000,
-                messageId: "m1",
-                status,
-                streamingConfig: { contentType: "text", model: "m" },
-                threadId,
-                userId: OWNER,
-                ...extra,
-            }),
-    );
+/** A run started as production starts one (`insertPersistentStream`, which takes the thread's next run number), then set to `status`. */
+const insertStream = async (threadId: string, status: "done" | "error" | "streaming", extra: Record<string, unknown> = {}) =>
+    await run(async (context) => {
+        const { messageId = "m1", ...rest } = extra as { messageId?: string };
+        const streamId = await insertPersistentStream(context, {
+            messageId,
+            streamingConfig: { contentType: "text", model: "m" },
+            threadId,
+            userId: OWNER,
+        });
+
+        await context.db.patch("persistentStreams", streamId, { expiresAt: Date.now() + 60_000, status, ...rest });
+
+        return streamId;
+    });
 
 describe("stopRun", () => {
     beforeEach(() => {
@@ -104,7 +107,7 @@ describe("stopRun", () => {
         // Claimed by a run that has not written for ten minutes: the case the force-stop is for.
         const streamId = await insertStream(threadId, "streaming", { runClaimedAt: Date.now() - 10 * 60_000 });
 
-        await expect(stopAs(OWNER, { streamId, threadId })).resolves.toStrictEqual({ stopped: true });
+        await expect(stopAs(OWNER, { streamId, threadId })).resolves.toStrictEqual({ status: "stopped", stopped: true });
         expect(await fieldOf(streamId, "status")).toBe("done");
         expect(await fieldOf(streamId, "stoppedAt")).toEqual(expect.any(Number));
         expect(await fieldOf(threadId, "status")).toBe("abort");
@@ -118,7 +121,7 @@ describe("stopRun", () => {
         const oldRun = await insertStream(threadId, "done");
         const newRun = await insertStream(threadId, "streaming", { messageId: "m2" });
 
-        await expect(stopAs(OWNER, { streamId: oldRun, threadId })).resolves.toStrictEqual({ stopped: false });
+        await expect(stopAs(OWNER, { streamId: oldRun, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
         expect(await fieldOf(newRun, "status")).toBe("streaming");
         expect(await fieldOf(threadId, "status")).toBe("running");
     });
@@ -164,14 +167,14 @@ describe("stopRun", () => {
         const threadId = await groupThread([]);
         const streamId = await insertStream(threadId, "streaming");
 
-        await expect(stopAs(OWNER, { streamId, threadId })).resolves.toStrictEqual({ stopped: true });
+        await expect(stopAs(OWNER, { streamId, threadId })).resolves.toStrictEqual({ status: "stopped", stopped: true });
     });
 
     it("answers a late retry in a group chat with stopped: false, not a conflict", async () => {
         const threadId = await groupThread([{ addedAt: 1, skillId: "skill-1" }]);
         const ended = await insertStream(threadId, "done");
 
-        await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ stopped: false });
+        await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "finished", status: "done", stopped: false });
     });
 
     it("refuses a run while an app edit is generating in the thread", async () => {
@@ -192,12 +195,128 @@ describe("stopRun", () => {
         expect(await fieldOf(streamId, "status")).toBe("streaming");
     });
 
+    it("answers a repeated stop of the thread's latest ended run with its final status, each time", async () => {
+        const threadId = await runningThread();
+        const ended = await insertStream(threadId, "error");
+
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "finished", status: "error", stopped: false });
+        }
+    });
+
+    it("still answers superseded once the newer run has been purged", async () => {
+        const threadId = await runningThread();
+        const oldRun = await insertStream(threadId, "done");
+        const newRun = await insertStream(threadId, "done", { messageId: "m2" });
+
+        await run(async (context) => await context.db.delete("persistentStreams", newRun));
+
+        await expect(stopAs(OWNER, { streamId: oldRun, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
+    });
+
+    it("tells two runs started in the same instant apart: the later is finished, the earlier superseded", async () => {
+        const threadId = await runningThread();
+        const [earlier, later] = await run(async (context) => {
+            const first = await insertPersistentStream(context, {
+                messageId: "m1",
+                streamingConfig: { contentType: "text", model: "m" },
+                threadId,
+                userId: OWNER,
+            });
+            const second = await insertPersistentStream(context, {
+                messageId: "m2",
+                streamingConfig: { contentType: "text", model: "m" },
+                threadId,
+                userId: OWNER,
+            });
+
+            await context.db.patch("persistentStreams", first, { status: "done" });
+            await context.db.patch("persistentStreams", second, { status: "done" });
+
+            return [first, second];
+        });
+
+        await expect(stopAs(OWNER, { streamId: later, threadId })).resolves.toStrictEqual({ outcome: "finished", status: "done", stopped: false });
+        await expect(stopAs(OWNER, { streamId: earlier, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
+    });
+
+    it("keeps a run the thread's latest when its own tool-approval continuation starts, not superseded by it", async () => {
+        const threadId = await runningThread();
+        const paused = await insertStream(threadId, "done");
+
+        // What `resumeClaimedRun` does once the person answers: a new stream that continues the reply's first stream (`replyKey`).
+        await run(async (context) => {
+            await insertPersistentStream(context, {
+                continuesStreamId: paused,
+                messageId: "approval-1",
+                streamingConfig: { contentType: "text", model: "m" },
+                threadId,
+                userId: OWNER,
+            });
+        });
+
+        await expect(stopAs(OWNER, { streamId: paused, threadId })).resolves.toStrictEqual({ outcome: "finished", status: "done", stopped: false });
+    });
+
+    it("takes no new number for a continuation whose reply key names no stream, so an earlier run stays the latest", async () => {
+        const threadId = await runningThread();
+        const ended = await insertStream(threadId, "done");
+
+        // A headless reply's own key, or a reply whose first stream was purged while its approval waited.
+        await run(async (context) => {
+            await insertPersistentStream(context, {
+                continuesStreamId: "headless:reply",
+                messageId: "approval-2",
+                streamingConfig: { contentType: "text", model: "m" },
+                threadId,
+                userId: OWNER,
+            });
+        });
+
+        await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "finished", status: "done", stopped: false });
+    });
+
+    it("answers superseded once an app edit has started a newer reply", async () => {
+        const threadId = await runningThread();
+        const ended = await insertStream(threadId, "done");
+
+        // What `saveEditedSibling` does when an edit is saved: its reply streams through another table, with no stream row.
+        await run(async (context) => await takeThreadRunSeq(context.db, threadId as never));
+
+        await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
+    });
+
+    it("answers superseded once a media reply has started in the chat", async () => {
+        const threadId = await runningThread();
+        const ended = await insertStream(threadId, "done");
+
+        // What a media job does before it saves its pending reply (`savePendingMediaMessage`): it has no stream row either.
+        await run(async (context) => await context.runMutation(takeMediaReplyRunSeq, { threadId }));
+
+        await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
+    });
+
+    it("reads a failed run as error, though its last chunk closed the stream as done", async () => {
+        const threadId = await runningThread();
+        const failing = await insertStream(threadId, "streaming");
+
+        await run(async (context) => await context.runMutation(addChunk, { final: true, runEnd: "failed", streamId: failing, text: "" }));
+
+        await expect(stopAs(OWNER, { streamId: failing, threadId })).resolves.toStrictEqual({ outcome: "finished", status: "error", stopped: false });
+    });
+
+    it("answers a string that is no stream id as not found", async () => {
+        const threadId = await runningThread();
+
+        await expect(stopAs(OWNER, { streamId: "not-a-run", threadId })).resolves.toStrictEqual({ outcome: "not_found", stopped: false });
+    });
+
     it("stops nothing for an id that is not a run of this thread", async () => {
         const threadId = await runningThread();
         const otherThread = await runningThread();
         const elsewhere = await insertStream(otherThread, "streaming");
 
-        await expect(stopAs(OWNER, { streamId: elsewhere, threadId })).resolves.toStrictEqual({ stopped: false });
+        await expect(stopAs(OWNER, { streamId: elsewhere, threadId })).resolves.toStrictEqual({ outcome: "not_found", stopped: false });
         expect(await fieldOf(elsewhere, "status")).toBe("streaming");
     });
 

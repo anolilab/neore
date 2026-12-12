@@ -30,6 +30,7 @@ export const API_ERROR_CODES = {
     not_found: 404,
     payload_too_large: 413,
     rate_limited: 429,
+    run_superseded: 409,
     service_unavailable: 503,
     unauthenticated: 401,
 } as const;
