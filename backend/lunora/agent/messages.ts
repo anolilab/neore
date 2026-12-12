@@ -461,7 +461,8 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
         await context.db.patch("threads", threadId, { updatedAt: now, ...(fromUser === true && { lastUserMessageAt: now }) });
     }
 
-    if (takesRunSeq === true) {
+    // Only for a reply that was saved: an empty batch starts nothing.
+    if (takesRunSeq === true && insertedAny) {
         await takeThreadRunSeq(context.db, threadId);
     }
 

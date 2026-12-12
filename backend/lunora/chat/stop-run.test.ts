@@ -332,6 +332,15 @@ describe("stopRun", () => {
         await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
     });
 
+    it("keeps the latest run when a save that would take a run number inserts nothing", async () => {
+        const threadId = await runningThread();
+        const ended = await insertStream(threadId, "done");
+
+        await run(async (context) => await saveMessages(context, { messages: [], takesRunSeq: true, threadId }));
+
+        await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "finished", status: "done", stopped: false });
+    });
+
     it("reads a failed run as error, though its last chunk closed the stream as done", async () => {
         const threadId = await runningThread();
         const failing = await insertStream(threadId, "streaming");
