@@ -8,7 +8,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
-import { addChunk } from "./streaming/persistent/library";
+import { takeThreadRunSeq } from "../agent/table-writes";
+import { addChunk, insertPersistentStream } from "./streaming/persistent/library";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -76,19 +77,21 @@ const fieldOf = async (id: string, key: string): Promise<unknown> => {
 const runningThread = async (): Promise<string> =>
     await run(async (context) => await context.db.insert("threads", { model: "m", status: "running", title: "t", userId: OWNER }));
 
+/** A run started as production starts one (`insertPersistentStream`, which takes the thread's next run number), then set to `status`. */
 const insertStream = async (threadId: string, status: "done" | "error" | "streaming", extra: Record<string, unknown> = {}) =>
-    await run(
-        async (context) =>
-            await context.db.insert("persistentStreams", {
-                expiresAt: Date.now() + 60_000,
-                messageId: "m1",
-                status,
-                streamingConfig: { contentType: "text", model: "m" },
-                threadId,
-                userId: OWNER,
-                ...extra,
-            }),
-    );
+    await run(async (context) => {
+        const { messageId = "m1", ...rest } = extra as { messageId?: string };
+        const streamId = await insertPersistentStream(context, {
+            messageId,
+            streamingConfig: { contentType: "text", model: "m" },
+            threadId,
+            userId: OWNER,
+        });
+
+        await context.db.patch("persistentStreams", streamId, { expiresAt: Date.now() + 60_000, status, ...rest });
+
+        return streamId;
+    });
 
 describe("stopRun", () => {
     beforeEach(() => {
@@ -199,6 +202,61 @@ describe("stopRun", () => {
         for (let attempt = 0; attempt < 2; attempt += 1) {
             await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "finished", status: "error", stopped: false });
         }
+    });
+
+    it("still answers superseded once the newer run has been purged", async () => {
+        const threadId = await runningThread();
+        const oldRun = await insertStream(threadId, "done");
+        const newRun = await insertStream(threadId, "done", { messageId: "m2" });
+
+        await run(async (context) => await context.db.delete("persistentStreams", newRun));
+
+        await expect(stopAs(OWNER, { streamId: oldRun, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
+    });
+
+    it("tells two runs started in the same instant apart: the later is finished, the earlier superseded", async () => {
+        const threadId = await runningThread();
+        const [earlier, later] = await run(async (context) => {
+            const first = await insertPersistentStream(context, {
+                messageId: "m1",
+                streamingConfig: { contentType: "text", model: "m" },
+                threadId,
+                userId: OWNER,
+            });
+            const second = await insertPersistentStream(context, {
+                messageId: "m2",
+                streamingConfig: { contentType: "text", model: "m" },
+                threadId,
+                userId: OWNER,
+            });
+
+            await context.db.patch("persistentStreams", first, { status: "done" });
+            await context.db.patch("persistentStreams", second, { status: "done" });
+
+            return [first, second];
+        });
+
+        await expect(stopAs(OWNER, { streamId: later, threadId })).resolves.toStrictEqual({ outcome: "finished", status: "done", stopped: false });
+        await expect(stopAs(OWNER, { streamId: earlier, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
+    });
+
+    it("answers superseded once an app edit has started a newer reply", async () => {
+        const threadId = await runningThread();
+        const ended = await insertStream(threadId, "done");
+
+        // What `saveEditedSibling` does when an edit is saved: its reply streams through another table, with no stream row.
+        await run(async (context) => await takeThreadRunSeq(context.db, threadId as never));
+
+        await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
+    });
+
+    it("reads a failed run as error, though its last chunk closed the stream as done", async () => {
+        const threadId = await runningThread();
+        const failing = await insertStream(threadId, "streaming");
+
+        await run(async (context) => await context.runMutation(addChunk, { final: true, runEnd: "failed", streamId: failing, text: "" }));
+
+        await expect(stopAs(OWNER, { streamId: failing, threadId })).resolves.toStrictEqual({ outcome: "finished", status: "error", stopped: false });
     });
 
     it("answers a string that is no stream id as not found", async () => {

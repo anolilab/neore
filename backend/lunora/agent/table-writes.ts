@@ -159,6 +159,21 @@ const fieldsWake = (fields: Pick<ThreadPatch, "awaitingInput" | "status">, faile
  * A wake also stamps `snoozeChosenAt`, snoozed or not, so a snooze chosen before it and delivered after it changes nothing. The stamp
  * is the server's now, or just past the stored one when a client clock put that ahead, so a redelivered choice cannot re-hide the thread.
  */
+/**
+ * Moves the thread's run counter up by one and returns it: each run and each edit that starts generating takes the next. A stop by
+ * run id compares the run's own number with the thread's, so a newer run or edit, even one purged since, marks it replaced.
+ */
+export const takeThreadRunSeq = async (db: Database, threadId: Id<"threads">): Promise<number> => {
+    const row = await db.get("threads", threadId);
+    const runSeq = (row?.runSeq ?? 0) + 1;
+
+    if (row) {
+        await patchRow(db, "threads", row, { runSeq });
+    }
+
+    return runSeq;
+};
+
 export const patchThread = async (db: Database, threadId: Id<"threads">, fields: ThreadPatch, { failed = false }: { failed?: boolean } = {}): Promise<void> => {
     const endsPause = fields.status === "running" || fields.lastReplyAt !== undefined;
     const wakes = fieldsWake(fields, failed);

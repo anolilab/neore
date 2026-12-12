@@ -2618,7 +2618,12 @@ export const schema = defineSchema({
         runClaimedAt: v.optional(v.number()),
         // Which run holds this stream: absent for the first claim, one more for each resume claim (`claimRunResume`). A run
         // carries its number on every write that matters and is refused once a newer run holds the stream (`run-epoch.ts`).
+        // Set when the run ended as a failure, though its last chunk closed the stream as `done` (`addChunk`): a stop by id reads it.
+        runFailed: v.optional(v.literal(true)),
         runEpoch: v.optional(v.number()),
+        // The thread's `runSeq` this run took when it started (`agent/table-writes.ts#takeThreadRunSeq`): a higher one on the thread
+        // means a newer run or edit replaced it, which a stop by id reads.
+        runSeq: v.optional(v.number()),
         status: v.string(),
         // Messages the run's user sent into it while it streams (`chat/steering.ts`).
         // `queued` until the run takes them at a step boundary; a delivered entry
@@ -4388,6 +4393,9 @@ export const schema = defineSchema({
         reasoningEffort: v.optional(v.number()),
         // Where this thread's turns run (`acp/lib/host-thread.ts`): "host" = a coding agent on a paired
         // device. Unset = the cloud. Set at creation, never changed.
+        // Moves up by one each time a run or an edit starts in the thread (`agent/table-writes.ts#takeThreadRunSeq`). It outlives the
+        // streams it was handed to, so a stop by id can tell a replaced run after its replacement has been purged.
+        runSeq: v.optional(v.number()),
         runner: v.optional(v.literal("host")),
         // The sync's claim on embedding this thread's texts (`thread-search.ts`): one job at a time, and it expires.
         searchClaim: v.optional(

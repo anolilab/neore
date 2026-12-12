@@ -488,6 +488,28 @@ describe("MCP write tools", () => {
         expect(result?.structuredContent).toMatchObject({ error: { code: "conflict" } });
     });
 
+    it("answers a stop of a replaced run with 409 run_superseded and the run's final status, over REST and MCP", async () => {
+        const stop = { outcome: "superseded", status: "error", stopped: false };
+        const rest = await setup({ scopes: WRITE_SCOPES, stop }).request("/threads/t1/runs/s1/stop", { method: "POST" });
+
+        expect(rest.status).toBe(409);
+        expect(await rest.json()).toMatchObject({ error: { code: "run_superseded", details: { status: "error" } } });
+
+        const { result } = await send({ stop }, { streamId: "s1", threadId: "t1" }, "stop_run");
+
+        expect(result?.isError).toBe(true);
+        expect(result?.structuredContent).toMatchObject({ error: { code: "run_superseded", details: { status: "error" } } });
+    });
+
+    it("answers a stop of an id that is no run of the thread with 404 not_found over REST", async () => {
+        const rest = await setup({ scopes: WRITE_SCOPES, stop: { outcome: "not_found", stopped: false } }).request("/threads/t1/runs/s1/stop", {
+            method: "POST",
+        });
+
+        expect(rest.status).toBe(404);
+        expect(await rest.json()).toMatchObject({ error: { code: "not_found" } });
+    });
+
     it("lists the write tools for a chat:write key, with the right arguments", async () => {
         const { post } = setup({ scopes: WRITE_SCOPES });
         const body = (await jsonOf(post(rpc("tools/list")))) as { result: { tools: { inputSchema: any; name: string }[] } };

@@ -109,7 +109,7 @@ const operation = (route: RouteDefinition) => {
                             ...(route.takesClientMessageId ? ["`chat_start_in_progress` (a send with this `clientMessageId` is still saving)"] : []),
                             ...(route.stopsRun
                                 ? [
-                                      "`run_superseded` (the run has ended and a newer run of the thread replaced it; `error.details.status` is its final status: `done`, `error` or `timeout`)",
+                                      "`run_superseded` (the run has ended and a newer run or app edit of the thread replaced it; `error.details.status` is its final status: `done`, `error` or `timeout`)",
                                   ]
                                 : []),
                             "`conflict`, `idempotency_in_progress` or `idempotency_outcome_unknown`",

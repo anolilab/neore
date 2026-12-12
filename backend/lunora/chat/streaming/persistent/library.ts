@@ -9,7 +9,7 @@ import { LunoraError, v } from "lunorash/server";
 import { syncActiveAgent } from "../../../agent/agent-switch";
 import { addMessagesHandler, deleteMessage } from "../../../agent/messages";
 import { parentOf } from "../../../agent/branch-rows";
-import { patchThread } from "../../../agent/table-writes";
+import { patchThread, takeThreadRunSeq } from "../../../agent/table-writes";
 import { internal } from "../../../_generated/internal";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../../../_generated/server";
@@ -61,9 +61,11 @@ export const insertPersistentStream = async (
         userId: string;
     },
 ): Promise<Id<"persistentStreams">> => {
+    const runSeq = await takeThreadRunSeq(ctx.db, threadId as Id<"threads">);
     const streamId = (await ctx.db.insert("persistentStreams", {
         expiresAt: ctx.now + STREAM_TTL_MS,
         messageId,
+        runSeq,
         status: "pending",
         streamingConfig,
         threadId,
@@ -232,8 +234,10 @@ export const addChunk = internalMutation
         if (status !== stream.status) {
             // The run is over: a steer it never took keeps no text on the row (`withoutQueuedText`).
             const steers = args.final ? withoutQueuedText(stream.steers as SteerEntry[] | undefined) : undefined;
+            // A failed run's last chunk closes the stream as `done` all the same; the row keeps that it failed for a stop by id.
+            const failed = args.final && args.runEnd === "failed";
 
-            await ctx.db.patch("persistentStreams", args.streamId, { status, ...(steers && { steers }) });
+            await ctx.db.patch("persistentStreams", args.streamId, { status, ...(steers && { steers }), ...(failed && { runFailed: true as const }) });
         }
 
         // The run's end: one event per reply, keyed by its stream. A redelivered end finds the event and writes nothing more.

@@ -23346,6 +23346,19 @@
           "optional": true,
           "unique": false
         },
+        "runFailed": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
+        "runSeq": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "status": {
           "kind": "string",
           "nullable": false,
@@ -33337,6 +33350,12 @@
           "unique": false
         },
         "reasoningEffort": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "runSeq": {
           "kind": "number",
           "nullable": false,
           "optional": true,

@@ -57,6 +57,8 @@ export const publicThread = (thread: Doc<"threads">): ThreadDoc => {
     // The suggestion dispatch's leases are server bookkeeping too (`agent/followup-suggestions.ts` reads them off the row itself).
     const result = omit(thread, [
         "parentThreadIds",
+        // The run counter is a stop's bookkeeping (`agent/table-writes.ts#takeThreadRunSeq`): no client reads it.
+        "runSeq",
         ...SEARCH_INTERNAL_FIELDS,
         "followupDispatch",
         "followupRevoke",

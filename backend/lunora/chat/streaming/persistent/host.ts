@@ -7,7 +7,7 @@
 import { HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS } from "../../../acp/lib/constants";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
-import { patchThread } from "../../../agent/table-writes";
+import { patchThread, takeThreadRunSeq } from "../../../agent/table-writes";
 import { patchRow, withoutUndefined } from "../../../lib/patch";
 import { noteShardDue } from "../../../lib/shard-housekeeping";
 import { recordRunEnd } from "../../../public-api/events-log";
@@ -43,12 +43,14 @@ export const createHostStream = async (
 ): Promise<Id<"persistentStreams">> => {
     const { carriesHandoff, hostState, messageId, regenerate, threadId, turnId, userId } = stream;
     const expiresAt = now + HOST_STREAM_IDLE_MS;
+    const runSeq = await takeThreadRunSeq(ctx.db, threadId as Id<"threads">);
     const streamId = await ctx.db.insert("persistentStreams", {
         expiresAt,
         hostState,
         hostTurnId: turnId,
         messageId,
         producer: "host",
+        runSeq,
         status: "pending",
         streamingConfig: { contentType: "text", model: "host" },
         threadId,
