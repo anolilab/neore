@@ -621,7 +621,8 @@ export const claimDeviceCall = authMutation
             return { claimed: false };
         }
 
-        const refusal = await commitRefusalNow(ctx, call, device);
+        // Only a first hand-out is judged again: a commit whose lease lapsed while git ran is claimed again and its result is still wanted.
+        const refusal = call.claimedAt === undefined ? await commitRefusalNow(ctx, call, device) : undefined;
 
         if (refusal !== undefined) {
             await refuseClaim(ctx, call, refusal, now);

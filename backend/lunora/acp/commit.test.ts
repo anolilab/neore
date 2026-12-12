@@ -373,6 +373,21 @@ describe("a queued commit at the claim", () => {
         await expect(status(threadId, callId)).resolves.toMatchObject({ state: "failed" });
     });
 
+    it("is handed out again after its lease lapsed even if the chat was locked meanwhile, and keeps the result the computer signs", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await start(threadId)) as { callId: string };
+
+        await claim(device, callId);
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { status: "pending" }));
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: 1 }));
+
+        await expect(
+            as(ownerId).mutation(devices.claimDeviceCall as never, { callId, claimId: "window-2", deviceId: device.deviceId } as never),
+        ).resolves.toEqual({
+            claimed: true,
+        });
+    });
+
     it("is handed out when nothing changed", async () => {
         const { device, threadId } = await readySession();
         const { callId } = (await start(threadId)) as { callId: string };
