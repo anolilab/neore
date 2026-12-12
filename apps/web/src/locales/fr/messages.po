@@ -894,14 +894,26 @@ msgstr "Plus de {0} modèles de texte, {1} modèles d’image et {2} modèles vi
 msgid "{action}: {displayTitle}"
 msgstr "{action} : {displayTitle}"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "{activeCount, plural, one {# active} other {# active}}"
+msgstr "{activeCount, plural, one {# actif} other {# actifs}}"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "{activeCount, plural, one {You have # messenger connected} other {You have # messengers connected}}"
 msgstr "{activeCount, plural, one {Vous avez # messagerie connectée} other {Vous avez # messageries connectées}}"
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+#~ msgid "{activeCount} active"
+#~ msgstr "{activeCount} actifs"
 
 #. placeholder {0}: enabledServers.length
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "{activeCount} of {0} MCP servers active"
 msgstr "{activeCount} serveurs MCP actifs sur {0}"
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+#~ msgid "{activeCount} running"
+#~ msgstr "{activeCount} en cours"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{address}: {reason}"
@@ -9702,6 +9714,7 @@ msgid "Could not stop the reply. Your message is queued; send it next when you a
 msgstr "Impossible d'arrêter la réponse. Votre message est en file d'attente ; envoyez-le ensuite quand vous êtes prêt."
 
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Could not stop the sub-agent."
 msgstr "Impossible d’arrêter le sous-agent."
 
@@ -11130,6 +11143,10 @@ msgstr "Supprimer avec les fichiers"
 msgid "Deleted {0, plural, one {# prompt} other {# prompts}}"
 msgstr "{0, plural, one {# prompt supprimé} other {# prompts supprimés}}"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "Deleted chat"
+msgstr "Chat supprimé"
+
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Deleted user"
 msgstr "Utilisateur supprimé"
@@ -11847,6 +11864,7 @@ msgstr "Ne pas utiliser vos instructions par défaut dans ce projet"
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
 msgid "Done"
@@ -14133,6 +14151,7 @@ msgstr "échoué"
 #: src/features/evals/components/run-status.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
 #: src/features/workflow/components/canvas/execution-history-panel.tsx
@@ -24106,6 +24125,14 @@ msgstr "Aucun — afficher uniquement les réponses"
 msgid "None (top-level task)"
 msgstr "Aucune (tâche de premier niveau)"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "None active"
+msgstr "Aucun actif"
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+#~ msgid "None running"
+#~ msgstr "Aucun en cours"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Normal"
 msgstr "Normal"
@@ -28011,6 +28038,7 @@ msgstr "Mettre le message en file d’attente — envoi à la fin de la réponse
 
 #: src/features/home/components/home-page.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
@@ -33497,6 +33525,7 @@ msgstr "Bourse"
 msgid "Stop"
 msgstr "Arrêter"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Stop {name}"
 msgstr "Arrêter {name}"
@@ -33553,6 +33582,7 @@ msgstr "Arrêter de surveiller {0}"
 
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 msgid "Stopped"
 msgstr "Arrêté"
@@ -33996,6 +34026,10 @@ msgstr "Rôles des sous-agents"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Sub-agent was not approved."
 msgstr "Le sous-agent n'a pas été approuvé."
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "Sub-agents"
+msgstr "Sous-agents"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Subheading"
@@ -40072,6 +40106,7 @@ msgstr "En attente de votre réponse dans {0}"
 #: src/features/home/components/home-page.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Waiting for your approval"
 msgstr "En attente de votre approbation"
 
@@ -40720,6 +40755,7 @@ msgstr "Workflows"
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/section-bar.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 msgid "Working"
