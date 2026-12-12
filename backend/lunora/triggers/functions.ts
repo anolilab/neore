@@ -17,6 +17,11 @@ import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { rateLimitGuard } from "../lib/rate-limiter";
+import { runAfterWithRetry } from "../lib/shard-scheduler";
+import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
+import { heldInstallForShardWrite } from "../plugins/held-install";
+import { refuseWhileErasing } from "../plugins/owner-shard";
 import { isThreadLocked } from "../lib/thread-lock";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import {
@@ -60,7 +65,7 @@ import type { EventSourceConfig, PrecheckConfig, WebhookSignatureScheme } from "
 import { vEventSource, vPrecheck, vWebhookSignatureScheme } from "./validators";
 
 // "event" stays in the union because existing rows carry it; removing a member is a breaking schema change.
-const triggerTypeSchema = v.union(v.literal("schedule"), v.literal("webhook"), v.literal("event"));
+export const triggerTypeSchema = v.union(v.literal("schedule"), v.literal("webhook"), v.literal("event"));
 
 /**
  * A provider and one of its events: one object per provider, so a mismatched pair cannot be sent.
@@ -174,7 +179,7 @@ const precheckColumns = (precheck: PrecheckConfig | undefined): { checksFirst: t
 };
 
 /** A `custom:<provider>/<model>` names one of the caller's own endpoints; a missing, disabled or browser-only one would fail every run. */
-const assertCustomModelRunnable = async (context: Pick<MutationCtx, "runQuery">, model: string, userId: string): Promise<void> => {
+export const assertCustomModelRunnable = async (context: Pick<MutationCtx, "runQuery">, model: string, userId: string): Promise<void> => {
     const custom = parseCustomModelId(model);
 
     if (custom && !(await context.runQuery(internal.chat.custom_providers.isCustomProviderRunnable, { providerId: custom.providerId, userId }))) {
@@ -186,7 +191,7 @@ const assertCustomModelRunnable = async (context: Pick<MutationCtx, "runQuery">,
  * The event condition a trigger is saved with. Only an event trigger has one, and it must: the shape is checked
  * and normalised (`normalizeEventSource`), and a thread must be one the caller may read.
  */
-const checkedEventSource = async (
+export const checkedEventSource = async (
     context: Pick<MutationCtx, "db">,
     source: EventSourceConfig | undefined,
     type: Doc<"triggers">["type"],
@@ -221,7 +226,7 @@ const checkedEventSource = async (
  * expression fires every minute (`getNextCronTime` reads garbage as a wildcard),
  * and each run is a paid agent turn.
  */
-const assertCronExpression = (cronExpression: string): void => {
+export const assertCronExpression = (cronExpression: string): void => {
     if (!isHourlyOrSlowerCronExpression(cronExpression)) {
         throw new LunoraError(
             "BAD_REQUEST",
@@ -234,7 +239,7 @@ const assertCronExpression = (cronExpression: string): void => {
  * A zone the scheduler would read as UTC (`resolveTimeZone`) is a typo here, not UTC:
  * the row would show the typed name beside a cron that runs in UTC.
  */
-const assertTimeZone = (timeZone: string): void => {
+export const assertTimeZone = (timeZone: string): void => {
     if (resolveTimeZone(timeZone) !== timeZone) {
         throw new LunoraError("BAD_REQUEST", "Unknown time zone");
     }
@@ -277,7 +282,7 @@ const checkedFilters = (filters: PayloadFilter[] | undefined, type: Doc<"trigger
  * mismatch would verify the sender with the wrong credential. A webhook without a
  * preset is "timestamped" unless it names a scheme; other types store neither.
  */
-const webhookSetup = (
+export const webhookSetup = (
     args: { filters?: PayloadFilter[]; webhookPreset?: WebhookPreset; webhookSignatureScheme?: WebhookSignatureScheme },
     type: Doc<"triggers">["type"],
 ): { filters: PayloadFilter[] | undefined; webhookSignatureScheme: WebhookSignatureScheme | undefined } => {
@@ -468,7 +473,7 @@ export const getTriggers = authQuery.output(v.from(vGetTriggersOutput)).query(as
 
 /** Create a new trigger */
 /** A prompt field without hidden characters; one that was only those is refused rather than stored empty. */
-const cleanPromptField = <T extends string | undefined>(value: T, label: string): T => {
+export const cleanPromptField = <T extends string | undefined>(value: T, label: string): T => {
     if (value === undefined) {
         return value;
     }
@@ -486,13 +491,63 @@ const cleanPromptField = <T extends string | undefined>(value: T, label: string)
  * A webhook's Input Template is its prompt. A template that could render past the prompt limit with long values would
  * refuse those deliveries, so it is refused when it is saved (`longestWebhookPrompt` in `webhook-template.ts`).
  */
-const assertWebhookTemplateFits = (type: string, template: string | undefined): void => {
+export const assertWebhookTemplateFits = (type: string, template: string | undefined): void => {
     const problem = type === "webhook" && template !== undefined ? webhookTemplateProblem(template) : undefined;
 
     if (problem !== undefined) {
         throw new LunoraError("BAD_REQUEST", problem);
     }
 };
+
+export const triggerCreateFields = {
+    botComputer: v.optional(v.boolean()),
+    botId: v.optional(v.string().max(MAX_LENGTH.id)),
+    cronExpression: v.optional(v.string().max(MAX_LENGTH.short)),
+    description: v.optional(v.string().max(MAX_LENGTH.long)),
+    // Event triggers only: what to watch (a page, a moment, a thread). Required for an event trigger.
+    eventSource: v.optional(vEventSourceInput),
+    // Webhook triggers only. The whole set replaces the stored one; an empty array clears it.
+    // At most MAX_FILTERS entries; `assertValidFilters` checks the rest of the grammar.
+    filters: v.optional(
+        v
+            .array(
+                v.object({
+                    op: v.union(
+                        v.literal("equals"),
+                        v.literal("not_equals"),
+                        v.literal("contains"),
+                        v.literal("starts_with"),
+                        v.literal("exists"),
+                        v.literal("not_exists"),
+                    ),
+                    path: v.string().max(MAX_PATH_LENGTH),
+                    value: v.optional(v.string().max(MAX_FILTER_VALUE_LENGTH)),
+                }),
+            )
+            .check((value) => value.length <= MAX_FILTERS, { message: `at most ${String(MAX_FILTERS)} payload filters` }),
+    ),
+    inputTemplate: v.optional(v.string().max(MAX_LENGTH.document)),
+    model: v.string().max(MAX_LENGTH.short),
+    name: v.string().max(MAX_LENGTH.short),
+    // Scheduled routines only. Looks at these sources first and runs the agent only when one changed (`triggers/precheck.ts`); unset means off.
+    precheck: v.optional(vPrecheckInput),
+    // Bot routines only. Skips a run that has nothing to report (`triggers/quiet.ts`); unset means off.
+    quietWhenEmpty: v.optional(v.boolean()),
+    searchMode: v.optional(v.string().max(MAX_LENGTH.short)),
+    systemPrompt: v.optional(v.string().max(MAX_LENGTH.document)),
+    timezone: v.optional(v.string().max(MAX_LENGTH.short)),
+    type: v.from(triggerTypeSchema),
+    // Webhook triggers only. Compiles to the event's filters and the provider's scheme; takes no `filters`.
+    webhookPreset: v.optional(vWebhookPreset),
+    // Webhook triggers only; unset means "timestamped". Fixed at creation, with the secret.
+    webhookSignatureScheme: v.optional(vWebhookSignatureScheme),
+};
+
+/** The plugin link a trigger carries when an install created it. */
+export interface TriggerPluginLink {
+    pluginInstallId: string;
+    pluginMarker: string;
+}
 
 /** What a trigger is created from: the fields `createTrigger` takes, with the type already read. */
 export interface TriggerDefinitionInput {
@@ -544,7 +599,7 @@ const assertAgentFollowUpPlace = async (context: Pick<MutationCtx, "db">, trigge
 /**
  * The one way a trigger is created: `createTrigger` and an agent's approved reminder (`chat/follow-ups.ts`) both come here, so
  * the model, schedule, event source, prompt and bot rules cannot differ between them. The row starts DISABLED; `armed` (an event
- * trigger only) switches it on in the same write.
+ * trigger only) switches it on in the same write. An install of a plugin passes `plugin`, which links the row to it.
  */
 export const insertTrigger = async (
     context: MutationCtx,
@@ -556,6 +611,10 @@ export const insertTrigger = async (
         userId,
     }: { agentOrigin?: { sourceThreadId: string; sourceToolCallId: string }; armed?: boolean; now: number; organizationId?: string; userId: string },
     args: TriggerDefinitionInput,
+    plugin?: TriggerPluginLink,
+    // The route is a `.global()` write the shard transaction cannot take back. A caller that may still throw after this call hands it to a
+    // job (`writeTriggerRoute`) that commits with the shard. Only for a row that is created disabled, which answers nothing until then.
+    options: { routeInJob?: boolean } = {},
 ): Promise<{ plaintextSecret: string | undefined; triggerId: Id<"triggers"> }> => {
     const triggerType = args.type;
 
@@ -619,6 +678,8 @@ export const insertTrigger = async (
         // The creator's verified active organization caps the runs' tools. Triggers created before this column was written have
         // none and run in the personal space.
         organizationId,
+        pluginInstallId: plugin?.pluginInstallId,
+        pluginMarker: plugin?.pluginMarker,
         ...precheckColumns(precheck),
         quietWhenEmpty: args.quietWhenEmpty === true ? true : undefined,
         searchMode: args.searchMode,
@@ -649,56 +710,36 @@ export const insertTrigger = async (
 
     // A webhook names only the trigger; this is how it finds the shard. The route is a GLOBAL write that no shard transaction can
     // take back, so it is the last write and nothing that can refuse follows it.
-    await setShardRoute(context, "trigger", inserted as string, userId);
+    if (options.routeInJob === true) {
+        await runAfterWithRetry(context.scheduler, 0, internal.triggers.functions.writeTriggerRoute, { triggerId }, CLEANUP_RETRY);
+    } else {
+        await setShardRoute(context, "trigger", inserted as string, userId);
+    }
 
     return { plaintextSecret, triggerId };
 };
 
+/**
+ * Writes the shard route of a trigger `insertTrigger` made with `routeInJob`, after that write committed. A trigger that is gone
+ * (the mutation rolled back, or it was deleted since) gets none. Writing the route again changes nothing.
+ */
+export const writeTriggerRoute = internalMutation
+    .input({ triggerId: v.string().max(200) })
+    .output(v.null())
+    .mutation(async ({ args: { triggerId }, ctx }) => {
+        const trigger = await ctx.db.get("triggers", triggerId as Id<"triggers">);
+
+        if (trigger !== null) {
+            await setShardRoute(ctx, "trigger", triggerId, trigger.userId, { primary: true });
+        }
+
+        return null;
+    });
+
+/** Create a new trigger */
 export const createTrigger = authMutation
     .use(rateLimit("triggers/create"))
-    .input({
-        botComputer: v.optional(v.boolean()),
-        botId: v.optional(v.string().max(MAX_LENGTH.id)),
-        cronExpression: v.optional(v.string().max(MAX_LENGTH.short)),
-        description: v.optional(v.string().max(MAX_LENGTH.long)),
-        // Event triggers only: what to watch (a page, a moment, a thread). Required for an event trigger.
-        eventSource: v.optional(vEventSourceInput),
-        // Webhook triggers only. The whole set replaces the stored one; an empty array clears it.
-        // At most MAX_FILTERS entries; `assertValidFilters` checks the rest of the grammar.
-        filters: v.optional(
-            v
-                .array(
-                    v.object({
-                        op: v.union(
-                            v.literal("equals"),
-                            v.literal("not_equals"),
-                            v.literal("contains"),
-                            v.literal("starts_with"),
-                            v.literal("exists"),
-                            v.literal("not_exists"),
-                        ),
-                        path: v.string().max(MAX_PATH_LENGTH),
-                        value: v.optional(v.string().max(MAX_FILTER_VALUE_LENGTH)),
-                    }),
-                )
-                .check((value) => value.length <= MAX_FILTERS, { message: `at most ${String(MAX_FILTERS)} payload filters` }),
-        ),
-        inputTemplate: v.optional(v.string().max(MAX_LENGTH.document)),
-        model: v.string().max(MAX_LENGTH.short),
-        name: v.string().max(MAX_LENGTH.short),
-        // Scheduled routines only. Looks at these sources first and runs the agent only when one changed (`triggers/precheck.ts`); unset means off.
-        precheck: v.optional(vPrecheckInput),
-        // Bot routines only. Skips a run that has nothing to report (`triggers/quiet.ts`); unset means off.
-        quietWhenEmpty: v.optional(v.boolean()),
-        searchMode: v.optional(v.string().max(MAX_LENGTH.short)),
-        systemPrompt: v.optional(v.string().max(MAX_LENGTH.document)),
-        timezone: v.optional(v.string().max(MAX_LENGTH.short)),
-        type: v.from(triggerTypeSchema),
-        // Webhook triggers only. Compiles to the event's filters and the provider's scheme; takes no `filters`.
-        webhookPreset: v.optional(vWebhookPreset),
-        // Webhook triggers only; unset means "timestamped". Fixed at creation, with the secret.
-        webhookSignatureScheme: v.optional(vWebhookSignatureScheme),
-    })
+    .input({ ...triggerCreateFields })
     .output(v.object({ triggerId: v.string(), webhookSecret: v.optional(v.string()) }))
     .mutation(async ({ args, ctx: context }) => {
         const { userId } = context.user;
@@ -721,6 +762,53 @@ export const createTrigger = authMutation
             triggerId: triggerId as string,
             ...(plaintextSecret && { webhookSecret: plaintextSecret }),
         };
+    });
+
+/**
+ * Creates a trigger for a plugin install. Called from an action. A trigger with the same marker is returned as it is, so a
+ * retried install makes no second copy and spends no rate-limit budget on the re-find. A webhook secret is returned once, when the
+ * trigger is created; a re-found trigger returns none, so the install must say the secret was already issued.
+ */
+export const createPluginTrigger = internalMutation
+    .input({
+        ...triggerCreateFields,
+        // The install generation the caller started under: a create under an older one is refused.
+        generation: v.optional(v.number()),
+        plan: v.optional(v.string().max(MAX_LENGTH.short)),
+        pluginInstallId: v.string().max(MAX_LENGTH.id),
+        pluginMarker: v.string().max(MAX_LENGTH.short),
+        userId: v.string().max(MAX_LENGTH.id),
+    })
+    .output(v.object({ triggerId: v.string(), webhookSecret: v.optional(v.string()) }))
+    .mutation(async ({ args: { generation, plan, pluginInstallId, pluginMarker, userId, ...fields }, ctx }) => {
+        const existing = await ctx.db
+            .query("triggers")
+            .withIndex("by_plugin_marker", (q) => q.eq("pluginMarker", pluginMarker))
+            .first();
+
+        if (existing) {
+            if (existing.userId !== userId) {
+                throw new LunoraError("FORBIDDEN", "That plugin trigger belongs to another account");
+            }
+
+            return { triggerId: existing._id as string };
+        }
+
+        await refuseWhileErasing(ctx, userId);
+
+        // A stale action (its lease taken over) must not start a new child: the one it made would be lost to the new holder.
+        if (generation !== undefined) {
+            await heldInstallForShardWrite(ctx, pluginInstallId as Id<"pluginInstalls">, generation);
+        }
+
+        await rateLimitGuard({ ...ctx, rateLimitKey: "triggers/create", user: { plan, userId } } as never);
+
+        const type = triggerTypeSchema.parse(fields.type);
+        const { plaintextSecret, triggerId } = await insertTrigger(ctx, { now: ctx.now, userId }, { ...fields, type }, { pluginInstallId, pluginMarker });
+
+        ctx.log.event("triggers.create_trigger", { hasWebhookSecret: plaintextSecret !== undefined, type });
+
+        return { triggerId: triggerId as string, ...(plaintextSecret && { webhookSecret: plaintextSecret }) };
     });
 
 /** Update an existing trigger */
@@ -1103,33 +1191,102 @@ export const rotateWebhookSecret = authMutation
     });
 
 /**
- * Removes a trigger the caller has already been checked to own: its execution logs, its claims and its shard route.
- * Returns how many execution logs went. `deleteTrigger` rate-limits first; the bundle rollback does not.
+ * Runs of one trigger a single call deletes; a trigger with more hands the rest to `purgeTriggerExecutions`. A run can hold a webhook
+ * body of nearly 1 MiB and the batch is read whole, so it stays well under the shard's 32 MiB read limit.
  */
-export const deleteTriggerRows = async (context: MutationCtx, triggerId: Id<"triggers">): Promise<number> => {
-    // Delete associated execution logs
-    const executions = await context.db
+export const TRIGGER_RUN_BATCH = 25;
+
+/** Deletes up to one batch of a trigger's runs and says whether more may remain. */
+const deleteRunBatch = async (context: MutationCtx, triggerId: Id<"triggers">): Promise<{ deleted: number; more: boolean }> => {
+    const runs = await context.db
         .query("triggerExecutions")
         .withIndex("by_triggerId_startedAt", (q) => q.eq("triggerId", triggerId))
-        .collect();
+        .take(TRIGGER_RUN_BATCH);
 
-    // Its webhook replay claims (`lib/claim-once.ts`) expire on their own within minutes, except a
-    // `gitlab-token` trigger's delivery claims, which last for years: one batch is cleared here, the rest on the scheduler.
-    await Promise.allSettled(executions.map((row) => context.db.delete("triggerExecutions", row._id)));
+    await Promise.all(runs.map((row) => context.db.delete("triggerExecutions", row._id)));
+
+    return { deleted: runs.length, more: runs.length >= TRIGGER_RUN_BATCH };
+};
+
+/**
+ * What a deleted trigger's run history has left past its first batch: one batch per call, rescheduling itself while batches come
+ * back full. The trigger row is already gone, so every read of a run (which starts from its trigger) no longer reaches these.
+ */
+export const purgeTriggerExecutions = internalMutation
+    .input({ triggerId: v.string().max(200) })
+    .output(v.null())
+    .mutation(async ({ args: { triggerId }, ctx }) => {
+        const { more } = await deleteRunBatch(ctx, triggerId as Id<"triggers">);
+
+        if (more) {
+            await runAfterWithRetry(ctx.scheduler, 0, internal.triggers.functions.purgeTriggerExecutions, { triggerId }, CLEANUP_RETRY);
+        }
+
+        return null;
+    });
+
+/**
+ * Removes a trigger the caller has already been checked to own: its claims, its shard route and one batch of its run history
+ * (the rest goes on the scheduler). Returns how many runs went in this call. `deleteTrigger` rate-limits first; the bundle
+ * rollback does not.
+ */
+export const deleteTriggerRows = async (
+    context: MutationCtx,
+    triggerId: Id<"triggers">,
+    // The route is a `.global()` write the shard transaction cannot take back. A caller that may still throw after this call hands the
+    // route to a job (`dropTriggerRoute`) that runs only once the shard's writes commit; the others delete it inline.
+    options: { routeInJob?: boolean } = {},
+): Promise<number> => {
+    const { deleted, more } = await deleteRunBatch(context, triggerId);
 
     // Delete the trigger
     await context.db.delete("triggers", triggerId);
 
+    // Retried with no cap: once the trigger row is gone, nothing else would find these runs again.
+    if (more) {
+        await runAfterWithRetry(context.scheduler, 0, internal.triggers.functions.purgeTriggerExecutions, { triggerId }, CLEANUP_RETRY);
+    }
+
+    // Its webhook replay claims (`lib/claim-once.ts`) expire on their own within minutes, except a
+    // `gitlab-token` trigger's delivery claims, which last for years: one batch is cleared here, the rest on the scheduler.
     const deliveryPrefix = `${triggerId}:`;
 
     if (await releaseClaimsWithPrefix(context, TRIGGER_DELIVERY_SCOPE, deliveryPrefix, CLAIM_PREFIX_BATCH)) {
-        await context.scheduler.runAfter(0, internal.lib.claim_once.purgeClaimsWithPrefix, { prefix: deliveryPrefix, scope: TRIGGER_DELIVERY_SCOPE });
+        // Retried with no cap, like the run purge: the trigger row is gone, so nothing else would queue this again.
+        await runAfterWithRetry(
+            context.scheduler,
+            0,
+            internal.lib.claim_once.purgeClaimsWithPrefix,
+            { prefix: deliveryPrefix, scope: TRIGGER_DELIVERY_SCOPE },
+            CLEANUP_RETRY,
+        );
     }
 
-    await deleteShardRoute(context, "trigger", triggerId);
+    if (options.routeInJob === true) {
+        // Retried with no cap: the route names a gone trigger, which the webhook answers as not found, but it is still a row to remove.
+        await runAfterWithRetry(context.scheduler, 0, internal.triggers.functions.dropTriggerRoute, { triggerId }, CLEANUP_RETRY);
+    } else {
+        await deleteShardRoute(context, "trigger", triggerId);
+    }
 
-    return executions.length;
+    return deleted;
 };
+
+/**
+ * Removes the shard route of a trigger `deleteTriggerRows` deleted with `routeInJob`, after that write committed. A trigger row that
+ * is still there keeps its route. A failed delete throws and is retried by the scheduler. Until it runs, the route names a trigger
+ * that is gone: the webhook handler reads the trigger on the owner's shard and answers a generic 404 without running anything.
+ */
+export const dropTriggerRoute = internalMutation
+    .input({ triggerId: v.string().max(200) })
+    .output(v.null())
+    .mutation(async ({ args: { triggerId }, ctx }) => {
+        if ((await ctx.db.get("triggers", triggerId as Id<"triggers">)) === null) {
+            await deleteShardRoute(ctx, "trigger", triggerId);
+        }
+
+        return null;
+    });
 
 /** Delete a trigger */
 export const deleteTrigger = authMutation
@@ -1609,10 +1766,17 @@ export const createExecution = internalMutation
         sensitive: v.optional(v.boolean()),
         triggerId: v.id("triggers"),
     })
-    .output(v.id("triggerExecutions"))
+    // `null`: the trigger is gone, so no run was written.
+    .output(v.union(v.id("triggerExecutions"), v.null()))
     .mutation(async ({ args: { firing, payload, sensitive, triggerId }, ctx }) => {
         const trigger = await ctx.db.get("triggers", triggerId);
-        const keepsPayload = sensitive !== true && trigger?.eventSource?.kind !== "connector";
+
+        // A delivery that read the trigger before it was deleted must not write a run after the final cleanup: nothing would find it.
+        if (!trigger) {
+            return null;
+        }
+
+        const keepsPayload = sensitive !== true && trigger.eventSource?.kind !== "connector";
         const insertedId = await ctx.db.insert("triggerExecutions", {
             firing,
             ...(keepsPayload && { payload }),

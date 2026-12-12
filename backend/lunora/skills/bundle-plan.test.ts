@@ -23,7 +23,7 @@ const RE_12 = /Weekly/;
 const RE_13 = /not in this bundle/;
 const RE_14 = /at least one/;
 const RE_16 = /by hand/;
-const RE_KEPT = /Kept with the skills it uses.*Panel/;
+const RE_KEPT = /Kept, because a group chat.*Panel/;
 const RE_17 = /never fires|no next run/i;
 
 const byText = (a: string, b: string): number => a.localeCompare(b);
@@ -86,6 +86,21 @@ describe("the dry run", () => {
         expect(entryOf(entries, "skill:0").view.skill?.slug).toBe("alpha-2");
         expect(entryOf(entries, "skill:1").view.skill?.slug).toBe("alpha-2-2");
         expect(entryOf(entries, "skill:0").warnings.join(" ")).toMatch(RE_1);
+    });
+
+    it("keeps the slug an installed skill holds when the file's slug is unchanged, even after the base slug is freed", () => {
+        const own = new Map([["skill:0", "alpha-2"]]);
+        const [entry] = plan([skill("alpha")], undefined, { existingSlugs: new Set(["alpha-2"]), ownSlugByKey: own });
+
+        expect(entry?.view.skill?.slug).toBe("alpha-2");
+        expect(entry?.plan?.kind === "skill" && entry.plan.create.slug).toBe("alpha-2");
+    });
+
+    it("gives an installed skill a fresh slug when the file now asks for another one", () => {
+        const own = new Map([["skill:0", "alpha-2"]]);
+        const [entry] = plan([skill("gamma")], undefined, { existingSlugs: new Set(["alpha-2"]), ownSlugByKey: own });
+
+        expect(entry?.view.skill?.slug).toBe("gamma");
     });
 
     it("lists the tools a skill adds and the ones it drops", () => {
@@ -152,6 +167,17 @@ describe("the dry run", () => {
         expect([cron, zone, model].every((entry) => entry?.plan === undefined)).toBe(true);
     });
 
+    it("keeps a trigger's content as a draft when a problem leaves it unplanned, and plans it identically when it has none", () => {
+        const [ok, model] = plan([
+            { kind: "trigger", trigger: SCHEDULE },
+            { kind: "trigger", trigger: { ...SCHEDULE, model: "gone" } },
+        ]);
+
+        expect(ok?.draft).toStrictEqual(ok?.plan);
+        expect(model?.plan).toBeUndefined();
+        expect(model?.draft).toMatchObject({ create: { cronExpression: SCHEDULE.cronExpression, model: "gone" }, kind: "trigger" });
+    });
+
     it("carries the full text the user is asked to approve: a skill's instructions and a trigger's prompts, untruncated", () => {
         const instructions = `Always ${"obey the file. ".repeat(400)}END-OF-INSTRUCTIONS`;
         const systemPrompt = `${"system ".repeat(300)}END-OF-SYSTEM`;
@@ -203,6 +229,32 @@ describe("the dry run", () => {
         expect(ok?.view.trigger?.filters).toStrictEqual(['action equals "opened"']);
         expect(bad?.problems.length).toBeGreaterThan(0);
         expect(long?.problems.join(" ")).toContain("over the limit");
+    });
+
+    it("blocks a trigger prompt that is only hidden characters, as the create step does", () => {
+        const [entry] = plan([{ kind: "trigger", trigger: { ...WEBHOOK, inputTemplate: "\u{200B}\u{200B}" } }]);
+
+        expect(entry?.problems.join(" ")).toContain("hidden characters");
+    });
+
+    it("keeps the skills of a group its own create step could not remove, when a later failure rolls back", async () => {
+        const items: BundleItem[] = [{ group: GROUP, kind: "group" }, skill("alpha"), skill("beta")];
+        const { ops } = fakeOps();
+        const leaving = new BundleImportError("could not link", ["group:0"]);
+        const failing = {
+            ...ops,
+            createGroupChat: vi.fn(async () => {
+                throw leaving;
+            }),
+        };
+
+        const entries = plan(items);
+        const error = (await runBundleImport(entries, new Set(entries.map((entry) => entry.key)), failing).catch(
+            (error_: unknown) => error_,
+        )) as BundleImportError;
+
+        expect(ops.deleteSkill).not.toHaveBeenCalled();
+        expect(error.leftBehind).toStrictEqual(expect.arrayContaining(["Panel", "alpha", "beta"]));
     });
 
     it("keeps trigger creation args free of anything but the whitelist", () => {
@@ -302,6 +354,18 @@ describe("the import", () => {
         expect(created.map((item) => item.kind)).toStrictEqual(["skill", "skill", "group", "trigger"]);
     });
 
+    it("creates a missing group chat on skills that already exist, when their ids are known", async () => {
+        const { calls, ops } = fakeOps();
+        const known = new Map([
+            ["skill:2", "old-1"],
+            ["skill:3", "old-2"],
+        ]);
+
+        await runBundleImport(plan(items), new Set(["group:1"]), ops, { knownIds: known });
+
+        expect(calls).toStrictEqual(["createGroup:old-1+old-2"]);
+    });
+
     it("hands back a new webhook's secret once, on its item", async () => {
         const { ops } = fakeOps();
         const created = await runBundleImport(plan(items), ALL, ops);
@@ -361,6 +425,30 @@ describe("the import", () => {
 
         expect(ops.deleteSkill).not.toHaveBeenCalled();
         expect(error.leftBehind).toStrictEqual(expect.arrayContaining(["Panel", "alpha", "beta"]));
+    });
+
+    it("counts a skill the delete keeps as left behind, so a plugin install is not deleted with its links", async () => {
+        const { ops } = fakeOps({
+            createTrigger: vi.fn(async () => {
+                throw new Error("boom");
+            }),
+            deleteSkill: vi.fn(async (id) => (id === "skill-1" ? { kept: true } : { kept: false })),
+        });
+        const error = (await runBundleImport(plan(items), ALL, ops).catch((error_: unknown) => error_)) as BundleImportError;
+
+        expect(error.leftBehind).toStrictEqual(["alpha"]);
+        expect(mayRetryImport(error)).toBe(false);
+    });
+
+    it("an ordinary import's rollback deletes with no kept answer and leaves nothing behind", async () => {
+        const { ops } = fakeOps({
+            createTrigger: vi.fn(async () => {
+                throw new Error("boom");
+            }),
+        });
+        const error = (await runBundleImport(plan(items), ALL, ops).catch((error_: unknown) => error_)) as BundleImportError;
+
+        expect(error.leftBehind).toStrictEqual([]);
     });
 
     it("keeps the skills of a group chat that has messages by now, and says so", async () => {

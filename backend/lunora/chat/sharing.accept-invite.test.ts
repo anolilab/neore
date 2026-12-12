@@ -176,6 +176,71 @@ afterEach(() => {
 });
 
 describe("acceptThreadInvite", () => {
+    describe("a chat being deleted", () => {
+        // Written directly: a chat already being deleted takes no new invite (`createThreadInvite`), and this one was made before.
+        const inviteFor = async (threadId: string, permission: string): Promise<string> => {
+            const inviteToken = `token-${String(Math.random())}`;
+
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert("threadInvites", {
+                        expiresAt: Date.now() + 86_400_000,
+                        invitedBy: OWNER,
+                        invitedEmail: "grantee@example.com",
+                        inviteToken,
+                        ownerId: OWNER,
+                        permission,
+                        status: "pending",
+                        threadId,
+                    }),
+            );
+
+            return inviteToken;
+        };
+
+        const markDeleting = async (threadId: string): Promise<void> => {
+            await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { deletingAt: Date.now() }));
+        };
+
+        it("refuses a new grant once the deletion has started, and leaves the invite pending", async () => {
+            const threadId = await newThread();
+            const inviteToken = await inviteFor(threadId, "read");
+
+            await markDeleting(threadId);
+
+            await expect(as(GRANTEE).mutation(acceptThreadInvite as never, { inviteToken } as never)).rejects.toThrow("This chat was deleted");
+            await expect(permissionOf(threadId)).resolves.toBeUndefined();
+            await expect(followsOf(threadId)).resolves.toEqual([]);
+        });
+
+        it("refuses to raise an existing grant once the deletion has started", async () => {
+            const threadId = await newThread();
+
+            await giveAccess(threadId, "read");
+
+            const inviteToken = await inviteFor(threadId, "write");
+
+            await markDeleting(threadId);
+
+            await expect(as(GRANTEE).mutation(acceptThreadInvite as never, { inviteToken } as never)).rejects.toThrow("This chat was deleted");
+            await expect(permissionOf(threadId)).resolves.toBe("read");
+        });
+
+        it("refuses an invitee on another shard, where only the global purge mark is readable", async () => {
+            const threadId = await newThread();
+
+            await giveAccess(threadId, "read");
+
+            const inviteToken = await inviteFor(threadId, "write");
+
+            // The invitee's shard has no row of the chat: the mark is the signal it can read.
+            await harness.run(async (ctx: any) => await ctx.db.insert("threadPurgeMarks", { purgedAt: Date.now(), threadId }));
+
+            await expect(as(GRANTEE).mutation(acceptThreadInvite as never, { inviteToken } as never)).rejects.toThrow("This chat was deleted");
+            await expect(permissionOf(threadId)).resolves.toBe("read");
+        });
+    });
+
     it("keeps a write grant when a read invite is redeemed", async () => {
         const threadId = await newThread();
 

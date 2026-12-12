@@ -238,7 +238,10 @@ const claims = async (): Promise<{ scope: string }[]> => {
 /** What `executeTrigger` does first with a scheduled delivery. */
 const admit = async (delivery: Scheduled) =>
     await harness.run(async (ctx: any) => {
-        const executionId = await ctx.runMutation(internal.triggers.functions.createExecution, { payload: delivery.payload, triggerId: delivery.triggerId });
+        // For a trigger deleted since acceptance `createExecution` writes no row; the admission still refuses it, so give it one to settle.
+        const executionId =
+            (await ctx.runMutation(internal.triggers.functions.createExecution, { payload: delivery.payload, triggerId: delivery.triggerId })) ??
+            (await ctx.db.insert("triggerExecutions", { startedAt: 0, status: "running", triggerId: delivery.triggerId }));
 
         return await ctx.runMutation(admitTriggerRun, {
             claim: delivery.claim,
@@ -301,6 +304,20 @@ describe("a refused admission gives a gitlab-token claim back", () => {
 
         expect(await admit(first)).toBe("Trigger not found");
         expect(await claims()).toEqual([]);
+    });
+
+    it("and writes no run for it when it was deleted before the run was recorded", async () => {
+        const triggerId = await insertTrigger();
+        const first = (await deliver(triggerId))!;
+
+        await harness.run(async (ctx: any) => await ctx.db.delete("triggers", triggerId));
+
+        const executionId = await harness.run(
+            async (ctx: any) => await ctx.runMutation(internal.triggers.functions.createExecution, { payload: first.payload, triggerId }),
+        );
+
+        expect(executionId).toBeNull();
+        expect(await harness.run(async (ctx: any) => await ctx.db.query("triggerExecutions").collect())).toEqual([]);
     });
 
     it("but keeps the claim of a delivery that was admitted, so its replay stays a duplicate", async () => {
