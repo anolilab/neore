@@ -148,7 +148,7 @@ export const guardHeldEnter = (): void => {
             return;
         }
 
-        event.stopPropagation();
+        event.stopImmediatePropagation();
         event.preventDefault();
     };
 

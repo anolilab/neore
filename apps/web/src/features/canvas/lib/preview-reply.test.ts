@@ -113,21 +113,12 @@ describe(guardHeldEnter, () => {
         return reached;
     };
 
-    it("stops the repeats of a held Enter, and lets a new press of Enter and other keys through", () => {
+    it("stops only the repeats of a held Enter, then lets a new press of Enter and its repeats through, as a held Shift+Enter makes line breaks", () => {
         vi.useFakeTimers();
         guardHeldEnter();
 
         expect(reaches({ key: "Enter", repeat: true })).toBe(false);
-        expect(reaches({ key: "Enter" })).toBe(true);
         expect(reaches({ key: "a", repeat: true })).toBe(true);
-
-        vi.advanceTimersByTime(HELD_ENTER_GUARD_MS);
-    });
-
-    it("lets the repeats of a new press of Enter through, as a hold of Shift+Enter makes line breaks", () => {
-        vi.useFakeTimers();
-        guardHeldEnter();
-
         expect(reaches({ key: "Enter" })).toBe(true);
         expect(reaches({ key: "Enter", repeat: true })).toBe(true);
     });
