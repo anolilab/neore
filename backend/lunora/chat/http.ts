@@ -14,6 +14,7 @@ import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import type { BetterAuthUser } from "../auth/lib/types";
 import { assertPaidModel } from "./lib/enabled-model";
+import { readSessionOrganization } from "./lib/session-organization";
 import { hmacSha256Hex, sha256Hex, timingSafeEqual } from "../lib/crypto";
 import type { Signer } from "../lib/storage-sign";
 import { httpScheduler } from "../lib/http-scheduler";
@@ -152,9 +153,13 @@ export const improvePromptHttpAction = async (context: HttpActionCtx, request: R
         );
     }
 
+    // From the sign-in, never from the body: the space a thread with none of its own is read in. No thread, no idle notes to read.
+    const organizationId = threadId ? await readSessionOrganization(context, userId) : null;
+
     try {
         const result = await context.runAction(internal.chat.functions.improvePrompt, {
             improvementInstructions,
+            ...(organizationId && { organizationId }),
             prompt,
             style,
             threadId,
@@ -193,7 +198,10 @@ const respondWithUserError = (error: unknown, fallback: string) => {
     return Response.json({ error: fallback }, { headers: { "Content-Type": "application/json" }, status: 500 });
 };
 
-const authenticateOptimizerRequest = async (context: HttpActionCtx): Promise<Response | { userId: string; userPlan?: "free" | "premium" }> => {
+const authenticateOptimizerRequest = async (
+    context: HttpActionCtx,
+    threadId: string | undefined,
+): Promise<Response | { organizationId: string | null; userId: string; userPlan?: "free" | "premium" }> => {
     let user: BetterAuthUser | undefined;
 
     try {
@@ -219,7 +227,11 @@ const authenticateOptimizerRequest = async (context: HttpActionCtx): Promise<Res
         return Response.json({ error: "User ID is required" }, { headers: { "Content-Type": "application/json" }, status: 401 });
     }
 
-    return { userId, userPlan: getUserTier({ plan: user.plan ?? null }) === "premium" ? "premium" : "free" };
+    return {
+        organizationId: threadId ? await readSessionOrganization(context, userId) : null,
+        userId,
+        userPlan: getUserTier({ plan: user.plan ?? null }) === "premium" ? "premium" : "free",
+    };
 };
 
 /** HTTP action: optimize a system prompt (new feature). */
@@ -242,7 +254,7 @@ export const optimizeSystemPromptHttpAction = async (context: HttpActionCtx, req
         return Response.json({ error: "Invalid thread ID format" }, { headers: { "Content-Type": "application/json" }, status: 400 });
     }
 
-    const auth = await authenticateOptimizerRequest(context);
+    const auth = await authenticateOptimizerRequest(context, threadId);
 
     if (auth instanceof Response) {
         return auth;
@@ -252,6 +264,7 @@ export const optimizeSystemPromptHttpAction = async (context: HttpActionCtx, req
         const result = await context.runAction(internal.chat.functions.optimizeSystemPrompt, {
             improvementInstructions,
             modelId,
+            ...(auth.organizationId && { organizationId: auth.organizationId }),
             prompt,
             style,
             threadId,
@@ -290,7 +303,7 @@ export const iteratePromptHttpAction = async (context: HttpActionCtx, request: R
         return Response.json({ error: "Invalid thread ID format" }, { headers: { "Content-Type": "application/json" }, status: 400 });
     }
 
-    const auth = await authenticateOptimizerRequest(context);
+    const auth = await authenticateOptimizerRequest(context, threadId);
 
     if (auth instanceof Response) {
         return auth;
@@ -301,6 +314,7 @@ export const iteratePromptHttpAction = async (context: HttpActionCtx, request: R
             iterateInput,
             lastOptimizedPrompt,
             mode,
+            ...(auth.organizationId && { organizationId: auth.organizationId }),
             threadId,
             userId: auth.userId,
             userPlan: auth.userPlan,

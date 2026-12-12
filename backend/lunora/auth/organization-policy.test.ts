@@ -267,10 +267,10 @@ describe("setOrganizationPolicy", () => {
 });
 
 describe("getOrganizationPolicy", () => {
-    it.each([OWNER, ADMIN, MEMBER])("lets %s of the organization read the policy and its revision", async (userId) => {
+    it.each([OWNER, ADMIN, MEMBER])("lets %s of the organization read the policy and its revision, named for the organization it is of", async (userId) => {
         await write(OWNER, POLICY);
 
-        expect(await read(userId)).toMatchObject({ policy: POLICY, revision: 1 });
+        expect(await read(userId)).toMatchObject({ organizationId: ORG, policy: POLICY, revision: 1 });
     });
 
     it("answers null while the organization has set none", async () => {

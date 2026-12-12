@@ -100,6 +100,7 @@ import { hasLiveStream } from "./streaming/persistent/library";
 import type { FalAudioResponse } from "./lib/fal-media-parsing";
 import { extractFalAudioUrl, resolveFalVideoUrl } from "./lib/fal-media-parsing";
 import { canRunPaidModel, INTERNAL_PREFIX_RE, readRunPlan, setRunOrganizationId } from "./lib/agent-run";
+import { readSessionOrganization } from "./lib/session-organization";
 import { loadOptimizerModel } from "./lib/optimizer-model-rules";
 import { resolveBackgroundModel } from "./lib/background-model";
 import { byokPaysFor, paidModelRefusal } from "./lib/paid-model";
@@ -2597,91 +2598,101 @@ export const createCategoryChat = internalAction
         });
     });
 
-export const createSummarizeChat = internalAction.input({ threadId: v.string(), userId: v.string() }).action(async ({ args: arguments_, ctx: context }) => {
-    const threadData = await context.runQuery(internal.agent.threads.getThreadInternal, {
-        threadId: arguments_.threadId as Id<"threads">,
-    });
+export const createSummarizeChat = internalAction
+    .input({
+        /** The caller's active organization, read from their session by the scheduler of this job: the space of a chat with none of its own. */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        threadId: v.string(),
+        userId: v.string(),
+    })
+    .action(async ({ args: arguments_, ctx: context }) => {
+        const threadData = await context.runQuery(internal.agent.threads.getThreadInternal, {
+            threadId: arguments_.threadId as Id<"threads">,
+        });
 
-    // A locked chat is not summarised: that would write its content into the thread row.
-    if (threadData && isThreadLocked(threadData)) {
-        return;
-    }
+        // A locked chat is not summarised: that would write its content into the thread row.
+        if (threadData && isThreadLocked(threadData)) {
+            return;
+        }
 
-    // Use provided userId, or fallback to thread.userId if available
-    const userId = arguments_.userId || threadData?.userId;
+        // Use provided userId, or fallback to thread.userId if available
+        const userId = arguments_.userId || threadData?.userId;
 
-    if (!userId) {
-        throwBadRequest("userId is required for createSummarizeChat");
-    }
+        if (!userId) {
+            throwBadRequest("userId is required for createSummarizeChat");
+        }
 
-    // The thread's messages are the OWNER's: a collaborator who asked for the summary does not widen the models they go to.
-    const background = await resolveBackgroundModel(context, threadData?.userId ?? userId, DEFAULT_SUMMARIZATION_MODEL, userId);
+        // The thread's messages are the OWNER's: a collaborator who asked for the summary does not widen the models they go to.
+        const background = await resolveBackgroundModel(context, threadData?.userId ?? userId, DEFAULT_SUMMARIZATION_MODEL, userId);
 
-    // The owner's model filters allow no background model: the thread is left unsummarised.
-    if (!background) {
-        return;
-    }
+        // The owner's model filters allow no background model: the thread is left unsummarised.
+        if (!background) {
+            return;
+        }
 
-    const { billedUserId, model, modelFilterRules } = background;
-    const agent = await getAgent(model, { gateway: gatewayFetch(context), modelFilterRules, userId: billedUserId });
+        const { billedUserId, model, modelFilterRules } = background;
+        const agent = await getAgent(model, { gateway: gatewayFetch(context), modelFilterRules, userId: billedUserId });
 
-    const { thread } = await agent.continueThread(context, {
-        threadId: arguments_.threadId as Id<"threads">,
-    });
+        // The idle notes the thread's context holds are read in this space when the thread has none of its own.
+        setRunOrganizationId(context, arguments_.organizationId);
 
-    const messageDocs = await agent.fetchContextMessages(context, {
-        contextOptions: {},
-        threadId: thread.threadId,
-        userId,
-    });
+        const { thread } = await agent.continueThread(context, {
+            threadId: arguments_.threadId as Id<"threads">,
+        });
 
-    // Read again right before the call: the messages were read after the lock check at entry. Nothing below awaits before the call.
-    if (await refusedBeforeDispatch(context, arguments_.threadId)) {
-        context.log.event("chat.thread_summary", { skipped: "refused-before-dispatch" });
+        const messageDocs = await agent.fetchContextMessages(context, {
+            contextOptions: {},
+            threadId: thread.threadId,
+            userId,
+        });
 
-        return;
-    }
+        // Read again right before the call: the messages were read after the lock check at entry. Nothing below awaits before the call.
+        if (await refusedBeforeDispatch(context, arguments_.threadId)) {
+            context.log.event("chat.thread_summary", { skipped: "refused-before-dispatch" });
 
-    // Limit messages for summarization to avoid memory issues
-    // Take the last 50 messages (or fewer if the conversation is shorter)
-    const maxMessagesForSummary = 50;
-    const messagesToSummarize = messageDocs.slice(-maxMessagesForSummary);
+            return;
+        }
 
-    // Extract only essential content to reduce payload size
-    // Filter out messages without content (e.g., pending or failed messages)
-    const conversationText = messagesToSummarize
-        .filter((m) => m.message !== undefined)
-        .map((m) => {
-            const message = m.message!;
-            const { role } = message;
-            const content = Array.isArray(message.content)
-                ? message.content
-                      .filter((c: any) => c.type === "text")
-                      .map((c: any) => c.text)
-                      .join(" ")
-                : String(message.content);
-            // Truncate very long individual messages
-            const truncatedContent = content.length > 1000 ? `${content.slice(0, 1000)}...` : content;
+        // Limit messages for summarization to avoid memory issues
+        // Take the last 50 messages (or fewer if the conversation is shorter)
+        const maxMessagesForSummary = 50;
+        const messagesToSummarize = messageDocs.slice(-maxMessagesForSummary);
 
-            return `${role}: ${truncatedContent}`;
-        })
-        .join("\n");
+        // Extract only essential content to reduce payload size
+        // Filter out messages without content (e.g., pending or failed messages)
+        const conversationText = messagesToSummarize
+            .filter((m) => m.message !== undefined)
+            .map((m) => {
+                const message = m.message!;
+                const { role } = message;
+                const content = Array.isArray(message.content)
+                    ? message.content
+                          .filter((c: any) => c.type === "text")
+                          .map((c: any) => c.text)
+                          .join(" ")
+                    : String(message.content);
+                // Truncate very long individual messages
+                const truncatedContent = content.length > 1000 ? `${content.slice(0, 1000)}...` : content;
 
-    const textResult = await thread.generateText(
-        {
-            prompt: `Summarize the key points of the following conversation in a single, concise sentence:\n\n${conversationText}`,
-        },
-        {
-            storageOptions: {
-                saveMessages: "none",
+                return `${role}: ${truncatedContent}`;
+            })
+            .join("\n");
+
+        const textResult = await thread.generateText(
+            {
+                prompt: `Summarize the key points of the following conversation in a single, concise sentence:\n\n${conversationText}`,
             },
-        },
-    );
+            {
+                storageOptions: {
+                    saveMessages: "none",
+                },
+            },
+        );
 
-    await thread.updateMetadata({ summary: textResult.text });
+        await thread.updateMetadata({ summary: textResult.text });
 
-    context.log.event("chat.thread_summary", { inputTokens: textResult.usage.inputTokens, model, outputTokens: textResult.usage.outputTokens });
-});
+        context.log.event("chat.thread_summary", { inputTokens: textResult.usage.inputTokens, model, outputTokens: textResult.usage.outputTokens });
+    });
 
 /**
  * Public action to manually generate a thread summary.
@@ -2730,8 +2741,11 @@ export const generateSummary = authAction
             }
         }
 
-        // Schedule the summarization
+        // Schedule the summarization, in the space of the caller's own session.
+        const organizationId = await readSessionOrganization(context, userId);
+
         await context.scheduler.runAfter(0, internal.chat.functions.createSummarizeChat, {
+            ...(organizationId && { organizationId }),
             threadId,
             userId,
         });
@@ -3807,7 +3821,14 @@ const runOptimizer = async (
     // parameter WAS `any` — so the context handed to `agent.continueThread` /
     // `agent.createThread` was unchecked on all three optimizer actions.
     context: ActionContext,
-    { modelId, systemPrompt, threadId, userId, userPrompt }: { modelId: string; systemPrompt: string; threadId?: string; userId: string; userPrompt: string },
+    {
+        modelId,
+        organizationId,
+        systemPrompt,
+        threadId,
+        userId,
+        userPrompt,
+    }: { modelId: string; organizationId?: string | null; systemPrompt: string; threadId?: string; userId: string; userPrompt: string },
 ): Promise<string> => {
     // `threadId` arrives from an HTTP body, and continuing a thread loads its recent
     // messages into the prompt — whose rewrite goes back to the caller. So it must
@@ -3826,6 +3847,10 @@ const runOptimizer = async (
     // A shared thread's messages are the owner's and go to the model with the caller's rewrite, so both users' filters apply.
     const { model, modelFilterRules } = await loadOptimizerModel(context, userId, modelId, ownerId);
     const agent = await getAgent(model, { gateway: gatewayFetch(context), modelFilterRules });
+
+    // The thread's idle notes are read in the caller's space when the thread has none of its own (the thread's wins).
+    setRunOrganizationId(context, organizationId);
+
     const { thread } = threadId
         ? await agent.continueThread(context, { threadId })
         : await agent.createThread(context, { title: "Prompt Optimization", userId });
@@ -3849,6 +3874,8 @@ const DEFAULT_SYSTEM_OPTIMIZER_STYLE: SystemOptimizerStyle = "general";
 export const improvePrompt = internalAction
     .input({
         improvementInstructions: v.optional(v.string()),
+        /** The caller's active organization, read from their session by the route: the space of a thread with none of its own. */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         prompt: v.string(),
         /** Optimizer style. Defaults to "basic" for backwards compatibility. */
         style: v.optional(v.string()),
@@ -3857,7 +3884,7 @@ export const improvePrompt = internalAction
         userId: v.string(),
         userPlan: v.optional(v.union(v.literal("free"), v.literal("premium"))),
     })
-    .action(async ({ args: { improvementInstructions, prompt, style, threadId, userId, userPlan }, ctx: context }) => {
+    .action(async ({ args: { improvementInstructions, organizationId, prompt, style, threadId, userId, userPlan }, ctx: context }) => {
         if (!prompt.trim()) {
             throw new LunoraError("BAD_REQUEST", "Prompt cannot be empty");
         }
@@ -3868,7 +3895,7 @@ export const improvePrompt = internalAction
         const { systemPrompt, userPrompt } = buildUserOptimizerPrompt(resolvedStyle, prompt.trim(), { improvementInstructions });
 
         const modelId = DEFAULT_USER_PROMPT_OPTIMIZATION_MODEL || DEFAULT_PROMPT_IMPROVEMENT_MODEL;
-        const improvedPrompt = await runOptimizer(context, { modelId, systemPrompt, threadId, userId, userPrompt });
+        const improvedPrompt = await runOptimizer(context, { modelId, organizationId, systemPrompt, threadId, userId, userPrompt });
 
         return { improvedPrompt };
     });
@@ -3878,6 +3905,8 @@ export const optimizeSystemPrompt = internalAction
         improvementInstructions: v.optional(v.string()),
         /** Target model the optimized system prompt will be used with (optional context for the optimizer). */
         modelId: v.optional(v.string()),
+        /** The caller's active organization, read from their session by the route: the space of a thread with none of its own. */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         prompt: v.string(),
         /** Optimizer style. Defaults to "general". */
         style: v.optional(v.string()),
@@ -3885,7 +3914,7 @@ export const optimizeSystemPrompt = internalAction
         userId: v.string(),
         userPlan: v.optional(v.union(v.literal("free"), v.literal("premium"))),
     })
-    .action(async ({ args: { improvementInstructions, modelId, prompt, style, threadId, userId, userPlan }, ctx: context }) => {
+    .action(async ({ args: { improvementInstructions, modelId, organizationId, prompt, style, threadId, userId, userPlan }, ctx: context }) => {
         if (!prompt.trim()) {
             throw new LunoraError("BAD_REQUEST", "Prompt cannot be empty");
         }
@@ -3896,7 +3925,7 @@ export const optimizeSystemPrompt = internalAction
         const { systemPrompt, userPrompt } = buildSystemOptimizerPrompt(resolvedStyle, prompt.trim(), { improvementInstructions, modelId });
 
         const optimizerModelId = DEFAULT_SYSTEM_PROMPT_OPTIMIZATION_MODEL || DEFAULT_PROMPT_IMPROVEMENT_MODEL;
-        const improvedPrompt = await runOptimizer(context, { modelId: optimizerModelId, systemPrompt, threadId, userId, userPrompt });
+        const improvedPrompt = await runOptimizer(context, { modelId: optimizerModelId, organizationId, systemPrompt, threadId, userId, userPrompt });
 
         return { improvedPrompt };
     });
@@ -3907,11 +3936,13 @@ export const iteratePrompt = internalAction
         lastOptimizedPrompt: v.string(),
         /** "user" or "system" — currently only used for telemetry; rendering is identical. */
         mode: v.optional(v.union(v.literal("user"), v.literal("system"))),
+        /** The caller's active organization, read from their session by the route: the space of a thread with none of its own. */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         threadId: v.optional(v.string()),
         userId: v.string(),
         userPlan: v.optional(v.union(v.literal("free"), v.literal("premium"))),
     })
-    .action(async ({ args: { iterateInput, lastOptimizedPrompt, threadId, userId, userPlan }, ctx: context }) => {
+    .action(async ({ args: { iterateInput, lastOptimizedPrompt, organizationId, threadId, userId, userPlan }, ctx: context }) => {
         if (!lastOptimizedPrompt.trim()) {
             throw new LunoraError("BAD_REQUEST", "lastOptimizedPrompt cannot be empty");
         }
@@ -3925,7 +3956,7 @@ export const iteratePrompt = internalAction
         const { systemPrompt, userPrompt } = buildIteratePrompt(lastOptimizedPrompt.trim(), iterateInput.trim());
 
         const modelId = DEFAULT_PROMPT_ITERATION_MODEL || DEFAULT_PROMPT_IMPROVEMENT_MODEL;
-        const improvedPrompt = await runOptimizer(context, { modelId, systemPrompt, threadId, userId, userPrompt });
+        const improvedPrompt = await runOptimizer(context, { modelId, organizationId, systemPrompt, threadId, userId, userPrompt });
 
         return { improvedPrompt };
     });

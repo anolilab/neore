@@ -16,8 +16,12 @@ const harness = vi.hoisted(() => {
         organizationError: null as Error | null,
         organizationId: null as string | null,
         organizationPending: false,
+        refetchOrganization: vi.fn(),
+        /** The organization the server says its answer is of; unset: the one asked for. */
+        answeredFor: null as string | null,
         read: vi.fn(async (organizationId: string) => {
             return {
+                organizationId: harness.answeredFor ?? organizationId,
                 policy: { schemaVersion: 1 as const, settings: { memoryEnabled: { locked: true, value: organizationId === "org-a" } } },
                 revision: 1,
                 updatedAt: 1,
@@ -41,6 +45,7 @@ vi.mock("@/features/auth/hooks/use-auth-session", () => {
                 data: harness.organizationId === null ? null : { id: harness.organizationId },
                 error: harness.organizationError,
                 isPending: harness.organizationPending,
+                refetch: harness.refetchOrganization,
             };
         },
         useAuthSession: () => {
@@ -76,19 +81,19 @@ vi.mock("@/lib/lunora/crpc", () => {
     };
 });
 
-const wrapper = (): FC<{ children: ReactNode }> => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-
-    return ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-};
+const wrapper =
+    (client = new QueryClient({ defaultOptions: { queries: { retry: false } } })): FC<{ children: ReactNode }> =>
+    ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 
 beforeEach(() => {
     harness.anonymous = false;
+    harness.answeredFor = null;
     harness.fail = false;
     harness.organizationError = null;
     harness.organizationId = null;
     harness.organizationPending = false;
     harness.read.mockClear();
+    harness.refetchOrganization.mockClear();
 });
 
 describe("useEffectiveSetting", () => {
@@ -117,6 +122,49 @@ describe("useEffectiveSetting", () => {
             expect(result.current.value("memoryEnabled", true)).toBe(false);
         });
         expect(harness.read).toHaveBeenCalledTimes(2);
+    });
+
+    it("takes an answer for another organization than the one asked for as no answer, and applies none of its locks", async () => {
+        harness.organizationId = "org-b";
+        // The session moved to org-a on another tab: org-a's lock on memory (on) comes back for a page that is in org-b.
+        harness.answeredFor = "org-a";
+
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const { result } = renderHook(() => useEffectiveSetting(), { wrapper: wrapper(client) });
+
+        // The answer has arrived and is held by the query: what the hook makes of it is what is asserted.
+        await waitFor(() => {
+            expect(harness.read).toHaveBeenCalled();
+            expect(client.isFetching()).toBe(0);
+        });
+        expect(result.current.pending).toBe(true);
+        expect(result.current.readOnly("memoryEnabled")).toBe(true);
+        expect(result.current.locked("memoryEnabled")).toBe(false);
+        expect(result.current.value("memoryEnabled", false)).toBe(false);
+    });
+
+    it("asks the active-organization lookup to refresh when the answer names another organization, and not otherwise", async () => {
+        harness.organizationId = "org-b";
+        harness.answeredFor = "org-a";
+
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+        renderHook(() => useEffectiveSetting(), { wrapper: wrapper(client) });
+
+        await waitFor(() => {
+            expect(harness.refetchOrganization).toHaveBeenCalledTimes(1);
+        });
+
+        harness.answeredFor = null;
+        harness.refetchOrganization.mockClear();
+
+        const { result } = renderHook(() => useEffectiveSetting(), { wrapper: wrapper() });
+
+        // The matching answer is rendered (its lock applies), and the lookup was not asked to refresh.
+        await waitFor(() => {
+            expect(result.current.locked("memoryEnabled")).toBe(true);
+        });
+        expect(harness.refetchOrganization).not.toHaveBeenCalled();
     });
 
     it("offers nothing for edit until the first answer arrives, then only what the policy does not lock", async () => {
