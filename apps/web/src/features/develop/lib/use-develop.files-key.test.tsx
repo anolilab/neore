@@ -853,4 +853,34 @@ describe("usePullRequestFiles", () => {
         await waitFor(() => expect(client.getQueryData(["develop", "user", "pull", address])).toBeUndefined());
         other.close();
     });
+
+    it("asks once more for a list the host reported at another comparison, so a pull request that went back to the key's own is current again", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ ...page("other.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "z".repeat(40) } })
+            .mockResolvedValueOnce({ ...page("own.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) } });
+
+        const { result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ headSha: "a".repeat(40) }));
+
+        expect(result.current.loadedHeadSha).toBe("a".repeat(40));
+        expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "own.ts" }] });
+    });
+
+    it("asks only once, so a pull request that stays at the other comparison is left to the header", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValue({ ...page("other.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "z".repeat(40) } });
+
+        const { result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(2));
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(getFiles).toHaveBeenCalledTimes(2);
+        expect(result.current.loadedHeadSha).toBe("z".repeat(40));
+    });
 });

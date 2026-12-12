@@ -441,6 +441,31 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
         [baseBranch, baseSha, headSha, keyText, queryClient],
     );
 
+    // A list the host reported at another comparison than the key names is asked for once more when the read settles: if the pull request
+    // went back to the key's comparison by then (the header never moved), the next answer is the key's own. Once only per key, so a pull
+    // request that stays at the other one is left to the header refresh, which moves the key.
+    const retriedMismatch = useRef(new Set<string>());
+    const firstLoaded = query.data?.pages[0];
+    const mismatched =
+        !query.isFetching &&
+        !query.isError &&
+        !query.hasNextPage &&
+        !query.isPlaceholderData &&
+        firstLoaded !== undefined &&
+        query.data?.pages.every((read) => read.status === "ok") === true &&
+        "headSha" in firstLoaded &&
+        (firstLoaded.headSha !== headSha || firstLoaded.baseBranch !== baseBranch || (baseSha !== "" && firstLoaded.baseSha !== baseSha));
+    const { refetch } = query;
+
+    useEffect(() => {
+        if (!mismatched || retriedMismatch.current.has(keyText)) {
+            return;
+        }
+
+        retriedMismatch.current.add(keyText);
+        void refetch();
+    }, [keyText, mismatched, refetch]);
+
     const comparisonChanged = query.isError && query.error instanceof ComparisonChangedError;
 
     useEffect(() => {
