@@ -43,12 +43,31 @@ import { orgShareOwnerFor } from "./org-share-read";
 const refuseGrantOnLockedThread = async (ctx: Pick<QueryContext, "db">, threadId: Id<"threads">): Promise<Doc<"threads"> | null> => {
     const thread = await ctx.db.get("threads", threadId);
 
+    // A hard delete marks the thread first and its pages read the grants and invites once: one written now would be missed or erased.
+    if (thread?.deletingAt !== undefined) {
+        throwThreadPurged();
+    }
+
     if (thread && isThreadLocked(thread)) {
         throw new LunoraError("BAD_REQUEST", "A locked chat cannot be shared. Unlock it first.");
     }
 
     return thread;
 };
+
+/**
+ * Whether a chat is being deleted for good: its row carries `deletingAt` (read where the row is), or the global purge mark
+ * ({@link isThreadPurged}) is set, which an invitee's shard can read although the row is on the owner's. An internal query, so the
+ * row is read past the row-level policy that hides it from a grantee.
+ */
+export const isThreadBeingDeleted = internalQuery
+    .input({ threadId: v.id("threads") })
+    .output(v.boolean())
+    .query(async ({ args, ctx }) => {
+        const thread = await ctx.db.get("threads", args.threadId);
+
+        return thread?.deletingAt !== undefined || (await isThreadPurged(ctx, args.threadId));
+    });
 
 /**
  * A guest whose account merge has started takes no new grant: the merge moves the guest's grants once, so one written

@@ -463,6 +463,15 @@ describe("a share written over a chat that changed meanwhile", () => {
     });
 });
 
+describe("an invite written over a chat that is being deleted", () => {
+    it("is refused once the delete has marked the chat", async () => {
+        const threadId = await newThread();
+
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { deletingAt: NOW }));
+        await expect(invite(threadId)).rejects.toMatchObject({ code: "NOT_FOUND", message: "This chat was deleted." });
+    });
+});
+
 describe("what ends a share", () => {
     it("is ended by moving the chat to the trash", async () => {
         const threadId = await newThread();
