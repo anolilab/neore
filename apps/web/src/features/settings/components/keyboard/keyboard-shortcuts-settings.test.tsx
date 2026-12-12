@@ -423,6 +423,25 @@ describe("KeyboardShortcutsSettings", () => {
         });
     });
 
+    it("drops the conflict hint once the other action's chord is edited away, though the saved one still owns it", async () => {
+        act(() => {
+            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, archiveThread: "ctrl+enter", sendAndNextThread: "ctrl+enter" } });
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+        });
+        renderSettings();
+
+        const field = screen.getByLabelText("Send and Open Next Thread");
+
+        expect(accessibleDescription(field)).toContain("Another action uses this key combination, so it does not run the command");
+
+        // Archive moves to another chord in the form, unsaved: send-and-next is free there now.
+        recordShortcut("Archive Open Thread", "j");
+
+        await waitFor(() => {
+            expect(accessibleDescription(field)).not.toContain("Another action uses this key combination, so it does not run the command");
+        });
+    });
+
     it("refuses a recorded Ctrl+Tab, which the browser takes before the page sees it", () => {
         renderSettings();
 

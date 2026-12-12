@@ -66,7 +66,7 @@ import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
 import { COMPOSER_INPUT, focusComposerWhenMounted } from "@/features/chat/split/focus-composer";
 import { paneFocusEpoch, restoreLiveComposerFor } from "@/features/chat/split/pane-state";
-import { showThreadInSplitView } from "@/features/chat/split/split-layout-store";
+import { showThreadInSplitView, useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
 import type { NextThread } from "@/features/chat/thread-list/lib/next-thread";
 import { pickNextThread } from "@/features/chat/thread-list/lib/next-thread";
 import { useSidebarThreadOrderStore } from "@/features/chat/thread-list/stores/sidebar-thread-order-store";
@@ -484,6 +484,9 @@ const AttachmentItem = memo<{
 
 AttachmentItem.displayName = "AttachmentItem";
 
+/** The new-chat route, with or without a trailing slash. */
+const NEW_CHAT_PATH = /^\/chat\/?$/u;
+
 /** The page's thread area (the single view's chat, or the split view's panes): where the composer of the thread just opened mounts. */
 const threadFocusArea = {
     get current(): HTMLElement | null {
@@ -606,9 +609,11 @@ const openNextThread = async (
 
     try {
         // With the split view on, the chat's pane is selected first: a route that already names the chat would leave focus in the sending pane.
+        let layoutBefore: Awaited<ReturnType<typeof showThreadInSplitView>>;
+
         if (isSplit && next.type === "thread") {
             try {
-                await showThreadInSplitView(next.threadId, isCurrent);
+                layoutBefore = await showThreadInSplitView(next.threadId, isCurrent);
                 // The pane the command selected is its own doing, not the person's.
                 watch.syncPaneEpoch();
             } catch {
@@ -620,7 +625,34 @@ const openNextThread = async (
             return;
         }
 
-        await navigate(next.type === "new" ? { search: {}, to: "/chat" } : { params: { threadId: next.threadId }, to: "/chat/$threadId" });
+        // A navigation the router refuses (a blocker, a guard) leaves the route where it was: the pane the command selected goes back too, so
+        // a refused send-and-next does not change the split view.
+        const putPanesBack = (): void => {
+            if (layoutBefore === undefined) {
+                return;
+            }
+
+            useSplitLayoutStore.setState({ layout: layoutBefore });
+            watch.syncPaneEpoch();
+        };
+
+        try {
+            await navigate(next.type === "new" ? { search: {}, to: "/chat" } : { params: { threadId: next.threadId }, to: "/chat/$threadId" });
+        } catch {
+            putPanesBack();
+            watch.stop();
+
+            return;
+        }
+
+        const landedOn = router.state?.location?.pathname;
+
+        if (landedOn !== undefined && !(next.type === "new" ? NEW_CHAT_PATH.test(landedOn) : landedOn.endsWith(`/${next.threadId}`))) {
+            putPanesBack();
+            watch.stop();
+
+            return;
+        }
 
         const navigatedAgain = watch.events > 1;
 
@@ -1478,6 +1510,15 @@ const ComposerInput = ({
     // `onPlainSend` is called right before a plain message goes to `sendMessage`, and only then: not for a queued, steered, held or
     // waiting draft, an empty one, or a command, which `true` also reports. It returns what runs with the send's outcome, which
     // says whether the gateway took the message (`started`).
+    // The navigation watch of the latest send-and-next press: released when the send settles, the next press starts, or the composer unmounts.
+    const navigationSinceSendRef = useRef<NavigationWatch | null>(null);
+
+    // Ends an earlier send-and-next press's pending handoff: a follow-up queued or steered after it, by any key, means the person stays.
+    const disarmAdvance = useCallback((): void => {
+        navigationSinceSendRef.current?.stop();
+        navigationSinceSendRef.current = null;
+    }, []);
+
     const handleSubmit = useCallback(
         (explicitQueue?: boolean, onPlainSend?: () => (outcome: SendOutcome) => void): boolean => {
             // Read the draft from the store, not the render: a key pressed right after typing runs the handler of
@@ -1604,6 +1645,7 @@ const ComposerInput = ({
                 draftText.trim() !== "" &&
                 draftText.length <= MAX_PROMPT_CHARS
             ) {
+                disarmAdvance();
                 handleSteer();
 
                 return true;
@@ -1613,6 +1655,7 @@ const ComposerInput = ({
             // when the stream finishes (see ComposerPromptQueue). A composer without a queue waits.
             if (intent === "queue" || intent === "wait") {
                 if (intent === "queue" && threadId) {
+                    disarmAdvance();
                     usePromptQueueStore.getState().enqueue(threadId, {
                         attachments: draftAttachments,
                         ...(draftFrom !== undefined && { draftFrom }),
@@ -1715,6 +1758,7 @@ const ComposerInput = ({
         },
         [
             canSteer,
+            disarmAdvance,
             followUp,
             followUpSteerDefault,
             handleSteer,
@@ -1752,8 +1796,6 @@ const ComposerInput = ({
 
     const navigate = useNavigate();
     const router = useRouter();
-    // The navigation watch of the latest send-and-next press: released when the send settles, the next press starts, or the composer unmounts.
-    const navigationSinceSendRef = useRef<NavigationWatch | null>(null);
 
     useEffect(
         () => () => {
@@ -1778,18 +1820,9 @@ const ComposerInput = ({
         }
 
         if (isStreaming || isSendStarting(threadId)) {
-            // A follow-up queued or steered while an earlier press's send is still unacknowledged is a plain send: that press's watch ends, so
-            // its outcome cannot move on to the next chat after it. A press that does nothing (an empty draft, a command, a wait for
-            // uploads) leaves the earlier handoff alone.
-            const queued = (): number => (threadId ? (usePromptQueueStore.getState().queues[threadId]?.items.length ?? 0) : 0);
-            const before = queued();
-
+            // A follow-up queued or steered here ends an earlier press's handoff (`handleSubmit` disarms it where it queues or steers);
+            // a press that does nothing (an empty draft, a command, a wait for uploads) leaves it alone.
             handleSubmit(false);
-
-            if (queued() > before) {
-                navigationSinceSendRef.current?.stop();
-                navigationSinceSendRef.current = null;
-            }
 
             return;
         }
@@ -2007,6 +2040,10 @@ const ComposerInput = ({
     // Handle cancel/stop
     // A manual stop pauses the queue: the chips stay, nothing auto-sends.
     const handleCancel = useCallback(() => {
+        // Stopping disarms a send-and-next still waiting for its send to be acknowledged: the person chose to stay.
+        navigationSinceSendRef.current?.stop();
+        navigationSinceSendRef.current = null;
+
         if (threadId) {
             usePromptQueueStore.getState().setPaused(threadId, true);
         }

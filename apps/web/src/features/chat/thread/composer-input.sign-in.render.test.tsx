@@ -21,9 +21,10 @@ import { requestComposerSubmit } from "@/features/chat/core/utils/composer-submi
 import { clearSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { setDraftBound } from "@/features/chat/split/composer-drafts";
 import { leaveSplitView } from "@/features/chat/split/pane-state";
+import { useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 import { useSidebarThreadOrderStore } from "@/features/chat/thread-list/stores/sidebar-thread-order-store";
-import { isComposerAutofocusSuppressed, setComposerAutofocusSuppressed } from "@/features/keyboard/lib/send-and-next-binding";
+import { isComposerAutofocusSuppressed } from "@/features/keyboard/lib/send-and-next-binding";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import type { ComposerInputAreaRef } from "./composer-input-area";
@@ -40,14 +41,25 @@ const harness = vi.hoisted(() => {
         mutate: vi.fn(async (_args: unknown) => undefined),
         mustSignIn: true,
         /** The router's `navigate`, which the send-and-next command calls once its message is out. */
-        navigate: vi.fn(),
+        // Announces the command's own navigation as the real router does: the watch counts it as the first.
+        navigate: vi.fn((..._args: unknown[]): unknown => {
+            for (const listener of harness.router.listeners) {
+                listener();
+            }
+
+            return undefined;
+        }),
         /** The router's `subscribe`, which tells a navigation has started: `startNavigation` calls what is subscribed. */
         router: {
             listeners: new Set<() => void>(),
-            subscribe(_event: string, listener: () => void) {
-                harness.router.listeners.add(listener);
+            // Only a navigation-start listener is announced to by `startNavigation`; any other event is kept apart and never fired.
+            otherListeners: new Set<() => void>(),
+            subscribe(event: string, listener: () => void) {
+                const target = event === "onBeforeNavigate" ? harness.router.listeners : harness.router.otherListeners;
 
-                return () => harness.router.listeners.delete(listener);
+                target.add(listener);
+
+                return () => target.delete(listener);
             },
         },
         /** A send held through sign-in, handed back once by `usePendingSend`. */
@@ -349,7 +361,7 @@ describe("ComposerInput paste", () => {
         harness.threadId = "chat-b";
         view.rerender(
             <QueryClientProvider client={new QueryClient()}>
-                <ComposerInput />
+                <ComposerInput placeholder="streaming now" />
             </QueryClientProvider>,
         );
 
@@ -1032,7 +1044,11 @@ describe("ComposerInput send and next thread", () => {
             await Promise.resolve();
         });
         expect(isComposerAutofocusSuppressed()).toBe(true);
-        setComposerAutofocusSuppressed(false);
+        // The handoff releases its own hold: a later navigation ends it, as in the product.
+        act(() => {
+            startNavigation();
+        });
+        expect(isComposerAutofocusSuppressed()).toBe(false);
     });
 
     it("keeps autofocus off however long the next composer takes to mount, then restores it once it has", async () => {
@@ -1789,6 +1805,31 @@ describe("ComposerInput send and next thread", () => {
         }
     });
 
+    it("does not advance when an ordinary send queues a follow-up before the first send was acknowledged", async () => {
+        const send = deferredSend();
+
+        harness.sendMessage.mockReturnValueOnce(send.promise as never);
+        renderComposer();
+        press();
+        markSendStarting("thread-b");
+        useChatUIStore.getState().setIsSubmitting(false);
+        useChatUIStore.getState().setComposerText("second message");
+
+        try {
+            // The person types a second message and presses plain Enter (the send button): the send is still starting, so it queues.
+            fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+            expect(usePromptQueueStore.getState().queues["thread-b"]?.items[0]).toMatchObject({ text: "second message" });
+            await act(async () => {
+                send.resolve({ refused: false, started: true });
+                await send.promise;
+            });
+
+            expect(harness.navigate).not.toHaveBeenCalled();
+        } finally {
+            clearSendStarting("thread-b");
+        }
+    });
+
     it("queues the draft while a reply is running and stays in the thread", () => {
         harness.isStreaming = true;
         harness.sseStreamState = "stream-1";
@@ -1884,6 +1925,78 @@ describe("ComposerInput send and next thread", () => {
         expect(rethrown).toBe(failure);
         expect(harness.router.listeners.size).toBe(0);
         expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    describe("a navigation the router refuses", () => {
+        const selectingPane = () => {
+            const box = {} as { before: ReturnType<typeof useSplitLayoutStore.getState>["layout"] };
+
+            harness.showThreadInSplitView.mockImplementationOnce((async () => {
+                box.before = useSplitLayoutStore.getState().layout;
+                // The command selects the destination pane: the layout is now another object.
+                useSplitLayoutStore.setState({ layout: { ...box.before } });
+
+                return box.before;
+            }) as never);
+
+            return box;
+        };
+
+        afterEach(() => {
+            delete (harness.router as { state?: unknown }).state;
+        });
+
+        it("puts the panes back when the navigation throws", async () => {
+            const box = selectingPane();
+
+            useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+            harness.navigate.mockRejectedValueOnce(new Error("blocked"));
+            harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+            renderComposer();
+            press();
+            await settled();
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            expect(useSplitLayoutStore.getState().layout).toBe(box.before);
+            expect(harness.focusComposer).not.toHaveBeenCalled();
+        });
+
+        it("puts the panes back when the navigation resolves without reaching the destination", async () => {
+            const box = selectingPane();
+
+            useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+            // A blocker holds the route on the sending chat.
+            (harness.router as { state?: unknown }).state = { location: { pathname: "/chat/thread-b" } };
+            harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+            renderComposer();
+            press();
+            await settled();
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            expect(useSplitLayoutStore.getState().layout).toBe(box.before);
+            expect(harness.focusComposer).not.toHaveBeenCalled();
+        });
+
+        it("keeps the new pane once the router lands on the destination", async () => {
+            const box = selectingPane();
+
+            useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+            (harness.router as { state?: unknown }).state = { location: { pathname: "/chat/thread-c" } };
+            harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+            renderComposer();
+            press();
+            await settled();
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            expect(useSplitLayoutStore.getState().layout).not.toBe(box.before);
+            expect(harness.focusComposer).toHaveBeenCalledOnce();
+        });
     });
 
     it("hands the layout read an intent that the person's navigation ends", async () => {

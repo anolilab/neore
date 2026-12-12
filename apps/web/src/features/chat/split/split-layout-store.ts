@@ -418,12 +418,19 @@ export const openThreadBesideFocusedPane = (threadId: string, afterThreadId?: st
     openPane(threadId, "openBeside", afterThreadId, isCurrent);
 
 /**
- * Shows a chat in the main view while the split view is on: focuses its tab, or adds it as a tab of the focused pane, as a route change does. A route that already names the chat does not change, so the main view needs this to move focus to it.
+ * Returns the layout from before the change (undefined when nothing changed). Shows a chat in the main view while the split view is on: focuses its tab, or adds it as a tab of the focused pane, as a route change does. A route that already names the chat does not change, so the main view needs this to move focus to it.
  */
-export const showThreadInSplitView = async (threadId: string, isCurrent: () => boolean = () => true): Promise<void> => {
+export const showThreadInSplitView = async (threadId: string, isCurrent: () => boolean = () => true): Promise<SplitLayout | undefined> => {
     await hydrateSplitLayout();
 
-    if (isCurrent()) {
-        useSplitLayoutStore.getState().dispatch({ threadId, type: "show" });
+    if (!isCurrent()) {
+        return undefined;
     }
+
+    // The layout as it was, so a caller whose navigation does not commit can put the panes back.
+    const { layout } = useSplitLayoutStore.getState();
+
+    useSplitLayoutStore.getState().dispatch({ threadId, type: "show" });
+
+    return layout;
 };

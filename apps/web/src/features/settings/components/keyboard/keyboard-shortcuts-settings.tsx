@@ -254,7 +254,8 @@ const KeyboardShortcutsSettings: FC = () => {
     const sendBehavior = useUIStateStore((state) => state.preferences.sendBehavior);
     // Why a stored send-and-next chord does not run the command: another action's saved shortcut is on it, or the send mode leaves it unbound
     // (the default, while Enter does not send). Nothing for an empty or refused chord.
-    const inactiveReason = (value: string): "conflict" | "mode" | undefined => {
+    // The other actions are read from the form's edited values (over the saved ones the form does not edit), not from what was saved.
+    const inactiveReason = (value: string, edited: Readonly<Record<string, string | undefined>>): "conflict" | "mode" | undefined => {
         if (value === "" || !isAllowedSendAndNextChord(value)) {
             return undefined;
         }
@@ -263,7 +264,9 @@ const KeyboardShortcutsSettings: FC = () => {
             return "mode";
         }
 
-        return activeSendAndNextChord(value, sendBehavior) === undefined ? "conflict" : undefined;
+        return activeSendAndNextChord(value, sendBehavior, { ...useUIStateStore.getState().keyboardShortcuts, ...edited }) === undefined
+            ? "conflict"
+            : undefined;
     };
     const crpc = useCRPC();
 
@@ -411,7 +414,9 @@ const KeyboardShortcutsSettings: FC = () => {
                                 control={
                                     <form.AppField name={key}>
                                         {(field) => {
-                                            const isInactive = key === "sendAndNextThread" && inactiveReason(field.state.value) !== undefined;
+                                            // The notice's id is named whenever this is the send-and-next field: the notice shows and hides with the form's
+                                            // edits, and an id with no element behind it adds nothing to the description.
+                                            const isInactive = key === "sendAndNextThread";
                                             // The field's own error and inactive notice first, then the row's description: what the shortcut does.
                                             const describedBy = [
                                                 isDuplicate(field.state.meta.errors) && `${key}-error`,
@@ -483,7 +488,7 @@ const KeyboardShortcutsSettings: FC = () => {
                                             }
                                         </form.Subscribe>
                                         {key === "sendAndNextThread" && (
-                                            <form.Subscribe selector={(state) => inactiveReason(state.values.sendAndNextThread)}>
+                                            <form.Subscribe selector={(state) => inactiveReason(state.values.sendAndNextThread, state.values)}>
                                                 {(reason) =>
                                                     reason && (
                                                         <span className="text-muted-foreground mt-1 block" id={`${key}-inactive`}>
