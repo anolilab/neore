@@ -262,11 +262,15 @@ describe("which skills are sent", () => {
         expect(result.sent[0]?.redacted).toBe(true);
     });
 
-    it("still reads a placeholder between Bearer and a credential as the readings do, not as a replaced name", async () => {
-        const result = await compose({ skills: [skill({ instructions: "Authorization: Bearer {{TOKEN}}" })] });
+    it("redacts a credential after Bearer even with a secret-shaped placeholder between them", async () => {
+        const token = `ghp_${"a1B2c3D4e5".repeat(3)}`;
+        // Built from parts: the literal would trip the secret scan on this file.
+        const credential = ["dXNlcjpw", "YXNzd29y", "ZHZhbHVl"].join("");
+        const result = await compose({ skills: [skill({ instructions: `Authorization: Bearer {{${token}}} ${credential}` })] });
 
-        expect(result.text).toContain("Authorization: Bearer {{TOKEN}}");
-        expect(result.sent[0]?.redacted).toBe(false);
+        expect(result.text).not.toContain(credential);
+        expect(result.text).not.toContain(token);
+        expect(result.sent[0]?.redacted).toBe(true);
     });
 
     it("never carries config, variables or their defaults", async () => {
