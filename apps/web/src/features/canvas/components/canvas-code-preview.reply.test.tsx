@@ -53,10 +53,20 @@ const element = (content: string, threadId: string | null) => (
     <CanvasCodePreview content={content} language="html" threadId={threadId ?? undefined} title="Answer" />
 );
 
+/** The person used the page in `frame`: the focus is in it. */
+const focusFrame = (frame: HTMLIFrameElement | undefined) => {
+    act(() => {
+        frame?.focus();
+    });
+
+    return frame?.contentWindow ?? null;
+};
+
 const mount = (threadId: string | null = "thread-1") => {
     const view = render(element("<p>x</p>", threadId));
+    const frame = screen.getByTitle<HTMLIFrameElement>("Preview of Answer");
 
-    return { frameWindow: screen.getByTitle<HTMLIFrameElement>("Preview of Answer").contentWindow, view };
+    return { frame, frameWindow: focusFrame(frame), view };
 };
 
 afterEach(() => {
@@ -87,6 +97,31 @@ describe("a reply from the preview page", () => {
         expect(prefillComposer).not.toHaveBeenCalled();
     });
 
+    it("is ignored when the focus is not in the frame, as after a click elsewhere in the app", () => {
+        const { frameWindow } = mount();
+        const elsewhere = document.createElement("button");
+
+        document.body.appendChild(elsewhere);
+        act(() => {
+            elsewhere.focus();
+        });
+        onTestFinished(() => {
+            elsewhere.remove();
+        });
+        deliver(frameWindow, reply("Option B"));
+
+        expect(prefillComposer).not.toHaveBeenCalled();
+    });
+
+    it("goes to the thread the frame was made for, though the canvas now belongs to another pane's chat", () => {
+        const { frameWindow, view } = mount("thread-1");
+
+        view.rerender(element("<p>x</p>", "thread-2"));
+        deliver(frameWindow, reply("Option B"));
+
+        expect(prefillComposer.mock.calls).toStrictEqual([["thread-1", "Option B"]]);
+    });
+
     it("is ignored when the preview has no thread to answer into", () => {
         const { frameWindow } = mount(null);
 
@@ -109,15 +144,16 @@ describe("a reply from the preview page", () => {
 
         expect(loading).toBeDefined();
 
-        deliver(loading?.contentWindow ?? null, reply("From the hidden frame"));
-        deliver(onScreen?.contentWindow ?? null, reply("From the visible frame"));
+        // Even with the focus in the hidden frame, only the one on screen answers.
+        deliver(focusFrame(loading), reply("From the hidden frame"));
+        deliver(focusFrame(onScreen), reply("From the visible frame"));
 
         expect(prefillComposer.mock.calls).toStrictEqual([["thread-1", "From the visible frame"]]);
 
         // The replacement reports it has rendered: it takes the screen and the old frame goes.
         deliver(loading?.contentWindow ?? null, { source: PREVIEW_MESSAGE_SOURCE, type: "rendered" });
-        deliver(onScreen?.contentWindow ?? null, reply("From the old frame"));
-        deliver(loading?.contentWindow ?? null, reply("From the new frame"));
+        deliver(focusFrame(onScreen), reply("From the old frame"));
+        deliver(focusFrame(loading), reply("From the new frame"));
 
         expect(prefillComposer.mock.calls).toStrictEqual([
             ["thread-1", "From the visible frame"],

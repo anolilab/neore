@@ -1,6 +1,16 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { acceptPreviewReply, createReplyGate, parsePreviewReply, PREVIEW_REPLY_MAX_LENGTH, PREVIEW_REPLY_MAX_PER_FRAME } from "./preview-reply";
+import {
+    acceptPreviewReply,
+    createReplyGate,
+    guardHeldEnter,
+    HELD_ENTER_GUARD_MS,
+    isFrameFocused,
+    parsePreviewReply,
+    PREVIEW_REPLY_MAX_LENGTH,
+    PREVIEW_REPLY_MAX_PER_FRAME,
+} from "./preview-reply";
 import { PREVIEW_MESSAGE_SOURCE } from "./preview-srcdoc";
 
 const reply = (text: unknown, overrides: Record<string, unknown> = {}) => {
@@ -82,5 +92,70 @@ describe(acceptPreviewReply, () => {
         expect(acceptPreviewReply({ ...base, gate })).toBe("Yes");
         expect(acceptPreviewReply({ ...base, gate })).toBe("Yes");
         expect(acceptPreviewReply({ ...base, gate })).toBeUndefined();
+    });
+});
+
+describe(isFrameFocused, () => {
+    it("is true only for the element that holds the focus", () => {
+        const frame = document.createElement("iframe");
+        const other = document.createElement("button");
+
+        document.body.appendChild(frame);
+        document.body.appendChild(other);
+        frame.focus();
+
+        expect(isFrameFocused(frame)).toBe(true);
+        expect(isFrameFocused(other)).toBe(false);
+        expect(isFrameFocused(undefined)).toBe(false);
+
+        frame.remove();
+        other.remove();
+    });
+});
+
+describe(guardHeldEnter, () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    /** A key event on the document, as a composer in focus would get it; true if it got through the window's capture. */
+    const reaches = (init: KeyboardEventInit): boolean => {
+        let reached = false;
+        const listener = () => {
+            reached = true;
+        };
+
+        document.addEventListener("keydown", listener);
+        document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+        document.removeEventListener("keydown", listener);
+
+        return reached;
+    };
+
+    it("stops the repeats of a held Enter, and lets a new press of Enter and other keys through", () => {
+        vi.useFakeTimers();
+        guardHeldEnter();
+
+        expect(reaches({ key: "Enter", repeat: true })).toBe(false);
+        expect(reaches({ key: "Enter" })).toBe(true);
+        expect(reaches({ key: "a", repeat: true })).toBe(true);
+
+        vi.advanceTimersByTime(HELD_ENTER_GUARD_MS);
+    });
+
+    it("lets everything through once the key is let go", () => {
+        vi.useFakeTimers();
+        guardHeldEnter();
+        document.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: "Enter" }));
+
+        expect(reaches({ key: "Enter", repeat: true })).toBe(true);
+    });
+
+    it("lets everything through after its time", () => {
+        vi.useFakeTimers();
+        guardHeldEnter();
+        vi.advanceTimersByTime(HELD_ENTER_GUARD_MS);
+
+        expect(reaches({ key: "Enter", repeat: true })).toBe(true);
     });
 });

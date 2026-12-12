@@ -14,7 +14,7 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 
-import { acceptPreviewReply, createReplyGate, hasRecentUserAction } from "../lib/preview-reply";
+import { acceptPreviewReply, createReplyGate, guardHeldEnter, hasRecentUserAction, isFrameFocused } from "../lib/preview-reply";
 import type { PreviewShellRenderMessage } from "../lib/preview-shell";
 import { ARTIFACT_PREVIEW_PATH, encodePreviewFragment, isPreviewShellReadyMessage, isPreviewShellRenderedMessage } from "../lib/preview-shell";
 import type { PreviewLanguage, PreviewMessage } from "../lib/preview-srcdoc";
@@ -36,6 +36,8 @@ type ConsoleEntry = PreviewMessage & { id: number };
 interface FrameSlot {
     html: string;
     key: number;
+    /** The thread this frame answers into, fixed when it is made: moving the canvas to another pane does not redirect it. */
+    threadId?: string;
 }
 
 interface CanvasCodePreviewProps {
@@ -52,7 +54,7 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
     // Double-buffered: `active` stays visible while `pending` loads hidden
     // behind it, and is replaced only once the pending shell has rendered.
     const [active, setActive] = useState<FrameSlot>(() => {
-        return { html: buildPreviewSrcdoc(content, language), key: 0 };
+        return { html: buildPreviewSrcdoc(content, language), key: 0, threadId };
     });
     const [pending, setPending] = useState<FrameSlot | undefined>(undefined);
     const [messages, setMessages] = useState<ConsoleEntry[]>([]);
@@ -83,11 +85,11 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
         }
     }, []);
 
-    const queueRender = useCallback((html: string) => {
+    const queueRender = useCallback((html: string, slotThreadId: string | undefined = threadIdRef.current) => {
         const key = nextKeyRef.current;
 
         nextKeyRef.current += 1;
-        setPending({ html, key });
+        setPending({ html, key, threadId: slotThreadId });
         // A fresh document means the old errors no longer describe anything on screen.
         setMessages([]);
         isDuplicateViolationRef.current = createViolationDeduper();
@@ -170,7 +172,8 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
                 return;
             }
 
-            const replyThreadId = threadIdRef.current;
+            // The thread the visible frame was made for; one made before the thread was known takes the current one.
+            const replyThreadId = currentActive.threadId ?? threadIdRef.current;
             const reply =
                 replyThreadId === undefined
                     ? undefined
@@ -178,13 +181,15 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
                           data: event.data,
                           frameKey: sourceKey,
                           gate: replyGateRef.current,
-                          hasRecentUserAction: hasRecentUserAction(),
+                          // A click or key press in the app somewhere, and the focus in THIS frame: the person used this page.
+                          hasRecentUserAction: hasRecentUserAction() && isFrameFocused(framesRef.current.get(sourceKey)),
                           visibleKey: currentActive.key,
                       });
 
             if (reply !== undefined && replyThreadId !== undefined) {
                 // Into the composer after what is typed, never sent: the person reads it first.
                 prefillComposer(replyThreadId, reply);
+                guardHeldEnter();
 
                 return;
             }
@@ -213,7 +218,9 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
     }, [promotePending]);
 
     const handleReload = useCallback(() => {
-        queueRender((slotsRef.current.pending ?? slotsRef.current.active).html);
+        const newest = slotsRef.current.pending ?? slotsRef.current.active;
+
+        queueRender(newest.html, newest.threadId);
     }, [queueRender]);
 
     const handleOpenInNewTab = useCallback(() => {
