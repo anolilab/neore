@@ -894,13 +894,17 @@ msgstr "{0} 以上のテキストモデル、{1} 以上の画像モデル、{2} 
 msgid "{action}: {displayTitle}"
 msgstr "{action}: {displayTitle}"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "{activeCount, plural, one {# active} other {# active}}"
+msgstr "{activeCount, plural, other {# 件アクティブ}}"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "{activeCount, plural, one {You have # messenger connected} other {You have # messengers connected}}"
 msgstr "{activeCount, plural, other {# 件のメッセンジャーが接続されています}}"
 
 #: src/features/sub-agents/components/sub-agents-panel.tsx
-msgid "{activeCount} active"
-msgstr "{activeCount} 件アクティブ"
+#~ msgid "{activeCount} active"
+#~ msgstr "{activeCount} 件アクティブ"
 
 #. placeholder {0}: enabledServers.length
 #: src/features/chat/thread/composer-mcp-selector.tsx

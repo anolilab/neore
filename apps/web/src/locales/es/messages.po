@@ -894,13 +894,17 @@ msgstr "Más de {0} modelos de texto, más de {1} de imagen y más de {2} de vid
 msgid "{action}: {displayTitle}"
 msgstr "{action}: {displayTitle}"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "{activeCount, plural, one {# active} other {# active}}"
+msgstr "{activeCount, plural, one {# activo} other {# activos}}"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "{activeCount, plural, one {You have # messenger connected} other {You have # messengers connected}}"
 msgstr "{activeCount, plural, one {Tienes # mensajería conectada} other {Tienes # mensajerías conectadas}}"
 
 #: src/features/sub-agents/components/sub-agents-panel.tsx
-msgid "{activeCount} active"
-msgstr "{activeCount} activos"
+#~ msgid "{activeCount} active"
+#~ msgstr "{activeCount} activos"
 
 #. placeholder {0}: enabledServers.length
 #: src/features/chat/thread/composer-mcp-selector.tsx

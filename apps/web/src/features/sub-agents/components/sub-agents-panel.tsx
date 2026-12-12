@@ -5,6 +5,7 @@
  * runs nest. A row opens the run's own thread; Stop ends a live run. Workers are not listed here: their list shows them.
  */
 
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { useUnlockProof } from "@neore/client-runtime";
@@ -188,7 +189,9 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
     }
 
     const isOpen = expanded ?? activeCount > 0;
-    const activeLabel = activeCount > 0 ? t`${activeCount} active` : t`None active`;
+    // Inside `t`: a bare `plural()` compiles to the global i18n, which this app never activates.
+    // eslint-disable-next-line no-restricted-syntax -- the macro compiles this to a message, not a string conversion
+    const activeLabel = activeCount > 0 ? t`${plural(activeCount, { one: "# active", other: "# active" })}` : t`None active`;
     const rows = buildPanelRows(runs, threadId);
     const statusLabels: Record<PanelRunState, string> = {
         // Waiting on an approval its owner answers in the sub-agent's own thread: the owner has to act.

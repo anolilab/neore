@@ -894,13 +894,17 @@ msgstr "{0}+ 个文本模型、{1}+ 个图像模型和 {2}+ 个视频模型—�
 msgid "{action}: {displayTitle}"
 msgstr "{action}：{displayTitle}"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "{activeCount, plural, one {# active} other {# active}}"
+msgstr "{activeCount, plural, other {# 个活跃}}"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "{activeCount, plural, one {You have # messenger connected} other {You have # messengers connected}}"
 msgstr "{activeCount, plural, other {你已连接 # 个即时通讯平台}}"
 
 #: src/features/sub-agents/components/sub-agents-panel.tsx
-msgid "{activeCount} active"
-msgstr "{activeCount} 个活跃"
+#~ msgid "{activeCount} active"
+#~ msgstr "{activeCount} 个活跃"
 
 #. placeholder {0}: enabledServers.length
 #: src/features/chat/thread/composer-mcp-selector.tsx

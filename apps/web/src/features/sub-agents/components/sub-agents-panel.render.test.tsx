@@ -18,6 +18,13 @@ const { harness } = vi.hoisted(() => {
     return { harness: { cancel: vi.fn(), openChat: vi.fn(), reads: 0, runs: [] as unknown[] } };
 });
 
+// The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
+vi.mock("@lingui/core/macro", () => {
+    return {
+        plural: (count: number, forms: { other: string }) => forms.other.split("#").join(String(count)),
+    };
+});
+
 vi.mock("@lingui/react/macro", () => {
     const t = (strings: TemplateStringsArray | string, ...values: unknown[]) =>
         typeof strings === "string" ? strings : String.raw({ raw: strings }, ...values);
