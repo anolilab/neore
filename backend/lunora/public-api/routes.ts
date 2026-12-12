@@ -294,6 +294,7 @@ const startChat = async (
                 ...(collected.pendingRequest && { pendingRequest: collected.pendingRequest }),
                 reasoning: collected.reasoning,
                 status: collected.status,
+                streamId: body.streamId,
                 text: collected.text,
                 threadId: body.threadId,
             },
@@ -569,13 +570,13 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         mayRefuseHostThread: true,
         mcp: [
             {
-                description: `Start a new Neore thread with a first message and wait for the reply (up to 5 minutes; if it takes longer, read it later with read_messages, which needs a key that can also read threads). Returns the reply text with its threadId and messageId. Counts against the account's daily message limit like a message sent in the app. The agent's tools run in ask mode: a run that needs a person's answer returns status "waiting_on_person" with the pending request, which only a person can answer in the app. Send an idempotencyKey to make a retry safe. ${USER_DATA_NOTE}`,
+                description: `Start a new Neore thread with a first message and wait for the reply (up to 5 minutes; if it takes longer, read it later with read_messages, which needs a key that can also read threads). Returns the reply text with its threadId, messageId and streamId (the run's id: stop_run stops a run that is still going after the wait). Counts against the account's daily message limit like a message sent in the app. The agent's tools run in ask mode: a run that needs a person's answer returns status "waiting_on_person" with the pending request, which only a person can answer in the app. Send an idempotencyKey to make a retry safe. ${USER_DATA_NOTE}`,
                 fixed: { stream: false },
                 tool: "create_thread",
                 when: "no-threadId",
             },
             {
-                description: `Send a message into an existing thread and wait for the reply (up to 5 minutes; if it takes longer, read it later with read_messages, which needs a key that can also read threads). Returns the reply text with its threadId and messageId. Counts against the account's daily message limit like a message sent in the app. A thread that runs on a paired computer is read-only here and answers host_thread_read_only. A run that needs a person's answer returns status "waiting_on_person" with the pending request, which only a person can answer in the app. If the reply is cut short (status interrupted) or the run paused and was answered meanwhile, read the full reply with read_messages. Send an idempotencyKey to make a retry safe. ${USER_DATA_NOTE}`,
+                description: `Send a message into an existing thread and wait for the reply (up to 5 minutes; if it takes longer, read it later with read_messages, which needs a key that can also read threads). Returns the reply text with its threadId, messageId and streamId (the run's id: stop_run stops a run that is still going after the wait). Counts against the account's daily message limit like a message sent in the app. A thread that runs on a paired computer is read-only here and answers host_thread_read_only. A run that needs a person's answer returns status "waiting_on_person" with the pending request, which only a person can answer in the app. If the reply is cut short (status interrupted) or the run paused and was answered meanwhile, read the full reply with read_messages. Send an idempotencyKey to make a retry safe. ${USER_DATA_NOTE}`,
                 fixed: { stream: false },
                 tool: "send_message",
                 when: "threadId",
@@ -720,6 +721,39 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         scopes: [["threads", "write"]],
         summary: "Delete a thread",
         tag: "Threads",
+    },
+    {
+        description:
+            "Stops the run that `streamId` names (the `streamId` that `POST /chat` returns) and keeps the text it wrote so far as the reply. A run that has already ended stops nothing and answers `stopped: false`, so a late retry never stops a newer run of the thread.",
+        handler: async (input) => {
+            const threadId = idParameter(input, "threadId") as Id<"threads">;
+            const streamId = idParameter(input, "streamId");
+            const thread = await getUnlockedThread(input.ctx, threadId);
+
+            // A coding agent's turn belongs to the paired computer, as everything else on such a thread does here.
+            if (isHostRunThread(thread)) {
+                throw new PublicApiError("host_thread_read_only", "This thread runs on a paired computer. Stop it from the app.");
+            }
+
+            const { stopped } = await input.ctx.runMutation(api.chat.functions.stopRun, { streamId, threadId });
+
+            return { data: { stopped, streamId } };
+        },
+        mayRefuseHostThread: true,
+        mcp: [
+            {
+                description:
+                    "Stop a run that is stuck or no longer wanted. Pass the thread's id and the run's streamId. Only that run stops: if it already ended, nothing is stopped and the answer is stopped: false, so a retry is safe. A thread that runs on a paired computer answers host_thread_read_only.",
+                tool: "stop_run",
+            },
+        ],
+        method: "post",
+        operationId: "stopRun",
+        path: "/threads/{threadId}/runs/{streamId}/stop",
+        response: z.object({ stopped: z.boolean(), streamId: z.string() }),
+        scopes: [["chat", "write"]],
+        summary: "Stop a run",
+        tag: "Chat",
     },
     {
         description: "Newest first. A branched thread lists only its active path, as in the app.",

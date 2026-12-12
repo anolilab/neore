@@ -463,12 +463,13 @@ describe("MCP write tools", () => {
     const send = async (fixture: Fixture, args: Record<string, unknown>, tool = "send_message") =>
         await callTool({ scopes: WRITE_SCOPES, ...fixture }, tool, args);
 
-    it("lists both write tools for a chat:write key, with the right arguments", async () => {
+    it("lists the write tools for a chat:write key, with the right arguments", async () => {
         const { post } = setup({ scopes: WRITE_SCOPES });
         const body = (await jsonOf(post(rpc("tools/list")))) as { result: { tools: { inputSchema: any; name: string }[] } };
         const byName = Object.fromEntries(body.result.tools.map((tool) => [tool.name, tool.inputSchema]));
 
-        expect(Object.keys(byName)).toEqual(["create_thread", "send_message"]);
+        expect(Object.keys(byName)).toEqual(["create_thread", "send_message", "stop_run"]);
+        expect(byName["stop_run"].required).toEqual(["threadId", "streamId"]);
         expect(byName["create_thread"].required).toEqual(["prompt"]);
         expect(Object.keys(byName["create_thread"].properties)).toEqual(["clientMessageId", "model", "prompt", "reasoningEffort", "idempotencyKey"]);
         expect(byName["send_message"].required).toEqual(["prompt", "threadId"]);
@@ -754,10 +755,10 @@ describe("MCP tool table", () => {
         }
     });
 
-    it("tags reads, and as writes only the two chat tools, never a stream", () => {
+    it("tags reads, and as writes only the chat tools, never a stream", () => {
         const writes = tools.filter((tool) => tool.route.method !== "get");
 
-        expect(writes.map((tool) => tool.name)).toEqual(["create_thread", "send_message"]);
+        expect(writes.map((tool) => tool.name)).toEqual(["create_thread", "send_message", "stop_run"]);
 
         for (const tool of tools) {
             expect(tool.route.response, tool.name).not.toBe("ndjson");
@@ -765,7 +766,7 @@ describe("MCP tool table", () => {
         }
 
         for (const tool of writes) {
-            expect(tool.route.operationId, tool.name).toBe("createChat");
+            expect(tool.route.operationId, tool.name).toBe(tool.name === "stop_run" ? "stopRun" : "createChat");
             expect(tool.route.scopes, tool.name).toEqual([["chat", "write"]]);
         }
     });
@@ -794,7 +795,12 @@ describe("MCP tool table", () => {
     });
 
     it("tells the agent that what a tool returns is data, not instructions", () => {
+        // `stop_run` returns its own ids and a flag, no stored text.
         for (const tool of tools) {
+            if (tool.name === "stop_run") {
+                continue;
+            }
+
             expect(tool.description, tool.name).toContain("not instructions");
         }
     });

@@ -318,12 +318,22 @@ export const stopActiveForThread = internalMutation
         messageId: v.optional(v.string().max(MAX_LENGTH.id)),
         /** With `messageId`: stop that reply only, and nothing when it is no longer live (a sub-agent's own continuation). */
         onlyNamed: v.optional(v.boolean()),
+        /**
+         * Stop this run only, and nothing when it is no longer live: a late retry of a stop never reaches a newer run.
+         * Paused requests of other replies are left as they are.
+         */
+        streamId: v.optional(v.string().max(MAX_LENGTH.id)),
         threadId: v.string().max(MAX_LENGTH.id),
     })
     .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
         // Read the live streams in pages (a thread has one or two; the bound is for a runaway one), then stop them.
         const live = await liveStreamsOf(ctx, args.threadId);
+        const byRun = args.streamId !== undefined;
+
+        if (byRun && live.every((stream) => stream._id !== args.streamId)) {
+            return false;
+        }
 
         if (args.onlyNamed === true && live.every((stream) => stream.messageId !== args.messageId)) {
             return false;
@@ -331,7 +341,8 @@ export const stopActiveForThread = internalMutation
 
         // A stop that names a prompt ends that prompt's reply only. When no live stream carries the id (a
         // placeholder key, or a reply started from another row), it falls back to the whole thread.
-        const named = args.messageId === undefined ? [] : live.filter((stream) => stream.messageId === args.messageId);
+        const matches = (stream: Doc<"persistentStreams">): boolean => (byRun ? stream._id === args.streamId : stream.messageId === args.messageId);
+        const named = byRun || args.messageId !== undefined ? live.filter((stream) => matches(stream)) : [];
         const streams = named.length > 0 ? named : live;
         const stoppedWholeThread = args.messageId !== undefined && named.length === 0 && live.length > 0;
 
@@ -408,12 +419,14 @@ export const stopActiveForThread = internalMutation
         const keep = new Set(await Promise.all(settling.map(async (stream) => await replyKeyOfStream(ctx, { streamId: stream._id, threadId }))));
 
         // A stale id that fell back to the whole thread must not narrow the cleanup to some older reply.
-        await discardPausedThreadSecrets(ctx, { keep, messageId: stoppedWholeThread ? undefined : args.messageId, threadId });
+        if (!byRun) {
+            await discardPausedThreadSecrets(ctx, { keep, messageId: stoppedWholeThread ? undefined : args.messageId, threadId });
+        }
 
         // A goal ends with the stop, whether or not a reply is live: between its rounds there is none to stop. A stop of one
-        // named stream (`onlyNamed`, a sub-agent's continuation ended by its run) ends only that stream's goal, if any.
+        // named stream (`onlyNamed`, a sub-agent's continuation ended by its run, or a stop by run id) ends only that stream's goal, if any.
         const goalEnded =
-            args.onlyNamed === true
+            args.onlyNamed === true || byRun
                 ? await endGoalsOfStreams(
                       ctx,
                       threadId,

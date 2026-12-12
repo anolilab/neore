@@ -5817,6 +5817,31 @@ export const abortThreadStream = authMutation
     });
 
 /**
+ * Stop one run, named by its stream id: the public API's force-stop for a run that is stuck. A stop whose run has
+ * already ended stops nothing, so a late retry never reaches a newer run of the same thread. The runs the thread
+ * delegated stop only when no other reply is left running there, since they may be that reply's.
+ */
+export const stopRun = authMutation
+    .use(rateLimit("chat/update"))
+    .input({ streamId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
+    .output(v.object({ stopped: v.boolean() }))
+    .mutation(async ({ args: { streamId, threadId }, ctx: context }) => {
+        const { userId } = context.user;
+
+        throwUnlessGranted(await threadGateOutcome(context, { level: "write", threadId, userId }), "Write access denied to this thread");
+
+        const stopped = await context.runMutation(internal.chat.streaming.persistent.library.stopActiveForThread, { streamId, threadId });
+        const stillLive = stopped
+            ? await context.db.persistentStreams.findMany({ limit: 1, where: { status: { in: ["pending", "streaming"] }, threadId } })
+            : undefined;
+        const subAgents = stillLive?.page.length === 0 ? await cancelSubAgentRunsForStop(context, threadId, userId) : 0;
+
+        context.log.event("chat.stop_run", { stopped, subAgents });
+
+        return { stopped };
+    });
+
+/**
  * A media reply's pending row. Given the prompt it answers, it is saved at that
  * prompt's turn as a fresh reply — a sibling of any earlier one, exactly like a
  * text regenerate (`failPendingSteps` is what marks it as a new reply) — rather
