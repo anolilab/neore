@@ -244,7 +244,7 @@ describe("stopRun", () => {
         const threadId = await runningThread();
         const paused = await insertStream(threadId, "done");
 
-        // What `resumeClaimedRun` does once the person answers: a new stream that continues the paused run.
+        // What `resumeClaimedRun` does once the person answers: a new stream that continues the reply's first stream (`replyKey`).
         await run(async (context) => {
             await insertPersistentStream(context, {
                 continuesStreamId: paused,
