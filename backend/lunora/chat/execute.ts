@@ -89,6 +89,7 @@ import detectTaskComplexity, { type TaskAnalysis } from "./lib/task-detector";
 import { getToolsForModelAndMode, modelSupportsTools, type SearchMode } from "./lib/tool-builder";
 import { getAgentForUser } from "./lib/thread-helpers";
 import { vToolRunConfig } from "./lib/tool-run-config";
+import { policyOrganizationOf } from "../auth/lib/run-settings";
 import { agentPromptKinds, resumedSystemContext } from "./lib/system-context-kinds";
 import { vAskUserAnswers } from "./tools/ask-user-validators";
 import { INSTRUCTION_READ_TOOL, renderInstructionList } from "../projects/rule-files";
@@ -312,6 +313,9 @@ export const runStreamingAgent = internalAction
                 // in `message.fileIds` — there is no `metadata` column on `messages`.
                 const fileIds = message?.fileIds;
 
+                // The space the run is in, whose policy applies to the person's settings it reads (`policyOrganizationOf`).
+                const policyOrganization = policyOrganizationOf(thread, organizationId);
+
                 // Skills: Level 1 metadata for the system prompt, and — for a message
                 // starting `/<slug>` — the invoked skill's instructions, model and tool
                 // config. The instructions ride on the agent's instructions, so the
@@ -325,6 +329,7 @@ export const runStreamingAgent = internalAction
                     admittedRun: true,
                     customSystemPrompt,
                     fileIds,
+                    organizationId: policyOrganization,
                     // This interactive run lists the owner's learned procedures; no other caller of `loadRunContext` does.
                     procedures: true,
                     promptText: prompt,
@@ -413,6 +418,7 @@ export const runStreamingAgent = internalAction
                         conversation: async () => {
                             const [history, run, fallbackAgent] = await Promise.all([
                                 ctx.runQuery(internal.chat.auto_model_context.getAutoRouteContext, {
+                                    ...(organizationId && { organizationId }),
                                     promptMessageId: messageId,
                                     stateless: thread?.statelessMode ?? statelessMode,
                                     threadId: threadId as Id<"threads">,
@@ -466,6 +472,7 @@ export const runStreamingAgent = internalAction
                             await chargeCompactionCall(ctx, { _id: userId, isAnonymous: flags.isAnonymous, plan: runPlan.plan, role: flags.role });
                         },
                         contextWindow: getModelContextWindow(model),
+                        organizationId,
                         // Stop and a newer run both end it, so the reply does not wait on a compaction nobody reads.
                         signal: stopping.signal,
                         threadId: threadId as Id<"threads">,
@@ -739,7 +746,7 @@ export const runStreamingAgent = internalAction
                 if (!threadStatelessMode) {
                     try {
                         // Read on the person's own shard: this one may be a thread owner's, which has no row for a collaborator.
-                        const resumable = await readResumeInterruptedRuns(userId);
+                        const resumable = await readResumeInterruptedRuns(userId, policyOrganization, thread.userId);
 
                         await ctx.runMutation(internal.chat.streaming.persistent.interrupted.registerResumableRun, {
                             epoch: runEpoch,
@@ -860,6 +867,8 @@ export const runStreamingAgent = internalAction
 
                     await afterRun(ctx, {
                         knowledgeSources: runContext.knowledgeSources,
+                        organizationId: policyOrganization,
+                        policyUserId: thread.userId,
                         retrievedMemories: runContext.retrievedMemories,
                         // A run resumed after a pause records the whole reply: its earlier rows come first, so the key is the reply's first row.
                         savedMessages: [...priorRows, ...(result.savedMessages ?? []), ...wrapUpRows],

@@ -91,6 +91,8 @@ export const estimateContext = async (
     ctx: Reader,
     thread: OwnedThread,
     tip: Row,
+    /** The organization the run started in: the space of a chat with none of its own (`policyOrganizationOf`). */
+    startedIn?: string | null,
 ): Promise<{
     compactedAt?: number;
     /** The last row the compaction covers, when one stands: the rows after it are what the request carries. */
@@ -99,7 +101,7 @@ export const estimateContext = async (
     textTokens: number;
     tokens: number;
 }> => {
-    const optedIn = await summariesOptedIn(ctx, thread);
+    const optedIn = await summariesOptedIn(ctx, thread, startedIn);
     const summaries = await summariesOf(ctx, thread._id);
     const usable = summaries.filter((row) => row.kind === "compact" || optedIn);
     // After a context reset (`/clear`) the request holds neither the turns before it nor a summary of them.
@@ -168,6 +170,8 @@ export const prepareThreadCompaction = internalMutation
     .input({
         anchorMessageId: v.optional(v.id("messages")),
         minTokens: v.optional(v.number()),
+        /** The organization the run started in, for a reply's auto-compact: the space of a chat with none of its own. */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         threadId: v.id("threads"),
         userId: v.string().max(MAX_LENGTH.id),
     })
@@ -210,7 +214,7 @@ export const prepareThreadCompaction = internalMutation
         }
 
         if (args.minTokens !== undefined) {
-            const { tokens } = await estimateContext(ctx, thread, tip);
+            const { tokens } = await estimateContext(ctx, thread, tip, args.organizationId);
 
             if (tokens < args.minTokens) {
                 return { reason: "within_threshold" as const };
@@ -228,7 +232,7 @@ export const prepareThreadCompaction = internalMutation
         // Without one, an idle summary the reader sends (opted in, within reach) keeps standing in for the turns it
         // covers: the reader sends it beside the compaction, so the fold starts right after it.
         const [idle] =
-            base || !(await summariesOptedIn(ctx, thread))
+            base || !(await summariesOptedIn(ctx, thread, args.organizationId))
                 ? []
                 : await summariesOnPath(
                       ctx,
@@ -541,6 +545,8 @@ export const compactThreadContext = async (
         beforeFirstCall?: () => Promise<void>;
         maxPasses?: number;
         minTokens?: number;
+        /** The organization the run started in (a reply's auto-compact), for a chat with none of its own. */
+        organizationId?: string | null;
         /** Ends the compaction early: a stopped reply, or one a newer run replaced. */
         signal?: AbortSignal;
         threadId: Id<"threads">;
@@ -556,6 +562,7 @@ export const compactThreadContext = async (
             ...(args.anchorMessageId && { anchorMessageId: args.anchorMessageId }),
             // The size check belongs to the first pass: later ones continue a compaction already under way.
             ...(pass === 0 && args.minTokens !== undefined && { minTokens: args.minTokens }),
+            ...(args.organizationId && { organizationId: args.organizationId }),
             threadId: args.threadId,
             userId: args.userId,
         });
@@ -602,6 +609,8 @@ export const autoCompactBeforeReply = async (
         /** Charges the daily quota before the first summarising call; a refusal leaves the reply uncompacted. */
         beforeFirstCall?: () => Promise<void>;
         contextWindow: number;
+        /** The organization the run started in, for a chat with none of its own. */
+        organizationId?: string | null;
         signal?: AbortSignal;
         threadId: Id<"threads">;
         thresholdPercent: number | undefined;
@@ -621,6 +630,7 @@ export const autoCompactBeforeReply = async (
             beforeFirstCall: args.beforeFirstCall,
             maxPasses: AUTO_COMPACT_MAX_PASSES,
             minTokens,
+            organizationId: args.organizationId,
             signal: args.signal,
             threadId: args.threadId,
             userId: args.userId,

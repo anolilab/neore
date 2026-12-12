@@ -24,6 +24,7 @@ import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
+import { useEffectiveSetting } from "@/features/auth/hooks/use-effective-setting";
 import { useUpdateUserSettings, useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useMemoryStats } from "@/features/settings/hooks/use-memory-stats";
 import { trackEvent } from "@/lib/analytics";
@@ -133,10 +134,13 @@ const ConfirmDeleteDialog: FC<ConfirmDeleteDialogProps> = ({ busy, confirmLabel,
     );
 };
 
+const MEMORY_NOTE_ID = "memory-enabled-note";
+
 const MemorySettings: FC = () => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const { data: userSettings } = useUserSettings();
+    const managed = useEffectiveSetting();
     const updateSettingsMutation = useUpdateUserSettings();
     const typeLabels = useMemoryTypeLabels();
     const filterLabelId = useId();
@@ -144,18 +148,28 @@ const MemorySettings: FC = () => {
 
     // OPT-IN: absent means off, matching the backend's `isMemoryEnabled`.
     const memoryEnabled = userSettings?.memoryEnabled ?? false;
+    // The switch shows what a run reads (an organization default or lock). The imports follow the stored value, as the backend gates them;
+    // the list shows under either, so what a run stores for someone whose switch an organization turned on can be seen and deleted.
+    const memoryNote = managed.note("memoryEnabled");
+    const memorySwitchOn = managed.value("memoryEnabled", userSettings?.memoryEnabled) ?? false;
+    const { data: stats, isError: statsFailed, refetch: refetchStats } = useMemoryStats();
+    // Shown under either switch, and whenever memories are stored: leaving the workspace that turned memory on must not hide what it created.
+    const memoryListShown = memoryEnabled || memorySwitchOn || (stats?.total ?? 0) > 0;
 
     // Fetch memories list (skip when memory is disabled to avoid unnecessary API calls)
-    const { data: memories, refetch: refetchMemories } = useQuery({
+    const {
+        data: memories,
+        isError: memoriesFailed,
+        isPending: memoriesPending,
+        refetch: refetchMemories,
+    } = useQuery({
         // Read by refetches, not a subscription: a shared bot's label comes from the global `botOwners` table, whose writes
         // on the bot owner's shard never reach a live query (docs/agents/lunora-upstream.md). It is read again whenever the
         // person comes back to the page, and after each change made here (`refresh`).
         ...crpc.memory.functions.listUserMemories.queryOptions({}, { live: false }),
-        enabled: memoryEnabled,
+        enabled: memoryListShown,
         refetchOnWindowFocus: "always",
     });
-
-    const { data: stats, isError: statsFailed, refetch: refetchStats } = useMemoryStats();
 
     // Moved by every change made here, so the open retired list is read again too (a delete takes retired rows with it).
     const [readCount, setReadCount] = useState(0);
@@ -332,7 +346,7 @@ const MemorySettings: FC = () => {
         [updateSettingsMutation, t],
     );
 
-    const handleToggleMemory = useCallback(async () => setMemoryEnabled(!memoryEnabled), [memoryEnabled, setMemoryEnabled]);
+    const handleToggleMemory = useCallback(async () => setMemoryEnabled(!memorySwitchOn), [memorySwitchOn, setMemoryEnabled]);
     const handleEnableMemory = useCallback(async () => setMemoryEnabled(true), [setMemoryEnabled]);
 
     const visible = (memories ?? []).filter((memory) => typeFilter === "all" || memory.type === typeFilter);
@@ -348,6 +362,34 @@ const MemorySettings: FC = () => {
     const retired = { total: stats?.retiredCapped === true ? `${String(retiredCount)}+` : retiredCount };
     // Counted by the retired index, so a count of none is none. A failed read is not "none": the erase stays offered.
     const retiredStored = statsFailed || retiredCount > 0;
+    // What stands where the list would be: a list that could not be read says nothing about what is stored, so it is no "none yet".
+    let listNotice: ReactNode;
+
+    if (memories === undefined && memoriesFailed) {
+        listNotice = (
+            <div className="text-muted-foreground flex flex-wrap items-center gap-2 py-2 text-sm" role="alert">
+                {t`Your memories could not be loaded.`}
+                <Button onClick={refresh} size="sm" type="button" variant="outline">
+                    {t`Retry`}
+                </Button>
+            </div>
+        );
+    } else if (memories === undefined && memoriesPending) {
+        listNotice = (
+            <div aria-live="polite" className="text-muted-foreground py-2 text-sm" role="status">
+                {t`Loading memories…`}
+            </div>
+        );
+    } else {
+        listNotice = (
+            <div className="text-muted-foreground py-2 text-sm">
+                {memories && memories.length > 0
+                    ? t`No memories of this type.`
+                    : t`No memories yet. The AI will start learning from your conversations automatically.`}
+            </div>
+        );
+    }
+
     const busy = isDeleting || isUpdating || isPinning;
     const relativeTime = (timestamp: number) => formatRelativeTime(timestamp, t);
 
@@ -357,7 +399,17 @@ const MemorySettings: FC = () => {
             title={t`Memory`}
         >
             <SettingsRow
-                control={<Switch checked={memoryEnabled} id="memory-enabled-switch" onCheckedChange={handleToggleMemory} />}
+                control={
+                    <Switch
+                        aria-describedby={memoryNote ? MEMORY_NOTE_ID : undefined}
+                        checked={memorySwitchOn}
+                        disabled={managed.readOnly("memoryEnabled")}
+                        id="memory-enabled-switch"
+                        onCheckedChange={handleToggleMemory}
+                    />
+                }
+                description={memoryNote}
+                descriptionId={MEMORY_NOTE_ID}
                 htmlFor="memory-enabled-switch"
                 title={t`Enable memory`}
             />
@@ -419,7 +471,7 @@ const MemorySettings: FC = () => {
                 <MemoryExportButton />
             </div>
 
-            {memoryEnabled && (
+            {memoryListShown && (
                 <>
                     <MemoryDigestCard />
 
@@ -475,11 +527,7 @@ const MemorySettings: FC = () => {
                                 ))}
                             </ul>
                         ) : (
-                            <div className="text-muted-foreground py-2 text-sm">
-                                {memories && memories.length > 0
-                                    ? t`No memories of this type.`
-                                    : t`No memories yet. The AI will start learning from your conversations automatically.`}
-                            </div>
+                            listNotice
                         )}
                     </div>
 

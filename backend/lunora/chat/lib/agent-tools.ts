@@ -308,7 +308,11 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
             ? false
             : // A failed read turns the quick check off; it must not take the run down.
               ctx
-                  .runQuery(internal.chat.tool_permissions.getLowRiskApprovalContext, { threadId: threadId as Id<"threads">, userId })
+                  .runQuery(internal.chat.tool_permissions.getLowRiskApprovalContext, {
+                      ...(organizationId && { organizationId }),
+                      threadId: threadId as Id<"threads">,
+                      userId,
+                  })
                   .catch((error: unknown) => {
                       toolsLogger.warn("[TOOLS] Quick-check eligibility unavailable:", error);
 
@@ -555,7 +559,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     // Built per run: the approvals it records belong to this run's tool calls.
     const quickCheck =
         quickCheckOn && threadId !== undefined
-            ? createRunLowRiskCheck(ctx, { threadId, untrustedContext: Promise.resolve(untrustedContext), userId })
+            ? createRunLowRiskCheck(ctx, { organizationId, threadId, untrustedContext: Promise.resolve(untrustedContext), userId })
             : undefined;
 
     const { removed, requiresApproval, tools } = applyToolPermissions(candidates, describe, overrides as ToolPermissionOverrides, {

@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useId } from "react";
 
+import { useEffectiveSetting } from "@/features/auth/hooks/use-effective-setting";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -24,14 +25,22 @@ export const TrustServerSwitch: FC<{ server: TrustableServer }> = ({ server }) =
     const detailsId = useId();
     const settingsOptions = crpc.chat.tool_permissions.getToolPermissionSettings.queryOptions({});
     const { data: settings } = useQuery(settingsOptions);
+    const managed = useEffectiveSetting();
     const { isPending, mutate } = useMutation(crpc.chat.tool_permissions.setLowRiskTrustedServer.mutationOptions());
 
-    if (settings?.autoApproveLowRisk !== true) {
+    if (settings === undefined) {
         return null;
     }
 
     const id = server.kind === "mcp" ? mcpTrustId(server.name, server.url) : connectorTrustId(server.slug);
     const trusted = settings.lowRiskTrustedServers.includes(id);
+
+    // A new trust is offered while runs use the quick check (an organization that locks it on makes trust live even where the person
+    // stored off). A trust already given is account-wide, so it stays revocable wherever the active organization turns the check off.
+    // Not on a guess: while the policy is loading or could not be read, no new trust is offered.
+    if (!trusted && (managed.pending || managed.unavailable || managed.value("autoApproveLowRisk", settings.autoApproveLowRiskStored) !== true)) {
+        return null;
+    }
 
     const handleChange = (next: boolean) => {
         mutate(

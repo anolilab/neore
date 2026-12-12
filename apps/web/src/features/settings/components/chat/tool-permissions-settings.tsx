@@ -27,6 +27,7 @@ import { useEffect, useId, useState } from "react";
 
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
+import { useEffectiveSetting } from "@/features/auth/hooks/use-effective-setting";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -224,15 +225,20 @@ const TimedAllows: FC<TimedAllowsProps> = ({ grants, isRevoking, onRevoke }) => 
 
 interface QuickCheckProps {
     checked: boolean;
+    /** Locked by the organization, or its policy cannot be read: the switch is read-only. */
+    isManaged: boolean;
     isSaving: boolean;
+    /** Why the switch is read-only, or a note on the organization's default. */
+    note?: string;
     onChange: (enabled: boolean) => void;
 }
 
 /** The opt-in quick check for low-risk calls. Says what it covers and what it never does, since it replaces a click. */
-const QuickCheckSetting: FC<QuickCheckProps> = ({ checked, isSaving, onChange }) => {
+const QuickCheckSetting: FC<QuickCheckProps> = ({ checked, isManaged, isSaving, note, onChange }) => {
     const { t } = useLingui();
     const switchId = useId();
     const detailsId = useId();
+    const noteId = useId();
 
     return (
         <SettingsCard
@@ -260,8 +266,19 @@ const QuickCheckSetting: FC<QuickCheckProps> = ({ checked, isSaving, onChange })
                         </ul>
                     </CollapsibleContent>
                 </Collapsible>
-                <Switch aria-describedby={detailsId} checked={checked} disabled={isSaving} id={switchId} onCheckedChange={onChange} />
+                <Switch
+                    aria-describedby={note ? `${detailsId} ${noteId}` : detailsId}
+                    checked={checked}
+                    disabled={isSaving || isManaged}
+                    id={switchId}
+                    onCheckedChange={onChange}
+                />
             </div>
+            {note && (
+                <p className="text-muted-foreground pb-3 text-xs" id={noteId}>
+                    {note}
+                </p>
+            )}
         </SettingsCard>
     );
 };
@@ -270,6 +287,7 @@ const ToolPermissionsSettings: FC = () => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
+    const managed = useEffectiveSetting();
     const settingsOptions = crpc.chat.tool_permissions.getToolPermissionSettings.queryOptions({});
     const { data: settings, isLoading } = useQuery(settingsOptions);
 
@@ -361,7 +379,13 @@ const ToolPermissionsSettings: FC = () => {
 
             <NewChatPermissionModeSetting />
 
-            <QuickCheckSetting checked={settings?.autoApproveLowRisk === true} isSaving={isSavingQuickCheck} onChange={handleQuickCheck} />
+            <QuickCheckSetting
+                checked={managed.value("autoApproveLowRisk", settings?.autoApproveLowRiskStored) === true}
+                isManaged={managed.readOnly("autoApproveLowRisk")}
+                isSaving={isSavingQuickCheck}
+                note={managed.note("autoApproveLowRisk")}
+                onChange={handleQuickCheck}
+            />
 
             <TimedAllows grants={settings?.grants ?? {}} isRevoking={isRevoking} onRevoke={handleRevoke} />
 
