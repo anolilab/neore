@@ -586,7 +586,11 @@ const openNextThread = async (
         isSplit && next.type === "thread"
             ? {
                   get current(): HTMLElement | null {
-                      return document.querySelector<HTMLElement>(`[data-pane-thread-id="${CSS.escape(next.threadId)}"]`);
+                      // A route-level lock replaces the whole split view, so there is no pane: that gate (not one inside another pane) stands in.
+                      return (
+                          document.querySelector<HTMLElement>(`[data-pane-thread-id="${CSS.escape(next.threadId)}"]`) ??
+                          document.querySelector<HTMLElement>("[data-locked-gate]:not([data-pane-thread-id] [data-locked-gate])")
+                      );
                   },
               }
             : threadFocusArea;

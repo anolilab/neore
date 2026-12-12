@@ -1273,6 +1273,49 @@ describe("ComposerInput send and next thread", () => {
         }
     });
 
+    it("in the split view, moves focus to the Unlock button when a route-level lock replaced the panes, not one in another pane", async () => {
+        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        vi.useFakeTimers();
+
+        const otherPane = document.createElement("section");
+        const otherGate = document.createElement("section");
+        const otherUnlock = document.createElement("button");
+        const gate = document.createElement("section");
+        const unlock = document.createElement("button");
+
+        otherPane.dataset.paneThreadId = "thread-z";
+        otherGate.dataset.lockedGate = "";
+        otherUnlock.dataset.focusFallback = "";
+        otherGate.appendChild(otherUnlock);
+        otherPane.appendChild(otherGate);
+        gate.dataset.lockedGate = "";
+        unlock.dataset.focusFallback = "";
+        gate.appendChild(unlock);
+        document.body.appendChild(otherPane);
+        document.body.appendChild(gate);
+
+        try {
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).toBe(unlock);
+        } finally {
+            otherPane.remove();
+            gate.remove();
+            vi.useRealTimers();
+        }
+    });
+
     it("moves focus to the fallback of an ended chat, whose composer is disabled and cannot take it", async () => {
         harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
         renderComposer();
