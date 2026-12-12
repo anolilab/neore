@@ -42,8 +42,11 @@ const fetchThreadPage = async (cursor: string | null, startedAt: number): Promis
         isDone: data.threads.isDone,
         // A locked thread's title is its content: it is listed, never saved to the device.
         lockedIds: new Set(
-            // eslint-disable-next-line no-underscore-dangle -- `_id` is the Lunora document id, not a private field
-            data.threads.page.filter((thread) => thread.lockedAt !== undefined && thread.lockedAt !== null).map((thread) => thread._id as string),
+            data.threads.page
+                // A chat whose delete has started is refused from here on, as a locked one is.
+                .filter((thread) => (thread.lockedAt !== undefined && thread.lockedAt !== null) || (thread.deletingAt !== undefined && thread.deletingAt !== null))
+                // eslint-disable-next-line no-underscore-dangle -- `_id` is the Lunora document id, not a private field
+                .map((thread) => thread._id as string),
         ),
         // A chat whose delete has started is still on the server until its purge ends: it is gone for the person already.
         rows: data.threads.page.filter((thread) => thread.deletingAt === undefined || thread.deletingAt === null).map((thread): ThreadRow => {

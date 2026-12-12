@@ -10,6 +10,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
+import { deleteAllForThreadIdAsync } from "../agent/threads";
 import { createThreadWithInitialMessage, gateThreadActionHandler } from "./functions";
 import { startGoal } from "./goals/internal";
 import { runChatStart } from "./http";
@@ -879,6 +880,27 @@ describe("/chat/start with clientMessageId", () => {
             ),
         ).rejects.toThrow(LOCKED_ERROR);
         expect(await countRows("persistentStreams")).toBe(1);
+    });
+
+    it("drops a deleted chat's saved start claims with it, and keeps a live chat's", async () => {
+        const otherThread = await run(async (ctx) => await ctx.db.insert("threads", { model: MODEL, status: "active", title: "Other", userId: OWNER }));
+
+        await send({ clientMessageId: "doomed", threadId });
+        await send({ clientMessageId: "kept", threadId: otherThread });
+
+        const keys = async (): Promise<string[]> =>
+            await run(async (ctx) =>
+                (await ctx.db.query("idempotencyClaims").collect())
+                    .filter((claim: { scope: string }) => claim.scope === CHAT_START_SCOPE)
+                    .map((claim: { key: string }) => claim.key)
+                    .toSorted((left: string, right: string) => left.localeCompare(right, "en")),
+            );
+
+        expect(await keys()).toStrictEqual([`${OWNER}:doomed`, `${OWNER}:kept`]);
+
+        await run(async (ctx) => await ctx.runMutation(deleteAllForThreadIdAsync, { threadId }));
+
+        expect(await keys()).toStrictEqual([`${OWNER}:kept`]);
     });
 
     it("answers a late resend of a saved send with no stream when its stream row is gone, so the client reads the saved reply", async () => {

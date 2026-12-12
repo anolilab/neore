@@ -1637,9 +1637,12 @@ export const schema = defineSchema({
         // What the guarded work produced, for a retry to pick up instead of doing it again (a title run's model answer).
         result: v.optional(v.string()),
         scope: v.string(),
+        // The chat a saved `chat-start` claim holds the ids of: erased with it (`purgeClaimsOfThread`), so the ids never outlive it.
+        threadId: v.optional(v.string()),
         userId: v.optional(v.string()),
     })
         .index("by_scope_key", ["scope", "key"])
+        .index("by_scope_threadId", ["scope", "threadId"])
         .index("by_expiresAt", ["expiresAt"])
         .index("by_leaseExpiresAt", ["leaseExpiresAt"])
         .index("by_userId", ["userId"]),

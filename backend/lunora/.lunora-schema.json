@@ -10798,6 +10798,12 @@
           "optional": false,
           "unique": false
         },
+        "threadId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "userId": {
           "kind": "string",
           "nullable": false,
@@ -10822,6 +10828,13 @@
           "fields": [
             "scope",
             "key"
+          ],
+          "unique": false
+        },
+        "by_scope_threadId": {
+          "fields": [
+            "scope",
+            "threadId"
           ],
           "unique": false
         },

@@ -7,6 +7,7 @@ import {
     failedSendMessage,
     failedSendOutcome,
     MAY_HAVE_BEEN_SENT_NOTICE,
+    replyCheckAnnouncement,
     shouldKeepClientMessageId,
     STILL_SENDING_MESSAGE,
     STOPPED_BEFORE_SENDING_MESSAGE,
@@ -45,10 +46,28 @@ describe(shouldKeepClientMessageId, () => {
     });
 });
 
+describe(replyCheckAnnouncement, () => {
+    it("says sent only for a reply found in the chat", () => {
+        expect(replyCheckAnnouncement("confirmed")).toContain("Message sent");
+    });
+
+    it("says the message may have been sent, and where to check, when no reply could be confirmed", () => {
+        const spoken = replyCheckAnnouncement("unconfirmed");
+
+        expect(spoken).toContain("may have been sent");
+        expect(spoken).toContain("chat history");
+        expect(spoken).not.toContain("Message sent");
+    });
+});
+
 describe(failedSendAnnouncement, () => {
     it("says a refusal, or a send that never went out, was not sent", () => {
         expect(failedSendAnnouncement(new ChatError("Rate limited", { isRefusal: true }), "requested")).toContain("Message not sent");
         expect(failedSendAnnouncement(new ChatError("Your sign-in expired."), "before-request")).toContain("Message not sent");
+    });
+
+    it("does not say not sent when an earlier try may have been saved, even for a refusal", () => {
+        expect(failedSendAnnouncement(new ChatError("Rate limited", { isRefusal: true }), "requested", true)).toContain("Could not confirm");
     });
 
     it("does not claim a try with no answer was not sent", () => {

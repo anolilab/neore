@@ -440,6 +440,17 @@ const threadLockedResponse = (): Response => Response.json({ code: THREAD_LOCKED
 /** The code of a 404 for a thread the caller may not reach, so a client tells it from an endpoint that does not exist. */
 const THREAD_NOT_FOUND_CODE = "THREAD_NOT_FOUND";
 
+/** The answer for the error a stream's own gate throws when the chat refused the write after the send's gate passed. */
+const startRefusalOf = (error: unknown): Response | undefined => {
+    if ((error as { data?: { code?: unknown } } | null)?.data?.code === THREAD_LOCKED_CODE) {
+        return threadLockedResponse();
+    }
+
+    return (error as { code?: unknown } | null)?.code === "NOT_FOUND"
+        ? Response.json({ code: THREAD_NOT_FOUND_CODE, error: "Thread not found" }, { status: 404 })
+        : undefined;
+};
+
 /** The answer to an attach whose safe window closed before its save: a conflict the client can retry, not a server error. */
 const attachWindowExpiredResponse = (): Response => Response.json({ error: ATTACH_WINDOW_EXPIRED_MESSAGE }, { status: 409 });
 
@@ -1857,15 +1868,28 @@ const runChatStartOnShard = async (
                 goalId = started.goalId;
             }
 
-            streamId = await context.runMutation(internal.chat.streaming.createStreamWithMessage, {
-                ...(goalId && { goalId }),
-                messageId,
-                ...(startClaim !== undefined && { startClaim }),
-                streamingConfig,
-                threadId,
-                ...(body.unlockProof !== undefined && { unlockProof: body.unlockProof }),
-                userId,
-            });
+            try {
+                streamId = await context.runMutation(internal.chat.streaming.createStreamWithMessage, {
+                    ...(goalId && { goalId }),
+                    messageId,
+                    ...(startClaim !== undefined && { startClaim }),
+                    streamingConfig,
+                    threadId,
+                    ...(body.unlockProof !== undefined && { unlockProof: body.unlockProof }),
+                    userId,
+                });
+            } catch (error) {
+                // A lock or a revoked share that landed after the send's gate passed: the stream's own check refused it.
+                const refusal = startRefusalOf(error);
+
+                if (refusal !== undefined) {
+                    await releaseStartClaim();
+
+                    return refusal;
+                }
+
+                throw error;
+            }
 
             streamToken = await createStreamToken(streamId!, userId, threadId, signingSecret);
 

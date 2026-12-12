@@ -127,7 +127,8 @@ export const startChat = async (input: { body: StartChatBody; fetch: Fetch; gate
 
             const details = errorDetails(body);
             // A locked chat answers `{ code: "THREAD_LOCKED", error: "<sentence>" }`: the code is its own field.
-            const bodyCode = (body as { code?: unknown }).code;
+            // A code a mutation threw (a lock that landed after the send's check) sits under `data.code` instead.
+            const bodyCode = (body as { code?: unknown }).code ?? (body as { data?: { code?: unknown } }).data?.code;
             const code = details.code ?? (isErrorCode(bodyCode) ? bodyCode.toLowerCase() : undefined);
             const { message } = details;
 

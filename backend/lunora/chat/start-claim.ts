@@ -239,7 +239,7 @@ export const claimChatStart = internalMutation
             const outcome =
                 thread === null || thread.deleted === true || thread.deletingAt !== undefined
                     ? "denied"
-                    : await threadGateOutcome(ctx, { level: "write", threadId: record.threadId as Id<"threads">, unlockProof, userId });
+                    : await threadGateOutcome(ctx, { level: "write", primary: true, threadId: record.threadId as Id<"threads">, unlockProof, userId });
 
             if (outcome !== "ok") {
                 return { outcome };
@@ -371,6 +371,8 @@ export const recordStartSaved = async (
     await patchRow(ctx.db, "idempotencyClaims", existing, {
         expiresAt: Math.max(existing.expiresAt, Date.now() + CHAT_START_SAVED_TTL_MS),
         result: JSON.stringify({ ...record, ...saved } satisfies StartRecord),
+        // Indexed by chat, so deleting the chat for good takes its saved ids with it (`purgeClaimsOfThread`).
+        threadId: saved.threadId,
     });
 };
 

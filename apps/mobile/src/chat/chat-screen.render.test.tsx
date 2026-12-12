@@ -608,10 +608,11 @@ describe("the chat screen's composer", () => {
 
         await act(async () => {
             harness.settleStart?.(new ChatError("The message was refused.", { isRefusal: true }));
-            // Recovery announces last: the failed send has settled once it has.
-            await vi.waitFor(() => {
-                expect(harness.announcements.some((message) => message.startsWith("Message not sent"))).toBe(true);
-            });
+        });
+
+        // The send has settled once the composer is out of its working state; recovery ran before that.
+        await vi.waitFor(() => {
+            expect(mounted.container?.textContent).not.toContain("Working");
         });
 
         expect(returnedPrompts.list("t1")).toStrictEqual([]);

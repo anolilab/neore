@@ -35,9 +35,22 @@ export const STOPPED_BEFORE_SENDING_MESSAGE = "The send was stopped before it wa
 /** The start of the reason of a send stopped after a try went out. */
 export const STOPPED_MESSAGE = "The send was stopped.";
 
+/**
+ * What a screen reader is told once the checks of a send with no reply stream end: "sent" only when its reply was found in the
+ * chat. Without one, the message may or may not have been sent, and the chat's history is where to look.
+ */
+export const replyCheckAnnouncement = (outcome: "confirmed" | "unconfirmed"): string => {
+    if (outcome === "confirmed") {
+        return "Message sent. The reply is in the chat.";
+    }
+
+    return "The message may have been sent, but no reply could be confirmed. Open the chat history to check.";
+};
+
 /** What a screen reader is told when a send did not go through: certain only when the server refused it or no try went out. */
-export const failedSendAnnouncement = (error: unknown, stage: SendStage): string => {
-    const isCertain = stage !== "requested" || (error instanceof ChatError && error.isRefusal);
+export const failedSendAnnouncement = (error: unknown, stage: SendStage, hasEarlierTry = false): string => {
+    // An earlier try of this prompt may have been saved, whatever this one answered.
+    const isCertain = !hasEarlierTry && (stage !== "requested" || (error instanceof ChatError && error.isRefusal));
 
     return isCertain
         ? "Message not sent. Resend or discard it above the message box."

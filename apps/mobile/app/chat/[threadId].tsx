@@ -48,7 +48,15 @@ import { abortableSleep, afterStart, clientMessageIdFor, replyStreamOf, startWit
 import type { StreamDelta } from "@/chat/stream";
 import { relayReply } from "@/chat/stream";
 import type { SendStage } from "@/chat/unsent-send";
-import { failedSendAnnouncement, failedSendMessage, failedSendOutcome, MAY_HAVE_BEEN_SENT_NOTICE, shouldKeepClientMessageId, withoutUnsentRows } from "@/chat/unsent-send";
+import {
+    failedSendAnnouncement,
+    failedSendMessage,
+    failedSendOutcome,
+    MAY_HAVE_BEEN_SENT_NOTICE,
+    replyCheckAnnouncement,
+    shouldKeepClientMessageId,
+    withoutUnsentRows,
+} from "@/chat/unsent-send";
 import { useIsAppActive } from "@/chat/use-app-active";
 import { useReplyConfirmation } from "@/chat/use-reply-confirmation";
 import { loadConfig } from "@/lib/config";
@@ -74,6 +82,7 @@ const NEW_THREAD = "new";
 
 /** A new chat's screen moves to the chat its start opened, unless the send was stopped meanwhile (sign-out, leaving, a refusal). */
 const shouldMoveRoute = (routeThreadId: string, startedThreadId: string, signal: AbortSignal): boolean => routeThreadId !== startedThreadId && !signal.aborted;
+const ALREADY_RESENDING_MESSAGE = "This message is already being sent from another screen. Wait for it to finish.";
 const REFUSED_MESSAGE = "This chat is locked or no longer available.";
 const SHARE_FAILED_MESSAGE = "The message could not be shared. Try again.";
 const AWAIT_REPLY_MESSAGE = "Wait for the last reply to finish before sending another.";
@@ -528,12 +537,16 @@ const Chat = () => {
     const onConfirmationEnded = useCallback(() => {
         setError(withoutAwaitReply);
     }, []);
+    const onReplyChecked = useCallback((outcome: "confirmed" | "unconfirmed") => {
+        AccessibilityInfo.announceForAccessibility(replyCheckAnnouncement(outcome));
+    }, []);
     const isFocused = useIsFocused();
     const isAppActive = useIsAppActive();
     const { addConfirmation, confirmTick, isAwaitingReply } = useReplyConfirmation({
         fetchPage: fetchMessagePage,
         // Nobody sees a check's result behind another screen or with the app in the background.
         isPaused: !isFocused || !isAppActive,
+        onAnnounce: onReplyChecked,
         onEnded: onConfirmationEnded,
         onRefused: onConfirmationRefused,
         threadId,
@@ -594,7 +607,8 @@ const Chat = () => {
         const kept = {
             clientMessageId: shouldKeepClientMessageId(failure) ? clientMessageId : null,
             ...isMayHaveBeenSent && { mayHaveBeenSent: isMayHaveBeenSent },
-            reason: !isRefusal && isMayHaveBeenSent && !reason.includes(MAY_HAVE_BEEN_SENT_NOTICE) ? `${reason} ${MAY_HAVE_BEEN_SENT_NOTICE}` : reason,
+            // A refusal of this try says nothing of an earlier one that may have been saved.
+            reason: isMayHaveBeenSent && !reason.includes(MAY_HAVE_BEEN_SENT_NOTICE) ? `${reason} ${MAY_HAVE_BEEN_SENT_NOTICE}` : reason,
         };
 
         if (held) {
@@ -695,6 +709,8 @@ const Chat = () => {
 
         // Another screen is already resending this item: its answer settles it, and no second request starts beside it.
         if (resent && returnedPrompts.resending().has(resent.id)) {
+            setError(ALREADY_RESENDING_MESSAGE);
+
             return;
         }
 
@@ -790,9 +806,8 @@ const Chat = () => {
             // chat instead (the confirmation's read once `sending` ends). Its empty placeholder row goes.
             if (replyStream === undefined) {
                 writeRows((current) => withoutUnsentRows(current, [assistantId]));
-                addConfirmation({ holdsSend: false, messageId: started.messageId, steers: 0, threadId: started.threadId });
-                // Its reply is read from the chat afterwards, and may not exist: only the message is known to be saved.
-                AccessibilityInfo.announceForAccessibility("Message sent");
+                // Its reply is read from the chat afterwards and may not exist: what is said waits for those checks (`onReplyChecked`).
+                addConfirmation({ announces: true, holdsSend: false, messageId: started.messageId, steers: 0, threadId: started.threadId });
 
                 return;
             }
@@ -905,6 +920,19 @@ const Chat = () => {
                 return;
             }
 
+            // Another screen saw this chat refused: the prompt is not given back, and the person is told why, not left with a silent gap.
+            if (isRefused.current || returnedPrompts.isRefused(chatKey)) {
+                writeRows((current) => withoutUnsentRows(current, [userId, assistantId]));
+
+                if (resent) {
+                    returnedPrompts.remove(resent.id);
+                }
+
+                setError(REFUSED_MESSAGE);
+
+                return;
+            }
+
             settleFailedSend({
                 chat: chatKey,
                 clientMessageId,
@@ -919,7 +947,7 @@ const Chat = () => {
 
             // The failure is on the item, which a screen reader does not reach by itself: say where it is.
             if (!controller.signal.aborted && failedSendOutcome(progress.stage) !== "accepted") {
-                AccessibilityInfo.announceForAccessibility(failedSendAnnouncement(error_, progress.stage));
+                AccessibilityInfo.announceForAccessibility(failedSendAnnouncement(error_, progress.stage, resent?.mayHaveBeenSent === true));
             }
 
             // A failure that kept its prompt says why on the item; the notice is for one that has no item (the reply failed).

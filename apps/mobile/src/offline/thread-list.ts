@@ -10,7 +10,7 @@ export const OFFLINE_EMPTY_NOTICE = "You are offline and nothing is saved on thi
 export interface ThreadPage {
     continueCursor: string | null;
     isDone: boolean;
-    /** Locked threads are listed as stubs: their title is content, so they are never saved. */
+    /** Locked threads are listed as stubs: their title is content, so they are never saved. Threads being deleted are in it too: nothing of them stays. */
     lockedIds: ReadonlySet<string>;
     rows: ThreadRow[];
 }
@@ -45,7 +45,7 @@ export const persistThreadPage = (cache: ScopedCache | undefined, page: ThreadPa
 
     // A locked chat shows no content, and a prompt kept for it is content: it goes too, until a read of the chat succeeds.
     for (const lockedId of page.lockedIds) {
-        returnedPrompts.forget(lockedId);
+        returnedPrompts.forget(lockedId, startedAt);
     }
 
     if (isComplete) {

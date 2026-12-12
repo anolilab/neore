@@ -202,7 +202,7 @@ export const createStreamWithMessage = internalMutation
         // A lock that landed after the send passed its gate must not get a stream the worker would treat as proven: it is
         // refused here, in the transaction that would insert it, and the claim is not recorded either.
         if (startClaim) {
-            throwUnlessGranted(await threadGateOutcome(context, { level: "write", threadId: threadId as Id<"threads">, unlockProof, userId }));
+            throwUnlessGranted(await threadGateOutcome(context, { level: "write", primary: true, threadId: threadId as Id<"threads">, unlockProof, userId }));
         }
 
         // A new message in a thread ends the goal it was working toward (a goal's own rounds never come through here).

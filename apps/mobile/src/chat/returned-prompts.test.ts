@@ -126,14 +126,17 @@ describe(createReturnedPrompts, () => {
     it("lets a refused chat hold items again only for a read that began after the refusal", () => {
         const store = createReturnedPrompts();
 
+        const before = Date.now();
+
         store.forget("t1");
 
-        const refusedAt = Date.now();
+        const after = Date.now();
 
-        store.allow("t1", refusedAt - 1);
+        // A read that began before the refusal was recorded does not undo it; one that began after it does.
+        store.allow("t1", before - 1);
         expect(store.isRefused("t1")).toBe(true);
 
-        store.allow("t1", refusedAt + 1);
+        store.allow("t1", after + 1);
         expect(store.isRefused("t1")).toBe(false);
     });
 

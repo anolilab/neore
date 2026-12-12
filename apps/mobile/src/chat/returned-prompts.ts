@@ -32,8 +32,13 @@ export interface ReturnedPrompts {
     allow: (chat: string, readStartedAt: number) => void;
     /** Drops every item: sign-out. */
     clear: () => void;
-    /** Drops a chat's items: the server refused the chat, so none of them can be resent. */
-    forget: (chat: string) => void;
+
+    /**
+     * Drops a chat's items: the server refused the chat, so none of them can be resent. `observedAt` is when the refusal was
+     * seen (a list read's start): a read of the chat that began after it and succeeded has shown the chat open since, so a
+     * stale answer forgets nothing.
+     */
+    forget: (chat: string, observedAt?: number) => void;
     /** Whether the server refused the chat and nothing has read it since: no item is kept for it. */
     isRefused: (chat: string) => boolean;
     /** The chat's items, oldest first. The same array until the chat's items change. */
@@ -64,6 +69,7 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
     const listeners = new Set<() => void>();
     let counter = 0;
     const refused = new Map<string, number>();
+    const allowedFrom = new Map<string, number>();
     let resendingIds: ReadonlySet<string> = new Set();
 
     const notify = (): void => {
@@ -102,6 +108,8 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
             return id;
         },
         allow: (chat, readStartedAt) => {
+            allowedFrom.set(chat, Math.max(allowedFrom.get(chat) ?? -Infinity, readStartedAt));
+
             if ((refused.get(chat) ?? -Infinity) < readStartedAt) {
                 refused.delete(chat);
             }
@@ -109,10 +117,15 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
         clear: () => {
             chats.clear();
             refused.clear();
+            allowedFrom.clear();
             resendingIds = new Set();
             notify();
         },
-        forget: (chat) => {
+        forget: (chat, observedAt = Date.now()) => {
+            if ((allowedFrom.get(chat) ?? -Infinity) > observedAt) {
+                return;
+            }
+
             refused.set(chat, Date.now());
             replace(chat, []);
         },
