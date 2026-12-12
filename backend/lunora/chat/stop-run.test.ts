@@ -76,7 +76,7 @@ const fieldOf = async (id: string, key: string): Promise<unknown> => {
 const runningThread = async (): Promise<string> =>
     await run(async (context) => await context.db.insert("threads", { model: "m", status: "running", title: "t", userId: OWNER }));
 
-const insertStream = async (threadId: string, status: "done" | "streaming", extra: Record<string, unknown> = {}) =>
+const insertStream = async (threadId: string, status: "done" | "error" | "streaming", extra: Record<string, unknown> = {}) =>
     await run(
         async (context) =>
             await context.db.insert("persistentStreams", {
@@ -104,7 +104,7 @@ describe("stopRun", () => {
         // Claimed by a run that has not written for ten minutes: the case the force-stop is for.
         const streamId = await insertStream(threadId, "streaming", { runClaimedAt: Date.now() - 10 * 60_000 });
 
-        await expect(stopAs(OWNER, { streamId, threadId })).resolves.toStrictEqual({ stopped: true });
+        await expect(stopAs(OWNER, { streamId, threadId })).resolves.toStrictEqual({ status: "stopped", stopped: true });
         expect(await fieldOf(streamId, "status")).toBe("done");
         expect(await fieldOf(streamId, "stoppedAt")).toEqual(expect.any(Number));
         expect(await fieldOf(threadId, "status")).toBe("abort");
@@ -118,7 +118,7 @@ describe("stopRun", () => {
         const oldRun = await insertStream(threadId, "done");
         const newRun = await insertStream(threadId, "streaming", { messageId: "m2" });
 
-        await expect(stopAs(OWNER, { streamId: oldRun, threadId })).resolves.toStrictEqual({ stopped: false });
+        await expect(stopAs(OWNER, { streamId: oldRun, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
         expect(await fieldOf(newRun, "status")).toBe("streaming");
         expect(await fieldOf(threadId, "status")).toBe("running");
     });
@@ -164,14 +164,14 @@ describe("stopRun", () => {
         const threadId = await groupThread([]);
         const streamId = await insertStream(threadId, "streaming");
 
-        await expect(stopAs(OWNER, { streamId, threadId })).resolves.toStrictEqual({ stopped: true });
+        await expect(stopAs(OWNER, { streamId, threadId })).resolves.toStrictEqual({ status: "stopped", stopped: true });
     });
 
     it("answers a late retry in a group chat with stopped: false, not a conflict", async () => {
         const threadId = await groupThread([{ addedAt: 1, skillId: "skill-1" }]);
         const ended = await insertStream(threadId, "done");
 
-        await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ stopped: false });
+        await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "finished", status: "done", stopped: false });
     });
 
     it("refuses a run while an app edit is generating in the thread", async () => {
@@ -192,12 +192,27 @@ describe("stopRun", () => {
         expect(await fieldOf(streamId, "status")).toBe("streaming");
     });
 
+    it("answers a repeated stop of the thread's latest ended run with its final status, each time", async () => {
+        const threadId = await runningThread();
+        const ended = await insertStream(threadId, "error");
+
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "finished", status: "error", stopped: false });
+        }
+    });
+
+    it("answers a string that is no stream id as not found", async () => {
+        const threadId = await runningThread();
+
+        await expect(stopAs(OWNER, { streamId: "not-a-run", threadId })).resolves.toStrictEqual({ outcome: "not_found", stopped: false });
+    });
+
     it("stops nothing for an id that is not a run of this thread", async () => {
         const threadId = await runningThread();
         const otherThread = await runningThread();
         const elsewhere = await insertStream(otherThread, "streaming");
 
-        await expect(stopAs(OWNER, { streamId: elsewhere, threadId })).resolves.toStrictEqual({ stopped: false });
+        await expect(stopAs(OWNER, { streamId: elsewhere, threadId })).resolves.toStrictEqual({ outcome: "not_found", stopped: false });
         expect(await fieldOf(elsewhere, "status")).toBe("streaming");
     });
 

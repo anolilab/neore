@@ -97,6 +97,7 @@ import { checkRateLimit, createRatelimit, getRateLimitKey, getUserTier } from ".
 import { threadsLinkedToReference } from "../source-control/pr-threads";
 import { mediaJobStamp } from "./media-abandon";
 import { hasLiveStream } from "./streaming/persistent/library";
+import { readRunStopOutcome } from "./streaming/persistent/run-outcome";
 import type { FalAudioResponse } from "./lib/fal-media-parsing";
 import { extractFalAudioUrl, resolveFalVideoUrl } from "./lib/fal-media-parsing";
 import { canRunPaidModel, INTERNAL_PREFIX_RE, readRunPlan, setRunOrganizationId } from "./lib/agent-run";
@@ -5861,7 +5862,15 @@ export const abortThreadStream = authMutation
 export const stopRun = authMutation
     .use(rateLimit("chat/update"))
     .input({ streamId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
-    .output(v.object({ stopped: v.boolean() }))
+    .output(
+        v.object({
+            /** When nothing was stopped: the run had ended as the thread's latest (`finished`), a newer run replaced it, or it is not a run of this thread. */
+            outcome: v.optional(v.union(v.literal("finished"), v.literal("superseded"), v.literal("not_found"))),
+            /** `stopped` when this call ended the run, else the ended run's final status (`done`, `error`, `timeout`). */
+            status: v.optional(v.string()),
+            stopped: v.boolean(),
+        }),
+    )
     .mutation(async ({ args: { streamId, threadId }, ctx: context }) => {
         const { userId } = context.user;
 
@@ -5871,11 +5880,19 @@ export const stopRun = authMutation
 
         const stopped = await context.runMutation(internal.chat.streaming.persistent.library.stopActiveForThread, { streamId, threadId });
 
-        const subAgents = stopped && !(await hasLiveStream(context, threadId)) ? await cancelSubAgentRunsForStop(context, threadId, userId) : 0;
+        if (!stopped) {
+            const state = await readRunStopOutcome(context, threadId, streamId);
+
+            context.log.event("chat.stop_run", { outcome: state.outcome, stopped });
+
+            return { stopped, ...state };
+        }
+
+        const subAgents = (await hasLiveStream(context, threadId)) ? 0 : await cancelSubAgentRunsForStop(context, threadId, userId);
 
         context.log.event("chat.stop_run", { stopped, subAgents });
 
-        return { stopped };
+        return { status: "stopped", stopped };
     });
 
 /**
