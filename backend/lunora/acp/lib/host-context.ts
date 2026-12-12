@@ -131,15 +131,7 @@ interface Candidate {
  * finds one: its redaction is the text (its placeholders go with it). Readings that find one and disagree about what to replace:
  * the whole entry is held back. A secret that spans lines is found as it is in any scan.
  */
-const clean = (entry: string): { redacted: boolean; text: string } => {
-    // A placeholder's name is meant to name a variable, but a literal secret can be written in its shape (`{{ghp_...}}`): the
-    // readings below drop every placeholder whole, so a name that is itself secret-shaped is replaced first.
-    const raw = entry.replaceAll(PLACEHOLDER, (placeholder) => {
-        const name = placeholder.slice(2, -2);
-
-        return redactSecrets(name) === name ? placeholder : REDACTED;
-    });
-    const nameRedacted = raw !== entry;
+const clean = (raw: string): { redacted: boolean; text: string } => {
     const stripped = raw.replaceAll(CONTROL_CHARACTERS, "");
     const found: string[] = [];
 
@@ -159,7 +151,16 @@ const clean = (entry: string): { redacted: boolean; text: string } => {
     }
 
     if (found.length === 0) {
-        return { redacted: nameRedacted, text: stripped };
+        // The readings drop every placeholder whole, so a literal secret written in the shape of a placeholder name (`{{ghp_...}}`)
+        // is in none of them. A name that is itself secret-shaped is replaced here, on the control-stripped text (a control can
+        // split a key inside the braces, and the placeholder only forms once it is gone).
+        const named = stripped.replaceAll(PLACEHOLDER, (placeholder) => {
+            const name = placeholder.slice(2, -2);
+
+            return redactSecrets(name) === name ? placeholder : REDACTED;
+        });
+
+        return { redacted: named !== stripped, text: named };
     }
 
     // The readings differ only in where a stand-in stood (nothing or a space): the same secret replaced in all is no conflict.
