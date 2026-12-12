@@ -1,6 +1,6 @@
 /**
  * The reply an HTML answer page can send back: text for the thread's composer, which the person reads and sends. The page is
- * untrusted, so the host takes a reply only from the newest preview frame, only of the exact shape below, with the text cut
+ * untrusted, so the host takes a reply only from the preview frame on screen, only of the exact shape below, with the text cut
  * down to plain characters, a few per frame, and only while the person has just acted on the page.
  */
 
@@ -74,22 +74,22 @@ export const createReplyGate = (limit: number = PREVIEW_REPLY_MAX_PER_FRAME) => 
 
 /**
  * The text to put in the composer for a message from the frame `frameKey`, or `undefined` when it is refused: not a reply, not
- * from the newest frame (an outgoing document's reply is stale), over the frame's limit, or sent with no recent action by the person.
+ * from the frame on screen (a frame still loading behind it, or one already replaced, is not what the person is using), over the frame's limit, or sent with no recent action by the person.
  */
 export const acceptPreviewReply = ({
     data,
     frameKey,
     gate,
     hasRecentUserAction,
-    newestKey,
+    visibleKey,
 }: {
     data: unknown;
     frameKey: number;
     gate: (frameKey: number) => boolean;
     hasRecentUserAction: boolean;
-    newestKey: number;
+    visibleKey: number;
 }): string | undefined => {
-    if (frameKey !== newestKey || !hasRecentUserAction) {
+    if (frameKey !== visibleKey || !hasRecentUserAction) {
         return undefined;
     }
 

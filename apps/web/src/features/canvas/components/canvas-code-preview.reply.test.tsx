@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 
 /**
- * A reply from an HTML answer page goes to its thread's composer, and only when it comes from the newest preview frame in the
- * exact shape, within the frame's limit.
+ * A reply from an HTML answer page goes to its thread's composer, and only when it comes from the preview frame on screen. The
+ * shape and limit rules are tested with the parser (`preview-reply.test.ts`).
  */
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { PREVIEW_REPLY_MAX_PER_FRAME } from "../lib/preview-reply";
 import { PREVIEW_MESSAGE_SOURCE } from "../lib/preview-srcdoc";
 
 vi.mock("@lingui/react/macro", () => {
@@ -50,20 +49,23 @@ const deliver = (source: MessageEventSource | null, data: unknown) => {
     });
 };
 
+const element = (content: string, threadId: string | null) => (
+    <CanvasCodePreview content={content} language="html" threadId={threadId ?? undefined} title="Answer" />
+);
+
 const mount = (threadId: string | null = "thread-1") => {
-    render(<CanvasCodePreview content="<p>x</p>" language="html" threadId={threadId ?? undefined} title="Answer" />);
+    const view = render(element("<p>x</p>", threadId));
 
-    const frame = screen.getByTitle<HTMLIFrameElement>("Preview of Answer");
-
-    return { frameWindow: frame.contentWindow };
+    return { frameWindow: screen.getByTitle<HTMLIFrameElement>("Preview of Answer").contentWindow, view };
 };
 
 afterEach(() => {
     prefillComposer.mockReset();
+    vi.useRealTimers();
 });
 
 describe("a reply from the preview page", () => {
-    it("goes to the thread's composer when it comes from the newest frame", () => {
+    it("goes to the thread's composer when it comes from the frame on screen", () => {
         const { frameWindow } = mount();
 
         deliver(frameWindow, reply("Option B"));
@@ -80,17 +82,6 @@ describe("a reply from the preview page", () => {
         expect(prefillComposer).not.toHaveBeenCalled();
     });
 
-    it("is ignored when its shape is wrong", () => {
-        const { frameWindow } = mount();
-
-        deliver(frameWindow, reply(7));
-        deliver(frameWindow, reply("x", { type: "render" }));
-        deliver(frameWindow, reply("x", { source: "other" }));
-        deliver(frameWindow, reply("a".repeat(2001)));
-
-        expect(prefillComposer).not.toHaveBeenCalled();
-    });
-
     it("is ignored when the preview has no thread to answer into", () => {
         const { frameWindow } = mount(null);
 
@@ -99,13 +90,33 @@ describe("a reply from the preview page", () => {
         expect(prefillComposer).not.toHaveBeenCalled();
     });
 
-    it("stops after the frame's limit", () => {
-        const { frameWindow } = mount();
+    it("comes only from the frame on screen while a replacement loads behind it, and from the replacement once it is shown", () => {
+        vi.useFakeTimers();
 
-        for (let sent = 0; sent <= PREVIEW_REPLY_MAX_PER_FRAME; sent += 1) {
-            deliver(frameWindow, reply(`Option ${String(sent)}`));
-        }
+        const { view } = mount();
 
-        expect(prefillComposer).toHaveBeenCalledTimes(PREVIEW_REPLY_MAX_PER_FRAME);
+        view.rerender(element("<p>y</p>", "thread-1"));
+        act(() => {
+            vi.advanceTimersByTime(200);
+        });
+
+        const [onScreen, loading] = screen.getAllByTitle<HTMLIFrameElement>("Preview of Answer");
+
+        expect(loading).toBeDefined();
+
+        deliver(loading?.contentWindow ?? null, reply("From the hidden frame"));
+        deliver(onScreen?.contentWindow ?? null, reply("From the visible frame"));
+
+        expect(prefillComposer.mock.calls).toStrictEqual([["thread-1", "From the visible frame"]]);
+
+        // The replacement reports it has rendered: it takes the screen and the old frame goes.
+        deliver(loading?.contentWindow ?? null, { source: PREVIEW_MESSAGE_SOURCE, type: "rendered" });
+        deliver(onScreen?.contentWindow ?? null, reply("From the old frame"));
+        deliver(loading?.contentWindow ?? null, reply("From the new frame"));
+
+        expect(prefillComposer.mock.calls).toStrictEqual([
+            ["thread-1", "From the visible frame"],
+            ["thread-1", "From the new frame"],
+        ]);
     });
 });

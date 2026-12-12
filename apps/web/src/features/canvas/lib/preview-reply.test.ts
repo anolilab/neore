@@ -54,14 +54,14 @@ describe(createReplyGate, () => {
 });
 
 describe(acceptPreviewReply, () => {
-    const base = { data: reply("Yes"), frameKey: 3, hasRecentUserAction: true, newestKey: 3 };
+    const base = { data: reply("Yes"), frameKey: 3, hasRecentUserAction: true, visibleKey: 3 };
 
-    it("gives the text of a reply from the newest frame", () => {
+    it("gives the text of a reply from the frame on screen", () => {
         expect(acceptPreviewReply({ ...base, gate: createReplyGate() })).toBe("Yes");
     });
 
-    it("refuses a reply from a frame that is not the newest", () => {
-        expect(acceptPreviewReply({ ...base, gate: createReplyGate(), newestKey: 4 })).toBeUndefined();
+    it("refuses a reply from a frame that is not on screen", () => {
+        expect(acceptPreviewReply({ ...base, gate: createReplyGate(), visibleKey: 4 })).toBeUndefined();
     });
 
     it("refuses a reply sent with no recent action by the person", () => {

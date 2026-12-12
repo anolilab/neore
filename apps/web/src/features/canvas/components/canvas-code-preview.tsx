@@ -179,7 +179,7 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
                           frameKey: sourceKey,
                           gate: replyGateRef.current,
                           hasRecentUserAction: hasRecentUserAction(),
-                          newestKey: (currentPending ?? currentActive).key,
+                          visibleKey: currentActive.key,
                       });
 
             if (reply !== undefined && replyThreadId !== undefined) {
