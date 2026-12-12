@@ -286,4 +286,27 @@ describe("PullRequestView refresh failure", () => {
         expect(screen.getByText("Failure notice")).toBeTruthy();
         grant.current = 0;
     });
+
+    it("does not bring the denied page back when a later read fails some other way and the query still holds the old response", () => {
+        const held = { detail, leftOut: [], status: "ok" };
+
+        pull.current = { data: held, isError: false };
+
+        const view = renderView();
+
+        pull.current = { data: held, error: { code: "UNAUTHORIZED" }, isError: true };
+        renderAgain(view);
+        // The next read fails with a plain error; the query keeps the response it had from before the denial.
+        pull.current = { data: held, error: new Error("offline"), isError: true };
+        renderAgain(view);
+
+        expect(screen.queryByText("Saved title")).toBeNull();
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+
+        // A read that brings a new response shows it again.
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+        renderAgain(view);
+
+        expect(screen.getByText("Saved title")).toBeTruthy();
+    });
 });

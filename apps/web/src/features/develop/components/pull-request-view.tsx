@@ -69,13 +69,26 @@ const PullRequestView = ({
 
     // A read that threw because access is gone (the session ended, or the host refuses) leaves nothing of the page to show or to keep.
     const thrownDenial = pull.isError ? codedDenial(pull.error) : undefined;
+    // The response the query still holds from before the denial: it stays hidden until a read brings another one, whatever the next
+    // failure is (the query keeps its last good data through errors).
+    const [denied, setDenied] = useState<{ data: typeof pull.data; owner: string; status: "forbidden" | "signed_out" } | undefined>();
+    // eslint-disable-next-line unicorn/no-declarations-before-early-exit -- read by the early exit below it
+    const stillDenied = denied !== undefined && denied.owner === owner && denied.data === pull.data;
 
     if (thrownDenial !== undefined) {
         if (heldPage !== undefined) {
             setKept(undefined);
         }
 
+        if (denied === undefined || denied.data !== pull.data || denied.status !== thrownDenial || denied.owner !== owner) {
+            setDenied({ data: pull.data, owner, status: thrownDenial });
+        }
+
         return <FailureNotice label={host.label} status={thrownDenial} />;
+    }
+
+    if (stillDenied && denied !== undefined) {
+        return <FailureNotice label={host.label} status={denied.status} />;
     }
 
     // A response that names the account it was read under is shown only to that account: the session the page holds can have moved on.
