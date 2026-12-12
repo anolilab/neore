@@ -450,6 +450,48 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         expect(screen.getByText("An earlier revision is shown; the latest could not be loaded.")).toBeTruthy();
     });
 
+    it.each([
+        ["head", { baseBranch: "main", baseSha: "s", headSha: "z".repeat(40) }],
+        ["base commit", { baseBranch: "main", baseSha: "other", headSha: HEAD_A }],
+        ["base branch", { baseBranch: "release", baseSha: "s", headSha: HEAD_A }],
+    ])("offers no copy link and no comment while the files read reports another %s than the header, until the header names it", async (_name, reported) => {
+        getFiles.mockResolvedValueOnce({ ...read([file]), comparison: reported });
+        asked.head = HEAD_A;
+        asked.base = "main";
+
+        const client = new QueryClient();
+        const tabFor = (baseBranch: string, baseSha: string, headSha: string) => (
+            <QueryClientProvider client={client}>
+                <FilesTab
+                    address={{ number: 7, repository: "octo/hello" }}
+                    baseBranch={baseBranch}
+                    baseSha={baseSha}
+                    capabilities={{ groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never}
+                    fileCount={1}
+                    fileLimit={3000}
+                    headSha={headSha}
+                    hostLabel="GitHub"
+                    leftOut={0}
+                    pullUrl={PULL}
+                    showDiff
+                />
+            </QueryClientProvider>
+        );
+        const { rerender } = render(tabFor("main", "s", HEAD_A));
+
+        fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
+        await screen.findByText("+new", { exact: true });
+
+        expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
+
+        // The header refresh lands and names the comparison the files were read at: the actions are offered.
+        rerender(tabFor(reported.baseBranch, reported.baseSha, reported.headSha));
+
+        expect(await screen.findByRole("button", { name: "Copy link to the new file, line 1" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Comment on line 1" })).toBeTruthy();
+    });
+
     it("keeps the viewed mark off, and unwritten, while the patch on screen was compared with another base branch, and on again once the new one is in", async () => {
         const second: { resolve?: (value: unknown) => void } = {};
 
