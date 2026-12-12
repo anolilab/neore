@@ -7,7 +7,8 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
-import { getReviewThreads } from "./review-functions";
+import { DEVELOP_DRIVER } from "./develop-driver";
+import { getReviewThreads, setFileViewed } from "./review-functions";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -88,5 +89,35 @@ describe("the review conversation read", () => {
             .action(getReviewThreads as never, { number: 7, repository: "octo/hello" } as never);
 
         expect(result).toMatchObject({ status: "ok", threads: [{ commentCount: 500, commentsComplete: false, id: "t" }] });
+    });
+});
+
+describe("a viewed mark made against the comparison the reviewer saw", () => {
+    const seen = { baseBranch: "main", baseSha: "base1", headSha: "head1" };
+    const mark = async (expected: typeof seen) =>
+        (await harness
+            .withIdentity({ userId: "user-a" })
+            .action(setFileViewed as never, { expected, number: 7, path: "a.ts", repository: "octo/hello", viewed: true } as never)) as any;
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("is applied while the pull request is still at that comparison", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
+
+        const setViewed = vi.spyOn(DEVELOP_DRIVER, "setViewed").mockResolvedValue();
+
+        expect(await mark(seen)).toMatchObject({ status: "ok" });
+        expect(setViewed).toHaveBeenCalledTimes(1);
+    });
+
+    it("is refused, and not applied, once the pull request has moved on from it", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue({ ...seen, headSha: "head2" });
+
+        const setViewed = vi.spyOn(DEVELOP_DRIVER, "setViewed").mockResolvedValue();
+
+        expect(await mark(seen)).toMatchObject({ status: "rejected" });
+        expect(setViewed).not.toHaveBeenCalled();
     });
 });

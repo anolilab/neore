@@ -41,6 +41,13 @@ interface FileEntry {
     status: string;
 }
 
+/** The comparison a row's patch was shown at: sent with a viewed mark, which the host refuses once the pull request has left it. */
+interface SeenComparison {
+    baseBranch: string;
+    baseSha: string;
+    headSha: string;
+}
+
 interface ReviewContext {
     address: PullRequestAddress;
     /** The pull request's current base branch, which a line link on the host's page is only right for while the patch was compared with it. */
@@ -72,7 +79,7 @@ interface ReviewContext {
 interface FileReview {
     draftComments: DraftCommentEntry[];
     locked: boolean;
-    onToggleViewed: (path: string, viewed: boolean) => void;
+    onToggleViewed: (path: string, viewed: boolean, seen: SeenComparison) => void;
     threads: ReviewThread[];
     viewed: ViewedState | undefined;
     viewedPending: boolean;
@@ -147,13 +154,15 @@ const markViewed = async ({
     mutateAsync,
     next,
     path,
+    seen,
     setError,
     setPending,
 }: {
     messages: { write: (result: WriteResult) => string };
-    mutateAsync: (input: { path: string; viewed: boolean }) => Promise<WriteResult>;
+    mutateAsync: (input: { expected: SeenComparison; path: string; viewed: boolean }) => Promise<WriteResult>;
     next: boolean;
     path: string;
+    seen: SeenComparison;
     setError: Dispatch<SetStateAction<string | null>>;
     setPending: Dispatch<SetStateAction<ReadonlySet<string>>>;
 }): Promise<void> => {
@@ -161,7 +170,7 @@ const markViewed = async ({
     setPending((current: ReadonlySet<string>) => new Set(current).add(path));
 
     try {
-        const outcome = await mutateAsync({ path, viewed: next });
+        const outcome = await mutateAsync({ expected: seen, path, viewed: next });
 
         if (outcome.status !== "ok") {
             setError(messages.write(outcome));
@@ -333,7 +342,11 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                             id={checkboxId}
                             onCheckedChange={(checked) => {
                                 if (comparisonCurrent) {
-                                    review.onToggleViewed(file.path, checked);
+                                    review.onToggleViewed(file.path, checked, {
+                                        baseBranch: context.patchBase,
+                                        baseSha: context.patchBaseSha ?? "",
+                                        headSha: context.patchSha,
+                                    });
                                 }
                             }}
                         />
@@ -556,8 +569,8 @@ const FilesTabContent = ({
     ]);
     const { mutateAsync: setViewedMark } = actions.setViewed;
     const onToggleViewed = useCallback(
-        (path: string, next: boolean) => {
-            void markViewed({ messages, mutateAsync: setViewedMark, next, path, setError: setViewedError, setPending: setViewedPending });
+        (path: string, next: boolean, seen: SeenComparison) => {
+            void markViewed({ messages, mutateAsync: setViewedMark, next, path, seen, setError: setViewedError, setPending: setViewedPending });
         },
         [messages, setViewedMark],
     );

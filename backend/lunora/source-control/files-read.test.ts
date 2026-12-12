@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { readCommitsPage, readFilesPage } from "./files-read";
+import { readCommitsPage, readFilesPage, requireComparison } from "./files-read";
 import type { HostRequest } from "./origin-fetch";
 
 const REF = { number: 7, repository: "octo/hello" };
@@ -67,5 +67,23 @@ describe("readFilesPage", () => {
             status: 409,
         });
         await expect(readCommitsPage(driver(at("h2")), request, REF, 2, at("h1"))).rejects.toMatchObject({ status: 409 });
+    });
+});
+
+describe("requireComparison", () => {
+    const reading = (current: ReturnType<typeof at>) => {
+        return { readComparison: vi.fn(async () => current) };
+    };
+
+    it("lets a write through while the pull request is still at the comparison the reviewer saw", async () => {
+        await expect(requireComparison(reading(at("h1")), request, REF, at("h1"))).resolves.toBeUndefined();
+    });
+
+    it.each([
+        ["a push", at("h2")],
+        ["a retarget", at("h1", "base1", "release")],
+        ["the base moving", at("h1", "base2")],
+    ])("refuses a write queued for a comparison that %s has since left, instead of applying it", async (_name, current) => {
+        await expect(requireComparison(reading(current), request, REF, at("h1"))).rejects.toMatchObject({ status: 409 });
     });
 });

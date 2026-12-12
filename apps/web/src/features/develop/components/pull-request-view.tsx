@@ -9,7 +9,7 @@ import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
 import { ExternalLink } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { safeExternalUrl } from "../lib/format";
 import type { DevelopTab } from "../lib/search";
@@ -102,6 +102,19 @@ const PullRequestView = ({
         }
     }, [held.count, held.query, owner, thrownDenial]);
 
+    // A successful refresh takes the focused header Try again button away: focus that was on it and fell to the document goes to the header.
+    const header = useRef<HTMLElement>(null);
+    const retryFocused = useRef(false);
+
+    useLayoutEffect(() => {
+        if (!retryFocused.current || (document.activeElement !== null && document.activeElement !== document.body)) {
+            return;
+        }
+
+        retryFocused.current = false;
+        header.current?.focus();
+    });
+
     if (thrownDenial !== undefined || remembered !== undefined) {
         if (heldPage !== undefined) {
             setKept(undefined);
@@ -152,7 +165,7 @@ const PullRequestView = ({
 
     return (
         <article aria-labelledby="develop-pr-title" className="space-y-4">
-            <header className="space-y-2">
+            <header className="focus-visible:ring-ring space-y-2 rounded-sm outline-none focus-visible:ring-2" ref={header} tabIndex={-1}>
                 <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={detail.state === "open" ? "default" : "secondary"}>
                         {detail.draft && detail.state === "open" ? t`Draft` : stateLabels[detail.state]}
@@ -190,7 +203,19 @@ const PullRequestView = ({
                         {t`Could not refresh this ${requestNoun} from ${host.label}. What you see may be out of date.`}
                     </p>
                     {/* Reads the header again in place: the tabs stay mounted, so what is being typed in them is kept. */}
-                    <Button disabled={pull.isFetching} focusableWhenDisabled onClick={() => pull.refetch()} size="sm" variant="outline">
+                    <Button
+                        disabled={pull.isFetching}
+                        focusableWhenDisabled
+                        onBlur={() => {
+                            retryFocused.current = false;
+                        }}
+                        onClick={() => pull.refetch()}
+                        onFocus={() => {
+                            retryFocused.current = true;
+                        }}
+                        size="sm"
+                        variant="outline"
+                    >
                         {t`Try again`}
                     </Button>
                 </div>

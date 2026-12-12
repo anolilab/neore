@@ -723,6 +723,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         fireEvent.click(screen.getByRole("checkbox", checkbox));
 
         expect(setViewed).toHaveBeenCalledTimes(1);
+        // The mark names the comparison the box was shown for, so the host can refuse it once the pull request has left it.
+        expect(setViewed).toHaveBeenCalledWith({ expected: { baseBranch: "release", baseSha: "s", headSha: HEAD_A }, path: file.path, viewed: true });
     });
 
     it("lists an old-side pending comment apart, as not verifiable, when this view did not save it, and does not guess its base from the diff on screen", async () => {

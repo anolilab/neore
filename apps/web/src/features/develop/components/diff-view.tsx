@@ -126,7 +126,7 @@ const DiffView = ({
                                 // A line's position within one comparison is its identity there; another comparison's row at the same position is
                                 // another line, so it is a new row (a focused control on it is not carried over to mean something else).
 
-                                key={`${patchSha}\u{0}${patchBase}\u{0}${row.target === null ? `#${String(index)}` : `${row.target.side}:${String(row.target.line)}:${row.text}`}`}
+                                key={`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}\u{0}${row.target === null ? `#${String(index)}` : `${row.target.side}:${String(row.target.line)}:${row.text}`}`}
                                 onCopy={copy}
                                 onFocusLost={onLinkFocusLost}
                                 row={row}

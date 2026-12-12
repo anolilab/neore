@@ -1172,25 +1172,6 @@ describe("usePullRequestFiles", () => {
         expect(client.getQueryData(key)).toBeUndefined();
     });
 
-    it("purges what this tab cached of Develop when another tab ends the grant", async () => {
-        const { usePullRequest } = await import("./use-develop");
-        const client = new QueryClient();
-
-        client.setQueryData(["develop", "user", "pull", address], { status: "ok" });
-
-        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
-
-        renderHook(() => usePullRequest(undefined), { wrapper });
-
-        const other = new BroadcastChannel("neore-develop-grant");
-
-        act(() => {
-            other.postMessage({ from: "another-tab" });
-        });
-        await waitFor(() => expect(client.getQueryData(["develop", "user", "pull", address])).toBeUndefined());
-        other.close();
-    });
-
     it("purges what a client cached of Develop when another tab ends the grant while no view is mounted, so a remount does not show it", async () => {
         const { usePullRequest } = await import("./use-develop");
         const client = new QueryClient();

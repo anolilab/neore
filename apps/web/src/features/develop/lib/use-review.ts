@@ -89,7 +89,8 @@ export const useReviewActions = (address: PullRequestAddress) => {
             },
         }),
         setViewed: useMutation({
-            mutationFn: async (input: { path: string; viewed: boolean }) => await setViewed({ ...address, ...input }),
+            mutationFn: async (input: { expected?: { baseBranch: string; baseSha: string; headSha: string }; path: string; viewed: boolean }) =>
+                await setViewed({ ...address, ...input }),
             onSettled: refreshViewed,
         }),
         submit: useMutation({

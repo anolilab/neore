@@ -18,6 +18,7 @@ import { resolveGithubToken } from "../connectors/lib/github-token";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { DEVELOP_DRIVER } from "./develop-driver";
+import { requireComparison } from "./files-read";
 import { readFromHost } from "./read-host";
 import { submitDraft } from "./submit-review";
 import { vDiffSide, vFailed, vWriteFailed } from "./validators";
@@ -100,11 +101,23 @@ export const getViewedFiles = authAction
 /** Marks a file viewed (or not) on the host, so it follows the user to the host's own page. */
 export const setFileViewed = authAction
     .use(rateLimit("sourceControl/write"))
-    .input({ ...vRef, path: v.string().max(MAX_LENGTH.key), viewed: v.boolean() })
+    .input({
+        ...vRef,
+        // The comparison the reviewer saw the file at: when the pull request is no longer at it, the mark is refused, not applied to changes unseen.
+        expected: v.optional(
+            v.object({ baseBranch: v.string().max(MAX_LENGTH.short), baseSha: v.string().max(MAX_LENGTH.short), headSha: v.string().max(MAX_LENGTH.short) }),
+        ),
+        path: v.string().max(MAX_LENGTH.key),
+        viewed: v.boolean(),
+    })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
         const token = await resolveGithubToken(ctx, ctx.user.userId);
         const outcome = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
+            if (args.expected !== undefined) {
+                await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
+            }
+
             await DEVELOP_DRIVER.setViewed(request, args, args.path, args.viewed);
 
             return {};

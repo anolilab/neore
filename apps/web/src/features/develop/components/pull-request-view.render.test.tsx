@@ -225,6 +225,49 @@ describe("PullRequestView: the text in progress in the Files tab", () => {
         expect(draft.value).toBe("unsaved text");
     });
 
+    it("moves focus to the header when a successful refresh takes the focused Try again button away, and leaves it where the reader put it", () => {
+        const refetch = vi.fn();
+        const element = () => (
+            <PullRequestView
+                host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+                number={7}
+                onTabChange={() => {}}
+                repository="octo/hello"
+                tab="description"
+            />
+        );
+        const failed = { data: { detail, leftOut: [], status: "ok" }, isError: true, isFetching: false, refetch };
+        const worked = { ...failed, isError: false };
+
+        pull.current = failed;
+
+        const view = render(element());
+        const retry = screen.getByRole("button", { name: "Try again" });
+
+        retry.focus();
+        fireEvent.click(retry);
+        pull.current = worked;
+        view.rerender(element());
+
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+        const { activeElement } = document;
+
+        expect(activeElement).not.toBe(document.body);
+        // eslint-disable-next-line testing-library/no-node-access -- the header has no role to query it by
+        expect(activeElement).toBe(screen.getByRole("heading", { name: "Saved title" }).closest("header"));
+
+        // Focus the reader moved on to before the refresh ended stays there.
+        pull.current = failed;
+        view.rerender(element());
+        screen.getByRole("button", { name: "Try again" }).focus();
+        screen.getByRole("tab", { name: "Description" }).focus();
+        pull.current = worked;
+        view.rerender(element());
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Description" }));
+    });
+
     it("starts with fresh stores for another account", () => {
         const view = renderOnTab(undefined, "files");
         const first = lastStores();

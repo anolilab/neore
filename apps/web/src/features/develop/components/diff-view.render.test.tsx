@@ -193,6 +193,33 @@ describe("DiffView copy link", () => {
         expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
     });
 
+    it("does not carry a focused line copy button over to the same line of another base commit", async () => {
+        const onLinkFocusLost = vi.fn();
+        const view = (baseSha: string) => (
+            <DiffView
+                baseBranch="main"
+                baseSha={baseSha}
+                headSha={SHA}
+                onLinkFocusLost={onLinkFocusLost}
+                patch={PATCH}
+                patchBase="main"
+                patchBaseSha={baseSha}
+                patchSha={SHA}
+                path="src/a.ts"
+                pullUrl={PULL}
+            />
+        );
+        const { rerender } = render(view("s"));
+
+        const copy = await screen.findByRole("button", { name: "Copy link to the new file, line 2" });
+
+        copy.focus();
+        // The base moved and the patch with it: same branch, head, side, number and text, so only the base commit tells the rows apart.
+        rerender(view("t"));
+
+        expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
+    });
+
     it("drops a copy waiting for the clipboard when another patch shows at once, so it does not copy a line number of other code", async () => {
         let release: (value: undefined) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers

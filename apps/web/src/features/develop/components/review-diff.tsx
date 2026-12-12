@@ -145,10 +145,11 @@ const LineCommentButton = ({
 };
 
 /** A row's identity: its comparison and, for a line of a file, its side, number and text, so a row that now means another line is a new row. */
-const rowKey = (line: NumberedDiffLine, index: number, sha: string, base: string): string => {
+const rowKey = (line: NumberedDiffLine, index: number, sha: string, base: string, baseSha: string | undefined): string => {
     const target = diffLineTarget(line);
+    const comparison = `${sha}\u{0}${base}\u{0}${baseSha ?? ""}\u{0}`;
 
-    return target === null ? `${sha}\u{0}${base}\u{0}#${String(index)}` : `${sha}\u{0}${base}\u{0}${target.side}:${String(target.line)}:${line.text}`;
+    return target === null ? `${comparison}#${String(index)}` : `${comparison}${target.side}:${String(target.line)}:${line.text}`;
 };
 
 const NONE_DRAFTS: DraftCommentEntry[] = [];
@@ -479,7 +480,7 @@ const ReviewDiff = ({
                         drafts={key === null ? undefined : draftsByLine.get(key)}
                         fileLink={fileLink}
                         hostLabel={hostLabel}
-                        key={rowKey(line, index, patchSha, patchBase)}
+                        key={rowKey(line, index, patchSha, patchBase, patchBaseSha)}
                         // A line's position within one comparison is its identity there; another comparison's row at the same position is another
                         // line, so it is a new row (a focused control on it is not carried over to mean something else).
 

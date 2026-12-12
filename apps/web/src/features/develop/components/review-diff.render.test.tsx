@@ -472,6 +472,21 @@ describe("ReviewDiff: new comments on a retained diff", () => {
         expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
     });
 
+    it("does not carry a focused line copy button over to the same line of another base commit", async () => {
+        const onLinkFocusLost = vi.fn();
+        const view = (baseSha: string) => (
+            <ReviewDiff {...props} baseSha={baseSha} headSha={"a".repeat(40)} onLinkFocusLost={onLinkFocusLost} patchBaseSha={baseSha} />
+        );
+        const { rerender } = render(view("s"));
+
+        const copy = await screen.findByRole("button", { name: "Copy link to the new file, line 1" });
+
+        copy.focus();
+        rerender(view("t"));
+
+        expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
+    });
+
     it("focuses the file's control, not a missing line button, when a comment on a stale diff is cancelled", () => {
         const onLinkFocusLost = vi.fn();
         const { rerender } = render(<ReviewDiff {...props} headSha={"a".repeat(40)} onLinkFocusLost={onLinkFocusLost} />);
