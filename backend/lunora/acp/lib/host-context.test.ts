@@ -180,6 +180,19 @@ describe("rule files", () => {
         expect(result.text.indexOf("TypeScript")).toBeLessThan(result.text.indexOf("SQL style"));
     });
 
+    it("keeps the spaces inside a glob pattern as saved", async () => {
+        const result = await compose({ ruleFiles: [rule({ globs: ["docs/My  Notes/*.md"], id: "g", mode: "glob" })] });
+
+        expect(result.text).toContain("matching: docs/My  Notes/*.md");
+    });
+
+    it("names a rule file by its redacted title in the entries it reports", async () => {
+        const token = `ghp_${"a1B2c3D4e5".repeat(3)}`;
+        const result = await compose({ ruleFiles: [rule({ title: `Deploy ${token}` })] });
+
+        expect(JSON.stringify(result.sent)).not.toContain(token);
+    });
+
     it("puts rule files before skills", async () => {
         const result = await compose({ ruleFiles: [rule()], skills: [skill()] });
 
@@ -308,6 +321,24 @@ describe("digest, replacement and withdrawal", () => {
 
         expect(result.text).toBe("");
         expect(result.bytes).toBe(0);
+    });
+
+    it("says what did not fit, and does not call the set empty, when every entry is over the budget", async () => {
+        const files = [rule({ content: "x".repeat(HOST_CONTEXT_MAX_BYTES), id: "big", title: "Huge" })];
+        const first = await compose({ ruleFiles: files });
+
+        expect(first.sent).toEqual([]);
+        expect(first.text).toBe("1 more is in the app, not sent: size.");
+        expect(first.tainted).toBe(false);
+
+        const replaced = await compose({ previousDigest: "an-older-digest", ruleFiles: files });
+
+        expect(replaced.text).toBe(`${HOST_CONTEXT_REPLACEMENT}\n\n${first.text}`);
+        expect(replaced.text).not.toContain("No guidance is configured");
+
+        const again = await compose({ previousDigest: first.digest, ruleFiles: files });
+
+        expect(again.text).toBe("");
     });
 
     it("composes the withdrawal for an empty set when something was sent before, once", async () => {

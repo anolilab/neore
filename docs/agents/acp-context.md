@@ -18,7 +18,7 @@ A coding agent on a paired computer is told the person's own enabled skills and 
 
 ## Taint
 
-A sent skill whose `source.type` is not `editor` or `official` (a repository import, an upload) sets `tainted`. The send then carries `taintedBy: ["files"]`, so the computer asks before every action and never offers "Always allow". Skills left out for size do not count.
+A sent skill whose `source.type` is not `editor` or `official` (a repository import, an upload) sets `tainted`. This is a flag on the composed result, nothing more: whether and how a send's taint reaches the computer's approval prompts is not wired or verified here. Today the host gate decides on the permission requests the agent submits and never offers "Always allow" for them. The send's wiring (slice 5) must verify that a taint on an `acp_send` is honoured before it relies on it. Skills left out for size do not count. Rule files carry no provenance (the project's owner wrote or imported them), so they never set it.
 
 ## Size
 
@@ -32,6 +32,6 @@ A sent skill whose `source.type` is not `editor` or `official` (a repository imp
 ## Digest, replacement, withdrawal
 
 - `digest` is the SHA-256 of the guidance itself, without the replacement line, so the same set always has the same digest.
-- With `previousDigest`: an equal digest gives `text: ""`; a different one is led by the replacement line; an empty set gives the withdrawal ("no guidance is configured now; earlier guidance no longer applies") once, then `""`.
+- With `previousDigest`: an equal digest gives `text: ""`; a different one is led by the replacement line; an empty set (no eligible entry at all) gives the withdrawal ("no guidance is configured now; earlier guidance no longer applies") once, then `""`. A set whose every entry is over the budget is not empty: it gives the closing line alone ("N more are in the app, not sent: size.") through the same digest and replacement handling.
 - Without `previousDigest`, an empty set gives `""`: nothing was sent, so nothing is withdrawn.
 - A withdrawal is a request to the agent, not a revocation: its earlier context still holds the old text for the life of the session. Documentation and the UI say so.

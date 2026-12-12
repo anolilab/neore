@@ -80,6 +80,9 @@ const CONTROL_CHARACTERS = /[\u{0}-\u{8}\v\f\u{E}-\u{1F}\u{7F}-\u{9F}]/gu;
 /** A skill's `{{NAME}}` placeholder (the shape `skills/constants.ts#VARIABLE_REGEX` matches), kept as its own piece when split. */
 const PLACEHOLDER = /\{\{[a-z_][\w.]*\}\}/giu;
 
+/** Line breaks inside a glob pattern; the heading is one line. */
+const LINE_BREAKS = /[\r\n]+/g;
+
 const encoder = new TextEncoder();
 const byteLength = (text: string): number => encoder.encode(text).length;
 
@@ -116,15 +119,16 @@ const clean = (raw: string): { redacted: boolean; text: string } => {
 };
 
 const autoLine = (file: RuleFile): Candidate => {
-    const title = oneLine(file.title);
+    const title = clean(oneLine(file.title)).text;
     const line = clean(`- ${title}: ${oneLine(file.description ?? "")}`);
 
     return { kind: "rule_list", name: title, redacted: line.redacted, skillTaint: false, text: line.text };
 };
 
 const wholeFile = (file: RuleFile): Candidate | undefined => {
-    const title = oneLine(file.title);
-    const patterns = (file.globs ?? []).map((glob) => oneLine(glob)).filter(Boolean);
+    const title = clean(oneLine(file.title)).text;
+    // A pattern keeps its inner spaces: a path with two in a row is a different pattern with one.
+    const patterns = (file.globs ?? []).map((glob) => glob.replaceAll(LINE_BREAKS, " ").trim()).filter(Boolean);
 
     // A glob file with no pattern never applies in chat either.
     if (file.content.trim().length === 0 || (file.mode === "glob" && patterns.length === 0)) {
@@ -241,7 +245,8 @@ const finish = async (
     tainted: boolean,
     previousDigest: string | undefined,
 ): Promise<HostContextResult> => {
-    if (sent.length === 0) {
+    // Nothing eligible at all: never configured, or switched off since. Entries that exist but did not fit are not this case.
+    if (sent.length === 0 && omitted.length === 0) {
         if (previousDigest === undefined) {
             return { bytes: 0, digest: await sha256Hex(""), omitted, sent, tainted: false, text: "" };
         }
