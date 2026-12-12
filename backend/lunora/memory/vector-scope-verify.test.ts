@@ -1,0 +1,374 @@
+/**
+ * The read-back that gates the scope filter: a late walk whose index upsert failed is repaired and verified (never filtered out),
+ * every page of memories is read, and the marker is recorded only for a clean run on a walk that was not restarted.
+ */
+import { lunoraTest } from "@lunora/testing";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { registerModule, registeredApi } from "../../test/registered-api";
+import { runInShard } from "../lib/shard-context";
+import schema from "../schema";
+import { getMemoryRetrievalGate } from "./functions";
+import {
+    isMemoryVectorScopeDone,
+    isMemoryVectorScopeVerified,
+    parseScopePlace,
+    restartMemoryVectorScope,
+    SCOPE_CLAIM,
+    stepMemoryVectorScope,
+    sweepMemoryVectorScope,
+    VERIFIED_CLAIM,
+    VERIFY_MAX_ATTEMPTS,
+} from "./vector-scope";
+import { GET_BY_IDS_CHUNK, VERIFY_PAGE, verifyMemoryVectorScopeRun } from "./vector-scope-verify";
+
+const { registry } = vi.hoisted(() => {
+    return { registry: new Map<string, unknown>() };
+});
+
+vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
+
+const OWNER = "owner-verify";
+const OTHER = "someone-else";
+const VECTOR = Array.from({ length: 1024 }, (_, index) => (index === 1 ? 1 : 0));
+
+let harness: ReturnType<typeof lunoraTest>;
+
+beforeAll(async () => {
+    registerModule(registry, "memory_vector_scope", await import("./vector-scope"));
+    registerModule(registry, "memory_vector_scope_verify", await import("./vector-scope-verify"));
+    registerModule(registry, "memory_functions", await import("./functions"));
+});
+
+beforeEach(async () => {
+    harness = lunoraTest(schema as never);
+    await run(async (ctx) => {
+        await ctx.db.insert("userSettings", { memoryEnabled: true, timezone: "UTC", userId: OWNER });
+    });
+});
+
+afterEach(() => {
+    harness.close();
+});
+
+const run = async <T>(callback: (ctx: any) => Promise<T>): Promise<T> => await runInShard(OWNER, async () => await harness.run(callback));
+
+/** The user's memory with a keyed vector of its own; returns the vector's id. */
+const seedMemory = async (ctx: any, fields: Record<string, unknown> = {}, userId = OWNER): Promise<string> => {
+    const vectorId = await ctx.db.insert("embeddings_1024", {
+        memory_scope: "u",
+        model: "bge-m3",
+        model_table_userId: `bge-m3|memories|${userId}`,
+        table: "memories",
+        userId,
+        vector: VECTOR,
+    });
+
+    await ctx.db.insert("memories", { embeddingId: vectorId, memory: "Likes tea", type: "preference", userId, ...fields });
+
+    return vectorId as string;
+};
+
+/** The walk's claim, finished; and the verification's, as the walk's end or a sweep armed it. */
+const claimWalkDone = async (ctx: any): Promise<number> => {
+    const claimedAt = Date.now() - 5000;
+
+    await ctx.db.insert("idempotencyClaims", {
+        claimedAt: claimedAt - 1000,
+        expiresAt: Date.now() + 86_400_000,
+        key: OWNER,
+        result: `done:${String(claimedAt)}`,
+        scope: SCOPE_CLAIM,
+        userId: OWNER,
+    });
+    await ctx.db.insert("idempotencyClaims", {
+        claimedAt,
+        expiresAt: Date.now() + 86_400_000,
+        key: OWNER,
+        result: JSON.stringify({ attempts: 1, leaseUntil: Date.now() + 1000 }),
+        scope: VERIFIED_CLAIM,
+        userId: OWNER,
+    });
+
+    return claimedAt;
+};
+
+interface Upsert {
+    id: string;
+    metadata?: Record<string, unknown>;
+}
+
+/** Vectorize with the ids it holds and the key each has; `upsertNow` stores, `getByIds` answers what it holds. */
+const fakeIndex = (held: Record<string, string | undefined>, options: { failGet?: boolean } = {}) => {
+    const upserts: Upsert[] = [];
+    const calls: string[][] = [];
+
+    return {
+        calls,
+        upserts,
+        vectors: {
+            getByIds: async (_index: string, ids: string[]) => {
+                calls.push(ids);
+
+                if (options.failGet) {
+                    throw new Error("vectorize unavailable");
+                }
+
+                return ids.flatMap((id) => (id in held ? [{ id, metadata: held[id] === undefined ? {} : { memory_scope: held[id] }, values: [] }] : []));
+            },
+            upsertNow: async (_index: string, input: Upsert) => {
+                upserts.push(input);
+                held[input.id] = input.metadata?.memory_scope as string | undefined;
+            },
+        },
+    };
+};
+
+const verify = async (index: ReturnType<typeof fakeIndex>, claimedAt: number) =>
+    await run(async (ctx) => {
+        vi.spyOn(ctx.log, "event").mockImplementation(() => undefined);
+
+        return await verifyMemoryVectorScopeRun(Object.create(ctx, { vectors: { value: index.vectors } }), OWNER, claimedAt);
+    });
+
+const claimResult = async (scope: string): Promise<string | undefined> =>
+    await run(async (ctx) => {
+        const row = await ctx.db
+            .query("idempotencyClaims")
+            .withIndex("by_scope_key", (q: any) => q.eq("scope", scope).eq("key", OWNER))
+            .first();
+
+        return row?.result as string | undefined;
+    });
+
+const isWalkDone = async (): Promise<boolean> => await run(async (ctx) => await isMemoryVectorScopeDone(ctx, OWNER));
+
+const gate = async () => await run(async (ctx) => await ctx.runQuery(getMemoryRetrievalGate, { userId: OWNER }));
+
+const filterOn = async (): Promise<boolean> => {
+    const { scopeFilter } = await gate();
+
+    return scopeFilter;
+};
+
+describe("a late walk whose index upsert failed", () => {
+    it("is repaired and verified before the filter turns on, however long ago the walk ended", async () => {
+        const { claimedAt, ids } = await run(async (ctx) => {
+            const first = await seedMemory(ctx);
+            const lost = await seedMemory(ctx);
+            const armedAt = await claimWalkDone(ctx);
+
+            // The walk's patch of `lost` never reached the index; `first` is there.
+            return { claimedAt: armedAt, ids: { first, lost } };
+        });
+        const index = fakeIndex({ [ids.first]: "u" });
+
+        // A day, a week: time repairs nothing. The marker is the gate.
+        expect(await filterOn()).toBe(false);
+
+        const first = await verify(index, claimedAt);
+
+        expect(first).toEqual({ read: 2, repaired: 1, verified: false });
+        expect(index.upserts).toHaveLength(1);
+        expect(index.upserts[0]).toMatchObject({ id: ids.lost, metadata: { memory_scope: "u", model_table_userId: `bge-m3|memories|${OWNER}` } });
+        // A run that repaired is not trusted: the index answers from a moment ago.
+        expect(await filterOn()).toBe(false);
+
+        const second = await verify(index, claimedAt);
+
+        expect(second).toEqual({ read: 2, repaired: 0, verified: true });
+        expect(index.upserts).toHaveLength(1);
+        expect(await run(async (ctx) => await isMemoryVectorScopeVerified(ctx, OWNER))).toBe(true);
+        expect(await gate()).toEqual({ enabled: true, scopeFilter: true });
+    });
+
+    it("is found on the second page, and every page is read before the marker is recorded", async () => {
+        const total = VERIFY_PAGE + 5;
+        const { claimedAt, ids } = await run(async (ctx) => {
+            const seeded: string[] = [];
+
+            for (let n = 0; n < total; n += 1) {
+                seeded.push(await seedMemory(ctx));
+            }
+
+            return { claimedAt: await claimWalkDone(ctx), ids: seeded };
+        });
+        // Every vector is in the index but the last one: it is beyond the first page and past the first `getByIds` chunk.
+        const held = Object.fromEntries(ids.slice(0, -1).map((id) => [id, "u"]));
+        const index = fakeIndex(held);
+
+        expect(await verify(index, claimedAt)).toEqual({ read: total, repaired: 1, verified: false });
+        expect(index.upserts.map((upsert) => upsert.id)).toEqual([ids.at(-1)]);
+        expect(Math.max(...index.calls.map((call) => call.length))).toBeLessThanOrEqual(GET_BY_IDS_CHUNK);
+        expect(index.calls.flat()).toHaveLength(total);
+        expect(await filterOn()).toBe(false);
+        expect(await verify(index, claimedAt)).toEqual({ read: total, repaired: 0, verified: true });
+        expect(await filterOn()).toBe(true);
+    });
+
+    it("repairs a vector the index holds with another key", async () => {
+        const { claimedAt, vectorId } = await run(async (ctx) => {
+            const seeded = await seedMemory(ctx);
+
+            return { claimedAt: await claimWalkDone(ctx), vectorId: seeded };
+        });
+        const index = fakeIndex({ [vectorId]: undefined });
+
+        expect(await verify(index, claimedAt)).toMatchObject({ repaired: 1 });
+        expect(index.upserts[0]).toMatchObject({ id: vectorId, metadata: { memory_scope: "u" } });
+    });
+});
+
+describe("what keeps the marker off", () => {
+    it("records nothing when the index cannot be read", async () => {
+        const claimedAt = await run(async (ctx) => {
+            await seedMemory(ctx);
+
+            return await claimWalkDone(ctx);
+        });
+
+        await expect(verify(fakeIndex({}, { failGet: true }), claimedAt)).rejects.toThrow("vectorize unavailable");
+        expect(await filterOn()).toBe(false);
+    });
+
+    it("records nothing for a row the walk left without its key", async () => {
+        const claimedAt = await run(async (ctx) => {
+            const id = await seedMemory(ctx);
+
+            await ctx.db.patch("embeddings_1024", id, { memory_scope: "b:other-bot" });
+
+            return await claimWalkDone(ctx);
+        });
+        const index = fakeIndex({});
+
+        expect(await verify(index, claimedAt)).toMatchObject({ verified: false });
+        expect(index.upserts).toHaveLength(0);
+    });
+
+    it("records nothing for a walk restarted since the run began, nor before a walk is done", async () => {
+        const armed = await run(async (ctx) => {
+            const seeded = await seedMemory(ctx);
+
+            return { claimedAt: await claimWalkDone(ctx), id: seeded };
+        });
+        const index = fakeIndex({ [armed.id]: "u" });
+
+        await run(async (ctx) => await restartMemoryVectorScope(ctx, OWNER));
+
+        expect(await verify(index, armed.claimedAt)).toMatchObject({ verified: false });
+        expect(await run(async (ctx) => await isMemoryVectorScopeVerified(ctx, OWNER))).toBe(false);
+    });
+
+    it("drops the verified marker when the walk starts over", async () => {
+        const { claimedAt, id } = await run(async (ctx) => {
+            const seeded = await seedMemory(ctx);
+
+            return { claimedAt: await claimWalkDone(ctx), id: seeded };
+        });
+
+        expect(await verify(fakeIndex({ [id]: "u" }), claimedAt)).toMatchObject({ verified: true });
+        await run(async (ctx) => await restartMemoryVectorScope(ctx, OWNER));
+        expect(await filterOn()).toBe(false);
+    });
+
+    it("leaves other users' vectors alone", async () => {
+        const claimedAt = await run(async (ctx) => {
+            await seedMemory(ctx, {}, OTHER);
+
+            return await claimWalkDone(ctx);
+        });
+        const index = fakeIndex({});
+
+        expect(await verify(index, claimedAt)).toEqual({ read: 0, repaired: 0, verified: true });
+        expect(index.calls).toHaveLength(0);
+    });
+});
+
+describe("from the walk's end to the gate", () => {
+    it("a real walk arms the verification, whose run on that claim turns the filter on", async () => {
+        const { lost } = await run(async (ctx) => {
+            // Walked memories: their vectors carry no key yet, and the index holds none of them.
+            const seeded = await seedMemory(ctx);
+
+            await ctx.db.patch("embeddings_1024", seeded, { memory_scope: "b:old" });
+
+            return { lost: seeded };
+        });
+
+        await run(async (ctx) => await ctx.runMutation(sweepMemoryVectorScope, {}));
+
+        for (let steps = 0; steps < 5 && !(await isWalkDone()); steps += 1) {
+            const place = parseScopePlace(await claimResult(SCOPE_CLAIM));
+
+            await run(
+                async (ctx) =>
+                    await ctx.runMutation(stepMemoryVectorScope, { chain: place.chain!, ...(place.cursor !== undefined && { cursor: place.cursor }) }),
+            );
+        }
+
+        const armed = await run(async (ctx) => {
+            const row = await ctx.db
+                .query("idempotencyClaims")
+                .withIndex("by_scope_key", (q: any) => q.eq("scope", VERIFIED_CLAIM).eq("key", OWNER))
+                .first();
+
+            return row?.claimedAt as number | undefined;
+        });
+
+        expect(armed).toBeDefined();
+        expect(await filterOn()).toBe(false);
+
+        const index = fakeIndex({});
+
+        expect(await verify(index, armed!)).toMatchObject({ repaired: 1, verified: false });
+        expect(index.upserts[0]).toMatchObject({ id: lost, metadata: { memory_scope: "u" } });
+        expect(await verify(index, armed!)).toMatchObject({ repaired: 0, verified: true });
+        expect(await filterOn()).toBe(true);
+    });
+});
+
+describe("arming the verification", () => {
+    const sweep = async () => await run(async (ctx) => await ctx.runMutation(sweepMemoryVectorScope, {}));
+    const verifyState = async () =>
+        await run(async (ctx) => {
+            const row = await ctx.db
+                .query("idempotencyClaims")
+                .withIndex("by_scope_key", (q: any) => q.eq("scope", VERIFIED_CLAIM).eq("key", OWNER))
+                .first();
+
+            return row?.result as string | undefined;
+        });
+
+    it("is started by a sweep of a finished walk, once per lease, and stops after VERIFY_MAX_ATTEMPTS runs", async () => {
+        await run(async (ctx) => {
+            await ctx.db.insert("idempotencyClaims", {
+                claimedAt: Date.now() - 5000,
+                expiresAt: Date.now() + 86_400_000,
+                key: OWNER,
+                result: `done:${String(Date.now() - 5000)}`,
+                scope: SCOPE_CLAIM,
+                userId: OWNER,
+            });
+        });
+
+        await sweep();
+        expect(JSON.parse(String(await verifyState()))).toMatchObject({ attempts: 1 });
+        await sweep();
+        expect(JSON.parse(String(await verifyState()))).toMatchObject({ attempts: 1 });
+
+        // The lease lapsed, every time: another run each, up to the limit.
+        for (let attempt = 0; attempt < VERIFY_MAX_ATTEMPTS + 2; attempt += 1) {
+            await run(async (ctx) => {
+                const row = await ctx.db
+                    .query("idempotencyClaims")
+                    .withIndex("by_scope_key", (q: any) => q.eq("scope", VERIFIED_CLAIM).eq("key", OWNER))
+                    .first();
+
+                await ctx.db.patch("idempotencyClaims", row._id, { result: JSON.stringify({ ...JSON.parse(row.result), leaseUntil: 0 }) });
+            });
+            await sweep();
+        }
+
+        expect(JSON.parse(String(await verifyState()))).toMatchObject({ attempts: VERIFY_MAX_ATTEMPTS });
+    });
+});

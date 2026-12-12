@@ -13,7 +13,7 @@ import schema from "../schema";
 import { ACTIVE_READ_MAX_ROWS } from "./functions";
 import { retrieveRelevantMemories } from "./retrieve";
 import { CANDIDATE_WINDOW_SIZE, SEARCH_MAX_RESULTS, VECTOR_FETCH_K, VECTOR_TOP_K } from "./retrieve-ranking";
-import { SCOPE_CLAIM, SCOPE_FILTER_SETTLE_MS } from "./vector-scope";
+import { SCOPE_CLAIM, VERIFIED_CLAIM } from "./vector-scope";
 
 const { embeddingModelAllowed, embedMany, gateway, registry, searchVectors } = vi.hoisted(() => {
     return { embeddingModelAllowed: vi.fn(), embedMany: vi.fn(), gateway: vi.fn(), registry: new Map<string, unknown>(), searchVectors: vi.fn() };
@@ -538,19 +538,31 @@ describe("reranker", () => {
 });
 
 /**
- * Marks the shard's scope-key walk done, as `vector-scope.ts` does when it finishes (`done:<ms>`), by default long enough ago
- * that the filter has settled in. `legacy` writes the plain `done` an earlier deploy left, whose time is the claim's start.
+ * Marks the shard's scope-key walk done, as `vector-scope.ts` does when it finishes (`done:<ms>`), and by default the index
+ * verified against the rows (`verified:<ms>`, `verify-scope.ts`), which is what lets retrieval filter. `legacy` writes the
+ * plain `done` an earlier deploy left; `verified: false` leaves the verification out.
  */
-const markScopeWalkDone = async ({ finishedAgoMs = SCOPE_FILTER_SETTLE_MS + 1, legacy = false } = {}): Promise<void> => {
+const markScopeWalkDone = async ({ legacy = false, verified = true } = {}): Promise<void> => {
     await harness.run(async (ctx: any) => {
         await ctx.db.insert("idempotencyClaims", {
-            claimedAt: Date.now() - finishedAgoMs,
+            claimedAt: Date.now() - 1000,
             expiresAt: Date.now() + 86_400_000,
             key: USER,
-            result: legacy ? "done" : `done:${String(Date.now() - finishedAgoMs)}`,
+            result: legacy ? "done" : `done:${String(Date.now() - 1000)}`,
             scope: SCOPE_CLAIM,
             userId: USER,
         });
+
+        if (verified) {
+            await ctx.db.insert("idempotencyClaims", {
+                claimedAt: Date.now() - 500,
+                expiresAt: Date.now() + 86_400_000,
+                key: USER,
+                result: `verified:${String(Date.now() - 500)}`,
+                scope: VERIFIED_CLAIM,
+                userId: USER,
+            });
+        }
     });
 };
 
@@ -587,18 +599,29 @@ describe("scope filter in the index", () => {
         expect(lastMetadataFilter()).toBeUndefined();
     });
 
-    it("sends no filter until the walk has settled for SCOPE_FILTER_SETTLE_MS, and filters from then on", async () => {
+    it("sends no filter for a walk done long ago until the index is verified, and filters from then on", async () => {
         await seed([{ embeddingId: "emb-trip", memory: "went to the coast in May", type: "activity" }]);
-        await markScopeWalkDone({ finishedAgoMs: SCOPE_FILTER_SETTLE_MS - 60_000 });
+        await markScopeWalkDone({ verified: false });
+        await harness.run(async (ctx: any) => {
+            const claim = await ctx.db.query("idempotencyClaims").first();
+
+            // A week after the walk finished: time alone does not repair a vector whose upsert failed.
+            await ctx.db.patch("idempotencyClaims", claim._id, { result: `done:${String(Date.now() - 7 * 24 * 60 * 60 * 1000)}` });
+        });
         hits(["emb-trip", 0.9]);
 
         expect(await retrieve()).toEqual(["went to the coast in May"]);
         expect(lastMetadataFilter()).toBeUndefined();
 
         await harness.run(async (ctx: any) => {
-            const claim = await ctx.db.query("idempotencyClaims").first();
-
-            await ctx.db.patch("idempotencyClaims", claim._id, { result: `done:${String(Date.now() - SCOPE_FILTER_SETTLE_MS)}` });
+            await ctx.db.insert("idempotencyClaims", {
+                claimedAt: Date.now(),
+                expiresAt: Date.now() + 86_400_000,
+                key: USER,
+                result: `verified:${String(Date.now())}`,
+                scope: VERIFIED_CLAIM,
+                userId: USER,
+            });
         });
 
         expect(await retrieve()).toEqual(["went to the coast in May"]);
@@ -610,11 +633,6 @@ describe("scope filter in the index", () => {
         await markScopeWalkDone({ legacy: true });
         hits(["emb-trip", 0.9]);
 
-        await harness.run(async (ctx: any) => {
-            const claim = await ctx.db.query("idempotencyClaims").first();
-
-            await ctx.db.patch("idempotencyClaims", claim._id, { claimedAt: Date.now() - SCOPE_FILTER_SETTLE_MS * 10 });
-        });
         await retrieve();
 
         expect(lastMetadataFilter()).toBeUndefined();
@@ -721,13 +739,46 @@ describe("injection log", () => {
         ]);
         const injected = await retrieve({ searchText: "what facts do I have" });
 
+        expect(injected.length).toBeGreaterThan(0);
         expect(injected.every((memory) => memory.startsWith("own fact"))).toBe(true);
     });
 
-    it("logs a count-only event when a filtered query returns nothing though the window holds embedded rows", async () => {
-        await seed([{ embeddingId: "emb-own", lastConfirmedAt: 0, memory: "secret garden text" }, { memory: "no vector here" }]);
-        await markScopeWalkDone();
+    /** A memory whose vector row exists, created `ageMs` ago; the memory's own last confirmation is `confirmedAgoMs` ago. */
+    const seedWithVector = async (memory: string, { ageMs, confirmedAgoMs }: { ageMs: number; confirmedAgoMs: number }): Promise<void> => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(Date.now() - ageMs);
 
+        try {
+            await harness.run(async (ctx: any) => {
+                const vectorId = await ctx.db.insert("embeddings_1024", {
+                    model: "bge-m3",
+                    table: "memories",
+                    userId: USER,
+                    vector: Array.from({ length: 1024 }, (_, index) => (index === 0 ? 1 : 0)),
+                });
+
+                await ctx.db.insert("memories", {
+                    embeddingId: vectorId,
+                    lastConfirmedAt: Date.now() + ageMs - confirmedAgoMs,
+                    memory,
+                    source: "auto",
+                    type: "preference",
+                    updatedAt: Date.now(),
+                    userId: USER,
+                });
+            });
+        } finally {
+            vi.useRealTimers();
+        }
+    };
+
+    const emptyFilterNames = async (): Promise<string[]> => {
+        const events = await emptyFilterEvents();
+
+        return events.map(([name]) => name);
+    };
+
+    const emptyFilterEvents = async (): Promise<[string, unknown][]> => {
         const events: [string, unknown][] = [];
 
         await harness.action(async (ctx: any) => {
@@ -738,63 +789,54 @@ describe("injection log", () => {
             return await ctx.runAction(retrieveRelevantMemories, { searchText: "what did I do on my trip", userId: USER });
         });
 
+        return events;
+    };
+
+    it("logs a count-only event when a filtered query returns nothing though the window holds a vector old enough to be searchable", async () => {
+        await seedWithVector("secret garden text", { ageMs: 60 * 60 * 1000, confirmedAgoMs: 60 * 60 * 1000 });
+        await seed([{ memory: "no vector here" }]);
+        await markScopeWalkDone();
+
+        const events = await emptyFilterEvents();
+
         expect(events.find(([name]) => name === "memory.scope_filter_empty")).toEqual(["memory.scope_filter_empty", { embeddedInWindow: 1, keys: 1 }]);
         expect(JSON.stringify(events)).not.toContain("secret garden text");
     });
 
-    it("logs no empty-filter event for an unfiltered query or a window without embedded rows", async () => {
-        const names = async (): Promise<string[]> => {
-            const logged: string[] = [];
+    it("counts the vector's age, not the memory's last confirmation", async () => {
+        await markScopeWalkDone();
 
-            await harness.action(async (ctx: any) => {
-                vi.spyOn(ctx.log, "event").mockImplementation((...call: unknown[]) => {
-                    logged.push(call[0] as string);
-                });
+        // Reworded long after it was first confirmed long ago: the new vector is a minute old, so indexing lag is no signal.
+        await seedWithVector("reworded fact", { ageMs: 60 * 1000, confirmedAgoMs: 24 * 60 * 60 * 1000 });
 
-                return await ctx.runAction(retrieveRelevantMemories, { searchText: "what did I do on my trip", userId: USER });
-            });
+        expect(await emptyFilterNames()).not.toContain("memory.scope_filter_empty");
 
-            return logged;
-        };
+        // Reconfirmed just now with an old vector that is missing from the index: that is the signal.
+        await seedWithVector("old vector", { ageMs: 24 * 60 * 60 * 1000, confirmedAgoMs: 0 });
 
-        await seed([{ embeddingId: "emb-own", lastConfirmedAt: 0, memory: "keeps a garden" }]);
+        const events = await emptyFilterEvents();
 
-        expect(await names()).not.toContain("memory.scope_filter_empty");
+        expect(events.find(([name]) => name === "memory.scope_filter_empty")).toEqual(["memory.scope_filter_empty", { embeddedInWindow: 1, keys: 1 }]);
+    });
+
+    it("logs no empty-filter event for an unfiltered query, a window without vectors, or a vector row that is gone", async () => {
+        await seed([{ embeddingId: "emb-gone", lastConfirmedAt: 0, memory: "keeps a garden" }]);
+
+        expect(await emptyFilterNames()).not.toContain("memory.scope_filter_empty");
 
         await markScopeWalkDone();
+
+        // The row names a vector that is not there: its age is unknown, not mature.
+        expect(await emptyFilterNames()).not.toContain("memory.scope_filter_empty");
+
         await harness.run(async (ctx: any) => {
             const row = await ctx.db.query("memories").first();
 
             await ctx.db.delete("memories", row._id);
-            await ctx.db.insert("memories", {
-                lastConfirmedAt: Date.now(),
-                memory: "no vector here",
-                source: "auto",
-                type: "preference",
-                updatedAt: Date.now(),
-                userId: USER,
-            });
         });
+        await seed([{ memory: "no vector here" }]);
 
-        expect(await names()).not.toContain("memory.scope_filter_empty");
-
-        // A vector written minutes ago may not be searchable yet: no signal either.
-        await harness.run(async (ctx: any) => {
-            const row = await ctx.db.query("memories").first();
-
-            await ctx.db.insert("memories", {
-                embeddingId: "emb-fresh",
-                lastConfirmedAt: Date.now(),
-                memory: "just said so",
-                source: "auto",
-                type: "preference",
-                updatedAt: Date.now(),
-                userId: USER,
-            });
-            await ctx.db.delete("memories", row._id);
-        });
-
-        expect(await names()).not.toContain("memory.scope_filter_empty");
+        expect(await emptyFilterNames()).not.toContain("memory.scope_filter_empty");
     });
 
     it("logs nothing for a search", async () => {

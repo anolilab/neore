@@ -47,11 +47,23 @@ export const SCOPE_CLAIM = "memory-vector-scope";
 const DONE = "done";
 
 /**
- * How long a finished walk settles before retrieval filters on the key. A vector the walk patched is upserted to the index
- * after the commit, and a failed upsert is logged and not retried: until an operator's re-upsert of every vector row repairs it
- * (`backfillVectors` with `restart`), a filtered fetch would never return that row, where the unfiltered one still did.
+ * A vector the walk patched is upserted to the index after the commit, and a failed upsert is logged and not retried, so a
+ * finished walk does not say the index holds the keys: until `vector-scope-verify.ts` has read every memory vector back from the
+ * index (`getByIds`), re-upserted what it lacked and found nothing wrong, retrieval does not filter on `memory_scope`. The
+ * verification's claim holds `verified:<ms>` once it has; before that, its attempts and the lease of the one running.
  */
-export const SCOPE_FILTER_SETTLE_MS = 24 * 60 * 60 * 1000;
+export const VERIFY_LEASE_MS = 15 * 60 * 1000;
+
+/** Verification runs one shard gets in a row before it is left alone (about three days at the sweep's pace). */
+export const VERIFY_MAX_ATTEMPTS = 12;
+
+/** The wait between a walk's end and its first verification, for the upserts the walk's patches queued to reach the index. */
+const VERIFY_FIRST_DELAY_MS = 60 * 1000;
+
+/** Claim scope of the index verification (`vector-scope-verify.ts`); the key is the shard's user id. */
+export const VERIFIED_CLAIM = "memory-vector-scope-verified";
+
+const VERIFIED = "verified";
 
 const isDoneResult = (result: string | undefined): boolean => result === DONE || result?.startsWith(`${DONE}:`) === true;
 
@@ -130,8 +142,8 @@ const continueScope = async (ctx: Pick<MutationCtx, "db" | "scheduler">, userId:
 };
 
 /**
- * Starts this shard's backfill over from the beginning: its claim is removed, so the filter stays off until a new walk is
- * done, and a running chain stands down at its next step. For rows that arrive with vectors a walk has not seen (a guest's,
+ * Starts this shard's backfill over from the beginning: its claim and its verification are removed, so the filter stays off until a new walk is
+ * done and verified, and a running chain stands down at its next step. For rows that arrive with vectors a walk has not seen (a guest's,
  * moved in by the account merge), whatever key their copy carries.
  */
 export const restartMemoryVectorScope = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<void> => {
@@ -140,7 +152,74 @@ export const restartMemoryVectorScope = async (ctx: Pick<MutationCtx, "db">, use
     if (claim !== null) {
         await ctx.db.delete("idempotencyClaims", claim._id);
     }
+
+    // The keys the new walk sets are not in the index yet: the filter stays off until it is verified again.
+    const verified = await claimRow(ctx, VERIFIED_CLAIM, userId);
+
+    if (verified !== null) {
+        await ctx.db.delete("idempotencyClaims", verified._id);
+    }
 };
+
+/** Whether this shard's vectors have been read back from the index with their keys (`verified:<ms>`). One indexed read. */
+export const isMemoryVectorScopeVerified = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<boolean> => {
+    const claim = await claimRow(ctx, VERIFIED_CLAIM, userId);
+
+    return claim?.result?.startsWith(`${VERIFIED}:`) === true;
+};
+
+/** What a verification claim that has not verified holds: how many runs were started and until when the last is trusted. */
+const parseVerifyState = (result: string | undefined): { attempts: number; leaseUntil: number } => {
+    try {
+        const parsed = JSON.parse(result ?? "{}") as { attempts?: unknown; leaseUntil?: unknown };
+
+        return {
+            attempts: typeof parsed.attempts === "number" ? parsed.attempts : 0,
+            leaseUntil: typeof parsed.leaseUntil === "number" ? parsed.leaseUntil : 0,
+        };
+    } catch {
+        return { attempts: 0, leaseUntil: 0 };
+    }
+};
+
+/**
+ * Starts a verification of the finished walk's vectors against the index, unless the shard is verified, one is running (its lease
+ * not lapsed) or {@link VERIFY_MAX_ATTEMPTS} runs in a row found work left. The run is an action (`verifyMemoryVectorScope`): the
+ * index is read and written there. It re-checks what it repaired on the next run, which a later sweep starts once the lease lapses.
+ */
+export const armMemoryVectorScopeVerify = async (ctx: Pick<MutationCtx, "db" | "scheduler">, userId: string, delayMs: number): Promise<void> => {
+    const now = Date.now();
+    const existing = await claimRow(ctx, VERIFIED_CLAIM, userId);
+
+    if (existing?.result?.startsWith(`${VERIFIED}:`) === true) {
+        return;
+    }
+
+    const state = parseVerifyState(existing?.result);
+
+    if (state.leaseUntil > now || state.attempts >= VERIFY_MAX_ATTEMPTS) {
+        return;
+    }
+
+    const claimedAt = existing?.claimedAt ?? (await claimFence(ctx, VERIFIED_CLAIM, userId, { ttlMs: SCOPE_CLAIM_TTL_MS, userId }));
+
+    if (claimedAt === null) {
+        return;
+    }
+
+    await recordClaimResult(
+        ctx,
+        VERIFIED_CLAIM,
+        userId,
+        claimedAt,
+        JSON.stringify({ attempts: state.attempts + 1, leaseUntil: now + delayMs + VERIFY_LEASE_MS }),
+    );
+    await runAfterOnShard(ctx.scheduler, delayMs, internal.memory.vector_scope_verify.verifyMemoryVectorScope, { claimedAt, userId }, userId);
+};
+
+/** Records that a verification found the index right. Only for the run whose claim still holds the key: a restarted walk took it away. */
+export const recordMemoryVectorScopeVerified = async (ctx: Pick<MutationCtx, "db">, userId: string, claimedAt: number, now: number): Promise<boolean> =>
+    (await isMemoryVectorScopeDone(ctx, userId)) && (await recordClaimResult(ctx, VERIFIED_CLAIM, userId, claimedAt, `${VERIFIED}:${String(now)}`));
 
 /**
  * When this shard's backfill finished, or `null` while it is running, never started, the claim is missing, or the walk finished
@@ -189,11 +268,14 @@ export const sweepMemoryVectorScope = internalMutation
         const now = Date.now();
         let existing = await claimRow(ctx, SCOPE_CLAIM, userId);
 
-        // A walk that finished before its time was kept: walked again once, so the filter's settle counts from a known end.
+        // A walk that finished before its time was kept: walked again once, so its end is known.
         if (existing?.result === DONE) {
             await ctx.db.delete("idempotencyClaims", existing._id);
             existing = null;
         } else if (isDoneResult(existing?.result)) {
+            // Walked, not yet read back from the index: starts the verification, or its next run once the last lapsed.
+            await armMemoryVectorScopeVerify(ctx, userId, 0);
+
             return null;
         }
 
@@ -260,6 +342,10 @@ export const stepMemoryVectorScope = internalMutation
         await (next === null
             ? recordClaimResult(ctx, SCOPE_CLAIM, userId, claim.claimedAt, `${DONE}:${String(ctx.now)}`)
             : continueScope(ctx, userId, claim.claimedAt, args.chain, next));
+
+        if (next === null) {
+            await armMemoryVectorScopeVerify(ctx, userId, VERIFY_FIRST_DELAY_MS);
+        }
 
         return null;
     });

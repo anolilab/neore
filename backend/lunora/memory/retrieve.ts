@@ -167,8 +167,8 @@ export const retrieveRelevantMemories = internalAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        // 1. Gate check, which also says whether the vector query may filter on the scope key (this shard's walk finished a day
-        // ago or more, `SCOPE_FILTER_SETTLE_MS`). Beside it, the once-per-shard scope-key backfill is started for an idle shard (throttled,
+        // 1. Gate check, which also says whether the vector query may filter on the scope key (this shard's walk is done and its
+        // vectors are verified against the index, `vector-scope-verify.ts`). Beside it, the once-per-shard scope-key backfill is started for an idle shard (throttled,
         // never rejects; awaited, since an action ctx has no `waitUntil`): the first search of a throttle window waits for the
         // slower of the two, a round trip to the user's shard when the action runs elsewhere.
         const [gate] = await Promise.all([
@@ -295,11 +295,13 @@ export const retrieveRelevantMemories = internalAction
                     vectorFetched = vectorResults.length;
 
                     // A filtered query with no hit, though the window holds rows whose vector is old enough to be searchable: the
-                    // keys may be missing or wrong. Counts only.
+                    // keys may be missing or wrong. The vector's own age counts, not the memory's last confirmation. Counts only.
                     if (scopeFiltered && vectorResults.length === 0) {
-                        const embeddedInWindow = windowMemories.filter(
-                            (row) => Boolean(row.embeddingId) && now - row.lastConfirmedAt > VECTOR_SYNC_WINDOW_MS,
-                        ).length;
+                        const embeddingIds = windowMemories.flatMap((row) => row.embeddingId ?? []);
+                        const embeddedInWindow =
+                            embeddingIds.length === 0
+                                ? 0
+                                : await ctx.runQuery(internal.memory.functions.countOlderMemoryVectors, { embeddingIds, olderThanMs: VECTOR_SYNC_WINDOW_MS });
 
                         if (embeddedInWindow > 0) {
                             ctx.log.event("memory.scope_filter_empty", { embeddedInWindow, keys: scopeKeys.length });

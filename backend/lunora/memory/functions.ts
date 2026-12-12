@@ -39,6 +39,7 @@ import { logRedaction, redactMemoryText } from "./redact";
 import { digestAfterRemoval, localDayOf, recentlyRestored } from "./reflection-logic";
 import {
     byNewest,
+    CANDIDATE_WINDOW_SIZE,
     isUsableOn,
     KEYWORD_LOOKUP_LIMIT,
     keywordLookupOf,
@@ -69,7 +70,7 @@ import { requestedChatRefusal } from "../chat/lib/private-chat";
 import { policyOrganizationOf, readRunSetting } from "../auth/lib/run-settings";
 import { claimFence, claimRow, putClaimResult } from "../lib/claim-once";
 import { dropRememberDispatch, takeRememberDispatch } from "./remember-dispatch";
-import { alignVectorScope, memoryVectorScopeDoneAt, SCOPE_FILTER_SETTLE_MS } from "./vector-scope";
+import { alignVectorScope, isMemoryVectorScopeVerified, memoryVectorScopeDoneAt, readMemoryVectorRow } from "./vector-scope";
 
 /**
  * Whether the user turned memory on. OPT-IN: absent means off. Memory extraction reads every
@@ -2842,8 +2843,9 @@ export const isMemoryEnabled = internalQuery
 
 /**
  * The gate of a retrieval, and beside it whether the vector query may filter on `memory_scope`: this shard's key walk finished
- * at least `SCOPE_FILTER_SETTLE_MS` ago, so a vector whose index upsert failed has been repaired by then. Both in the one round
- * trip the gate already makes; the walk's marker is read only for a user with memory on.
+ * finished and `vector-scope-verify.ts` has read every memory vector back from the index with its key (re-upserting what the
+ * index lacked), so a vector whose index upsert failed is not filtered out. Elapsed time alone proves neither. Both in the one
+ * round trip the gate already makes; the markers are read only for a user with memory on.
  */
 export const getMemoryRetrievalGate = internalQuery
     .input({
@@ -2855,9 +2857,31 @@ export const getMemoryRetrievalGate = internalQuery
     .output(v.object({ enabled: v.boolean(), scopeFilter: v.boolean() }))
     .query(async ({ args: { organizationId, policyUserId, threadId, userId }, ctx }) => {
         const enabled = await readMemoryEnabled(ctx, userId, { organizationId, policyUserId, threadId });
-        const doneAt = enabled ? await memoryVectorScopeDoneAt(ctx, userId) : null;
+        const scopeFilter = enabled && (await memoryVectorScopeDoneAt(ctx, userId)) !== null && (await isMemoryVectorScopeVerified(ctx, userId));
 
-        return { enabled, scopeFilter: doneAt !== null && ctx.now - doneAt >= SCOPE_FILTER_SETTLE_MS };
+        return { enabled, scopeFilter };
+    });
+
+/**
+ * How many of these vector rows were created more than `olderThanMs` ago: old enough to be searchable. The age is the vector's
+ * own (a re-embed links a new row; a reconfirmation leaves the old one), and a row that is not there is not counted. For the
+ * empty-filter diagnostic, which passes at most one retrieval window of ids.
+ */
+export const countOlderMemoryVectors = internalQuery
+    .input({ embeddingIds: v.array(v.string().max(MAX_LENGTH.id)), olderThanMs: v.number() })
+    .output(v.number())
+    .query(async ({ args, ctx }) => {
+        let count = 0;
+
+        for (const id of args.embeddingIds.slice(0, CANDIDATE_WINDOW_SIZE)) {
+            const row = await readMemoryVectorRow(ctx.db, id);
+
+            if (row !== null && ctx.now - row._creationTime > args.olderThanMs) {
+                count += 1;
+            }
+        }
+
+        return count;
     });
 
 /**
