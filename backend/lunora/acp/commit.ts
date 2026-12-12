@@ -30,6 +30,7 @@ import { recordOpenedPullRequestWithRetry } from "../source-control/pr-link-retr
 import { readJson } from "../source-control/response";
 import { openPullRequestForCommit } from "./lib/commit-pr";
 import { commitReasonOf, checkCommitInput, COMMIT_PATHS_MAX, COMMIT_PATH_MAX_BYTES, parseCommitDetail } from "./lib/commit-input";
+import { hasOpenCommit } from "./lib/open-commit";
 import { sessionOfThread } from "./lib/sessions";
 import { liveHostStream, ownHostThread } from "./remote";
 
@@ -110,18 +111,7 @@ export const commitAndPush = authMutation
         }
 
         // One commit at a time in this thread. A pending call past its claim window can no longer be claimed, so it does not count.
-        const queued = await countOpenCalls(
-            ctx,
-            session.deviceId,
-            (open) =>
-                open.toolName === "acp_commit" &&
-                open.threadId === args.threadId &&
-                !(open.status === "pending" && open.claimedAt === undefined && ctx.now - open.createdAt > ACP_CLAIM_WINDOW_MS) &&
-                !(open.status === "pending" && ctx.now >= open.deadline),
-            1,
-        );
-
-        if (queued > 0) {
+        if (await hasOpenCommit(ctx, session.deviceId, args.threadId, ctx.now)) {
             return { reason: "busy" as const, sent: false };
         }
 

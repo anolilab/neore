@@ -5542,6 +5542,34 @@ describe("sendToHost", () => {
         expect(again).toMatchObject({ messageId: first.messageId, outcome: "duplicate", streamId: first.streamId });
     });
 
+    it("sends nothing while a commit of the chat's files is on its way on the computer, and again once it has ended", async () => {
+        const { device, threadId } = await readyThread();
+        const callId = await run(
+            async (ctx) =>
+                await ctx.db.insert("deviceCalls", {
+                    createdAt: Date.now(),
+                    deadline: Date.now() + 60_000,
+                    deviceId: device.deviceId as never,
+                    deviceName: "Desk",
+                    envelope: "{}",
+                    input: "{}",
+                    signature: "s",
+                    status: "pending",
+                    taintedBy: [],
+                    threadId: threadId as never,
+                    toolName: "acp_commit",
+                    userId: ownerId,
+                } as never),
+        );
+
+        expect(await outcomeOfSend(threadId, "hi", "r1")).toBe("busy");
+        expect(await rows("messages", { threadId })).toHaveLength(0);
+
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", callId as never, { status: "completed" }));
+
+        expect(await outcomeOfSend(threadId, "hi", "r2")).toBe("sent");
+    });
+
     it("sends only into the owner's own host thread, and one turn at a time", async () => {
         const { threadId } = await readyThread();
         const stranger = await insertUser();
