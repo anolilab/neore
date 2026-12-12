@@ -49,8 +49,11 @@ const StopButton: FC<StopButtonProps> = ({ lineRef, name, onStopped, runId }) =>
         // Runs as the button is removed, while it is still the focused element.
         return () => {
             if (document.activeElement === button) {
-                // eslint-disable-next-line react-hooks/exhaustive-deps -- the line is the parent element and outlives this button; its ref is set after this effect first runs, so only the latest node is the one to focus
-                lineRef.current?.focus();
+                // After the commit: the stopped run may move below the live ones, and moving a row drops the focus inside it.
+                queueMicrotask(() => {
+                    // eslint-disable-next-line react-hooks/exhaustive-deps -- the line is the parent element and outlives this button; its ref is set after this effect first runs, so only the latest node is the one to focus
+                    lineRef.current?.focus();
+                });
             }
         };
     }, [lineRef]);

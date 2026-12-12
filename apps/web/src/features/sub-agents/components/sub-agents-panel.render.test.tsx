@@ -195,6 +195,27 @@ describe("sub-agents panel", () => {
         expect(document.activeElement?.textContent).toContain("Live");
     });
 
+    it("keeps focus on the run's line when the stopped run moves below the live ones", async () => {
+        harness.cancel.mockReturnValue(new Promise(() => {}));
+
+        const stopped = run({ childThreadId: "child-1", createdAt: 1, name: "Older", runId: "older" });
+        const newer = run({ createdAt: 9, name: "Newer", runId: "newer", state: "succeeded" });
+        const { queryClient } = mount([stopped, newer]);
+        const stop = await screen.findByRole("button", { name: "Stop Older" });
+
+        stop.focus();
+        act(() => {
+            queryClient.setQueryData(["listThreadSubAgentRuns"], [{ ...stopped, state: "cancelled" }, newer]);
+        });
+
+        expect(await screen.findByText("Stopped")).toBeTruthy();
+        // The finished runs sort by age, so the stopped run is now below the newer one.
+        expect(screen.getAllByRole("listitem")[0]?.textContent).toContain("Newer");
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).not.toBe(document.body);
+        expect(document.activeElement?.textContent).toContain("Older");
+    });
+
     it("keeps Stop focusable and ignores a second press while the stop is pending", async () => {
         harness.cancel.mockReturnValue(new Promise(() => {}));
         mount([run({ name: "Live", runId: "live" })]);
