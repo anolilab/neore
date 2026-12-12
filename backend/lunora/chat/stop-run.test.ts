@@ -138,6 +138,26 @@ describe("stopRun", () => {
         expect(await fieldOf(threadId, "status")).toBe("running");
     });
 
+    it("asks a group chat's turn to start no further speaker", async () => {
+        const threadId = await run(
+            async (context) =>
+                await context.db.insert("threads", {
+                    groupChat: { mode: "round-robin", participants: [] },
+                    model: "m",
+                    status: "running",
+                    title: "t",
+                    userId: OWNER,
+                }),
+        );
+        const streamId = await insertStream(threadId, "streaming");
+
+        await expect(stopAs(OWNER, { streamId, threadId })).resolves.toStrictEqual({ stopped: true });
+
+        const groupChat = await fieldOf(threadId, "groupChat");
+
+        expect(groupChat).toMatchObject({ stopRequestedAt: expect.any(Number) });
+    });
+
     it("stops nothing for an id that is not a run of this thread", async () => {
         const threadId = await runningThread();
         const otherThread = await runningThread();

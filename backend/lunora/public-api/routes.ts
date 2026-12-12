@@ -740,7 +740,7 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
     },
     {
         description:
-            "Stops the run that `streamId` names (the `streamId` that `POST /chat` returns) and keeps the text it wrote so far as the reply. A run that has already ended stops nothing and answers `stopped: false`, so a late retry never stops a newer run of the thread.",
+            "Stops the run that `streamId` names (the `streamId` that `POST /chat` returns) and keeps the text it wrote so far as the reply. A run that has already ended stops nothing and answers `stopped: false`, so a late retry never stops a newer run of the thread. While another reply is live in the same thread the stop answers `409 conflict` and stops neither; retry once that reply has ended. In a group chat no further speaker starts after it.",
         handler: async (input) => {
             const threadId = idParameter(input, "threadId") as Id<"threads">;
             const streamId = idParameter(input, "streamId");

@@ -5834,6 +5834,14 @@ export const stopRun = authMutation
         throwUnlessGranted(await threadGateOutcome(context, { level: "write", primary: true, threadId, userId }));
 
         const stopped = await context.runMutation(internal.chat.streaming.persistent.library.stopActiveForThread, { streamId, threadId });
+        // A group chat's turn starts its next speaker unless asked to stop (`stopGroupTurn`): the run named is the turn's speaker.
+        const thread = stopped ? await context.db.get("threads", threadId) : null;
+        const groupChat = thread?.groupChat;
+
+        if (groupChat) {
+            await patchThread(context.db, threadId, { groupChat: { ...groupChat, stopRequestedAt: context.now } });
+        }
+
         const subAgents = stopped && !(await hasLiveStream(context, threadId)) ? await cancelSubAgentRunsForStop(context, threadId, userId) : 0;
 
         context.log.event("chat.stop_run", { stopped, subAgents });
