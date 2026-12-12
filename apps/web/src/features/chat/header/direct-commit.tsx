@@ -200,6 +200,11 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                             {status.text}
                         </p>
                     )}
+                    {pullRequest.kind === "opening" && (
+                        <p className="text-sm">
+                            <Trans>Opening pull request…</Trans>
+                        </p>
+                    )}
                     {stopFailed && state.kind === "running" && (
                         <p className="text-destructive text-sm">
                             <Trans>Could not reach the server. Try again.</Trans>

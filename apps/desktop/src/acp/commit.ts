@@ -41,6 +41,8 @@ export const NO_REMOTE = "the repository has no origin to push to";
 export const REMOTE_REFUSED = "the repository's origin is not an https address this app will push to";
 export const LOCAL_COMMITS = "this branch has commits that are not on a remote yet, and only a commit from this chat is pushed here";
 export const OTHER_STAGED = "other files are already staged in this repository";
+export const PARTLY_STAGED = "a file of this chat is staged in part, and staging it again would replace what was staged";
+export const HOOK_CHANGED_COMMIT = "a hook changed what the commit holds, so it was not pushed; the commit stays on this computer";
 export const STAGE_FAILED = "git could not stage this chat's files";
 export const NOTHING_TO_COMMIT = "none of this chat's files has a change to commit";
 export const COMMIT_FAILED = "git could not make the commit (a hook or signing may have refused it)";
@@ -137,6 +139,13 @@ export const runGitCommand: Git = async (args, { cwd, env, signal, timeoutMs }) 
 
                 if ((error as NodeJS.ErrnoException).code === "ENOENT") {
                     reject(new Error(GIT_MISSING));
+
+                    return;
+                }
+
+                // A hook that prints more than the buffer holds gets git killed: that is a failed step, not a timeout.
+                if ((error as NodeJS.ErrnoException).code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
+                    resolve({ code: 1, stdout: "" });
 
                     return;
                 }
@@ -380,6 +389,8 @@ interface Changes {
 }
 
 interface StatusEntry {
+    /** Whether the index holds a change to the file that the working copy has changed again: `add` would replace the staged version. */
+    isPartlyStaged: boolean;
     /** Whether the working copy differs from the index (`Y` is not blank). */
     isUnstaged: boolean;
     name: string;
@@ -397,7 +408,7 @@ const statusEntries = (output: string): StatusEntry[] => {
         const isMove = field[0] === "R" || field[0] === "C";
         const source = isMove ? fields[index + 1] : undefined;
 
-        entries.push({ isUnstaged: field[1] !== " ", name: field.slice(3), ...(source !== undefined && { source }) });
+        entries.push({ isPartlyStaged: field[0] !== " " && field[0] !== "?" && field[1] !== " ", isUnstaged: field[1] !== " ", name: field.slice(3), ...(source !== undefined && { source }) });
         index += isMove ? 1 : 0;
     }
 
@@ -452,6 +463,10 @@ const changedAmong = async (run: Run, folder: string, paths: ReadonlyArray<strin
             throw new Error(OTHER_STAGED);
         }
 
+        if (entry.isPartlyStaged) {
+            throw new Error(PARTLY_STAGED);
+        }
+
         // eslint-disable-next-line no-await-in-loop -- a few paths, one stat each
         if (await isDirectory(folder, entry.name)) {
             throw new Error(STAGE_FAILED);
@@ -479,14 +494,38 @@ const stageAndCommit = async (run: Run, folder: string, request: CommitRequest):
         throw new Error(STAGE_FAILED);
     }
 
+    const before = await run(["rev-parse", "HEAD"]);
+
     // `--only` commits these paths and leaves any other staged change; nothing is skipped (`--no-verify` is never passed).
     if ((await exitOf(run, ["commit", "--only", "-m", request.message, "--", ...changes.all], { untilDeadline: true })) !== 0) {
         throw new Error(COMMIT_FAILED);
     }
 
-    const head = await run(["rev-parse", "HEAD"]);
+    const after = await run(["rev-parse", "HEAD"]);
+    const sha = after.stdout.trim();
 
-    return head.stdout.trim();
+    await requireOnlyTheseFiles(run, { parent: before.stdout.trim(), paths: request.paths, sha });
+
+    return sha;
+};
+
+/**
+ * The commit that was made is the one that was asked for: one commit on the parent it started from, holding only the chosen files. A hook
+ * runs after the check of what is staged and can add a file or make a commit of its own; such a commit stays here and is not pushed.
+ */
+const requireOnlyTheseFiles = async (run: Run, commit: { parent: string; paths: ReadonlyArray<string>; sha: string }): Promise<void> => {
+    const parents = await run(["rev-list", "--parents", "-n", "1", commit.sha]);
+    const changed = await run(["diff-tree", "--no-commit-id", "--name-only", "-r", "--no-renames", "-z", commit.sha]);
+    const chosen = new Set(commit.paths);
+
+    if (
+        parents.code !== 0 ||
+        changed.code !== 0 ||
+        parents.stdout.trim() !== `${commit.sha} ${commit.parent}` ||
+        changed.stdout.split("\0").some((name) => name !== "" && !chosen.has(name))
+    ) {
+        throw new Error(HOOK_CHANGED_COMMIT);
+    }
 };
 
 /** Records the pushed commit as the branch on the remote. After the push: no deadline and no cancel is read, and a failure changes nothing that was signed. */

@@ -56,10 +56,13 @@ const vCommitStartReason = v.union(
 export const commitAndPush = authMutation
     .use(rateLimit("hosts/answer"))
     .input({
-        message: v.string().max(COMMIT_MESSAGE_CHARS),
-        paths: v
-            .array(v.string().max(COMMIT_PATH_MAX_BYTES))
-            .check((list) => list.length > 0 && list.length <= COMMIT_PATHS_MAX, { message: "Name 1 to 200 files" }),
+        // Sensitive: the text and the file names are the person's repository's, and stay out of request logs.
+        message: v.sensitive(v.string().max(COMMIT_MESSAGE_CHARS)),
+        paths: v.sensitive(
+            v
+                .array(v.string().max(COMMIT_PATH_MAX_BYTES))
+                .check((list) => list.length > 0 && list.length <= COMMIT_PATHS_MAX, { message: "Name 1 to 200 files" }),
+        ),
         threadId: v.id("threads"),
     })
     .output(v.object({ callId: v.optional(v.string()), reason: v.optional(vCommitStartReason), sent: v.boolean() }))
@@ -312,10 +315,10 @@ const PULL_REQUEST_REFUSALS = {
 export const openCommitPullRequest = authAction
     .use(rateLimit("codingAgent/pr"))
     .input({
-        body: v.string().max(20_000),
+        body: v.sensitive(v.string().max(20_000)),
         callId: v.string().max(MAX_LENGTH.id),
         threadId: v.id("threads"),
-        title: v.string().min(1).max(256),
+        title: v.sensitive(v.string().min(1).max(256)),
     })
     .output(v.union(v.object({ url: v.string() }), v.object({ error: v.string() })))
     .action(async ({ args, ctx }) => {

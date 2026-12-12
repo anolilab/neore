@@ -51,6 +51,18 @@ describe(changedPathsOf, () => {
         ).toStrictEqual(["ok/file.ts"]);
     });
 
+    it("keeps the paths within what the signed call can carry, so a long list is cut rather than refused", () => {
+        const files = Array.from({ length: COMMIT_PATHS_MAX }, (_, index) => {
+            return { path: `${"d".repeat(300)}/f${String(index)}.ts` };
+        });
+
+        const paths = changedPathsOf([{ hostChanges: { files }, role: "assistant" }]);
+
+        expect(paths.length).toBeGreaterThan(0);
+        expect(paths.length).toBeLessThan(COMMIT_PATHS_MAX);
+        expect(JSON.stringify(paths).length).toBeLessThanOrEqual(20_000);
+    });
+
     it("names at most the number of files one commit may carry", () => {
         const files = Array.from({ length: COMMIT_PATHS_MAX + 20 }, (_, index) => {
             return { path: `f${String(index)}.ts` };

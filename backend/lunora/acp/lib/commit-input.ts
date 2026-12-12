@@ -93,6 +93,8 @@ export const COMMIT_REASONS: ReadonlySet<string> = new Set([
     "a commit names too many files",
     "a commit runs on this computer, not on a server",
     "a commit stages plain paths inside the repository",
+    "a file of this chat is staged in part, and staging it again would replace what was staged",
+    "a hook changed what the commit holds, so it was not pushed; the commit stays on this computer",
     "git could not make the commit (a hook or signing may have refused it)",
     "git could not stage this chat's files",
     "git did not finish in time",

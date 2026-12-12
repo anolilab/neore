@@ -15,11 +15,13 @@ import {
     DEFAULT_UNKNOWN,
     DETACHED,
     detailOf,
+    HOOK_CHANGED_COMMIT,
     LOCAL_COMMITS,
     NO_REMOTE,
     NOT_A_REPOSITORY,
     NOTHING_TO_COMMIT,
     OTHER_STAGED,
+    PARTLY_STAGED,
     PUSH_FAILED,
     pushAddress,
     REMOTE_REFUSED,
@@ -295,6 +297,56 @@ describe(commitAndPush, () => {
 
         await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(COMMIT_FAILED);
         expect(pushes.calls).toHaveLength(0);
+    });
+
+    it("does not push a commit a hook has widened to a file that was not chosen", async () => {
+        const folder = await makeRepo();
+        const hook = path.join(folder, ".git", "hooks", "pre-commit");
+
+        await writeFile(hook, "#!/bin/sh\necho generated > extra.txt\ngit add extra.txt\n", { mode: 0o755 });
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        const pushes: Pushes = { calls: [] };
+
+        await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(HOOK_CHANGED_COMMIT);
+        expect(pushes.calls).toHaveLength(0);
+    });
+
+    it("does not push when a hook has made a commit of its own", async () => {
+        const folder = await makeRepo();
+        const hook = path.join(folder, ".git", "hooks", "post-commit");
+
+        await writeFile(hook, "#!/bin/sh\n[ -e .git/hook-ran ] && exit 0\ntouch .git/hook-ran\ngit commit --allow-empty -q -m extra\n", { mode: 0o755 });
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        const pushes: Pushes = { calls: [] };
+
+        await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(HOOK_CHANGED_COMMIT);
+        expect(pushes.calls).toHaveLength(0);
+    });
+
+    it("refuses a chosen file that is staged in part, so staging it again does not replace what was staged", async () => {
+        const folder = await makeRepo();
+
+        await writeFile(path.join(folder, "a.txt"), "staged\n");
+        git(folder, "add", "a.txt");
+        await writeFile(path.join(folder, "a.txt"), "staged and then more\n");
+
+        const pushes: Pushes = { calls: [] };
+
+        await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(PARTLY_STAGED);
+        expect(git(folder, "show", ":a.txt")).toBe("staged\n");
+        expect(pushes.calls).toHaveLength(0);
+    });
+
+    it("reports a hook that prints more than git's output buffer as a failed commit, not a timeout", async () => {
+        const folder = await makeRepo();
+        const hook = path.join(folder, ".git", "hooks", "pre-commit");
+
+        await writeFile(hook, "#!/bin/sh\nhead -c 2000000 /dev/zero | tr '\\0' x\n", { mode: 0o755 });
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(folder), withPush({ calls: [] }))).rejects.toThrow(COMMIT_FAILED);
     });
 
     it("is cancelled before git runs when the person has cancelled, and does not start past the call's expiry", async () => {

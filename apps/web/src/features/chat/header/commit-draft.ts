@@ -7,6 +7,8 @@ export const PULL_REQUEST_TITLE_MAX = 256;
 export const PULL_REQUEST_BODY_MAX = 20_000;
 export const COMMIT_PATHS_MAX = 200;
 const COMMIT_PATH_BYTES_MAX = 512;
+/** The signed call carries the paths, the message and the folder id in 32 KiB of json: the paths get this much of it. */
+const COMMIT_PATHS_JSON_BYTES_MAX = 20_000;
 const encoder = new TextEncoder();
 
 /** The commit message's size as the computer counts it: in UTF-8 bytes, not the UTF-16 units `maxLength` counts. */
@@ -42,6 +44,7 @@ interface DraftMessage {
 /** The files the chat's turns changed that the computer will take, once each in the order they first appeared, at most the number one commit may name. */
 export const changedPathsOf = (messages: ReadonlyArray<DraftMessage>): string[] => {
     const seen = new Set<string>();
+    let jsonBytes = 2;
 
     for (const message of messages) {
         if (message.role !== "assistant") {
@@ -51,8 +54,11 @@ export const changedPathsOf = (messages: ReadonlyArray<DraftMessage>): string[] 
         const files = message.hostChanges?.files ?? [];
 
         for (const file of files) {
-            if (isCommitPath(file.path)) {
+            const size = encoder.encode(JSON.stringify(file.path)).length + 1;
+
+            if (!seen.has(file.path) && isCommitPath(file.path) && jsonBytes + size <= COMMIT_PATHS_JSON_BYTES_MAX) {
                 seen.add(file.path);
+                jsonBytes += size;
             }
         }
     }
