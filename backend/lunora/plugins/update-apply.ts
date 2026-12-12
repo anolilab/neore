@@ -238,8 +238,17 @@ export const updateSkillChild = internalMutation
 
         // The version number is a global write, and the history row above is in the shard transaction, which a later throw rolls
         // back. It goes before the link settles: a throw then leaves the link pending, and the recovery for a missing revision runs.
+        // Refused when an owner edit moved the version since the read, so the edit's revision number is never reused or moved back.
         if (contentChanged) {
-            await patchRow(ctx.db, "skills", current, { currentVersion });
+            try {
+                await patchRow(ctx.db, "skills", current, { currentVersion }, (previous) => previous.currentVersion === current.currentVersion);
+            } catch (error) {
+                if (!(error instanceof Error) || !error.message.includes("denied by policy")) {
+                    throw error;
+                }
+
+                throw new LunoraError("CONFLICT", `The skill for "${args.entryKey}" changed while it was updated, so it is kept as it is`);
+            }
         }
 
         await ctx.db.patch("pluginItems", link._id as Id<"pluginItems">, { contentHash: args.contentHash, pendingHash: "" });

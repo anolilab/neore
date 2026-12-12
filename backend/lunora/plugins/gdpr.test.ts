@@ -198,7 +198,13 @@ describe("collectPluginsForExport", () => {
                 pluginInstalls: reader([...Array.from({ length: 150 }, (_, index) => install(`n${String(index)}`, USER)), install("x", OTHER)]),
                 pluginInstallSlots: reader([
                     ...Array.from({ length: 120 }, (_, index) => {
-                        return { _id: `s${String(index)}`, createdAt: 4, pluginSlug: `p-${String(index)}`, userId: USER };
+                        return {
+                            _id: `s${String(index)}`,
+                            createdAt: 4,
+                            ...(index === 0 && { installId: "n0" }),
+                            pluginSlug: `p-${String(index)}`,
+                            userId: USER,
+                        };
                     }),
                     { _id: "sx", createdAt: 4, pluginSlug: "other", userId: OTHER },
                 ]),
@@ -239,7 +245,9 @@ describe("collectPluginsForExport", () => {
         expect(calls).toBe(2 + 3 + 2);
         expect(installs[0]).toEqual({ id: "n0", installedAt: 1, pluginSlug: "p-n0", status: "installed", updatedAt: 2, version: "1.0.0" });
         expect(items[0]).toEqual({ createdAt: 3, entryKey: "skill:a0", installId: "i1", itemId: "child-a0", kind: "skill", state: "created" });
-        expect(slots[0]).toEqual({ createdAt: 4, pluginSlug: "p-0", userId: USER });
+        // A slot names the install it is bound to; an unbound one (an interrupted operation) names none.
+        expect(slots[0]).toEqual({ createdAt: 4, installId: "n0", pluginSlug: "p-0", userId: USER });
+        expect(slots[1]).toEqual({ createdAt: 4, installId: undefined, pluginSlug: "p-1", userId: USER });
         expect(await handler(ctx, { cursor: "s:", peek: true, userId: USER })).toMatchObject({ hasMore: true });
         expect(await handler(ctx, { cursor: "s:", peek: true, userId: "nobody" })).toMatchObject({ hasMore: false });
     });

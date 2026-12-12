@@ -226,7 +226,7 @@ export const collectPluginsForExport = internalQuery
         return {
             ...empty,
             slots: (page.page as Doc<"pluginInstallSlots">[]).map((slot) => {
-                return { createdAt: slot.createdAt, pluginSlug: slot.pluginSlug, userId: slot.userId };
+                return { createdAt: slot.createdAt, installId: slot.installId, pluginSlug: slot.pluginSlug, userId: slot.userId };
             }),
         };
     });

@@ -276,6 +276,46 @@ describe("applying an update", () => {
         expect(skill).not.toMatchObject({ instructions: REVISED.instructions });
     });
 
+    it("refuses the version write when an owner edit moved the version since the read", async () => {
+        const { installId, skillId } = await installed();
+        const generation = await run(
+            async (context) => await context.runMutation(beginUpdate, { expectedGeneration: 1, installId, targetVersion: "1.1.0", userId: OWNER }),
+        );
+
+        // An owner edit from another shard lands between the content write and the version write, and saves revision 2.
+        interleaved.write = async (context) => {
+            const { patch } = context.db;
+
+            context.db.patch = async (...arguments_: unknown[]) => {
+                const [table, , value] = arguments_ as [string, unknown, Record<string, unknown>];
+
+                if (table === "skills" && "currentVersion" in value) {
+                    await patch.call(context.db, "skills", skillId, { currentVersion: 2 });
+                }
+
+                return await patch.apply(context.db, arguments_);
+            };
+        };
+
+        await expect(
+            run(
+                async (context) =>
+                    await context.runMutation(updateSkillChild, {
+                        contentHash: await skillRowHash(REVISED),
+                        description: REVISED.description,
+                        entryKey: "skill:analyst",
+                        generation,
+                        installId,
+                        instructions: REVISED.instructions,
+                        name: REVISED.name,
+                        pluginVersion: "1.1.0",
+                        slug: REVISED.slug,
+                        userId: OWNER,
+                    }),
+            ),
+        ).rejects.toThrow("changed while it was updated");
+    });
+
     it("removes an optional field the new version leaves out, in the same write", async () => {
         const { installId, skillId } = await installed();
 
