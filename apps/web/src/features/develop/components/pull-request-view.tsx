@@ -185,7 +185,7 @@ const PullRequestView = ({
                     hostLabel={host.label}
                     requestNoun={requestNoun}
                     // A refresh of the header is under way (the Files tab saw another comparison, say): what it would merge is not confirmed yet.
-                    stale={refreshRefused || pull.isError || pull.isFetching}
+                    stale={refreshRefused || pull.isError || pull.isFetching || pull.fetchStatus === "paused"}
                 />
             )}
             <PullRequestActionsPanel

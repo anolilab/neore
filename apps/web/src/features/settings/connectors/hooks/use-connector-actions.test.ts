@@ -5,7 +5,7 @@ const { endDevelopGrant, order, removeQueries, state } = vi.hoisted(() => {
     const calls: string[] = [];
 
     return {
-        state: { cached: [] as unknown[], user: "user" },
+        state: { cached: [] as unknown[], owner: undefined as string | undefined, user: "user" },
         endDevelopGrant: vi.fn(() => {
             calls.push("endDevelopGrant");
         }),
@@ -55,7 +55,7 @@ vi.mock("@/lib/lunora/crpc", () => {
         useLunoraActionOptions: () => {
             return {
                 mutationFn: async () => {
-                    return { revoked: true };
+                    return { ownerId: state.owner, revoked: true };
                 },
             };
         },
@@ -70,6 +70,7 @@ describe("useConnectorActions: disconnect", () => {
         endDevelopGrant.mockClear();
         removeQueries.mockClear();
         state.user = "user";
+        state.owner = undefined;
         state.cached = [[["develop", "user", "host"], { host: { connectorSlug: "github" } }]];
     });
 
@@ -134,5 +135,27 @@ describe("useConnectorActions: disconnect", () => {
 
         expect(endDevelopGrant).not.toHaveBeenCalled();
         expect(removeQueries).toHaveBeenCalledWith({ queryKey: ["develop", "user"] });
+    });
+
+    it("purges the account Lunora authenticated the disconnect under when the session read is still pending", async () => {
+        state.user = undefined as unknown as string;
+        state.owner = "owner";
+
+        const { result } = renderHook(() => useConnectorActions());
+
+        await result.current.disconnect("connector-1", "github");
+
+        expect(removeQueries).toHaveBeenCalledWith({ queryKey: ["develop", "owner"] });
+    });
+
+    it("purges both the session's account and the owner's when they differ", async () => {
+        state.owner = "owner";
+
+        const { result } = renderHook(() => useConnectorActions());
+
+        await result.current.disconnect("connector-1", "github");
+
+        expect(removeQueries).toHaveBeenCalledWith({ queryKey: ["develop", "user"] });
+        expect(removeQueries).toHaveBeenCalledWith({ queryKey: ["develop", "owner"] });
     });
 });
