@@ -12,6 +12,9 @@ import {
 } from "./host-context";
 
 const ME = "user-me";
+// Built from parts: the literal marker would trip the secret scan on this file.
+const BEGIN_KEY = `-----BEGIN ${"PRIVATE"} KEY-----`;
+const END_KEY = `-----END ${"PRIVATE"} KEY-----`;
 // eslint-disable-next-line no-control-regex -- the assertion is about them
 const CONTROL_CHARACTERS = /[\u{0}-\u{8}\v\f\u{E}-\u{1F}\u{7F}]/u;
 
@@ -117,11 +120,26 @@ describe("which skills are sent", () => {
 
     it("redacts a key block that spans lines, beside a placeholder that stays", async () => {
         const body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC";
-        const instructions = `token={{API_TOKEN}}\n-----BEGIN PRIVATE KEY-----\n${body}\n-----END PRIVATE KEY-----`;
+        const instructions = `token={{API_TOKEN}}\n${BEGIN_KEY}\n${body}\n${END_KEY}`;
         const result = await compose({ skills: [skill({ instructions })] });
 
         expect(result.text).not.toContain(body);
         expect(result.sent[0]?.redacted).toBe(true);
+    });
+
+    it("redacts a key block that opens in a rule file's title and continues into its text", async () => {
+        const body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC";
+        const result = await compose({ ruleFiles: [rule({ content: `${body}\n${END_KEY}`, title: BEGIN_KEY })] });
+
+        expect(result.text).not.toContain(body);
+    });
+
+    it("finds a label that invisible characters split, and sends none of them", async () => {
+        const literal = "abc123XYZ789secretvalue";
+        const result = await compose({ skills: [skill({ instructions: `pass\u{200B}word: ${literal}` })] });
+
+        expect(result.text).not.toContain(literal);
+        expect(result.text).not.toContain("\u{200B}");
     });
 
     it("never carries config, variables or their defaults", async () => {

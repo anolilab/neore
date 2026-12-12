@@ -73,9 +73,13 @@ const AUTO_LIST_HEADER = "Instruction files kept in the app (their text is not s
 const CLOSING_RESERVE_BYTES = 256;
 /** Skills of these sources are written in the app; any other (a repository, an upload) is imported and taints the session. */
 const NATIVE_SOURCES: ReadonlySet<string> = new Set(["editor", "official"]);
-/** Control characters the computer refuses (all but tab, line feed and carriage return). */
+/**
+ * Control characters the computer refuses (all but tab, line feed and carriage return), and the invisible formatting
+ * characters (soft hyphen, zero-width and direction marks, word joiner, byte-order mark) that can split a label such as
+ * `pass\u{200B}word` from the detector while it still reads as one word to the agent.
+ */
 // eslint-disable-next-line no-control-regex -- stripping them is the point
-const CONTROL_CHARACTERS = /[\u{0}-\u{8}\v\f\u{E}-\u{1F}\u{7F}-\u{9F}]/gu;
+const CONTROL_CHARACTERS = /[\u{0}-\u{8}\v\f\u{E}-\u{1F}\u{7F}-\u{9F}\u{AD}\u{200B}-\u{200F}\u{202A}-\u{202E}\u{2060}-\u{2064}\u{FEFF}]/gu;
 
 /** A skill's `{{NAME}}` placeholder (the shape `skills/constants.ts#VARIABLE_REGEX` matches), kept as its own piece when split. */
 const PLACEHOLDER = /\{\{[a-z_][\w.]*\}\}/giu;
@@ -126,15 +130,16 @@ const clean = (raw: string): { redacted: boolean; text: string } => {
     return { redacted: true, text: foundTaken ? fromTaken : fromSpaced };
 };
 
+// The entry is scanned as a whole, from the raw title: a title redacted on its own could lose the marker that opens a block
+// continuing into the text. The label reported beside it is the title scanned alone.
 const autoLine = (file: RuleFile): Candidate => {
-    const title = clean(oneLine(file.title)).text;
-    const line = clean(`- ${title}: ${oneLine(file.description ?? "")}`);
+    const line = clean(`- ${oneLine(file.title)}: ${oneLine(file.description ?? "")}`);
 
-    return { kind: "rule_list", name: title, redacted: line.redacted, skillTaint: false, text: line.text };
+    return { kind: "rule_list", name: clean(oneLine(file.title)).text, redacted: line.redacted, skillTaint: false, text: line.text };
 };
 
 const wholeFile = (file: RuleFile): Candidate | undefined => {
-    const title = clean(oneLine(file.title)).text;
+    const title = oneLine(file.title);
     // A pattern keeps its inner spaces: a path with two in a row is a different pattern with one.
     const patterns = (file.globs ?? []).map((glob) => glob.replaceAll(LINE_BREAKS, " ").trim()).filter(Boolean);
 
@@ -146,7 +151,7 @@ const wholeFile = (file: RuleFile): Candidate | undefined => {
     const heading = file.mode === "glob" ? `## Rule file: ${title} (applies when working on files matching: ${patterns.join(", ")})` : `## Rule file: ${title}`;
     const entry = clean(`${heading}\n${file.content.trim()}`);
 
-    return { kind: "rule_file", name: title, redacted: entry.redacted, skillTaint: false, text: entry.text };
+    return { kind: "rule_file", name: clean(title).text, redacted: entry.redacted, skillTaint: false, text: entry.text };
 };
 
 /** Whole files first (`always`, then `glob`), then the `auto` list's lines; each in the project's order. */
