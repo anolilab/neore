@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, waitFor } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 
 import { PhotonImageEditor } from "./photon-image-editor";
 
@@ -37,7 +37,16 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
     args: { title: "Gradient" },
     play: async ({ canvasElement }) => {
-        await waitFor(() => expect(canvasElement.querySelector("canvas")).not.toBeNull(), { timeout: 15_000 });
+        // The canvas is in the page, hidden, before the image has loaded: wait for the editor to say it is ready instead.
+        await within(canvasElement).findByText("Ready", undefined, { timeout: 15_000 });
+        // The operation buttons turn on then, fading from the disabled opacity; axe reads their contrast once the fade has run.
+        await Promise.allSettled(
+            canvasElement
+                .getAnimations({ subtree: true })
+                .filter((animation) => animation instanceof CSSTransition)
+                .map(async (animation) => await animation.finished),
+        );
+        await waitFor(() => expect(canvasElement.querySelector("canvas")).toBeVisible());
     },
 };
 
