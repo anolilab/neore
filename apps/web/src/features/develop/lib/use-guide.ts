@@ -2,12 +2,12 @@ import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import type { QueryClient } from "@tanstack/react-query";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 
 import type { PullRequestAddress } from "./use-develop";
-import { DEVELOP_QUERY_ROOT, useDevelopUser } from "./use-develop";
+import { commitsQueryKey, DEVELOP_QUERY_ROOT, filesQueryKey, useDevelopUser } from "./use-develop";
 
 /** The time, moved on every half minute: whether a computer counts as online is read off it. */
 export const useNow = (): number => {
@@ -60,9 +60,22 @@ const isPullHeadKnown = (data: unknown): boolean => {
  * pull request's head is known; a failed read is tried again on a later visit, at most `MAX_REFRESH_ATTEMPTS` times, so a
  * guide that is simply older than the pull request does not read the host on every visit.
  */
-export const useRefreshPullForOtherGuideHead = (address: PullRequestAddress, guideHeadSha: string | undefined, pageHeadSha: string): void => {
+export const useRefreshPullForOtherGuideHead = (
+    address: PullRequestAddress,
+    guideHeadSha: string | undefined,
+    pageHeadSha: string,
+    pageBaseBranch: string,
+): void => {
     const queryClient = useQueryClient();
     const userId = useDevelopUser();
+    // The head the page is on when a read ends, which can be a later one than when it started.
+    const latestPageHead = useRef(pageHeadSha);
+    const latestPageBase = useRef(pageBaseBranch);
+
+    useEffect(() => {
+        latestPageHead.current = pageHeadSha;
+        latestPageBase.current = pageBaseBranch;
+    });
 
     useEffect(() => {
         if (guideHeadSha === undefined || guideHeadSha === pageHeadSha) {
@@ -96,9 +109,25 @@ export const useRefreshPullForOtherGuideHead = (address: PullRequestAddress, gui
         current.attempts += 1;
         current.running = true;
 
+        // Only a failure these reads made counts: a tab that is not open is not read again by an invalidation, and keeps whatever it failed with earlier.
+        const startedAt = Date.now();
+
         void Promise.allSettled(keys.map(async (queryKey) => await queryClient.invalidateQueries({ queryKey })))
             .then(() => {
-                const failed = keys.some((queryKey) => queryClient.getQueryState(queryKey)?.status === "error");
+                // The files are cached per head commit: judge the entry of the head the page is on now, which an invalidation by the shorter
+                // key also reaches. An error of an earlier head's files is not this revision's, and must not start the read again.
+                // The revision is the one the pull request read just now names; the page's own head and base only stand in while it names none
+                // (they are updated after a render, which can come after this read).
+                const pull = queryClient.getQueryData(pullKey) as { detail?: { baseBranch?: string; baseSha?: string; headSha?: string } } | undefined;
+                const head = pull?.detail?.headSha ?? latestPageHead.current;
+                const base = pull?.detail?.baseBranch ?? latestPageBase.current;
+                const baseSha = pull?.detail?.baseSha ?? "";
+                const stateKeys = [pullKey, filesQueryKey(userId, address, head, base, baseSha), commitsQueryKey(userId, address, head, base, baseSha)];
+                const failed = stateKeys.some((queryKey) => {
+                    const state = queryClient.getQueryState(queryKey);
+
+                    return state?.status === "error" && (state.errorUpdatedAt ?? 0) >= startedAt;
+                });
 
                 current.done = !failed && isPullHeadKnown(queryClient.getQueryData(pullKey));
 

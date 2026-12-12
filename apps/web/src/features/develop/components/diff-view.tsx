@@ -1,9 +1,13 @@
 "use client";
 
 import cn from "@neore/ui/utils/cn";
+import { memo, useLayoutEffect, useMemo } from "react";
 
+import { diffLineUrl } from "../lib/deep-links";
 import type { DiffLineKind } from "../lib/diff";
-import { parseDiffLines } from "../lib/diff";
+import { diffLineTarget, numberDiffLines } from "../lib/diff";
+import { useDiffFileLink } from "../lib/use-path-anchor";
+import { CopyLinkStatus, DiffLineLink, useCopyLink } from "./copy-link-button";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
     add: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
@@ -13,23 +17,127 @@ const LINE_STYLE: Record<DiffLineKind, string> = {
     remove: "bg-red-500/10 text-red-700 dark:text-red-300",
 };
 
-/**
- * A unified patch, line by line. The patch is text from the host and goes in as text:
- * React escapes it, and nothing here parses it as markup.
- */
-const DiffView = ({ patch }: { patch: string }) => (
-    <pre className="overflow-x-auto font-mono text-xs leading-5">
-        <code>
-            {parseDiffLines(patch).map((line, index) => (
-                // The patch is static text, so the line number is a stable key.
+interface Row {
+    kind: DiffLineKind;
+    target: ReturnType<typeof diffLineTarget>;
+    text: string;
+}
 
-                // eslint-disable-next-line react-x/no-array-index-key
-                <span className={cn("block min-w-full px-3 whitespace-pre", LINE_STYLE[line.kind])} key={index}>
-                    {line.text === "" ? " " : line.text}
-                </span>
-            ))}
-        </code>
-    </pre>
+/**
+ * One line. Memoized, and given the copied address only when it is this line's own, so a copy draws the line copied
+ * (and the one that loses its check), not every line of the patch.
+ */
+const DiffRow = memo(
+    ({
+        copiedUrl,
+        fileLink,
+        onCopy,
+        onFocusLost,
+        row,
+    }: {
+        copiedUrl: string | undefined;
+        fileLink: string | undefined;
+        onCopy: (url: string) => void;
+        onFocusLost: (() => void) | undefined;
+        row: Row;
+    }) => (
+        <span className={cn("group flex min-w-full px-3", LINE_STYLE[row.kind])}>
+            <DiffLineLink copiedUrl={copiedUrl} fileLink={fileLink} onCopy={onCopy} onFocusLost={onFocusLost} target={row.target} />
+            <span className="flex-1 pl-1 whitespace-pre">{row.text === "" ? " " : row.text}</span>
+        </span>
+    ),
 );
+
+/**
+ * A unified patch, line by line, each content line with a copy-link action. The patch is text from the host and goes in as text:
+ * React escapes it, and nothing here parses it as markup. The patch is read into lines once, and the copy state is the file's.
+ */
+const DiffView = ({
+    baseBranch,
+    baseSha,
+    headSha,
+    onLinkFocusLost,
+    patch,
+    patchBase,
+    patchBaseSha,
+    patchSha,
+    path,
+    pullUrl,
+    stale = false,
+}: {
+    /** The pull request's current base branch: a line links to the host's page only while the patch was compared with it. */
+    baseBranch: string;
+    /** The base branch's current commit, when the pull request detail names it. */
+    // eslint-disable-next-line sonarjs/no-redundant-optional -- callers hand over a value that may be undefined
+    baseSha?: string | undefined;
+    /** The pull request's current head: a line links to the host's page only while the patch is this head's. */
+    headSha: string;
+    /** Called when a line's copy control that held keyboard focus goes because the patch is no longer the current revision's. */
+    onLinkFocusLost?: () => void;
+    patch: string;
+    /** The base branch this patch was compared with. */
+    patchBase: string;
+    /** The base commit the host verified this patch at, `undefined` for a patch that was not verified. */
+    // eslint-disable-next-line sonarjs/no-redundant-optional -- callers hand over a value that may be undefined
+    patchBaseSha?: string | undefined;
+    /** The head commit this patch was requested for. */
+    patchSha: string;
+    path: string;
+    pullUrl: string;
+    /** The pull request on screen is the last one the host confirmed, and a refresh was refused: no line action is offered from it. */
+    stale?: boolean;
+}) => {
+    const fileLink = useDiffFileLink(
+        path,
+        pullUrl,
+        { base: patchBase, baseSha: patchBaseSha, sha: patchSha },
+        { base: baseBranch, baseSha, sha: headSha },
+        stale,
+    );
+    const { cancelQueued, copiedUrl, copy, outcome } = useCopyLink();
+
+    // A copy waiting for the clipboard is dropped once this patch stops offering links, or is another patch: it would copy a line number of other code.
+    useLayoutEffect(() => {
+        cancelQueued();
+    }, [cancelQueued, fileLink, patch, patchBase, patchBaseSha, patchSha]);
+    const rows = useMemo(
+        () =>
+            numberDiffLines(patch).map((line) => {
+                return { kind: line.kind, target: diffLineTarget(line), text: line.text };
+            }),
+        [patch],
+    );
+
+    return (
+        <>
+            <pre className="overflow-x-auto font-mono text-xs leading-5">
+                <code>
+                    {rows.map((row, index) => {
+                        const own =
+                            copiedUrl !== undefined &&
+                            fileLink !== undefined &&
+                            row.target !== null &&
+                            diffLineUrl(fileLink, row.target.side, row.target.line) === copiedUrl;
+
+                        return (
+                            <DiffRow
+                                copiedUrl={own ? copiedUrl : undefined}
+                                fileLink={fileLink}
+                                // A line's position within one comparison is its identity there; another comparison's row at the same position is
+                                // another line, so it is a new row (a focused control on it is not carried over to mean something else).
+
+                                key={`${patchSha}\u{0}${patchBase}\u{0}${row.target === null ? `#${String(index)}` : `${row.target.side}:${String(row.target.line)}:${row.text}`}`}
+                                onCopy={copy}
+                                onFocusLost={onLinkFocusLost}
+                                row={row}
+                            />
+                        );
+                    })}
+                </code>
+            </pre>
+            <CopyLinkStatus outcome={outcome} />
+        </>
+    );
+};
 
 export default DiffView;

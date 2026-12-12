@@ -30,12 +30,40 @@ vi.mock("@/lib/lunora/crpc", () => {
 });
 
 vi.mock("./use-develop", () => {
-    return { DEVELOP_QUERY_ROOT: "develop", useDevelopUser: () => "user-a" };
+    return {
+        DEVELOP_QUERY_ROOT: "develop",
+        commitsQueryKey: (userId: string, address: unknown, headSha: string, baseBranch: string, baseSha = "") => [
+            "develop",
+            userId,
+            "commits",
+            address,
+            headSha,
+            baseBranch,
+            baseSha,
+        ],
+        filesQueryKey: (userId: string, address: unknown, headSha: string, baseBranch: string, baseSha = "") => [
+            "develop",
+            userId,
+            "files",
+            address,
+            headSha,
+            baseBranch,
+            baseSha,
+        ],
+        useDevelopUser: () => "user-a",
+    };
 });
 
 const { useRefreshPullForOtherGuideHead } = await import("./use-guide");
 
 const address = { number: 1, repository: "a/b" };
+
+/** Lets every promise already queued settle, without a timer. */
+const drain = async () => {
+    for (let turn = 0; turn < 20; turn += 1) {
+        await Promise.resolve();
+    }
+};
 
 describe("useRefreshPullForOtherGuideHead", () => {
     beforeEach(() => {
@@ -46,7 +74,7 @@ describe("useRefreshPullForOtherGuideHead", () => {
         state.client = {
             getQueryData: () => state.data,
             getQueryState: () => {
-                return { status: state.status };
+                return { errorUpdatedAt: Number.MAX_SAFE_INTEGER, status: state.status };
             },
             invalidateQueries: state.invalidateQueries,
         };
@@ -54,14 +82,12 @@ describe("useRefreshPullForOtherGuideHead", () => {
 
     const settle = async () => {
         await act(async () => {
-            await new Promise((resolve) => {
-                setTimeout(resolve, 0);
-            });
+            await drain();
         });
     };
 
     it("reads the pull request again once per guide head that is not the page's", () => {
-        const { rerender } = renderHook(({ guide }: { guide: string | undefined }) => useRefreshPullForOtherGuideHead(address, guide, "page"), {
+        const { rerender } = renderHook(({ guide }: { guide: string | undefined }) => useRefreshPullForOtherGuideHead(address, guide, "page", "main"), {
             initialProps: { guide: "newer" as string | undefined },
         });
 
@@ -76,7 +102,7 @@ describe("useRefreshPullForOtherGuideHead", () => {
     });
 
     it("reads the files and commits again with the pull request, so the diff shown is the head acted on", () => {
-        renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page"));
+        renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
 
         expect(state.invalidateQueries.mock.calls.map(([options]) => (options as { queryKey: string[] }).queryKey[2])).toStrictEqual([
             "pull",
@@ -85,9 +111,31 @@ describe("useRefreshPullForOtherGuideHead", () => {
         ]);
     });
 
+    it("judges a failed files read by the entry for the head the page is on, which is keyed by that head", async () => {
+        const read: unknown[] = [];
+
+        state.client.getQueryState = (queryKey: unknown) => {
+            read.push(queryKey);
+
+            // Only the five-part key (with the page's head) holds the failure; the shorter one matches nothing.
+            return { errorUpdatedAt: Number.MAX_SAFE_INTEGER, status: (queryKey as unknown[]).length === 7 ? "error" : "success" };
+        };
+
+        const view = renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
+
+        await settle();
+        view.unmount();
+        renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
+
+        // The revision the refreshed pull request names, not the page's, which is updated only after a render.
+        expect(read).toContainEqual(["develop", "user-a", "files", address, "newer", "main", ""]);
+        // The failure was seen, so the next visit reads again.
+        expect(state.invalidateQueries).toHaveBeenCalledTimes(6);
+    });
+
     it("refreshes another pull request that has the same guide head", () => {
         const other = { number: 2, repository: "a/b" };
-        const { rerender } = renderHook(({ at }: { at: typeof address }) => useRefreshPullForOtherGuideHead(at, "newer", "page"), {
+        const { rerender } = renderHook(({ at }: { at: typeof address }) => useRefreshPullForOtherGuideHead(at, "newer", "page", "main"), {
             initialProps: { at: address },
         });
 
@@ -98,18 +146,18 @@ describe("useRefreshPullForOtherGuideHead", () => {
     });
 
     it("does not read the pull request again when the tab is left and opened on the same stale guide", async () => {
-        const { unmount } = renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page"));
+        const { unmount } = renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
 
         expect(state.invalidateQueries).toHaveBeenCalledTimes(3);
 
         await settle();
         unmount();
-        renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page"));
+        renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
 
         expect(state.invalidateQueries).toHaveBeenCalledTimes(3);
 
         // A new head still refreshes.
-        renderHook(() => useRefreshPullForOtherGuideHead(address, "newest", "page"));
+        renderHook(() => useRefreshPullForOtherGuideHead(address, "newest", "page", "main"));
 
         expect(state.invalidateQueries).toHaveBeenCalledTimes(6);
     });
@@ -117,11 +165,92 @@ describe("useRefreshPullForOtherGuideHead", () => {
     it("tries again on a later visit when the read failed", async () => {
         state.status = "error";
 
-        const view = renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page"));
+        const view = renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
 
         await settle();
         view.unmount();
-        renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page"));
+        renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
+
+        expect(state.invalidateQueries).toHaveBeenCalledTimes(6);
+    });
+
+    it("does not read again for an error of the files of a head the page has left while the read ran", async () => {
+        const releases: (() => void)[] = [];
+        const release = { current: () => releases.forEach((resolve) => resolve()) };
+
+        state.invalidateQueries = vi.fn(
+            async () =>
+                await new Promise<void>((resolve) => {
+                    releases.push(resolve);
+                }),
+        );
+        state.client.invalidateQueries = state.invalidateQueries;
+        // Only the files of the first head failed; the page has moved on to another head by the time the read ends.
+        state.client.getQueryState = (queryKey: unknown[]) => {
+            return { errorUpdatedAt: Number.MAX_SAFE_INTEGER, status: queryKey[2] === "files" && queryKey[4] === "page" ? "error" : "success" };
+        };
+
+        const view = renderHook(({ head }: { head: string }) => useRefreshPullForOtherGuideHead(address, "newer", head, "main"), {
+            initialProps: { head: "page" },
+        });
+
+        view.rerender({ head: "pushed" });
+        await act(async () => {
+            release.current();
+            await drain();
+        });
+        view.unmount();
+        renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "pushed", "main"));
+
+        // Three reads, once: the old head's error is not the current revision's, so the head counts as refreshed.
+        expect(state.invalidateQueries).toHaveBeenCalledTimes(3);
+    });
+
+    it("judges the revision the refreshed pull request names, not the page's older one, so a failure for it is not missed", async () => {
+        state.data = { detail: { baseBranch: "release", headSha: "newer" }, status: "ok" };
+        state.client.getQueryState = (queryKey: unknown[]) => {
+            return {
+                errorUpdatedAt: Number.MAX_SAFE_INTEGER,
+                status: queryKey[2] === "files" && queryKey[4] === "newer" && queryKey[5] === "release" ? "error" : "success",
+            };
+        };
+
+        const view = renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
+
+        await settle();
+        view.unmount();
+        renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
+
+        // The failure of the new comparison's files was seen, so the next visit reads again.
+        expect(state.invalidateQueries).toHaveBeenCalledTimes(6);
+    });
+
+    it("does not count an error left by an earlier visit to a tab this refresh did not read again as a failed refresh", async () => {
+        // Inactive queries are not refetched by an invalidation, so the files error below is from long before this refresh started.
+        state.client.getQueryState = (queryKey: unknown[]) => {
+            return { errorUpdatedAt: 1, status: queryKey[2] === "files" ? "error" : "success" };
+        };
+
+        const view = renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
+
+        await settle();
+        view.unmount();
+        renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
+
+        expect(state.invalidateQueries).toHaveBeenCalledTimes(3);
+    });
+
+    it("counts a failed files read as a failure when the refreshed pull request names a base commit that is in the files key", async () => {
+        state.data = { detail: { baseBranch: "main", baseSha: "bs", headSha: "newer" }, status: "ok" };
+        state.client.getQueryState = (queryKey: unknown[]) => {
+            return { errorUpdatedAt: Number.MAX_SAFE_INTEGER, status: queryKey[2] === "files" && queryKey[6] === "bs" ? "error" : "success" };
+        };
+
+        const view = renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
+
+        await settle();
+        view.unmount();
+        renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
 
         expect(state.invalidateQueries).toHaveBeenCalledTimes(6);
     });
@@ -129,11 +258,11 @@ describe("useRefreshPullForOtherGuideHead", () => {
     it("tries again when the pull request's head is still unknown after the read", async () => {
         state.data = undefined;
 
-        const view = renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page"));
+        const view = renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
 
         await settle();
         view.unmount();
-        renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page"));
+        renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
 
         expect(state.invalidateQueries).toHaveBeenCalledTimes(6);
     });
@@ -142,7 +271,7 @@ describe("useRefreshPullForOtherGuideHead", () => {
         state.status = "error";
 
         for (let visit = 0; visit < 5; visit += 1) {
-            const { unmount } = renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page"));
+            const { unmount } = renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
 
             await settle();
             unmount();
@@ -152,7 +281,7 @@ describe("useRefreshPullForOtherGuideHead", () => {
     });
 
     it("does not start a second read while one is running", () => {
-        const { rerender } = renderHook(({ page }: { page: string }) => useRefreshPullForOtherGuideHead(address, "newer", page), {
+        const { rerender } = renderHook(({ page }: { page: string }) => useRefreshPullForOtherGuideHead(address, "newer", page, "main"), {
             initialProps: { page: "page" },
         });
 
@@ -162,8 +291,8 @@ describe("useRefreshPullForOtherGuideHead", () => {
     });
 
     it("does nothing for a guide of the page's head or no guide", () => {
-        renderHook(() => useRefreshPullForOtherGuideHead(address, "page", "page"));
-        renderHook(() => useRefreshPullForOtherGuideHead(address, undefined, "page"));
+        renderHook(() => useRefreshPullForOtherGuideHead(address, "page", "page", "main"));
+        renderHook(() => useRefreshPullForOtherGuideHead(address, undefined, "page", "main"));
 
         expect(state.invalidateQueries).not.toHaveBeenCalled();
     });

@@ -17,6 +17,7 @@ import type { PullRequestAddress } from "../lib/use-develop";
 import { usePullRequestChecks } from "../lib/use-develop";
 import { useChecksAndMergeActions } from "../lib/use-merge";
 import { useReviewMessages } from "../lib/use-review-messages";
+import CopyLinkButton from "./copy-link-button";
 import FailureNotice from "./failure-notice";
 
 type State = "cancelled" | "failure" | "neutral" | "pending" | "skipped" | "success";
@@ -156,11 +157,12 @@ const ChecksTab = ({
                         const checkId = check.id;
 
                         return (
-                            // A check name is not unique across runs and statuses, so the position keeps the key stable.
+                            // A check name is not unique across runs and statuses: the run's id keys its row, so the row's copy control (and its
+                            // announcement) belongs to that run; a run without an id falls back to its position.
                             <li
                                 className="border-border/50 flex items-center gap-3 border-b px-4 py-2.5 text-sm last:border-b-0"
                                 // eslint-disable-next-line react-x/no-array-index-key
-                                key={`${check.name}-${index}`}
+                                key={checkId === null ? `${check.name}-${index}` : `run-${checkId}`}
                             >
                                 <Badge variant={VARIANT[check.state]}>{labels[check.state]}</Badge>
                                 {href ? (
@@ -170,6 +172,7 @@ const ChecksTab = ({
                                 ) : (
                                     <span className="min-w-0 flex-1 truncate">{check.name}</span>
                                 )}
+                                {href && <CopyLinkButton key={href} label={t`Copy link to ${check.name} (run ${check.id})`} url={href} />}
                                 {knowsRequired && check.required === true && <Badge variant="outline">{t`Required`}</Badge>}
                                 {knowsRequired && check.required === false && <Badge variant="secondary">{t`Optional`}</Badge>}
                                 {canRerun && checkId !== null && (

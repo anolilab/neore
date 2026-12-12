@@ -1,12 +1,17 @@
 /** A failed refresh keeps the page a write was made on; only a page that never loaded is replaced by the failure notice. */
 
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import PullRequestView from "./pull-request-view";
 
-const { pull } = vi.hoisted(() => {
-    return { pull: { current: {} as Record<string, unknown> } };
+const { account, denials, grant, pull } = vi.hoisted(() => {
+    return {
+        account: { current: "user" },
+        denials: new Map<string, { at: number; status: string }>(),
+        grant: { current: 0 },
+        pull: { current: {} as Record<string, unknown> },
+    };
 });
 
 vi.mock("@lingui/core/macro", () => {
@@ -28,7 +33,22 @@ vi.mock("@neore/backend/source-control/capabilities", () => {
 });
 
 vi.mock("../lib/use-develop", () => {
-    return { usePullRequest: () => pull.current };
+    return {
+        codedDenial: (thrown: unknown) => ((thrown as { code?: string } | undefined)?.code === "UNAUTHORIZED" ? "signed_out" : undefined),
+        useDevelopGrant: () => grant.current,
+        useDevelopUser: () => account.current,
+        pullDenialOf: (owner: string, at: number) => {
+            const denial = denials.get(owner);
+
+            return denial !== undefined && at <= denial.at ? denial.status : undefined;
+        },
+        rememberPullDenial: (owner: string, at: number, status: string) => {
+            denials.set(owner, { at, status });
+        },
+        usePullRequest: () => {
+            return { dataUpdatedAt: 1, ...pull.current };
+        },
+    };
 });
 
 vi.mock("../lib/use-request-noun", () => {
@@ -56,7 +76,7 @@ vi.mock("./guide-tab", () => {
 });
 
 vi.mock("./merge-panel", () => {
-    return { default: () => null };
+    return { default: ({ stale }: { stale?: boolean }) => <p>{stale ? "Merge disabled" : "Merge enabled"}</p> };
 });
 
 vi.mock("./pull-request-actions-panel", () => {
@@ -101,7 +121,22 @@ const renderView = () =>
         />,
     );
 
+const renderAgain = (view: ReturnType<typeof renderView>) =>
+    view.rerender(
+        <PullRequestView
+            host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+            number={7}
+            onTabChange={() => {}}
+            repository="octo/hello"
+            tab={undefined}
+        />,
+    );
+
 describe("PullRequestView refresh failure", () => {
+    beforeEach(() => {
+        denials.clear();
+    });
+
     it("keeps the page and says it may be out of date when a refetch fails", () => {
         pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: true };
         renderView();
@@ -116,5 +151,236 @@ describe("PullRequestView refresh failure", () => {
         renderView();
 
         expect(screen.getByText("Failure notice")).toBeTruthy();
+    });
+
+    it("keeps the page, and so what is typed in its tabs, when a refresh is answered as rate limited", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+
+        const view = renderView();
+
+        pull.current = { data: { status: "rate_limited" }, isError: false };
+        view.rerender(
+            <PullRequestView
+                host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+                number={7}
+                onTabChange={() => {}}
+                repository="octo/hello"
+                tab={undefined}
+            />,
+        );
+
+        expect(screen.getByText("Saved title")).toBeTruthy();
+        expect(screen.queryByText("Failure notice")).toBeNull();
+        expect(screen.getByRole("status").textContent).toContain("out of date");
+    });
+
+    it("replaces the page when a refresh says access is gone", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+
+        const view = renderView();
+
+        pull.current = { data: { status: "forbidden" }, isError: false };
+        view.rerender(
+            <PullRequestView
+                host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+                number={7}
+                onTabChange={() => {}}
+                repository="octo/hello"
+                tab={undefined}
+            />,
+        );
+
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+        expect(screen.queryByText("Saved title")).toBeNull();
+    });
+
+    it("disables merging while the page on screen is the last confirmed one and a refresh was refused, since it may have been retargeted", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+
+        const view = renderView();
+
+        expect(screen.getByText("Merge enabled")).toBeTruthy();
+
+        pull.current = { data: { status: "rate_limited" }, isError: false };
+        view.rerender(
+            <PullRequestView
+                host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+                number={7}
+                onTabChange={() => {}}
+                repository="octo/hello"
+                tab={undefined}
+            />,
+        );
+
+        expect(screen.getByText("Merge disabled")).toBeTruthy();
+    });
+
+    it("disables merging when a refresh fails with an error that is not a refusal, as the out-of-date note says", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: true };
+        renderView();
+
+        expect(screen.getByText("Merge disabled")).toBeTruthy();
+    });
+
+    it("does not bring the kept page back when a passing refusal follows a refusal that said access is gone", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+
+        const view = renderView();
+        const again = () => renderAgain(view);
+
+        pull.current = { data: { status: "forbidden" }, isError: false };
+        again();
+        pull.current = { data: { status: "rate_limited" }, isError: false };
+        again();
+
+        expect(screen.queryByText("Saved title")).toBeNull();
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+    });
+
+    it("shows nothing of the page, and keeps none, when a read throws because access is gone", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+
+        const view = renderView();
+        const again = () => renderAgain(view);
+
+        // The cached response is still ok, but the refetch threw a denial.
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, error: { code: "UNAUTHORIZED" }, isError: true };
+        again();
+
+        expect(screen.queryByText("Saved title")).toBeNull();
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+
+        // A later passing refusal does not bring the page back.
+        pull.current = { data: { status: "rate_limited" }, isError: false };
+        again();
+
+        expect(screen.queryByText("Saved title")).toBeNull();
+    });
+
+    it("does not show the page another account loaded when a passing refusal answers the new account's read", () => {
+        account.current = "user";
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+
+        const view = renderView();
+
+        account.current = "other";
+        pull.current = { data: { status: "rate_limited" }, isError: false };
+        view.rerender(
+            <PullRequestView
+                host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+                number={7}
+                onTabChange={() => {}}
+                repository="octo/hello"
+                tab={undefined}
+            />,
+        );
+
+        expect(screen.queryByText("Saved title")).toBeNull();
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+        account.current = "user";
+    });
+
+    it("does not show, nor keep, a response that was read under another account than the session's", () => {
+        account.current = "new";
+        pull.current = { data: { detail, leftOut: [], readAs: "old", status: "ok" }, isError: false };
+        renderView();
+
+        expect(screen.queryByText("Saved title")).toBeNull();
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+        account.current = "user";
+    });
+
+    it("does not show the kept page after the grant it was read under ended", () => {
+        grant.current = 0;
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+
+        const view = renderView();
+
+        // A connector that backs Develop was disconnected, and the next refresh is refused for a passing reason.
+        grant.current = 1;
+        pull.current = { data: { status: "rate_limited" }, isError: false };
+        renderAgain(view);
+
+        expect(screen.queryByText("Saved title")).toBeNull();
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+        grant.current = 0;
+    });
+
+    it("does not bring the denied page back when a later read fails some other way and the query still holds the old response", () => {
+        const held = { detail, leftOut: [], status: "ok" };
+
+        pull.current = { data: held, isError: false };
+
+        const view = renderView();
+
+        pull.current = { data: held, error: { code: "UNAUTHORIZED" }, isError: true };
+        renderAgain(view);
+        // The next read fails with a plain error; the query keeps the response it had from before the denial.
+        pull.current = { data: held, error: new Error("offline"), isError: true };
+        renderAgain(view);
+
+        expect(screen.queryByText("Saved title")).toBeNull();
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+
+        // A read that brings a newer response shows it again.
+        pull.current = { dataUpdatedAt: 2, data: { detail, leftOut: [], status: "ok" }, isError: false };
+        renderAgain(view);
+
+        expect(screen.getByText("Saved title")).toBeTruthy();
+    });
+
+    it("still shows the denial when the view is opened again and the query holds the response from before it", () => {
+        const held = { detail, leftOut: [], status: "ok" };
+
+        pull.current = { data: held, error: { code: "UNAUTHORIZED" }, isError: true };
+
+        const { unmount } = renderView();
+
+        unmount();
+        // Reopened: no thrown error now, but the query still holds the response read before the denial.
+        pull.current = { data: held, isError: false };
+        renderView();
+
+        expect(screen.queryByText("Saved title")).toBeNull();
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+    });
+
+    it("keeps the denial when the query returns a new object that is not a newer read", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, error: { code: "UNAUTHORIZED" }, isError: true };
+
+        const view = renderView();
+
+        // Same read (same time), another object: not a read that succeeded.
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+        renderAgain(view);
+
+        expect(screen.queryByText("Saved title")).toBeNull();
+    });
+
+    it("keeps merging off while a refresh of the header is under way, as after a retarget the Files tab saw", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false, isFetching: false };
+
+        const view = renderView();
+
+        expect(screen.getByText("Merge enabled")).toBeTruthy();
+
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false, isFetching: true };
+        renderAgain(view);
+
+        expect(screen.getByText("Merge disabled")).toBeTruthy();
+    });
+
+    it("keeps merging off while the header refresh is paused, as when the browser is offline", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, fetchStatus: "idle", isError: false };
+
+        const view = renderView();
+
+        expect(screen.getByText("Merge enabled")).toBeTruthy();
+
+        // A refresh was asked for, and the browser went offline: it waits instead of running.
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, fetchStatus: "paused", isError: false, isFetching: false };
+        renderAgain(view);
+
+        expect(screen.getByText("Merge disabled")).toBeTruthy();
     });
 });

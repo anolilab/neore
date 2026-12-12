@@ -53,6 +53,8 @@ export interface PullRequestDetail extends PullRequestRef {
     additions: number;
     authorLogin: string;
     baseBranch: string;
+    /** The commit the base branch stood at when the pull request was read; with the head it names the comparison. */
+    baseSha?: string;
     body: string;
     bodyTruncated: boolean;
     changedFiles: number;
@@ -109,6 +111,13 @@ export interface PullRequestFile {
     path: string;
     previousPath: string | null;
     status: FileStatus;
+}
+
+/** What a pull request is compared at: the head commit, and the base branch with the commit it stood at. */
+export interface PullComparison {
+    baseBranch: string;
+    baseSha: string;
+    headSha: string;
 }
 
 export interface FilePage {

@@ -27,12 +27,15 @@ type Notice = { kind: "error" | "info"; text: string };
  */
 const GuideTab = ({
     address,
+    baseBranch,
     headSha,
     hostLabel,
     onOpenFile,
     requestNoun,
 }: {
     address: PullRequestAddress;
+    /** The branch the pull request merges into: the files read for the page are kept per head and base. */
+    baseBranch: string;
     headSha: string;
     hostLabel: string;
     onOpenFile: (path: string) => void;
@@ -42,7 +45,7 @@ const GuideTab = ({
     const instructionsId = useId();
     const guide = useGuide(address, headSha, true);
 
-    useRefreshPullForOtherGuideHead(address, guide.data?.guide.headSha, headSha);
+    useRefreshPullForOtherGuideHead(address, guide.data?.guide.headSha, headSha, baseBranch);
 
     const devices = useGuideDevices(true);
     const now = useNow();

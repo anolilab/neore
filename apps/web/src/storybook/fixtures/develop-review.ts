@@ -292,7 +292,14 @@ export const developReviewFixtures = (options: DevelopReviewOptions = {}): Lunor
     return [
         ...developFixtures(),
         lunora(api.source_control.functions.getDevelopHost, { connected: true, host: HOST } as never),
-        lunora(api.source_control.functions.getPullRequestFiles, { files: options.files ?? FILES, hasMore: false, page: 1, status: "ok" }),
+        lunora(api.source_control.functions.getPullRequestFiles, {
+            // The comparison the host read the page at: the pull request's own head and base, so line actions are offered.
+            comparison: { baseBranch: "main", baseSha: "5a1b2c3d4e5f60718293a4b5c6d7e8f901234567", headSha: HEAD_SHA },
+            files: options.files ?? FILES,
+            hasMore: false,
+            page: 1,
+            status: "ok",
+        }),
         lunora(api.source_control.functions.getPullRequestCommits, { commits: options.commits ?? COMMITS, hasMore: false, page: 1, status: "ok" }),
         lunora(api.source_control.functions.getPullRequestChecks, options.checks ?? CHECKS),
         lunora(api.source_control.review_functions.getReviewThreads, { endCursor: null, hasMore: false, status: "ok", threads: options.threads ?? THREADS }),

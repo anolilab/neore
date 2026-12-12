@@ -8,15 +8,16 @@ import { Badge } from "@neore/ui/components/badge";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
 import { ExternalLink } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { safeExternalUrl } from "../lib/format";
 import type { DevelopTab } from "../lib/search";
 import { DEVELOP_TABS } from "../lib/search";
-import { usePullRequest } from "../lib/use-develop";
+import { codedDenial, pullDenialOf, rememberPullDenial, useDevelopGrant, useDevelopUser, usePullRequest } from "../lib/use-develop";
 import { useRequestNoun } from "../lib/use-request-noun";
 import ChecksTab from "./checks-tab";
 import CommitsTab from "./commits-tab";
+import type { ReadFailureStatus } from "./failure-notice";
 import FailureNotice from "./failure-notice";
 import FilesTab from "./files-tab";
 import GuideTab from "./guide-tab";
@@ -25,6 +26,9 @@ import MergePanel from "./merge-panel";
 import PullRequestActionsPanel from "./pull-request-actions-panel";
 import ReviewPanel from "./review-panel";
 import WorkOnPullRequest from "./work-on-pull-request";
+
+/** Refusals that pass: the page already on screen stays through them. */
+const TRANSIENT: ReadonlySet<string> = new Set(["host_error", "rate_limited"]);
 
 const TAB_CAPABILITY: Record<DevelopTab, HostCapabilityKey> = {
     checks: "pullRequest.checks",
@@ -54,6 +58,47 @@ const PullRequestView = ({
     // A file the guide pointed at: the Files tab opens it. The token makes a second click on the same file act again.
     const [focus, setFocus] = useState<{ path: string; token: number } | null>(null);
 
+    // The last page the host answered in full, kept while a later refresh is refused for a passing reason.
+    // It belongs to the account and pull request that loaded it: another account is never shown it.
+    const userId = useDevelopUser();
+    // And to the grant it was read under: a disconnect ends it, and the page goes with it.
+    const grant = useDevelopGrant();
+    const owner = `${String(userId)}|${repository}#${String(number)}|${String(grant)}`;
+    const [heldPage, setKept] = useState<{ data: Extract<NonNullable<typeof pull.data>, { status: "ok" }>; owner: string } | undefined>();
+    const kept = heldPage?.owner === owner ? heldPage.data : undefined;
+
+    // A read that threw because access is gone (the session ended, or the host refuses) leaves nothing of the page to show or to keep.
+    const thrownDenial = pull.isError ? codedDenial(pull.error) : undefined;
+    // The denial is remembered beyond this view (a reopened one finds the query still holding the response from before it), and holds
+    // until a read brings a response newer than the one held then, whatever the failures in between.
+    const heldAt = pull.dataUpdatedAt;
+    const remembered = pullDenialOf(owner, heldAt);
+
+    useEffect(() => {
+        if (thrownDenial !== undefined) {
+            rememberPullDenial(owner, heldAt, thrownDenial);
+        }
+    }, [heldAt, owner, thrownDenial]);
+
+    if (thrownDenial !== undefined || remembered !== undefined) {
+        if (heldPage !== undefined) {
+            setKept(undefined);
+        }
+
+        return <FailureNotice label={host.label} status={thrownDenial ?? (remembered as "forbidden" | "signed_out")} />;
+    }
+
+    // A response that names the account it was read under is shown only to that account: the session the page holds can have moved on.
+    const foreign = pull.data?.status === "ok" && pull.data.readAs !== undefined && userId !== undefined && pull.data.readAs !== userId;
+
+    if (foreign) {
+        return <FailureNotice label={host.label} status="host_error" />;
+    }
+
+    if (pull.data?.status === "ok" && kept !== pull.data) {
+        setKept({ data: pull.data, owner });
+    }
+
     // A failed refetch keeps the data it had: the page stays, so the outcome of a write made on it stays visible.
     if (pull.data === undefined) {
         return pull.isError ? (
@@ -63,11 +108,22 @@ const PullRequestView = ({
         );
     }
 
-    if (pull.data.status !== "ok") {
-        return <FailureNotice label={host.label} status={pull.data.status} />;
+    // A refresh the host answered with a passing refusal (rate limited, a host error) leaves the page that was loaded: replacing it
+    // would unmount the tabs and discard what is being typed in them. A refusal that says access is gone replaces it.
+    // A refusal that says access is gone also clears the page kept for the passing ones: a later passing refusal must not bring it back.
+    if (pull.data.status !== "ok" && !TRANSIENT.has(pull.data.status) && kept !== undefined) {
+        setKept(undefined);
     }
 
-    const { detail, leftOut } = pull.data;
+    const passing = pull.data.status !== "ok" && TRANSIENT.has(pull.data.status) ? kept : undefined;
+    const answer = pull.data.status === "ok" ? pull.data : passing;
+
+    if (answer === undefined) {
+        return <FailureNotice label={host.label} status={pull.data.status as ReadFailureStatus} />;
+    }
+
+    const refreshRefused = pull.data.status !== "ok";
+    const { detail, leftOut } = answer;
     // In the declared order, so a pull request opens on its description.
     const tabs = DEVELOP_TABS.filter((candidate) => isHostCapabilityAvailable(host.capabilities, TAB_CAPABILITY[candidate]));
     const current = tab !== undefined && tabs.includes(tab) ? tab : tabs[0];
@@ -109,7 +165,7 @@ const PullRequestView = ({
                     <span className="text-muted-foreground">{t`in ${plural(detail.changedFiles, { one: "# file", other: "# files" })}`}</span>
                 </p>
             </header>
-            {pull.isError && (
+            {(pull.isError || refreshRefused) && (
                 <p className="text-muted-foreground text-xs" role="status">
                     {t`Could not refresh this ${requestNoun} from ${host.label}. What you see may be out of date.`}
                 </p>
@@ -122,7 +178,15 @@ const PullRequestView = ({
                 requestNoun={requestNoun}
             />
             {detail.state === "open" && !detail.draft && (
-                <MergePanel address={address} capabilities={host.capabilities} headSha={detail.headSha} hostLabel={host.label} requestNoun={requestNoun} />
+                <MergePanel
+                    address={address}
+                    capabilities={host.capabilities}
+                    headSha={detail.headSha}
+                    hostLabel={host.label}
+                    requestNoun={requestNoun}
+                    // A refresh of the header is under way (the Files tab saw another comparison, say): what it would merge is not confirmed yet.
+                    stale={refreshRefused || pull.isError || pull.isFetching || pull.fetchStatus === "paused"}
+                />
             )}
             <PullRequestActionsPanel
                 host={{ capabilities: host.capabilities, label: host.label, maxReviewers: host.limits.reviewers, noun: requestNoun }}
@@ -151,13 +215,24 @@ const PullRequestView = ({
                     </TabsContent>
                     <TabsContent className="pt-3" value="commits">
                         {current === "commits" && (
-                            <CommitsTab address={address} commitLimit={host.limits.commits} hostLabel={host.label} leftOut={leftOut.commits} />
+                            <CommitsTab
+                                address={address}
+                                baseBranch={detail.baseBranch}
+                                baseSha={detail.baseSha}
+                                commitLimit={host.limits.commits}
+                                headSha={detail.headSha}
+                                hostLabel={host.label}
+                                leftOut={leftOut.commits}
+                                pullUrl={detail.url}
+                            />
                         )}
                     </TabsContent>
                     <TabsContent className="pt-3" value="files">
                         {current === "files" && (
                             <FilesTab
                                 address={address}
+                                baseBranch={detail.baseBranch}
+                                baseSha={detail.baseSha}
                                 capabilities={host.capabilities}
                                 fileCount={detail.changedFiles}
                                 fileLimit={host.limits.files}
@@ -165,7 +240,9 @@ const PullRequestView = ({
                                 headSha={detail.headSha}
                                 hostLabel={host.label}
                                 leftOut={leftOut.files}
+                                pullUrl={detail.url}
                                 showDiff={isHostCapabilityAvailable(host.capabilities, "pullRequest.diff")}
+                                stale={refreshRefused || pull.isError}
                             />
                         )}
                     </TabsContent>
@@ -173,6 +250,7 @@ const PullRequestView = ({
                         {current === "guide" && (
                             <GuideTab
                                 address={address}
+                                baseBranch={detail.baseBranch}
                                 headSha={detail.headSha}
                                 hostLabel={host.label}
                                 onOpenFile={(path) => {

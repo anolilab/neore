@@ -1,0 +1,51 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { readFilesPage } from "./files-read";
+import type { HostRequest } from "./origin-fetch";
+
+const REF = { number: 7, repository: "octo/hello" };
+const request = vi.fn() as unknown as HostRequest;
+const at = (headSha: string, baseSha = "base1", baseBranch = "main") => {
+    return { baseBranch, baseSha, headSha };
+};
+const CHANGED = "The pull request changed while its files were read";
+const PAGE = { files: [], hasMore: false, page: 1 };
+
+const driverReading = (...comparisons: ReturnType<typeof at>[]) => {
+    const read = vi.fn();
+
+    for (const comparison of comparisons) {
+        read.mockResolvedValueOnce(comparison);
+    }
+
+    return { listFiles: vi.fn(async () => PAGE), readComparison: read };
+};
+
+describe("readFilesPage", () => {
+    it("returns the page with the comparison it was read at when the pull request did not change around the read", async () => {
+        const driver = driverReading(at("h1"), at("h1"));
+
+        await expect(readFilesPage(driver, request, REF, 1)).resolves.toEqual({ ...PAGE, comparison: at("h1") });
+        expect(driver.listFiles).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ["a push", at("h1"), at("h2")],
+        ["a retarget", at("h1", "base1", "main"), at("h1", "base1", "release")],
+        ["the base moving", at("h1", "base1"), at("h1", "base2")],
+    ])("refuses the page when %s happened while the files were read", async (_name, before, after) => {
+        await expect(readFilesPage(driverReading(before, after), request, REF, 1)).rejects.toMatchObject({ message: CHANGED, status: 409 });
+    });
+
+    it("reads the comparison once, after the page, when the first page's comparison is given", async () => {
+        const driver = driverReading(at("h1"));
+
+        await expect(readFilesPage(driver, request, REF, 2, at("h1"))).resolves.toEqual({ ...PAGE, comparison: at("h1") });
+        expect(driver.readComparison).toHaveBeenCalledTimes(1);
+        expect(driver.listFiles).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses a later page when the pull request is no longer at the first page's comparison", async () => {
+        await expect(readFilesPage(driverReading(at("h2")), request, REF, 2, at("h1"))).rejects.toMatchObject({ message: CHANGED, status: 409 });
+    });
+});

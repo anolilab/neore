@@ -1,0 +1,70 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { ComposerForm } from "./comment-composer";
+
+// The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
+vi.mock("@lingui/react/macro", () => {
+    const text = (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values);
+
+    return {
+        useLingui: () => {
+            return { t: text };
+        },
+    };
+});
+
+const form = (overrides: Partial<Parameters<typeof ComposerForm>[0]> = {}) => (
+    <ComposerForm
+        body="text"
+        error={null}
+        label="Comment"
+        onBodyChange={vi.fn()}
+        onCancel={vi.fn()}
+        onSubmit={vi.fn()}
+        pending={false}
+        submitLabel="Save"
+        takeFocus={() => undefined}
+        {...overrides}
+    />
+);
+
+describe("ComposerForm", () => {
+    it("keeps focus on Save, which stays focusable, when a save disables the control it would give focus to", () => {
+        render(form({ pending: true, takeFocus: () => "save" }));
+
+        const save = screen.getByRole("button", { name: "Save" });
+
+        expect(save.getAttribute("aria-disabled")).toBe("true");
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(save);
+    });
+
+    it("moves focus from the text area to Save when a save starts", () => {
+        const { rerender } = render(form());
+
+        screen.getByRole("textbox").focus();
+        rerender(form({ pending: true }));
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Save" }));
+    });
+
+    it("links a save error to the field, so it is read with the field", () => {
+        render(form({ error: "Could not save" }));
+
+        const field = screen.getByRole("textbox");
+        const alert = screen.getByRole("alert");
+
+        expect(field.getAttribute("aria-describedby")).toBe(alert.id);
+        expect(field.getAttribute("aria-invalid")).toBe("true");
+    });
+
+    it("describes the field by no error while there is none", () => {
+        render(form());
+
+        const field = screen.getByRole("textbox");
+
+        expect(field.hasAttribute("aria-describedby")).toBe(false);
+    });
+});

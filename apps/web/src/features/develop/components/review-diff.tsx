@@ -6,16 +6,23 @@ import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabil
 import type { DiffSide, ReviewThread as Thread } from "@neore/backend/source-control/types";
 import cn from "@neore/ui/utils/cn";
 import { MessageSquarePlus } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
+import type { RefObject } from "react";
+import { memo, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { diffLineUrl } from "../lib/deep-links";
 import type { DiffLineKind, NumberedDiffLine } from "../lib/diff";
-import { numberDiffLines } from "../lib/diff";
+import { diffLineTarget, numberDiffLines } from "../lib/diff";
 import { groupByLine, lineKey, threadLineKey, unplacedThreads } from "../lib/review";
 import type { PullRequestAddress } from "../lib/use-develop";
+import { useDiffFileLink } from "../lib/use-path-anchor";
 import { useDraftMutations } from "../lib/use-review";
 import { useReviewMessages } from "../lib/use-review-messages";
-import CommentComposer from "./comment-composer";
+import { CopyLinkStatus, DiffLineLink, useCopyLink } from "./copy-link-button";
 import DraftCommentCard from "./draft-comment-card";
+import { draftEditKey } from "./draft-edits";
+import NewCommentCard, { useNewCommentPlace } from "./new-comment-card";
+import type { NewCommentStore } from "./new-comment-session";
+import { createNewCommentStore, NewCommentsContext } from "./new-comment-session";
 import ReviewThread from "./review-thread";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
@@ -27,6 +34,14 @@ const LINE_STYLE: Record<DiffLineKind, string> = {
 };
 
 export interface DraftCommentEntry {
+    /**
+     * The base branch this comment's old-side line number belongs to, `undefined` when it is not known. An old-side comment goes under its
+     * line only while the displayed patch was compared with it.
+     */
+    base?: string;
+    /** The base commit that comparison was verified at, `undefined` when it is not known. */
+    // eslint-disable-next-line sonarjs/no-redundant-optional -- callers hand over a value that may be undefined
+    baseSha?: string | undefined;
     body: string;
     id: string;
     line: number;
@@ -36,26 +51,18 @@ export interface DraftCommentEntry {
     startLine: number | null;
 }
 
-/** Where a new comment on this line would go: a removed line is on the old side, everything else on the new. */
-const targetOf = (line: NumberedDiffLine): { line: number; side: DiffSide } | null => {
-    if (line.kind === "remove" && line.oldLine !== null) {
-        return { line: line.oldLine, side: "old" };
-    }
-
-    return line.newLine === null ? null : { line: line.newLine, side: "new" };
-};
-
 /** One pending comment, editable until the review is submitted; used on its line and wherever its file shows no diff. */
 export const DraftComment = ({
     address,
     comment,
-    headSha,
+    commitId,
     hostLabel,
     locked,
 }: {
     address: PullRequestAddress;
     comment: DraftCommentEntry;
-    headSha: string;
+    /** The commit the draft holds its comments at: an edit on any other is refused by the host. */
+    commitId: string;
     hostLabel: string;
     locked: boolean;
 }) => {
@@ -65,6 +72,7 @@ export const DraftComment = ({
     return (
         <DraftCommentCard
             body={comment.body}
+            editKey={draftEditKey(commitId, comment.path, comment.id)}
             locked={locked}
             onDelete={async () => {
                 try {
@@ -80,7 +88,7 @@ export const DraftComment = ({
                     ...address,
                     body,
                     commentId: comment.id,
-                    commitId: headSha,
+                    commitId,
                     line: comment.line,
                     path: comment.path,
                     side: comment.side,
@@ -94,124 +102,450 @@ export const DraftComment = ({
 };
 
 /**
+ * The button that opens a comment on a line. When it goes (a refresh made the action unavailable) while it holds keyboard focus,
+ * `onFocusLost` runs before the browser drops focus to the page: the cleanup of a component being removed runs before its DOM node goes.
+ */
+const LineCommentButton = ({
+    buttonRef,
+    label,
+    onClick,
+    onFocusLost,
+}: {
+    buttonRef: RefObject<HTMLButtonElement | null>;
+    label: string;
+    onClick: () => void;
+    onFocusLost: (() => void) | undefined;
+}) => {
+    const latest = useRef(onFocusLost);
+
+    useLayoutEffect(() => {
+        latest.current = onFocusLost;
+    });
+
+    useLayoutEffect(
+        () => () => {
+            if (buttonRef.current !== null && document.activeElement === buttonRef.current) {
+                latest.current?.();
+            }
+        },
+        [buttonRef],
+    );
+
+    return (
+        <button
+            aria-label={label}
+            className="focus-visible:ring-ring flex w-6 shrink-0 items-center justify-center opacity-0 outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 any-pointer-coarse:w-11 any-pointer-coarse:opacity-100"
+            onClick={onClick}
+            ref={buttonRef}
+            type="button"
+        >
+            <MessageSquarePlus aria-hidden className="size-3.5" />
+        </button>
+    );
+};
+
+/** A row's identity: its comparison and, for a line of a file, its side, number and text, so a row that now means another line is a new row. */
+const rowKey = (line: NumberedDiffLine, index: number, sha: string, base: string): string => {
+    const target = diffLineTarget(line);
+
+    return target === null ? `${sha}\u{0}${base}\u{0}#${String(index)}` : `${sha}\u{0}${base}\u{0}${target.side}:${String(target.line)}:${line.text}`;
+};
+
+const NONE_DRAFTS: DraftCommentEntry[] = [];
+
+interface DiffLineRowProps {
+    address: PullRequestAddress;
+    canComment: boolean;
+    capabilities: HostCapabilityReportInput;
+    /** The head commit the patch was requested for: a new comment on this line is saved against it. */
+    commitId: string;
+    /** Whether the new comment being written is on this line. */
+    composing: boolean;
+    /** The copied address, only for the line it belongs to: any other line gets `undefined`, so a copy leaves them as they are. */
+    copiedUrl: string | undefined;
+    /** The pull request's current base branch. */
+    currentBase: string;
+    /** The pull request's current base commit, when the detail names it. */
+    currentBaseSha: string | undefined;
+    /** The pull request's current head. */
+    currentHead: string;
+    draftCommitId: string;
+    drafts: DraftCommentEntry[] | undefined;
+    fileLink: string | undefined;
+    hostLabel: string;
+    line: NumberedDiffLine;
+    locked: boolean;
+    onCopy: (url: string) => Promise<void>;
+    onLinkFocusLost: (() => void) | undefined;
+    onOpenComposer: (target: { line: number; side: DiffSide }, lineText: string) => void;
+    /** The base branch the patch was compared with. */
+    patchBase: string;
+    /** The base commit the patch was verified at. */
+    patchBaseSha: string | undefined;
+    path: string;
+    reviewCommitId: string | undefined;
+    /** The pull request on screen is stale: nothing is saved from this page. */
+    stale: boolean;
+    store: NewCommentStore;
+    threads: Thread[] | undefined;
+}
+
+/** One line of the patch with what hangs off it. Memoized on its own props, so a copy or a composer opening draws only the lines it concerns. */
+const DiffLineRow = memo(
+    ({
+        address,
+        canComment,
+        capabilities,
+        commitId,
+        composing,
+        copiedUrl,
+        draftCommitId,
+        drafts,
+        reviewCommitId,
+        stale,
+        fileLink,
+        hostLabel,
+        line,
+        locked,
+        currentBase,
+        currentBaseSha,
+        currentHead,
+        onCopy,
+        onLinkFocusLost,
+        onOpenComposer,
+        patchBase,
+        patchBaseSha,
+        path,
+        store,
+        threads,
+    }: DiffLineRowProps) => {
+        const { t } = useLingui();
+        const commentButton = useRef<HTMLButtonElement>(null);
+        const target = diffLineTarget(line);
+        const key = target === null ? null : lineKey(target.side, target.line);
+
+        return (
+            <>
+                <div className={cn("group flex min-w-full", LINE_STYLE[line.kind])}>
+                    {canComment && target !== null && key !== null ? (
+                        <LineCommentButton
+                            buttonRef={commentButton}
+                            label={t`Comment on line ${target.line}`}
+                            onClick={() => onOpenComposer(target, line.text)}
+                            onFocusLost={onLinkFocusLost}
+                        />
+                    ) : (
+                        <span aria-hidden className="w-6 shrink-0" />
+                    )}
+                    <DiffLineLink copiedUrl={copiedUrl} fileLink={fileLink} onCopy={onCopy} onFocusLost={onLinkFocusLost} target={target} />
+                    <span className="block flex-1 px-1 whitespace-pre">{line.text === "" ? " " : line.text}</span>
+                </div>
+                {key !== null && target !== null && (
+                    <>
+                        {threads?.map((thread) => (
+                            <ReviewThread address={address} capabilities={capabilities} hostLabel={hostLabel} key={thread.id} thread={thread} />
+                        ))}
+                        {drafts?.map((comment) => (
+                            <DraftComment address={address} comment={comment} commitId={draftCommitId} hostLabel={hostLabel} key={comment.id} locked={locked} />
+                        ))}
+                        {composing && (
+                            <div className="surface-raised text-foreground sticky left-0 mx-3 my-2 max-w-3xl rounded-xl p-3 font-sans text-sm whitespace-normal">
+                                <NewCommentCard
+                                    address={address}
+                                    base={patchBase}
+                                    baseSha={patchBaseSha}
+                                    commitId={commitId}
+                                    currentBase={currentBase}
+                                    currentBaseSha={currentBaseSha}
+                                    currentHead={currentHead}
+                                    draftCommitId={reviewCommitId}
+                                    hostLabel={hostLabel}
+                                    label={t`Comment on line ${target.line}`}
+                                    onDismiss={() => (commentButton.current ? commentButton.current.focus() : onLinkFocusLost?.())}
+                                    path={path}
+                                    stale={stale}
+                                    store={store}
+                                    submitLabel={t`Add to review`}
+                                />
+                            </div>
+                        )}
+                    </>
+                )}
+            </>
+        );
+    },
+);
+
+/**
  * A unified patch, line by line, with the review on it: the conversations already there, the
  * comments in the draft, and a button on each line to add one. The patch and every comment are text
  * from the host or the user and go in as text. What can be done is decided by the capability report.
  */
 const ReviewDiff = ({
     address,
+    baseBranch,
+    baseSha,
     capabilities,
+    draftCommitId,
     draftComments,
     headSha,
     hostLabel,
     locked,
-    path,
+    onLinkFocusLost,
     patch,
+    patchBase,
+    patchBaseSha,
+    patchSha,
+    path,
+    pullUrl,
+    reviewCommitId,
+    stale = false,
     threads,
 }: {
     address: PullRequestAddress;
+    /** The pull request's current base branch: a line links to the host's page only while this patch was compared with it. */
+    baseBranch: string;
+    /** The base branch's current commit, when the pull request detail names it. */
+    // eslint-disable-next-line sonarjs/no-redundant-optional -- callers hand over a value that may be undefined
+    baseSha?: string | undefined;
     capabilities: HostCapabilityReportInput;
+
     draftComments: DraftCommentEntry[];
+    /** The commit the draft holds its comments at: a pending comment is edited against it. */
+    draftCommitId: string;
+    /** The pull request's current head: a line links to the host's page only while this patch is that head's. */
     headSha: string;
     hostLabel: string;
     /** A submit holds the draft, so it cannot be edited now. */
     locked: boolean;
+    /** Called when a line's copy control that held keyboard focus goes because the patch is no longer the current revision's. */
+    onLinkFocusLost?: () => void;
     patch: string;
+    /** The base branch this patch was compared with. */
+    patchBase: string;
+    /** The base commit the host verified this patch at, `undefined` for a patch that was not verified. */
+    // eslint-disable-next-line sonarjs/no-redundant-optional -- callers hand over a value that may be undefined
+    patchBaseSha?: string | undefined;
+    /** The head commit this patch was requested for: a new comment is made against it, and a draft written at another commit is listed apart. */
+    patchSha: string;
     path: string;
+    /** The pull request's own page on the host: a line's link is built from it. */
+    pullUrl: string;
+    /** The commit the review is fixed at once it holds comments, `undefined` before: a comment on another commit would be refused then. */
+    reviewCommitId?: string;
+    /** The pull request on screen is the last one the host confirmed, and a refresh was refused: no line action is offered from it. */
+    stale?: boolean;
     threads: Thread[];
 }) => {
     const { t } = useLingui();
-    const messages = useReviewMessages(hostLabel);
-    const mutations = useDraftMutations();
-    const save = async (input: { body: string; line: number; side: DiffSide }): Promise<string | null> => {
-        const outcome = await mutations.saveComment.mutateAsync({ ...address, ...input, commitId: headSha, path, startLine: null });
-
-        return outcome.status === "ok" ? null : messages.edit(outcome.status);
-    };
-    const [composing, setComposing] = useState<string | null>(null);
+    // A new comment's text, pending save and result are kept outside this diff's rows (rows are keyed by position, so a refreshed
+    // patch remounts them): the form under its line, or apart when the line is gone, reads them from the session.
+    const shared = use(NewCommentsContext);
+    const [own] = useState(createNewCommentStore);
+    const store = shared ?? own;
+    const session = useNewCommentPlace(store, path);
+    const openComposer = useCallback(
+        (target: { line: number; side: DiffSide }, lineText: string) => {
+            store.open(path, patchSha, patchBase, target.side, target.line, lineText, patchBaseSha);
+        },
+        [patchBase, patchBaseSha, patchSha, path, store],
+    );
     const lines = useMemo(() => numberDiffLines(patch), [patch]);
-    const canComment = isHostCapabilityAvailable(capabilities, "review.lineComments") && !locked;
+    const fileLink = useDiffFileLink(
+        path,
+        pullUrl,
+        { base: patchBase, baseSha: patchBaseSha, sha: patchSha },
+        { base: baseBranch, baseSha, sha: headSha },
+        stale,
+    );
+    const { cancelQueued, copiedUrl, copy, outcome } = useCopyLink();
+
+    // A copy waiting for the clipboard is dropped once this patch stops offering links, or is another patch: it would copy a line number of other code.
+    useLayoutEffect(() => {
+        cancelQueued();
+    }, [cancelQueued, fileLink, patch, patchBase, patchBaseSha, patchSha]);
+    // A diff that is an earlier head's or another base branch's offers no new comment: its line numbers are not the current comparison's.
+    const canComment =
+        isHostCapabilityAvailable(capabilities, "review.lineComments") &&
+        !locked &&
+        !stale &&
+        patchSha === headSha &&
+        patchBase === baseBranch &&
+        patchBaseSha !== undefined &&
+        patchBaseSha === baseSha;
     const threadsByLine = useMemo(() => groupByLine(threads, threadLineKey), [threads]);
-    const draftsByLine = useMemo(() => groupByLine(draftComments, (comment) => lineKey(comment.side, comment.line)), [draftComments]);
+    // A draft's line numbers mean something only at the commit it was written at: after a push another line can sit at the same
+    // number. So a draft goes under a line only when this patch is that commit's; any other draft is listed apart, not on a line.
+    const draftsFitPatch = draftCommitId === patchSha;
+    const placedDrafts = useMemo(
+        () =>
+            draftsFitPatch
+                ? draftComments.filter(
+                      (comment) => comment.side === "new" || (comment.base === patchBase && comment.baseSha !== undefined && comment.baseSha === patchBaseSha),
+                  )
+                : [],
+        [draftComments, draftsFitPatch, patchBase, patchBaseSha],
+    );
+    const apartDrafts = useMemo(() => draftComments.filter((comment) => !placedDrafts.includes(comment)), [draftComments, placedDrafts]);
+    // On this patch's own commit an old-side comment is apart for its base: another one, or none known (the host stores no base for a draft).
+    const unverifiedDrafts = draftsFitPatch ? apartDrafts.filter((comment) => comment.base === undefined) : NONE_DRAFTS;
+    const otherBaseDrafts = draftsFitPatch ? apartDrafts.filter((comment) => comment.base !== undefined) : NONE_DRAFTS;
+    const draftsByLine = useMemo(() => groupByLine(placedDrafts, (comment) => lineKey(comment.side, comment.line)), [placedDrafts]);
     const placed = useMemo(
         () =>
             new Set(
                 lines.flatMap((line) => {
-                    const target = targetOf(line);
+                    const target = diffLineTarget(line);
 
                     return target === null ? [] : [lineKey(target.side, target.line)];
                 }),
             ),
         [lines],
     );
+    const lineTexts = useMemo(
+        () =>
+            new Map(
+                lines.flatMap((line) => {
+                    const target = diffLineTarget(line);
+
+                    return target === null ? [] : [[lineKey(target.side, target.line), line.text] as const];
+                }),
+            ),
+        [lines],
+    );
     const loose = useMemo(() => unplacedThreads(threads, placed), [placed, threads]);
     // A draft comment on a line this patch does not show (it was cut short) must not vanish from sight.
-    const looseDrafts = useMemo(() => draftComments.filter((comment) => !placed.has(lineKey(comment.side, comment.line))), [draftComments, placed]);
+    const looseDrafts = useMemo(() => placedDrafts.filter((comment) => !placed.has(lineKey(comment.side, comment.line))), [placed, placedDrafts]);
+    const composingKey = session === undefined ? null : lineKey(session.side, session.line);
+    // A new comment whose line this patch does not show is not dropped, nor moved to another line: it is kept apart, for the revision it was written on.
+    // It stays on the diff only while the diff is the very comparison it was opened on (head and base) and the line is the same line: a
+    // later comparison can hold identical text from another block at the same side and number, and the comment is not carried there.
+    const strandedComposer =
+        session !== undefined &&
+        composingKey !== null &&
+        (session.detached ||
+            session.sha !== patchSha ||
+            session.base !== patchBase ||
+            session.baseSha !== patchBaseSha ||
+            lineTexts.get(composingKey) !== session.lineText)
+            ? session
+            : undefined;
+    const strandedPath = strandedComposer === undefined ? undefined : path;
+
+    // Once apart, always apart: a later patch can hold unrelated code at the same side and number, and the comment is saved for its own revision.
+    useEffect(() => {
+        // eslint-disable-next-line react-you-might-not-need-an-effect/no-event-handler -- syncs the external comment store with what this diff shows
+        if (strandedPath !== undefined) {
+            store.detach(strandedPath);
+        }
+    }, [store, strandedPath]);
+    const earlierCommit = draftCommitId.slice(0, 7);
+    const strandedCommit = strandedComposer?.sha.slice(0, 7);
+    const strandedLine = strandedComposer?.line;
+    const earlierLabelId = useId();
 
     const draftCard = (comment: DraftCommentEntry) => (
-        <DraftComment address={address} comment={comment} headSha={headSha} hostLabel={hostLabel} key={comment.id} locked={locked} />
+        <DraftComment address={address} comment={comment} commitId={draftCommitId} hostLabel={hostLabel} key={comment.id} locked={locked} />
     );
 
     return (
         <div className="overflow-x-auto font-mono text-xs leading-5">
+            <CopyLinkStatus outcome={outcome} />
             {lines.map((line, index) => {
-                const target = targetOf(line);
+                const target = diffLineTarget(line);
                 const key = target === null ? null : lineKey(target.side, target.line);
+                const url = target === null || fileLink === undefined ? undefined : diffLineUrl(fileLink, target.side, target.line);
 
                 return (
                     // The patch is static text, so the line's position is its stable key.
+                    <DiffLineRow
+                        address={address}
+                        canComment={canComment}
+                        capabilities={capabilities}
+                        commitId={patchSha}
+                        composing={key !== null && composingKey === key && strandedComposer === undefined}
+                        copiedUrl={url !== undefined && url === copiedUrl ? copiedUrl : undefined}
+                        currentBase={baseBranch}
+                        currentBaseSha={baseSha}
+                        currentHead={headSha}
+                        draftCommitId={draftCommitId}
+                        drafts={key === null ? undefined : draftsByLine.get(key)}
+                        fileLink={fileLink}
+                        hostLabel={hostLabel}
+                        key={rowKey(line, index, patchSha, patchBase)}
+                        // A line's position within one comparison is its identity there; another comparison's row at the same position is another
+                        // line, so it is a new row (a focused control on it is not carried over to mean something else).
 
-                    // eslint-disable-next-line react-x/no-array-index-key
-                    <Fragment key={index}>
-                        <div className={cn("group flex min-w-full", LINE_STYLE[line.kind])}>
-                            {canComment && target !== null && key !== null ? (
-                                <button
-                                    aria-label={t`Comment on line ${target.line}`}
-                                    className="focus-visible:ring-ring flex w-6 shrink-0 items-center justify-center opacity-0 outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2"
-                                    onClick={() => setComposing(key)}
-                                    type="button"
-                                >
-                                    <MessageSquarePlus aria-hidden className="size-3.5" />
-                                </button>
-                            ) : (
-                                <span aria-hidden className="w-6 shrink-0" />
-                            )}
-                            <span className="block flex-1 px-1 whitespace-pre">{line.text === "" ? " " : line.text}</span>
-                        </div>
-                        {key !== null && target !== null && (
-                            <>
-                                {threadsByLine.get(key)?.map((thread) => (
-                                    <ReviewThread address={address} capabilities={capabilities} hostLabel={hostLabel} key={thread.id} thread={thread} />
-                                ))}
-                                {draftsByLine.get(key)?.map((comment) => draftCard(comment))}
-                                {composing === key && (
-                                    <div className="surface-raised text-foreground sticky left-0 mx-3 my-2 max-w-3xl rounded-xl p-3 font-sans text-sm whitespace-normal">
-                                        <CommentComposer
-                                            label={t`Comment on line ${target.line}`}
-                                            onCancel={() => setComposing(null)}
-                                            onSubmit={async (body) => {
-                                                const failure = await save({ body, line: target.line, side: target.side });
-
-                                                if (failure === null) {
-                                                    setComposing(null);
-                                                }
-
-                                                return failure;
-                                            }}
-                                            submitLabel={t`Add to review`}
-                                        />
-                                    </div>
-                                )}
-                            </>
-                        )}
-                    </Fragment>
+                        line={line}
+                        locked={locked}
+                        onCopy={copy}
+                        onLinkFocusLost={onLinkFocusLost}
+                        onOpenComposer={openComposer}
+                        patchBase={patchBase}
+                        patchBaseSha={patchBaseSha}
+                        path={path}
+                        reviewCommitId={reviewCommitId}
+                        stale={stale}
+                        store={store}
+                        threads={key === null ? undefined : threadsByLine.get(key)}
+                    />
                 );
             })}
+            {strandedComposer !== undefined && (
+                <section className="font-sans text-sm">
+                    <p className="text-muted-foreground px-4 pt-3 font-mono text-xs">
+                        {t`Your unsaved comment on line ${strandedLine} was written on an earlier revision (${strandedCommit}); this diff no longer shows that line`}
+                    </p>
+                    <div className="surface-raised text-foreground sticky left-0 mx-3 my-2 max-w-3xl rounded-xl p-3 whitespace-normal">
+                        <NewCommentCard
+                            address={address}
+                            base={strandedComposer.base}
+                            baseSha={strandedComposer.baseSha}
+                            commitId={strandedComposer.sha}
+                            currentBase={baseBranch}
+                            currentBaseSha={baseSha}
+                            currentHead={headSha}
+                            draftCommitId={reviewCommitId}
+                            hostLabel={hostLabel}
+                            label={t`Comment on line ${strandedComposer.line}`}
+                            onDismiss={onLinkFocusLost}
+                            path={path}
+                            stale={stale}
+                            store={store}
+                            submitLabel={t`Add to review`}
+                        />
+                    </div>
+                </section>
+            )}
             {looseDrafts.length > 0 && (
                 <div className="font-sans text-sm">
                     <p className="text-muted-foreground px-4 pt-3 font-mono text-xs">{t`Your comments on lines this diff does not show`}</p>
                     {looseDrafts.map((comment) => draftCard(comment))}
                 </div>
+            )}
+            {!draftsFitPatch && apartDrafts.length > 0 && (
+                <section aria-labelledby={earlierLabelId} className="font-sans text-sm">
+                    <p className="text-muted-foreground px-4 pt-3 font-mono text-xs" id={earlierLabelId}>
+                        {t`Your comments from an earlier revision (${earlierCommit}); their line numbers refer to that revision, not to this diff`}
+                    </p>
+                    {apartDrafts.map((comment) => draftCard(comment))}
+                </section>
+            )}
+            {otherBaseDrafts.length > 0 && (
+                <section aria-labelledby={earlierLabelId} className="font-sans text-sm">
+                    <p className="text-muted-foreground px-4 pt-3 font-mono text-xs" id={earlierLabelId}>
+                        {t`Your comments on lines of the old file were written against another base branch; their line numbers refer to that comparison, not to this diff`}
+                    </p>
+                    {otherBaseDrafts.map((comment) => draftCard(comment))}
+                </section>
+            )}
+            {unverifiedDrafts.length > 0 && (
+                <section aria-label={t`Comments whose original comparison could not be verified`} className="font-sans text-sm">
+                    <p className="text-muted-foreground px-4 pt-3 font-mono text-xs">
+                        {t`Your comments on lines of the old file: the comparison they were written against could not be verified, so they are not placed on a line`}
+                    </p>
+                    {unverifiedDrafts.map((comment) => draftCard(comment))}
+                </section>
             )}
             {loose.length > 0 && (
                 <div className="font-sans text-sm">

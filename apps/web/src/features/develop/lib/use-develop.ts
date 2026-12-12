@@ -2,7 +2,7 @@ import { api } from "@neore/backend/api";
 import type { InboxSection } from "@neore/backend/source-control/types";
 import { LIVE_META_KEY } from "@neore/client-runtime";
 import { keepPreviousData, skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { createLunoraActionQueryOptions, useAction, useCRPC, useLunora } from "@/lib/lunora/crpc";
@@ -71,7 +71,18 @@ export const usePullRequest = (address: PullRequestAddress | undefined) => {
     });
 };
 
-export const usePullRequestCommits = (address: PullRequestAddress | undefined, enabled: boolean) => {
+/** The key of one comparison's commit list: a push, a force-push or a retarget reads the list again instead of answering from the earlier one. */
+export const commitsQueryKey = (userId: string | undefined, address: PullRequestAddress | undefined, headSha: string, baseBranch: string, baseSha = "") => [
+    DEVELOP_QUERY_ROOT,
+    userId,
+    "commits",
+    address,
+    headSha,
+    baseBranch,
+    baseSha,
+];
+
+export const usePullRequestCommits = (address: PullRequestAddress | undefined, headSha: string, baseBranch: string, enabled: boolean, baseSha = "") => {
     const getCommits = useAction(api.source_control.functions.getPullRequestCommits);
     const userId = useDevelopUser();
 
@@ -81,30 +92,330 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, e
         queryFn: async ({ pageParam }: { pageParam: number }) => await getCommits({ ...(address as PullRequestAddress), page: pageParam }),
         initialPageParam: 1,
         getNextPageParam: (last: Awaited<ReturnType<typeof getCommits>>) => (last.status === "ok" && last.hasMore ? last.page + 1 : undefined),
-        queryKey: [DEVELOP_QUERY_ROOT, userId, "commits", address],
+        queryKey: commitsQueryKey(userId, address, headSha, baseBranch, baseSha),
         staleTime: MINUTE_MS,
     });
 };
 
-export const usePullRequestFiles = (address: PullRequestAddress | undefined, enabled: boolean) => {
+/** Which grant of the host's access the cached reads were made under; a disconnect starts a new one. */
+const grantState = { epoch: 0 };
+const grantListeners = new Set<() => void>();
+const subscribeGrant = (listener: () => void) => {
+    grantListeners.add(listener);
+
+    return () => {
+        grantListeners.delete(listener);
+    };
+};
+const readGrant = (): number => grantState.epoch;
+
+/**
+ * Pull requests a read was refused for with a denial (by account, pull request and grant), and when the response the query held at the
+ * time was read. It outlives the view: a reopened view finds the query still holding that response, and must not show it.
+ */
+const deniedPulls = new Map<string, { at: number; status: "forbidden" | "signed_out" }>();
+
+export const rememberPullDenial = (owner: string, at: number, status: "forbidden" | "signed_out"): void => {
+    deniedPulls.set(owner, { at, status });
+};
+
+/** The denial recorded for this pull request, unless a read has brought a response since. */
+export const pullDenialOf = (owner: string, dataUpdatedAt: number): "forbidden" | "signed_out" | undefined => {
+    const denial = deniedPulls.get(owner);
+
+    return denial !== undefined && dataUpdatedAt <= denial.at ? denial.status : undefined;
+};
+
+/** The grant the Develop reads were made under: it changes when a connector that backs Develop is disconnected. */
+export const useDevelopGrant = (): number => useSyncExternalStore(subscribeGrant, readGrant, readGrant);
+
+/**
+ * Ends the grant every mounted Develop read was made under: the lists they keep on screen (the pages kept while a newer revision
+ * loads) belong to it and stop showing at once, instead of lingering after the cache is purged.
+ */
+export const endDevelopGrant = (): void => {
+    grantState.epoch += 1;
+    deniedPulls.clear();
+
+    for (const listener of grantListeners) {
+        listener();
+    }
+};
+
+/** Identifies the account, pull request and grant a file list belongs to. */
+const sameAccountAndPullRequestKey = (userId: string | undefined, address: PullRequestAddress | undefined, grant = 0): string =>
+    JSON.stringify([userId, address, grant]);
+
+/** Whether a cached query key belongs to the same account and pull request, so its data may stand in while the new one loads. */
+export const sameAccountAndPullRequest = (
+    queryKey: ReadonlyArray<unknown> | undefined,
+    userId: string | undefined,
+    address: PullRequestAddress | undefined,
+    grant = 0,
+    queryGrant = 0,
+): boolean => queryKey !== undefined && grant === queryGrant && JSON.stringify([queryKey[1], queryKey[3]]) === JSON.stringify([userId, address]);
+
+/** The key of one revision's files: the head commit and the base branch it was compared with, so a retarget reads again. */
+export const filesQueryKey = (userId: string | undefined, address: PullRequestAddress | undefined, headSha: string, baseBranch: string, baseSha = "") => [
+    DEVELOP_QUERY_ROOT,
+    userId,
+    "files",
+    address,
+    headSha,
+    baseBranch,
+    baseSha,
+];
+
+/** Codes a thrown read carries when the account may not read at all (not a host that is slow or down). */
+const DENIAL_CODES: ReadonlyMap<string, "forbidden" | "signed_out"> = new Map([
+    ["FORBIDDEN", "forbidden"],
+    // The Neore session ended: not the host refusing, so the notice says to sign in again, not to check the host's permissions.
+    ["UNAUTHORIZED", "signed_out"],
+]);
+
+export const codedDenial = (thrown: unknown): "forbidden" | "signed_out" | undefined => {
+    const { code, data } = (typeof thrown === "object" && thrown !== null ? thrown : {}) as { code?: unknown; data?: { code?: unknown } };
+
+    return DENIAL_CODES.get(typeof code === "string" ? code : "") ?? DENIAL_CODES.get(typeof data?.code === "string" ? data.code : "");
+};
+
+/**
+ * Refusals that say the account cannot read this pull request's files, now or until it signs in again: nothing read earlier is still
+ * the reviewer's to see, whichever page of the read they came on.
+ */
+const ACCESS_REFUSALS: ReadonlySet<string> = new Set(["forbidden", "needs_reconnect", "not_connected", "not_found"]);
+
+/** A later page was read at another comparison than the first: the pages are not combined. */
+class ComparisonChangedError extends Error {
+    constructor() {
+        super("The comparison changed between pages");
+        this.name = "ComparisonChangedError";
+    }
+}
+
+/** Why a files read stopped: a page the host refused, or one that threw. */
+type FilesFailure = "forbidden" | "host_error" | "needs_reconnect" | "not_connected" | "not_found" | "rate_limited" | "signed_out";
+
+/** Whether a read holds at least one page the host answered with files: a refusal alone is no list, not even an empty one. */
+const hasListedPage = (data: { pages: ReadonlyArray<{ status: string }> } | undefined): boolean => data?.pages.some((read) => read.status === "ok") === true;
+
+/**
+ * The changed files and their patches. Keyed by the head commit the page is on and the base branch it is compared with, so a push or a retarget
+ * reads the patches again and a patch cached for another revision is not served for this one. Each page records the head it was requested for (the host's
+ * files read takes no revision and names none, so it is the head the page was on when the read started, which a push in between
+ * can outdate), and `loadedHeadSha` is that head for the list on screen. While a newer head loads, the last list that finished
+ * loading (or stopped on a failed page) stays (a swap to a loading state would unmount the comment being typed in a row).
+ * `failure` is about the current head's own read only: what the list kept on screen once failed with never speaks for it.
+ */
+export const usePullRequestFiles = (address: PullRequestAddress | undefined, headSha: string, baseBranch: string, enabled: boolean, baseSha = "") => {
     const getFiles = useAction(api.source_control.functions.getPullRequestFiles);
     const queryClient = useQueryClient();
     const userId = useDevelopUser();
-    const queryKey = [DEVELOP_QUERY_ROOT, userId, "files", address];
+    const grant = useSyncExternalStore(subscribeGrant, readGrant, readGrant);
+    const queryKey = filesQueryKey(userId, address, headSha, baseBranch, baseSha);
+    const owner = sameAccountAndPullRequestKey(userId, address, grant);
+    // Set when a read was answered with a denial, and kept until a read lists a page again: whatever was shown before the denial is
+    // not stood in for the next read (Try again, a push, a retarget) either.
+    const [denied, setDenied] = useState<{ failure: FilesFailure; key: string; owner: string; thrown: boolean } | undefined>();
+    const deniedHere = denied?.owner === owner;
+    // A coded denial leaves the read with nothing a later read could mistake for a listing, and it is not asked again until Try again.
+    const keyText = JSON.stringify(queryKey);
+    const keyForRead = keyText;
+    // The comparison the first page of the read in progress was read at, for the key it belongs to.
+    // The first page of the read in progress, per key: a response of a read that was superseded (another head asked for since) lands under its own key, never over the current one's.
+    const firstReads = useRef(new Map<string, { baseBranch: string; baseSha: string | undefined; headSha: string }>());
+    const baselineOf = (): { baseBranch: string; baseSha: string | undefined; headSha: string } | undefined => {
+        const read = firstReads.current.get(keyForRead);
+
+        if (read !== undefined) {
+            return read;
+        }
+
+        // A list loaded before this view mounted: its own first page is the comparison the next pages are held to.
+        const cached = queryClient.getQueryData<{ pages: { baseBranch?: string; baseSha?: string; headSha?: string }[] }>(queryKey)?.pages[0];
+
+        return cached?.baseBranch === undefined || cached.headSha === undefined
+            ? undefined
+            : { baseBranch: cached.baseBranch, baseSha: cached.baseSha, headSha: cached.headSha };
+    };
+    const awaitingRetry = deniedHere && denied.thrown && denied.key === keyText;
+    // eslint-disable-next-line @tanstack/query/exhaustive-deps -- `queryKey` is the one key built above, and the function reads it for the cached first page
     const query = useInfiniteQuery({
         ...READ,
-        enabled: enabled && address !== undefined && userId !== undefined,
-        queryFn: async ({ pageParam }: { pageParam: number }) => await getFiles({ ...(address as PullRequestAddress), page: pageParam }),
+        meta: { ...READ.meta, grant },
+        enabled: enabled && address !== undefined && userId !== undefined && !awaitingRetry,
+        queryFn: async ({ pageParam }: { pageParam: number }) => {
+            // A later page carries the comparison the first one was read at: the host checks it with one read after the page.
+            const first = pageParam > 1 ? baselineOf() : undefined;
+            const page = await getFiles({
+                ...(address as PullRequestAddress),
+                ...(first?.baseSha !== undefined && { expected: { baseBranch: first.baseBranch, baseSha: first.baseSha, headSha: first.headSha } }),
+                page: pageParam,
+            });
+
+            // The host says which comparison it read the page at (its head and base, checked around the read). Without that (an older
+            // backend) the page is taken to be the comparison asked for. A page stamped with another comparison is not a current patch:
+            // the header is read again, and the page is listed under the comparison it really is.
+            const read = page.status === "ok" && page.comparison !== undefined ? page.comparison : undefined;
+            // A page with no comparison is stamped with the one asked for, but with no base commit: it is not a verified patch.
+            const stamped = { ...page, baseBranch: read?.baseBranch ?? baseBranch, baseSha: read?.baseSha, headSha: read?.headSha ?? headSha };
+
+            if (read !== undefined && (read.headSha !== headSha || read.baseBranch !== baseBranch || (baseSha !== "" && read.baseSha !== baseSha))) {
+                void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+            }
+
+            // Pages of different comparisons are never combined: a later page that is not the first page's comparison starts the read over.
+            // The first page is the one of this read (not the cache's, which still holds the previous list while a refetch runs). Only a
+            // successful page is held to this: a refusal names no comparison, and goes to the failure handling as it is.
+            if (page.status === "ok") {
+                const mine = { baseBranch: stamped.baseBranch, baseSha: stamped.baseSha, headSha: stamped.headSha };
+
+                if (pageParam === 1) {
+                    // Only the first page of a read sets the comparison its later pages are held to.
+                    firstReads.current.set(keyForRead, mine);
+                } else {
+                    const baseline = baselineOf();
+
+                    if (
+                        baseline === undefined ||
+                        baseline.headSha !== mine.headSha ||
+                        baseline.baseBranch !== mine.baseBranch ||
+                        baseline.baseSha !== mine.baseSha
+                    ) {
+                        throw new ComparisonChangedError();
+                    }
+                }
+            }
+
+            return stamped;
+        },
         initialPageParam: 1,
         getNextPageParam: (last: Awaited<ReturnType<typeof getFiles>>) => (last.status === "ok" && last.hasMore ? last.page + 1 : undefined),
+        placeholderData: (previousData, previousQuery) =>
+            !deniedHere &&
+            sameAccountAndPullRequest(previousQuery?.queryKey, userId, address, grant, previousQuery?.meta?.grant as number | undefined) &&
+            hasListedPage(previousData)
+                ? previousData
+                : undefined,
         queryKey,
         staleTime: MINUTE_MS,
     });
+    // The comparison a read's first page names is the baseline of that read only while it runs: once it settles, the list that was
+    // committed (or the one that stays after a failed refetch) is what later pages are held to, not a first page that never got in.
+    const reading = query.isFetching;
+    const { dataUpdatedAt, errorUpdatedAt } = query;
+
+    // A read that ends without a render in between (a quick failure) still moves one of the two times.
+    useEffect(() => {
+        if (!reading) {
+            firstReads.current.delete(keyText);
+        }
+    }, [dataUpdatedAt, errorUpdatedAt, keyText, reading]);
+
+    const comparisonChanged = query.isError && query.error instanceof ComparisonChangedError;
+
+    useEffect(() => {
+        if (comparisonChanged) {
+            // Start over at the first page, at the comparison the host is at now.
+            void queryClient.resetQueries({ queryKey: JSON.parse(keyText) as unknown[] });
+        }
+    }, [comparisonChanged, keyText, queryClient]);
+
+    const [settled, setSettled] = useState<{ data: typeof query.data; owner: string } | undefined>();
+    const finished = query.data !== undefined && !query.isPlaceholderData && !query.hasNextPage && !query.isFetchingNextPage;
+    // A page that threw leaves the list unfinished, yet the pages the current head did load are the ones to show beside the retry
+    // notice, and they stay while the retry runs: the earlier head's list stays only while the current one has loaded nothing,
+    // or is still loading without a failure.
+    const failedWithPages = query.isError && query.data !== undefined && !query.isPlaceholderData;
+    // The host can also answer the current head's first page with a refusal (rate limited, say) instead of throwing. That is no list
+    // to show, so the earlier head's list, with the comment being typed in it, stays and the refusal is reported beside it.
+    const refusals = query.isPlaceholderData ? [] : (query.data?.pages.flatMap((read) => (read.status === "ok" ? [] : [read.status])) ?? []);
+    const [refusal] = refusals;
+    const deniedStatus = refusals.find((status) => ACCESS_REFUSALS.has(status));
+    const refusedFirstPage = refusal !== undefined && query.data?.pages.every((read) => read.status !== "ok") === true;
+    // A refusal that says the account may not read the files is no passing failure, on whichever page it comes and whether or not an
+    // earlier page was listed: every patch, the ones kept and the ones this read got, is dropped, and neither the notice nor a retry
+    // brings them back.
+    const thrownKind = query.isError ? codedDenial(query.error) : undefined;
+    const thrownDenial = thrownKind !== undefined;
+    const accessDenied = thrownDenial || deniedStatus !== undefined;
+    const blocked = accessDenied || deniedHere;
+    const holdsEarlier = refusedFirstPage && !accessDenied && settled?.owner === owner && hasListedPage(settled.data);
+    const shown = (finished || failedWithPages) && !holdsEarlier;
+
+    // What was read for this pull request under any revision is no longer to be shown, nor to stand in for a later read (a retarget back
+    // to a comparison read earlier): only the read that was just denied stays, to carry the notice.
+    useEffect(() => {
+        if (accessDenied) {
+            queryClient.removeQueries({
+                predicate: (cached) => JSON.stringify(cached.queryKey) !== keyText,
+                queryKey: [DEVELOP_QUERY_ROOT, userId, "files", address],
+            });
+        }
+
+        if (thrownDenial) {
+            // The pages this read got before the denial go too: a later read of this revision that fails some other way (a remount, a
+            // refetch) must not leave them on screen as if they were current.
+            queryClient.removeQueries({ exact: true, queryKey: JSON.parse(keyText) as unknown[] });
+        }
+    }, [accessDenied, address, keyText, queryClient, thrownDenial, userId]);
+
+    const denialNow = thrownKind ?? (deniedStatus as FilesFailure | undefined);
+
+    // Each denial is recorded as it comes, not only the first: a retry that is refused another way is paused again, and a later reset
+    // falls back to the latest denial's notice, not the one before it.
+    if (accessDenied && (!deniedHere || denied.failure !== denialNow || denied.thrown !== thrownDenial || denied.key !== keyText)) {
+        setDenied({ failure: denialNow as FilesFailure, key: keyText, owner, thrown: thrownDenial });
+    } else if (!accessDenied && deniedHere && !query.isPlaceholderData && hasListedPage(query.data)) {
+        setDenied(undefined);
+    }
+
+    if (blocked && settled !== undefined) {
+        setSettled(undefined);
+    } else if (!blocked && shown && hasListedPage(query.data) && settled?.data !== query.data) {
+        // Only a list with a page the host answered is kept: a read that was only refused would stand in for the next head as an empty list.
+        setSettled({ owner, data: query.data });
+    }
+
+    // The data kept on screen is only ever the same account's and the same pull request's: a switch of account never shows the old one's patches.
+    const kept = settled?.owner === owner && !blocked ? settled.data : undefined;
+    // A denied account is shown no page at all, not even the ones this head's own read got before the denial.
+    const listed = shown || kept === undefined ? query.data : kept;
+    const data = accessDenied ? undefined : listed;
+
+    // Read from the current head's query alone, never from the pages kept on screen: those can be an earlier head's, with a
+    // failure of their own, while this head's read failed another way (or not at all) and is the one a retry asks again.
+    const thrownFailure = query.isError ? ("host_error" as const) : undefined;
+    const keptDenial = deniedHere && denied.key === keyText ? denied.failure : undefined;
+    // The notice kept from the denial gives way to whatever the latest read answered (a rate limit, an ordinary failure).
+    const failure = thrownKind ?? deniedStatus ?? refusal ?? thrownFailure ?? keptDenial;
 
     return {
         ...query,
-        /** Asks the host again for the page that failed (and lets the ones after it load), not for the pages already read. */
-        retry: async () => await retryFailedPage(queryClient, queryKey, query.fetchNextPage),
+        data,
+        // A denied read that is not asked again shows its notice, not a loading state.
+        isPending: awaitingRetry ? false : query.isPending,
+        /** Why the current head's read stopped, whichever list is on screen: a page the host refused, or one that threw. */
+        failure,
+        loadedBaseBranch: data?.pages[0]?.baseBranch ?? baseBranch,
+        loadedBaseSha: data?.pages[0]?.baseSha,
+        loadedHeadSha: data?.pages[0]?.headSha ?? headSha,
+
+        /**
+         * Asks the host again for the page that failed (and lets the ones after it load), not for the pages already read. After a denial
+         * it starts over at the first page: no page read before the denial is trusted.
+         */
+        retry: async () => {
+            if (blocked) {
+                // The read may be asked again, but nothing shown before the denial stands in for it until a page is listed.
+                setDenied((current) => (current === undefined ? current : { ...current, thrown: false }));
+                await queryClient.resetQueries({ queryKey });
+
+                return;
+            }
+
+            await retryFailedPage(queryClient, queryKey, query.fetchNextPage);
+        },
     };
 };
 
