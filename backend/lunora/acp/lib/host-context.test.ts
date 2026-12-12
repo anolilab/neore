@@ -69,6 +69,14 @@ describe("which skills are sent", () => {
         expect(result.text).toBe("");
     });
 
+    it("leaves out the caller's own skill that is shared with an organization, whose admins can edit it", async () => {
+        const result = await compose({
+            skills: [skill({ slug: "shared", visibility: "organization" }), skill({ slug: "private", visibility: "private" }), skill({ slug: "legacy" })],
+        });
+
+        expect(result.sent.map((entry) => entry.name)).toEqual(["/legacy", "/private"]);
+    });
+
     it("leaves out a switched-off skill", async () => {
         const result = await compose({ skills: [skill({ enabled: false })] });
 
@@ -189,9 +197,9 @@ describe("taint", () => {
         expect(await taintOf("upload")).toBe(true);
     });
 
-    it("is not set for an editor-made or official skill", async () => {
+    it("is not set for an editor-made skill, and is set for a marketplace copy (official)", async () => {
         expect(await taintOf("editor")).toBe(false);
-        expect(await taintOf("official")).toBe(false);
+        expect(await taintOf("official")).toBe(true);
     });
 
     it("is not set by an imported skill that was not sent", async () => {
@@ -210,7 +218,7 @@ describe("rule files", () => {
         });
 
         expect(result.text).toContain("Use pnpm.\nNever npm.");
-        expect(result.text).toContain("applies when working on files matching: src/**/*.ts, *.tsx");
+        expect(result.text).toContain('applies when working on files matching: ["src/**/*.ts","*.tsx"]');
         expect(result.text).toContain("Strict null checks.");
         expect(result.text).toContain("- SQL style: When writing SQL");
         expect(result.text).not.toContain("AUTO BODY");
@@ -221,7 +229,7 @@ describe("rule files", () => {
     it("keeps the spaces inside a glob pattern as saved", async () => {
         const result = await compose({ ruleFiles: [rule({ globs: ["docs/My  Notes/*.md"], id: "g", mode: "glob" })] });
 
-        expect(result.text).toContain("matching: docs/My  Notes/*.md");
+        expect(result.text).toContain('matching: ["docs/My  Notes/*.md"]');
     });
 
     it("names a rule file by its redacted title in the entries it reports", async () => {
@@ -229,6 +237,15 @@ describe("rule files", () => {
         const result = await compose({ ruleFiles: [rule({ title: `Deploy ${token}` })] });
 
         expect(JSON.stringify(result.sent)).not.toContain(token);
+    });
+
+    it("keeps the indentation of a rule's first line, and quotes the patterns so a comma stays part of its pattern", async () => {
+        const result = await compose({
+            ruleFiles: [rule({ content: "\n\n    indented()\nnext\n\n", globs: ["a, b/*.md", "c"], id: "g", mode: "glob" })],
+        });
+
+        expect(result.text).toContain("\n    indented()\nnext");
+        expect(result.text).toContain('["a, b/*.md","c"]');
     });
 
     it("puts rule files before skills", async () => {

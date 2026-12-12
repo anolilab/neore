@@ -23,6 +23,8 @@ export interface HostContextSkill {
     slug: string;
     source: { type: Doc<"skills">["source"]["type"] };
     userId: string;
+    /** The row's stored visibility: `organization` means admins of the organization can edit its instructions. Absent reads as private. */
+    visibility?: string;
 }
 
 export interface HostContextInput {
@@ -71,8 +73,11 @@ const SEPARATOR = "\n\n";
 const AUTO_LIST_HEADER = "Instruction files kept in the app (their text is not sent here):";
 /** Room kept for the closing line, which is two short sentences with counts. */
 const CLOSING_RESERVE_BYTES = 256;
-/** Skills of these sources are written in the app; any other (a repository, an upload) is imported and taints the session. */
-const NATIVE_SOURCES: ReadonlySet<string> = new Set(["editor", "official"]);
+/**
+ * Only a skill written in the editor is the person's own text. `official` rows are copies of a marketplace skill (`forkSkill`), and a
+ * repository or an upload is imported: those taint the session.
+ */
+const NATIVE_SOURCES: ReadonlySet<string> = new Set(["editor"]);
 /**
  * Control characters the computer refuses (all but tab, line feed and carriage return), and the invisible formatting
  * characters (soft hyphen, zero-width and direction marks, word joiner, byte-order mark) that can split a label such as
@@ -83,6 +88,9 @@ const CONTROL_CHARACTERS = /[\u{0}-\u{8}\v\f\u{E}-\u{1F}\u{7F}-\u{9F}\u{AD}\u{20
 
 /** A skill's `{{NAME}}` placeholder (the shape `skills/constants.ts#VARIABLE_REGEX` matches), kept as its own piece when split. */
 const PLACEHOLDER = /\{\{[a-z_][\w.]*\}\}/giu;
+
+/** Blank lines before a rule's text (not the indentation of its first line). */
+const LEADING_BLANK_LINES = /^(?:[\t ]*\r?\n)+/;
 
 /** Line breaks inside a glob pattern; the heading is one line. */
 const LINE_BREAKS = /[\r\n]+/g;
@@ -148,8 +156,12 @@ const wholeFile = (file: RuleFile): Candidate | undefined => {
         return undefined;
     }
 
-    const heading = file.mode === "glob" ? `## Rule file: ${title} (applies when working on files matching: ${patterns.join(", ")})` : `## Rule file: ${title}`;
-    const entry = clean(`${heading}\n${file.content.trim()}`);
+    // The patterns are quoted: a comma and a space can be part of one pattern, and the list must read back as it was saved.
+    const heading =
+        file.mode === "glob" ? `## Rule file: ${title} (applies when working on files matching: ${JSON.stringify(patterns)})` : `## Rule file: ${title}`;
+    // Blank lines around the text go; the first line keeps its indentation, which can be markup or code.
+    const body = file.content.replace(LEADING_BLANK_LINES, "").trimEnd();
+    const entry = clean(`${heading}\n${body}`);
 
     return { kind: "rule_file", name: clean(title).text, redacted: entry.redacted, skillTaint: false, text: entry.text };
 };
@@ -175,7 +187,7 @@ const compareText = (a: string, b: string): number => {
 
 const skillCandidates = (skills: ReadonlyArray<HostContextSkill>, userId: string): Candidate[] =>
     skills
-        .filter((skill) => skill.enabled && skill.userId === userId)
+        .filter((skill) => skill.enabled && skill.userId === userId && skill.visibility !== "organization")
         .toSorted((a, b) => compareText(a.slug, b.slug))
         .map((skill) => {
             const text = [`## Skill: /${skill.slug} (${oneLine(skill.name)})`, oneLine(skill.description), skill.instructions.trim()]
