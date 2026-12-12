@@ -51,6 +51,12 @@ export const MAX_IMPORT_TURNS_PER_POST = 25;
 export const MAX_SUMMARY_FILES = 200;
 export const MAX_PATCH_CHARS = 256 * 1024;
 
+/**
+ * The account guidance a send may carry beside the person's text (`host-context.ts`), counted in UTF-8 bytes. The composer leaves out
+ * a whole entry that does not fit, never cuts one. The computer's Rust core holds the same number (`acp_call.rs`) once the context is wired.
+ */
+export const HOST_CONTEXT_MAX_BYTES = 64 * 1024;
+
 // ─── Files a host agent writes (acp-agent-host.md §4.8) ──────────────────────────────────────────────────
 //
 // PROVISIONAL, NOT MEASURED. The plan sets the cap and the types from a sample of real agent output before S8

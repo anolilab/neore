@@ -2,8 +2,7 @@
 
 ## INVARIANTS
 
-- **Host-run threads** (`backend/lunora/acp/`, `apps/desktop/src/acp/`,
-  acp-agent-host.md) — a coding agent runs on a paired computer and the
+- **Host-run threads** (`backend/lunora/acp/`, `apps/desktop/src/acp/`, acp-agent-host.md) — a coding agent runs on a paired computer and the
   thread is `threads.runner = "host"` (`acp/lib/host-thread.ts`; deliberately
   not a create field, so a client cannot mint one). The desktop MAIN process
   posts the output to `POST /hosts/ingest` (signed with the device secret under
@@ -73,7 +72,6 @@
         - The desktop coalesces it to one post per session every 2 s (`HostPoster.flushState`).
         - The advertised commands (`available_commands_update`) are stored as `agentState.availableCommands`, replaced whole when present, and compared field by field, in order, to skip an unchanged list. Their bounds are shared between `vAgentCommands` and the desktop's `agent-state.ts`. The GDPR export leaves the list out.
         - A failed post backs off 30 s, unless a fresh report is waiting; a report failed `MAX_STATE_ATTEMPTS` times with nothing newer is dropped.
-
 - **Coding agents on a paired computer** (`backend/lunora/acp/`, `apps/desktop/src/acp/`, acp-agent-host.md) —
   the web and the phone reach them only through signed `acp_*` device calls (`devices/lib/acp-call.ts`), and the
   computer's Rust core refuses an `acp_start` for a pair the user did not approve in its local window, whatever the
@@ -98,3 +96,4 @@
   At the cap of `projectRunnerDefaults`, entries are ordered by their thread's start (`threadAt`, none first), not by write; only the oldest `ENTRIES_CHECKED_AT_CAP` projects are read (each row is charged whole), and of those the entries that can never be returned again go before a live one; a moved project's
   settings entries are left on each person's shard, and `organizationChangedAt` retires those from threads started before the move or in its millisecond (strictly after, `entryApplies`); the project is read again just before the settings write, and a move in between saves nothing. The export carries a personal runner on its owned-project entry (`projects/gdpr.ts`).
 - **Fork hold and reservation** (`acp/fork-hold.ts`, `acp/lib/fork-reservation.ts`): a prompt typed on the computer or fired by a hook asks the backend first and fails closed; a clear answer reserves the source chat until it is released. Detail: `docs/agents/backend-acp.md`.
+- **Account guidance for the agent** (`acp/lib/host-context.ts`, unwired): own skills and the project's rule files, composed in the backend. Rules: `docs/agents/acp-context.md`.

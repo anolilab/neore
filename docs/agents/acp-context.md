@@ -1,0 +1,37 @@
+# ACP — ACCOUNT GUIDANCE FOR A HOST AGENT — REFERENCE
+
+The rules are summarized in `backend/lunora/acp/AGENTS.md`; this file holds the reasoning and detail. Paths are repo-relative.
+
+A coding agent on a paired computer is told the person's own enabled skills and the thread's project rule files, in one block composed by the backend (`backend/lunora/acp/lib/host-context.ts`). The composer is a pure function: callers pass rows, it reads nothing, logs nothing but counts and sizes, and sends nothing. Wiring it into `/hosts/send` is a later change.
+
+## What goes in
+
+- **Rule files first**, in the project's order within each mode: `always` whole; `glob` whole, headed by its patterns as a condition the agent applies to the files it works on (a glob file with no pattern is skipped); `auto` as a list of name and one-line description only, because a host agent has no tool to read the text. A blank file is skipped. A legacy `context` arrives as the first `always` file (`projectRuleFiles`).
+- **Then skills**, by slug: `/slug`, name, description, instruction text. `{{NAME}}` placeholders stay as written; nothing is filled in.
+- **Never**: `config`, `variables` and their defaults, `source` beyond its type, tags, bundled files, anything from `userSettings`. The composer's skill type has no field for them, so a row full of them cannot leak.
+
+## Whose
+
+- Skills: rows whose `userId` is the caller and which the caller has switched on, whatever their `source.type`. Never a marketplace install or an organization-shared skill, since both are someone else's text and a host agent approves its own tools.
+- A thread under an organization gets no personal skills. Its project's rule files go only to the project's owner (`callerOwnsProject`); a plain member's agent gets none.
+- `hostContextAllowed(ctx, organizationId)` is the single plug point for a future managed policy. It returns `true` today. A policy changes that function and nothing else, and never writes into the user's own rows.
+
+## Taint
+
+A sent skill whose `source.type` is not `editor` or `official` (a repository import, an upload) sets `tainted`. The send then carries `taintedBy: ["files"]`, so the computer asks before every action and never offers "Always allow". Skills left out for size do not count.
+
+## Size
+
+`HOST_CONTEXT_MAX_BYTES` (64 KiB, `acp/lib/constants.ts`) counts UTF-8 bytes of the final text. Entries go whole or not at all: one over the remaining budget is left out, counted in a closing line ("N more are in the app, not sent: size."), and a later, smaller one may still fit. The budget reserves room for the replacement line and the closing line, so the set chosen never depends on what was sent before and the text always fits.
+
+## Text hygiene
+
+- Control characters other than tab, line feed and carriage return are removed (the computer refuses a context holding them).
+- Every entry goes through `lib/secret-redaction.ts`; a match is replaced, and the closing line counts the entries it happened in.
+
+## Digest, replacement, withdrawal
+
+- `digest` is the SHA-256 of the guidance itself, without the replacement line, so the same set always has the same digest.
+- With `previousDigest`: an equal digest gives `text: ""`; a different one is led by the replacement line; an empty set gives the withdrawal ("no guidance is configured now; earlier guidance no longer applies") once, then `""`.
+- Without `previousDigest`, an empty set gives `""`: nothing was sent, so nothing is withdrawn.
+- A withdrawal is a request to the agent, not a revocation: its earlier context still holds the old text for the life of the session. Documentation and the UI say so.
