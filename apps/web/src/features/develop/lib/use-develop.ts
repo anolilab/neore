@@ -267,12 +267,17 @@ function channel(): BroadcastChannel | undefined {
     return grantTab.channel;
 }
 
+/** Tells the other tabs of this browser that the grant ended, without touching this tab's own reads. */
+export const announceDevelopGrantEnd = (): void => {
+    channel()?.postMessage({ from: tabId });
+};
+
 /**
  * Ends the grant every mounted Develop read was made under: the lists they keep on screen (the pages kept while a newer revision
  * loads) belong to it and stop showing at once, instead of lingering after the cache is purged.
  */
 export const endDevelopGrant = (): void => {
-    channel()?.postMessage({ from: tabId });
+    announceDevelopGrantEnd();
     bumpGrant();
 };
 
@@ -321,6 +326,8 @@ const ACCESS_REFUSALS: ReadonlySet<string> = new Set(["forbidden", "needs_reconn
 
 /** Why a files read stopped: a page the host refused, or one that threw. */
 type FilesFailure = "forbidden" | "host_error" | "needs_reconnect" | "not_connected" | "not_found" | "rate_limited" | "signed_out";
+
+const hasFailedPage = (data: { pages: ReadonlyArray<{ status: string }> }): boolean => data.pages.some((read) => read.status !== "ok");
 
 /** Whether a read holds at least one page the host answered with files: a refusal alone is no list, not even an empty one. */
 const hasListedPage = (data: { pages: ReadonlyArray<{ status: string }> } | undefined): boolean => data?.pages.some((read) => read.status === "ok") === true;
@@ -579,6 +586,14 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
             if (blocked) {
                 // The read may be asked again, but nothing shown before the denial stands in for it until a page is listed.
                 setDenied((current) => (current === undefined ? current : { ...current, thrown: false }));
+                await queryClient.resetQueries({ queryKey });
+
+                return;
+            }
+
+            // A throw with every loaded page ok and no page left to ask for is a refresh of the whole list that failed, not a next page:
+            // asking for the next page would read nothing, so the list is read again from page one.
+            if (query.isError && !query.hasNextPage && query.data !== undefined && !query.isPlaceholderData && !hasFailedPage(query.data)) {
                 await queryClient.resetQueries({ queryKey });
 
                 return;

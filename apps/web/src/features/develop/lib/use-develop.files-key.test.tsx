@@ -308,6 +308,26 @@ describe("usePullRequestFiles", () => {
         expect(result.current.loadedBaseBranch).toBe("main");
     });
 
+    it("reads the list again from page one on Try again when the refresh of a completed, mismatched list threw", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ ...page("other.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "z".repeat(40) } })
+            .mockRejectedValueOnce(new Error("host down"))
+            .mockResolvedValueOnce({ ...page("own.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) } });
+
+        const { result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(result.current.failure).toBe("host_error"));
+
+        act(() => {
+            void result.current.retry();
+        });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(3));
+
+        expect(getFiles).toHaveBeenLastCalledWith({ ...address, page: 1 });
+    });
+
     it("hides every page, and restarts at page one on Try again, when a later page is refused as forbidden after an earlier one was listed", async () => {
         getFiles.mockReset();
         getFiles

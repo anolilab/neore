@@ -1,11 +1,12 @@
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { endDevelopGrant, order, removeQueries, state } = vi.hoisted(() => {
+const { announceDevelopGrantEnd, endDevelopGrant, order, removeQueries, state } = vi.hoisted(() => {
     const calls: string[] = [];
 
     return {
         state: { cached: [] as unknown[], owner: undefined as string | undefined, user: "user" },
+        announceDevelopGrantEnd: vi.fn(),
         endDevelopGrant: vi.fn(() => {
             calls.push("endDevelopGrant");
         }),
@@ -45,7 +46,7 @@ vi.mock("@tanstack/react-query", () => {
     };
 });
 vi.mock("@/features/develop/lib/use-develop", () => {
-    return { DEVELOP_QUERY_ROOT: "develop", endDevelopGrant, useDevelopUser: () => state.user };
+    return { announceDevelopGrantEnd, DEVELOP_QUERY_ROOT: "develop", endDevelopGrant, useDevelopUser: () => state.user };
 });
 vi.mock("@/lib/lunora/crpc", () => {
     return {
@@ -68,6 +69,7 @@ describe("useConnectorActions: disconnect", () => {
     beforeEach(() => {
         order.length = 0;
         endDevelopGrant.mockClear();
+        announceDevelopGrantEnd.mockClear();
         removeQueries.mockClear();
         state.user = "user";
         state.owner = undefined;
@@ -135,6 +137,17 @@ describe("useConnectorActions: disconnect", () => {
 
         expect(endDevelopGrant).not.toHaveBeenCalled();
         expect(removeQueries).toHaveBeenCalledWith({ queryKey: ["develop", "user"] });
+    });
+
+    it("still tells the other tabs the grant ended when another account is on screen by the time the disconnect ends", async () => {
+        const { rerender, result } = renderHook(() => useConnectorActions());
+        const pending = result.current.disconnect("connector-1", "github");
+
+        state.user = "other";
+        rerender();
+        await pending;
+
+        expect(announceDevelopGrantEnd).toHaveBeenCalledTimes(1);
     });
 
     it("purges the account Lunora authenticated the disconnect under when the session read is still pending", async () => {

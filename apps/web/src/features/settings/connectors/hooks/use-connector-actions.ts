@@ -12,7 +12,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 
-import { DEVELOP_QUERY_ROOT, endDevelopGrant, useDevelopUser } from "@/features/develop/lib/use-develop";
+import { announceDevelopGrantEnd, DEVELOP_QUERY_ROOT, endDevelopGrant, useDevelopUser } from "@/features/develop/lib/use-develop";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 
 const useConnectorActions = () => {
@@ -73,6 +73,9 @@ const useConnectorActions = () => {
                 // on screen by now, whose connector this disconnect did not touch.
                 if (activeUser.current === undefined || accounts.includes(activeUser.current)) {
                     endDevelopGrant();
+                } else {
+                    // The other tabs held reads under the grant that just ended whoever is on screen here: they are told all the same.
+                    announceDevelopGrantEnd();
                 }
 
                 // With no account known at all, everything Develop cached goes.
