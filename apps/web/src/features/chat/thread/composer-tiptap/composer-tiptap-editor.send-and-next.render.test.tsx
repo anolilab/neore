@@ -259,17 +259,20 @@ describe("ComposerTiptapEditor send and next thread key", () => {
         expect(onSubmit).toHaveBeenCalledOnce();
     });
 
-    it("modEnter: a chord the person recorded runs the command", async () => {
-        useUIStateStore.getState().setUserPreferences({ sendBehavior: "modEnter" });
-        useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "ctrl+shift+enter" });
-        const onSendAndNext = vi.fn();
-        const { element, onSubmit } = await mount({ onSendAndNext });
+    it.each(["enter", "modEnter"] as const)(
+        "%s: a chord the person recorded runs the command, with no list open, and never the ordinary send",
+        async (sendBehavior) => {
+            useUIStateStore.getState().setUserPreferences({ sendBehavior });
+            useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "ctrl+shift+enter" });
+            const onSendAndNext = vi.fn();
+            const { element, onSubmit } = await mount({ onSendAndNext });
 
-        press(element, { ctrlKey: true, key: "Enter", shiftKey: true });
+            press(element, { ctrlKey: true, key: "Enter", shiftKey: true });
 
-        expect(onSendAndNext).toHaveBeenCalledOnce();
-        expect(onSubmit).not.toHaveBeenCalled();
-    });
+            expect(onSendAndNext).toHaveBeenCalledOnce();
+            expect(onSubmit).not.toHaveBeenCalled();
+        },
+    );
 
     it("unbound: Ctrl+Enter sends as before", async () => {
         useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "" });
@@ -423,15 +426,5 @@ describe("ComposerTiptapEditor send and next thread key", () => {
             expect(onSubmit).not.toHaveBeenCalled();
             expect(editor.getText()).not.toContain("}}");
         });
-    });
-
-    it("a recorded Ctrl+Shift+Enter runs with no list open", async () => {
-        useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "ctrl+shift+enter" });
-        const onSendAndNext = vi.fn();
-        const { element } = await mount({ onSendAndNext });
-
-        press(element, { ctrlKey: true, key: "Enter", shiftKey: true });
-
-        expect(onSendAndNext).toHaveBeenCalledOnce();
     });
 });
