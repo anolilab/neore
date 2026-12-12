@@ -184,39 +184,35 @@ export const withholdPrivateToolPartFromReader = <P>(part: P): P => {
     return rule ? (withheldPart(part as SavedPart, rule, "shared") as P) : part;
 };
 
-/** `scheduleFollowUp` is private-chat-only too, but its result holds ids and a time, never what memory says. */
-const holdsMemory = (part: unknown): boolean => {
-    const { toolName, type } = (part ?? {}) as SavedPart;
-
-    return (type === "tool-call" || type === "tool-result") && toolName !== "scheduleFollowUp" && ruleOf(part) !== undefined;
-};
-
 const modelContentOf = (message: unknown): unknown[] => {
     const { content } = (message ?? {}) as { content?: unknown };
 
     return Array.isArray(content) ? content : [];
 };
 
-/** Whether any of the model's `messages` carries a call or result of a memory tool. */
-export const carriesMemoryTool = (messages: ReadonlyArray<unknown>): boolean =>
-    messages.some((message) => modelContentOf(message).some((part) => holdsMemory(part)));
+/** Whether any of the model's `messages` carries a call or result of a private-chat-only tool. */
+export const carriesPrivateTool = (messages: ReadonlyArray<unknown>): boolean =>
+    messages.some((message) => modelContentOf(message).some((part) => ruleOf(part) !== undefined));
 
 /**
- * The model's `messages` for a replay that may not carry the person's memory (a resumed run once memory is off or the chat is
- * no longer theirs alone): a memory tool's result is cut as a save cuts it in a chat it is no longer private to (`withheldOutput`),
- * so a count of what was written or deleted and the tool's own refusal stay and only what holds memory text is replaced, and its
- * call keeps only the input form such a chat may store (`RULES`). Every part stays, so no call is left without a result.
+ * The model's `messages` for a replay that may not carry what a private chat holds. `chat`: the chat is still the person's alone;
+ * `memory`: and memory is on. A chat that is not theirs alone cuts a follow-up call's input (the person's own prompt, as a save
+ * cuts it); memory off, or that, cuts a memory tool's result as a save cuts it in such a chat (`withheldOutput`), so a count of
+ * what was written or deleted and the tool's own refusal stay and only what holds memory text is replaced, and its call keeps only
+ * the input form such a chat may store (`RULES`). A follow-up with memory off in a chat that is still theirs alone stays as it
+ * was. Every part stays, so no call is left without a result.
  */
-export const withholdMemoryResults = (messages: ReadonlyArray<unknown>): unknown[] =>
+export const withholdPrivateReplay = (messages: ReadonlyArray<unknown>, readable: { chat: boolean; memory: boolean }): unknown[] =>
     messages.map((message) =>
-        modelContentOf(message).some((part) => holdsMemory(part))
+        modelContentOf(message).some((part) => ruleOf(part) !== undefined)
             ? {
                   ...(message as object),
                   content: modelContentOf(message).map((part) => {
                       const saved = part as SavedPart;
-                      const rule = holdsMemory(part) ? ruleOf(part) : undefined;
+                      const rule = ruleOf(part);
+                      const allowed = saved.toolName === "scheduleFollowUp" ? readable.chat : readable.chat && readable.memory;
 
-                      if (!rule) {
+                      if (!rule || allowed) {
                           return part;
                       }
 

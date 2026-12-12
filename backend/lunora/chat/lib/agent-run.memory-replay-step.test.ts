@@ -31,7 +31,12 @@ const setup = (options: { firstStepReadable: boolean; refusal?: string | null })
 
     compress.mockClear();
     recheckMemoryEachStep(ctx as never, args, {
-        replay: { firstStep: async () => options.firstStepReadable, memoryOn: Promise.resolve(true) },
+        replay: {
+            firstStep: async () => {
+                return { chat: options.firstStepReadable, memory: options.firstStepReadable };
+            },
+            memoryOn: Promise.resolve(true),
+        },
         system: undefined,
         threadId: "thread-1",
         toolNames: [],

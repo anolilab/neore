@@ -310,3 +310,61 @@ describe("the memory tool results of a resumed approval", () => {
         expect(secondStep).toMatchObject({ activeTools: [], messages: withheld });
     });
 });
+
+const FOLLOW_UP_TEXT = /Dana|invoice/i;
+
+/** A follow-up the paused run proposed and the person approved: its call holds their own prompt, its result only ids. */
+const FOLLOW_UP = [
+    {
+        content: [
+            {
+                input: { instructions: "Ping Dana about the invoice on Friday", kind: "reminder", title: "Invoice for Dana" },
+                toolCallId: "call-follow-up",
+                toolName: "scheduleFollowUp",
+                type: "tool-call",
+            },
+        ],
+        role: "assistant",
+    },
+    {
+        content: [
+            {
+                output: { type: "json", value: { id: "trigger-1", status: "created" } },
+                toolCallId: "call-follow-up",
+                toolName: "scheduleFollowUp",
+                type: "tool-result",
+            },
+        ],
+        role: "tool",
+    },
+];
+
+describe("a follow-up the paused run proposed, on a resumed approval", () => {
+    const cut = [
+        {
+            content: [{ ...FOLLOW_UP[0]!.content[0]!, input: { instructions: "", kind: "reminder", title: "" } }],
+            role: "assistant",
+        },
+        FOLLOW_UP[1],
+    ];
+
+    it("keeps no title or instructions when the chat was shared during the pause, and its result stays with its call", async () => {
+        const { firstStep } = await resumedPrompt({ history: FOLLOW_UP, sharedDuringPause: true });
+
+        expect(firstStep).toStrictEqual({ messages: cut });
+        expect(JSON.stringify(firstStep)).not.toMatch(FOLLOW_UP_TEXT);
+    });
+
+    it("is sent as saved when only memory is off, as the chat is still the owner's alone", async () => {
+        const { firstStep } = await resumedPrompt({ history: FOLLOW_UP, memoryOff: true });
+
+        expect(firstStep).toStrictEqual({ messages: FOLLOW_UP });
+    });
+
+    it("is sent for the continuation's first step and cut from its next one when the chat is shared in between", async () => {
+        const { firstStep, secondStep } = await resumedPrompt({ history: FOLLOW_UP, sharedAfterFirstStep: true });
+
+        expect(firstStep).toBeUndefined();
+        expect(secondStep).toMatchObject({ messages: cut });
+    });
+});

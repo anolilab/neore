@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { ReturnOf } from "@lunora/react";
 import type { api } from "@neore/backend/api";
 import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -43,7 +44,7 @@ export const useEffectiveSetting = () => {
     const crpc = useCRPC();
     const { t } = useLingui();
     const { data: session } = useAuthSession();
-    const { data: organization, error: organizationError, isPending: organizationPending } = useAuthActiveOrganization();
+    const { data: organization, error: organizationError, isPending: organizationPending, refetch: refetchOrganization } = useAuthActiveOrganization();
     const userId = session?.user?.id ?? null;
     const organizationId = organization?.id ?? null;
     // Only a signed-in member has a workspace to look up: a signed-out or anonymous visitor is in personal space at once.
@@ -53,6 +54,7 @@ export const useEffectiveSetting = () => {
     const options = crpc.auth.organization_policy.getOrganizationPolicy.queryOptions({});
     const {
         data: answer,
+        dataUpdatedAt,
         isError,
         isPending,
     } = useQuery({
@@ -67,6 +69,15 @@ export const useEffectiveSetting = () => {
     // that names another organization than the one asked for is not this one's, so it is no answer yet and is never applied.
     const answeredForAnother = answer != null && answer.organizationId !== organizationId;
     const policy = answeredForAnother ? undefined : answer;
+
+    // The lookup this page keyed the answer by is stale: it is asked to refresh, again with each answer that still disagrees with it,
+    // so a switch does not stay read-only until something else happens to refresh the lookup.
+    useEffect(() => {
+        if (answeredForAnother) {
+            refetchOrganization();
+        }
+    }, [answeredForAnother, dataUpdatedAt, refetchOrganization]);
+
     const unavailable = (organizationId !== null && isError) || (organizationUnknown && organizationPending !== true);
     // The first answer has not arrived: a lock may be there, so nothing is offered for edit yet.
     const pending = (organizationId !== null && (isPending || answeredForAnother) && !isError) || (organizationUnknown && organizationPending === true);

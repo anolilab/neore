@@ -72,7 +72,7 @@ import { policyOrganizationOf } from "../../auth/lib/run-settings";
 import { ActionCache } from "../../lib/action-cache";
 import { callOnShard } from "../../lib/cross-shard";
 import { setMemoryReplayGuard } from "./memory-replay-guard";
-import { carriesMemoryTool, withholdMemoryResults } from "./private-tool-results";
+import { carriesPrivateTool, withholdPrivateReplay } from "./private-tool-results";
 import { servesUser } from "../../lib/shard-context";
 import { runAfterOnShard } from "../../lib/shard-scheduler";
 import { shouldNoteBriefActivity } from "../../notifications/daily-brief-logic";
@@ -548,6 +548,12 @@ export const memoryAllowedInChat = async (ctx: Pick<ActionCtx, "runQuery">, thre
     }
 };
 
+/** What a resumed run's replay may still carry: `chat`, the chat is still the owner's alone; `memory`, and memory is on. */
+interface ReplayReadable {
+    chat: boolean;
+    memory: boolean;
+}
+
 /** The private-chat-only tools that answer by the memory block's own check (`getMemoryChatRefusal`): a step in a chat no longer the owner's alone is not offered them. */
 const MEMORY_CHAT_TOOLS: ReadonlySet<string> = new Set([PROCEDURE_READ_TOOL, "searchMemory", "searchPastChats"]);
 
@@ -571,7 +577,7 @@ export const recheckMemoryEachStep = (
          * later one asks the chat again and needs `memoryOn` too. They are withheld BEFORE any compression of the history, which
          * would copy them into plain text: the run's other compressions (the call's first and its retry) go through the guard set on `ctx`.
          */
-        replay?: { firstStep: () => Promise<boolean>; memoryOn: Promise<boolean> };
+        replay?: { firstStep: () => Promise<ReplayReadable>; memoryOn: Promise<boolean> };
         system: string | undefined;
         threadId: string;
         toolNames: ReadonlyArray<string>;
@@ -600,16 +606,30 @@ export const recheckMemoryEachStep = (
 
     if (replay) {
         // Before the first step this is the check made at the resume; after it, the chat is asked again, as for a step.
-        const readable = async (): Promise<boolean> => (firstStep ? await replay.firstStep() : await allowed()) && (await replay.memoryOn);
+        const readable = async (): Promise<ReplayReadable> => {
+            if (firstStep) {
+                return await replay.firstStep();
+            }
 
-        setMemoryReplayGuard(ctx, async (messages) =>
-            carriesMemoryTool(messages) && !(await readable()) ? (withholdMemoryResults(messages) as typeof messages) : messages,
-        );
+            const chat = await allowed();
+
+            return { chat, memory: chat && (await replay.memoryOn) };
+        };
+
+        setMemoryReplayGuard(ctx, async (messages) => {
+            if (!carriesPrivateTool(messages)) {
+                return messages;
+            }
+
+            const verdict = await readable();
+
+            return verdict.chat && verdict.memory ? messages : (withholdPrivateReplay(messages, verdict) as typeof messages);
+        });
     }
 
     args.prepareStep = async (step: { instructions?: unknown; messages?: ReadonlyArray<unknown> }) => {
         const first = firstStep;
-        const replayed = replay !== undefined && step.messages !== undefined && carriesMemoryTool(step.messages) ? step.messages : undefined;
+        const replayed = replay !== undefined && step.messages !== undefined && carriesPrivateTool(step.messages) ? step.messages : undefined;
         // A step with nothing of memory in it asks nothing, as a run without a block or a memory tool never did.
         // The first call the run makes goes on the check at its start; a later run of the same arguments (a goal round, a retry) is checked.
         const stepAllowed = first || (!holdsBlock && replayed === undefined && !hasMemoryTool) || (await allowed());
@@ -619,10 +639,10 @@ export const recheckMemoryEachStep = (
         let incoming = step;
 
         if (replay && replayed) {
-            const readable = first ? await replay.firstStep() : stepAllowed && (await replay.memoryOn);
+            const readable = first ? await replay.firstStep() : { chat: stepAllowed, memory: stepAllowed && (await replay.memoryOn) };
 
-            if (!readable) {
-                incoming = { ...step, messages: withholdMemoryResults(replayed) };
+            if (!readable.chat || !readable.memory) {
+                incoming = { ...step, messages: withholdPrivateReplay(replayed, readable) };
             }
         }
 
@@ -1739,14 +1759,16 @@ export const endStoppedRun = async (
  * `userId`'s alone (shared during the pause; `memoryAllowedInChat`, which a failed check fails closed), as saved otherwise.
  * A prompt with no block is sent as saved, without a check.
  */
-const replayedInstructions = async (saved: string, memoryReadable: () => Promise<boolean>): Promise<string> => {
+const replayedInstructions = async (saved: string, replayReadable: () => Promise<ReplayReadable>): Promise<string> => {
     const withoutMemory = withoutMemoryContext(saved);
 
     if (withoutMemory === saved) {
         return saved;
     }
 
-    if (await memoryReadable()) {
+    const readable = await replayReadable();
+
+    if (readable.memory) {
         return saved;
     }
 
@@ -1756,20 +1778,22 @@ const replayedInstructions = async (saved: string, memoryReadable: () => Promise
 };
 
 /**
- * Whether a resumed run's first step may send what the person's memory holds again: the chat is still theirs alone
- * (`memoryAllowedInChat`) and memory is on (`memoryOn`). Memory may have been locked off, or the switch turned off, while the run
- * waited. Asked once, the first time something needs it: the saved prompt's block and the saved history share the answer, and each
- * later step goes on `recheckMemoryEachStep`'s own.
+ * What a resumed run's first step may send again of what its owner's chat holds: `chat`, the chat is still theirs alone
+ * (`memoryAllowedInChat`), and `memory`, that and memory is on (`memoryOn`). Memory may have been locked off, or the switch turned
+ * off, while the run waited; the chat may have been shared. Asked once, the first time something needs it: the saved prompt's
+ * block and the saved history share the answer, and each later step goes on `recheckMemoryEachStep`'s own.
  */
-const memoryReadableOnResume = (
+const replayReadableOnResume = (
     ctx: Pick<ActionCtx, "runQuery">,
     run: { threadId: string; userId: string },
     memoryOn: Promise<boolean>,
-): (() => Promise<boolean>) => {
-    let answer: Promise<boolean> | undefined;
+): (() => Promise<ReplayReadable>) => {
+    let answer: Promise<ReplayReadable> | undefined;
 
     return async () => {
-        answer ??= Promise.all([memoryAllowedInChat(ctx, run.threadId, run.userId), memoryOn]).then(([allowed, on]) => allowed && on);
+        answer ??= Promise.all([memoryAllowedInChat(ctx, run.threadId, run.userId), memoryOn]).then(([chat, on]) => {
+            return { chat, memory: chat && on };
+        });
 
         return await answer;
     };
@@ -1892,7 +1916,7 @@ export const resumeApprovedRun = async (
     // Whether memory is on as the policy and the person's own switch now leave it, for the person who started the turn AND the owner
     // whose chat it is: either one that cannot be read is off.
     const memoryOn = resumePreferences.then((prefs) => memoryOnForOwnerChat(prefs)).catch(() => false);
-    const memoryReadable = memoryReadableOnResume(ctx, { threadId, userId }, memoryOn);
+    const replayReadable = replayReadableOnResume(ctx, { threadId, userId }, memoryOn);
     const [toolResult, userProviderKeys, preferences, instructions] = await Promise.all([
         buildAgentTools(ctx, {
             ...(options.admittedRun && { admittedRun: true }),
@@ -1925,7 +1949,7 @@ export const resumeApprovedRun = async (
         }),
         loadUserProviderKeys(ctx, userId),
         resumePreferences,
-        config.instructions === undefined ? undefined : replayedInstructions(config.instructions, memoryReadable),
+        config.instructions === undefined ? undefined : replayedInstructions(config.instructions, replayReadable),
     ]);
 
     // Set once the continuation has a result: a run that fails after it still leaves the record of its auto-approved calls.
@@ -2127,7 +2151,7 @@ export const resumeApprovedRun = async (
         // Its first step goes on the check `replayedInstructions` made; each later one checks the chat again.
         // The saved history is replayed too: what a memory tool found goes out again only while the same check passes.
         recheckMemoryEachStep(ctx, streamTextArgs, {
-            replay: { firstStep: memoryReadable, memoryOn },
+            replay: { firstStep: replayReadable, memoryOn },
             system: instructions,
             threadId,
             toolNames: Object.keys(toolResult.tools),
