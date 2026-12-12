@@ -931,7 +931,7 @@ impl DeviceCore {
         self.state.acp_permission_cancel_session(&session_id);
     }
 
-    /// Checks one relayed coding-agent command (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`, `acp_clone`)
+    /// Checks one relayed coding-agent command (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`, `acp_clone`, `acp_commit`)
     /// without acting on it or spending its nonce (JSON `{ callId, expiresAt, command, refusal }`). The main process
     /// writes its receipt, acts on `command`, then asks for the result with `acp_sign`.
     #[napi]
@@ -959,6 +959,29 @@ impl DeviceCore {
                     signature,
                 },
                 &outcome,
+            )
+            .map_err(Error::from_reason)?;
+
+        to_json(&signed)
+    }
+
+    /// The signed result of an `acp_commit` that was carried out, with the one line of detail it made (branch, commit id,
+    /// repository address, tab separated). Throws for any other call and for a detail that is not one short line.
+    #[napi]
+    pub fn acp_sign_detail(
+        &self,
+        envelope: String,
+        signature: String,
+        detail: String,
+    ) -> Result<String> {
+        let signed = self
+            .state
+            .acp_sign_detail(
+                &Signed {
+                    payload: envelope,
+                    signature,
+                },
+                &detail,
             )
             .map_err(Error::from_reason)?;
 
