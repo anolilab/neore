@@ -1,11 +1,17 @@
 import { api } from "@neore/backend/api";
 import { Link, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Pressable, Text } from "react-native";
+import { Alert, FlatList, Pressable, Text } from "react-native";
 
 import { useAuth } from "@/auth/auth-state";
 import { lastChatToReopen } from "@/chat/last-thread-store";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
+import type { ThreadAction } from "@/chat/thread-actions";
+import { applyThreadAction, describeResult, shouldDropFromList, snoozeUntil } from "@/chat/thread-actions";
+import { ThreadListRow } from "@/chat/thread-list-row";
+import { keepListed, NO_SELECTION, selectAll, toggleSelected, without } from "@/chat/thread-selection";
+import type { BarAction } from "@/chat/thread-selection-bar";
+import { ThreadSelectionBar } from "@/chat/thread-selection-bar";
 import { withCatch, withFinally } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
 import { listReady } from "@/lib/splash-gate";
@@ -75,6 +81,7 @@ const ThreadList = () => {
     const userId = user?.id;
     const { cache, isOffline, refreshTick, reportRead } = useOffline();
     const startChat = useWriteControl("start");
+    const manageChats = useWriteControl("manage");
     const statuses = useHostStatuses();
     const [threads, setThreads] = useState<ThreadRow[]>([]);
     // Once live data is in, a late read of the cache must not touch the list.
@@ -87,6 +94,10 @@ const ThreadList = () => {
     const [cacheChecked, setCacheChecked] = useState(false);
     // A refusal of the read, shown above the rows that stay on screen. Cleared when a read starts, so a reconnect ends it.
     const [loadError, setLoadError] = useState<string | undefined>();
+    // The chats picked in the list: it is in selection mode while any is. An action's outcome is told above the rows.
+    const [picked, setPicked] = useState(NO_SELECTION);
+    const [isActing, setIsActing] = useState(false);
+    const [actionNotice, setActionNotice] = useState<string | undefined>();
 
     useEffect(() => {
         if (status !== "signed-in") {
@@ -239,16 +250,86 @@ const ThreadList = () => {
         );
     };
 
+    // A refresh that removes a chat must not leave it picked: only the chats the list still holds count.
+    const selection = keepListed(picked, threads.map((thread) => thread.id));
+
+    const runAction = async (action: ThreadAction) => {
+        if (isActing) {
+            return;
+        }
+
+        setIsActing(true);
+        setActionNotice(undefined);
+
+        const result = await applyThreadAction(getClient(), action, [...selection]);
+
+        if (shouldDropFromList(action) && result.done.length > 0) {
+            const gone = new Set(result.done);
+
+            setThreads((current) => current.filter((thread) => !gone.has(thread.id)));
+            // A cache that cannot forget is pruned by the next complete list read.
+            await withCatch(async () => {
+                await cache?.forgetThreads(result.done);
+            }, () => undefined);
+        }
+
+        setPicked((current) => without(current, result.done));
+        setActionNotice(describeResult(action, result));
+        setIsActing(false);
+    };
+
+    const onBarAction = (action: BarAction) => {
+        if (action.kind === "snooze") {
+            runAction({ kind: "snooze", until: snoozeUntil(action.choice, new Date()) });
+
+            return;
+        }
+
+        if (action.kind === "delete") {
+            const label = selection.size === 1 ? "this chat" : `these ${String(selection.size)} chats`;
+
+            Alert.alert(`Delete ${label}?`, "They are deleted from your account.", [
+                { style: "cancel", text: "Cancel" },
+                { onPress: () => runAction({ kind: "delete" }), style: "destructive", text: "Delete" },
+            ]);
+
+            return;
+        }
+
+        runAction(action);
+    };
+
+    const isSelecting = selection.size > 0;
     const syncedAt = threads.length === 0 ? undefined : Math.max(...threads.map((thread) => thread.syncedAt));
     const notice = listNotice({ cacheChecked, isOffline, loadError, rowCount: threads.length });
 
     return (
         <FlatList
             data={threads}
+            extraData={selection}
             keyExtractor={(thread) => thread.id}
             ListHeaderComponent={(
                 <>
                     <OfflineBanner syncedAt={syncedAt} />
+                    {actionNotice
+                        ? (
+                        <Text accessibilityRole="alert" style={{ padding: 16 }}>
+                            {actionNotice}
+                        </Text>
+                        )
+                        : null}
+                    {isSelecting
+                        ? (
+                        <ThreadSelectionBar
+                            count={selection.size}
+                            disabled={manageChats.disabled || isActing}
+                            onAction={onBarAction}
+                            onCancel={() => setPicked(NO_SELECTION)}
+                            onSelectAll={() => setPicked(selectAll(threads.map((thread) => thread.id)))}
+                            reason={manageChats.reason}
+                        />
+                        )
+                        : null}
                     {notice
                         ? (
                         <Text accessibilityRole="alert" style={{ padding: 16 }}>
@@ -283,12 +364,15 @@ const ThreadList = () => {
             onEndReached={loadMore}
             onEndReachedThreshold={0.5}
             renderItem={({ item }) => (
-                <Link asChild href={`/chat/${item.id}`}>
-                    <Pressable accessibilityRole="link" style={{ padding: 16 }}>
-                        <Text numberOfLines={1}>{item.title}</Text>
-                        {statusLine(item, statuses.get(item.id), isOffline, isLive)}
-                    </Pressable>
-                </Link>
+                <ThreadListRow
+                    href={`/chat/${item.id}`}
+                    isSelected={selection.has(item.id)}
+                    isSelecting={isSelecting}
+                    onToggle={() => setPicked((current) => toggleSelected(current, item.id))}
+                    title={item.title}
+                >
+                    {statusLine(item, statuses.get(item.id), isOffline, isLive)}
+                </ThreadListRow>
             )}
         />
     );
