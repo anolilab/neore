@@ -112,7 +112,7 @@ const KeyboardShortcutsSheet = ({ shortcuts }: { shortcuts: Partial<KeyboardShor
     };
 
     // The command's key as it acts for this send setting: its Cmd/Ctrl+Enter default is listed only while Enter sends.
-    const sendAndNextChord = activeSendAndNextChord(shortcuts.sendAndNextThread, sendBehavior);
+    const sendAndNextChord = activeSendAndNextChord(shortcuts.sendAndNextThread, sendBehavior, shortcuts);
     const resolved = resolveShortcuts({ ...shortcuts, sendAndNextThread: sendAndNextChord }, isMac).map((item) => {
         return { group: item.entry.group, id: item.entry.id, keys: item.keys, label: labels[item.entry.id] ?? item.entry.id };
     });

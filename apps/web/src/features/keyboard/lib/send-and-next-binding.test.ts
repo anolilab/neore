@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
+
 import {
     activeSendAndNextChord,
     holdSendAndNextKey,
@@ -256,5 +258,48 @@ describe("window-manager chords", () => {
 
     it("still allows Alt+Enter", () => {
         expect(isAllowedSendAndNextChord("alt+enter")).toBe(true);
+    });
+});
+
+describe("macOS editing chords", () => {
+    it.each(["ctrl+d", "control+d", "cmd+d", "ctrl+h", "control+h", "cmd+h"])(
+        "refuses %s, which deletes forward or back in a text field, and reads a saved one as unbound",
+        (chord) => {
+            expect(isAllowedSendAndNextChord(chord)).toBe(false);
+            expect(activeSendAndNextChord(chord, "enter")).toBeUndefined();
+        },
+    );
+
+    it("still allows Ctrl+Shift+H", () => {
+        expect(isAllowedSendAndNextChord("ctrl+shift+h")).toBe(true);
+    });
+});
+
+describe("a chord another action took after the command was stored", () => {
+    afterEach(() => {
+        useUIStateStore.setState({
+            keyboardShortcuts: { ...defaultKeyboardShortcuts },
+            preferences: { ...useUIStateStore.getState().preferences, sendBehavior: "enter" },
+        });
+    });
+
+    it("is not the command's when send mode goes back to Enter, in the editor's chord match too", () => {
+        // In Ctrl+Enter mode the stored default is inactive, so Cmd/Ctrl+Enter was recorded for archive and saved.
+        useUIStateStore.setState({
+            keyboardShortcuts: { ...defaultKeyboardShortcuts, archiveThread: "ctrl+enter", sendAndNextThread: "ctrl+enter" },
+            preferences: { ...useUIStateStore.getState().preferences, sendBehavior: "modEnter" },
+        });
+        expect(activeSendAndNextChord("ctrl+enter", "modEnter")).toBeUndefined();
+
+        // Back in Enter mode the stored chord would be active, but archive owns it now.
+        useUIStateStore.setState({ preferences: { ...useUIStateStore.getState().preferences, sendBehavior: "enter" } });
+
+        expect(activeSendAndNextChord("ctrl+enter", "enter")).toBeUndefined();
+        expect(isSendAndNextChord(key({ ctrlKey: true, key: "Enter" }), "ctrl+enter", "enter")).toBe(false);
+        expect(isSendAndNextKeyPress(key({ ctrlKey: true, key: "Enter" }), true)).toBe(false);
+    });
+
+    it("is the command's again once nothing else uses the chord", () => {
+        expect(activeSendAndNextChord("ctrl+enter", "enter")).toBe("ctrl+enter");
     });
 });

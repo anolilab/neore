@@ -71,7 +71,7 @@ const keyboardShortcutSchema = z
             }
 
             // A send-and-next chord the current send mode leaves unbound (the default Cmd/Ctrl+Enter, while Enter does not send) takes nothing.
-            if (key === "sendAndNextThread" && activeSendAndNextChord(value, useUIStateStore.getState().preferences.sendBehavior) === undefined) {
+            if (key === "sendAndNextThread" && activeSendAndNextChord(value, useUIStateStore.getState().preferences.sendBehavior, {}) === undefined) {
                 continue;
             }
 

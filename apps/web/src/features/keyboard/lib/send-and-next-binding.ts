@@ -68,6 +68,12 @@ const BROWSER_RESERVED_CHORDS = new Set(
 const DICTATION_CHORDS = new Set(["ctrl+shift+d", "ctrl+shift+y"].map((chord) => chordIdentity(chord)));
 
 /**
+ * Control+D and Control+H delete forward and back in a macOS text field (Cmd and Ctrl are one key in this file's identity, so both
+ * spellings are refused): the composer takes its chord before the editor acts, so binding one would send the draft instead of deleting.
+ */
+const MAC_EDITING_CHORDS = new Set(["ctrl+d", "ctrl+h"].map((chord) => chordIdentity(chord)));
+
+/**
  * Whether the chord pastes, cuts or copies in the editor or the browser: Cmd/Ctrl with V, X or C (plain paste, Cmd/Ctrl+Shift+V, included),
  * Shift with V, X, C, Insert or Delete, and Cmd/Ctrl+Insert. The composer takes its chord before the editor acts on it, so binding one of
  * these would send the draft on a paste, cut or copy. `parts` are the modifiers of the chord and `key` its last part.
@@ -113,6 +119,7 @@ export const isAllowedSendAndNextChord = (value: string): boolean => {
         !isUndoRedoChord(parts, key) &&
         !BROWSER_RESERVED_CHORDS.has(chordIdentity(value)) &&
         !DICTATION_CHORDS.has(chordIdentity(value)) &&
+        !MAC_EDITING_CHORDS.has(chordIdentity(value)) &&
         !reservedChords().has(chordIdentity(value))
     );
 };
@@ -123,14 +130,29 @@ export const isCommandOrCtrlEnter = (binding: string | undefined): boolean => bi
 /**
  * The chord `composer.sendAndNextThread` answers to, or undefined while it is unbound. The stored default is Cmd/Ctrl+Enter, which
  * is only free while Enter sends: when Cmd/Ctrl+Enter is itself the send chord (the Ctrl/Cmd+Enter mode), or the way to send from
- * a mode that sends elsewhere, the command leaves it alone and stays unbound until the person records another chord.
+ * a mode that sends elsewhere, the command leaves it alone and stays unbound until the person records another chord. It is also unbound
+ * while another action's shortcut (`shortcuts`, the saved map by default) is on the same chord.
  */
-export const activeSendAndNextChord = (binding: string | undefined, sendBehavior: SendBehavior): string | undefined => {
+export const activeSendAndNextChord = (
+    binding: string | undefined,
+    sendBehavior: SendBehavior,
+    shortcuts: Readonly<Record<string, string | undefined>> = useUIStateStore.getState().keyboardShortcuts,
+): string | undefined => {
     if (!binding?.trim() || !isAllowedSendAndNextChord(binding)) {
         return undefined;
     }
 
-    return sendBehavior !== "enter" && isCommandOrCtrlEnter(binding) ? undefined : binding;
+    if (sendBehavior !== "enter" && isCommandOrCtrlEnter(binding)) {
+        return undefined;
+    }
+
+    // Another action the person has since put on this chord owns it: the command stays unbound rather than also firing there.
+    const identity = chordIdentity(binding);
+    const ownedByAnother = Object.entries(shortcuts).some(
+        ([key, chord]) => key !== "sendAndNextThread" && Boolean(chord) && chordIdentity(chord ?? "") === identity,
+    );
+
+    return ownedByAnother ? undefined : binding;
 };
 
 const WINDOWS_PLATFORM = /Win/i;
