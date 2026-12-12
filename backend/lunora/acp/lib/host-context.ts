@@ -1,0 +1,382 @@
+/**
+ * The account guidance a coding agent on a paired computer is told beside the person's own text: the thread's project
+ * rule files, then the person's own enabled skills (`docs/agents/acp-context.md`). A pure function: callers pass rows, it
+ * reads nothing and sends nothing. The text and the skill and rule rows are the user's: never logged, only counts and sizes.
+ */
+import type { Doc } from "../../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { sha256Hex } from "../../lib/crypto";
+import { REDACTED, redactSecrets } from "../../lib/secret-redaction";
+import { oneLine, type RuleFile } from "../../projects/rule-files";
+import { HOST_CONTEXT_MAX_BYTES } from "./constants";
+
+/**
+ * The fields of a skill row the composer reads, and no others: `config`, `variables` (and their defaults), `source` beyond
+ * its type, tags and bundled files are not part of the type, so none can reach the text. `enabled` is the caller's
+ * `userSkills` row.
+ */
+export interface HostContextSkill {
+    description: string;
+    enabled: boolean;
+    instructions: string;
+    name: string;
+    slug: string;
+    source: { type: Doc<"skills">["source"]["type"] };
+    userId: string;
+    /** The row's stored visibility: `organization` means admins of the organization can edit its instructions. Absent reads as private. */
+    visibility?: string;
+}
+
+export interface HostContextInput {
+    /** Whether the caller owns the thread's project (`mayEditProject` for an organization's): rule files are sent for nobody else. */
+    callerOwnsProject: boolean;
+    /** The thread's organization, when it is filed under one: its agent gets no personal skills. */
+    organizationId?: string | null;
+    /** The digest of what the session was last given, if anything; see {@link composeHostContext}. */
+    previousDigest?: string;
+    /** The project's rule files in its order (`projectRuleFiles`, a legacy `context` first). */
+    ruleFiles: ReadonlyArray<RuleFile>;
+    skills: ReadonlyArray<HostContextSkill>;
+    /** The caller: a skill of anyone else (a marketplace install, one shared by an organization) is never sent. */
+    userId: string;
+}
+
+export interface HostContextEntry {
+    bytes: number;
+    kind: "rule_file" | "rule_list" | "skill";
+    name: string;
+    /** Secret-shaped text in it was replaced. */
+    redacted: boolean;
+}
+
+export interface HostContextResult {
+    /** The size of `text` in UTF-8 bytes. */
+    bytes: number;
+    /** The SHA-256 of the guidance itself, without the replacement line: the same set gives the same digest whatever came before. */
+    digest: string;
+    /** Entries left out whole: `size` did not fit; `pattern` is a rule file whose file pattern held secret-shaped text, which cannot be sent as the scope it was saved with. */
+    omitted: (HostContextEntry & { reason: "pattern" | "size" })[];
+    /** The entries the current guidance holds, also when `text` is `""` because the session already has it (the digest is unchanged). */
+    sent: HostContextEntry[];
+    /** The current guidance holds a skill not written in the editor (a repository import, an upload, a marketplace copy), also when `text` is `""`: the session stays marked tainted. */
+    tainted: boolean;
+    /** What to send, or `""` when there is nothing new to say (the digest equals `previousDigest`, or nothing was ever sent and nothing is configured). */
+    text: string;
+}
+
+/** What marks a replacement of guidance sent earlier. */
+export const HOST_CONTEXT_REPLACEMENT = "This replaces the guidance sent earlier in this session; follow only this one.";
+
+/** Sent when the set became empty after something was sent: a request to the agent, not a revocation of what it already holds. */
+export const HOST_CONTEXT_WITHDRAWAL = "No guidance is configured now; earlier guidance no longer applies.";
+
+const SEPARATOR = "\n\n";
+const AUTO_LIST_HEADER = "Instruction files kept in the app (their text is not sent here):";
+/** Room kept for the closing line, which is two short sentences with counts. */
+const CLOSING_RESERVE_BYTES = 256;
+/**
+ * Only a skill written in the editor is the person's own text. `official` rows are copies of a marketplace skill (`forkSkill`), and a
+ * repository or an upload is imported: those taint the session.
+ */
+const NATIVE_SOURCES: ReadonlySet<string> = new Set(["editor"]);
+/**
+ * Control characters the computer refuses (all but tab, line feed and carriage return), and the invisible formatting
+ * characters (soft hyphen, zero-width and direction marks, word joiner, byte-order mark) that can split a label such as
+ * `pass\u{200B}word` from the detector while it still reads as one word to the agent.
+ */
+// eslint-disable-next-line no-control-regex -- stripping them is the point
+const CONTROL_CHARACTERS = /[\u{0}-\u{8}\v\f\u{E}-\u{1F}\u{7F}-\u{9F}\u{AD}\u{200B}-\u{200F}\u{202A}-\u{202E}\u{2060}-\u{2064}\u{FEFF}]/gu;
+
+/** A quoted value made only of placeholders and spaces, such as `"{{API_KEY}}"`. */
+const PLACEHOLDER_ONLY_QUOTED = /(["'`])(?:\s|\{\{[a-z_][\w.]*\}\})*\1/gi;
+
+const WHITESPACE = /\s+/g;
+
+/** DEL, the C1 controls and format characters inside a glob pattern are kept as the saved pattern spells them, as JSON escapes (JSON itself escapes only the C0 controls; the computer refuses the rest raw). */
+const FORMAT_CHARACTERS = /[\u{7F}-\u{9F}\u{AD}\u{200B}-\u{200F}\u{202A}-\u{202E}\u{2060}-\u{2064}\u{FEFF}]/gu;
+
+/** A skill's `{{NAME}}` placeholder (the shape `skills/constants.ts#VARIABLE_REGEX` matches). */
+const PLACEHOLDER = /\{\{[a-z_][\w.]*\}\}/gi;
+
+/** Blank lines before a rule's text (not the indentation of its first line). */
+const LEADING_BLANK_LINES = /^(?:[\t ]*\r?\n)+/;
+
+/** Line breaks inside a glob pattern; the heading is one line. */
+const LINE_BREAKS = /[\r\n]+/g;
+
+const encoder = new TextEncoder();
+const byteLength = (text: string): number => encoder.encode(text).length;
+
+/**
+ * The one place a managed policy would plug in (a future organization setting of `off | rules | all`). Today every
+ * thread that passed the organization cap is allowed. A policy never writes into the user's own rows.
+ */
+export const hostContextAllowed = (_ctx: MutationCtx | QueryCtx, _organizationId: string | null | undefined): Promise<boolean> => Promise.resolve(true);
+
+interface Candidate {
+    kind: HostContextEntry["kind"];
+    name: string;
+    /** Set on a candidate that cannot be sent whole, with why: it goes to `omitted`, not `sent`. */
+    omitReason?: "pattern";
+    redacted: boolean;
+    skillTaint: boolean;
+    text: string;
+}
+
+/**
+ * Control characters out, then the secret scan. Two things stand in the detector's way and are read around, so the entry is read
+ * four ways: with each control character taken out and read as a space (taking one out can join two words the detector tells
+ * apart), and with each `{{NAME}}` placeholder taken out and read as a space (a placeholder is no value, `token={{API_TOKEN}}` must
+ * stay, and the scan cannot read through one). No secret in any reading: the text stays, placeholders and all. A reading that
+ * finds one: its redaction is the text (its placeholders go with it). Readings that find one and disagree about what to replace:
+ * the whole entry is held back. A secret that spans lines is found as it is in any scan.
+ */
+const clean = (raw: string): { redacted: boolean; text: string } => {
+    const stripped = raw.replaceAll(CONTROL_CHARACTERS, "");
+    const found: string[] = [];
+
+    for (const controlStand of ["", " "]) {
+        const base = raw.replaceAll(CONTROL_CHARACTERS, () => controlStand);
+
+        for (const placeholderStand of ["", " "]) {
+            // A quoted value of placeholders alone (`API_KEY="{{API_KEY}}"`) is no secret, but the detector reads any quoted value as one:
+            // it is left out of the readings (the text keeps it).
+            const reading = base.replaceAll(PLACEHOLDER_ONLY_QUOTED, "").replaceAll(PLACEHOLDER, () => placeholderStand);
+            const redacted = redactSecrets(reading);
+
+            if (redacted !== reading) {
+                found.push(redacted);
+            }
+        }
+    }
+
+    if (found.length === 0) {
+        return { redacted: false, text: stripped };
+    }
+
+    // The readings differ only in where a stand-in stood (nothing or a space): the same secret replaced in all is no conflict.
+    const [first] = found;
+    const agree = found.every((text) => text.replaceAll(WHITESPACE, "") === (first ?? "").replaceAll(WHITESPACE, ""));
+
+    return { redacted: true, text: agree ? (first ?? REDACTED) : REDACTED };
+};
+
+// The entry is scanned as a whole, from the raw title: a title redacted on its own could lose the marker that opens a block
+// continuing into the text. The label reported beside it is the title scanned alone. A dash, not a colon, joins title and
+// description: a colon makes two separate fields read as an assignment (`API token: OAuth2 ...`).
+const autoLine = (file: RuleFile): Candidate => {
+    const line = clean(`- ${oneLine(file.title)} — ${oneLine(file.description ?? "")}`);
+
+    return { kind: "rule_list", name: clean(oneLine(file.title)).text, redacted: line.redacted, skillTaint: false, text: line.text };
+};
+
+/**
+ * Each saved pattern is scanned on its own, from its raw text, and then written as a quoted JSON array that no later scan touches:
+ * a scan of the finished array could take its closing quote or hide a tab, and the patterns are paths the agent matches by.
+ * Format characters stay in a pattern as `\uXXXX` escapes, so it reads as saved.
+ */
+const escapeCharacter = (character: string): string => String.raw`\u${(character.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}`;
+
+const patternList = (globs: ReadonlyArray<string>): { list: string; redacted: boolean } => {
+    let redacted = false;
+    const scanned = globs.map((glob) => {
+        const safe = redactSecrets(glob);
+
+        redacted ||= safe !== glob;
+
+        return safe;
+    });
+    // Escaped after the array is written, so each reads back (JSON.parse) as the character the project saved.
+    const list = JSON.stringify(scanned).replaceAll(FORMAT_CHARACTERS, (character) => escapeCharacter(character));
+
+    return { list, redacted };
+};
+
+const wholeFile = (file: RuleFile): Candidate | undefined => {
+    const title = oneLine(file.title);
+    // A pattern keeps its inner spaces: a path with two in a row is a different pattern with one.
+    const patterns = (file.globs ?? []).map((glob) => glob.replaceAll(LINE_BREAKS, " ").trim()).filter(Boolean);
+
+    // A glob file with no pattern never applies in chat either.
+    if (file.content.trim().length === 0 || (file.mode === "glob" && patterns.length === 0)) {
+        return undefined;
+    }
+
+    // Blank lines around the text go; the first line keeps its indentation, which can be markup or code.
+    const body = file.content.replace(LEADING_BLANK_LINES, "").trimEnd();
+    const entry = clean(`## Rule file: ${title}\n${body}`);
+    const name = clean(title).text;
+
+    if (file.mode !== "glob") {
+        return { kind: "rule_file", name, redacted: entry.redacted, skillTaint: false, text: entry.text };
+    }
+
+    // The applicability line goes under the heading line (or after the text, when a redaction ran the heading into it).
+    const { list, redacted } = patternList(patterns);
+
+    // A pattern that was redacted no longer names the files the project saved, so it cannot stand as the rule's scope: the rule is left out.
+    if (redacted) {
+        return { kind: "rule_file", name, omitReason: "pattern", redacted: true, skillTaint: false, text: entry.text };
+    }
+
+    const condition = `Applies when working on files matching: ${list}`;
+    const at = entry.text.indexOf("\n");
+    const text = at === -1 ? `${entry.text}\n${condition}` : `${entry.text.slice(0, at)}\n${condition}${entry.text.slice(at)}`;
+
+    return { kind: "rule_file", name, redacted: entry.redacted, skillTaint: false, text };
+};
+
+/** Whole files first (`always`, then `glob`), then the `auto` list's lines; each in the project's order. */
+const ruleCandidates = (files: ReadonlyArray<RuleFile>): Candidate[] => {
+    const whole = [...files.filter((file) => file.mode === "always"), ...files.filter((file) => file.mode === "glob")]
+        .map((file) => wholeFile(file))
+        .filter((candidate): candidate is Candidate => candidate !== undefined);
+    // An empty `auto` file would list a name with nothing to read.
+    const lines = files.filter((file) => file.mode === "auto" && file.content.trim().length > 0).map((file) => autoLine(file));
+
+    return [...whole, ...lines];
+};
+
+const compareText = (a: string, b: string): number => {
+    if (a === b) {
+        return 0;
+    }
+
+    return a < b ? -1 : 1;
+};
+
+const skillCandidates = (skills: ReadonlyArray<HostContextSkill>, userId: string): Candidate[] =>
+    skills
+        .filter((skill) => skill.enabled && skill.userId === userId && skill.visibility !== "organization")
+        .toSorted((a, b) => compareText(a.slug, b.slug))
+        .map((skill) => {
+            const text = [`## Skill: /${skill.slug} (${oneLine(skill.name)})`, oneLine(skill.description), skill.instructions.trim()]
+                .filter(Boolean)
+                .join("\n");
+            const entry = clean(text);
+
+            return {
+                kind: "skill" as const,
+                name: clean(`/${skill.slug}`).text,
+                redacted: entry.redacted,
+                skillTaint: !NATIVE_SOURCES.has(skill.source.type),
+                text: entry.text,
+            };
+        });
+
+const joinerFor = (first: boolean, continuesList: boolean): string => {
+    if (first) {
+        return "";
+    }
+
+    return continuesList ? "\n" : SEPARATOR;
+};
+
+const plural = (count: number, one: string, many: string): string => (count === 1 ? one : many);
+
+/**
+ * Composes the guidance for one send.
+ *
+ * Rule files come first (`always` and `glob` whole, a `glob` file headed by its patterns; `auto` files as a list of name
+ * and description), then the caller's own enabled skills (`/slug`, name, description, instruction text; `{{NAME}}`
+ * placeholders stay as written). An entry that does not fit the budget is left out whole and counted in a closing line;
+ * a later, smaller one may still fit. A thread under an organization gets no skills, and rule files only from their owner.
+ *
+ * With `previousDigest` set, a guidance that differs is led by a replacement line, an unchanged one gives `text: ""`, and
+ * an empty set gives the withdrawal once. With none set, an empty set gives `text: ""`.
+ */
+export const composeHostContext = async (input: HostContextInput): Promise<HostContextResult> => {
+    const candidates = [
+        ...(input.callerOwnsProject ? ruleCandidates(input.ruleFiles) : []),
+        ...(input.organizationId ? [] : skillCandidates(input.skills, input.userId)),
+    ];
+    // The budget leaves room for the replacement line and the closing line, so the final text always fits the cap and the
+    // set chosen never depends on what was sent before.
+    let left = HOST_CONTEXT_MAX_BYTES - byteLength(HOST_CONTEXT_REPLACEMENT) - SEPARATOR.length - CLOSING_RESERVE_BYTES;
+    const sent: HostContextEntry[] = [];
+    const omitted: HostContextResult["omitted"] = [];
+    const parts: string[] = [];
+    let tainted = false;
+    let listOpen = false;
+
+    for (const candidate of candidates) {
+        const isListLine = candidate.kind === "rule_list";
+        // The list's header rides with the first line sent, so a list none of whose lines fits costs nothing.
+        const text = isListLine && !listOpen ? `${AUTO_LIST_HEADER}\n${candidate.text}` : candidate.text;
+        const bytes = byteLength(text);
+        // A blank line separates entries; a list line follows the previous list line directly.
+        const joiner = joinerFor(parts.length === 0, isListLine && listOpen);
+        const entry: HostContextEntry = { bytes, kind: candidate.kind, name: candidate.name, redacted: candidate.redacted };
+
+        if (candidate.omitReason) {
+            omitted.push({ ...entry, reason: candidate.omitReason });
+            continue;
+        }
+
+        if (bytes + joiner.length > left) {
+            omitted.push({ ...entry, reason: "size" });
+            continue;
+        }
+
+        left -= bytes + joiner.length;
+        parts.push(`${joiner}${text}`);
+        sent.push(entry);
+        listOpen = isListLine;
+        tainted ||= candidate.skillTaint;
+    }
+
+    return await finish(parts, sent, omitted, tainted, input.previousDigest);
+};
+
+const finish = async (
+    parts: string[],
+    sent: HostContextEntry[],
+    omitted: HostContextResult["omitted"],
+    tainted: boolean,
+    previousDigest: string | undefined,
+): Promise<HostContextResult> => {
+    // Nothing eligible at all: never configured, or switched off since. Entries that exist but did not fit are not this case.
+    if (sent.length === 0 && omitted.length === 0) {
+        if (previousDigest === undefined) {
+            return { bytes: 0, digest: await sha256Hex(""), omitted, sent, tainted: false, text: "" };
+        }
+
+        const digest = await sha256Hex(HOST_CONTEXT_WITHDRAWAL);
+        const text = digest === previousDigest ? "" : HOST_CONTEXT_WITHDRAWAL;
+
+        return { bytes: byteLength(text), digest, omitted, sent, tainted: false, text };
+    }
+
+    const closing: string[] = [];
+
+    const tooBig = omitted.filter((entry) => entry.reason === "size").length;
+    const unsafePattern = omitted.length - tooBig;
+
+    if (tooBig > 0) {
+        closing.push(`${tooBig} more ${plural(tooBig, "is", "are")} in the app, not sent: size.`);
+    }
+
+    if (unsafePattern > 0) {
+        closing.push(
+            `${unsafePattern} rule ${plural(unsafePattern, "file is", "files are")} in the app, not sent: ${plural(unsafePattern, "its", "their")} file pattern held secret-shaped text.`,
+        );
+    }
+
+    const replaced = sent.filter((entry) => entry.redacted).length;
+
+    if (replaced > 0) {
+        closing.push(`Secret-shaped text was replaced in ${replaced} sent ${plural(replaced, "entry", "entries")}.`);
+    }
+
+    const body = [parts.join(""), closing.join(" ")].filter(Boolean).join(SEPARATOR);
+    const digest = await sha256Hex(body);
+    let text = body;
+
+    if (digest === previousDigest) {
+        text = "";
+    } else if (previousDigest !== undefined) {
+        text = `${HOST_CONTEXT_REPLACEMENT}${SEPARATOR}${body}`;
+    }
+
+    return { bytes: byteLength(text), digest, omitted, sent, tainted, text };
+};
