@@ -6,6 +6,23 @@ export const COMMIT_MESSAGE_MAX = 4096;
 export const PULL_REQUEST_TITLE_MAX = 256;
 export const PULL_REQUEST_BODY_MAX = 20_000;
 export const COMMIT_PATHS_MAX = 200;
+const COMMIT_PATH_BYTES_MAX = 512;
+const encoder = new TextEncoder();
+
+/** The commit message's size as the computer counts it: in UTF-8 bytes, not the UTF-16 units `maxLength` counts. */
+export const commitMessageFits = (message: string): boolean => encoder.encode(message).length <= COMMIT_MESSAGE_MAX;
+
+const hasForbiddenCharacter = (path: string): boolean =>
+    [...path].some((character) => character <= "\u{1F}" || character === "\u{7F}" || character === ":" || character === "\\");
+
+/** Whether the computer takes a path (`device-core/src/acp_commit.rs#paths`): one it refuses would fail the whole commit. */
+const isCommitPath = (path: string): boolean =>
+    path !== "" &&
+    encoder.encode(path).length <= COMMIT_PATH_BYTES_MAX &&
+    !path.startsWith("/") &&
+    !path.startsWith("-") &&
+    !hasForbiddenCharacter(path) &&
+    path.split("/").every((part) => part !== "" && part !== "." && part !== ".." && part.toLowerCase() !== ".git");
 
 export interface CommitDraft {
     /** The pull request's description. */
@@ -22,7 +39,7 @@ interface DraftMessage {
     role: string;
 }
 
-/** The files the chat's turns changed, once each in the order they first appeared, at most the number one commit may name. */
+/** The files the chat's turns changed that the computer will take, once each in the order they first appeared, at most the number one commit may name. */
 export const changedPathsOf = (messages: ReadonlyArray<DraftMessage>): string[] => {
     const seen = new Set<string>();
 
@@ -34,7 +51,9 @@ export const changedPathsOf = (messages: ReadonlyArray<DraftMessage>): string[] 
         const files = message.hostChanges?.files ?? [];
 
         for (const file of files) {
-            seen.add(file.path);
+            if (isCommitPath(file.path)) {
+                seen.add(file.path);
+            }
         }
     }
 
@@ -77,6 +96,7 @@ export const parseDraft = (text: string): CommitDraft | undefined => {
 
             if (
                 isPlain(value.commit, COMMIT_MESSAGE_MAX) &&
+                commitMessageFits(value.commit) &&
                 isPlain(value.title, PULL_REQUEST_TITLE_MAX) &&
                 typeof value.body === "string" &&
                 value.body.length <= PULL_REQUEST_BODY_MAX

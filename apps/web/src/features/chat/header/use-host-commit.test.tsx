@@ -13,6 +13,7 @@ import useHostCommit, { COMMIT_POLL_MS } from "./use-host-commit";
 
 const backend = vi.hoisted(() => {
     return {
+        cancelFails: false,
         cancels: [] as unknown[],
         openPullRequest: undefined as ((args: unknown) => Promise<unknown>) | undefined,
         opened: [] as unknown[],
@@ -45,6 +46,10 @@ vi.mock("@/lib/lunora/crpc", async () => {
                                 return {
                                     mutationFn: async (args: unknown) => {
                                         backend.cancels.push(args);
+
+                                        if (backend.cancelFails) {
+                                            throw new Error("network");
+                                        }
 
                                         return { sent: true };
                                     },
@@ -92,6 +97,7 @@ const DONE = { branch: "feature", canOpenPullRequest: true, repository: "https:/
 const INPUT = { message: "fix: a", paths: ["a.ts"] };
 
 beforeEach(() => {
+    backend.cancelFails = false;
     backend.cancels = [];
     backend.opened = [];
     backend.reads = 0;
@@ -212,6 +218,63 @@ describe("useHostCommit", () => {
             result.current.cancel();
         });
         await waitFor(() => expect(backend.cancels).toStrictEqual([{ callId: "c1", threadId: "thread-1" }]));
+    });
+
+    it("says so when the request to stop did not reach the server, and clears it on the next try", async () => {
+        backend.cancelFails = true;
+
+        const { result } = mount();
+
+        act(() => {
+            result.current.start(INPUT);
+        });
+        await waitFor(() => expect(result.current.state.kind).toBe("running"));
+        act(() => {
+            result.current.cancel();
+        });
+        await waitFor(() => expect(result.current.stopFailed).toBe(true));
+
+        backend.cancelFails = false;
+        act(() => {
+            result.current.cancel();
+        });
+        await waitFor(() => expect(result.current.stopFailed).toBe(false));
+    });
+
+    it("drops the answer of a pull request opened for a commit the person has since left", async () => {
+        backend.statuses = [DONE];
+
+        let answer: (value: unknown) => void = () => {};
+
+        // The web build's lib has no `Promise.withResolvers`.
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const reply = new Promise<unknown>((resolve) => {
+            answer = resolve;
+        });
+
+        backend.openPullRequest = async () => await reply;
+
+        const { result } = mount();
+
+        act(() => {
+            result.current.start(INPUT);
+        });
+        await waitFor(() => expect(result.current.state.kind).toBe("done"));
+
+        let pending: Promise<void> = Promise.resolve();
+
+        act(() => {
+            pending = result.current.open({ body: "", title: "t" });
+        });
+        act(() => {
+            result.current.reset();
+        });
+        await act(async () => {
+            answer({ url: "https://github.com/a/b/pull/7" });
+            await pending;
+        });
+
+        expect(result.current.pullRequest).toStrictEqual({ kind: "idle" });
     });
 
     it("opens the pull request with the person's title and text once the commit is made, and gives its link", async () => {

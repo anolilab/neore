@@ -3,7 +3,7 @@
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 
@@ -66,6 +66,9 @@ const useHostCommit = (threadId: string) => {
     const [unreachable, setUnreachable] = useState(false);
     const [timedOut, setTimedOut] = useState<string | undefined>(undefined);
     const [pullRequest, setPullRequest] = useState<PullRequestState>({ kind: "idle" });
+    const [stopFailed, setStopFailed] = useState(false);
+    // Which commit the page is on: an answer of the pull-request action for an earlier one is dropped.
+    const generation = useRef(0);
 
     const { data: status, isError: statusFailed } = useQuery({
         ...crpc.acp.commit.getHostCommit.queryOptions(callId === undefined ? skipToken : { callId, threadId: threadId as Id<"threads"> }, { live: false }),
@@ -89,10 +92,12 @@ const useHostCommit = (threadId: string) => {
             return;
         }
 
+        generation.current += 1;
         setCallId(undefined);
         setRefused(undefined);
         setUnreachable(false);
         setTimedOut(undefined);
+        setStopFailed(false);
         setPullRequest({ kind: "idle" });
         send.mutate(
             { ...input, threadId: threadId as Id<"threads"> },
@@ -120,16 +125,21 @@ const useHostCommit = (threadId: string) => {
     };
 
     const cancel = () => {
-        if (callId !== undefined) {
-            stop.mutate({ callId, threadId: threadId as Id<"threads"> });
+        if (callId === undefined) {
+            return;
         }
+
+        setStopFailed(false);
+        stop.mutate({ callId, threadId: threadId as Id<"threads"> }, { onError: () => setStopFailed(true) });
     };
 
     const reset = () => {
+        generation.current += 1;
         setCallId(undefined);
         setRefused(undefined);
         setUnreachable(false);
         setTimedOut(undefined);
+        setStopFailed(false);
         setPullRequest({ kind: "idle" });
         send.reset();
     };
@@ -139,14 +149,20 @@ const useHostCommit = (threadId: string) => {
             return;
         }
 
+        const mine = generation.current;
+
         setPullRequest({ kind: "opening" });
 
         try {
             const result = await openPullRequest({ ...input, callId, threadId: threadId as Id<"threads"> });
 
-            setPullRequest("url" in result ? { kind: "opened", url: result.url } : { kind: "error", message: result.error });
+            if (generation.current === mine) {
+                setPullRequest("url" in result ? { kind: "opened", url: result.url } : { kind: "error", message: result.error });
+            }
         } catch {
-            setPullRequest({ kind: "error", message: "" });
+            if (generation.current === mine) {
+                setPullRequest({ kind: "error", message: "" });
+            }
         }
     };
 
@@ -173,7 +189,7 @@ const useHostCommit = (threadId: string) => {
         }
     }
 
-    return { cancel, open, pullRequest, reset, start, state };
+    return { cancel, open, pullRequest, reset, start, state, stopFailed };
 };
 
 export default useHostCommit;

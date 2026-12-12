@@ -16,7 +16,7 @@ import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 
 import type { CommitDraft } from "./commit-draft";
-import { buildDraftPrompt, changedPathsOf, COMMIT_MESSAGE_MAX, lastDraftOf, PULL_REQUEST_BODY_MAX, PULL_REQUEST_TITLE_MAX } from "./commit-draft";
+import { buildDraftPrompt, changedPathsOf, commitMessageFits, lastDraftOf, PULL_REQUEST_BODY_MAX, PULL_REQUEST_TITLE_MAX } from "./commit-draft";
 import type { CommitRefusal, HostCommitState } from "./use-host-commit";
 import useHostCommit from "./use-host-commit";
 
@@ -95,7 +95,7 @@ interface DirectCommitDialogProps {
 const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClose, onDraft, threadId }) => {
     const { i18n, t } = useLingui();
     const { messages, messagesStatus } = useChatMessages();
-    const { cancel, open, pullRequest, reset, start, state } = commit;
+    const { cancel, open, pullRequest, reset, start, state, stopFailed } = commit;
     // The older messages load as the chat is scrolled: the files their turns changed are not listed until they are.
     const olderUnloaded = messagesStatus === "CanLoadMore" || messagesStatus === "LoadingMore";
     const refusals = useRefusalTexts();
@@ -104,7 +104,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
     const ids = { body: useId(), commit: useId(), title: useId() };
     const busy = state.kind === "sending" || state.kind === "running";
     const made = state.kind === "done";
-    const canStart = !busy && !made && paths.length > 0 && draft.commit.trim() !== "";
+    const canStart = !busy && !made && paths.length > 0 && draft.commit.trim() !== "" && commitMessageFits(draft.commit);
     const canOpenPullRequest =
         made && state.commit.canOpenPullRequest && draft.title.trim() !== "" && pullRequest.kind !== "opening" && pullRequest.kind !== "opened";
 
@@ -159,8 +159,13 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                 <Textarea
                     disabled={busy || made}
                     id={ids.commit}
-                    maxLength={COMMIT_MESSAGE_MAX}
-                    onChange={(event) => onDraft({ ...draft, commit: event.target.value })}
+                    onChange={(event) => {
+                        // Over the computer's size in bytes: kept out, as `maxLength` would, but counted in UTF-8.
+                        if (commitMessageFits(event.target.value)) {
+                            onDraft({ ...draft, commit: event.target.value });
+                        }
+                    }}
+                    required
                     rows={4}
                     value={draft.commit}
                 />
@@ -172,6 +177,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     id={ids.title}
                     maxLength={PULL_REQUEST_TITLE_MAX}
                     onChange={(event) => onDraft({ ...draft, title: event.target.value })}
+                    required
                     value={draft.title}
                 />
                 <Label className="text-sm font-medium" htmlFor={ids.body}>
@@ -192,6 +198,11 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                             {status.tone === "ok" && <Check aria-hidden className="size-4" />}
                             {status.tone === "failed" && <AlertTriangle aria-hidden className="size-4" />}
                             {status.text}
+                        </p>
+                    )}
+                    {stopFailed && state.kind === "running" && (
+                        <p className="text-destructive text-sm">
+                            <Trans>Could not reach the server. Try again.</Trans>
                         </p>
                     )}
                     {made && !state.commit.canOpenPullRequest && (

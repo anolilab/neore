@@ -55,6 +55,8 @@ const DEFAULT_BRANCH_NAMES = new Set(["dev", "develop", "development", "main", "
 const REMOTE_HOSTS = new Set(["bitbucket.org", "codeberg.org", "github.com", "gitlab.com"]);
 const SEGMENT = /^[\w.-]{1,100}$/u;
 const ORIGIN_PREFIX = /^origin\//u;
+const HEADS_PREFIX = "refs/heads/";
+const TRAILING_NEWLINE = /\n$/u;
 /** The longest branch name, in bytes: the signed detail (branch, commit id, address) must fit `acp_commit.rs#DETAIL_MAX`. */
 const BRANCH_MAX_BYTES = 200;
 
@@ -266,7 +268,7 @@ const requireRepo = async (run: Run, folder: string): Promise<void> => {
 
     // The git directory and the common one are the folder's own `.git`: a linked worktree or a redirected git directory would have the commit
     // write objects and refs, and read hooks, outside the folder the person shared.
-    const own = await realpathOrEmpty(path.join(folder, ".git"));
+    const own = (await isRealDirectory(path.join(folder, ".git"))) ? await realpathOrEmpty(path.join(folder, ".git")) : "";
     const absolute = await run(["rev-parse", "--absolute-git-dir"]);
     const common = await run(["rev-parse", "--git-common-dir"]);
 
@@ -290,8 +292,10 @@ const hasControl = (character: string): boolean => {
 
 /** The branch the commit goes on: a real one, and not the repository's default. */
 const requireBranch = async (run: Run): Promise<string> => {
-    const head = await run(["symbolic-ref", "--short", "-q", "HEAD"]);
-    const branch = head.stdout.trim();
+    // The full ref, not `--short`: a tag of the same name makes the short form `heads/<name>`, and a name is taken as git prints it, not trimmed.
+    const head = await run(["symbolic-ref", "-q", "HEAD"]);
+    const ref = head.stdout.replace(TRAILING_NEWLINE, "");
+    const branch = ref.startsWith(HEADS_PREFIX) ? ref.slice(HEADS_PREFIX.length) : "";
 
     if (branch === "" || branch.startsWith("-") || head.code !== 0) {
         throw new Error(DETACHED);
@@ -398,6 +402,17 @@ const statusEntries = (output: string): StatusEntry[] => {
     }
 
     return entries;
+};
+
+/** A directory that is itself, not a link to one: a `.git` that links elsewhere would have the commit write there. */
+const isRealDirectory = async (target: string): Promise<boolean> => {
+    try {
+        const found = await lstat(target);
+
+        return found.isDirectory();
+    } catch {
+        return false;
+    }
 };
 
 /** Whether a path of the working tree is a directory: `add` and `commit` take everything under one named. */
@@ -517,7 +532,7 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
     const sha = await stageAndCommit(run, folder, request);
 
     // To the address that was checked, as a literal, and not to the name `origin`: a plain push of this branch, no force, no tags.
-    const pushed = await run(["push", "--no-follow-tags", "--", remote, `HEAD:refs/heads/${branch}`], { untilDeadline: true });
+    const pushed = await run(["push", "--no-follow-tags", "--", remote, `${sha}:refs/heads/${branch}`], { untilDeadline: true });
 
     if (pushed.code !== 0) {
         throw new Error(PUSH_FAILED);

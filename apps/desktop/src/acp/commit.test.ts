@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -124,7 +124,7 @@ describe(commitAndPush, () => {
 
         const [push] = pushes.calls;
 
-        expect(push?.slice(push.indexOf("push"))).toStrictEqual(["push", "--no-follow-tags", "--", REMOTE, "HEAD:refs/heads/feature"]);
+        expect(push?.slice(push.indexOf("push"))).toStrictEqual(["push", "--no-follow-tags", "--", REMOTE, `${result.sha}:refs/heads/feature`]);
         expect(push?.join(" ")).not.toMatch(FORCE_OR_TAGS);
         expect(detailOf(result)).toBe(`feature\t${result.sha}\t${REMOTE}`);
     });
@@ -312,6 +312,31 @@ describe(commitAndPush, () => {
 });
 
 describe("what the repository can make the commit take", () => {
+    it("is refused when `.git` is a link to a git directory outside the shared folder", async () => {
+        const folder = await makeRepo();
+        const outside = `${folder}-gitdir`;
+
+        folders.push(outside);
+        await rename(path.join(folder, ".git"), outside);
+        await symlink(outside, path.join(folder, ".git"));
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(folder), withPush({ calls: [] }))).rejects.toThrow(NOT_A_REPOSITORY);
+    });
+
+    it("commits to the checked-out branch and pushes it by its own name, though a tag has the same name", async () => {
+        const folder = await makeRepo();
+        const pushes: Pushes = { calls: [] };
+
+        git(folder, "tag", "feature");
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        const result = await commitAndPush(request(folder), withPush(pushes));
+
+        expect(result.branch).toBe("feature");
+        expect(pushes.calls[0]?.at(-1)).toBe(`${result.sha}:refs/heads/feature`);
+    });
+
     it("takes nothing that is under a named directory, or under a file that became one", async () => {
         const folder = await makeRepo();
 

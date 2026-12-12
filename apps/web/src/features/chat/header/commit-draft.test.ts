@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { buildDraftPrompt, changedPathsOf, COMMIT_PATHS_MAX, lastDraftOf, parseDraft } from "./commit-draft";
+import { buildDraftPrompt, changedPathsOf, COMMIT_PATHS_MAX, commitMessageFits, lastDraftOf, parseDraft } from "./commit-draft";
 
 // The unit-test transform does not compile Lingui macros: a message keeps its text as its id.
 vi.mock("@lingui/core/macro", () => {
@@ -34,6 +34,23 @@ describe(changedPathsOf, () => {
         ).toStrictEqual(["a.ts", "b.ts", "c.ts"]);
     });
 
+    it("leaves out a path the computer would refuse, so one odd name does not block the commit", () => {
+        const bad = ["../x", "/abs", "-flag", "a//b", "./a", "dir/.git/config", "a:b", String.raw`a\b`, "tab\there", "x".repeat(513), ""];
+
+        expect(
+            changedPathsOf([
+                {
+                    hostChanges: {
+                        files: [...bad, "ok/file.ts"].map((path) => {
+                            return { path };
+                        }),
+                    },
+                    role: "assistant",
+                },
+            ]),
+        ).toStrictEqual(["ok/file.ts"]);
+    });
+
     it("names at most the number of files one commit may carry", () => {
         const files = Array.from({ length: COMMIT_PATHS_MAX + 20 }, (_, index) => {
             return { path: `f${String(index)}.ts` };
@@ -43,7 +60,23 @@ describe(changedPathsOf, () => {
     });
 });
 
+describe(commitMessageFits, () => {
+    it("counts the bytes the computer counts, not UTF-16 units", () => {
+        expect(commitMessageFits("a".repeat(4096))).toBe(true);
+        expect(commitMessageFits("a".repeat(4097))).toBe(false);
+        // 1400 characters of three bytes each are 4200 bytes.
+        expect(commitMessageFits("€".repeat(1400))).toBe(false);
+        expect(commitMessageFits("€".repeat(1365))).toBe(true);
+    });
+});
+
 describe(parseDraft, () => {
+    it("ignores an agent's commit message that is over the size in bytes", () => {
+        const json = JSON.stringify({ body: "", commit: "€".repeat(1400), title: "t" });
+
+        expect(parseDraft(reply(json))).toBeUndefined();
+    });
+
     it("reads the commit message, title and description of a fenced json block, trimmed", () => {
         expect(parseDraft(reply(GOOD))).toStrictEqual({ body: "What and why.", commit: "fix: a thing\n\nWhy.", title: "Fix a thing" });
     });
