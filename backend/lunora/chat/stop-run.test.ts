@@ -144,11 +144,11 @@ describe("stopRun", () => {
         expect(await fieldOf(elsewhere, "status")).toBe("streaming");
     });
 
-    it("refuses a caller who cannot write the thread", async () => {
+    it("answers a caller who cannot write the thread as not found", async () => {
         const threadId = await runningThread();
         const streamId = await insertStream(threadId, "streaming");
 
-        await expect(stopAs(STRANGER, { streamId, threadId })).rejects.toThrow();
+        await expect(stopAs(STRANGER, { streamId, threadId })).rejects.toMatchObject({ code: "NOT_FOUND" });
         expect(await fieldOf(streamId, "status")).toBe("streaming");
     });
 });

@@ -95,6 +95,7 @@ import { chatLogger, streamLogger } from "../lib/logger";
 import type { RateLimitContext } from "../lib/rate-limiter";
 import { checkRateLimit, createRatelimit, getRateLimitKey, getUserTier } from "../lib/rate-limiter";
 import { mediaJobStamp } from "./media-abandon";
+import { hasLiveStream } from "./streaming/persistent/library";
 import type { FalAudioResponse } from "./lib/fal-media-parsing";
 import { extractFalAudioUrl, resolveFalVideoUrl } from "./lib/fal-media-parsing";
 import { canRunPaidModel, INTERNAL_PREFIX_RE, readRunPlan } from "./lib/agent-run";
@@ -5828,13 +5829,11 @@ export const stopRun = authMutation
     .mutation(async ({ args: { streamId, threadId }, ctx: context }) => {
         const { userId } = context.user;
 
-        throwUnlessGranted(await threadGateOutcome(context, { level: "write", threadId, userId }), "Write access denied to this thread");
+        // No message: a thread the caller cannot write is not found, as a missing one is.
+        throwUnlessGranted(await threadGateOutcome(context, { level: "write", threadId, userId }));
 
         const stopped = await context.runMutation(internal.chat.streaming.persistent.library.stopActiveForThread, { streamId, threadId });
-        const stillLive = stopped
-            ? await context.db.persistentStreams.findMany({ limit: 1, where: { status: { in: ["pending", "streaming"] }, threadId } })
-            : undefined;
-        const subAgents = stillLive?.page.length === 0 ? await cancelSubAgentRunsForStop(context, threadId, userId) : 0;
+        const subAgents = stopped && !(await hasLiveStream(context, threadId)) ? await cancelSubAgentRunsForStop(context, threadId, userId) : 0;
 
         context.log.event("chat.stop_run", { stopped, subAgents });
 

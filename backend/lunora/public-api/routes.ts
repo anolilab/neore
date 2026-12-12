@@ -91,7 +91,7 @@ export interface RouteDefinition {
     handler: (input: RouteInput) => Promise<RouteResult>;
     /** The route can answer 409 `conflict` (documented in the OpenAPI output). */
     mayConflict?: boolean;
-    /** The route starts a turn, so a host-run thread answers 409 `host_thread_read_only` (documented in the OpenAPI output). */
+    /** A host-run thread answers 409 `host_thread_read_only` (documented in the OpenAPI output). */
     mayRefuseHostThread?: boolean;
     /**
      * Tools this route serves to MCP clients (`mcp.ts`). They share the route's handler, scopes and limits;
@@ -728,22 +728,28 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         handler: async (input) => {
             const threadId = idParameter(input, "threadId") as Id<"threads">;
             const streamId = idParameter(input, "streamId");
-            const thread = await getUnlockedThread(input.ctx, threadId);
+            // The run lives on the thread owner's shard, as `/chat` put it there: a shared thread's is not the caller's.
+            const ctx = shardContext(input.ctx, await threadShardFor(input.ctx, input.identity.userId, threadId));
+            const thread = await getUnlockedThread(ctx, threadId);
+
+            // A redacted (public, someone else's) thread carries no `userId`.
+            if (!thread?.userId) {
+                throw new PublicApiError("not_found", "Thread not found.");
+            }
 
             // A coding agent's turn belongs to the paired computer, as everything else on such a thread does here.
             if (isHostRunThread(thread)) {
                 throw new PublicApiError("host_thread_read_only", "This thread runs on a paired computer. Stop it from the app.");
             }
 
-            const { stopped } = await input.ctx.runMutation(api.chat.functions.stopRun, { streamId, threadId });
+            const { stopped } = await ctx.runMutation(api.chat.functions.stopRun, { streamId, threadId });
 
             return { data: { stopped, streamId } };
         },
         mayRefuseHostThread: true,
         mcp: [
             {
-                description:
-                    "Stop a run that is stuck or no longer wanted. Pass the thread's id and the run's streamId. Only that run stops: if it already ended, nothing is stopped and the answer is stopped: false, so a retry is safe. A thread that runs on a paired computer answers host_thread_read_only.",
+                description: `Stop a run that is stuck or no longer wanted. Pass the thread's id and the run's streamId. Only that run stops: if it already ended, nothing is stopped and the answer is stopped: false, so a retry is safe. A thread that runs on a paired computer answers host_thread_read_only. ${USER_DATA_NOTE}`,
                 tool: "stop_run",
             },
         ],

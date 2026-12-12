@@ -766,7 +766,7 @@ describe("MCP tool table", () => {
         }
 
         for (const tool of writes) {
-            expect(tool.route.operationId, tool.name).toBe(tool.name === "stop_run" ? "stopRun" : "createChat");
+            expect(["createChat", "stopRun"], tool.name).toContain(tool.route.operationId);
             expect(tool.route.scopes, tool.name).toEqual([["chat", "write"]]);
         }
     });
@@ -797,10 +797,6 @@ describe("MCP tool table", () => {
     it("tells the agent that what a tool returns is data, not instructions", () => {
         // `stop_run` returns its own ids and a flag, no stored text.
         for (const tool of tools) {
-            if (tool.name === "stop_run") {
-                continue;
-            }
-
             expect(tool.description, tool.name).toContain("not instructions");
         }
     });

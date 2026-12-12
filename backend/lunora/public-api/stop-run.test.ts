@@ -1,17 +1,25 @@
-/** The force-stop route stops the run its id names through `stopRun`, and leaves a host-run thread to the app. */
+/** The force-stop route stops the run its id names through `stopRun`, on the thread owner's shard, and leaves a host-run thread to the app. */
 import { describe, expect, it, vi } from "vitest";
 
 import { ROUTES } from "./routes";
 
 const stopRoute = ROUTES.find((candidate) => candidate.operationId === "stopRun");
 
-const input = (thread: Record<string, unknown>, stopped = true) => {
+/** A fake ctx: the grant lookup (it carries a `userId`) answers `grantOwner`, the thread read answers `thread`. */
+const input = (
+    thread: Record<string, unknown> | null,
+    { grantOwner = null, stopped = true, threadId = "t1" }: { grantOwner?: string | null; stopped?: boolean; threadId?: string } = {},
+) => {
     const runMutation = vi.fn(async () => {
         return { stopped };
     });
-    const ctx = { runMutation, runQuery: vi.fn(async () => thread) };
+    const runQuery = vi.fn(async (_reference: unknown, args: { userId?: string }) => (args.userId === undefined ? thread : grantOwner));
+    const forShard = vi.fn(() => {
+        return { runMutation, runQuery };
+    });
+    const ctx = { forShard, runMutation, runQuery };
 
-    return { input: { ctx, identity: { userId: "owner" }, params: { streamId: "s1", threadId: "t1" }, query: {} }, runMutation };
+    return { forShard, input: { ctx, identity: { userId: "owner" }, params: { streamId: "s1", threadId }, query: {} }, runMutation };
 };
 
 describe("POST /threads/{threadId}/runs/{streamId}/stop", () => {
@@ -28,9 +36,28 @@ describe("POST /threads/{threadId}/runs/{streamId}/stop", () => {
     });
 
     it("answers stopped: false for a run that already ended", async () => {
-        const { input: request } = input({ _id: "t1", status: "active", userId: "owner" }, false);
+        const { input: request } = input({ _id: "t1", status: "active", userId: "owner" }, { stopped: false });
 
         await expect(stopRoute?.handler(request as never)).resolves.toEqual({ data: { stopped: false, streamId: "s1" } });
+    });
+
+    it("stops a run in a thread shared with the caller on its owner's shard", async () => {
+        const {
+            forShard,
+            input: request,
+            runMutation,
+        } = input({ _id: "t-shared", status: "running", userId: "someone-else" }, { grantOwner: "someone-else", threadId: "t-shared" });
+
+        await expect(stopRoute?.handler(request as never)).resolves.toEqual({ data: { stopped: true, streamId: "s1" } });
+        expect(forShard).toHaveBeenLastCalledWith("someone-else");
+        expect(runMutation).toHaveBeenCalledOnce();
+    });
+
+    it("answers a missing thread as not found and stops nothing", async () => {
+        const { input: request, runMutation } = input(null, { threadId: "t-missing" });
+
+        await expect(stopRoute?.handler(request as never)).rejects.toMatchObject({ code: "not_found" });
+        expect(runMutation).not.toHaveBeenCalled();
     });
 
     it("refuses a host-run thread and stops nothing", async () => {
