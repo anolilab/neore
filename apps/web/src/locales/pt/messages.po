@@ -22017,6 +22017,10 @@ msgid "Merged on {hostLabel}."
 msgstr "Mesclado em {hostLabel}."
 
 #: src/features/develop/components/merge-panel.tsx
+msgid "Merging waits for the latest state of this {requestNoun}."
+msgstr "A integração aguarda o estado mais recente deste {requestNoun}."
+
+#: src/features/develop/components/merge-panel.tsx
 msgid "Merging…"
 msgstr "Mesclando…"
 

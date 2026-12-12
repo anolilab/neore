@@ -92,6 +92,7 @@ const tab = () => (
     <FilesTab
         address={ADDRESS}
         baseBranch="main"
+        baseSha="s"
         capabilities={CAPABILITIES}
         fileCount={3}
         fileLimit={3000}
@@ -125,6 +126,7 @@ describe("FilesTab: re-renders", () => {
             data: { pages: [{ files: FILES, hasMore: false, page: 1, status: "ok" }] },
             isFetching: false,
             loadedBaseBranch: "main",
+            loadedBaseSha: "s",
             loadedHeadSha: "a".repeat(40),
             retry: vi.fn(),
         };

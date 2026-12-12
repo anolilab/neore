@@ -22017,6 +22017,10 @@ msgid "Merged on {hostLabel}."
 msgstr "{hostLabel} 上でマージされました。"
 
 #: src/features/develop/components/merge-panel.tsx
+msgid "Merging waits for the latest state of this {requestNoun}."
+msgstr "この {requestNoun} の最新の状態を待っているため、マージはできません。"
+
+#: src/features/develop/components/merge-panel.tsx
 msgid "Merging…"
 msgstr "マージ中…"
 

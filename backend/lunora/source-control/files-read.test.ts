@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { readFilesPage } from "./files-read";
+import { readCommitsPage, readFilesPage } from "./files-read";
 import type { HostRequest } from "./origin-fetch";
 
 const REF = { number: 7, repository: "octo/hello" };
@@ -47,5 +47,25 @@ describe("readFilesPage", () => {
 
     it("refuses a later page when the pull request is no longer at the first page's comparison", async () => {
         await expect(readFilesPage(driverReading(at("h2")), request, REF, 2, at("h1"))).rejects.toMatchObject({ message: CHANGED, status: 409 });
+    });
+
+    it("labels a commits page with the comparison both reads agree on, and refuses it when a force-push came between them", async () => {
+        const commits = { commits: [], hasMore: false, page: 1 };
+        const driver = (...reads: ReturnType<typeof at>[]) => {
+            const readComparison = vi.fn();
+
+            for (const read of reads) {
+                readComparison.mockResolvedValueOnce(read);
+            }
+
+            return { listCommits: vi.fn(async () => commits), readComparison };
+        };
+
+        await expect(readCommitsPage(driver(at("h1"), at("h1")), request, REF, 1)).resolves.toEqual({ ...commits, comparison: at("h1") });
+        await expect(readCommitsPage(driver(at("h1"), at("h2")), request, REF, 1)).rejects.toMatchObject({
+            message: expect.stringContaining("commits"),
+            status: 409,
+        });
+        await expect(readCommitsPage(driver(at("h2")), request, REF, 2, at("h1"))).rejects.toMatchObject({ status: 409 });
     });
 });

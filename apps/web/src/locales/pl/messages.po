@@ -22017,6 +22017,10 @@ msgid "Merged on {hostLabel}."
 msgstr "Scalono w {hostLabel}."
 
 #: src/features/develop/components/merge-panel.tsx
+msgid "Merging waits for the latest state of this {requestNoun}."
+msgstr "Scalanie czeka na najnowszy stan tego elementu: {requestNoun}."
+
+#: src/features/develop/components/merge-panel.tsx
 msgid "Merging…"
 msgstr "Scalanie…"
 

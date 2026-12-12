@@ -60,6 +60,7 @@ vi.mock("../lib/use-review-messages", () => {
     };
 });
 
+const WAITS = /Merging waits for the latest state/u;
 const UNKNOWN_METHODS = /does not show which ways of merging/u;
 const NATIVE = { degradation: "none", supported: true };
 const capabilities = { groups: { merge: { auto: NATIVE, now: NATIVE } } } as never;
@@ -146,5 +147,17 @@ describe("MergePanel with no merge method allowed", () => {
         fireEvent.click(screen.getByRole("button", { name: "confirm:Turn off" }));
 
         await vi.waitFor(() => expect(autoMerge.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ enabled: false })));
+    });
+
+    it("says why merging is off whenever the page is stale, not only after a refresh failed", () => {
+        ready({ methods: ["squash"] });
+
+        const view = render(panel(false));
+
+        expect(screen.queryByText(WAITS)).toBeNull();
+
+        view.rerender(panel(true));
+
+        expect(screen.getByText(WAITS)).toBeTruthy();
     });
 });

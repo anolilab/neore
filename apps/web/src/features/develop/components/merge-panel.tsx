@@ -158,6 +158,11 @@ const MergePanel = ({
                 {t`Merge`}
             </h3>
             {stateHints[state] !== "" && <p className="text-muted-foreground text-xs">{stateHints[state]}</p>}
+            {stale && (
+                <p className="text-muted-foreground text-xs" role="status">
+                    {t`Merging waits for the latest state of this ${requestNoun}.`}
+                </p>
+            )}
             {allowedMethod === null && (
                 <p className="text-muted-foreground text-xs">{t`${hostLabel} does not show which ways of merging this repository allows to your account.`}</p>
             )}

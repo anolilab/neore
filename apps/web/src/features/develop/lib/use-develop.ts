@@ -71,6 +71,14 @@ export const usePullRequest = (address: PullRequestAddress | undefined) => {
     });
 };
 
+/** A later page was read at another comparison than the first: the pages are not combined. */
+class ComparisonChangedError extends Error {
+    constructor() {
+        super("The comparison changed between pages");
+        this.name = "ComparisonChangedError";
+    }
+}
+
 /** The key of one comparison's commit list: a push, a force-push or a retarget reads the list again instead of answering from the earlier one. */
 export const commitsQueryKey = (userId: string | undefined, address: PullRequestAddress | undefined, headSha: string, baseBranch: string, baseSha = "") => [
     DEVELOP_QUERY_ROOT,
@@ -84,17 +92,56 @@ export const commitsQueryKey = (userId: string | undefined, address: PullRequest
 
 export const usePullRequestCommits = (address: PullRequestAddress | undefined, headSha: string, baseBranch: string, enabled: boolean, baseSha = "") => {
     const getCommits = useAction(api.source_control.functions.getPullRequestCommits);
+    const queryClient = useQueryClient();
     const userId = useDevelopUser();
-
-    return useInfiniteQuery({
+    const queryKey = commitsQueryKey(userId, address, headSha, baseBranch, baseSha);
+    const keyText = JSON.stringify(queryKey);
+    // The comparison the first page of the read in progress names, per key: later pages are held to it, as the files' are.
+    const firstReads = useRef(new Map<string, { baseBranch: string; baseSha: string; headSha: string }>());
+    const sameAs = (left: { baseBranch: string; baseSha: string; headSha: string }, right: { baseBranch: string; baseSha: string; headSha: string }) =>
+        left.baseBranch === right.baseBranch && left.baseSha === right.baseSha && left.headSha === right.headSha;
+    // eslint-disable-next-line @tanstack/query/exhaustive-deps -- the key is the one built above; the function reads its text for the read in progress
+    const query = useInfiniteQuery({
         ...READ,
         enabled: enabled && address !== undefined && userId !== undefined,
-        queryFn: async ({ pageParam }: { pageParam: number }) => await getCommits({ ...(address as PullRequestAddress), page: pageParam }),
+        queryFn: async ({ pageParam }: { pageParam: number }) => {
+            const cached = queryClient.getQueryData<{ pages: { comparison?: { baseBranch: string; baseSha: string; headSha: string } }[] }>(queryKey);
+            const firstPage = cached?.pages[0];
+            const baseline = pageParam > 1 ? (firstReads.current.get(keyText) ?? firstPage?.comparison) : undefined;
+            const page = await getCommits({ ...(address as PullRequestAddress), ...(baseline !== undefined && { expected: baseline }), page: pageParam });
+
+            if (page.status === "ok" && page.comparison !== undefined) {
+                if (pageParam === 1) {
+                    firstReads.current.set(keyText, page.comparison);
+                } else if (baseline === undefined || !sameAs(baseline, page.comparison)) {
+                    // A force-push or retarget came between the pages: they are not combined, the list starts over.
+                    throw new ComparisonChangedError();
+                }
+            }
+
+            return page;
+        },
         initialPageParam: 1,
         getNextPageParam: (last: Awaited<ReturnType<typeof getCommits>>) => (last.status === "ok" && last.hasMore ? last.page + 1 : undefined),
-        queryKey: commitsQueryKey(userId, address, headSha, baseBranch, baseSha),
+        queryKey,
         staleTime: MINUTE_MS,
     });
+    const restart = query.isError && query.error instanceof ComparisonChangedError;
+    const { dataUpdatedAt, errorUpdatedAt, isFetching } = query;
+
+    useEffect(() => {
+        if (!isFetching) {
+            firstReads.current.delete(keyText);
+        }
+    }, [dataUpdatedAt, errorUpdatedAt, isFetching, keyText]);
+
+    useEffect(() => {
+        if (restart) {
+            void queryClient.resetQueries({ queryKey: JSON.parse(keyText) as unknown[] });
+        }
+    }, [keyText, queryClient, restart]);
+
+    return query;
 };
 
 /** Which grant of the host's access the cached reads were made under; a disconnect starts a new one. */
@@ -184,14 +231,6 @@ export const codedDenial = (thrown: unknown): "forbidden" | "signed_out" | undef
  * the reviewer's to see, whichever page of the read they came on.
  */
 const ACCESS_REFUSALS: ReadonlySet<string> = new Set(["forbidden", "needs_reconnect", "not_connected", "not_found"]);
-
-/** A later page was read at another comparison than the first: the pages are not combined. */
-class ComparisonChangedError extends Error {
-    constructor() {
-        super("The comparison changed between pages");
-        this.name = "ComparisonChangedError";
-    }
-}
 
 /** Why a files read stopped: a page the host refused, or one that threw. */
 type FilesFailure = "forbidden" | "host_error" | "needs_reconnect" | "not_connected" | "not_found" | "rate_limited" | "signed_out";

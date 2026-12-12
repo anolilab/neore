@@ -11,7 +11,7 @@
  * The driver is picked in one place (`DEVELOP_DRIVER`), and the page reads what
  * the host can do from the capability report.
  */
-import { readFilesPage } from "./files-read";
+import { readCommitsPage, readFilesPage } from "./files-read";
 import { v } from "lunorash/server";
 
 import { hasGithubGrant, resolveGithubToken } from "../connectors/lib/github-token";
@@ -220,11 +220,30 @@ export const getBranchComparison = authAction
 
 export const getPullRequestCommits = authAction
     .use(rateLimit("sourceControl/read"))
-    .input({ ...vRef, page: v.optional(v.number()) })
-    .output(v.union(v.object({ commits: v.array(vCommit), hasMore: v.boolean(), page: v.number(), status: v.literal("ok") }), vFailed))
+    .input({
+        ...vRef,
+        // The comparison the first page of the read was read at, sent with the later pages: they are checked against it with one read.
+        expected: v.optional(
+            v.object({ baseBranch: v.string().max(MAX_LENGTH.short), baseSha: v.string().max(MAX_LENGTH.short), headSha: v.string().max(MAX_LENGTH.short) }),
+        ),
+        page: v.optional(v.number()),
+    })
+    .output(
+        v.union(
+            v.object({
+                commits: v.array(vCommit),
+                // The comparison the page was read at (checked before and after the read); an older client ignores it.
+                comparison: v.optional(v.object({ baseBranch: v.string(), baseSha: v.string(), headSha: v.string() })),
+                hasMore: v.boolean(),
+                page: v.number(),
+                status: v.literal("ok"),
+            }),
+            vFailed,
+        ),
+    )
     .action(async ({ args, ctx }) => {
         const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, (request) => DEVELOP_DRIVER.listCommits(request, args, args.page ?? 1));
+        const outcome = await readFromHost(DEVELOP_DRIVER, token, (request) => readCommitsPage(DEVELOP_DRIVER, request, args, args.page ?? 1, args.expected));
 
         ctx.log.event("source_control.get_commits", { status: outcome.status });
 

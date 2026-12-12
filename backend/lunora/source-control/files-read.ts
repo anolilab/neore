@@ -6,10 +6,30 @@
 import type { HostDriver } from "./driver";
 import type { HostRequest } from "./origin-fetch";
 import { HostApiError } from "./origin-fetch";
-import type { FilePage, PullComparison, PullRequestRef } from "./types";
+import type { CommitPage, FilePage, PullComparison, PullRequestRef } from "./types";
 
 export const sameComparison = (left: PullComparison, right: PullComparison): boolean =>
     left.baseBranch === right.baseBranch && left.baseSha === right.baseSha && left.headSha === right.headSha;
+
+/** Runs one paged read of a pull request between two reads of its comparison, and returns the page with the comparison both agree on. */
+const readAtComparison = async <Page extends object>(
+    driver: Pick<HostDriver, "readComparison">,
+    request: HostRequest,
+    ref: PullRequestRef,
+    read: () => Promise<Page>,
+    expected: PullComparison | undefined,
+    what: string,
+): Promise<Page & { comparison: PullComparison }> => {
+    const before = expected ?? (await driver.readComparison(request, ref));
+    const page = await read();
+    const after = await driver.readComparison(request, ref);
+
+    if (!sameComparison(before, after)) {
+        throw new HostApiError(`The pull request changed while its ${what} were read`, 409);
+    }
+
+    return { ...page, comparison: after };
+};
 
 export const readFilesPage = async (
     driver: Pick<HostDriver, "listFiles" | "readComparison">,
@@ -18,14 +38,15 @@ export const readFilesPage = async (
     page: number,
     /** The comparison the first page of this read was read at: a later page is held to it with one read after it, not two around it. */
     expected?: PullComparison,
-): Promise<FilePage & { comparison: PullComparison }> => {
-    const before = expected ?? (await driver.readComparison(request, ref));
-    const files = await driver.listFiles(request, ref, page);
-    const after = await driver.readComparison(request, ref);
+): Promise<FilePage & { comparison: PullComparison }> =>
+    await readAtComparison(driver, request, ref, async () => await driver.listFiles(request, ref, page), expected, "files");
 
-    if (!sameComparison(before, after)) {
-        throw new HostApiError("The pull request changed while its files were read", 409);
-    }
-
-    return { ...files, comparison: after };
-};
+/** One page of a pull request's commits, read the same way: a force-push or retarget between its reads refuses the page. */
+export const readCommitsPage = async (
+    driver: Pick<HostDriver, "listCommits" | "readComparison">,
+    request: HostRequest,
+    ref: PullRequestRef,
+    page: number,
+    expected?: PullComparison,
+): Promise<CommitPage & { comparison: PullComparison }> =>
+    await readAtComparison(driver, request, ref, async () => await driver.listCommits(request, ref, page), expected, "commits");

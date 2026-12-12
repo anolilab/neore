@@ -492,6 +492,47 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         expect(screen.getByRole("button", { name: "Comment on line 1" })).toBeTruthy();
     });
 
+    it("offers no Viewed mark, copy link or comment when neither the header nor the files response names a base commit", async () => {
+        viewed.on = true;
+        setViewed.mockResolvedValue({ status: "ok" });
+        // A response with no comparison, for a header with no base commit.
+        getFiles.mockResolvedValueOnce({ files: [file], hasMore: false, page: 1, status: "ok" });
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <FilesTab
+                    address={{ number: 7, repository: "octo/hello" }}
+                    baseBranch="main"
+                    capabilities={
+                        {
+                            groups: {
+                                review: { lineComments: { degradation: "none", supported: true }, viewedMarks: { degradation: "none", supported: true } },
+                            },
+                        } as never
+                    }
+                    fileCount={1}
+                    fileLimit={3000}
+                    headSha={HEAD_A}
+                    hostLabel="GitHub"
+                    leftOut={0}
+                    pullUrl={PULL}
+                    showDiff
+                />
+            </QueryClientProvider>,
+        );
+
+        fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
+        await screen.findByText("+new", { exact: true });
+
+        const checkbox = screen.getByRole("checkbox", { name: "Viewed" });
+
+        expect(checkbox.getAttribute("aria-disabled")).toBe("true");
+        fireEvent.click(checkbox);
+        expect(setViewed).not.toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
+    });
+
     it("keeps the viewed mark off, and unwritten, while the patch on screen was compared with another base branch, and on again once the new one is in", async () => {
         const second: { resolve?: (value: unknown) => void } = {};
 

@@ -290,7 +290,11 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
     // The viewed mark is about the diff this row shows: while it is an earlier head's or another base branch's, a mark could name changes
     // the reviewer has not seen. The state already known stays readable.
     const comparisonCurrent =
-        !context.stale && context.patchSha === context.headSha && context.patchBase === context.baseBranch && context.patchBaseSha === context.baseSha;
+        !context.stale &&
+        context.patchSha === context.headSha &&
+        context.patchBase === context.baseBranch &&
+        context.patchBaseSha !== undefined &&
+        context.patchBaseSha === context.baseSha;
 
     return (
         <li className="border-border/50 border-b last:border-b-0" ref={row}>

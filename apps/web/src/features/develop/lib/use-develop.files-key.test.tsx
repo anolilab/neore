@@ -692,4 +692,41 @@ describe("usePullRequestFiles", () => {
 
         expect(getFiles).toHaveBeenCalledTimes(5);
     });
+
+    it("starts the commit list over, and appends nothing, when the commit set changes between page reads", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({
+                commits: [{ sha: "c1" }],
+                comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) },
+                hasMore: true,
+                page: 1,
+                status: "ok",
+            })
+            // A force-push came between the pages.
+            .mockResolvedValueOnce({
+                commits: [{ sha: "c2" }],
+                comparison: { baseBranch: "main", baseSha: "s", headSha: "f".repeat(40) },
+                hasMore: false,
+                page: 2,
+                status: "ok",
+            })
+            .mockImplementation(async () => await new Promise(() => {}));
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(3));
+
+        // The second page names another comparison: the read starts over at page one, with nothing appended.
+        expect(getFiles).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
+        const listed = (result.current.data?.pages ?? []).flatMap((entry) => ("commits" in entry ? entry.commits : []));
+
+        expect(listed).not.toContainEqual({ sha: "c2" });
+    });
 });
