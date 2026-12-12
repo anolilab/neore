@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CONTEXT_CHANGED } from "./early-sends";
 import { declineGate } from "./permission";
 import type { AgentProcess } from "./process";
 import { spawnAgent } from "./process";
@@ -361,6 +362,27 @@ describe("coding agents on a server", () => {
         const ended = posts.filter(({ post }) => post.turnId === "turn-held").flatMap(({ post }) => post.events).filter((event) => event.kind === "turn_end");
 
         expect(ended).toHaveLength(1);
+        expect(JSON.stringify(posts)).not.toContain("GUIDANCE-TEXT");
+    });
+
+    it("fails a held guided message, once, when the server's consent changed while it waited, though guidance is on again", async () => {
+        const finished = vi.fn<(callId: string, strict?: boolean) => void>();
+        let epoch = 3;
+        const { servers } = setup({ finished, guidanceEpoch: (deviceId) => (deviceId === SERVER ? epoch : -1) });
+        const runtime = servers.get(SERVER);
+
+        runtime.early.submit({ context: "GUIDANCE-TEXT", sessionId: "not-open", text: "hello", turnId: "turn-held" }, { callId: "held-3", expiresAt: Date.now() + 60_000, guidanceEpoch: 3, threadId: "thread-1" });
+
+        // The server was paired again (its epoch moved) before the session opened.
+        epoch = 5;
+        runtime.early.opened("not-open");
+
+        const ended = (): { error?: string }[] =>
+            posts.filter(({ post }) => post.turnId === "turn-held").flatMap(({ post }) => post.events as { error?: string; kind: string }[]).filter((event) => event.kind === "turn_end");
+
+        await expect.poll(() => ended().length, { timeout: 8000 }).toBe(1);
+        expect(ended()[0]?.error).toBe(CONTEXT_CHANGED);
+        expect(finished).toHaveBeenCalledExactlyOnceWith("held-3", false);
         expect(JSON.stringify(posts)).not.toContain("GUIDANCE-TEXT");
     });
 

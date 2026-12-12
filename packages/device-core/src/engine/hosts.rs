@@ -2740,6 +2740,28 @@ mod tests {
         let _ = stdfs::remove_dir_all(dir);
     }
 
+    /// The prompt a pairing on another thread asks the person, or a failed test within 30 s: a pairing that ended without asking, or
+    /// is still waiting after the deadline, is reported instead of waited for.
+    fn prompt_within_deadline<T>(state: &DeviceState, pairing: &thread::JoinHandle<T>) -> Prompt {
+        let deadline = Instant::now() + Duration::from_secs(30);
+
+        loop {
+            if let Some(prompt) = state.prompt_current() {
+                return prompt;
+            }
+
+            assert!(
+                !pairing.is_finished(),
+                "the pairing ended without asking the person"
+            );
+            assert!(
+                Instant::now() < deadline,
+                "no prompt was raised within 30 s: the pairing is still waiting"
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     #[test]
     fn a_server_that_replaces_another_is_not_given_the_consent_confirmed_for_the_first() {
         let paired = FakeLink::new(true);
@@ -2764,13 +2786,7 @@ mod tests {
 
             thread::spawn(move || state.host_pair(&spec_of_server(), &id, HOST_SECRET))
         };
-        let prompt = loop {
-            if let Some(prompt) = state.prompt_current() {
-                break prompt;
-            }
-
-            thread::sleep(Duration::from_millis(5));
-        };
+        let prompt = prompt_within_deadline(&state, &pairing);
 
         state.prompt_answer(prompt.id, "once").unwrap();
         assert!(pairing.join().unwrap().unwrap());

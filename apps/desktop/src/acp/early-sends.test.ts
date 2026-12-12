@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HELD } from "./commands";
-import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED, NOT_OPEN_HERE, UNKNOWN_SESSION_WAIT_MS } from "./early-sends";
+import { CONTEXT_CHANGED, CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED, NOT_OPEN_HERE, UNKNOWN_SESSION_WAIT_MS } from "./early-sends";
 import type { SessionStatus } from "./types";
 
 interface Rig {
@@ -18,7 +18,7 @@ interface Rig {
     setStatus: (sessionId: string, status: SessionStatus | undefined) => void;
 }
 
-const rig = (overrides: { contextAllowed?: () => boolean; sendFails?: boolean } = {}): Rig => {
+const rig = (overrides: { contextAllowed?: () => boolean; guidanceEpoch?: () => number; sendFails?: boolean } = {}): Rig => {
     const statuses = new Map<string, SessionStatus>();
     const result: Rig = {
         early: undefined as unknown as EarlySends,
@@ -40,6 +40,7 @@ const rig = (overrides: { contextAllowed?: () => boolean; sendFails?: boolean } 
         finished: (callId) => {
             result.finished.push(callId);
         },
+        guidanceEpoch: overrides.guidanceEpoch,
         log: () => undefined,
         observer: {
             turnEnded: (_sessionId, turnId, reason, error) => {
@@ -395,6 +396,37 @@ describe("a held message with account guidance, when its session opens", () => {
             ["u2", CONTEXT_SWITCHED_OFF],
         ]);
         expect(subject.finished).toEqual(["c1", "c2", "c3"]);
+    });
+
+    it("is not handed over when the consent it was accepted under has changed, though the switch is on again", () => {
+        let epoch = 4;
+        const subject = rig({ contextAllowed: () => true, guidanceEpoch: () => epoch });
+
+        subject.setStatus("s1", "starting");
+        subject.early.submit({ ...message("u1"), context: "GUIDANCE" }, { ...call("c1"), guidanceEpoch: 4 });
+        subject.early.submit({ ...message("u2"), context: "GUIDANCE" }, { ...call("c2"), guidanceEpoch: 4 });
+        subject.early.submit(message("u3"), { ...call("c3"), guidanceEpoch: 4 });
+
+        // Off and on again, or a re-pairing of the server, moved the epoch while the messages waited.
+        epoch = 6;
+        subject.early.opened("s1");
+
+        expect(subject.sent).toEqual([message("u3")]);
+        expect(subject.ended.map(({ error, turnId }) => [turnId, error])).toEqual([
+            ["u1", CONTEXT_CHANGED],
+            ["u2", CONTEXT_CHANGED],
+        ]);
+        expect(subject.finished).toEqual(["c1", "c2", "c3"]);
+    });
+
+    it("is handed over when its consent epoch has not moved", () => {
+        const subject = rig({ contextAllowed: () => true, guidanceEpoch: () => 4 });
+
+        subject.setStatus("s1", "starting");
+        subject.early.submit({ ...message("u1"), context: "GUIDANCE" }, { ...call("c1"), guidanceEpoch: 4 });
+        subject.early.opened("s1");
+
+        expect(subject.sent).toEqual([{ context: "GUIDANCE", sessionId: "s1", text: "fix it", turnId: "u1" }]);
     });
 
     it("is handed over when the switch is on, and when nothing says otherwise", () => {
