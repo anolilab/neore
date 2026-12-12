@@ -627,4 +627,35 @@ describe("usePullRequestFiles", () => {
         expect(getFiles).toHaveBeenCalledTimes(3);
         expect(result.current.failure).toBeUndefined();
     });
+
+    it("does not let a page from another comparison become the baseline when the Files tab is opened again", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ ...page("one.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) }, hasMore: true })
+            // After the tab was reopened, the next page comes from an earlier comparison.
+            .mockResolvedValueOnce({ ...page("old.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "z".repeat(40) }, page: 2 })
+            .mockImplementation(async () => await new Promise(() => {}));
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const open = () =>
+            renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), {
+                wrapper,
+            });
+        const { result: before, unmount } = open();
+
+        await waitFor(() => expect(before.current.hasNextPage).toBe(true));
+        unmount();
+
+        const { result } = open();
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(3));
+
+        // The page was refused as not the first page's comparison: the read starts over at page one.
+        expect(getFiles).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
+    });
 });
