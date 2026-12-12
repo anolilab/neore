@@ -190,7 +190,7 @@ const PullRequestView = ({
                         {t`Could not refresh this ${requestNoun} from ${host.label}. What you see may be out of date.`}
                     </p>
                     {/* Reads the header again in place: the tabs stay mounted, so what is being typed in them is kept. */}
-                    <Button disabled={pull.isFetching} onClick={() => pull.refetch()} size="sm" variant="outline">
+                    <Button disabled={pull.isFetching} focusableWhenDisabled onClick={() => pull.refetch()} size="sm" variant="outline">
                         {t`Try again`}
                     </Button>
                 </div>

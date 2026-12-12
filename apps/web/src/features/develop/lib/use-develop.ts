@@ -126,11 +126,18 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
     const firstReads = useRef(new Map<string, { baseBranch: string; baseSha: string; headSha: string }>());
     const sameAs = (left: { baseBranch: string; baseSha: string; headSha: string }, right: { baseBranch: string; baseSha: string; headSha: string }) =>
         left.baseBranch === right.baseBranch && left.baseSha === right.baseSha && left.headSha === right.headSha;
+    const headerKey = [DEVELOP_QUERY_ROOT, userId, "pull", address];
+    // Whether the cached header already names another comparison than this read's: this read is then an obsolete one.
+    const supersededBy = (header: unknown): boolean => {
+        const detail = (header as { detail?: { baseBranch: string; headSha: string }; status?: string } | undefined)?.detail;
+
+        return detail !== undefined && (detail.headSha !== headSha || detail.baseBranch !== baseBranch);
+    };
     // eslint-disable-next-line @tanstack/query/exhaustive-deps -- the key is the one built above; the function reads its text for the read in progress
     const query = useInfiniteQuery({
         ...READ,
         enabled: enabled && address !== undefined && userId !== undefined,
-        queryFn: async ({ pageParam, signal }: { pageParam: number; signal: AbortSignal }) => {
+        queryFn: async ({ pageParam }: { pageParam: number }) => {
             const cached = queryClient.getQueryData<{ pages: { comparison?: { baseBranch: string; baseSha: string; headSha: string } }[] }>(queryKey);
             const firstPage = cached?.pages[0];
             const baseline = pageParam > 1 ? (firstReads.current.get(keyText) ?? firstPage?.comparison) : undefined;
@@ -142,9 +149,9 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
             }
 
             // A page the host refused (it also answers a comparison that changed that way, on the first page too) means the header may be behind: read it again.
-            // Not when the read was cancelled meanwhile (the tab closed, another comparison asked for): its answer is no news about the header
-            // on screen, and the refresh would disable merging for nothing.
-            if (page.status === "host_error" && !signal.aborted) {
+            // Not when the header on screen has since moved to another comparison than this read's: its answer is no news about the page
+            // now shown, and the refresh would disable merging there for nothing.
+            if (page.status === "host_error" && !supersededBy(queryClient.getQueryData(headerKey))) {
                 void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
             }
 
@@ -156,7 +163,7 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
                         page.comparison.baseBranch !== baseBranch ||
                         (baseSha !== "" && page.comparison.baseSha !== baseSha))
                 ) {
-                    if (!signal.aborted) {
+                    if (!supersededBy(queryClient.getQueryData(headerKey))) {
                         void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
                     }
 
@@ -341,7 +348,7 @@ function channel(): BroadcastChannel | undefined {
 }
 
 /** Tells the other tabs of this browser that the grant ended (for the named accounts, or for every one when none is named), without touching this tab's own reads. */
-export const announceDevelopGrantEnd = (accounts?: ReadonlyArray<string>): void => {
+const announceDevelopGrantEnd = (accounts?: ReadonlyArray<string>): void => {
     channel()?.postMessage({ ...(accounts !== undefined && accounts.length > 0 && { accounts }), from: tabId });
 };
 

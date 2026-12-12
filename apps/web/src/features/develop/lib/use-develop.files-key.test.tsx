@@ -889,7 +889,29 @@ describe("usePullRequestFiles", () => {
         expect(again.current.denial).toBe("signed_out");
     });
 
-    it("does not ask for the pull request header again when a commits read that was cancelled is answered with a host error", async () => {
+    it("does not ask for the pull request header again when an obsolete commits read, for a comparison the header has left, is answered with a host error", async () => {
+        const late = deferred<{ status: "host_error" }>();
+
+        getFiles.mockReset();
+        getFiles.mockReturnValueOnce(late.promise);
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+        // The reviewer moved on: the header now names another head.
+        client.setQueryData(["develop", "user", "pull", address], { detail: { baseBranch: "main", headSha: "b".repeat(40) }, status: "ok" });
+        await act(async () => {
+            late.resolve({ status: "host_error" });
+            await Promise.resolve();
+        });
+
+        expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
+    });
+
+    it("still asks for the pull request header again when the commits tab was left on the same comparison and its read is answered with a host error", async () => {
         const late = deferred<{ status: "host_error" }>();
 
         getFiles.mockReset();
@@ -901,14 +923,14 @@ describe("usePullRequestFiles", () => {
         const { unmount } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
 
         await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
-        // The reviewer moved on: the read is cancelled while the host still has not answered.
+        client.setQueryData(["develop", "user", "pull", address], { detail: { baseBranch: "main", headSha: "a".repeat(40) }, status: "ok" });
         unmount();
         await act(async () => {
             late.resolve({ status: "host_error" });
             await Promise.resolve();
         });
 
-        expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
     });
 
     it("asks for the pull request header again when a later commits page is refused, since the comparison may have moved", async () => {
