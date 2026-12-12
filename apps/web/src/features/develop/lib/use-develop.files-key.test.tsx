@@ -1602,7 +1602,8 @@ describe("usePullRequestFiles", () => {
             endDevelopGrant(["account-a"]);
         });
 
-        expect(named.current).not.toBe(namedBefore);
+        // The named account's grant moved by one epoch; the other account's value is the one it had.
+        expect(named.current).toBe(namedBefore + 1);
         expect(other.current).toBe(otherBefore);
         expect(pullDenialOf("account-a|octo/hello#7|0", 1)).toBeUndefined();
         expect(pullDenialOf("account-b|octo/hello#7|0", 1)).toBe("forbidden");
@@ -1625,7 +1626,7 @@ describe("usePullRequestFiles", () => {
         act(() => {
             channel.postMessage({ accounts: ["account-c"], from: "another-tab" });
         });
-        await waitFor(() => expect(named.current).not.toBe(namedBefore));
+        await waitFor(() => expect(named.current).toBe(namedBefore + 1));
 
         expect(other.current).toBe(otherBefore);
         channel.close();
@@ -1634,13 +1635,17 @@ describe("usePullRequestFiles", () => {
     it("drops what this tab keeps of the grant when another tab ends it", async () => {
         const { useDevelopGrant } = await import("./use-develop");
         const { result } = renderHook(() => useDevelopGrant());
+        const { result: account } = renderHook(() => useDevelopGrant("account-e"));
         const before = result.current;
+        const accountBefore = account.current;
         const other = new BroadcastChannel("neore-develop-grant");
 
         act(() => {
             other.postMessage({ from: "another-tab" });
         });
-        await waitFor(() => expect(result.current).not.toBe(before));
+        // The grant that ended for everyone moved by one epoch, for the unscoped read and for any account's.
+        await waitFor(() => expect(result.current).toBe(before + 1));
+        expect(account.current).toBe(accountBefore + 1);
         other.close();
     });
 

@@ -36299,6 +36299,10 @@ msgstr "描述已被截断。"
 msgid "The description of \"{name}\" must be at most {limit} characters on one line."
 msgstr "\"{name}\" 的描述必须为一行，最多 {limit} 个字符。"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "The description was not saved: {hostLabel} shortened it, so it cannot be sent from here. Copy your text if you need it, then select Cancel to close."
+msgstr"描述未保存：{hostLabel} 已将其截短，因此无法从这里发送。如需保留，请先复制你的文本，然后选择“取消”关闭。"
+
 #: src/features/download/components/download-page.tsx
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
 msgstr "桌面应用支持 macOS、Windows 和 Linux。安装包附在 GitHub 上的桌面版发布中，发布后会在那里显示。"

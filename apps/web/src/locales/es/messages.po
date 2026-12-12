@@ -36299,6 +36299,10 @@ msgstr "La descripción está recortada."
 msgid "The description of \"{name}\" must be at most {limit} characters on one line."
 msgstr "La descripción de \"{name}\" debe tener como máximo {limit} caracteres en una sola línea."
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "The description was not saved: {hostLabel} shortened it, so it cannot be sent from here. Copy your text if you need it, then select Cancel to close."
+msgstr"No se guardó la descripción: {hostLabel} la acortó, así que no se puede enviar desde aquí. Copia tu texto si lo necesitas y luego selecciona Cancelar para cerrar."
+
 #: src/features/download/components/download-page.tsx
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
 msgstr "La aplicación de escritorio funciona en macOS, Windows y Linux. Los instaladores se adjuntan a una versión de escritorio en GitHub y aparecen allí cuando esa versión se publica."

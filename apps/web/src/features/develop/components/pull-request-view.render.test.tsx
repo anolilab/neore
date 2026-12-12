@@ -489,6 +489,27 @@ describe("PullRequestView refresh failure", () => {
         expect(screen.getByText("Saved title")).toBeTruthy();
     });
 
+    it("moves focus to Try again on the denial notice when a denial replaces the page that held focus", () => {
+        const refetch = vi.fn();
+
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false, isFetching: false, refetch };
+
+        const view = renderView();
+        // eslint-disable-next-line testing-library/no-node-access -- the header is the focus target, reached from its title
+        const header = screen.getByRole("heading", { name: "Saved title" }).parentElement as HTMLElement;
+
+        header.focus();
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(header);
+
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, error: { code: "UNAUTHORIZED" }, isError: true, isFetching: false, refetch };
+        renderAgain(view);
+
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Try again" }));
+    });
+
     it("offers Try again on the notice of a refusal that left no page, as the cached header marked refused is, with no denial remembered before", () => {
         const refetch = vi.fn();
 

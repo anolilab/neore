@@ -57,6 +57,8 @@ const EditPullRequestAction = ({
     const [editing, setEditing] = useState<{ body: string; original: { body: string; title: string }; title: string; truncated: boolean } | null>(null);
     // A refused save keeps the dialog open with its reason, so the typed text is still there to correct.
     const [editProblem, setEditProblem] = useState<string | null>(null);
+    // A typed description the host will not take stays on screen, so closing the dialog is the editor's own choice, never a side effect of Save.
+    const [descriptionUnsent, setDescriptionUnsent] = useState(false);
 
     // A field being edited that the host's page has since changed under the dialog (a refresh brought someone else's text): saving would
     // replace their text with the dialog's, so it waits until the editor has chosen which one stays.
@@ -125,11 +127,19 @@ const EditPullRequestAction = ({
             ...(!editing.truncated && normalizeLineEndings(editing.body) !== normalizeLineEndings(editing.original.body) && { body: editing.body }),
         };
 
+        const keptUnsent = bodyKeptUnsent(editing);
+
         onFeedback(null);
         setEditProblem(null);
+        setDescriptionUnsent(false);
 
         if (Object.keys(change).length === 0) {
-            setEditing(null);
+            // Nothing is written, and closing would drop the typed description without a word: the dialog stays and says so.
+            if (keptUnsent) {
+                setDescriptionUnsent(true);
+            } else {
+                setEditing(null);
+            }
 
             return;
         }
@@ -138,13 +148,24 @@ const EditPullRequestAction = ({
         // The typed description is not part of this request when the host cut it short: the confirmation must not claim it was saved.
         const next = settled(result, {
             kind: "success",
-            text: bodyKeptUnsent(editing) ? t`Saved the title on ${hostLabel}. The description was not saved.` : t`Saved on ${hostLabel}.`,
+            text: keptUnsent ? t`Saved the title on ${hostLabel}. The description was not saved.` : t`Saved on ${hostLabel}.`,
         });
 
         // A refusal changed nothing: the dialog stays open with its reason and the typed text. Anything else closes it.
         if (next.kind === "error" && !next.unconfirmed) {
             setEditProblem(next.text);
             // The dialog may have been closed while the write was pending: the refusal is shown on the panel too.
+            onFeedback(next);
+
+            return;
+        }
+
+        if (keptUnsent && next.kind === "success") {
+            // The title went; the description did not. The dialog stays with the typed text (the title now counts as saved), until the editor closes it.
+            const savedTitle = editing.title;
+
+            setEditing((current) => (current === null ? current : { ...current, original: { ...current.original, title: savedTitle } }));
+            setDescriptionUnsent(true);
             onFeedback(next);
 
             return;
@@ -165,6 +186,7 @@ const EditPullRequestAction = ({
                 onClick={() => {
                     setEditing({ body, original: { body, title }, title, truncated: bodyTruncated });
                     setEditProblem(null);
+                    setDescriptionUnsent(false);
                 }}
                 variant="outline"
             >
@@ -242,6 +264,13 @@ const EditPullRequestAction = ({
                                         {t`Use the latest text`}
                                     </Button>
                                 </div>
+                            </AlertDescription>
+                        </Alert>
+                    )}
+                    {descriptionUnsent && (
+                        <Alert className="mx-6" role="alert" variant="destructive">
+                            <AlertDescription>
+                                {t`The description was not saved: ${hostLabel} shortened it, so it cannot be sent from here. Copy your text if you need it, then select Cancel to close.`}
                             </AlertDescription>
                         </Alert>
                     )}

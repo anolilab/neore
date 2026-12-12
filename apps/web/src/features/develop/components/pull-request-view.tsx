@@ -115,6 +115,21 @@ const PullRequestView = ({
         header.current?.focus();
     });
 
+    // A denial that replaces the page takes whatever held focus with it (a control, or the edit dialog and its button): focus that fell to
+    // the document goes to the Try again button of the notice, the one control left on the screen.
+    const denialRetry = useRef<HTMLButtonElement>(null);
+    const wasDenied = useRef<boolean | undefined>(undefined);
+
+    useLayoutEffect(() => {
+        const replaced = denied && wasDenied.current === false;
+
+        wasDenied.current = denied;
+
+        if (replaced && (document.activeElement === null || document.activeElement === document.body)) {
+            denialRetry.current?.focus();
+        }
+    }, [denied]);
+
     // Reads the header again in place: the tabs stay mounted, so what is being typed in them is kept. A refusal notice carries it too, since
     // a denial replaces the page and nothing else is left to read the pull request again from (access can come back).
     const retryButton = (
@@ -128,6 +143,7 @@ const PullRequestView = ({
             onFocus={() => {
                 retryFocused.current = true;
             }}
+            ref={denialRetry}
             size="sm"
             variant="outline"
         >

@@ -83,6 +83,7 @@ const typeInto = (element: HTMLElement, value: string): void => {
 const ADDRESS = { number: 7, repository: "octo/hello" } as const;
 const CHANGED_ON_HOST = /changed on GitHub while you were editing/;
 const SHORTENED_NOTE = /now shortens this description/;
+const UNSENT_NOTE = /The description was not saved: GitHub shortened it/;
 
 const withTitle = (title: string) => (
     <PullRequestActionsPanel
@@ -278,6 +279,46 @@ describe("PullRequestActionsPanel edit dialog", () => {
         expect(edit).toHaveBeenCalledWith({ title: "New title" });
         expect(await screen.findByText("Saved the title on GitHub. The description was not saved.")).toBeTruthy();
         expect(screen.queryByText("Saved on GitHub.")).toBeNull();
+    });
+
+    it("keeps the dialog open, with the typed description and a notice, and writes nothing, when Save has only a description the host will not take", async () => {
+        const view = renderPanel();
+
+        pressButton(screen.getByRole("button", { name: "Edit title and description" }));
+        typeInto(await screen.findByLabelText("Description"), "My description");
+        view.rerender(panel(true, "Their cut preview"));
+        pressButton(screen.getByRole("button", { name: "Keep my text" }));
+        pressButton(screen.getByRole("button", { name: "Save" }));
+
+        expect(await screen.findByRole("alert", { name: "" })).toBeTruthy();
+        expect(screen.getByText(UNSENT_NOTE)).toBeTruthy();
+        expect(edit).not.toHaveBeenCalled();
+        expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("My description");
+        expect(screen.getByLabelText("Title")).toBeTruthy();
+    });
+
+    it("keeps the dialog open with the notice after the title went and the typed description did not, until the editor closes it", async () => {
+        const view = renderPanel();
+
+        await typeNewTitle();
+        typeInto(screen.getByLabelText("Description"), "My description");
+        view.rerender(panel(true, "Their cut preview"));
+        edit.mockResolvedValueOnce({ status: "ok" });
+        pressButton(screen.getByRole("button", { name: "Keep my text" }));
+        pressButton(screen.getByRole("button", { name: "Save" }));
+
+        expect(await screen.findByText(UNSENT_NOTE)).toBeTruthy();
+        expect(edit).toHaveBeenCalledWith({ title: "New title" });
+        expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("My description");
+
+        // The title is saved: a second Save has nothing to write and does not send it again.
+        pressButton(screen.getByRole("button", { name: "Save" }));
+        expect(edit).toHaveBeenCalledTimes(1);
+
+        pressButton(screen.getByRole("button", { name: "Cancel" }));
+        await waitFor(() => {
+            expect(screen.queryByLabelText("Title")).toBeNull();
+        });
     });
 
     it("sends the title alone, with no conflict, when the description becomes cut short and only the title was edited", async () => {
