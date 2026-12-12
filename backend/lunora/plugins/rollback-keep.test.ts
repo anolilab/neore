@@ -149,6 +149,24 @@ describe("plugin rollback and set-aside keeps", () => {
             expect(await threadOf(item.threadId)).not.toBeNull();
         });
 
+        it("is kept by a rollback once the owner made a guest link for it", async () => {
+            const item = await made();
+
+            await run(
+                async (context) =>
+                    await context.db.insert("threadGuestLinks", {
+                        createdAt: Date.now(),
+                        expiresAt: Date.now() + 60_000,
+                        linkHash: "guest-link-hash",
+                        threadId: item.threadId,
+                        userId: OWNER,
+                    }),
+            );
+
+            expect(await rollBack(item)).toStrictEqual({ kept: true });
+            expect(await threadOf(item.threadId)).not.toBeNull();
+        });
+
         it("is kept by a rollback once the owner shared it privately", async () => {
             const item = await made();
 

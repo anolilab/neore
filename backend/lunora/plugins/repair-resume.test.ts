@@ -426,6 +426,64 @@ describe("repair: taking over a stopped install", () => {
         expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }))).toBeTruthy();
     });
 
+    it("returns the generation its own step ended at, not one an update claimed right after", async () => {
+        const first = await run(
+            async (context) => await context.runMutation(createInstallRow, { contentHash: HASH, pluginSlug: SLUG, userId: OWNER, version: "1.0.0" }),
+        );
+
+        await run(
+            async (context) =>
+                await context.runMutation(recordIntent, {
+                    contentHash: HASH,
+                    entryKey: "skill:analyst",
+                    generation: first.generation,
+                    installId: first.installId,
+                    kind: "skill",
+                    userId: OWNER,
+                }),
+        );
+        await run(
+            async (context) =>
+                await context.runMutation(createPluginSkill, {
+                    description: "Analyst",
+                    instructions: "Analyse.",
+                    isPremium: true,
+                    name: "Analyst",
+                    plan: "premium",
+                    pluginInstallId: first.installId,
+                    pluginMarker: markerFor(first.installId, "skill:analyst"),
+                    slug: "analyst",
+                    source: { type: "plugin" as const, version: "1.0.0" },
+                    userId: OWNER,
+                }),
+        );
+        await run(async (context) => await context.runMutation(markNeedsRepair, { generation: first.generation, installId: first.installId }));
+
+        const begun = await run(async (context) => {
+            const { patchIf } = context.db;
+
+            // Another operation claims the install right after repair's own step ended it.
+            context.db.patchIf = async (table: string, id: string, options: any) => {
+                const outcome = await patchIf.call(context.db, table, id, options);
+
+                if (table === "pluginInstalls" && options.patch.status === "installed") {
+                    await context.db.patch("pluginInstalls", id, { generation: first.generation + 10, status: "updating" });
+                }
+
+                return outcome;
+            };
+
+            try {
+                return await beginRepairRows(context, OWNER, SLUG, HASH);
+            } finally {
+                Object.assign(context.db, { patchIf });
+            }
+        });
+
+        expect(begun).toMatchObject({ status: "installed" });
+        expect(begun.generation).toBe(first.generation + 2);
+    });
+
     it("claims the lease before it writes any link, so a marker that lands in between refuses and leaves the pending hash for a later repair", async () => {
         const first = await run(
             async (context) => await context.runMutation(createInstallRow, { contentHash: HASH, pluginSlug: SLUG, userId: OWNER, version: "1.0.0" }),

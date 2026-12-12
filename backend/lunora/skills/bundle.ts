@@ -687,13 +687,21 @@ export const removeImportedItem = internalMutation
                     return { kept: true };
                 }
 
-                // A plugin rollback keeps a group the owner shared since it was created (an invite, a grant or an organization share): its
-                // delete would revoke them.
+                // A plugin rollback keeps a group the owner shared since it was created (an invite, a grant, an organization share or a
+                // guest link, with any notes guests left): its delete would revoke them.
                 if (
                     lease &&
                     ((await ctx.db.threadInvites.findFirst({ consistency: "primary", where: { threadId: thread._id } })) !== null ||
                         (await ctx.db.threadAccess.findFirst({ consistency: "primary", where: { threadId: thread._id } })) !== null ||
-                        (await ctx.db.threadShares.findFirst({ consistency: "primary", where: { threadId: thread._id } })) !== null)
+                        (await ctx.db.threadShares.findFirst({ consistency: "primary", where: { threadId: thread._id } })) !== null ||
+                        (await ctx.db
+                            .query("threadGuestLinks")
+                            .withIndex("by_thread_expiresAt", (q) => q.eq("threadId", thread._id))
+                            .first()) !== null ||
+                        (await ctx.db
+                            .query("threadGuestMessages")
+                            .withIndex("by_thread", (q) => q.eq("threadId", thread._id))
+                            .first()) !== null)
                 ) {
                     return { kept: true };
                 }

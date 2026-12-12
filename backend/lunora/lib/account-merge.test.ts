@@ -1595,6 +1595,58 @@ describe("reassignGlobalRows", () => {
         }
     });
 
+    it("finishes a duplicate it started dropping even when the new account's install is gone before the next call", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            const base = {
+                contentHash: "a".repeat(64),
+                createdAt: 0,
+                generation: 1,
+                pluginSlug: "dup",
+                status: "installed" as const,
+                updatedAt: 0,
+                version: "1.0.0",
+            };
+            const { guestId, userId } = await harness.run(async (context: any) => {
+                const userInstall = await context.db.insert("pluginInstalls", { ...base, userId: "user" });
+                const id = await context.db.insert("pluginInstalls", { ...base, userId: "guest" });
+
+                await context.db.insert("skills", {
+                    description: "d",
+                    instructions: "i",
+                    name: "dup",
+                    pluginInstallId: id,
+                    pluginMarker: `${id}:skill:dup`,
+                    slug: "dup",
+                    userId: "user",
+                });
+
+                return { guestId: id, userId: userInstall };
+            });
+            const installOf = async () => await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: guestId } }));
+
+            // The first call detaches the skill: the install is claimed for the drop and still the guest's.
+            await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+            expect(await installOf()).toMatchObject({ status: "uninstalling", userId: "guest" });
+
+            // The new account finishes uninstalling its copy before the next call.
+            await harness.run(async (context: any) => await context.db.delete("pluginInstalls", userId));
+
+            for (let call = 0; call < 6; call += 1) {
+                const { done } = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+                if (done) {
+                    break;
+                }
+            }
+
+            expect(await installOf()).toBeNull();
+        } finally {
+            harness.close();
+        }
+    });
+
     it("spends a duplicate install's skills and links over several calls, each within an invocation's D1 queries", async () => {
         const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
 

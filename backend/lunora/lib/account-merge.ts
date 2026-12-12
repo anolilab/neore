@@ -2393,7 +2393,10 @@ export const mergePluginInstallsPage = async (ctx: MutationCtx, from: string, to
 
         statements += 1;
 
-        if (!target) {
+        // An install a duplicate drop already claimed reads `uninstalling` (the claim below sets it, and a lapsed lease keeps it). It is
+        // finished as a duplicate even when the new account's twin is gone since: moving a half-dismantled install over would leave it
+        // `uninstalling` for good. The drop's detaches and link deletes are what the person's own uninstall does.
+        if (!target && install.status !== "uninstalling") {
             // The install's links move first, a few a call, and the install last: a merge stopped between two calls leaves the install
             // still the guest's, found again by the next call, never an install whose links name another account.
             const links = await ctx.db.pluginItems.findMany({ consistency: "primary", limit: PLUGIN_MERGE_CHILDREN + 1, where: { installId, userId: from } });
@@ -2448,7 +2451,7 @@ export const mergePluginInstallsPage = async (ctx: MutationCtx, from: string, to
         // The new account's install is being uninstalled (a live lease): dropping the guest's install as a duplicate would leave neither
         // once that uninstall finishes. It waits; when the install is gone its slot is free and the guest's install moves. A lapsed
         // uninstall is not waited for: a stalled one must not block the merge forever, so that install still counts as the duplicate's twin.
-        if (target.status === "uninstalling" && target.leaseUntil !== undefined && target.leaseUntil > ctx.now) {
+        if (target?.status === "uninstalling" && target.leaseUntil !== undefined && target.leaseUntil > ctx.now) {
             busy = true;
 
             continue;

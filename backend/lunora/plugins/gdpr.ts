@@ -103,6 +103,21 @@ export const capPluginsToFile = <Section extends { installs: unknown[]; items: u
     return { ...section, installs, items, slots, truncated: cut };
 };
 
+/**
+ * Keeps only the links whose install is in the exported install list. A guest merge moves an install's links before the install, so
+ * an export that ran between the two reads links of an install it never listed: those are left out and the section is marked cut.
+ */
+export const dropLinksOfUnlistedInstalls = <Section extends { installs: unknown[]; items: unknown[]; truncated: boolean }>(section: Section): Section => {
+    const listed = new Set(section.installs.map((install) => (install as { id?: unknown }).id));
+    const items = section.items.filter((item) => {
+        const { installId } = item as { installId?: unknown };
+
+        return typeof installId !== "string" || listed.has(installId);
+    });
+
+    return items.length === section.items.length ? section : { ...section, items, truncated: true };
+};
+
 /** Rows read per page for the export, installs, links and slots alike. */
 const EXPORT_PAGE = 100;
 

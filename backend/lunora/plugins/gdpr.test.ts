@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { GLOBAL_USER_COLUMNS } from "../lib/account-merge";
-import { collectPluginsForExport, erasePluginsForUser } from "./gdpr";
+import { collectPluginsForExport, dropLinksOfUnlistedInstalls, erasePluginsForUser } from "./gdpr";
 
 const USER = "user-a";
 const OTHER = "user-b";
@@ -242,5 +242,26 @@ describe("collectPluginsForExport", () => {
         expect(slots[0]).toEqual({ createdAt: 4, pluginSlug: "p-0", userId: USER });
         expect(await handler(ctx, { cursor: "s:", peek: true, userId: USER })).toMatchObject({ hasMore: true });
         expect(await handler(ctx, { cursor: "s:", peek: true, userId: "nobody" })).toMatchObject({ hasMore: false });
+    });
+});
+
+describe("dropLinksOfUnlistedInstalls", () => {
+    it("leaves out a link whose install was not exported, and marks the section as cut", () => {
+        const section = {
+            installs: [{ id: "i1" }],
+            items: [
+                { entryKey: "skill:a", installId: "i1" },
+                { entryKey: "skill:b", installId: "guest-install" },
+            ],
+            truncated: false,
+        };
+
+        expect(dropLinksOfUnlistedInstalls(section)).toEqual({ installs: [{ id: "i1" }], items: [{ entryKey: "skill:a", installId: "i1" }], truncated: true });
+    });
+
+    it("returns the section as it is when every link names an exported install", () => {
+        const section = { installs: [{ id: "i1" }], items: [{ entryKey: "skill:a", installId: "i1" }], truncated: false };
+
+        expect(dropLinksOfUnlistedInstalls(section)).toBe(section);
     });
 });

@@ -121,4 +121,21 @@ describe("generateExportFile and the plugin rows", () => {
         expect(file.plugins.truncated).toBe(true);
         expect(file.plugins.items).toHaveLength(1);
     });
+
+    it("leaves out a link whose install the export did not list, and marks the section as cut", async () => {
+        const file = await exportWith(() => {
+            return {
+                installs: [{ id: "i1" }],
+                items: [
+                    { entryKey: "skill:a", installId: "i1" },
+                    { entryKey: "skill:b", installId: "guest-install" },
+                ],
+                readBytes: 10,
+                slots: [],
+            };
+        });
+
+        expect(file.plugins.items).toEqual([{ entryKey: "skill:a", installId: "i1" }]);
+        expect(file.plugins.truncated).toBe(true);
+    });
 });

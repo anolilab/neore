@@ -320,7 +320,7 @@ export const detachDropped = async (
 };
 
 /**
- * Whether a linked child's recorded hash differs from the hash of its entry in the file repair finishes at. Links are read again: the
+ * Whether a linked child's live content differs from the hash of its entry in the file repair finishes at. Links are read again: the
  * steps above may have settled a pending hash. A child that is still missing is excluded (it is made from the file, so it will match).
  */
 const anyOutdated = async (
@@ -334,9 +334,25 @@ const anyOutdated = async (
     }
 
     const { page } = await ctx.db.pluginItems.findMany({ consistency: "primary", where: { installId } });
+    const skills = await pluginSkillsByKey(ctx, installId);
+    const skillKeys: SkillKeyCache = new Map([...skills].map(([entryKey, skill]) => [skill._id as string, entryKey] as const));
 
-    // A linked child the file no longer has (a dropped group chat whose thread still exists) is outdated too.
-    return page.some((row) => row.state === "created" && !skip.includes(row.entryKey) && entryHashes.get(row.entryKey) !== row.contentHash);
+    // The child's live content, not the stored link hash: an edit by the person keeps the install partial. A linked child the file no
+    // longer has (a dropped group chat whose thread still exists) is outdated too. A group chat keeps the stored hash: its live hash
+    // names its participants by entry key, and a deleted skill (made again, then remapped, after this step) would read as an edit.
+    for (const row of page) {
+        if (row.state !== "created" || skip.includes(row.entryKey)) {
+            continue;
+        }
+
+        const current = row.kind === "group" ? row.contentHash : await liveHashOf(ctx, installId, row, skillKeys, skills);
+
+        if (entryHashes.get(row.entryKey) !== current) {
+            return true;
+        }
+    }
+
+    return false;
 };
 
 /**

@@ -564,6 +564,29 @@ describe("repair", () => {
             });
         });
 
+        it("is partial when the person edited a linked child, though the link still holds the file's hash", async () => {
+            const first = await install();
+            const skillId = await linkedSkill(first, "skill:keep");
+            const live = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
+            const fileHash = await skillRowHash(live);
+
+            await run(async (context) => {
+                const link = await context.db.pluginItems.findFirst({ where: { installId: first.installId } });
+
+                await context.db.patch("pluginItems", link._id, { contentHash: fileHash });
+            });
+            await run(async (context) => await context.db.patch("skills", skillId, { instructions: "The person's own edit." }));
+            await run(async (context) => await context.runMutation(markNeedsRepair, { generation: first.generation, installId: first.installId }));
+
+            const file = new Map([["skill:keep", fileHash]]);
+            const result = await run(async (context) => await repairRows(context, OWNER, SLUG, new Set(file.keys()), file));
+
+            expect(result).toMatchObject({ outdated: true, status: "installed" });
+            expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: first.installId } }))).toMatchObject({
+                partial: true,
+            });
+        });
+
         it("handles a bounded number of dropped children per call and says when more remain", async () => {
             const first = await install();
 

@@ -25,7 +25,7 @@ import { collectAcpSessionPages } from "../acp/gdpr";
 import { BROWSER_EXPORT_BYTES, browserExportPageKey, readAllBrowserPages } from "../browser/export-pages";
 import { readAllTaskSuggestionPages, taskSuggestionsExportPageKey, taskSuggestionsSectionBudget } from "../tasks/export-pages";
 import { collectAllFeedback } from "../feedback/gdpr";
-import { capPluginsToFile } from "../plugins/gdpr";
+import { capPluginsToFile, dropLinksOfUnlistedInstalls } from "../plugins/gdpr";
 import { collectAllTriggers } from "../triggers/export-pages";
 import { attachProjectRuleFiles, collectAllOwnedProjects, collectAllRepositories } from "../projects/export-pages";
 import {
@@ -845,7 +845,7 @@ export const generateExportFile = internalAction
 
         // The plugin installs and links (`plugins/gdpr.ts`), read here a page per query so no workflow step result carries them, within
         // what the ACP sessions left of the read budget; past it the section is marked as cut, as the neighbours' are.
-        const plugins: { installs: unknown[]; items: unknown[]; slots: unknown[]; truncated: boolean } = {
+        let plugins: { installs: unknown[]; items: unknown[]; slots: unknown[]; truncated: boolean } = {
             installs: [],
             items: [],
             slots: [],
@@ -883,6 +883,9 @@ export const generateExportFile = internalAction
 
             cursor = page.continueCursor;
         }
+
+        // A link whose install was not listed (a merge moved it between the reads) is not exported.
+        plugins = dropLinksOfUnlistedInstalls(plugins);
 
         // The project repositories share the action's read budget with the ACP sessions and the plugin rows. Their rows cannot be cut
         // short, so a set too large for what is left fails with PAYLOAD_TOO_LARGE (a floor keeps a small set exportable even past

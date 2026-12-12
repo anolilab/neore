@@ -15,10 +15,18 @@ const sameContent = (
 
 /**
  * Inserts the revision for a skill's live content when its newest history row holds other content, then moves `currentVersion` to it.
+ * The revision is built from the row read here, and the version write is refused when the row changed since (an edit from another
+ * shard), so an owner's edit is never recorded as the plugin's revision; the throw rolls the history row back with the shard.
  * The version moves after the row is written, and before the caller settles the link, so a throw in between leaves the link pending and
  * a retry finds the row missing again.
  */
-export const recordMissingRevision = async (ctx: MutationCtx, skill: Doc<"skills">): Promise<void> => {
+export const recordMissingRevision = async (ctx: MutationCtx, snapshot: Doc<"skills">): Promise<void> => {
+    const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: snapshot._id } });
+
+    if (!skill) {
+        return;
+    }
+
     const newest = await ctx.db
         .query("skillHistory")
         .withIndex("by_skill_version", (q) => q.eq("skillId", skill._id))
@@ -42,5 +50,5 @@ export const recordMissingRevision = async (ctx: MutationCtx, skill: Doc<"skills
         variables: skill.variables,
         version,
     });
-    await patchRow(ctx.db, "skills", skill, { currentVersion: version });
+    await patchRow(ctx.db, "skills", skill, { currentVersion: version }, (previous) => previous.updatedAt === skill.updatedAt);
 };

@@ -237,13 +237,17 @@ const repairClaimed = async (
     }
 
     if (!takeover) {
-        if (current.generation === claimed) {
+        // `repairRows` ended the repair itself (generation moved on from the claim, lease released) when it finished or settled the
+        // install. The generation returned is the one that step wrote, never a fresh read: another operation may have claimed since.
+        const ended = result.status === "installed" || (settledUpdate && !result.moreDropped);
+
+        if (!ended) {
             await release(install.status === "installing" ? "needs-repair" : install.status);
         }
 
         return {
             existing,
-            generation: current.generation,
+            generation: ended ? claimed + 1 : claimed,
             installId,
             kept: result.kept,
             linked: result.linked,
