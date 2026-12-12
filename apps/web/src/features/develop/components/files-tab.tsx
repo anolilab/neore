@@ -642,6 +642,18 @@ const FilesTabContent = ({
             {t`Try again`}
         </Button>
     );
+
+    // A later page that fails leaves the earlier ones on screen, with the failure below them.
+    if (failure && listed.length === 0) {
+        return (
+            <div className="space-y-3" ref={listRoot} tabIndex={-1}>
+                {apartSection}
+                <FailureNotice label={hostLabel} status={failure} />
+                {retryButton}
+            </div>
+        );
+    }
+
     // The mismatch button goes as the read starts (a removed control drops focus to the document): the panel keeps it. The failure
     // buttons stay on screen, disabled, and are left as they are.
     const mismatchRetryButton = (
@@ -657,17 +669,6 @@ const FilesTabContent = ({
             {t`Try again`}
         </Button>
     );
-
-    // A later page that fails leaves the earlier ones on screen, with the failure below them.
-    if (failure && listed.length === 0) {
-        return (
-            <div className="space-y-3" ref={listRoot} tabIndex={-1}>
-                {apartSection}
-                <FailureNotice label={hostLabel} status={failure} />
-                {retryButton}
-            </div>
-        );
-    }
 
     const strayThreads = threadGroups.stray;
     const strayDrafts = draftGroups.stray;
