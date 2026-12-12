@@ -8,8 +8,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
-import { takeThreadRunSeq } from "../agent/table-writes";
-import { addChunk, insertPersistentStream, takeMediaReplyRunSeq } from "./streaming/persistent/library";
+import { saveEditedSiblingHandler } from "../agent/branches";
+import { saveMessages } from "../agent/client/messages";
+import { addMessagesHandler } from "../agent/messages";
+import { addChunk, insertPersistentStream } from "./streaming/persistent/library";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -53,6 +55,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 
 beforeAll(async () => {
     registerModule(registry, "chat_functions", await import("./functions"));
+    registerModule(registry, "agent_messages", await import("../agent/messages"));
     registerModule(registry, "agent_streams", await import("../agent/streams"));
     registerModule(registry, "chat_streaming_persistent_library", await import("./streaming/persistent/library"));
 }, 60_000);
@@ -280,8 +283,20 @@ describe("stopRun", () => {
         const threadId = await runningThread();
         const ended = await insertStream(threadId, "done");
 
-        // What `saveEditedSibling` does when an edit is saved: its reply streams through another table, with no stream row.
-        await run(async (context) => await takeThreadRunSeq(context.db, threadId as never));
+        // An edit saved from the app: its reply streams through another table, with no stream row.
+        await run(async (context) => {
+            const { messages } = await addMessagesHandler(context, {
+                messages: [{ message: { content: [{ text: "question", type: "text" }], role: "user" }, status: "success" }],
+                threadId: threadId as never,
+                userId: OWNER,
+            });
+
+            await saveEditedSiblingHandler(context, {
+                message: { content: [{ text: "question, edited", type: "text" }], role: "user" },
+                originalMessageId: messages[0]!._id as never,
+                userId: OWNER,
+            });
+        });
 
         await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
     });
@@ -290,10 +305,40 @@ describe("stopRun", () => {
         const threadId = await runningThread();
         const ended = await insertStream(threadId, "done");
 
-        // What a media job does before it saves its pending reply (`savePendingMediaMessage`): it has no stream row either.
-        await run(async (context) => await context.runMutation(takeMediaReplyRunSeq, { threadId }));
+        // What a media job saves (`savePendingMediaMessage`): a pending reply to the prompt, with no stream row.
+        await run(async (context) => {
+            const { messages } = await addMessagesHandler(context, {
+                messages: [{ message: { content: [{ text: "draw a cat", type: "text" }], role: "user" }, status: "success" }],
+                threadId: threadId as never,
+                userId: OWNER,
+            });
+
+            // Through the client wrapper the media job calls, so a dropped `takesRunSeq` on the way to `addMessages` fails here.
+            const runMutation = vi.spyOn(context, "runMutation");
+
+            await saveMessages(context, {
+                failPendingSteps: true,
+                messages: [{ content: [{ text: "__IMAGE_GENERATING__", type: "text" }], role: "assistant" }],
+                metadata: [{ status: "pending" }],
+                promptMessageId: messages[0]!._id,
+                takesRunSeq: true,
+                threadId,
+            });
+
+            // One mutation saves the row and moves the counter: split in two, a text run started between them would read replaced.
+            expect(runMutation).toHaveBeenCalledOnce();
+        });
 
         await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
+    });
+
+    it("keeps the latest run when a save that would take a run number inserts nothing", async () => {
+        const threadId = await runningThread();
+        const ended = await insertStream(threadId, "done");
+
+        await run(async (context) => await saveMessages(context, { messages: [], takesRunSeq: true, threadId }));
+
+        await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "finished", status: "done", stopped: false });
     });
 
     it("reads a failed run as error, though its last chunk closed the stream as done", async () => {

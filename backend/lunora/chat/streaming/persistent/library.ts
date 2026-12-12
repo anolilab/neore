@@ -133,12 +133,6 @@ export const createStream = internalMutation
     })
     .mutation(async ({ args, ctx }) => await insertPersistentStream(ctx, args));
 
-/** A chat media reply (image, audio, video) has no stream row; it takes the thread's next run number so a stop reads earlier runs as replaced. */
-export const takeMediaReplyRunSeq = internalMutation
-    .input({ threadId: v.string().max(MAX_LENGTH.id) })
-    .output(v.number())
-    .mutation(async ({ args, ctx }) => await takeThreadRunSeq(ctx.db, args.threadId as Id<"threads">));
-
 /**
  * Whether a run may start writing `stream`: only once, and only while nothing
  * has finished it. Pure, so the redelivery rule is testable without a database.

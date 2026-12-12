@@ -56,7 +56,7 @@ import { resolveThreadReadAccess } from "./thread-read-access";
 import { isLockedWithoutProof, isUnlockProofValid } from "./thread-passcode";
 import { getStreamingMessagesWithMetadata } from "./streams";
 import { insertVector, searchVectors } from "./vector/index";
-import { deleteVectorRow } from "./table-writes";
+import { deleteVectorRow, takeThreadRunSeq } from "./table-writes";
 import { findVectorRow, validateVectorDimension, type VectorTableId, type VectorTableName, vVectorId } from "./vector/tables";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { admittedThreadDb } from "./admitted-thread-db";
@@ -188,6 +188,8 @@ const addMessagesArgs = {
     promptMessageId: v.optional(v.id("messages")),
     /** The streamed run that saves: refused here, in the same transaction as the rows, once a newer run holds its stream. */
     runHold: v.optional(vRunHold),
+    /** A new chat reply with no stream row (a media reply): it takes the thread's next run number in the same transaction as its rows. */
+    takesRunSeq: v.optional(v.literal(true)),
     threadId: v.id("threads"),
     userId: v.optional(v.string()),
 };
@@ -219,6 +221,7 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
         pendingMessageId,
         promptMessageId,
         runHold,
+        takesRunSeq,
         ...rest
     } = args;
 
@@ -456,6 +459,11 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
         const now = Date.now();
 
         await context.db.patch("threads", threadId, { updatedAt: now, ...(fromUser === true && { lastUserMessageAt: now }) });
+    }
+
+    // Only for a reply that was saved: an empty batch starts nothing.
+    if (takesRunSeq === true && insertedAny) {
+        await takeThreadRunSeq(context.db, threadId);
     }
 
     return { messages: toReturn.map((item) => publicMessage(item)) };
