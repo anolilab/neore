@@ -311,6 +311,10 @@ const listItem = (label: string, action?: string, onAction?: () => void): HTMLLI
     return item;
 };
 
+/** Asked before account guidance is switched on: the agent can run commands and write files, so it could copy the text into one. */
+const guidanceConfirmation = (where: string): string =>
+    `Let Neore send your skills and project rule files to the coding agents on ${where}, beside your messages? A coding agent can run commands and write files there, so it could copy that text into a file or a commit. Your saved messages never include it.`;
+
 // Each change is built from the settings as they stand when its turn comes, so a quick second edit cannot overwrite the first.
 const update = async (change: (latest: SettingsView) => Record<string, unknown>): Promise<void> => {
     const previous = state.saves;
@@ -452,6 +456,8 @@ const hostCard = (host: HostView): HTMLElement => {
     const networkBox = document.createElement("input");
     const forward = document.createElement("label");
     const forwardBox = document.createElement("input");
+    const guidance = document.createElement("label");
+    const guidanceBox = document.createElement("input");
 
     card.setAttribute("aria-label", host.name);
     heading.textContent = host.name;
@@ -618,6 +624,20 @@ const hostCard = (host: HostView): HTMLElement => {
     forward.className = "check";
     forward.append(forwardBox, " Forward my SSH agent to this server (takes effect on the next connection)");
 
+    guidanceBox.type = "checkbox";
+    guidanceBox.checked = host.acpContext;
+    guidanceBox.addEventListener("change", async () => {
+        if (guidanceBox.checked && !await globalThis.neoreDevice.confirm(guidanceConfirmation(host.name))) {
+            guidanceBox.checked = false;
+
+            return;
+        }
+
+        await updateHost(host.deviceId, { acpContext: guidanceBox.checked });
+    });
+    guidance.className = "check";
+    guidance.append(guidanceBox, " Let Neore send my skills and project rules to coding agents on this server");
+
     const row = document.createElement("div");
 
     row.className = "row";
@@ -630,7 +650,7 @@ const hostCard = (host: HostView): HTMLElement => {
     sharingNote.textContent = sharing ?? "";
     sharingNote.hidden = sharing === null;
 
-    card.append(heading, where, sharingNote, actions, folders, row, sandbox, network, forward, serverAgentsSection(host, { button, listItem, run: hostAction, status }));
+    card.append(heading, where, sharingNote, actions, folders, row, sandbox, network, forward, guidance, serverAgentsSection(host, { button, listItem, run: hostAction, status }));
 
     if (state.terminalAvailable && state.terminalServerReason !== null) {
         const why = document.createElement("p");
@@ -753,6 +773,7 @@ const renderSettings = (): void => {
     setHidden("unpair", !view.paired);
 
     ($("require-sandbox") as HTMLInputElement).checked = view.requireShellSandbox;
+    ($("acp-context") as HTMLInputElement).checked = view.acpContext;
     const shellNetwork = $("shell-network") as HTMLSelectElement;
 
     tierSelectState(shellNetwork, view);
@@ -1083,6 +1104,21 @@ $("require-sandbox").addEventListener("change", async (event) => {
 
     await update(() => {
         return { requireShellSandbox: required };
+    });
+});
+
+$("acp-context").addEventListener("change", async (event) => {
+    const checkbox = event.target as HTMLInputElement;
+    const allowed = checkbox.checked;
+
+    if (allowed && !await globalThis.neoreDevice.confirm(guidanceConfirmation("this computer"))) {
+        checkbox.checked = false;
+
+        return;
+    }
+
+    await update(() => {
+        return { acpContext: allowed };
     });
 });
 

@@ -74,6 +74,8 @@
   server. Each `AcpManager` reports through the one `SleepLock` from its session change callback (not the debounced timer)
   and in `killAll`; a blocker that throws is logged and never fails a turn.
 
+- **Account guidance beside a send** (`acp/context-frame.ts`, `acp_send` `context`, off until the `device` window's switch turns it on, per computer and per server): the agent gets TWO prompt blocks, the framed guidance (fixed preamble; fence token that is not in the text, retried) and then the typed text, so the turn, the observer, the posted `turn_start` and the saved message stay the typed text alone. The only copy on disk is the held send's signed envelope, gone once it is acted on. `HostCommands.outcomeOf` answers a call it already holds or is running from its receipt BEFORE the core's fresh refusal (`context_off`): the first outcome stands and the switch judges new work only; turning it off removes held sends that carry guidance and fails their turns (`EarlySends.withdrawContext`). A send queued behind a running turn keeps the guidance it was accepted with.
+
 - **Window look** (`appearance.ts`, `app-menu.ts`, `menu-delivery.ts`; the event order is in their headers): site windows
   start hidden. Never a bare `show()` on an unrevealed window (`maximize()` shows one on Windows and Linux): reveal through
   `bringForward`, which applies the saved maximized state. A window closed before its reveal stays hidden until

@@ -151,6 +151,7 @@ const registryFetch = vi.hoisted(() => vi.fn());
 const { registerDeviceIpc } = await import("./index");
 const { HostCommands } = await import("../acp/commands");
 const { ServerAgents } = await import("../acp/servers");
+const { CONTEXT_SWITCHED_OFF } = await import("../acp/early-sends");
 const { dialog } = await import("electron");
 const { REGISTRY_FIXTURE, SHA } = await import("../acp/fixtures/registry");
 const { REGISTRY_URL } = await import("../acp/registry");
@@ -541,6 +542,7 @@ describe("copy diagnostics", () => {
             {
                 acpAgents: [],
                 acpConsents: [],
+                acpContext: false,
                 address: "build.example.com",
                 agentsSupported: true,
                 allowShellNetwork: false,
@@ -784,6 +786,65 @@ describe("coding agents on a server", () => {
         await vi.waitFor(() => expect(core.acpSpawnPlanAsync).toHaveBeenCalledWith("claude", "/srv/app"));
         expect(core.acpHostSpawnPlan).not.toHaveBeenCalled();
         expect(core.hostAgentStart).not.toHaveBeenCalled();
+    });
+
+    describe("a message held with account guidance", () => {
+        const HELD_ENVELOPE = JSON.stringify({ callId: "c9", threadId: "t9", tool: "acp_send" });
+        const send = (extra: Record<string, unknown>): string =>
+            JSON.stringify({
+                callId: "c9",
+                command: { context: "GUIDANCE", kind: "send", sessionId: "s9", text: "go", turnId: "u9" },
+                expiresAt: Date.now() + 60_000,
+                refusal: null,
+                ...extra,
+            });
+        let posts: { events: { error?: string; kind: string; reason?: string }[]; turnId?: string }[];
+
+        beforeEach(() => {
+            posts = [];
+            vi.stubGlobal(
+                "fetch",
+                vi.fn(async (_url: unknown, init?: { body?: string }) => {
+                    const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+
+                    posts.push(JSON.parse(payload) as (typeof posts)[number]);
+
+                    return Response.json({ ended: false, next: 0, threadId: "thread-1" });
+                }),
+            );
+            core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "desk-1", platform: "macos" }));
+            invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        });
+
+        const turnEnds = (): { error?: string; kind: string; reason?: string }[] => posts.filter((post) => post.turnId === "u9").flatMap((post) => post.events.filter((event) => event.kind === "turn_end"));
+
+        it("is removed, and its turn fails, when the switch for a server goes off, and not when it goes on", async () => {
+            core.settingsGet.mockReturnValue(JSON.stringify(SERVER_VIEW));
+            core.acpPrepare.mockReturnValue(send({ deviceId: "srv-1", server: "build-box" }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+            expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "accepted");
+
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { acpContext: true, deviceId: "srv-1" } });
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { deviceId: "srv-other", roots: [] } });
+            expect(turnEnds()).toEqual([]);
+
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { acpContext: false, deviceId: "srv-1" } });
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+        });
+
+        it("is removed, and its turn fails, when the switch for this computer goes off", async () => {
+            core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+            expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "accepted");
+
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: true, roots: ["/x"] });
+            expect(turnEnds()).toEqual([]);
+
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false });
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+            // The change itself went to the core as the window sent it: the core saves it and reports it in the signed manifest.
+            expect(core.settingsUpdate).toHaveBeenLastCalledWith(JSON.stringify({ acpContext: false }));
+        });
     });
 
     it("refuses a command for a server that is no longer paired before anything is planned", async () => {

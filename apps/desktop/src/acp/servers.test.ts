@@ -196,6 +196,52 @@ describe("coding agents on a server", () => {
         expect(turnEnd?.summary).toBeUndefined();
     });
 
+    /** The `params` of each `session/prompt` the agent on the server received, whole. */
+    const promptsReceived = (): { prompt: { text: string; type: string }[] }[] =>
+        scratch.log().flatMap(({ received }) => (received?.method === "session/prompt" ? [received.params as { prompt: { text: string; type: string }[] }] : []));
+
+    it("hands a server's agent the guidance as a block of its own in front of the typed text, and posts the typed text alone", async () => {
+        const { servers } = setup();
+        const runtime = servers.get(SERVER);
+        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+
+        // The send command's path: the server's own early sends, not the manager.
+        expect(runtime.early.submit({ context: "GUIDANCE-TEXT", sessionId, text: "hello", turnId: "turn-1" }, { callId: "c1", expiresAt: Date.now() + 60_000, threadId: "thread-1" })).toBe(
+            "accepted",
+        );
+        await expect.poll(() => posts.some(({ post }) => post.events.some((event) => event.kind === "turn_end")), { timeout: 8000 }).toBe(true);
+
+        const [request] = promptsReceived();
+
+        expect(request?.prompt).toHaveLength(2);
+        expect(request?.prompt[0]?.text).toContain("GUIDANCE-TEXT");
+        expect(request?.prompt[1]).toEqual({ text: "hello", type: "text" });
+        // What the backend is told about the turn holds the typed text and nothing of the guidance.
+        expect(JSON.stringify(posts)).toContain("hello");
+        expect(JSON.stringify(posts)).not.toContain("GUIDANCE-TEXT");
+        expect(scratch.violations()).toEqual([]);
+    });
+
+    it("takes a guidance block of the largest size down the connection whole, and a send without one stays a single block", async () => {
+        const { servers } = setup();
+        const runtime = servers.get(SERVER);
+        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+        const largest = `${"rule line\n".repeat(6553)}${"x".repeat(64 * 1024 - 65_530)}`;
+
+        expect(Buffer.byteLength(largest)).toBe(64 * 1024);
+        runtime.early.submit({ context: largest, sessionId, text: "hello", turnId: "turn-1" }, { callId: "c1", expiresAt: Date.now() + 60_000, threadId: "thread-1" });
+        await expect.poll(() => posts.filter(({ post }) => post.events.some((event) => event.kind === "turn_end")).length, { timeout: 8000 }).toBe(1);
+        runtime.early.submit({ sessionId, text: "hello", turnId: "turn-2" }, { callId: "c2", expiresAt: Date.now() + 60_000, threadId: "thread-1" });
+        await expect.poll(() => posts.filter(({ post }) => post.events.some((event) => event.kind === "turn_end")).length, { timeout: 8000 }).toBe(2);
+
+        const [guided, plain] = promptsReceived();
+
+        expect(guided?.prompt[0]?.text).toContain(largest);
+        expect(guided?.prompt[1]?.text).toBe("hello");
+        expect(plain?.prompt).toEqual([{ text: "hello", type: "text" }]);
+        expect(scratch.violations()).toEqual([]);
+    });
+
     it("builds a runtime only for a server this computer speaks for, and spawns nothing for any other", async () => {
         const { servers } = setup();
 

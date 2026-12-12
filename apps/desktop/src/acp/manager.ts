@@ -518,8 +518,9 @@ export class AcpManager {
         return this.sessions.get(sessionId)?.summary().status;
     }
 
-    public send(sessionId: string, prompt: string, turnId?: string): SendResult {
-        return this.require(sessionId).send(prompt, turnId);
+    /** `context` is the account guidance the backend sent beside the prompt (`acp/context-frame.ts`): the agent's request carries it, nothing else does. */
+    public send(sessionId: string, prompt: string, turnId?: string, context?: string): SendResult {
+        return this.require(sessionId).send(prompt, turnId, undefined, undefined, undefined, undefined, context);
     }
 
     /**

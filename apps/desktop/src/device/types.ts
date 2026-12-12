@@ -128,6 +128,8 @@ export interface HostView {
     /** The coding agents registered for this server (their commands are paths on it) and the folders each is approved for. */
     acpAgents: { args: string[]; command: string; envNames: string[]; install: null; key: string; label: string }[];
     acpConsents: { agentKey: string; folderId: string; folderLabel: string; folderPath: string }[];
+    /** Whether the backend may hand this server's coding agents a block of account guidance (skills, project rules) with a prompt. */
+    acpContext: boolean;
     address: string;
     /** Whether the host software on the server runs coding agents; null while not connected. */
     agentsSupported: boolean | null;
@@ -199,6 +201,8 @@ export interface McpServerStatus {
 
 export interface SettingsView {
     accountLabel: string | null;
+    /** Whether the backend may hand this computer's coding agents a block of account guidance (skills, project rules) with a prompt. Off until the person turns it on here. */
+    acpContext: boolean;
     allowRules: string[];
     /** `shellNetwork === "on"`; kept for the Rust view's older readers. */
     allowShellNetwork: boolean;

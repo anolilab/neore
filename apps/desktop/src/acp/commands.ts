@@ -47,7 +47,7 @@ export type AcpCommand =
     | { keepQueue?: boolean; kind: "cancel"; sessionId: string; turnId: string }
     | { directory: string; folderId: string; folderLabel: string; folderPath: string; kind: "clone"; url: string }
     | { kind: "permissionAnswer"; optionId: string; requestId: string; sessionId: string }
-    | { kind: "send"; sessionId: string; text: string; turnId: string }
+    | { context?: string; kind: "send"; sessionId: string; text: string; turnId: string }
     | { kind: "setConfig"; optionId?: string; sessionId: string; valueId: string }
     | {
           agentKey: string;
@@ -295,12 +295,10 @@ export class HostCommands {
     }
 
     private async outcomeOf(prepared: Prepared, envelope: string, signature: string): Promise<string> {
-        if (prepared.command === null) {
-            // The core would not allow it: nothing was acted on, so there is nothing to remember.
-            return prepared.refusal ?? "refused";
-        }
-
         const { callId } = prepared;
+        // What this call already came to is answered before the core's fresh verdict: a setting changed since (the switch for
+        // account guidance, a consent) judges new work only, and a send that was accepted, held or running is not refused
+        // for it on redelivery. The core's refusal always carries the call id, so this needs no other signal.
         const running = this.handling.get(callId);
 
         if (running !== undefined) {
@@ -313,6 +311,11 @@ export class HostCommands {
             // A redelivery: the first delivery got as far as its receipt and is not run again. Carried out, it is
             // acknowledged; refused, it is refused the same way, since the call must end as it did the first time.
             return known.refusal ?? ACCEPTED;
+        }
+
+        if (prepared.command === null) {
+            // The core would not allow it: nothing was acted on, so there is nothing to remember.
+            return prepared.refusal ?? "refused";
         }
 
         const first = this.receive(prepared.command, appliedOf(prepared, envelope), { envelope, signature });

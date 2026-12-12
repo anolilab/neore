@@ -1238,4 +1238,32 @@ mod tests {
             ALREADY_ANSWERED
         );
     }
+
+    #[test]
+    fn a_send_prepared_while_the_switch_was_on_is_refused_under_its_own_call_id_once_it_goes_off() {
+        let (state, _dir, _) = state_with_context("context-redelivery", true);
+        let signed = call("acp_send", send_input(json!("guidance")));
+        let first = state.acp_prepare(&signed).unwrap();
+
+        assert!(first.command.is_some());
+
+        state
+            .settings_update(serde_json::from_value(json!({ "acpContext": false })).unwrap())
+            .unwrap();
+
+        // The same signed call delivered again (a lapsed lease) is judged by the setting as it is now. Its refusal still
+        // names the call, so the desktop can answer from the receipt it already holds before it reads the refusal: the
+        // first outcome stands, and the switch decides new work only.
+        let again = state.acp_prepare(&signed).unwrap();
+
+        assert!(again.command.is_none());
+        assert_eq!(again.refusal.as_deref(), Some(CONTEXT_OFF));
+        assert_eq!(again.call_id, first.call_id);
+
+        // The result of the first outcome is still signed for that call: signing checks the call, not the setting.
+        let result = result_of(&state.acp_sign(&signed, "accepted").unwrap());
+
+        assert_eq!(result["status"], "completed");
+        assert_eq!(result["callId"], json!(first.call_id));
+    }
 }

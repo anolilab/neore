@@ -31,6 +31,7 @@ const SECRETS = [
 const host: HostView = {
     acpAgents: [{ args: ["--token", "sk-live-abcdefghijklmnopqrstuvwxyz"], command: "/Users/ada/bin/agent", envNames: ["API_KEY"], install: null, key: "k", label: "Agent" }],
     acpConsents: [{ agentKey: "k", folderId: "f", folderLabel: "secret-project", folderPath: "/Users/ada/secret-project" }],
+    acpContext: false,
     address: "build.example.com",
     agentsSupported: true,
     allowShellNetwork: false,
@@ -66,6 +67,7 @@ const host: HostView = {
 
 const view: SettingsView = {
     accountLabel: "ada@example.com",
+    acpContext: false,
     allowRules: ["shell_run:git push --token=ghp_abcdefghijklmnopqrstuvwxyz0123456789"],
     allowShellNetwork: false,
     auditPath: "/Users/ada/Library/Application Support/Neore/audit.log",

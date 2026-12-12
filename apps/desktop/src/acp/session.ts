@@ -92,6 +92,8 @@ export type SendResult = { position: number; status: "queued" } | { status: "sta
 interface QueuedPrompt {
     /** Judges the prompt again right before it runs, once it has waited its turn; throws to refuse it ({@link AgentSession.send}). */
     beforeRun?: () => Promise<void>;
+    /** The account guidance that rides beside `prompt` for the agent only ({@link AgentSession.send}). */
+    context?: string;
     /** In front of `prompt` for the agent only ({@link AgentSession.send}). */
     handoff?: string;
     /** Called when the queue is dropped (a Stop, or the session failing) while the prompt still waits in it: it never ran, and was not judged. */
@@ -561,6 +563,8 @@ export class AgentSession {
      * `onDropped` is called instead when the queue is dropped while the prompt still waits in it (a Stop): `beforeRun` never ran for it.
      * `handoff` is the chat's pending handoff, put in front of the prompt in what the agent is sent and nowhere else: the window, the length
      * limit and the backend's record of the turn's text stay the typed prompt alone, and the observer is told the turn carried it.
+     * `context` is the account guidance the backend sent beside the prompt: a block of its own in front of the prompt for the agent
+     * only (`promptParams`). Like the handoff it is kept out of the turn, the observer and everything the window or the backend is told.
      */
     public send(
         prompt: string,
@@ -569,6 +573,7 @@ export class AgentSession {
         beforeRun?: () => Promise<void>,
         onDropped?: () => void,
         handoff?: string,
+        context?: string,
     ): SendResult {
         if (this.status === "ended") {
             throw new Error("this session has ended");
@@ -592,7 +597,7 @@ export class AgentSession {
 
         // Right after a cancelled turn the agent may still flush that turn's output: a prompt waits out the pause.
         if (this.status === "busy" || Date.now() < this.settleUntil) {
-            this.queue.push({ beforeRun, handoff, onDropped, onTurn, prompt, turnId });
+            this.queue.push({ beforeRun, context, handoff, onDropped, onTurn, prompt, turnId });
 
             // Busy is set before the window is told, so a sleep lock that reads the status sees the queued turn at once.
             if (this.status !== "busy") {
@@ -605,7 +610,7 @@ export class AgentSession {
             return { position: this.queue.length, status: "queued" };
         }
 
-        this.run(prompt, turnId, onTurn, handoff);
+        this.run(prompt, turnId, onTurn, handoff, context);
 
         return { status: "started" };
     }
@@ -1035,10 +1040,10 @@ export class AgentSession {
         }
 
         this.status = "idle";
-        this.run(next.prompt, next.turnId, next.onTurn, next.handoff);
+        this.run(next.prompt, next.turnId, next.onTurn, next.handoff, next.context);
     }
 
-    private run(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void, handoff?: string): void {
+    private run(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void, handoff?: string, context?: string): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff);
 
         if (this.options.observer !== undefined && this.options.folderIsRemote !== true) {
@@ -1059,13 +1064,16 @@ export class AgentSession {
         });
         onTurn?.(turn.id);
         this.options.onChange();
-        this.prompt(turn);
+        this.prompt(turn, context);
     }
 
-    /** `session/prompt`: its response is the end of the turn. */
-    private async prompt(turn: Turn): Promise<void> {
+    /** `session/prompt`: its response is the end of the turn. The guidance is only in the request, never in `turn`. */
+    private async prompt(turn: Turn, context?: string): Promise<void> {
         try {
-            const response = await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, turn.handoff === undefined ? turn.user : `${turn.handoff}\n\n${turn.user}`));
+            const response = await this.connection.request(
+                METHOD.prompt,
+                promptParams(this.agentSessionId, turn.handoff === undefined ? turn.user : `${turn.handoff}\n\n${turn.user}`, context),
+            );
             const reason = isRecord(response) ? response.stopReason : undefined;
 
             // The agent answered, so a cancel's grace period is over: its timer must not end a stopped agent while the killed
@@ -1175,7 +1183,7 @@ export class AgentSession {
         if (next === undefined) {
             this.options.onChange();
         } else {
-            this.run(next.prompt, next.turnId, next.onTurn, next.handoff);
+            this.run(next.prompt, next.turnId, next.onTurn, next.handoff, next.context);
         }
     }
 

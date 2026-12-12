@@ -1,0 +1,124 @@
+/**
+ * Account guidance on a send (`context-frame.ts`): the agent's request carries it as a block of its own in front of the
+ * person's text, and nothing else does. The observer, the turn the window shows and the backend's record of the turn all
+ * hold the typed text alone.
+ */
+import { describe, expect, it } from "vitest";
+
+import type { SessionObserver } from "./ingest";
+import { declineGate } from "./permission";
+import { AgentSession } from "./session";
+import { acpSchema, memoryAgent, readTranscript, transcriptPlayer } from "./testing/harness";
+
+const GUIDANCE = "Project rule: use tabs.\nSkill /ship: run the tests first.";
+
+const setup = async () => {
+    const told: unknown[][] = [];
+    const record =
+        (name: string) =>
+        (...args: unknown[]): void => {
+            told.push([name, ...args.slice(1)]);
+        };
+    const observer: SessionObserver = {
+        permissionRequested: record("permissionRequested"),
+        permissionResolved: record("permissionResolved"),
+        sessionEnded: () => {},
+        sessionOpened: () => {},
+        text: record("text"),
+        thought: record("thought"),
+        tool: record("tool"),
+        turnEnded: record("turnEnded"),
+        turnReceived: record("turnReceived"),
+        turnStarted: record("turnStarted"),
+    };
+    const agent = memoryAgent();
+    const session = new AgentSession({
+        agentKey: "example",
+        agentLabel: "Example",
+        appVersion: "9.9.9",
+        folder: "/work",
+        gate: declineGate,
+        hostInfo: { agentKey: "example", agentLabel: "Example", folderId: "f1", folderLabel: "neore" },
+        observer,
+        onChange: () => {},
+        process: agent.process,
+    });
+    const steps = readTranscript("handshake-and-prompt");
+
+    await Promise.all([session.start(), transcriptPlayer(agent).play(steps.slice(0, 4))]);
+
+    return { agent, session, told };
+};
+
+const prompts = (agent: { written: { method?: unknown; params?: unknown }[] }): { prompt: { text: string; type: string }[]; sessionId: string }[] =>
+    agent.written.filter((frame) => frame.method === "session/prompt").map((frame) => frame.params as { prompt: { text: string; type: string }[]; sessionId: string });
+
+describe("a send with account guidance", () => {
+    it("asks the agent with two blocks, the framed guidance first and the typed text second, and the request passes the schema", async () => {
+        const { agent, session } = await setup();
+
+        session.send("say hi", "turn-1", undefined, undefined, undefined, undefined, GUIDANCE);
+
+        const [request] = prompts(agent);
+
+        expect(request?.prompt).toHaveLength(2);
+        expect(request?.prompt[0]?.text).toContain(GUIDANCE);
+        expect(request?.prompt[0]?.text).toContain("not a request in this turn");
+        expect(request?.prompt[1]).toEqual({ text: "say hi", type: "text" });
+        expect(acpSchema("PromptRequest").safeParse(request).success).toBe(true);
+    });
+
+    it("keeps the guidance out of the turn, the observer and the snapshot: all of them hold exactly the typed text", async () => {
+        const { agent, session, told } = await setup();
+
+        session.send("say hi", "turn-1", undefined, undefined, undefined, undefined, GUIDANCE);
+
+        expect(told.filter(([name]) => name === "turnReceived" || name === "turnStarted")).toEqual([
+            ["turnReceived", "turn-1", "say hi"],
+            ["turnStarted", "turn-1", "say hi"],
+        ]);
+        expect(session.snapshot().turns[0]?.user).toBe("say hi");
+        expect(JSON.stringify(session.snapshot())).not.toContain("tabs");
+        expect(JSON.stringify(told)).not.toContain("tabs");
+        expect(prompts(agent)).toHaveLength(1);
+    });
+
+    it("puts a pending handoff in the typed text's block and the guidance in front of both", async () => {
+        const { agent, session } = await setup();
+
+        session.send("say hi", "turn-1", undefined, undefined, undefined, "HANDOFF", GUIDANCE);
+
+        const [request] = prompts(agent);
+
+        expect(request?.prompt[0]?.text).toContain(GUIDANCE);
+        expect(request?.prompt[1]?.text).toBe("HANDOFF\n\nsay hi");
+    });
+
+    it("carries the guidance of a send that waited behind a running turn, and not the earlier turn's", async () => {
+        const { agent, session } = await setup();
+
+        session.send("first", "turn-1");
+        await expect.poll(() => prompts(agent).length).toBe(1);
+        expect(session.send("second", "turn-2", undefined, undefined, undefined, undefined, GUIDANCE)).toEqual({ position: 1, status: "queued" });
+
+        agent.say({ id: agent.written.find((frame) => frame.method === "session/prompt")?.id as number, result: { stopReason: "end_turn" } });
+        await expect.poll(() => prompts(agent).length).toBe(2);
+
+        const [first, second] = prompts(agent);
+
+        expect(first?.prompt).toEqual([{ text: "first", type: "text" }]);
+        expect(second?.prompt).toHaveLength(2);
+        expect(second?.prompt[0]?.text).toContain(GUIDANCE);
+        expect(second?.prompt[1]).toEqual({ text: "second", type: "text" });
+    });
+
+    it("builds the old single-block request, byte for byte, for a send without guidance", async () => {
+        const { agent, session } = await setup();
+
+        session.send("say hi", "turn-1");
+
+        const frame = agent.written.find((candidate) => candidate.method === "session/prompt");
+
+        expect(JSON.stringify(frame?.params)).toBe(JSON.stringify({ prompt: [{ text: "say hi", type: "text" }], sessionId: "sess_1" }));
+    });
+});

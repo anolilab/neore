@@ -19,7 +19,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSave
 import { cloneRepo, CloneRuns } from "../acp/clone";
 import type { AcpCommand, AppliedCall } from "../acp/commands";
 import { HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
-import { EarlySends, NEVER_OPENED } from "../acp/early-sends";
+import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sends";
 import { HookApprovals } from "../acp/hooks/approvals";
 import { AcpImporter } from "../acp/import";
 import { HostPoster } from "../acp/ingest";
@@ -419,8 +419,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             },
             log: (message) => console.error(message),
             observer: requireHost(core),
-            send: (sessionId, text, turnId) => {
-                requireAcp().send(sessionId, text, turnId);
+            send: (sessionId, text, turnId, context) => {
+                requireAcp().send(sessionId, text, turnId, context);
             },
             statusOf: (sessionId) => state.acp?.statusOf(sessionId),
         });
@@ -838,14 +838,25 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.settingsUpdate, async (update) => {
         const json = readSettingsUpdate(update);
+        const { acpContext, host, unpair } = JSON.parse(json) as { acpContext?: unknown; host?: { acpContext?: unknown; deviceId?: unknown }; unpair?: unknown };
 
         // Unpairing forgets every server and its secret: their sessions end first, while the end of each turn can be signed.
-        if ((JSON.parse(json) as { unpair?: unknown }).unpair === true) {
+        if (unpair === true) {
             await state.servers?.removeAll();
         }
 
-        // The core emits `changed` itself, so the site resends its manifest.
+        // The core emits `changed` itself, so the site resends its manifest (this computer's and each server's, which reports `acpContext`).
         const view = requireTransport().settingsUpdate(json);
+
+        // Guidance switched off: a message still held for its session with guidance in it is removed and fails, rather than reaching the
+        // agent later. What was already handed to a session ran under the setting it was accepted with (`acp/commands.ts#outcomeOf`).
+        if (acpContext === false) {
+            state.early?.withdrawContext(CONTEXT_SWITCHED_OFF);
+        }
+
+        if (host?.acpContext === false && typeof host.deviceId === "string" && state.servers?.isServer(host.deviceId) === true) {
+            state.servers.get(host.deviceId).early.withdrawContext(CONTEXT_SWITCHED_OFF);
+        }
 
         // A server's shared folders may have shrunk, and the core dropped the approvals outside them: the agents that
         // were started under those approvals stop.

@@ -238,7 +238,10 @@ const heldEnvelope = (callId: string, command: AcpCommand, expiresAt?: number): 
         callId,
         command,
         expiresAt,
-        input: command.kind === "send" ? { sessionId: command.sessionId, text: command.text, turnId: command.turnId } : { sessionId: "sessionId" in command ? command.sessionId : "" },
+        input:
+            command.kind === "send"
+                ? { ...command.context !== undefined && { context: command.context }, sessionId: command.sessionId, text: command.text, turnId: command.turnId }
+                : { sessionId: "sessionId" in command ? command.sessionId : "" },
         refusal: null,
         threadId: "t1",
         tool: command.kind === "start" ? "acp_start" : "acp_send",
@@ -636,6 +639,126 @@ describe("a command held until its session opens", () => {
 
         await make(applied).recover();
         expect(applied).toEqual([]);
+    });
+});
+
+describe("a send with account guidance", () => {
+    const GUIDED: AcpCommand = { ...SEND, context: "GUIDANCE-TEXT" };
+
+    /** The same signed call delivered again after the switch went off: the core now answers `context_off` for it. */
+    const redelivered = async (target: HostCommands, callId: string): Promise<string> =>
+        outcomeOf(await target.execute(envelopeFor(callId, null, "context_off"), "sig"));
+
+    it("keeps the guidance in the log only while the send is held, and the typed text with it, never after it was acted on", async () => {
+        const held = make([], { apply: () => HELD });
+
+        await deliverHeld(held, "c1", GUIDED);
+        // The signed envelope is the only copy, and a replay after a restart needs it whole.
+        expect(open()).toContain("GUIDANCE-TEXT");
+        expect(open()).toContain("fix it");
+
+        await held.finished("c1");
+
+        expect(open()).not.toContain("GUIDANCE-TEXT");
+        expect(open()).not.toContain("fix it");
+
+        // A send for an open session is acted on at once: its log entry loses the envelope in the same step.
+        const applied: AcpCommand[] = [];
+
+        await deliverHeld(make(applied), "c2", GUIDED);
+        expect(applied).toEqual([GUIDED]);
+        expect(open()).not.toContain("GUIDANCE-TEXT");
+        expect(open()).toContain("c2");
+    });
+
+    it("answers a send that was accepted and is held from its receipt when it is delivered again after the switch went off", async () => {
+        const applied: AcpCommand[] = [];
+        const commands = make(applied, { apply: () => HELD });
+
+        expect(await deliverHeld(commands, "c1", GUIDED)).toBe("accepted");
+
+        // The core now answers a fresh `context_off` for the same signed call.
+        expect(await redelivered(commands, "c1")).toBe("accepted");
+        expect(open()).toContain("GUIDANCE-TEXT");
+    });
+
+    it("answers a send that is still being acted on with that outcome, not with the fresh refusal", async () => {
+        const release: { go?: () => void } = {};
+        const commands = make([], {
+            apply: async () => {
+                await new Promise<void>((resolve) => {
+                    release.go = resolve;
+                });
+
+                return "accepted";
+            },
+        });
+        const first = deliverHeld(commands, "c1", GUIDED);
+
+        await vi.waitFor(() => expect(release.go).toBeDefined());
+
+        const second = redelivered(commands, "c1");
+
+        release.go?.();
+        expect(await Promise.all([first, second])).toEqual(["accepted", "accepted"]);
+    });
+
+    it("answers a send that was carried out, and one that was refused, as it did the first time", async () => {
+        const commands = make([]);
+
+        expect(await deliverHeld(commands, "done", GUIDED)).toBe("accepted");
+        expect(await redelivered(commands, "done")).toBe("accepted");
+
+        const refusing = make([], {
+            apply: () => {
+                throw new Error("this session has ended");
+            },
+        });
+
+        expect(await deliverHeld(refusing, "no", GUIDED)).toBe("this session has ended");
+        expect(await redelivered(refusing, "no")).toBe("this session has ended");
+    });
+
+    it("refuses a new send with the core's reason, and leaves no receipt, while the switch is off", async () => {
+        const applied: AcpCommand[] = [];
+        const signed = await make(applied).execute(envelopeFor("fresh", null, "context_off"), "sig");
+
+        expect(outcomeOf(signed)).toBe("context_off");
+        expect(applied).toEqual([]);
+        expect(() => readFileSync(receiptFile, "utf8")).toThrow();
+    });
+
+    it("fails a held send after a restart with the core's reason when the switch went off meanwhile, and drops its envelope", async () => {
+        await make([], { apply: () => HELD }).execute(heldEnvelope("start", START), "sig");
+        await make([], { apply: () => HELD }).execute(heldEnvelope("send", GUIDED), "sig");
+
+        const applied: AcpCommand[] = [];
+        const refused: { reason: string; send: unknown }[] = [];
+        const restarted = new HostCommands({
+            apply: (command) => {
+                applied.push(command);
+
+                return "accepted";
+            },
+            core: {
+                acpPrepare: (envelope: string): string => {
+                    const { callId } = JSON.parse(envelope) as { callId: string };
+
+                    return callId === "send" ? fakeCore({ command: null, refusal: "context_off" }).acpPrepare(envelope) : fakeCore({}).acpPrepare(envelope);
+                },
+                acpSign: fakeCore({}).acpSign,
+            },
+            log: () => undefined,
+            receiptFile,
+            refused: (send, reason) => {
+                refused.push({ reason, send });
+            },
+        });
+
+        await restarted.recover();
+        expect(applied.map((command) => command.kind)).toEqual(["start"]);
+        expect(refused).toEqual([{ reason: "context_off", send: { sessionId: "s1", threadId: "t1", turnId: "u1" } }]);
+        expect(open()).not.toContain("GUIDANCE-TEXT");
     });
 });
 

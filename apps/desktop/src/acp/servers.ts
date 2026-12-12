@@ -334,8 +334,8 @@ export class ServerAgents {
             finished: options.finished,
             log: options.log,
             observer: poster,
-            send: (sessionId, text, turnId) => {
-                acp.send(sessionId, text, turnId);
+            send: (sessionId, text, turnId, context) => {
+                acp.send(sessionId, text, turnId, context);
             },
             statusOf: (sessionId) => acp.statusOf(sessionId),
         });
