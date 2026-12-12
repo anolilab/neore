@@ -54,6 +54,31 @@ describe(buildPreviewSrcdoc, () => {
         expect(document.body.firstElementChild?.outerHTML).toBe("<p>body</p>");
     });
 
+    it("gives the page neore.reply, which posts a reply message to the parent", () => {
+        const bridge = parse(buildPreviewSrcdoc("<p>x</p>", "html")).head.querySelector("script")?.textContent ?? "";
+        const posted: unknown[] = [];
+        const postMessage = (message: unknown): void => {
+            posted.push(message);
+        };
+        const frame = {
+            addEventListener: () => undefined,
+            console: { error: () => undefined, warn: () => undefined },
+            neore: undefined as unknown,
+            parent: { postMessage },
+        };
+
+        // Runs the bridge as the frame would, with the globals it reads standing in for the window.
+        // eslint-disable-next-line sonarjs/code-eval -- the bridge is a script for another window; it is run here against fakes
+        new Function("window", "parent", "console", "addEventListener", bridge)(frame, frame.parent, frame.console, frame.addEventListener);
+
+        const { reply } = frame.neore as { reply: (text: unknown) => void };
+
+        reply("Option B");
+        reply(7);
+
+        expect(posted).toStrictEqual([{ source: PREVIEW_MESSAGE_SOURCE, text: "Option B", type: "reply" }]);
+    });
+
     it("leaves the artifact content untouched", () => {
         const content = '<script>console.log("</script>")</script><p>&amp;</p>';
 

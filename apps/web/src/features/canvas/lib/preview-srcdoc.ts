@@ -83,7 +83,9 @@ export const PREVIEW_MESSAGE_MAX_LENGTH = 2000;
 
 /**
  * Runs inside the frame. Forwards `console.error`/`console.warn`, uncaught
- * errors, unhandled rejections and CSP violations to the parent. Target origin
+ * errors, unhandled rejections and CSP violations to the parent, and gives the
+ * page `neore.reply(text)`, which asks the parent to put `text` in the thread's
+ * composer (`preview-reply.ts` says what the parent takes). Target origin
  * is `*` because the frame's own origin is opaque; the payload is only text the
  * artifact already contains, and the parent authenticates by `event.source`.
  */
@@ -121,6 +123,14 @@ const BRIDGE_SCRIPT = `(function () {
   });
   addEventListener("securitypolicyviolation", function (event) {
     send("warn", ["Blocked by preview policy (" + event.effectiveDirective + "):", event.blockedURI || "inline"]);
+  });
+  window.neore = Object.freeze({
+    reply: function (text) {
+      if (typeof text !== "string") return;
+      try {
+        parent.postMessage({ source: SOURCE, type: "reply", text: text }, "*");
+      } catch (e) {}
+    }
   });
 })();`;
 
