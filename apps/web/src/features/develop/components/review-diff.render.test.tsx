@@ -92,6 +92,9 @@ describe("DraftComment", () => {
 });
 
 const EARLIER_REVISION = /from an earlier revision/;
+const COMMENT_ON_LINE = /^Comment on line/;
+const TWO = /two/;
+const CHANGED_TEXT = /changed/;
 const OTHER_BASE = /another base branch/;
 const UNVERIFIED = /could not be verified/;
 const NO_LONGER_SHOWN = /no longer shows that line/;
@@ -516,14 +519,34 @@ describe("ReviewDiff: new comments on a retained diff", () => {
         expect(saveComment).not.toHaveBeenCalled();
     });
 
-    it("replaces a line's actions when a refresh puts other text at that line's side and number, though the position is the same", () => {
+    it("replaces only the action of the line whose text changed at the same side and number, and leaves the other lines' actions as they are", () => {
         const first = { ...props, patch: "@@ -0,0 +1,2 @@\n+one\n+two\n" };
         const { rerender } = render(<ReviewDiff {...first} headSha={"a".repeat(40)} />);
-        const before = screen.getByRole("button", { name: "Comment on line 2" });
+        const lineOne = screen.getByRole("button", { name: "Comment on line 1" });
+        const lineTwo = screen.getByRole("button", { name: "Comment on line 2" });
+
+        expect(screen.getByText(TWO)).toBeTruthy();
 
         rerender(<ReviewDiff {...first} headSha={"a".repeat(40)} patch={"@@ -0,0 +1,2 @@\n+one\n+changed\n"} />);
 
-        expect(screen.getByRole("button", { name: "Comment on line 2" })).not.toBe(before);
+        // The line that did not change keeps its very button; the changed line's is a new one, for the new text, and the old text is gone.
+        expect(screen.getByRole("button", { name: "Comment on line 1" })).toBe(lineOne);
+        expect(screen.getByRole("button", { name: "Comment on line 2" })).not.toBe(lineTwo);
+        expect(screen.getAllByRole("button", { name: COMMENT_ON_LINE })).toHaveLength(2);
+        expect(screen.getByText(CHANGED_TEXT)).toBeTruthy();
+        expect(screen.queryByText(TWO)).toBeNull();
+    });
+
+    it("leaves keyboard focus on another line's action when a different line's action is replaced", () => {
+        const first = { ...props, patch: "@@ -0,0 +1,2 @@\n+one\n+two\n" };
+        const { rerender } = render(<ReviewDiff {...first} headSha={"a".repeat(40)} />);
+        const lineOne = screen.getByRole("button", { name: "Comment on line 1" });
+
+        lineOne.focus();
+        rerender(<ReviewDiff {...first} headSha={"a".repeat(40)} patch={"@@ -0,0 +1,2 @@\n+one\n+changed\n"} />);
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(lineOne);
     });
 
     it("saves nothing, and pins no commit, from a composer that is open when the page goes stale", async () => {
