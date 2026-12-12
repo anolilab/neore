@@ -8,8 +8,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
-import { takeThreadRunSeq } from "../agent/table-writes";
-import { addChunk, insertPersistentStream, takeMediaReplyRunSeq } from "./streaming/persistent/library";
+import { saveEditedSiblingHandler } from "../agent/branches";
+import { addMessagesHandler } from "../agent/messages";
+import { addChunk, insertPersistentStream } from "./streaming/persistent/library";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -280,8 +281,20 @@ describe("stopRun", () => {
         const threadId = await runningThread();
         const ended = await insertStream(threadId, "done");
 
-        // What `saveEditedSibling` does when an edit is saved: its reply streams through another table, with no stream row.
-        await run(async (context) => await takeThreadRunSeq(context.db, threadId as never));
+        // An edit saved from the app: its reply streams through another table, with no stream row.
+        await run(async (context) => {
+            const { messages } = await addMessagesHandler(context, {
+                messages: [{ message: { content: [{ text: "question", type: "text" }], role: "user" }, status: "success" }],
+                threadId: threadId as never,
+                userId: OWNER,
+            });
+
+            await saveEditedSiblingHandler(context, {
+                message: { content: [{ text: "question, edited", type: "text" }], role: "user" },
+                originalMessageId: messages[0]!._id as never,
+                userId: OWNER,
+            });
+        });
 
         await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
     });
@@ -290,8 +303,22 @@ describe("stopRun", () => {
         const threadId = await runningThread();
         const ended = await insertStream(threadId, "done");
 
-        // What a media job does before it saves its pending reply (`savePendingMediaMessage`): it has no stream row either.
-        await run(async (context) => await context.runMutation(takeMediaReplyRunSeq, { threadId }));
+        // What a media job saves (`savePendingMediaMessage`): a pending reply to the prompt, with no stream row.
+        await run(async (context) => {
+            const { messages } = await addMessagesHandler(context, {
+                messages: [{ message: { content: [{ text: "draw a cat", type: "text" }], role: "user" }, status: "success" }],
+                threadId: threadId as never,
+                userId: OWNER,
+            });
+
+            await addMessagesHandler(context, {
+                failPendingSteps: true,
+                messages: [{ message: { content: [{ text: "__IMAGE_GENERATING__", type: "text" }], role: "assistant" }, status: "pending" }],
+                promptMessageId: messages[0]!._id as never,
+                takesRunSeq: true,
+                threadId: threadId as never,
+            });
+        });
 
         await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
     });
