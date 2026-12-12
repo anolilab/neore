@@ -328,6 +328,8 @@ export const findThreadsByReference = authQuery
     .query(async ({ args, ctx }) => {
         const linked = await threadsLinkedToReference(ctx, ctx.user.userId, args.query);
 
+        ctx.log.event("source_control.find_threads_by_reference", { found: linked.length });
+
         return linked.map(({ number, repository, thread }) => {
             return {
                 archived: isThreadArchived(thread),

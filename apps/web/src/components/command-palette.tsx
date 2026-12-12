@@ -100,6 +100,8 @@ const MEANING_SEARCH_MAX_CHARS = 2000;
 const MAX_MEANING_HITS = 10;
 /** The meaning hits' key prefix, removed when the palette closes. */
 const MEANING_QUERY_KEY = ["command-palette", "meaning"] as const;
+/** Every cached pull request lookup (`["lunora", path, args, shardKey]`), whatever reference it was for. */
+const LINKED_QUERY_KEY = ["lunora", "source_control_pr_threads:findThreadsByReference"] as const;
 /** How long a query's meaning hits are reused while the palette is open, so editing back to it does not embed it again. */
 const MEANING_CACHE_MS = 60_000;
 /** The longest delay setTimeout accepts; a timer capped by it re-arms when it fires (the effect reads `now`). */
@@ -280,11 +282,15 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         setProjectFilter(undefined);
     }
 
-    // The meaning hits are kept a minute so editing a query back does not embed it again, but not past the open palette.
+    // The meaning hits are kept a minute so editing a query back does not embed it again, but not past the open palette. Nor are
+    // the pull request lookup's: a chat locked since would otherwise show its old title on the next search for that reference.
     useEffect(() => {
-        if (!isOpen) {
-            queryClient.removeQueries({ queryKey: MEANING_QUERY_KEY });
+        if (isOpen) {
+            return;
         }
+
+        queryClient.removeQueries({ queryKey: MEANING_QUERY_KEY });
+        queryClient.removeQueries({ queryKey: LINKED_QUERY_KEY });
     }, [isOpen, queryClient]);
 
     // A renamed, archived, restored or deleted thread changes the hits, wherever the edit was made, so such a write marks them stale
