@@ -211,6 +211,14 @@ export const pollCodingAgentRun = internalAction
             return null;
         }
 
+        // The key was removed after the run started: waiting would only hold the sandbox, and the user's run slot, idle.
+        if (polled.keyRequested && providerKey === undefined) {
+            await sandbox.kill().catch(() => {});
+            await failRun(ctx, runId, missingKeyMessage(run.agent));
+
+            return null;
+        }
+
         // Read before `finalizeRun` kills the sandbox. A failed read keeps the log this poll has, rather than failing the poll.
         const setupFailedTail =
             polled.status?.kind === "setup-failed"

@@ -21,6 +21,7 @@ import {
     GIT_AUTH_PATH,
     KEY_WANTED_PATH,
     LEGACY_RUN_STATUS_PATH,
+    RUN_DIR,
     parsePullRequestStatus,
     parseRunStatus,
     PROMPT_PATH,
@@ -72,7 +73,8 @@ const CHOWN_TIMEOUT = /timeout (\d+) sudo -n chown -R "\$\(id -u\):\$\(id -g\)" 
 const SCAN_TIMEOUT = /timeout (\d+) sudo -n pkill/u;
 const CLEANUP_ROUNDS = /for _ in ((?:\d ?)+); do timeout/u;
 const UNBOUNDED_PRIVILEGED = /(?<!timeout \d+ )sudo -n (?:chown|pkill)/u;
-const WITHDRAW = /\( flock 9; if \[ -e [^)]*\) 9> \S+key\.lock/u;
+const WITHDRAW = /\( flock -w 10 9 \|\| echo [^)]*\) 9> \S+key\.lock/u;
+const GIT_MODE = /^[0-7]+[0-5][0-5]$/u;
 const CASE_END = / ;;$/u;
 const STOP_CALL = /setup_stop '[^']+'/gu;
 const BRANCH_ERROR = /branch/u;
@@ -394,10 +396,13 @@ describe("buildRunScript", () => {
         expect(script).toContain("could not write the key request");
     });
 
-    const LOCKED = 700;
+    const HAS_FLOCK = ["/usr/bin/flock", "/bin/flock"].some((path) => existsSync(path));
 
-    /** Holds the handoff lock for a while, runs `operation` meanwhile, and reports the files seen while it waited and after. */
-    const underLock = (operation: string, files: string[]): { after: string; during: string } => {
+    /**
+     * A holder takes the lock and signals it has (a file), then blocks on a pipe until told to let go: no sleeps stand in for
+     * its timing. `operation` runs while it is held, without waiting (`-w` becomes `-n`), and again once it is released.
+     */
+    const withHeldLock = (operation: string, files: string[]): { afterFiles: string; duringExit: string; duringFiles: string } => {
         const directory = mkdtempSync(join(tmpdir(), "neore-lock-"));
 
         try {
@@ -407,36 +412,58 @@ describe("buildRunScript", () => {
                 "/bin/bash",
                 [
                     "-c",
-                    `cd ${directory}; : > key-wanted; : > agent-key.stage; ( flock 9; sleep 1 ) 9> key.lock & sleep 0.3; ( ${adapted} ) > /dev/null & sleep 0.4; ${seen}; wait; ${seen}`,
+                    [
+                        `cd ${directory}; mkfifo release; : > key-wanted; : > agent-key.stage`,
+                        "( flock 9; : > ready; read -r _ < release ) 9> key.lock & holder=$!",
+                        "for _ in $(seq 1 400); do [ -e ready ] && break; sleep 0.025; done",
+                        "[ -e ready ] || { echo NOT-READY; exit 1; }",
+                        `( ${adapted.replaceAll("flock -w 10", "flock -n")} ) > /dev/null; echo "exit=$?"; ${seen}`,
+                        'echo go > release; wait "$holder"',
+                        `( ${adapted} ) > /dev/null; ${seen}`,
+                    ].join("\n"),
                 ],
-                { encoding: "utf8", timeout: 10_000 },
+                { encoding: "utf8", timeout: 20_000 },
             );
-            const [during = "", after = ""] = output.split("\n", 2);
+            const [duringExit = "", duringFiles = "", afterFiles = ""] = output.split("\n", 3);
 
-            return { after: after.trim(), during: during.trim() };
+            return { afterFiles: afterFiles.trim(), duringExit: duringExit.trim(), duringFiles: duringFiles.trim() };
         } finally {
             rmSync(directory, { force: true, recursive: true });
         }
     };
 
-    const HAS_FLOCK = ["/usr/bin/flock", "/bin/flock"].some((path) => existsSync(path));
+    it.skipIf(NO_BASH || !HAS_FLOCK)("publishes the key only while it holds the lock, and not at all when the lock cannot be taken", () => {
+        const { afterFiles, duringExit, duringFiles } = withHeldLock(buildKeyPublishCommand(), ["key-wanted", "agent-key.stage", "agent-key"]);
 
-    it.skipIf(NO_BASH || !HAS_FLOCK)("publishes the key only after taking the lock the script withdraws its request under", () => {
-        const { after, during } = underLock(buildKeyPublishCommand(), ["key-wanted", "agent-key.stage", "agent-key"]);
-
-        // While the lock is held, nothing moved; once released, the key was published.
-        expect(during).toBe("key-wanted agent-key.stage");
-        expect(after).toBe("key-wanted agent-key");
-        expect(LOCKED).toBeGreaterThan(0);
+        expect(duringExit).not.toBe("exit=0");
+        expect(duringFiles).toBe("key-wanted agent-key.stage");
+        expect(afterFiles).toBe("key-wanted agent-key");
     });
 
-    it.skipIf(NO_BASH || !HAS_FLOCK)("withdraws the key request only after taking the same lock", () => {
+    it("withdraws the key request inside the same lock, and the script checks the lock works before it asks for a key", () => {
         const withdraw = script.match(WITHDRAW)?.[0] ?? "";
-        const { after, during } = underLock(withdraw, ["key-wanted", "agent-key.stage"]);
 
-        expect(withdraw).toContain("flock 9");
-        expect(during).toBe("key-wanted agent-key.stage");
-        expect(after).toBe("");
+        expect(withdraw).toContain("flock -w 10 9");
+        expect(withdraw.indexOf("flock")).toBeLessThan(withdraw.indexOf("rm -f"));
+        expect(script.indexOf("( flock -w 10 9 ) 9> /home/user/.neore-run/key.lock ||")).toBeLessThan(script.indexOf(`touch ${KEY_WANTED_PATH}`));
+        expect(buildKeyPublishCommand()).toContain("flock -w 10 9 || exit 1;");
+    });
+
+    it.skipIf(NO_BASH || !HAS_FLOCK)("withdraws the key request and any staged key when it can take the lock", () => {
+        const directory = mkdtempSync(join(tmpdir(), "neore-withdraw-"));
+
+        try {
+            const withdraw = (script.match(WITHDRAW)?.[0] ?? "").replaceAll("/home/user/.neore-run", () => directory);
+            const output = execFileSync(
+                "/bin/bash",
+                ["-c", `cd ${directory}; : > key-wanted; : > agent-key.stage; : > agent-key; ${withdraw} > /dev/null; ls`],
+                { encoding: "utf8" },
+            );
+
+            expect(output.trim()).toBe("key.lock");
+        } finally {
+            rmSync(directory, { force: true, recursive: true });
+        }
     });
 
     it("says why the key never arrived when it gives up", () => {
@@ -558,10 +585,51 @@ describe("buildRunScript", () => {
         expect(buildPollCommand(0)).toContain(`[ ! -e ${RUN_STATUS_PATH} ] && [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ]`);
     });
 
-    it("reads the legacy status path too, and owns it so setup cannot forge a status there", () => {
-        expect(buildPollCommand(0)).toContain(`cat ${RUN_STATUS_PATH} 2>/dev/null || cat ${LEGACY_RUN_STATUS_PATH} 2>/dev/null`);
-        expect(script).toContain(`install -m 600 /dev/null ${LEGACY_RUN_STATUS_PATH}`);
-        expect(script.indexOf(`install -m 600 /dev/null ${LEGACY_RUN_STATUS_PATH}`)).toBeLessThan(script.indexOf(setupLine));
+    it("reads the legacy status path only for a run without the private run directory", () => {
+        const poll = buildPollCommand(0);
+
+        expect(poll).toContain(`if [ -d ${RUN_DIR} ]; then cat ${RUN_STATUS_PATH} 2>/dev/null; else cat ${LEGACY_RUN_STATUS_PATH} 2>/dev/null; fi`);
+        // Never consulted when the private directory exists, whatever a stale shared file says.
+        expect(poll).not.toContain(`|| cat ${LEGACY_RUN_STATUS_PATH}`);
+        expect(script).not.toContain(LEGACY_RUN_STATUS_PATH);
+    });
+
+    it("makes the git metadata read-only for the setup user and verifies it, even after a permissive clone umask", () => {
+        const guard = script.split("\n").find((line) => line.includes("-prune -o -exec chown -h")) ?? "";
+
+        expect(guard).toContain("chmod -R go-w /home/user/repo/.git");
+        expect(guard).toContain(`! sudo -n -u ${SETUP_USER} find /home/user/repo/.git -writable -print -quit | grep -q .`);
+
+        if (NO_BASH) {
+            return;
+        }
+
+        const directory = mkdtempSync(join(tmpdir(), "neore-git-mode-"));
+
+        try {
+            execFileSync("/bin/bash", [
+                "-c",
+                `umask 000; mkdir -p ${directory}/.git/hooks; : > ${directory}/.git/config; : > ${directory}/.git/hooks/pre-commit`,
+            ]);
+            execFileSync("/bin/bash", ["-c", `chmod -R go-w ${directory}/.git`]);
+
+            const modes = execFileSync(
+                "/bin/bash",
+                ["-c", `stat -c %a ${directory}/.git ${directory}/.git/hooks ${directory}/.git/config ${directory}/.git/hooks/pre-commit`],
+                {
+                    encoding: "utf8",
+                },
+            );
+
+            expect(
+                modes
+                    .trim()
+                    .split("\n")
+                    .every((mode) => GIT_MODE.test(mode)),
+            ).toBe(true);
+        } finally {
+            rmSync(directory, { force: true, recursive: true });
+        }
     });
 
     it("explains a failed run directory in the log, and drops the key request when the key never comes", () => {

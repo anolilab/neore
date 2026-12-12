@@ -18,6 +18,7 @@ import {
     PR_SCRIPT_PATH,
     PROMPT_PATH,
     READ_CHUNK_BYTES,
+    RUN_DIR,
     RUN_SCRIPT_PATH,
 } from "./commands";
 import { expandSecrets } from "./redact";
@@ -156,8 +157,8 @@ describe("startRun (the async hand-off)", () => {
         expect(onSandbox).toHaveBeenCalledWith("sbx-1");
         expect(sandbox.detached).toHaveLength(1);
         expect(sandbox.detached[0]?.command).toContain(RUN_SCRIPT_PATH);
-        // Nothing ran in the foreground: the agent, clone and install are the script's.
-        expect(sandbox.calls).toHaveLength(0);
+        // Only the private run directory is made in the foreground: the agent, clone and install are the script's.
+        expect(sandbox.calls.map((call) => call.command)).toEqual([`mkdir -p -m 700 ${RUN_DIR}`]);
         expect(sandbox.killed).toBe(0);
     });
 
@@ -270,6 +271,14 @@ describe("pollRun", () => {
         await pollRun(ended, { agent: "codex", offset: 0, providerKey: PROVIDER_KEY, secrets });
 
         expect(ended.files.has(AGENT_KEY_STAGE_PATH)).toBe(false);
+    });
+
+    it("reports that the script waits for a key even when the user has none, so the run can end", async () => {
+        const waiting = fakeSandbox(() => pollOutput("", "", true));
+        const result = await pollRun(waiting, { agent: "codex", offset: 0, secrets });
+
+        expect(result.keyRequested).toBe(true);
+        expect(waiting.files.has(AGENT_KEY_STAGE_PATH)).toBe(false);
     });
 
     it("says when the key hand-over failed, without the key, and tries again next poll", async () => {

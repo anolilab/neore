@@ -50,6 +50,7 @@ import {
     READ_CHUNK_BYTES,
     REPO_DIR,
     RUN_LOG_PATH,
+    RUN_DIR,
     RUN_SCRIPT_PATH,
     SETUP_STEP_LABELS,
     TIMEOUT_EXIT_CODE,
@@ -182,6 +183,13 @@ export const startRun = async (
 
         // No secret in the script's environment: the repository's setup script runs
         // before the agent, and the provider key is handed over by `pollRun` after it.
+        // The private directory is what tells the poller this run uses the current protocol.
+        const prepared = await sandbox.run(`mkdir -p -m 700 ${RUN_DIR}`, { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS });
+
+        if (prepared.exitCode !== 0) {
+            throw new Error("Could not create the run directory in the sandbox.");
+        }
+
         await sandbox.startDetached(`bash ${RUN_SCRIPT_PATH} > ${RUN_LOG_PATH} 2>&1 < /dev/null`, {
             cwd: "/home/user",
             envs: agentEnv(spec.agent),
@@ -196,6 +204,8 @@ export const startRun = async (
 };
 
 export interface PollResult {
+    /** The script is waiting for the provider key. */
+    keyRequested?: boolean;
     /** Byte offset to resume from next time. */
     offset: number;
     /** Set once the script has written its status. */
@@ -258,7 +268,9 @@ export const pollRun = async (
     const status = parseRunStatus(statusLine);
     let keyFailure = "";
 
-    if (!status && keyLine.trim() === KEY_WANTED_MARK && input.providerKey) {
+    const keyRequested = !status && keyLine.trim() === KEY_WANTED_MARK;
+
+    if (keyRequested && input.providerKey) {
         await sandbox.writeFile(AGENT_KEY_STAGE_PATH, input.providerKey);
         const published = await sandbox.run(buildKeyPublishCommand(), { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS });
 
@@ -280,7 +292,13 @@ export const pollRun = async (
     const redacted = redactSecrets(consumed, input.secrets);
     const rendered = input.agent === "claude_code" ? formatClaudeChunk(redacted) : { text: redacted };
 
-    return { offset: input.offset + utf8Length(consumed), ...(status && { status }), ...rendered, text: `${rendered.text}${keyFailure}` };
+    return {
+        offset: input.offset + utf8Length(consumed),
+        ...(keyRequested && { keyRequested }),
+        ...(status && { status }),
+        ...rendered,
+        text: `${rendered.text}${keyFailure}`,
+    };
 };
 
 /** Bytes read from the end of the run log for "Fix setup": far more than the stored tail, so its last lines are whole. */

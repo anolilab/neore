@@ -350,8 +350,9 @@ export const KEY_WANTED_PATH = `${RUN_DIR}/key-wanted`;
 export const AGENT_KEY_PATH = `${RUN_DIR}/agent-key`;
 
 /**
- * Where a script started before the status moved wrote it. The poller still reads it so a run in flight at a deploy
- * is not failed as a timeout; remove once no such run can exist (more than 21 minutes after that deploy).
+ * Where a script started before the status moved wrote it. The poller reads it only for a run without
+ * {@link RUN_DIR}, so a run in flight at a deploy is not failed as a timeout; remove once no such run can exist (more
+ * than 21 minutes after that deploy).
  */
 export const LEGACY_RUN_STATUS_PATH = "/tmp/neore-run.status";
 
@@ -361,12 +362,15 @@ export const AGENT_KEY_STAGE_PATH = `${RUN_DIR}/agent-key.stage`;
 /** Held by the script when it withdraws the key request, and by the poller while it publishes the key. */
 const KEY_LOCK_PATH = `${RUN_DIR}/key.lock`;
 
+/** Neither side waits longer than this for the lock. */
+const LOCK_WAIT_S = 10;
+
 /**
  * Publishes the staged key atomically, but only while the script still waits for it. The script withdraws its
  * request under the same lock, so a key can no longer land after the wait has expired.
  */
 export const buildKeyPublishCommand = (): string =>
-    `( flock 9; if [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ]; then mv -f ${AGENT_KEY_STAGE_PATH} ${AGENT_KEY_PATH}; else rm -f ${AGENT_KEY_STAGE_PATH}; fi ) 9> ${KEY_LOCK_PATH}`;
+    `( flock -w ${String(LOCK_WAIT_S)} 9 || exit 1; if [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ]; then mv -f ${AGENT_KEY_STAGE_PATH} ${AGENT_KEY_PATH}; else rm -f ${AGENT_KEY_STAGE_PATH}; fi ) 9> ${KEY_LOCK_PATH}`;
 
 export const RUN_SCRIPT_PATH = "/tmp/neore-run.sh";
 
@@ -509,7 +513,7 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         '    if [ "$collector_ok" -ne 1 ]; then',
         "      setup_exit=skipped; skip_reason='its output log could not be set up'",
         // The tree goes to the setup user without `.git`: setup never owns, or can write, any of the repository's git data.
-        `    elif timeout ${String(CHOWN_TIMEOUT_S)} sudo -n find ${REPO_DIR} -path ${REPO_DIR}/.git -prune -o -exec chown -h ${SETUP_USER}: {} +; then`,
+        `    elif timeout ${String(CHOWN_TIMEOUT_S)} sudo -n find ${REPO_DIR} -path ${REPO_DIR}/.git -prune -o -exec chown -h ${SETUP_USER}: {} + && chmod -R go-w ${REPO_DIR}/.git && ! sudo -n -u ${SETUP_USER} find ${REPO_DIR}/.git -writable -print -quit | grep -q .; then`,
         // The hand-over above took time of its own: what setup gets is what is left after it, less the reserve.
         `      setup_s=$((${String(budgetSeconds)} - SECONDS - ${String(SETUP_RESERVE_S)}))`,
         `      [ "$setup_s" -gt ${String(SETUP_TIMEOUT_S)} ] && setup_s=${String(SETUP_TIMEOUT_S)}`,
@@ -586,8 +590,6 @@ export const buildRunScript = (input: {
         "#!/bin/bash",
         "set -u",
         `mkdir -p -m 700 ${RUN_DIR} && chmod 700 ${RUN_DIR} || { echo 'could not create the private run directory'; exit 1; }`,
-        // The poller falls back to the legacy status path; owning it keeps the setup user from forging a status there.
-        `install -m 600 /dev/null ${LEGACY_RUN_STATUS_PATH} 2>/dev/null`,
         `chmod 600 ${PROMPT_PATH}`,
         'BASE_PATH="$PATH"',
         `export PATH=${NPM_PREFIX}/bin:$PATH GIT_TERMINAL_PROMPT=0`,
@@ -603,8 +605,10 @@ export const buildRunScript = (input: {
         ...(input.skipRepoSetup ? [`echo ${shellQuote(`repository setup (${REPO_SETUP_FILE}) skipped for this run`)}`] : repoSetupLines(budgetSeconds)),
         `[ "$((${String(budgetSeconds)} - SECONDS))" -lt ${String(MIN_AGENT_S)} ] && finish agent:${String(TIMEOUT_EXIT_CODE)}`,
         // A full disk would fail this write: the space reserved for setup is freed by then, but the failure still gets a cause.
+        // The lock must work before a key is asked for: without it, publishing and withdrawing could race.
+        `( flock -w ${String(LOCK_WAIT_S)} 9 ) 9> ${KEY_LOCK_PATH} || { echo 'the key hand-over lock does not work in this sandbox'; finish setup-failed:agent-key; }`,
         `touch ${KEY_WANTED_PATH} || { echo 'could not write the key request: no space left on the sandbox disk?'; finish setup-failed:agent-key; }`,
-        `while [ ! -s ${AGENT_KEY_PATH} ]; do [ "$((${String(budgetSeconds)} - SECONDS))" -le ${String(MIN_AGENT_S)} ] && { ( flock 9; if [ -e ${AGENT_KEY_STAGE_PATH} ]; then echo 'the provider key was staged but could not be published'; else echo 'no provider key arrived before the time of the run was nearly used up'; fi; rm -f ${KEY_WANTED_PATH} ${AGENT_KEY_STAGE_PATH} ${AGENT_KEY_PATH} ) 9> ${KEY_LOCK_PATH}; finish setup-failed:agent-key; }; sleep 1; done`,
+        `while [ ! -s ${AGENT_KEY_PATH} ]; do [ "$((${String(budgetSeconds)} - SECONDS))" -le ${String(MIN_AGENT_S)} ] && { ( flock -w ${String(LOCK_WAIT_S)} 9 || echo 'the key lock could not be taken; withdrawing without it'; if [ -e ${AGENT_KEY_STAGE_PATH} ]; then echo 'the provider key was staged but could not be published'; else echo 'no provider key arrived before the time of the run was nearly used up'; fi; rm -f ${KEY_WANTED_PATH} ${AGENT_KEY_STAGE_PATH} ${AGENT_KEY_PATH} ) 9> ${KEY_LOCK_PATH}; finish setup-failed:agent-key; }; sleep 1; done`,
         `rm -f ${KEY_WANTED_PATH}; agent_key=$(cat ${AGENT_KEY_PATH}); rm -f ${AGENT_KEY_PATH}`,
         `agent_s=$((${String(budgetSeconds)} - SECONDS)); [ "$agent_s" -lt ${String(MIN_AGENT_S)} ] && finish agent:${String(TIMEOUT_EXIT_CODE)}`,
         `echo ${shellQuote(`$ ${label}`)}`,
@@ -650,7 +654,9 @@ export const buildPollCommand = (offset: number): string => {
         throw new Error("Invalid log offset");
     }
 
-    return `cat ${RUN_STATUS_PATH} 2>/dev/null || cat ${LEGACY_RUN_STATUS_PATH} 2>/dev/null; echo; [ ! -e ${RUN_STATUS_PATH} ] && [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ] && printf ${KEY_WANTED_MARK}; echo; tail -c +${String(offset + 1)} ${RUN_LOG_PATH} 2>/dev/null | head -c ${String(READ_CHUNK_BYTES)}`;
+    // The private directory marks a run of this protocol (the runner creates it before the script starts); only a run
+    // without it, started by the earlier script, is read from the shared legacy path.
+    return `if [ -d ${RUN_DIR} ]; then cat ${RUN_STATUS_PATH} 2>/dev/null; else cat ${LEGACY_RUN_STATUS_PATH} 2>/dev/null; fi; echo; [ ! -e ${RUN_STATUS_PATH} ] && [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ] && printf ${KEY_WANTED_MARK}; echo; tail -c +${String(offset + 1)} ${RUN_LOG_PATH} 2>/dev/null | head -c ${String(READ_CHUNK_BYTES)}`;
 };
 
 /** Stage everything (the agent may also have committed) and diff against the clone's HEAD. */
