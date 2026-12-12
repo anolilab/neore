@@ -207,6 +207,7 @@ const PullRequestView = ({
                                 leftOut={leftOut.files}
                                 pullUrl={detail.url}
                                 showDiff={isHostCapabilityAvailable(host.capabilities, "pullRequest.diff")}
+                                stale={refreshRefused || pull.isError}
                             />
                         )}
                     </TabsContent>

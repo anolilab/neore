@@ -63,6 +63,7 @@ const DiffView = ({
     patchSha,
     path,
     pullUrl,
+    stale = false,
 }: {
     /** The pull request's current base branch: a line links to the host's page only while the patch was compared with it. */
     baseBranch: string;
@@ -83,8 +84,16 @@ const DiffView = ({
     patchSha: string;
     path: string;
     pullUrl: string;
+    /** The pull request on screen is the last one the host confirmed, and a refresh was refused: no line action is offered from it. */
+    stale?: boolean;
 }) => {
-    const fileLink = useDiffFileLink(path, pullUrl, { base: patchBase, baseSha: patchBaseSha, sha: patchSha }, { base: baseBranch, baseSha, sha: headSha });
+    const fileLink = useDiffFileLink(
+        path,
+        pullUrl,
+        { base: patchBase, baseSha: patchBaseSha, sha: patchSha },
+        { base: baseBranch, baseSha, sha: headSha },
+        stale,
+    );
     const { cancelQueued, copiedUrl, copy, outcome } = useCopyLink();
 
     // A copy waiting for the clipboard is dropped once this patch stops offering links, or is another patch: it would copy a line number of other code.

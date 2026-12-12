@@ -295,6 +295,7 @@ const ReviewDiff = ({
     path,
     pullUrl,
     reviewCommitId,
+    stale = false,
     threads,
 }: {
     address: PullRequestAddress;
@@ -328,6 +329,8 @@ const ReviewDiff = ({
     pullUrl: string;
     /** The commit the review is fixed at once it holds comments, `undefined` before: a comment on another commit would be refused then. */
     reviewCommitId?: string;
+    /** The pull request on screen is the last one the host confirmed, and a refresh was refused: no line action is offered from it. */
+    stale?: boolean;
     threads: Thread[];
 }) => {
     const { t } = useLingui();
@@ -344,7 +347,13 @@ const ReviewDiff = ({
         [patchBase, patchBaseSha, patchSha, path, store],
     );
     const lines = useMemo(() => numberDiffLines(patch), [patch]);
-    const fileLink = useDiffFileLink(path, pullUrl, { base: patchBase, baseSha: patchBaseSha, sha: patchSha }, { base: baseBranch, baseSha, sha: headSha });
+    const fileLink = useDiffFileLink(
+        path,
+        pullUrl,
+        { base: patchBase, baseSha: patchBaseSha, sha: patchSha },
+        { base: baseBranch, baseSha, sha: headSha },
+        stale,
+    );
     const { cancelQueued, copiedUrl, copy, outcome } = useCopyLink();
 
     // A copy waiting for the clipboard is dropped once this patch stops offering links, or is another patch: it would copy a line number of other code.
@@ -355,6 +364,7 @@ const ReviewDiff = ({
     const canComment =
         isHostCapabilityAvailable(capabilities, "review.lineComments") &&
         !locked &&
+        !stale &&
         patchSha === headSha &&
         patchBase === baseBranch &&
         patchBaseSha !== undefined &&

@@ -60,6 +60,7 @@ vi.mock("../lib/use-review-messages", () => {
     };
 });
 
+const NOTHING_MERGED = /may be out of date, so nothing was merged/u;
 const UNKNOWN_METHODS = /does not show which ways of merging/u;
 const NATIVE = { degradation: "none", supported: true };
 const capabilities = { groups: { merge: { auto: NATIVE, now: NATIVE } } } as never;
@@ -124,6 +125,6 @@ describe("MergePanel with no merge method allowed", () => {
         fireEvent.click(screen.getByRole("button", { name: "confirm:Turn off" }));
 
         expect(autoMerge.mutateAsync).not.toHaveBeenCalled();
-        expect(screen.getByText(/may be out of date, so nothing was merged/u)).toBeTruthy();
+        expect(screen.getByText(NOTHING_MERGED)).toBeTruthy();
     });
 });
