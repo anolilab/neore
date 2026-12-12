@@ -2862,10 +2862,13 @@ export const getMemoryRetrievalGate = internalQuery
         return { enabled, scopeFilter };
     });
 
+/** A retrieval merges at most a bot's window and the user-wide one. */
+const MAX_WINDOW_VECTORS = CANDIDATE_WINDOW_SIZE * 2;
+
 /**
  * How many of these vector rows were created more than `olderThanMs` ago: old enough to be searchable. The age is the vector's
  * own (a re-embed links a new row; a reconfirmation leaves the old one), and a row that is not there is not counted. For the
- * empty-filter diagnostic, which passes at most one retrieval window of ids.
+ * empty-filter diagnostic, which passes the merged windows' ids (at most {@link MAX_WINDOW_VECTORS}).
  */
 export const countOlderMemoryVectors = internalQuery
     .input({ embeddingIds: v.array(v.string().max(MAX_LENGTH.id)), olderThanMs: v.number() })
@@ -2873,7 +2876,7 @@ export const countOlderMemoryVectors = internalQuery
     .query(async ({ args, ctx }) => {
         let count = 0;
 
-        for (const id of args.embeddingIds.slice(0, CANDIDATE_WINDOW_SIZE)) {
+        for (const id of args.embeddingIds.slice(0, MAX_WINDOW_VECTORS)) {
             const row = await readMemoryVectorRow(ctx.db, id);
 
             if (row !== null && ctx.now - row._creationTime > args.olderThanMs) {

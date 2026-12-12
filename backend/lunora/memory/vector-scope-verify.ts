@@ -215,7 +215,8 @@ const repairPage = async (ctx: ActionCtx, userId: string, entries: Entry[], budg
         userId,
     });
     const stored = new Map(rows.map((row) => [row.id, row.values]));
-    let repaired = 0;
+    const upserted: string[] = [];
+    let exhausted = false;
 
     for (const entry of missing) {
         const values = stored.get(entry.vectorId);
@@ -224,10 +225,14 @@ const repairPage = async (ctx: ActionCtx, userId: string, entries: Entry[], budg
             continue;
         }
 
-        // Out of calls: the page is read again by the next run, which finds the rest.
-        if (!spend(budget)) {
-            return { exhausted: true, repaired };
+        // Out of calls, keeping two for the check below: the page is read again by the next run, which finds the rest.
+        if (budget.calls + 3 > RUN_CALL_BUDGET) {
+            exhausted = true;
+
+            break;
         }
+
+        spend(budget);
 
         await ctx.vectors.upsertNow(INDEX_NAME as Parameters<typeof ctx.vectors.upsertNow>[0], {
             embed: () => values,
@@ -241,10 +246,27 @@ const repairPage = async (ctx: ActionCtx, userId: string, entries: Entry[], budg
                 ...(entry.model_table_userId !== undefined && { model_table_userId: entry.model_table_userId }),
             },
         });
-        repaired += 1;
+        upserted.push(entry.vectorId);
     }
 
-    return { exhausted: false, repaired };
+    // A row deleted, retired, re-embedded or erased between the read and its upsert has its vector in the index again, after the
+    // delete that removed it: asked once more, the ones no longer there are removed again, so a repair never outlives its row.
+    if (upserted.length > 0) {
+        spend(budget, 2);
+
+        const remaining = await ctx.runQuery(internal.memory.vector_scope_verify.memoryVectorValues, {
+            ids: upserted as Id<"embeddings_1024">[],
+            userId,
+        });
+        const still = new Set(remaining.map((row) => row.id));
+        const gone = upserted.filter((id) => !still.has(id));
+
+        if (gone.length > 0) {
+            await ctx.vectors.deleteByIds(INDEX_NAME as Parameters<typeof ctx.vectors.deleteByIds>[0], gone);
+        }
+    }
+
+    return { exhausted, repaired: upserted.length };
 };
 
 /** A page: its read, its `getByIds` and, when something is missing, its stored vectors, before a repair is counted. */

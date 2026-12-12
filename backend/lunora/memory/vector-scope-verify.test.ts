@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registerModule, registeredApi } from "../../test/registered-api";
 import { runInShard } from "../lib/shard-context";
 import schema from "../schema";
-import { getMemoryRetrievalGate } from "./functions";
+import { countOlderMemoryVectors, getMemoryRetrievalGate } from "./functions";
 import {
     isMemoryVectorScopeDone,
     isMemoryVectorScopeVerified,
@@ -99,14 +99,25 @@ interface Upsert {
 }
 
 /** Vectorize with the ids it holds and the key each has; `upsertNow` stores, `getByIds` answers what it holds. */
-const fakeIndex = (held: Record<string, string | undefined>, options: { failGet?: boolean } = {}) => {
+const fakeIndex = (held: Record<string, string | undefined>, options: { afterUpsert?: (ctx: any) => Promise<void>; failGet?: boolean } = {}) => {
+    const holder: { ctx?: any } = {};
+    const deletes: string[] = [];
     const upserts: Upsert[] = [];
     const calls: string[][] = [];
 
     return {
         calls,
+        deletes,
+        holder,
         upserts,
         vectors: {
+            deleteByIds: async (_index: string, ids: string[]) => {
+                deletes.push(...ids);
+
+                for (const id of ids) {
+                    delete held[id];
+                }
+            },
             getByIds: async (_index: string, ids: string[]) => {
                 calls.push(ids);
 
@@ -117,6 +128,7 @@ const fakeIndex = (held: Record<string, string | undefined>, options: { failGet?
                 return ids.flatMap((id) => (id in held ? [{ id, metadata: held[id] === undefined ? {} : { memory_scope: held[id] }, values: [] }] : []));
             },
             upsertNow: async (_index: string, input: Upsert) => {
+                await options.afterUpsert?.(holder.ctx);
                 upserts.push(input);
                 held[input.id] = input.metadata?.memory_scope as string | undefined;
             },
@@ -127,6 +139,7 @@ const fakeIndex = (held: Record<string, string | undefined>, options: { failGet?
 const verify = async (index: ReturnType<typeof fakeIndex>, claimedAt: number, start?: { cursor?: string; dirty: boolean }) =>
     await run(async (ctx) => {
         vi.spyOn(ctx.log, "event").mockImplementation(() => undefined);
+        index.holder.ctx = ctx;
 
         return await verifyMemoryVectorScopeRun(Object.create(ctx, { vectors: { value: index.vectors } }), OWNER, claimedAt, start);
     });
@@ -260,6 +273,30 @@ describe("a late walk whose index upsert failed", () => {
         expect(await filterOn()).toBe(true);
     });
 
+    it("removes a repaired vector again when its memory was deleted between the read and the upsert", async () => {
+        const { claimedAt, memoryId, vectorId } = await run(async (ctx) => {
+            const seeded = await seedMemory(ctx);
+            const memory = await ctx.db.query("memories").first();
+
+            return { claimedAt: await claimWalkDone(ctx), memoryId: memory._id, vectorId: seeded };
+        });
+        // The memory (and its vector row) goes while the upsert is in flight.
+        const index = fakeIndex(
+            {},
+            {
+                afterUpsert: async (ctx) => {
+                    await ctx.db.delete("memories", memoryId);
+                    await ctx.db.delete("embeddings_1024", vectorId);
+                },
+            },
+        );
+
+        await verify(index, claimedAt);
+
+        expect(index.upserts.map((upsert) => upsert.id)).toEqual([vectorId]);
+        expect(index.deletes).toEqual([vectorId]);
+    });
+
     it("repairs a vector the index holds with another key", async () => {
         const { claimedAt, vectorId } = await run(async (ctx) => {
             const seeded = await seedMemory(ctx);
@@ -378,6 +415,19 @@ describe("from the walk's end to the gate", () => {
         expect(index.upserts[0]).toMatchObject({ id: lost, metadata: { memory_scope: "u" } });
         expect(await verify(index, armed!)).toMatchObject({ repaired: 0, verified: true });
         expect(await filterOn()).toBe(true);
+    });
+});
+
+describe("the empty-filter diagnostic's window", () => {
+    it("counts a vector in the second merged window (past one window's worth of ids)", async () => {
+        const count = await run(async (ctx) => {
+            const real = await seedMemory(ctx);
+            const ids = [...Array.from({ length: 150 }, (_, index) => `no-such-vector-${String(index)}`), real];
+
+            return await ctx.runQuery(countOlderMemoryVectors, { embeddingIds: ids, olderThanMs: -1 });
+        });
+
+        expect(count).toBe(1);
     });
 });
 
