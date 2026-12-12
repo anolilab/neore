@@ -518,6 +518,9 @@ mod tests {
         assert_eq!(loaded.pairing.as_ref().unwrap().device_id, "lc-desktop");
         assert_eq!(loaded.hosts.len(), 1);
         assert_eq!(loaded.hosts[0].device_id, "lc-host");
+        // Their secrets came through too (moved to the keychain and read back): an upgrade must not leave either unpaired.
+        assert_eq!(loaded.pairing.as_ref().unwrap().secret, "lc-secret");
+        assert_eq!(loaded.hosts[0].secret, "lc-host-secret");
         assert!(!loaded.acp_context);
         assert!(!loaded.hosts[0].acp_context);
     }
