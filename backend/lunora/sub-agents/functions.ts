@@ -3327,19 +3327,27 @@ export const listThreadSubAgentRuns = authQuery
             openChildren.map(async (child) => await withThread(await readRuns(child._id, THREAD_RUNS_NESTED_PER_STATUS, THREAD_RUNS_NESTED_MAX))),
         );
 
-        // A run whose child thread is gone (trashed, or not the caller's) is left out: its task is that chat's content, and a locked chat is not shown by it.
+        const headline = (run: RunDoc): string => run.task.split("\n", 1)[0]!.slice(0, WORKER_NAME_MAX);
+
+        const nameOf = (run: RunDoc, thread: Doc<"threads"> | null): string => {
+            if (thread === null) {
+                // A run that never had a child yet is named by its task; one whose child is gone shows no name, as that task is the gone chat's content.
+                return run.childThreadId === undefined ? headline(run) : "";
+            }
+
+            // A title saved blank names nothing a link or a Stop button could be read by, so the task's first line stands in.
+            return !isThreadLocked(thread) && !thread.title?.trim() ? headline(run) : workerName(thread, run);
+        };
+
+        // A run still going whose child is gone stays listed, nameless and without a link, so it can still be stopped; a finished one is left out.
         return [...entries, ...nested.flat()]
-            .filter(({ run, thread }) => run.childThreadId === undefined || thread !== null)
+            .filter(({ run, thread }) => run.childThreadId === undefined || thread !== null || LIVE_RUN_STATUSES.has(run.status))
             .map(({ run, thread }) => {
                 return {
                     childThreadId: thread === null ? null : thread._id,
                     createdAt: run.createdAt,
                     depth: run.depth,
-                    // A title saved blank names nothing a link or a Stop button could be read by, so the task's first line stands in, as for a run with no thread yet.
-                    name:
-                        thread === null || (!isThreadLocked(thread) && !thread.title?.trim())
-                            ? run.task.split("\n", 1)[0]!.slice(0, WORKER_NAME_MAX)
-                            : workerName(thread, run),
+                    name: nameOf(run, thread),
                     parentThreadId: run.parentThreadId,
                     runId: run._id,
                     state: run.status,

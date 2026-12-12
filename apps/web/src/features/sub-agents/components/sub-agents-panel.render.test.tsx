@@ -223,6 +223,17 @@ describe("sub-agents panel", () => {
         expect(document.activeElement?.textContent).toContain("Older");
     });
 
+    it("labels a live run whose chat is gone as a deleted chat, with no link, and can still stop it", async () => {
+        mount([run({ name: "", runId: "gone" })]);
+
+        expect(await screen.findByText("Deleted chat")).toBeTruthy();
+        expect(screen.queryByRole("link")).toBeNull();
+
+        fireEvent.click(screen.getByRole("button", { name: "Stop Deleted chat" }));
+
+        await vi.waitFor(() => expect(harness.cancel).toHaveBeenCalledWith({ runId: "gone" }));
+    });
+
     it("keeps Stop focusable and ignores a second press while the stop is pending", async () => {
         harness.cancel.mockReturnValue(new Promise(() => {}));
         mount([run({ name: "Live", runId: "live" })]);

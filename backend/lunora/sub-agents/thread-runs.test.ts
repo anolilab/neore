@@ -165,15 +165,22 @@ describe("listThreadSubAgentRuns", () => {
         expect(await list()).toMatchObject([{ childThreadId: child, name: "Check the build" }]);
     });
 
-    it("leaves out a run whose child chat is in the trash, so a locked chat's task is not shown", async () => {
+    it("shows a nameless live run for a child chat in the trash, and leaves out a finished one", async () => {
         const locked = await newThread(OWNER, { deleted: true, lockedAt: Date.now(), title: "Secret" });
         const open = await newThread(OWNER, { deleted: true, title: "Gone" });
         const kept = await addRun(leadId, { createdAt: 1, status: "queued", task: "No thread yet" });
+        const live = await addRun(leadId, { childThreadId: locked, createdAt: 3, task: "Private task text" });
 
-        await addRun(leadId, { childThreadId: locked, task: "Private task text" });
-        await addRun(leadId, { childThreadId: open, task: "Other task" });
+        await addRun(leadId, { childThreadId: open, createdAt: 2, status: "succeeded", task: "Other task" });
 
-        expect(await list()).toMatchObject([{ childThreadId: null, name: "No thread yet", runId: kept }]);
+        const runs = await list();
+
+        // Live first: the nameless run, with no link and none of the locked chat's task, then the run that has no thread yet.
+        expect(runs).toMatchObject([
+            { childThreadId: null, name: "", runId: live, state: "running" },
+            { childThreadId: null, name: "No thread yet", runId: kept },
+        ]);
+        expect(JSON.stringify(runs)).not.toContain("Private task text");
     });
 
     it("shows nothing for a chat in the trash", async () => {

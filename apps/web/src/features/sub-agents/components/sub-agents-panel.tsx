@@ -89,8 +89,11 @@ interface RunLineProps {
 }
 
 const RunLine: FC<RunLineProps> = ({ onStopped, openChat, rootThreadId, run, statusLabel }) => {
+    const { t } = useLingui();
     const lineRef = useRef<HTMLDivElement>(null);
-    const { childThreadId, name } = run;
+    const { childThreadId } = run;
+    // A run whose chat is gone comes with no name, as its task is that chat's content.
+    const name = run.name === "" ? t`Deleted chat` : run.name;
 
     return (
         <div className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm" ref={lineRef} tabIndex={-1}>

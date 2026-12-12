@@ -11143,6 +11143,10 @@ msgstr "Mit Dateien löschen"
 msgid "Deleted {0, plural, one {# prompt} other {# prompts}}"
 msgstr "{0, plural, one {# Prompt} other {# Prompts}} gelöscht"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "Deleted chat"
+msgstr "Gelöschter Chat"
+
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Deleted user"
 msgstr "Gelöschter Benutzer"
