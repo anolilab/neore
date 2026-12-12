@@ -854,8 +854,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             state.early?.withdrawContext(CONTEXT_SWITCHED_OFF);
         }
 
-        if (host?.acpContext === false && typeof host.deviceId === "string" && state.servers?.isServer(host.deviceId) === true) {
-            state.servers.get(host.deviceId).early.withdrawContext(CONTEXT_SWITCHED_OFF);
+        if (host?.acpContext === false && typeof host.deviceId === "string") {
+            state.servers?.withdrawContext(host.deviceId, CONTEXT_SWITCHED_OFF);
         }
 
         // A server's shared folders may have shrunk, and the core dropped the approvals outside them: the agents that

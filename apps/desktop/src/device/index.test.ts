@@ -832,6 +832,26 @@ describe("coding agents on a server", () => {
             await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
         });
 
+        it("builds no runtime for a server that has none when its switch goes off, and still reviews its approvals", async () => {
+            core.settingsGet.mockReturnValue(JSON.stringify(SERVER_VIEW));
+            // The servers exist once any command or settings read asked for them; this one has no runtime yet.
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { roots: ["/x"] });
+
+            const get = vi.spyOn(ServerAgents.prototype, "get");
+            const review = vi.spyOn(ServerAgents.prototype, "reviewApprovals");
+
+            try {
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { acpContext: false, deviceId: "srv-1" } });
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { acpContext: false, deviceId: "srv-not-mine" } });
+
+                expect(get).not.toHaveBeenCalled();
+                expect(review).toHaveBeenCalledTimes(2);
+            } finally {
+                get.mockRestore();
+                review.mockRestore();
+            }
+        });
+
         it("is removed, and its turn fails, when the switch for this computer goes off", async () => {
             core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });

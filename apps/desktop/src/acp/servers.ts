@@ -122,6 +122,11 @@ export class ServerAgents {
         return this.get(deviceId).poster;
     }
 
+    /** Fails the messages held with account guidance for a server whose switch went off; a server with no runtime holds none, and none is built. */
+    public withdrawContext(deviceId: string, reason: string): void {
+        this.runtimes.get(deviceId)?.early.withdrawContext(reason);
+    }
+
     /** Ends the sessions the person's approvals for a server no longer cover. */
     public async closeUnapproved(deviceId: string, view: Pick<AcpView, "agents" | "consents">): Promise<void> {
         await this.runtimes.get(deviceId)?.acp.closeUnapproved(view);
