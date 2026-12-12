@@ -172,4 +172,20 @@ describe("a viewed mark made against the comparison the reviewer saw", () => {
 
         expect(await mark(seen)).toEqual({ status: "unconfirmed" });
     });
+
+    it("is refused before any host call when it carries no comparison, as a mark queued by an earlier client does", async () => {
+        const comparison = vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
+        const setViewed = vi.spyOn(DEVELOP_DRIVER, "setViewed").mockImplementation(async (_request, _ref, _path, _viewed, beforeWrite) => {
+            await beforeWrite?.();
+        });
+
+        await expect(
+            harness
+                .withIdentity({ userId: "user-a" })
+                .action(setFileViewed as never, { number: 7, path: "a.ts", repository: "octo/hello", viewed: true } as never),
+        ).rejects.toThrow();
+
+        expect(setViewed).not.toHaveBeenCalled();
+        expect(comparison).not.toHaveBeenCalled();
+    });
 });

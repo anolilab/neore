@@ -168,7 +168,24 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
             const cached = queryClient.getQueryData<{ pages: { comparison?: { baseBranch: string; baseSha: string; headSha: string } }[] }>(queryKey);
             const firstPage = cached?.pages[0];
             const baseline = pageParam > 1 ? (firstReads.current.get(keyText) ?? firstPage?.comparison) : undefined;
-            const page = await getCommits({ ...(address as PullRequestAddress), ...(baseline !== undefined && { expected: baseline }), page: pageParam });
+            // The header on screen was read before the access went: a denial, thrown or returned, reads it again (whether or not this tab
+            // is still open), so merging, editing and review submission wait for an answer instead of staying on over details this
+            // account may no longer see.
+            const page = await getCommits({ ...(address as PullRequestAddress), ...(baseline !== undefined && { expected: baseline }), page: pageParam }).catch(
+                (error: unknown) => {
+                    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
+                    if (codedDenial(error) !== undefined) {
+                        void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+                    }
+
+                    throw error;
+                },
+            );
+
+            // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module constant, read when the function runs
+            if (ACCESS_REFUSALS.has(page.status)) {
+                void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+            }
 
             // A page read under another account than the session's is nothing to cache under this account.
             if (page.status === "ok" && page.readAs !== undefined && userId !== undefined && page.readAs !== userId) {
@@ -284,7 +301,29 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
         [keyText, queryClient],
     );
 
-    return { ...query, data: superseded ? undefined : query.data, denial };
+    return {
+        ...query,
+        data: superseded ? undefined : query.data,
+        denial,
+
+        /**
+         * Asks the host again for the page that failed, whether it threw or came back refused: refreshing the pages already listed would
+         * clear the notice and leave it missing. A denial, a failed refresh of the whole list, a list held as superseded, or a refused first page starts over at page one.
+         */
+        retry: async () => {
+            const pages = query.data?.pages ?? [];
+            const refusedNext = !query.isError && pages.length > 1 && pages.at(-1)?.status !== "ok";
+
+            // Rows hidden as superseded are never brought back by filling in a page after them: that list starts over at page one.
+            if (denial === undefined && !superseded && (query.isFetchNextPageError || refusedNext)) {
+                await retryFailedPage(queryClient, queryKey, query.fetchNextPage);
+
+                return;
+            }
+
+            await query.refetch();
+        },
+    };
 };
 
 /**
@@ -586,11 +625,24 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
         queryFn: async ({ pageParam }: { pageParam: number }) => {
             // A later page carries the comparison the first one was read at: the host checks it with one read after the page.
             const first = pageParam > 1 ? baselineOf() : undefined;
+            // The header on screen was read before the access went: a denial, thrown or returned, reads it again (whether or not this tab
+            // is still open), so merging, editing and review submission wait for an answer instead of staying on over details this
+            // account may no longer see.
             const page = await getFiles({
                 ...(address as PullRequestAddress),
                 ...(first?.baseSha !== undefined && { expected: { baseBranch: first.baseBranch, baseSha: first.baseSha, headSha: first.headSha } }),
                 page: pageParam,
+            }).catch((error: unknown) => {
+                if (codedDenial(error) !== undefined) {
+                    void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+                }
+
+                throw error;
             });
+
+            if (ACCESS_REFUSALS.has(page.status)) {
+                void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+            }
 
             // Patches read under another account than the session's are nothing to cache under this account: the session the page holds
             // can be ahead of the bearer Lunora still sent, and a matching head and base do not say whose grant read the patch.

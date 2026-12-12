@@ -104,9 +104,9 @@ const CommitsTab = ({
             aria-busy={commits.isFetching}
             disabled={commits.isFetching}
             focusableWhenDisabled
-            // A next page that threw never joined the cache: refreshing the listed pages would clear the error and leave it missing, so the
-            // page is asked for again. A denial or a failed refresh starts over from the first page.
-            onClick={() => (commits.isFetchNextPageError && commits.denial === undefined ? commits.fetchNextPage() : commits.refetch())}
+            // A next page that threw, or came back refused, is not a page the listed ones can bring back: it is asked for again.
+            // A denial or a failed refresh starts over from the first page.
+            onClick={() => commits.retry()}
             variant="outline"
         >
             {t`Try again`}

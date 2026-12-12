@@ -1063,7 +1063,7 @@ describe("usePullRequestFiles", () => {
         expect(result.current.data?.pages).toHaveLength(1);
 
         await act(async () => {
-            await result.current.fetchNextPage();
+            await result.current.retry();
         });
         await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
 
@@ -1071,13 +1071,181 @@ describe("usePullRequestFiles", () => {
         expect(result.current.isError).toBe(false);
     });
 
+    it("reads the commits again from page one on retry when the first page was refused", async () => {
+        const comparison = { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) };
+
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ status: "rate_limited" })
+            .mockResolvedValueOnce({ commits: [{ sha: "c1" }], comparison, hasMore: false, page: 1, status: "ok" });
+
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: new QueryClient() }, children);
+        const { result } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ status: "rate_limited" }));
+        await act(async () => {
+            await result.current.retry();
+        });
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ commits: [{ sha: "c1" }], status: "ok" }));
+
+        expect(getFiles).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
+    });
+
+    it("keeps superseded commits hidden when retry follows a list that ended in a refused page", async () => {
+        const own = { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) };
+
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ commits: [{ sha: "c1" }], comparison: own, hasMore: true, page: 1, status: "ok" })
+            .mockResolvedValueOnce({ status: "rate_limited" })
+            // A refresh finds the host at another comparison on page one.
+            .mockResolvedValueOnce({ commits: [{ sha: "c9" }], comparison: { ...own, headSha: "f".repeat(40) }, hasMore: false, page: 1, status: "ok" })
+            .mockResolvedValue({ commits: [{ sha: "c2" }], comparison: own, hasMore: false, page: 2, status: "ok" });
+
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: new QueryClient() }, children);
+        const { result } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(result.current.data?.pages[1]).toMatchObject({ status: "rate_limited" }));
+        await act(async () => {
+            await result.current.refetch();
+        });
+        await waitFor(() => expect(result.current.isError).toBe(true));
+        expect(result.current.data).toBeUndefined();
+
+        await act(async () => {
+            await result.current.retry();
+        });
+
+        // The old rows are not brought back by a page filled in after them.
+        expect(JSON.stringify(result.current.data ?? null)).not.toContain('"c1"');
+    });
+
+    it("asks for the pull request header again when a commits denial lands after the tab was left", async () => {
+        const late = deferred<{ status: "forbidden" }>();
+
+        getFiles.mockReset();
+        getFiles.mockReturnValueOnce(late.promise);
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { unmount } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+        unmount();
+        await act(async () => {
+            late.resolve({ status: "forbidden" });
+            await Promise.resolve();
+        });
+
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
+    });
+
+    it("asks for the pull request header again when a files denial lands after the tab was left", async () => {
+        const late = deferred<{ status: "forbidden" }>();
+
+        getFiles.mockReset();
+        getFiles.mockReturnValueOnce(late.promise);
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { unmount } = renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+        unmount();
+        await act(async () => {
+            late.resolve({ status: "forbidden" });
+            await Promise.resolve();
+        });
+
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
+    });
+
+    it("asks for the missing commits page again when it came back refused, which a refresh of the listed pages would not", async () => {
+        const comparison = { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) };
+
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ commits: [{ sha: "c1" }], comparison, hasMore: true, page: 1, status: "ok" })
+            .mockResolvedValueOnce({ status: "rate_limited" })
+            .mockResolvedValueOnce({ commits: [{ sha: "c2" }], comparison, hasMore: false, page: 2, status: "ok" });
+
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: new QueryClient() }, children);
+        const { result } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(result.current.data?.pages[1]).toMatchObject({ status: "rate_limited" }));
+
+        await act(async () => {
+            await result.current.retry();
+        });
+        await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
+
+        expect(getFiles).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
+        expect(result.current.data?.pages[1]).toMatchObject({ commits: [{ sha: "c2" }], page: 2, status: "ok" });
+    });
+
+    it("asks for the pull request header again when a files read is refused for access, so merging and editing wait for it", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce({ status: "forbidden" });
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] }));
+    });
+
+    it("asks for the pull request header again when a files read is rejected with a coded denial", async () => {
+        getFiles.mockReset();
+        getFiles.mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "FORBIDDEN" }));
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] }));
+    });
+
+    it("asks for the pull request header again when a commits read is refused for access", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce({ status: "forbidden" });
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] }));
+    });
+
+    it("asks for the pull request header again when a commits read is rejected with a coded denial", async () => {
+        getFiles.mockReset();
+        getFiles.mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "UNAUTHORIZED" }));
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] }));
+    });
+
     it("hides the commits again when access is restored and then denied the same way on the same comparison, and a retry then fails another way", async () => {
-        const settle = async () => {
-            // The next response is stamped a moment after the one before it.
-            await new Promise((resolve) => {
-                setTimeout(resolve, 5);
-            });
-        };
         const first = {
             commits: [{ sha: "c1" }],
             comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) },
@@ -1104,14 +1272,12 @@ describe("usePullRequestFiles", () => {
         });
         await waitFor(() => expect(result.current.denial).toBe("signed_out"));
 
-        await settle();
         await act(async () => {
             await result.current.refetch();
         });
         await waitFor(() => expect(result.current.denial).toBeUndefined());
         expect(result.current.data?.pages[0]).toMatchObject({ commits: [{ sha: "c1" }] });
 
-        await settle();
         await act(async () => {
             await result.current.fetchNextPage();
         });
@@ -1526,11 +1692,20 @@ describe("usePullRequestFiles", () => {
 
             getFiles.mockResolvedValue(page("fresh.ts"));
 
-            // The message is delivered on a later task: let it arrive, then open Files once.
-            await act(async () => {
-                await new Promise((resolve) => {
-                    setTimeout(resolve, 100);
+            // The message is delivered on a later task: look at the stored denial without reading (a view that is not enabled asks
+            // nothing, so it cannot clear the denial itself) until the message has removed it.
+            const probeClient = new QueryClient();
+            const probeWrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: probeClient }, children);
+
+            // Not `waitFor` of the testing library: it re-runs on every DOM change, and mounting the probe is one.
+            await vi.waitFor(() => {
+                const { result: probed, unmount: closeProbe } = renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", false), {
+                    wrapper: probeWrapper,
                 });
+                const stillDenied = probed.current.denied;
+
+                closeProbe();
+                expect(stillDenied).toBe(false);
             });
 
             const { result } = mountOnHeadA(new QueryClient());

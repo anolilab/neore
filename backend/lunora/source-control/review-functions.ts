@@ -104,9 +104,12 @@ export const setFileViewed = authAction
     .input({
         ...vRef,
         // The comparison the reviewer saw the file at: when the pull request is no longer at it, the mark is refused, not applied to changes unseen.
-        expected: v.optional(
-            v.object({ baseBranch: v.string().max(MAX_LENGTH.short), baseSha: v.string().max(MAX_LENGTH.short), headSha: v.string().max(MAX_LENGTH.short) }),
-        ),
+        // Required: a mark queued by an earlier client without it is refused here, before any host call, instead of sent unchecked.
+        expected: v.object({
+            baseBranch: v.string().max(MAX_LENGTH.short),
+            baseSha: v.string().max(MAX_LENGTH.short),
+            headSha: v.string().max(MAX_LENGTH.short),
+        }),
         path: v.string().max(MAX_LENGTH.key),
         viewed: v.boolean(),
     })
@@ -123,9 +126,7 @@ export const setFileViewed = authAction
             // GitHub's mark takes no revision, so it cannot be held to one there. The pull request's node id is looked up first and the
             // comparison is checked right before the mutation, so only that one request is left for a push or retarget to land in.
             await DEVELOP_DRIVER.setViewed(request, args, args.path, args.viewed, async () => {
-                if (expected !== undefined) {
-                    await requireComparison(DEVELOP_DRIVER, request, args, expected);
-                }
+                await requireComparison(DEVELOP_DRIVER, request, args, expected);
 
                 mutationSent = true;
             });

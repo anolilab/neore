@@ -1,6 +1,6 @@
 /** Submitting a review waits for the verdict and summary saves still in flight. */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import ReviewPanel from "./review-panel";
@@ -154,6 +154,50 @@ describe("ReviewPanel", () => {
 
         fireEvent.click(button);
         await Promise.resolve();
+
+        expect(submit).not.toHaveBeenCalled();
+    });
+
+    it("posts nothing when a refresh starts while the verdict just chosen is still saving", async () => {
+        let storeVerdict: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const stored = new Promise<{ status: string }>((resolve) => {
+            storeVerdict = resolve;
+        });
+
+        setReview.mockReset();
+        setReview.mockImplementation(async () => await stored);
+        submit.mockClear();
+
+        const panel = (stale: boolean) => (
+            <ReviewPanel
+                address={{ number: 7, repository: "octo/hello" }}
+                capabilities={{ groups: [] } as never}
+                headSha={HEAD_SHA}
+                hostLabel="GitHub"
+                requestNoun="pull request"
+                stale={stale}
+            />
+        );
+        const { rerender } = render(panel(false));
+
+        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(1);
+        });
+
+        // The header refresh starts while the save is pending: the page now blocks submitting.
+        rerender(panel(true));
+        screen.getByText("Submitting waits for the latest state of this pull request.");
+
+        // The save answers; one task later every promise step of the held submit has run, and it has decided.
+        await act(async () => {
+            storeVerdict({ status: "ok" });
+            await new Promise((resolve) => {
+                setTimeout(resolve, 0);
+            });
+        });
 
         expect(submit).not.toHaveBeenCalled();
     });

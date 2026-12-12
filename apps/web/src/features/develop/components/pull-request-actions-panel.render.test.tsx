@@ -206,6 +206,42 @@ describe("PullRequestActionsPanel edit dialog", () => {
         expect(edit).not.toHaveBeenCalled();
     });
 
+    it("keeps the description the editor changed when only the title changed on the host and the editor takes the host's title", async () => {
+        const view = render(withTitle("Old title"));
+
+        await typeNewTitle();
+        typeInto(screen.getByLabelText("Description"), "My description");
+        view.rerender(withTitle("Their title"));
+        pressButton(screen.getByRole("button", { name: "Use the latest text" }));
+
+        expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Their title");
+        // The host never changed the description: the editor's own text is not a choice to give up.
+        expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("My description");
+
+        edit.mockResolvedValueOnce({ status: "ok" });
+        pressButton(screen.getByRole("button", { name: "Save" }));
+
+        await waitFor(() => {
+            expect(edit).toHaveBeenCalledWith({ body: "My description" });
+        });
+    });
+
+    it.each(["Keep my text", "Use the latest text"])("moves focus to the title, which stays, when the editor activates %s", async (choice) => {
+        const view = render(withTitle("Old title"));
+
+        await typeNewTitle();
+        view.rerender(withTitle("Their title"));
+
+        const button = screen.getByRole("button", { name: choice });
+
+        button.focus();
+        pressButton(button);
+
+        expect(screen.queryByRole("button", { name: choice })).toBeNull();
+        // eslint-disable-next-line testing-library/no-node-access -- where focus is, is what is asserted
+        expect(document.activeElement).toBe(screen.getByLabelText("Title"));
+    });
+
     it("does not open the edit dialog from a page whose refresh was refused", () => {
         renderPanel(false, "The description", "pull request", "open", 15, true);
 

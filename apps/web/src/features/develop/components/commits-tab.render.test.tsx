@@ -25,11 +25,12 @@ vi.mock("@lingui/core/macro", () => {
     return { plural: (count: number, forms: { one: string; other: string }) => (count === 1 ? forms.one : forms.other) };
 });
 
-const { fetchNextPage, read, refetch } = vi.hoisted(() => {
+const { fetchNextPage, read, refetch, retryRead } = vi.hoisted(() => {
     return {
         fetchNextPage: vi.fn(),
         read: { denial: undefined as string | undefined, fetching: false, nextPageError: false, pending: false, pages: undefined as unknown[] | undefined },
         refetch: vi.fn(),
+        retryRead: vi.fn(),
     };
 });
 
@@ -48,6 +49,7 @@ vi.mock("../lib/use-develop", () => {
                 isFetching: read.fetching,
                 isPending: read.pending,
                 refetch,
+                retry: retryRead,
             };
         },
     };
@@ -158,29 +160,20 @@ describe("CommitsTab copy link", () => {
         }
     });
 
-    it("asks for the missing next page on Try again after a next-page request threw, and refreshes from page one after a failed refresh", () => {
+    it("hands Try again to the read's own retry, which decides between the missing page and a read from page one", () => {
+        retryRead.mockClear();
         fetchNextPage.mockClear();
         refetch.mockClear();
-        read.nextPageError = true;
+        read.pages = [{ commits: [{ authorName: "Ada", committedAt: 0, message: "Fix it", sha: SHA }], status: "ok" }, { status: "rate_limited" }];
 
         try {
-            const { unmount } = renderTab();
-
-            fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-
-            expect(fetchNextPage).toHaveBeenCalledTimes(1);
-            expect(refetch).not.toHaveBeenCalled();
-            unmount();
-
-            read.nextPageError = false;
-            read.pages = [{ status: "host_error" }];
             renderTab();
             fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
-            expect(refetch).toHaveBeenCalledTimes(1);
-            expect(fetchNextPage).toHaveBeenCalledTimes(1);
+            expect(retryRead).toHaveBeenCalledTimes(1);
+            expect(fetchNextPage).not.toHaveBeenCalled();
+            expect(refetch).not.toHaveBeenCalled();
         } finally {
-            read.nextPageError = false;
             read.pages = undefined;
         }
     });

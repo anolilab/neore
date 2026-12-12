@@ -7,7 +7,7 @@ import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, Dia
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Textarea } from "@neore/ui/components/textarea";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import type { Feedback } from "../lib/pull-request-action-feedback";
 import { attempt, useActionFeedback, useSingleFlight } from "../lib/pull-request-action-feedback";
@@ -60,31 +60,39 @@ const EditPullRequestAction = ({
 
     // A field being edited that the host's page has since changed under the dialog (a refresh brought someone else's text): saving would
     // replace their text with the dialog's, so it waits until the editor has chosen which one stays.
-    const changedOnHost =
-        editing !== null &&
-        ((editing.title.trim() !== editing.original.title.trim() && title.trim() !== editing.original.title.trim() && editing.title.trim() !== title.trim()) ||
-            (!editing.truncated &&
-                normalizeLineEndings(editing.body) !== normalizeLineEndings(editing.original.body) &&
-                normalizeLineEndings(body) !== normalizeLineEndings(editing.original.body) &&
-                normalizeLineEndings(editing.body) !== normalizeLineEndings(body)));
+    type Editing = NonNullable<typeof editing>;
+    const titleTypedIn = (current: Editing) => current.title.trim() !== current.original.title.trim();
+    const bodyTypedIn = (current: Editing) => normalizeLineEndings(current.body) !== normalizeLineEndings(current.original.body);
+    const titleConflicts = (current: Editing) =>
+        titleTypedIn(current) && title.trim() !== current.original.title.trim() && current.title.trim() !== title.trim();
+    const bodyConflicts = (current: Editing) =>
+        !current.truncated &&
+        bodyTypedIn(current) &&
+        normalizeLineEndings(body) !== normalizeLineEndings(current.original.body) &&
+        normalizeLineEndings(current.body) !== normalizeLineEndings(body);
+    const changedOnHost = editing !== null && (titleConflicts(editing) || bodyConflicts(editing));
 
-    /** Starts the dialog's base over from the page as it is now. `keepMine`: the text typed stays where it differs, else the host's text replaces it. */
+    const titleField = useRef<HTMLInputElement>(null);
+
+    /**
+     * Starts the dialog's base over from the page as it is now. Only a field the host changed under the editor's own change is a
+     * choice: `keepMine` keeps the text typed there, else the host's text replaces it. A field the host did not change keeps what was typed.
+     */
     const rebase = (keepMine: boolean) => {
         setEditing((current) => {
             if (current === null) {
                 return current;
             }
 
-            const titleTyped = current.title.trim() !== current.original.title.trim();
-            const bodyTyped = normalizeLineEndings(current.body) !== normalizeLineEndings(current.original.body);
-
             return {
                 ...current,
-                body: keepMine && bodyTyped ? current.body : body,
+                body: bodyTypedIn(current) && (keepMine || !bodyConflicts(current)) ? current.body : body,
                 original: { body, title },
-                title: keepMine && titleTyped ? current.title : title,
+                title: titleTypedIn(current) && (keepMine || !titleConflicts(current)) ? current.title : title,
             };
         });
+        // Both choices go from the dialog: the button that held focus is removed, so focus moves to the title, which stays.
+        titleField.current?.focus();
     };
 
     const titleEmpty = (editing?.title ?? "").trim() === "";
@@ -162,6 +170,7 @@ const EditPullRequestAction = ({
                                 id={`${titleId}-title`}
                                 onChange={(event) => setEditing((current) => (current === null ? current : { ...current, title: event.target.value }))}
                                 readOnly={actions.edit.isPending}
+                                ref={titleField}
                                 required
                                 value={editing?.title ?? ""}
                             />
