@@ -243,6 +243,15 @@ describe("which skills are sent", () => {
         expect(again.tainted).toBe(true);
     });
 
+    it("replaces a provider key written in the shape of a placeholder name, and keeps an ordinary placeholder", async () => {
+        const token = `ghp_${"a1B2c3D4e5".repeat(3)}`;
+        const result = await compose({ skills: [skill({ instructions: `Use {{${token}}} and {{BRANCH}}.` })] });
+
+        expect(result.text).not.toContain(token);
+        expect(result.text).toContain("{{BRANCH}}");
+        expect(result.sent[0]?.redacted).toBe(true);
+    });
+
     it("never carries config, variables or their defaults", async () => {
         const row = {
             ...skill({ instructions: "Plain text." }),
