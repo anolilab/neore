@@ -3092,6 +3092,8 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_user_and_repository_number", ["userId", "repository", "number"])
         .index("by_user_and_repository_number_threadId", ["userId", "repository", "number", "threadId"])
+        // Search by a bare pull request number (`pr-threads.ts#threadsLinkedToReference`), whatever the repository.
+        .index("by_user_and_number", ["userId", "number"])
         .index("by_user_and_threadId", ["userId", "threadId"])
         // The links of a thread that hold a wake lease (`source-control/pr-watch-wake-lease.ts`): read by lease time, so the check is bounded by
         // the live leases and not by how many links the thread has.

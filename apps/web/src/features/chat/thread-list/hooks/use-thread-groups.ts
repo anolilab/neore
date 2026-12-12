@@ -268,6 +268,7 @@ const useThreadGroups = (
                 lastReplyAt: thread.lastReplyAt,
                 lastUserMessageAt: thread.lastUserMessageAt,
                 lastViewedAt: thread.lastViewedAt,
+                linkedPullRequest: thread.linkedPullRequest,
                 model: thread.model,
                 order: threadOrderMap.get(threadId),
                 participants: participantsById.get(threadId),
@@ -373,6 +374,11 @@ const useThreadGroups = (
     // --- Stage 3: Sort callback for search results (stable reference) ---
     const sortThreadsByPriority = useCallback(
         (a: BranchNode, b: BranchNode): number => {
+            // A thread linked to the pull request the query names comes first (`searchThreads`).
+            if ((a.linkedPullRequest === undefined) !== (b.linkedPullRequest === undefined)) {
+                return a.linkedPullRequest ? -1 : 1;
+            }
+
             // Message search relevance (only for message search)
             if (searchType === "messages" && messageSearchResults?.page) {
                 const aRelevance = a.relevantMessages?.length || 0;

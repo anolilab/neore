@@ -23,6 +23,7 @@ const harness = vi.hoisted(() => {
         navigate: vi.fn(),
         updateThread: vi.fn(),
         scrollToMessage: vi.fn(),
+        switchToBranch: vi.fn(),
         searchArgs: [] as unknown[],
         /** The thread rows the palette lists; a test may replace them. */
         threads: [{ _id: "thread-1", status: "active", title: "Alpha plan" }] as Record<string, unknown>[],
@@ -41,6 +42,9 @@ const harness = vi.hoisted(() => {
         projectsHasMore: false,
         /** Whether the project list read fails. */
         projectsFail: false,
+        /** What the pull request lookup returns for any query; a test may replace it. */
+        linked: [] as Record<string, unknown>[],
+        linkedArgs: [] as unknown[],
         /** The signed-in account; a test may switch it. */
         userId: "user-1",
     };
@@ -109,6 +113,13 @@ vi.mock("@/lib/lunora/crpc", () => {
             return { queryFn: async () => [], queryKey: ["pinned"] };
         },
     };
+    const findThreadsByReference = {
+        queryOptions: (args: unknown) => {
+            harness.linkedArgs.push(args);
+
+            return { queryFn: async () => harness.linked, queryKey: ["linked", args] };
+        },
+    };
 
     return {
         useAction: () => async (args: unknown) => {
@@ -128,7 +139,7 @@ vi.mock("@/lib/lunora/crpc", () => {
             return harness.meaning;
         },
         useCRPC: () => {
-            return { chat: { functions: { getPinnedThreads: pinned, searchMessages } } };
+            return { chat: { functions: { getPinnedThreads: pinned, searchMessages } }, source_control: { pr_threads: { findThreadsByReference } } };
         },
         useLunoraAuth: () => {
             return { isAuthenticated: true, isLoading: false };
@@ -180,7 +191,7 @@ vi.mock("@/features/chat/core/hooks/use-current-model", () => {
 vi.mock("@/features/chat/core/hooks/use-thread-manager", () => {
     return {
         useThreadManager: () => {
-            return { deleteBranch: harness.deleteBranch, switchToBranch: vi.fn() };
+            return { deleteBranch: harness.deleteBranch, switchToBranch: harness.switchToBranch };
         },
     };
 });
@@ -1000,5 +1011,52 @@ describe("command palette filters and meaning search", () => {
 
         expect(screen.getByText("Refund flow")).toBeTruthy();
         expect(screen.queryByText(LOCKED_MAY_BE_MISSING)).toBeNull();
+    });
+});
+
+describe("command palette pull request references", () => {
+    beforeEach(() => {
+        Element.prototype.getAnimations = () => [];
+        stubResizeObserver();
+        harness.linked = [];
+        harness.linkedArgs.length = 0;
+        harness.switchToBranch.mockClear();
+    });
+
+    afterEach(() => {
+        act(() => {
+            useCommandDialogStore.getState().close();
+        });
+    });
+
+    const lookups = () => harness.linkedArgs.filter((args) => args !== skipToken);
+
+    it("lists the thread linked to the pull request first, and says it is a pull request", async () => {
+        harness.linked = [{ archived: false, number: 4127, repository: "octo/hello", threadId: "thread-linked", title: "Parser rewrite" }];
+        renderPalette();
+        const input = await openPalette();
+
+        fireEvent.change(input, { target: { value: "#4127" } });
+
+        const row = await screen.findByText("Parser rewrite", undefined, { timeout: 3000 });
+
+        expect(new Set(lookups().map((args) => (args as { query: string }).query))).toEqual(new Set(["#4127"]));
+        expect(screen.getByText("PR octo/hello#4127")).toBeTruthy();
+        // Above the other groups, the message hits for the same text included.
+        expect(isBefore(row, await screen.findByText(RESULT_TEXT, undefined, { timeout: 3000 }))).toBe(true);
+
+        fireEvent.click(row);
+
+        expect(harness.switchToBranch).toHaveBeenCalledWith("thread-linked");
+    });
+
+    it("does not look up a query without a digit", async () => {
+        renderPalette();
+        const input = await openPalette();
+
+        fireEvent.change(input, { target: { value: "alpha" } });
+        await screen.findByText(RESULT_TEXT, undefined, { timeout: 3000 });
+
+        expect(lookups()).toHaveLength(0);
     });
 });

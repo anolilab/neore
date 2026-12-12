@@ -394,6 +394,17 @@ describe("ThreadNode", () => {
         linkedPullRequests.count = 0;
     });
 
+    it("says which pull request a search named when the thread is linked to it", () => {
+        const { unmount } = render(<ThreadNode {...baseProps} node={{ ...baseProps.node, linkedPullRequest: { number: 4127, repository: "octo/hello" } }} />);
+
+        expect(screen.getByText("PR #4127").getAttribute("title")).toBe("octo/hello");
+        unmount();
+
+        render(<ThreadNode {...baseProps} />);
+
+        expect(screen.queryByText("PR #4127")).toBeNull();
+    });
+
     it.each(["Expand branches", "Pin thread", "Archive thread"])("names the %s button after its thread", (action) => {
         render(<ThreadNode {...baseProps} />);
 

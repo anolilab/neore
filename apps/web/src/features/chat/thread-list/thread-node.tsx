@@ -296,6 +296,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const isUnlocked = isLocked && unlockProof !== undefined;
     // A locked chat shows no title: the list never has one for it.
     const displayTitle = isLocked ? t`Locked chat` : node.title;
+    const pullRequestNumber = node.linkedPullRequest?.number;
     // The row actions repeat for every thread, so each name carries the thread it acts on.
     const named = (action: string) => t`${action}: ${displayTitle}`;
     // Read after mount: the shell exists only in the browser, and the server render must match the first client render.
@@ -923,6 +924,11 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                     >
                                         {displayTitle}
                                     </Link>
+                                )}
+                                {node.linkedPullRequest && (
+                                    <span className="text-muted-foreground shrink-0 text-xs" title={node.linkedPullRequest.repository}>
+                                        {t`PR #${pullRequestNumber}`}
+                                    </span>
                                 )}
                                 {isOpenInSplit && (
                                     <span

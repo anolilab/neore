@@ -94,6 +94,7 @@ import { storedRetentionHours } from "../lib/temporary-retention";
 import { chatLogger, streamLogger } from "../lib/logger";
 import type { RateLimitContext } from "../lib/rate-limiter";
 import { checkRateLimit, createRatelimit, getRateLimitKey, getUserTier } from "../lib/rate-limiter";
+import { threadsLinkedToReference } from "../source-control/pr-threads";
 import { mediaJobStamp } from "./media-abandon";
 import { hasLiveStream } from "./streaming/persistent/library";
 import type { FalAudioResponse } from "./lib/fal-media-parsing";
@@ -3219,6 +3220,14 @@ export const updateThreadVisibility = authMutation
         return { success: true };
     });
 
+/** A search result: a thread, and the pull request it is linked to when the query named that pull request. */
+const vSearchedThread = v.object({
+    ...vThreadDocumentFields,
+    linkedPullRequest: v.optional(v.object({ number: v.number(), repository: v.string() })),
+});
+
+type SearchedThread = ThreadDoc & { linkedPullRequest?: { number: number; repository: string } };
+
 export const searchThreads = liteAuthQuery
     .input({
         excludeTemporary: v.optional(v.boolean()),
@@ -3231,82 +3240,108 @@ export const searchThreads = liteAuthQuery
         }),
         searchQuery: v.string().max(MAX_LENGTH.long),
     })
-    .output(paginatedOf(vThreadDoc))
-    .query(async ({ args: { excludeTemporary = true, organizationId, paginationOpts, searchQuery }, ctx: context }): Promise<PaginationResult<ThreadDoc>> => {
-        const { userId } = context.user;
+    .output(paginatedOf(vSearchedThread))
+    .query(
+        async ({ args: { excludeTemporary = true, organizationId, paginationOpts, searchQuery }, ctx: context }): Promise<PaginationResult<SearchedThread>> => {
+            const { userId } = context.user;
 
-        try {
-            // Empty search: fall back to regular thread list
-            if (!searchQuery.trim()) {
-                return (await context.runQuery(internal.chat.functions.getThreadsWithTemporaryFilter, {
-                    excludeTemporary,
-                    organizationId,
-                    paginationOpts,
-                    userId,
-                })) as PaginationResult<ThreadDoc>;
-            }
+            try {
+                // Empty search: fall back to regular thread list
+                if (!searchQuery.trim()) {
+                    return (await context.runQuery(internal.chat.functions.getThreadsWithTemporaryFilter, {
+                        excludeTemporary,
+                        organizationId,
+                        paginationOpts,
+                        userId,
+                    })) as PaginationResult<ThreadDoc>;
+                }
 
-            // Short queries (<3 chars) can't use search indexes — fall back to list+filter
-            if (searchQuery.trim().length < 3) {
-                const allThreads = await context.runQuery(api.agent.threads.listThreadsByUserId, {
-                    excludeTemporary,
-                    organizationId,
-                    paginationOpts: { cursor: null, numItems: 50 },
+                // A query that names a pull request (`4127`, `owner/repo#12`, its link) lists the threads linked to it first, on the first page.
+                const linked = paginationOpts.cursor === null ? await threadsLinkedToReference(context, userId, searchQuery) : [];
+
+                if (linked.length > 0) {
+                    const linkedIds = new Set<string>(linked.map(({ thread }) => thread._id));
+                    const titleMatches = await context.runQuery(api.agent.threads.searchThreadsByTitleAndSummary, {
+                        limit: paginationOpts.numItems * 2,
+                        query: searchQuery,
+                        userId,
+                    });
+                    const rest = titleMatches.filter((thread) => !isThreadLocked(thread) && !linkedIds.has(thread._id));
+
+                    return {
+                        continueCursor: "",
+                        isDone: true,
+                        page: [
+                            ...linked.map(({ number, repository, thread }) => {
+                                return { ...(thread as ThreadDoc), linkedPullRequest: { number, repository } };
+                            }),
+                            ...rest,
+                        ].slice(0, paginationOpts.numItems),
+                    };
+                }
+
+                // Short queries (<3 chars) can't use search indexes — fall back to list+filter
+                if (searchQuery.trim().length < 3) {
+                    const allThreads = await context.runQuery(api.agent.threads.listThreadsByUserId, {
+                        excludeTemporary,
+                        organizationId,
+                        paginationOpts: { cursor: null, numItems: 50 },
+                        userId,
+                    });
+
+                    const query = searchQuery.toLowerCase();
+                    // A locked chat is never matched: its title and summary are its content.
+                    const filteredThreads = allThreads.page.filter((thread) => {
+                        if (isThreadLocked(thread)) {
+                            return false;
+                        }
+
+                        const titleMatch = thread.title?.toLowerCase().includes(query);
+                        const summaryMatch = thread.summary?.toLowerCase().includes(query);
+
+                        return titleMatch || summaryMatch;
+                    });
+
+                    const startIndex = paginationOpts.cursor ? filteredThreads.findIndex((t) => t._id === paginationOpts.cursor) + 1 : 0;
+                    const endIndex = Math.min(startIndex + paginationOpts.numItems, filteredThreads.length);
+
+                    return {
+                        continueCursor: filteredThreads[endIndex - 1]?._id ?? null,
+                        isDone: endIndex >= filteredThreads.length,
+                        page: filteredThreads.slice(startIndex, endIndex),
+                    };
+                }
+
+                // Use search indexes — single query, no temporary thread lookup needed (isTemporary filtered in agent)
+                // Locked chats are dropped here, after the index match: a result is never shown for one.
+                const searchMatches = await context.runQuery(api.agent.threads.searchThreadsByTitleAndSummary, {
+                    limit: paginationOpts.numItems * 2,
+                    query: searchQuery,
                     userId,
                 });
+                const searchResults = searchMatches.filter((thread) => !isThreadLocked(thread));
 
-                const query = searchQuery.toLowerCase();
-                // A locked chat is never matched: its title and summary are its content.
-                const filteredThreads = allThreads.page.filter((thread) => {
-                    if (isThreadLocked(thread)) {
-                        return false;
-                    }
-
-                    const titleMatch = thread.title?.toLowerCase().includes(query);
-                    const summaryMatch = thread.summary?.toLowerCase().includes(query);
-
-                    return titleMatch || summaryMatch;
-                });
-
-                const startIndex = paginationOpts.cursor ? filteredThreads.findIndex((t) => t._id === paginationOpts.cursor) + 1 : 0;
-                const endIndex = Math.min(startIndex + paginationOpts.numItems, filteredThreads.length);
+                // Apply cursor-based pagination over results
+                const startIndex = paginationOpts.cursor ? searchResults.findIndex((t) => t._id === paginationOpts.cursor) + 1 : 0;
+                const endIndex = Math.min(startIndex + paginationOpts.numItems, searchResults.length);
+                const page = searchResults.slice(startIndex, endIndex);
 
                 return {
-                    continueCursor: filteredThreads[endIndex - 1]?._id ?? null,
-                    isDone: endIndex >= filteredThreads.length,
-                    page: filteredThreads.slice(startIndex, endIndex),
+                    continueCursor: page[page.length - 1]?._id ?? null,
+                    isDone: endIndex >= searchResults.length,
+                    page,
                 };
+            } catch (error: any) {
+                if (error.message?.includes("does not export")) {
+                    chatLogger.error("Component API not available yet - component needs rebuild");
+
+                    return { continueCursor: "", isDone: true, page: [] };
+                }
+
+                throw error;
             }
-
-            // Use search indexes — single query, no temporary thread lookup needed (isTemporary filtered in agent)
-            // Locked chats are dropped here, after the index match: a result is never shown for one.
-            const searchMatches = await context.runQuery(api.agent.threads.searchThreadsByTitleAndSummary, {
-                limit: paginationOpts.numItems * 2,
-                query: searchQuery,
-                userId,
-            });
-            const searchResults = searchMatches.filter((thread) => !isThreadLocked(thread));
-
-            // Apply cursor-based pagination over results
-            const startIndex = paginationOpts.cursor ? searchResults.findIndex((t) => t._id === paginationOpts.cursor) + 1 : 0;
-            const endIndex = Math.min(startIndex + paginationOpts.numItems, searchResults.length);
-            const page = searchResults.slice(startIndex, endIndex);
-
-            return {
-                continueCursor: page[page.length - 1]?._id ?? null,
-                isDone: endIndex >= searchResults.length,
-                page,
-            };
-        } catch (error: any) {
-            if (error.message?.includes("does not export")) {
-                chatLogger.error("Component API not available yet - component needs rebuild");
-
-                return { continueCursor: "", isDone: true, page: [] };
-            }
-
-            throw error;
-        }
-    });
+        },
+    );
 
 const SEARCH_WINDOW = 100;
 const SEARCH_WINDOW_MAX = 400;

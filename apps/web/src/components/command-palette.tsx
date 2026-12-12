@@ -34,6 +34,7 @@ import {
     FileText,
     Folder,
     GitBranch,
+    GitPullRequest,
     Hourglass,
     Keyboard,
     MessageSquare,
@@ -90,6 +91,8 @@ import {
 const MESSAGE_SEARCH_MIN_CHARS = 2;
 const MESSAGE_SEARCH_DEBOUNCE_MS = 250;
 const MAX_MESSAGE_HITS = 8;
+/** Only a query with a digit can name a pull request (`source-control/pr-reference.ts`). */
+const HAS_DIGIT = /\d/u;
 /** The meaning search embeds the query, so it waits for a few characters, as the backend does (`agent/thread-search-plan.ts`). */
 const MEANING_SEARCH_MIN_CHARS = 3;
 /** The longest query `searchThreadsByMeaning` accepts (`agent/thread-search.ts`); a longer one is not sent. */
@@ -193,6 +196,7 @@ interface Item {
     detail?: string;
     icon?: React.ReactNode;
     isCurrent?: boolean;
+    isLinkedHit?: boolean;
     isMeaningHit?: boolean;
     isMessageHit?: boolean;
     label: string;
@@ -328,6 +332,14 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         crpc.chat.functions.searchMessages.queryOptions(
             isMessageSearchCurrent ? { paginationOpts: THREAD_LIST_PAGINATION_OPTS, searchQuery: debouncedSearch } : skipToken,
         ),
+    );
+
+    // A query that names a pull request (`4127`, `#4127`, `owner/repo#12`, its link) lists the threads linked to it first. Only a
+    // query with a digit can be one; the server decides (`source-control/pr-reference.ts`).
+    const isReferenceSearchCurrent =
+        shouldQuery && threadRowsVisible(scope) && projectFilter === undefined && HAS_DIGIT.test(debouncedSearch) && trimmedSearch === debouncedSearch;
+    const { data: linkedHits } = useQuery(
+        crpc.source_control.pr_threads.findThreadsByReference.queryOptions(isReferenceSearchCurrent ? { query: debouncedSearch } : skipToken, { live: false }),
     );
 
     // Search by meaning embeds the query on the server, so it waits as message search does. Its hits are threads, so it is not
@@ -640,6 +652,29 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
 
     const groupedItems = (() => {
         const groups: Group[] = [];
+        const linkedRows = (isReferenceSearchCurrent ? (linkedHits ?? []) : []).filter((hit) => threadRowVisible(scope, hit.archived ? "archived" : "active"));
+        const linkedIds = new Set(linkedRows.map((hit) => hit.threadId));
+
+        if (linkedRows.length > 0) {
+            groups.push({
+                items: linkedRows.map((hit) => {
+                    const { number, repository } = hit;
+
+                    return {
+                        detail: t`PR ${repository}#${number}`,
+                        icon: <GitPullRequest aria-hidden="true" className="size-4" />,
+                        isCurrent: currentThreadId === hit.threadId,
+                        isLinkedHit: true,
+                        label: hit.title ?? t`Untitled Thread`,
+                        onClick: () => handleSwitchThread(hit.threadId),
+                        status: hit.archived ? ("archived" as const) : ("active" as const),
+                        threadId: hit.threadId,
+                        value: `linked-${hit.threadId}`,
+                    };
+                }),
+                value: t`Linked to the pull request`,
+            });
+        }
 
         const navigationItems: Item[] = [
             {
@@ -823,7 +858,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         // The hits are shown only for the query they were asked for: the debounced one may still be behind the input.
         const exactIds = new Set(shownThreads.filter((candidate) => matchesWithinWords(candidate.title, trimmedSearch)).map((candidate) => candidate.id));
         const meaningRows = (isMeaningSearchCurrent ? (meaningHits ?? []) : [])
-            .filter((hit) => !exactIds.has(hit.threadId) && threadRowVisible(scope, hit.archived ? "archived" : "active"))
+            .filter((hit) => !exactIds.has(hit.threadId) && !linkedIds.has(hit.threadId) && threadRowVisible(scope, hit.archived ? "archived" : "active"))
             .slice(0, MAX_MEANING_HITS);
 
         if (meaningRows.length > 0) {
@@ -867,7 +902,9 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         }
 
         // Message and meaning hits were matched on the server, not by their label, so the typed text does not drop them.
-        return candidate.isMessageHit === true || candidate.isMeaningHit === true || matchesWithinWords(candidate.label, query);
+        return (
+            candidate.isMessageHit === true || candidate.isMeaningHit === true || candidate.isLinkedHit === true || matchesWithinWords(candidate.label, query)
+        );
     };
 
     const handleCommandPaletteToggle = (event: KeyboardEvent) => {

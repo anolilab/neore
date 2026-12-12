@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+
+import { parsePullRequestReference } from "./pr-reference";
+
+describe("parsePullRequestReference", () => {
+    it.each([
+        ["4127", { number: 4127 }],
+        ["#4127", { number: 4127 }],
+        ["pr 4127", { number: 4127 }],
+        ["PR #4127", { number: 4127 }],
+        ["  12  ", { number: 12 }],
+        ["Octo/Hello#12", { number: 12, repository: "octo/hello" }],
+        ["https://github.com/octo/hello/pull/12", { number: 12, repository: "octo/hello" }],
+        ["https://github.com/octo/hello/pull/12/files", { number: 12, repository: "octo/hello" }],
+        ["https://github.com/octo/hello.js/pull/12/commits/", { number: 12, repository: "octo/hello.js" }],
+        ["https://github.com/octo/hello/pull/12?w=1#discussion", { number: 12, repository: "octo/hello" }],
+    ])("reads %j", (query, expected) => {
+        expect(parsePullRequestReference(query)).toStrictEqual(expected);
+    });
+
+    it.each([
+        "fix 4127 tests",
+        "",
+        "#",
+        "0",
+        "pr",
+        "4127 4128",
+        "octo#12",
+        "https://example.com/octo/hello/pull/12",
+        "https://github.com/octo/hello/issues/12",
+        "https://github.com/octo/hello/pull/12/files/extra",
+        // eslint-disable-next-line unicorn/prefer-https -- the plain-HTTP link is the case under test
+        "http://github.com/octo/hello/pull/12",
+        "99999999999",
+    ])("ignores %j", (query) => {
+        expect(parsePullRequestReference(query)).toBeNull();
+    });
+});

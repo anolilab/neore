@@ -24,6 +24,7 @@ import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { isThreadLocked, LOCKED_THREAD_TITLE } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./drivers/github";
+import { parsePullRequestReference } from "./pr-reference";
 import { rereadRelinkedLink, scheduleArchiveAfterClose } from "./pr-state";
 import { MERGE_TIME_PRECISION_MS, noteMergeAttemptRow, pullRequestLinksOf, setThreadMergeOwed, settleMergedLinkRow, someLinkOfThread } from "./pr-thread-links";
 
@@ -114,6 +115,58 @@ export const linksFor = async (ctx: QueryCtx | MutationCtx, userId: string, repo
         .query("pullRequestThreads")
         .withIndex("by_user_and_repository_number", (q) => q.eq("userId", userId).eq("repository", repo).eq("number", number))
         .take(MAX_LINKS_READ_PER_PULL_REQUEST);
+
+/** Threads a search lists first for one pull request reference. */
+const MAX_REFERENCE_THREADS = 10;
+
+/**
+ * The caller's threads linked to the pull request `query` names (`parsePullRequestReference`), newest link first, each once.
+ * Search lists them above its title matches. A deleted, temporary or locked thread is left out, as search leaves it out.
+ */
+export const threadsLinkedToReference = async (
+    ctx: QueryCtx,
+    userId: string,
+    query: string,
+): Promise<{ number: number; repository: string; thread: Doc<"threads"> }[]> => {
+    const reference = parsePullRequestReference(query);
+
+    if (!reference) {
+        return [];
+    }
+
+    const { number, repository } = reference;
+    const rows =
+        repository === undefined
+            ? await ctx.db
+                  .query("pullRequestThreads")
+                  .withIndex("by_user_and_number", (q) => q.eq("userId", userId).eq("number", number))
+                  .order("desc")
+                  .take(MAX_LINKS_READ_PER_PULL_REQUEST)
+            : await linksFor(ctx, userId, repository, number);
+    const newestFirst = rows.toSorted((a, b) => b.createdAt - a.createdAt);
+    const found: { number: number; repository: string; thread: Doc<"threads"> }[] = [];
+    const seen = new Set<string>();
+
+    for (const row of newestFirst) {
+        if (found.length >= MAX_REFERENCE_THREADS) {
+            break;
+        }
+
+        if (row.threadDeleted === true || seen.has(row.threadId)) {
+            continue;
+        }
+
+        seen.add(row.threadId);
+
+        const thread = await ctx.db.get("threads", row.threadId);
+
+        if (thread?.userId === userId && !thread.deleted && thread.deletingAt === undefined && !thread.isTemporary && !isThreadLocked(thread)) {
+            found.push({ number: row.number, repository: row.repository, thread });
+        }
+    }
+
+    return found;
+};
 
 /** The links whose thread is still there and not deleted; a link to one that is not is dead. */
 export const partitionLinks = async (
@@ -242,6 +295,18 @@ export const listForPullRequest = authQuery
         return rows
             .toSorted((left, right) => right.createdAt - left.createdAt || right._id.localeCompare(left._id))
             .map((row) => toOutput(row, threads.get(row.threadId)));
+    });
+
+/** The palette's first rows for a query that names a pull request: the caller's threads linked to it (`threadsLinkedToReference`). */
+export const findThreadsByReference = authQuery
+    .input({ query: v.string().max(MAX_LENGTH.long) })
+    .output(v.array(v.object({ archived: v.boolean(), number: v.number(), repository: v.string(), threadId: v.string(), title: v.optional(v.string()) })))
+    .query(async ({ args, ctx }) => {
+        const linked = await threadsLinkedToReference(ctx, ctx.user.userId, args.query);
+
+        return linked.map(({ number, repository, thread }) => {
+            return { archived: thread.status === "archived", number, repository, threadId: thread._id, ...(thread.title && { title: thread.title }) };
+        });
     });
 
 /** The pull request one thread was attached to or opened, or `null` for a thread that has none. */
