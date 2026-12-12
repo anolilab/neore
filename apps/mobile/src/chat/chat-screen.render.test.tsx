@@ -537,6 +537,36 @@ describe("the chat screen's composer", () => {
         expect(harness.startedIds[1]).not.toBe(harness.startedIds[0]);
     });
 
+    it("gives no prompt back from a send that fails after another screen of the same chat saw it refused", async () => {
+        const { ChatError } = await import("@/chat/chat-api");
+
+        await openChat();
+        typeInto("Go on");
+
+        await act(async () => {
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.settleStart).toBeDefined();
+            });
+        });
+
+        // Another screen of the chat reads it refused: this screen's own refusal flag is untouched.
+        act(() => {
+            returnedPrompts.forget("t1");
+        });
+
+        await act(async () => {
+            harness.settleStart?.(new ChatError("The message was refused.", { isRefusal: true }));
+            // The failed send settles on the next turns of the event loop.
+            await new Promise((resolve) => {
+                setTimeout(resolve, 50);
+            });
+        });
+
+        expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        expect(buttonNamed("Resend")).toBeUndefined();
+    });
+
     it("treats a start the server refuses for the chat like a refused read: no item is kept or given back", async () => {
         const { ChatError } = await import("@/chat/chat-api");
 
