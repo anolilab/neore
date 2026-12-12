@@ -1208,6 +1208,50 @@ describe("ComposerInput send and next thread", () => {
         }
     });
 
+    it("stops the focus retry and leaves focus alone once the person has moved it with the keyboard, even if it ends on the page", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        const cancelFocus = harness.focusComposer.mock.results[0]?.value as ReturnType<typeof vi.fn>;
+
+        vi.useFakeTimers();
+
+        const area = document.createElement("div");
+        const other = document.createElement("button");
+        const textbox = document.createElement("textarea");
+
+        area.dataset.focusArea = "thread";
+        textbox.setAttribute("role", "textbox");
+        document.body.appendChild(other);
+        document.body.appendChild(area);
+
+        try {
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            // The person tabs to a sidebar control, then away again: focus is back on the page, where a late editor would take it.
+            act(() => {
+                document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Tab" }));
+                other.focus();
+                other.blur();
+            });
+            expect(cancelFocus).toHaveBeenCalledOnce();
+            area.appendChild(textbox);
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).not.toBe(textbox);
+        } finally {
+            area.remove();
+            other.remove();
+            vi.useRealTimers();
+        }
+    });
+
     it("moves focus to the Unlock button when the destination is a locked chat, which has no composer", async () => {
         harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
         renderComposer();

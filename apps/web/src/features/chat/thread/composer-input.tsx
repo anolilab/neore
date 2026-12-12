@@ -567,10 +567,15 @@ const openNextThread = async (
     // Whether the person pressed a key or a pointer button since the handoff began: focus on the pane's button after that is theirs. A held
     // key's repeats are the press that ran the command, not a new one.
     let interacted = false;
+    let stopFocusRetry = (): void => {};
     const markInteraction = (event: Event): void => {
-        if (!(event instanceof KeyboardEvent && event.repeat)) {
-            interacted = true;
+        if (event instanceof KeyboardEvent && event.repeat) {
+            return;
         }
+
+        interacted = true;
+        // The person is moving focus themselves: the retry ends here, and nothing is taken from them later.
+        stopFocusRetry();
     };
 
     globalThis.addEventListener("keydown", markInteraction, { capture: true });
@@ -643,7 +648,7 @@ const openNextThread = async (
             // where the view put it, unless the person has pressed a key or button since (then they chose it).
             const parked = interacted ? null : (area.current?.querySelector("[data-pane-focus]") ?? null);
 
-            if (editor && [document.body, focusedAtPress, null, parked].includes(current)) {
+            if (editor && !interacted && [document.body, focusedAtPress, null, parked].includes(current)) {
                 editor.focus();
             }
         };
@@ -654,6 +659,8 @@ const openNextThread = async (
             },
             focusedAtPress,
         );
+
+        stopFocusRetry = cancelFocus;
 
         if (!finished) {
             unsubscribe = router.subscribe("onBeforeNavigate", () => {
