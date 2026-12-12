@@ -59,7 +59,8 @@ export const slugToRestore = async (ctx: Context, skill: Doc<"skills">): Promise
 export const hasRatings = async (ctx: Pick<QueryCtx, "db">, skillId: Doc<"skills">["_id"]): Promise<boolean> => {
     const stats = await ctx.db.skillStats.findFirst({ consistency: "primary", where: { skillId } });
 
-    return (stats?.ratingCount ?? 0) > 0;
+    // The count is patched after the rating row is written, so a rating row with no count yet still counts.
+    return (stats?.ratingCount ?? 0) > 0 || (await ctx.db.skillRatings.findFirst({ consistency: "primary", where: { skillId } })) !== null;
 };
 
 /**

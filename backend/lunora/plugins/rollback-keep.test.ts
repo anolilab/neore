@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { schemaWithShardedTables } from "../lib/test-schema";
 import { removeImportedItem } from "../skills/bundle";
 import { createPluginTrigger } from "../triggers/functions";
+import { liveHashOf } from "./live-hash";
 import { triggerRowHash } from "./entry-hash";
 import { createInstallRow, recordCreated, recordIntent } from "./install-steps";
 import { markerFor } from "./logic";
@@ -32,6 +33,8 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 const OWNER = "owner-a";
 const HASH = "c".repeat(64);
 const SKILL = { description: "d", instructions: "i", name: "Mine", slug: "mine", userId: OWNER };
+
+const RE_UNREGISTERED = /expected a registered mutation/;
 
 describe("plugin rollback and set-aside keeps", () => {
     let harness: ReturnType<typeof lunoraTest>;
@@ -93,39 +96,77 @@ describe("plugin rollback and set-aside keeps", () => {
         expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }))).not.toBeNull();
     });
 
-    it("keeps a group chat the owner changed since the install created it", async () => {
-        const { generation, installId } = await install();
-        const intentId = await run(
-            async (context) =>
-                await context.runMutation(recordIntent, {
-                    contentHash: "the-hash-the-install-recorded",
-                    entryKey: "group:panel",
-                    generation,
-                    installId,
-                    kind: "group",
-                    userId: OWNER,
-                }),
-        );
-        const threadId = await run(
-            async (context) =>
-                await context.db.insert("threads", {
-                    groupChat: { mode: "round-robin", participants: [] },
-                    pluginInstallId: installId,
-                    pluginMarker: markerFor(installId, "group:panel"),
-                    status: "active",
-                    title: "Renamed by the owner",
-                    userId: OWNER,
-                }),
-        );
+    describe("a group chat", () => {
+        // A group as the install made it, its link recording the live hash it had then.
+        const made = async () => {
+            const { generation, installId } = await install();
+            const threadId = await run(
+                async (context) =>
+                    await context.db.insert("threads", {
+                        groupChat: { mode: "round-robin", participants: [] },
+                        pluginInstallId: installId,
+                        pluginMarker: markerFor(installId, "group:panel"),
+                        status: "active",
+                        title: "Panel",
+                        userId: OWNER,
+                    }),
+            );
+            const contentHash = await run(async (context) => await liveHashOf(context, installId, { entryKey: "group:panel", kind: "group" }));
+            const intentId = await run(
+                async (context) =>
+                    await context.runMutation(recordIntent, { contentHash, entryKey: "group:panel", generation, installId, kind: "group", userId: OWNER }),
+            );
 
-        await run(async (context) => await context.runMutation(recordCreated, { generation, installId, intentId, itemId: threadId }));
+            await run(async (context) => await context.runMutation(recordCreated, { generation, installId, intentId, itemId: threadId }));
 
-        const outcome = await run(
-            async (context) => await context.runMutation(removeImportedItem, { id: threadId, kind: "group", lease: { generation, installId }, userId: OWNER }),
-        );
+            return { generation, installId, threadId };
+        };
+        const rollBack = async (item: Awaited<ReturnType<typeof made>>) =>
+            await run(
+                async (context) =>
+                    await context.runMutation(removeImportedItem, {
+                        id: item.threadId,
+                        kind: "group",
+                        lease: { generation: item.generation, installId: item.installId },
+                        userId: OWNER,
+                    }),
+            );
+        const threadOf = async (threadId: string) => await run(async (context) => await context.db.threads.findFirst({ where: { _id: threadId } }));
 
-        expect(outcome).toStrictEqual({ kept: true });
-        expect(await run(async (context) => await context.db.threads.findFirst({ where: { _id: threadId } }))).not.toBeNull();
+        it("goes on to the delete while it is as the install created it", async () => {
+            const item = await made();
+
+            // The thread delete is a mutation this harness does not register: reaching it means the rollback did not keep the group.
+            await expect(rollBack(item)).rejects.toThrow(RE_UNREGISTERED);
+        });
+
+        it("is kept by a rollback once the owner renamed it", async () => {
+            const item = await made();
+
+            await run(async (context) => await context.db.patch("threads", item.threadId, { title: "Renamed by the owner" }));
+
+            expect(await rollBack(item)).toStrictEqual({ kept: true });
+            expect(await threadOf(item.threadId)).not.toBeNull();
+        });
+
+        it("is kept by a rollback once the owner shared it privately", async () => {
+            const item = await made();
+
+            await run(
+                async (context) =>
+                    await context.db.insert("threadAccess", {
+                        grantedAt: Date.now(),
+                        grantedBy: OWNER,
+                        ownerId: OWNER,
+                        permission: "read",
+                        threadId: item.threadId,
+                        userId: "user-guest",
+                    }),
+            );
+
+            expect(await rollBack(item)).toStrictEqual({ kept: true });
+            expect(await threadOf(item.threadId)).not.toBeNull();
+        });
     });
 
     describe("a trigger", () => {
