@@ -168,10 +168,19 @@ const WINDOWS_PLATFORM = /Win/i;
 const isAltGraphPress = (event: KeyboardEvent): boolean =>
     event.getModifierState?.("AltGraph") === true || (event.ctrlKey && event.altKey && WINDOWS_PLATFORM.test(navigator.platform));
 
+/**
+ * The physical keys that paste, cut, copy, undo, redo and select all with Cmd/Ctrl held. The editor reads them by position (`code`), so on a
+ * layout where that position types another letter (Dvorak: KeyV types K) a chord recorded for that letter is still the editor's paste, not
+ * the command's.
+ */
+const EDITING_CODES = new Set(["KeyA", "KeyC", "KeyV", "KeyX", "KeyY", "KeyZ"]);
+
+const isPhysicalEditingKey = (event: KeyboardEvent): boolean => (event.ctrlKey || event.metaKey) && EDITING_CODES.has(event.code);
+
 /** Whether this key press is the command's chord, for the send setting as it is now. */
 export const isSendAndNextChord = (event: KeyboardEvent, binding: string | undefined, sendBehavior: SendBehavior): boolean => {
     // The key is compared first, so a keystroke that is not the binding never builds the reserved-chord set `activeSendAndNextChord` checks.
-    if (!binding?.trim() || isAltGraphPress(event) || chordIdentity(eventToShortcut(event)) !== chordIdentity(binding)) {
+    if (!binding?.trim() || isAltGraphPress(event) || isPhysicalEditingKey(event) || chordIdentity(eventToShortcut(event)) !== chordIdentity(binding)) {
         return false;
     }
 

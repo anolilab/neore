@@ -31414,8 +31414,13 @@ msgid "Send from any mode"
 msgstr "Send from any mode"
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
-msgid "Send from any mode (in a chat, then open the next thread)"
-msgstr "Send from any mode (in a chat, then open the next thread)"
+#~ msgid "Send from any mode (in a chat, then open the next thread)"
+#~ msgstr "Send from any mode (in a chat, then open the next thread)"
+
+#. placeholder {0}: labels.sendAndNextThread
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+msgid "Send from any mode (in a chat: {0})"
+msgstr "Send from any mode (in a chat: {0})"
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 #: src/features/auth/components/organization/organization-members-card.tsx

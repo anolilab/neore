@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 
-import { hasThreadShardLookupFailed, isThreadShardKnown, noteThreadShard, noteThreadShardLookupFailed } from "@neore/client-runtime";
+import {
+    forgetAllUnlockProofs,
+    forgetUnlockProof,
+    hasThreadShardLookupFailed,
+    isThreadShardKnown,
+    noteThreadShard,
+    noteThreadShardLookupFailed,
+    rememberUnlockProof,
+} from "@neore/client-runtime";
 import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -344,53 +352,79 @@ describe("a busy tab dropped at the cap", () => {
         }
     });
 
-    it("puts back the sending chat's PDF preview that the pane switch closed, but not one the person closed or opened later", async () => {
-        await hydrateSplitLayout();
-        fill();
-
+    describe("the PDF preview of the sending chat when a refused move is undone", () => {
         const pdf = { filename: "a.pdf", opener: undefined, threadId: "t11", url: "https://files.test/a.pdf" } as never;
 
-        // The sending chat (t11, focused) has its PDF open in the panel.
-        useChatUIStore.setState({ canvasThreadId: null, isCanvasOpen: true, previewFile: pdf });
-
-        const shown = await showThreadInSplitView("new");
-
-        // Its panel unmounted with the switch, and closed the preview (`useCanvasPanel`), as the switch settled.
-        useChatUIStore.getState().closeCanvas();
-        expect(undoShowThreadInSplitView(shown!)).toBe(true);
-        expect(useChatUIStore.getState().previewFile).toBe(pdf);
-        expect(useChatUIStore.getState().isCanvasOpen).toBe(true);
-
-        // A panel the person closed after the switch had settled stays closed.
-        vi.useFakeTimers();
-
-        try {
-            fill();
-            useChatUIStore.setState({ isCanvasOpen: true, previewFile: pdf });
-
-            const second = await showThreadInSplitView("new");
-
-            vi.advanceTimersByTime(500);
+        afterEach(() => {
+            forgetAllUnlockProofs();
             useChatUIStore.getState().closeCanvas();
-            expect(undoShowThreadInSplitView(second!)).toBe(true);
-            expect(useChatUIStore.getState().previewFile).toBeNull();
-            expect(useChatUIStore.getState().isCanvasOpen).toBe(false);
+        });
 
-            // A preview the person opened since is theirs too.
+        it("comes back when the switch took its chat off screen, whose panel unmounting closed it", async () => {
+            await hydrateSplitLayout();
             fill();
-            useChatUIStore.setState({ isCanvasOpen: true, previewFile: pdf });
+            useChatUIStore.setState({ canvasThreadId: null, isCanvasOpen: true, previewFile: pdf });
 
-            const third = await showThreadInSplitView("new");
+            // The show adds the destination as a tab of the sending chat's pane: that chat (t11) is hidden.
+            const shown = await showThreadInSplitView("new");
+
+            useChatUIStore.getState().closeCanvas();
+            expect(undoShowThreadInSplitView(shown!)).toBe(true);
+            expect(useChatUIStore.getState().previewFile).toBe(pdf);
+            expect(useChatUIStore.getState().isCanvasOpen).toBe(true);
+        });
+
+        it("stays closed when the person dismissed it while its chat was still on screen", async () => {
+            await hydrateSplitLayout();
+            useSplitLayoutStore.setState({
+                layout: {
+                    focus: 0,
+                    panes: [
+                        { active: 0, tabs: ["t11"] },
+                        { active: 0, tabs: ["other"] },
+                    ],
+                    sizes: {},
+                },
+            });
+            useChatUIStore.setState({ canvasThreadId: null, isCanvasOpen: true, previewFile: pdf });
+
+            // The show only moves focus to the other pane: t11 stays on screen with its panel.
+            const shown = await showThreadInSplitView("other");
+
+            useChatUIStore.getState().closeCanvas();
+            expect(undoShowThreadInSplitView(shown!)).toBe(true);
+            expect(useChatUIStore.getState().isCanvasOpen).toBe(false);
+            expect(useChatUIStore.getState().previewFile).toBeNull();
+        });
+
+        it("stays closed when the chat locked again while the move was pending", async () => {
+            await hydrateSplitLayout();
+            fill();
+            rememberUnlockProof("t11", "proof", Date.now() + 60_000);
+            useChatUIStore.setState({ canvasThreadId: null, isCanvasOpen: true, previewFile: pdf });
+
+            const shown = await showThreadInSplitView("new");
+
+            // The relock closes the panel (`useCanvasPanel`), not the switch.
+            forgetUnlockProof("t11");
+            useChatUIStore.getState().closeCanvas();
+            expect(undoShowThreadInSplitView(shown!)).toBe(true);
+            expect(useChatUIStore.getState().isCanvasOpen).toBe(false);
+        });
+
+        it("does not reopen over a preview the person opened since", async () => {
+            await hydrateSplitLayout();
+            fill();
+            useChatUIStore.setState({ canvasThreadId: null, isCanvasOpen: true, previewFile: pdf });
+
+            const shown = await showThreadInSplitView("new");
             const theirs = { filename: "b.pdf", opener: undefined, threadId: "new", url: "https://files.test/b.pdf" } as never;
 
             useChatUIStore.getState().closeCanvas();
             useChatUIStore.setState({ isCanvasOpen: true, previewFile: theirs });
-            expect(undoShowThreadInSplitView(third!)).toBe(true);
+            expect(undoShowThreadInSplitView(shown!)).toBe(true);
             expect(useChatUIStore.getState().previewFile).toBe(theirs);
-        } finally {
-            vi.useRealTimers();
-            useChatUIStore.getState().closeCanvas();
-        }
+        });
     });
 
     it("keeps an evicted tab's parked model choices through a refused move, which the layout change would otherwise prune", async () => {

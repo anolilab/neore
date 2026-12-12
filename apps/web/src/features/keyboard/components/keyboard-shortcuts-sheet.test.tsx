@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -60,9 +60,17 @@ describe("KeyboardShortcutsSheet composer send rows", () => {
         renderSheet("enter", "cmd+enter");
 
         expect(screen.getByText("Send message")).toBeTruthy();
-        expect(screen.getByText("Send from any mode (in a chat, then open the next thread)")).toBeTruthy();
+        expect(screen.getByText("Send from any mode (in a chat: Send and open next thread)")).toBeTruthy();
         expect(screen.queryByText("Send from any mode")).toBeNull();
         expect(screen.queryByText("Send and open next thread")).toBeNull();
+    });
+
+    it("finds the merged row by the command's name, since the row stands for the command", () => {
+        renderSheet("enter", "cmd+enter");
+        fireEvent.change(screen.getByRole("searchbox", { name: "Filter shortcuts" }), { target: { value: "open next" } });
+
+        expect(screen.getByText("Send from any mode (in a chat: Send and open next thread)")).toBeTruthy();
+        expect(screen.queryByText("Send message")).toBeNull();
     });
 
     it("lists the command as its own row only on a key the any-mode send does not use", () => {
@@ -77,7 +85,7 @@ describe("KeyboardShortcutsSheet composer send rows", () => {
 
         expect(screen.getByText("Send from any mode")).toBeTruthy();
         expect(screen.queryByText("Send and open next thread")).toBeNull();
-        expect(screen.queryByText("Send from any mode (in a chat, then open the next thread)")).toBeNull();
+        expect(screen.queryByText("Send from any mode (in a chat: Send and open next thread)")).toBeNull();
     });
 
     it("keeps every send row when the command's chord takes none of their keys", () => {

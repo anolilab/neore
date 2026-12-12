@@ -106,7 +106,8 @@ const KeyboardShortcutsSheet = ({ shortcuts }: { shortcuts: Partial<KeyboardShor
         sidebarRight: t`Toggle right sidebar`,
     };
 
-    const sendAnywhereAndNextLabel = t`Send from any mode (in a chat, then open the next thread)`;
+    // Named after the command, so a search for it finds the row that stands for it.
+    const sendAnywhereAndNextLabel = t`Send from any mode (in a chat: ${labels.sendAndNextThread})`;
     const sendLabels: Record<ComposerSendRowId, string> = {
         composerNewline: t`New line in message`,
         sendAnywhere: t`Send from any mode`,

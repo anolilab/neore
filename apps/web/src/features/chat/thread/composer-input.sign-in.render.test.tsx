@@ -1954,8 +1954,9 @@ describe("ComposerInput send and next thread", () => {
                     before: box.before,
                     canvas: { ...canvasState() },
                     canvasHandedTo: undefined,
-                    closedBySwitch: { value: false },
                     evicted: [],
+                    hiddenCanvasOwner: undefined,
+                    ownerWasUnlocked: false,
                     parkedModels: new Map(),
                 };
             }) as never);
@@ -1990,6 +1991,33 @@ describe("ComposerInput send and next thread", () => {
             useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
             // The update dialog blocks the route change, then resets: the router is idle on the sending chat, and the promise never settles.
             (harness.router as { state?: unknown }).state = { location: { pathname: "/chat/thread-b" }, status: "idle" };
+            harness.navigate.mockReturnValueOnce(new Promise(() => {}));
+            harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+            // Fake timers from the start: the navigation watch begins polling as soon as the key is pressed.
+            vi.useFakeTimers();
+            renderComposer();
+            press();
+
+            try {
+                await settled();
+                await act(async () => {
+                    await vi.advanceTimersByTimeAsync(1500);
+                });
+
+                expect(useSplitLayoutStore.getState().layout).toBe(box.before);
+                expect(harness.focusComposer).not.toHaveBeenCalled();
+                expect(isComposerAutofocusSuppressed()).toBe(false);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it("puts the panes back and lifts the hold when a blocker cancels a move to the chat the address bar already shows", async () => {
+            const box = selectingPane();
+
+            useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+            // In the split view the address bar can already name the destination: the router is idle on it, and the promise never settles.
+            (harness.router as { state?: unknown }).state = { location: { pathname: "/chat/thread-c" }, status: "idle" };
             harness.navigate.mockReturnValueOnce(new Promise(() => {}));
             harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
             // Fake timers from the start: the navigation watch begins polling as soon as the key is pressed.

@@ -339,3 +339,13 @@ describe("autofocus holds of overlapping handoffs", () => {
         expect(isComposerAutofocusSuppressed()).toBe(false);
     });
 });
+
+describe("a key that pastes by position", () => {
+    it("is not the command's chord on a layout where that position types another letter", () => {
+        // Dvorak: the key in QWERTY's V position types K, so Ctrl+Shift+K recorded for the command is that position's plain paste.
+        expect(isSendAndNextChord(key({ code: "KeyV", ctrlKey: true, key: "K", shiftKey: true }), "ctrl+shift+k", "enter")).toBe(false);
+        expect(isSendAndNextChord(key({ code: "KeyZ", ctrlKey: true, key: ";", shiftKey: true }), "ctrl+shift+;", "enter")).toBe(false);
+        // The same letter from its own position is the command's.
+        expect(isSendAndNextChord(key({ code: "KeyK", ctrlKey: true, key: "K", shiftKey: true }), "ctrl+shift+k", "enter")).toBe(true);
+    });
+});

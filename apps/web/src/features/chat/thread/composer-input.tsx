@@ -487,6 +487,9 @@ AttachmentItem.displayName = "AttachmentItem";
 /** How often a pending navigation is checked for a blocker that cancelled it. */
 const CANCEL_POLL_MS = 500;
 
+/** How many polls in a row the router must be idle, with the navigation still unsettled, before it counts as cancelled. */
+const CANCEL_IDLE_POLLS = 2;
+
 /** The new-chat route, with or without a trailing slash. */
 const NEW_CHAT_PATH = /^\/chat\/?$/u;
 
@@ -639,14 +642,18 @@ const openNextThread = async (
 
         const isDestination = (pathname: string): boolean => (next.type === "new" ? NEW_CHAT_PATH.test(pathname) : pathname.endsWith(`/${next.threadId}`));
 
-        // A blocker (the update dialog) that cancels the navigation leaves its promise pending and announces nothing: the router is then idle on
-        // the route it was on. That is read from the router's state while the navigation is awaited.
+        // A blocker (the update dialog) that cancels the navigation leaves its promise pending and announces nothing: the router is then idle,
+        // wherever the route is (in the split view it can already be on the destination chat, so a different pathname is no sign). A router
+        // that is not loading, with the promise still unsettled for a few polls in a row, has dropped the navigation.
         let stopWatchingCancel = (): void => {};
         const cancelled = new Promise<"cancelled">((resolve) => {
+            let idlePolls = 0;
             const timer = setInterval(() => {
                 const { state } = router;
 
-                if (state && state.status !== "pending" && !isDestination(state.location.pathname)) {
+                idlePolls = state && state.status !== "pending" ? idlePolls + 1 : 0;
+
+                if (idlePolls >= CANCEL_IDLE_POLLS) {
                     resolve("cancelled");
                 }
             }, CANCEL_POLL_MS);

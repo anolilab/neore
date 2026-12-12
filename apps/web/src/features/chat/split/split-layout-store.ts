@@ -2,7 +2,7 @@
 
 import { i18n } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
-import { resetShardRegistry } from "@neore/client-runtime";
+import { currentUnlockProof, resetShardRegistry } from "@neore/client-runtime";
 import { toast } from "sonner";
 import { create } from "zustand";
 import type { StateStorage } from "zustand/middleware";
@@ -427,15 +427,14 @@ export interface ShownThread {
     canvas: CanvasSnapshot;
     /** The chat the switch handed the open document to (set while the layout was published), when it did. */
     canvasHandedTo: string | undefined;
-    /** Whether the panel closed in the moments right after the switch (its chat's panel unmounting), as opposed to the person closing it later. */
-    closedBySwitch: { value: boolean };
     evicted: ReadonlyArray<string>;
+    /** The chat whose panel holds the open document or PDF, when its panel was on screen before the show and the switch took it off screen. */
+    hiddenCanvasOwner: string | undefined;
+    /** Whether that chat was unlocked before the show: a lock that came back meanwhile closed its panel, not the switch. */
+    ownerWasUnlocked: boolean;
     /** The parked model choices of the chats that were open before the show, since the layout change prunes those of a chat that left. */
     parkedModels: ReadonlyMap<string, ParkedModelState>;
 }
-
-/** How long after a switch a closing panel counts as closed by it. */
-const SWITCH_SETTLE_MS = 200;
 
 const canvasSnapshot = () => {
     const { activeDocumentId, canvasDirty, canvasEditMode, canvasHistoryVersions, canvasThreadId, canvasViewMode, isCanvasOpen, previewFile } =
@@ -470,24 +469,12 @@ export const showThreadInSplitView = async (threadId: string, isCurrent: () => b
         }
     }
 
-    // A panel that closes while the switch settles was closed by it; one the person closes later was not.
-    const closedBySwitch = { value: false };
-    const stopWatchingCanvas = useChatUIStore.subscribe((state, previous) => {
-        if (previous.isCanvasOpen && !state.isCanvasOpen) {
-            closedBySwitch.value = true;
-        }
-    });
-
-    setTimeout(stopWatchingCanvas, SWITCH_SETTLE_MS);
-
     try {
         useSplitLayoutStore.getState().dispatch({ threadId, type: "show" });
     } catch (error) {
         // The layout is published before it is saved: a save that fails (a full storage quota) still left the selection in place, and the
         // caller needs the record of it. A failure before the layout changed is the caller's to handle.
         if (useSplitLayoutStore.getState().layout === before) {
-            stopWatchingCanvas();
-
             throw error;
         }
     }
@@ -502,7 +489,22 @@ export const showThreadInSplitView = async (threadId: string, isCurrent: () => b
 
     const stillOpen = new Set(openThreadIds(after));
 
-    return { after, before, canvas, canvasHandedTo: handedTo, closedBySwitch, evicted: openThreadIds(before).filter((id) => !stillOpen.has(id)), parkedModels };
+    // The chat that owns the open panel. When the switch takes it off screen its panel unmounts, and that is what closes the preview; the person
+    // cannot dismiss a panel that is not on screen, so a close with the chat hidden is the switch's. A chat that stays on screen closes its
+    // panel only when the person (or a lock) does.
+    const owner = canvas.previewFile?.threadId ?? canvas.canvasThreadId ?? undefined;
+    const hiddenCanvasOwner = owner !== undefined && activeThreadIds(before).includes(owner) && !activeThreadIds(after).includes(owner) ? owner : undefined;
+
+    return {
+        after,
+        before,
+        canvas,
+        canvasHandedTo: handedTo,
+        evicted: openThreadIds(before).filter((id) => !stillOpen.has(id)),
+        hiddenCanvasOwner,
+        ownerWasUnlocked: owner !== undefined && currentUnlockProof(owner) !== undefined,
+        parkedModels,
+    };
 };
 
 /**
@@ -528,7 +530,9 @@ export const undoShowThreadInSplitView = (shown: ShownThread): boolean => {
     // The pane switch closes the sending chat's PDF preview (its panel unmounts) or hands its document to the focused pane. Put either back,
     // but only while the canvas is still as the switch left it: a panel the person closed later, or a document opened since, is theirs.
     const now = canvasSnapshot();
-    const closedBySwitch = shown.closedBySwitch.value && shown.canvas.isCanvasOpen && !now.isCanvasOpen && now.previewFile === null;
+    const { hiddenCanvasOwner } = shown;
+    const relocked = shown.ownerWasUnlocked && hiddenCanvasOwner !== undefined && currentUnlockProof(hiddenCanvasOwner) === undefined;
+    const closedBySwitch = hiddenCanvasOwner !== undefined && !relocked && shown.canvas.isCanvasOpen && !now.isCanvasOpen && now.previewFile === null;
 
     if (closedBySwitch) {
         useChatUIStore.setState(shown.canvas);
