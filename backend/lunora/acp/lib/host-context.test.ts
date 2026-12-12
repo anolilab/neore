@@ -269,6 +269,24 @@ describe("which skills are sent", () => {
         expect(result.sent[0]?.redacted).toBe(false);
     });
 
+    it("answers a very long underscore-heavy placeholder name quickly, replacing it instead of scanning every tail", async () => {
+        const name = "a_".repeat(50_000);
+        const started = Date.now();
+        const result = await compose({ skills: [skill({ instructions: `Use {{${name}}} and {{BRANCH}}.` })] });
+
+        expect(Date.now() - started).toBeLessThan(2000);
+        expect(result.text).toContain("Use «redacted» and {{BRANCH}}.");
+        expect(result.sent[0]?.redacted).toBe(true);
+    });
+
+    it("keeps a placeholder name just under the length bound that is not a secret", async () => {
+        const name = `${"a_".repeat(99)}b`;
+        const result = await compose({ skills: [skill({ instructions: `Use {{${name}}}.` })] });
+
+        expect(result.text).toContain(`Use {{${name}}}.`);
+        expect(result.sent[0]?.redacted).toBe(false);
+    });
+
     it("holds the entry back when a secret-shaped placeholder name sits beside another secret a reading found", async () => {
         const token = `ghp_${"a1B2c3D4e5".repeat(3)}`;
         const credential = ["dXNlcjpw", "YXNzd29y", "ZHZhbHVl"].join("");
