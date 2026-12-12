@@ -2395,6 +2395,47 @@ describe("reassignGlobalRows", () => {
         }
     });
 
+    it("defers the merge before any row is handed over while an action holds one of the guest's plugin installs", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            const installId = await harness.run(async (context: any) => {
+                await context.db.insert("usageOrganizationContributors", { cohort: 1, createdAt: 1, organizationId: "org-1", userId: "guest" });
+
+                return await context.db.insert("pluginInstalls", {
+                    contentHash: "a".repeat(64),
+                    createdAt: 0,
+                    generation: 1,
+                    leaseUntil: context.now + 60_000,
+                    pluginSlug: "held",
+                    status: "updating",
+                    updatedAt: 0,
+                    userId: "guest",
+                    version: "1.0.0",
+                });
+            });
+
+            expect(await beginRunOf(harness)).toMatchObject({ stopped: false });
+
+            const held = await harness.run(async (context: any) => await asLeaseHolder(context, handOverOrganizationContributors));
+            const untouched = await harness.run(
+                async (context: any) => await context.db.usageOrganizationContributors.findMany({ where: { userId: "guest" } }),
+            );
+
+            expect(held).toStrictEqual({ deferred: true, done: false, fenced: false });
+            expect(untouched.page.map((row: any) => row.mergedFrom ?? null)).toStrictEqual([null]);
+
+            await harness.run(async (context: any) => await context.db.patch("pluginInstalls", installId, { leaseUntil: context.now - 1 }));
+
+            expect(await harness.run(async (context: any) => await asLeaseHolder(context, handOverOrganizationContributors))).toStrictEqual({
+                done: true,
+                fenced: false,
+            });
+        } finally {
+            harness.close();
+        }
+    });
+
     it("hands over, re-points and moves nothing of the guest's once an erasure of either account began after the run's start", async () => {
         for (const erased of ["guest", "user"]) {
             const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "threadFollows", "shardActivity"]) as never);

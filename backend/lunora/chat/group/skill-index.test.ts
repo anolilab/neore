@@ -1,5 +1,5 @@
 import { lunoraTest } from "@lunora/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { runInShard } from "../../lib/shard-context";
 import { skillRowHash } from "../../plugins/entry-hash";
@@ -10,7 +10,7 @@ import { removeChild } from "../../plugins/update-apply";
 import schema from "../../schema";
 import { createPluginSkill } from "../../skills/create-skill";
 import { erasePersistentStreamsForUser } from "../gdpr";
-import { indexedGroupUsers } from "./skill-index";
+import { indexedGroupUsers, THREAD_READS_PER_LOOKUP } from "./skill-index";
 import { advanceIndex, advanceOwnerIndex, INDEX_STEPS_PER_ACTION, sweepGroupSkillIndex, THREADS_PER_STEP, walkIndexSteps } from "./skill-index-backfill";
 
 const OWNER = "owner-a";
@@ -271,22 +271,26 @@ describe("the group-chat skill index", () => {
     });
 
     describe("past 100 chats naming one skill", () => {
-        const ownGroups = async (installId: string, skillId: string, count: number) => {
+        const ownGroups = async (installId: string, skillId: string, count: number): Promise<Set<string>> =>
             await run(async (context) => {
+                const ids = new Set<string>();
+
                 for (let index = 0; index < count; index += 1) {
-                    await context.db.insert("threads", { groupChat: group(skillId), pluginInstallId: installId, status: "active", userId: OWNER });
+                    ids.add(await context.db.insert("threads", { groupChat: group(skillId), pluginInstallId: installId, status: "active", userId: OWNER }));
                 }
+
+                return ids;
             });
-        };
 
         it("finds a chat outside the plugin behind 120 of the plugin's own", async () => {
             const { installId, skillId } = await installed();
 
-            await ownGroups(installId, skillId, 120);
+            const own = await ownGroups(installId, skillId, 120);
+
             await run(async (context) => await context.db.insert("threads", { groupChat: group(skillId), status: "active", title: "Outside", userId: OWNER }));
             await sweep();
 
-            const found = await run(async (context) => await indexedGroupUsers(context, OWNER, [skillId], installId));
+            const found = await run(async (context) => await indexedGroupUsers(context, OWNER, [skillId], installId, own));
 
             expect(found?.unknown).toBe(false);
             expect(found?.users.map((thread: any) => thread.title)).toStrictEqual(["Outside"]);
@@ -295,12 +299,52 @@ describe("the group-chat skill index", () => {
         it("reports no user and nothing unknown when all 120 rows are the plugin's own", async () => {
             const { installId, skillId } = await installed();
 
-            await ownGroups(installId, skillId, 120);
+            const own = await ownGroups(installId, skillId, 120);
+
             await sweep();
 
-            const found = await run(async (context) => await indexedGroupUsers(context, OWNER, [skillId], installId));
+            const found = await run(async (context) => await indexedGroupUsers(context, OWNER, [skillId], installId, own));
 
             expect(found).toStrictEqual({ unknown: false, users: [] });
+        });
+
+        it("reads no thread document of the plugin's own groups", async () => {
+            const { installId, skillId } = await installed();
+
+            const own = await ownGroups(installId, skillId, 30);
+
+            await sweep();
+
+            const reads = await run(async (context) => {
+                const get = vi.spyOn(context.db, "get");
+
+                await indexedGroupUsers(context, OWNER, [skillId], installId, own);
+
+                return get.mock.calls.length;
+            });
+
+            expect(reads).toBe(0);
+        });
+
+        it("reads at most THREAD_READS_PER_LOOKUP other threads and reports the rest unknown", async () => {
+            const { installId, skillId } = await installed();
+
+            await run(async (context) => {
+                for (let index = 0; index < THREAD_READS_PER_LOOKUP + 5; index += 1) {
+                    await context.db.insert("threads", { groupChat: group(skillId), pluginInstallId: installId, status: "active", userId: OWNER });
+                }
+            });
+            await sweep();
+
+            const outcome = await run(async (context) => {
+                const get = vi.spyOn(context.db, "get");
+                const found = await indexedGroupUsers(context, OWNER, [skillId], installId);
+
+                return { found, reads: get.mock.calls.length };
+            });
+
+            expect(outcome.reads).toBe(THREAD_READS_PER_LOOKUP);
+            expect(outcome.found?.unknown).toBe(true);
         });
     });
 

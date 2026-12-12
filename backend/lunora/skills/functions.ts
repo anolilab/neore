@@ -455,8 +455,8 @@ export const updateSkill = authMutation
         },
     );
 
-/** Revisions one mutation deletes. */
-export const HISTORY_PAGE = 50;
+/** Revisions one mutation deletes: a revision keeps the instructions and may be near 1 MiB, and a shard reads at most 32 MiB per transaction. */
+export const HISTORY_PAGE = 10;
 
 /** Deletes up to {@link HISTORY_PAGE} revisions of a skill and returns whether more remain. */
 const deleteHistoryPage = async (context: MutationContext, skillId: Id<"skills">): Promise<boolean> => {
@@ -489,6 +489,13 @@ export const purgeSkillHistory = internalMutation
  * bundle rollback's own-rows check) and which rate limit applies.
  */
 export const deleteSkillRows = async (context: MutationContext, skillId: Id<"skills">, userId: string): Promise<number> => {
+    // Revisions are shard rows (no D1 statements) and keep the instructions and the author, so they go with the skill. A long history
+    // goes a page at a time: the rest is left to a follow-up job, so one mutation never reads more than a page of them. This comes
+    // first: a history read that fails must not leave a skill that stays without its attachments and ratings (global rows a rollback keeps).
+    if (await deleteHistoryPage(context, skillId)) {
+        await context.scheduler.runAfter(0, internal.skills.functions.purgeSkillHistory, { skillId });
+    }
+
     // Nothing cascades. Stats and the caller's own installation are removed
     // here; other users' `userSkills` rows live in their shards and are
     // filtered out on read, because `context.db.get` returns null for them.
@@ -519,12 +526,6 @@ export const deleteSkillRows = async (context: MutationContext, skillId: Id<"ski
 
     if (userSkill) {
         await context.db.delete("userSkills", userSkill._id);
-    }
-
-    // Revisions are shard rows (no D1 statements) and keep the instructions and the author, so they go with the skill. A long history
-    // goes a page at a time: the rest is left to a follow-up job, so one mutation never reads more than a page of them.
-    if (await deleteHistoryPage(context, skillId)) {
-        await context.scheduler.runAfter(0, internal.skills.functions.purgeSkillHistory, { skillId });
     }
 
     await context.db.delete("skills", skillId);

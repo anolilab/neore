@@ -672,7 +672,7 @@ export const removeChild = internalMutation
                     throw new LunoraError("CONFLICT", `The trigger for "${args.entryKey}" was edited, so it is kept`);
                 }
 
-                await deleteTriggerRows(ctx, trigger._id as Id<"triggers">);
+                await deleteTriggerRows(ctx, trigger._id as Id<"triggers">, { routeInJob: true });
             }
         } else {
             throw new LunoraError("CONFLICT", `"${args.entryKey}" is a group chat, which is removed through retireGroupChild`);

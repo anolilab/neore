@@ -2255,6 +2255,10 @@ export const firstTableWithGuestRows = async (ctx: { db: unknown }, guestId: str
     return null;
 };
 
+/** Whether an action holds one of the guest's plugin installs right now (a live lease). */
+const guestInstallHeld = async (ctx: MutationCtx, from: string): Promise<boolean> =>
+    (await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { leaseUntil: { gt: ctx.now }, userId: from } })) !== null;
+
 /** Organization contributor entries one {@link handOverOrganizationContributors} call decides. */
 const HAND_OVER_BATCH = 50;
 
@@ -2268,10 +2272,14 @@ const HAND_OVER_BATCH = 50;
  * theirs are still on their shard (`usage/cohorts.ts#insertContributor`). Handing over first also means a reply the new account records
  * during the merge finds an entry, and books no cohort of its own that the guest's rows would then land in. Nothing for a delivery whose
  * lease a later one took (`fenced`); each call is safe to run twice (a decided entry leaves the filter).
+ *
+ * It is also the merge's first step, so the guest's plugin installs are checked here, before the shard drain: an action holding one
+ * (a live lease) may still create a child on the guest's shard, which the drain would already have passed, and the guest's deletion
+ * would lose it. A held install defers the merge (`deferred`) until the lease has ended.
  */
 export const handOverOrganizationContributors = internalMutation
     .input({ from: v.string(), generation: v.number(), to: v.string() })
-    .output(v.object({ done: v.boolean(), erasing: v.optional(v.boolean()), fenced: v.boolean() }))
+    .output(v.object({ deferred: v.optional(v.boolean()), done: v.boolean(), erasing: v.optional(v.boolean()), fenced: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         if ((await mergeFinished(ctx.db, args.from, ctx.now)) || !(await holdMergeLease(ctx.db, args.from, args.generation, ctx.now))) {
             return { done: false, fenced: true };
@@ -2279,6 +2287,10 @@ export const handOverOrganizationContributors = internalMutation
 
         if (await stoppedForErasure(ctx, args.from, args.to, ctx.now)) {
             return { done: false, erasing: true, fenced: false };
+        }
+
+        if (await guestInstallHeld(ctx, args.from)) {
+            return { deferred: true, done: false, fenced: false };
         }
 
         // Primary reads: a decided entry is marked, and leaves the filter, so the next call starts where this one stopped.
@@ -3145,7 +3157,7 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
     // which ledger rows keep their cohort ({@link handOverOrganizationContributors}).
     contributors: async ({ call, from, generation, references, to }, state) => {
         state.calls -= 1;
-        const { done, erasing, fenced }: { done: boolean; erasing?: boolean; fenced: boolean } = await call(
+        const { deferred, done, erasing, fenced }: { deferred?: boolean; done: boolean; erasing?: boolean; fenced: boolean } = await call(
             references.handOverContributors,
             { from, generation, to },
             to,
@@ -3159,6 +3171,12 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
             state.superseded = true;
 
             return true;
+        }
+
+        if (deferred === true) {
+            state.deferMs = PLUGIN_BUSY_RECHECK_MS;
+
+            return false;
         }
 
         if (done) {

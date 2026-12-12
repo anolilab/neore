@@ -24,6 +24,9 @@ const PAGE_SIZE = 100;
 /** Rows read for one skill before the answer is "unknown": a bound far above any real owner, so one skill cannot make a read unbounded. */
 export const ROWS_PER_SKILL = 5000;
 
+/** Distinct threads one lookup reads before the rest are "unknown": each thread document can be large, and the shard reads at most 32 MiB per transaction. */
+export const THREAD_READS_PER_LOOKUP = 10;
+
 interface StoredRow {
     _id: string;
     skillId: string;
@@ -186,8 +189,9 @@ export const indexedGroupNames = async (ctx: Pick<QueryCtx, "db">, userId: strin
 /**
  * For each of `skillIds`, one of the owner's group chats outside the plugin (`exceptInstallId`) that names it as a participant,
  * read from the index. A skill's rows are paged through until the first such chat; rows of the plugin's own groups do not stop the
- * walk. `unknown` is true when the answer cannot be trusted: a skill with more than {@link ROWS_PER_SKILL} rows and no outside chat
- * among them, or a row whose thread is gone. Callers treat it as "may be used" (keep and detach), as they do for a scan that fills
+ * walk. Rows of `ownThreadIds` (the plugin's groups the caller already read) are skipped unread, and any other thread is read once
+ * across all skills, at most {@link THREAD_READS_PER_LOOKUP} of them. `unknown` is true when the answer cannot be trusted: a skill
+ * with more than {@link ROWS_PER_SKILL} rows and no outside chat among them, a row whose thread is gone, or a thread past the read cap. Callers treat it as "may be used" (keep and detach), as they do for a scan that fills
  * its page. `undefined` when the owner's index is not complete: the caller scans.
  */
 export const indexedGroupUsers = async (
@@ -195,12 +199,14 @@ export const indexedGroupUsers = async (
     userId: string,
     skillIds: ReadonlyArray<string>,
     exceptInstallId: string,
+    ownThreadIds: ReadonlySet<string> = new Set(),
 ): Promise<{ unknown: boolean; users: Doc<"threads">[] } | undefined> => {
     if (!(await ownerIndexComplete(ctx, userId))) {
         return undefined;
     }
 
     const users = new Map<string, Doc<"threads">>();
+    const threads = new Map<string, Doc<"threads"> | null>();
     let unknown = false;
 
     for (const skillId of skillIds) {
@@ -219,7 +225,20 @@ export const indexedGroupUsers = async (
             for (const row of result.page) {
                 read += 1;
 
-                const thread = await ctx.db.get("threads", row.threadId as Doc<"threads">["_id"]);
+                if (ownThreadIds.has(row.threadId)) {
+                    continue;
+                }
+
+                if (!threads.has(row.threadId) && threads.size >= THREAD_READS_PER_LOOKUP) {
+                    unknown = true;
+                    continue;
+                }
+
+                if (!threads.has(row.threadId)) {
+                    threads.set(row.threadId, await ctx.db.get("threads", row.threadId as Doc<"threads">["_id"]));
+                }
+
+                const thread = threads.get(row.threadId);
 
                 if (!thread) {
                     unknown = true;

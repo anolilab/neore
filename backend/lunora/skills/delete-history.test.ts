@@ -63,6 +63,46 @@ describe("deleting a skill with a long history", () => {
         expect(await historyOf(skillId)).toBe(0);
     });
 
+    it("deletes at most ten revisions per mutation, which a near-1-MiB revision needs to stay under the shard's read limit", () => {
+        expect(HISTORY_PAGE).toBeLessThanOrEqual(10);
+    });
+
+    it("reads and deletes the history page before any global attachment or rating row", async () => {
+        const skillId = await seed();
+        const order: string[] = [];
+
+        await harness.run(async (context: any) => {
+            const watch = (table: string, method: string, label: string) => {
+                const target = context.db[table];
+                const original = target[method].bind(target);
+
+                target[method] = async (...args: unknown[]) => {
+                    order.push(label);
+
+                    return await original(...args);
+                };
+            };
+
+            watch("skillFiles", "findMany", "files");
+            watch("skillRatings", "findMany", "ratings");
+
+            const query = context.db.query.bind(context.db);
+
+            context.db.query = (table: string) => {
+                if (table === "skillHistory") {
+                    order.push("history");
+                }
+
+                return query(table);
+            };
+
+            await deleteSkillRows(context, skillId, OWNER);
+        });
+
+        expect(order[0]).toBe("history");
+        expect(order).toContain("files");
+    });
+
     it("deletes a short history entirely in the one call", async () => {
         const skillId = await harness.run(async (context: any) => {
             const id = await context.db.insert("skills", { description: "d", instructions: "i", name: "Short", slug: "short", userId: OWNER });

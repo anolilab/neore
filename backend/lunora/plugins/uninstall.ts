@@ -135,7 +135,7 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
     let scanFull = false;
 
     // A returning owner's index may be unfinished: the action walks a few pages before this call (`advanceIndex`), so this one schedules nothing.
-    const indexedUsers = skillIds.size > 0 ? await indexedGroupUsers(ctx, userId, [...skillIds], installId) : undefined;
+    const indexedUsers = skillIds.size > 0 ? await indexedGroupUsers(ctx, userId, [...skillIds], installId, new Set(groups)) : undefined;
 
     if (indexedUsers) {
         // The owner's group-chat index is complete: no scan, so no page to fill. A skill it cannot vouch for is kept, as a full scan keeps it.
@@ -384,7 +384,17 @@ export const finishUninstallRows = async (
     let usedByOthers = new Set<string>();
     let scanFull = false;
 
-    const indexedUsers = pendingSkills.length > 0 ? await indexedGroupUsers(ctx, install.userId, pendingSkills, installId) : undefined;
+    const ownGroups =
+        pendingSkills.length > 0
+            ? await ctx.db
+                  .query("threads")
+                  .withIndex("by_plugin_install", (q) => q.eq("pluginInstallId", installId))
+                  .take(GROUP_SCAN_LIMIT)
+            : [];
+    const indexedUsers =
+        pendingSkills.length > 0
+            ? await indexedGroupUsers(ctx, install.userId, pendingSkills, installId, new Set(ownGroups.map((group) => group._id as string)))
+            : undefined;
 
     if (indexedUsers) {
         scanFull = indexedUsers.unknown;

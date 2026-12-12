@@ -7,7 +7,7 @@ import { createPluginTrigger, dropTriggerRoute, writeTriggerRoute } from "../tri
 import { triggerRowHash } from "./entry-hash";
 import { createInstallRow, finishInstall, recordCreated, recordIntent } from "./install-steps";
 import { markerFor } from "./logic";
-import { updateTriggerChild } from "./update-apply";
+import { removeChild, updateTriggerChild } from "./update-apply";
 
 // The route table is `.global()` (D1), which the harness cannot store; routing is not under test here.
 const routes = vi.hoisted(() => {
@@ -425,6 +425,31 @@ describe("rewriting a trigger of any type", () => {
         expect(deleteProbe.links).toHaveLength(1);
         expect(deleteProbe.links[0]?.pendingHash).not.toBe("");
         expect(deleteProbe.links[0]?.itemId).toBe(triggerId);
+    });
+
+    it("removes a dropped webhook's route from a job, so a throw after the delete leaves the route in place", async () => {
+        const { installId, triggerId } = await installedWith(HOOK);
+        const remove = async () =>
+            await run(async (context) => await context.runMutation(removeChild, { entryKey: INSTALL_KEY, generation: 1, installId, userId: OWNER }));
+
+        routes.deleted.length = 0;
+        await expect(
+            run(async (context) => {
+                await context.runMutation(removeChild, { entryKey: INSTALL_KEY, generation: 1, installId, userId: OWNER });
+
+                throw new Error("later write failed");
+            }),
+        ).rejects.toThrow("later write failed");
+        expect(routes.deleted).toStrictEqual([]);
+
+        await remove();
+
+        expect(routes.deleted).not.toContain(triggerId);
+        expect(harness.scheduler.list().map((job) => job.args)).toContainEqual({ triggerId });
+
+        await run(async (context) => await context.runMutation(dropTriggerRoute, { triggerId }));
+
+        expect(routes.deleted).toContain(triggerId);
     });
 
     it("keeps the route of a trigger that still exists when the route job runs", async () => {
