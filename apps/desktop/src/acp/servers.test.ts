@@ -368,7 +368,8 @@ describe("coding agents on a server", () => {
     it("fails a held guided message, once, when the server's consent changed while it waited, though guidance is on again", async () => {
         const finished = vi.fn<(callId: string, strict?: boolean) => void>();
         let epoch = 3;
-        const { servers } = setup({ finished, guidanceEpoch: (deviceId) => (deviceId === SERVER ? epoch : -1) });
+        const guidanceEpoch = vi.fn((deviceId: string) => (deviceId === SERVER ? epoch : -1));
+        const { servers } = setup({ finished, guidanceEpoch });
         const runtime = servers.get(SERVER);
 
         runtime.early.submit({ context: "GUIDANCE-TEXT", sessionId: "not-open", text: "hello", turnId: "turn-held" }, { callId: "held-3", expiresAt: Date.now() + 60_000, guidanceEpoch: 3, threadId: "thread-1" });
@@ -381,6 +382,9 @@ describe("coding agents on a server", () => {
             posts.filter(({ post }) => post.turnId === "turn-held").flatMap(({ post }) => post.events as { error?: string; kind: string }[]).filter((event) => event.kind === "turn_end");
 
         await expect.poll(() => ended().length, { timeout: 8000 }).toBe(1);
+        // Releasing the message asked for this server's own epoch, and no other's.
+        expect(guidanceEpoch).toHaveBeenCalledWith(SERVER);
+        expect(guidanceEpoch.mock.calls.every(([deviceId]) => deviceId === SERVER)).toBe(true);
         expect(ended()[0]?.error).toBe(CONTEXT_CHANGED);
         expect(finished).toHaveBeenCalledExactlyOnceWith("held-3", false);
         expect(JSON.stringify(posts)).not.toContain("GUIDANCE-TEXT");
