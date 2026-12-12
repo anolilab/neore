@@ -3,7 +3,7 @@
  * tab suffix included). Search lists the threads linked to it first. Only a query that is wholly one reference counts, so
  * "fix 4127 tests" still searches titles. Pure, so the shapes are tested directly (`pr-reference.test.ts`).
  */
-import { GITHUB_WEB_ORIGIN } from "./drivers/github";
+import { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./drivers/github";
 
 export interface PullRequestReference {
     number: number;
@@ -20,7 +20,8 @@ const LINK_PATH = /^\/([\w.-]+\/[\w.-]+)\/pull\/(\d{1,10})(?:\/[\w-]*)?\/?$/u;
 const toReference = (digits: string, repo?: string): PullRequestReference | null => {
     const number = Number(digits);
 
-    if (number < 1 || number > MAX_NUMBER) {
+    // The repository rules the links were saved under (`requireAddress`), so a query can only name what could be linked.
+    if (number < 1 || number > MAX_NUMBER || (repo !== undefined && !splitGithubRepo(repo))) {
         return null;
     }
 

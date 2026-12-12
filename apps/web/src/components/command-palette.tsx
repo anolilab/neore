@@ -774,7 +774,10 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
 
         // The thread rows the filters and the project let through; a row is listed only when its title matches the typed text.
         const shownThreads = visibleThreads.filter(
-            (candidate) => threadRowVisible(scope, candidate.status) && (projectFilter === undefined || candidate.projectId === projectFilter.id),
+            (candidate) =>
+                !linkedIds.has(candidate.id) &&
+                threadRowVisible(scope, candidate.status) &&
+                (projectFilter === undefined || candidate.projectId === projectFilter.id),
         );
 
         if (projectRowsVisible(scope) && projectFilter === undefined && projects.length > 0) {

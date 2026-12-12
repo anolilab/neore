@@ -25,6 +25,8 @@ import { isThreadLocked, LOCKED_THREAD_TITLE } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./drivers/github";
 import { parsePullRequestReference } from "./pr-reference";
+import { isSearchEligible } from "../agent/thread-search-plan";
+import { isThreadArchived } from "../agent/thread-vector-archived";
 import { rereadRelinkedLink, scheduleArchiveAfterClose } from "./pr-state";
 import { MERGE_TIME_PRECISION_MS, noteMergeAttemptRow, pullRequestLinksOf, setThreadMergeOwed, settleMergedLinkRow, someLinkOfThread } from "./pr-thread-links";
 
@@ -121,7 +123,7 @@ const MAX_REFERENCE_THREADS = 10;
 
 /**
  * The caller's threads linked to the pull request `query` names (`parsePullRequestReference`), newest link first, each once.
- * Search lists them above its title matches. A deleted, temporary or locked thread is left out, as search leaves it out.
+ * Search lists them above its title matches. A thread search may not list (`isSearchEligible`: deleted, temporary, locked) is left out.
  */
 export const threadsLinkedToReference = async (
     ctx: QueryCtx,
@@ -160,7 +162,7 @@ export const threadsLinkedToReference = async (
 
         const thread = await ctx.db.get("threads", row.threadId);
 
-        if (thread?.userId === userId && !thread.deleted && thread.deletingAt === undefined && !thread.isTemporary && !isThreadLocked(thread)) {
+        if (thread?.userId === userId && isSearchEligible(thread)) {
             found.push({ number: row.number, repository: row.repository, thread });
         }
     }
@@ -305,7 +307,7 @@ export const findThreadsByReference = authQuery
         const linked = await threadsLinkedToReference(ctx, ctx.user.userId, args.query);
 
         return linked.map(({ number, repository, thread }) => {
-            return { archived: thread.status === "archived", number, repository, threadId: thread._id, ...(thread.title && { title: thread.title }) };
+            return { archived: isThreadArchived(thread), number, repository, threadId: thread._id, ...(thread.title && { title: thread.title }) };
         });
     });
 

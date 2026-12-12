@@ -3260,7 +3260,7 @@ export const searchThreads = liteAuthQuery
             const linkedIds = new Set<string>(linked.map(({ thread }) => thread._id));
             const withLinked = (page: ThreadDoc[]) => [
                 ...linked.map(({ number, repository, thread }) => {
-                    return { ...(thread as ThreadDoc), linkedPullRequest: { number, repository } };
+                    return { ...publicThread(thread), linkedPullRequest: { number, repository } };
                 }),
                 ...page.filter((thread) => !linkedIds.has(thread._id)),
             ];

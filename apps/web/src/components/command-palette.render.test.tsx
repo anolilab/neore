@@ -1050,6 +1050,22 @@ describe("command palette pull request references", () => {
         expect(harness.switchToBranch).toHaveBeenCalledWith("thread-linked");
     });
 
+    it("lists a linked thread whose title also matches only once, in the linked group", async () => {
+        const { threads } = harness;
+
+        harness.threads = [{ _id: "thread-linked", status: "active", title: "Fix 4127" }];
+        harness.linked = [{ archived: false, number: 4127, repository: "octo/hello", threadId: "thread-linked", title: "Fix 4127" }];
+        renderPalette();
+        const input = await openPalette();
+
+        fireEvent.change(input, { target: { value: "4127" } });
+
+        await screen.findByText("PR octo/hello#4127", undefined, { timeout: 3000 });
+
+        expect(screen.getAllByText("Fix 4127")).toHaveLength(1);
+        harness.threads = threads;
+    });
+
     it("does not look up a query without a digit", async () => {
         renderPalette();
         const input = await openPalette();

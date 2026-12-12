@@ -26,6 +26,8 @@ describe("parsePullRequestReference", () => {
         "pr",
         "4127 4128",
         "octo#12",
+        "-octo/hello#12",
+        "octo/..#12",
         "https://example.com/octo/hello/pull/12",
         "https://github.com/octo/hello/issues/12",
         "https://github.com/octo/hello/pull/12/files/extra",
