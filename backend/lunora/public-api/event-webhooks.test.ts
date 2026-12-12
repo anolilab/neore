@@ -123,6 +123,7 @@ describe("events/subscribe store", () => {
                     principal: "key-1",
                     scanSeq: 0,
                     secretCiphertext: "ciphertext",
+                    subscriptionLifetime: `life-${index}`,
                     updatedAt: NOW,
                     url: `https://${HOST}/${index}`,
                     userId: OWNER,
@@ -185,9 +186,14 @@ describe("events/subscribe store", () => {
         expect(stored).toMatchObject({ minTimestamp: NOW - 5000, scanSeq: 1 });
     });
 
-    it("reports truncated, and starts at the oldest event the log still holds, when the cursor is older than that", async () => {
+    it("reports truncated, and starts at the position retention pruned through, when the cursor is behind it", async () => {
         await approve();
         await seed([5, 6]);
+        await harness.run(async (ctx: any) => {
+            const watermark = await ctx.db.mcpEventWatermarks.findFirst({ where: { userId: OWNER } });
+
+            await ctx.db.patch("mcpEventWatermarks", watermark._id, { prunedThrough: 4 });
+        });
 
         expect(await subscribe(writeOf({ cursorSeq: 1 }))).toStrictEqual({ cursorSeq: 4, expiresAt: NOW + TTL, kind: "granted", truncated: true });
     });
@@ -205,6 +211,28 @@ describe("events/subscribe store", () => {
         expect(await rows()).toHaveLength(1);
     });
 
+    it("reports truncated only behind what retention pruned, never for events a chat's deletion removed", async () => {
+        await approve();
+        await seed([1, 2, 3]);
+        await harness.run(async (ctx: any) => {
+            for (const seq of [1, 2]) {
+                const row = await ctx.db.mcpEvents.findFirst({ where: { seq, userId: OWNER } });
+
+                await ctx.db.delete("mcpEvents", row._id);
+            }
+        });
+
+        expect(await subscribe(writeOf({ cursorSeq: 0 }))).toMatchObject({ truncated: false });
+
+        await harness.run(async (ctx: any) => {
+            const watermark = await ctx.db.mcpEventWatermarks.findFirst({ where: { userId: OWNER } });
+
+            await ctx.db.patch("mcpEventWatermarks", watermark._id, { prunedThrough: 2 });
+        });
+
+        expect(await subscribe(writeOf({ cursorSeq: 0, id: "sub_2", keyHash: "hash-2" }))).toMatchObject({ cursorSeq: 2, truncated: true });
+    });
+
     it("refuses a new subscription once the account holds the maximum", async () => {
         await approve();
         await harness.run(async (ctx: any) => {
@@ -220,6 +248,7 @@ describe("events/subscribe store", () => {
                     principal: "key-1",
                     scanSeq: 0,
                     secretCiphertext: "ciphertext",
+                    subscriptionLifetime: `life-${index}`,
                     updatedAt: NOW,
                     url: `https://${HOST}/${index}`,
                     userId: OWNER,

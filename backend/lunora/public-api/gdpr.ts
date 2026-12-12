@@ -10,6 +10,7 @@ import { v } from "lunorash/server";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { endSubscription } from "./event-webhook-end";
 import { MAX_SUBSCRIPTIONS } from "./events-webhook";
 
 /** Host rows read per page of the account export. */
@@ -321,10 +322,11 @@ export const collectEventWebhooksForExport = internalQuery
     });
 
 /** Erases the account's Events webhook subscriptions, with their callback URLs and secrets (the admin cleanup, `auth/hooks.ts`). */
-export const deleteEventSubscriptionsOf = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<void> => {
+export const deleteEventSubscriptionsOf = async (ctx: Pick<MutationCtx, "db">, userId: string, now: number): Promise<void> => {
     const { page } = await ctx.db.eventWebhookSubscriptions.findMany({ consistency: "primary", where: { userId } });
 
+    // Each ends through the shared path, which arms the shard so the sweep drains the deliveries it queued.
     for (const row of page) {
-        await ctx.db.delete("eventWebhookSubscriptions", row._id);
+        await endSubscription(ctx, row, now);
     }
 };

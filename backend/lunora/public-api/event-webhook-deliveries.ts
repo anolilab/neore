@@ -9,17 +9,23 @@
  *
  * The watermark (SEP-3415, "webhook event delivery"): the cursor a delivery carries is the position at or before which every event
  * is delivered or abandoned. It is the subscription's scan position, held back to just below its lowest pending delivery.
+ *
+ * Every queued row carries the `subscriptionLifetime` of the subscription that queued it. Ending a subscription deletes its row only
+ * (`event-webhook-end.ts`); the rows it queued then belong to no live lifetime. They are orphans: never claimed, never counted in a
+ * watermark, and drained here in bounded batches. Settled rows are purged after `SETTLED_RETENTION_MS`.
  */
 import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { isHostApproved } from "../auth/event-webhook-hosts";
 import { enqueueJob } from "../lib/job-queue";
 import { noteShardDue } from "../lib/shard-housekeeping";
+import { isThreadLocked } from "../lib/thread-lock";
+import { endSubscription } from "./event-webhook-end";
 import { MAX_SUBSCRIPTIONS, subscriptionIdOf } from "./events-webhook";
 import { messageIdOf } from "./events-webhook-wire";
 
@@ -30,9 +36,13 @@ export const RETRY_WINDOW_MS = 15 * 60 * 1000;
 /** A claimed delivery's lease: the sweep and the sender both leave it alone until it lapses. Longer than one attempt's deadline. */
 export const LEASE_MS = 2 * 60 * 1000;
 
-const SCAN_BATCH = 100;
+export const SCAN_BATCH = 100;
 const DUE_BATCH = 50;
-const PENDING_BATCH = 500;
+
+/** Rows one sweep deletes per kind (orphans, settled): far below the 50,000-write limit of a transaction, and a page small enough to read. */
+export const DRAIN_BATCH = 1000;
+/** How long a delivered or abandoned row is kept before the sweep deletes it. */
+export const SETTLED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 type Db = Pick<MutationCtx, "db">;
 
@@ -57,50 +67,64 @@ export type DeliveryWork = Infer<typeof vDeliveryWork>;
 export const vOutcome = v.object({ category: v.string(), kind: v.string() });
 
 /**
- * The position after which an empty or pruned log resumes: the seq of its oldest kept row, or, when it keeps none, the one after
- * the watermark (the same rule `events/poll` and `events/subscribe` use). The newest seq is the watermark's, never a row's.
+ * The highest seq the retention sweep has expired for `userId`: the poll's own gap rule (`events.ts`, `prunedThrough`). A gap is
+ * reported only behind it, so a chat's deleted or hidden events leave none.
  */
-const oldestPositionOf = async (ctx: Db, userId: string): Promise<number> => {
-    const row = await ctx.db.mcpEvents.findFirst({ orderBy: [{ seq: "asc" }], where: { userId } });
+const prunedThroughOf = async (ctx: Db, userId: string): Promise<number> => {
+    // From the primary, as the poll reads it: a replica that lags a prune would hide the gap.
+    const watermark = await ctx.db.mcpEventWatermarks.findFirst({ consistency: "primary", where: { userId } });
 
-    if (row) {
-        return row.seq;
-    }
-
-    const watermark = await ctx.db.mcpEventWatermarks.findFirst({ where: { userId } });
-
-    return (watermark?.seq ?? 0) + 1;
+    return watermark?.prunedThrough ?? 0;
 };
 
 /**
  * The cursor position for a subscription: its scan position, held back below its lowest pending delivery. `exceptId` is a row that
  * does not hold the cursor back: a gap, whose position is its own (the cursor it carries is its seq, not the row below it).
  */
-export const watermarkFor = async (ctx: Db, userId: string, keyHash: string, scanSeq: number, exceptId?: Id<"eventWebhookDeliveries">): Promise<number> => {
-    // Pending rows only, lowest seq first: settled rows are never read, so the bound holds however many have accumulated.
+export const watermarkFor = async (
+    ctx: Db,
+    userId: string,
+    keyHash: string,
+    lifetime: string,
+    scanSeq: number,
+    exceptId?: Id<"eventWebhookDeliveries">,
+): Promise<number> => {
+    // Pending rows of this lifetime only, lowest seq first: settled rows and an earlier lifetime's orphans are never read, so the
+    // bound holds however many have accumulated.
     const { page } = await ctx.db.eventWebhookDeliveries.findMany({
         limit: 2,
         orderBy: [{ seq: "asc" }],
-        where: { keyHash, status: "pending", userId },
+        where: { keyHash, status: "pending", subscriptionLifetime: lifetime, userId },
     });
     const lowest = page.find((row) => row._id !== exceptId);
 
     return lowest === undefined ? scanSeq : Math.min(scanSeq, lowest.seq - 1);
 };
 
-/** Erases every delivery of a subscription (unsubscribe, expiry, a removed host), one page at a time until none is left. */
-export const deleteDeliveriesOf = async (ctx: Db, userId: string, keyHash: string): Promise<void> => {
-    for (;;) {
-        const { page } = await ctx.db.eventWebhookDeliveries.findMany({ limit: PENDING_BATCH, where: { keyHash, userId } });
+/** The poll's predicate (`hiddenByThread` in `events.ts`): a locked or trashed chat. Each thread is read once per call, from the primary. */
+const hiddenThreadsOf = (ctx: Db) => {
+    const cache = new Map<string, boolean>();
 
-        if (page.length === 0) {
-            return;
+    return async (data: string): Promise<boolean> => {
+        const { threadId } = JSON.parse(data) as { threadId?: unknown };
+
+        if (typeof threadId !== "string") {
+            return false;
         }
 
-        for (const row of page) {
-            await ctx.db.delete("eventWebhookDeliveries", row._id);
+        const known = cache.get(threadId);
+
+        if (known !== undefined) {
+            return known;
         }
-    }
+
+        const thread = await ctx.db.threads.findFirst({ consistency: "primary", where: { _id: threadId as Id<"threads"> } });
+        const isHidden = thread !== null && (isThreadLocked(thread) || thread.deleted === true);
+
+        cache.set(threadId, isHidden);
+
+        return isHidden;
+    };
 };
 
 const matchesArguments = (argumentsKey: string, data: string): boolean => {
@@ -119,6 +143,7 @@ interface QueueInput {
     kind: "event" | "gap";
     name: string;
     seq: number;
+    subscriptionLifetime: string;
     timestamp: number;
     userId: string;
 }
@@ -137,6 +162,7 @@ const insertDelivery = async (ctx: Db, input: QueueInput, now: number): Promise<
         nextAttemptAt: now,
         seq: input.seq,
         status: "pending",
+        subscriptionLifetime: input.subscriptionLifetime,
         timestamp: input.timestamp,
         updatedAt: now,
         userId: input.userId,
@@ -162,7 +188,8 @@ export const claimOn = async (ctx: Db, deliveryId: Id<"eventWebhookDeliveries">,
 
     const sub = await ctx.db.eventWebhookSubscriptions.findFirst({ where: { keyHash: row.keyHash, userId: row.userId } });
 
-    if (!sub || sub.expiresAt <= now) {
+    // A row of an earlier lifetime of the same key is an orphan: the subscription that queued it has ended.
+    if (!sub || sub.expiresAt <= now || sub.subscriptionLifetime !== row.subscriptionLifetime) {
         await finish(ctx, row, "abandoned", "subscription_ended", now);
 
         return null;
@@ -191,14 +218,21 @@ export const claimOn = async (ctx: Db, deliveryId: Id<"eventWebhookDeliveries">,
 
         if (event) {
             data = event.data;
-        } else {
+        } else if (row.seq <= (await prunedThroughOf(ctx, row.userId))) {
             kind = "gap";
+        } else {
+            // Gone but not retention's: the chat was deleted or trashed, which leaves no gap, as the poll leaves none.
+            await finish(ctx, row, "abandoned", "event_removed", now);
+
+            return null;
         }
     }
 
     // A gap carries its own position, held back only by an earlier pending row. An event carries the position before itself, which its own row also holds back.
     const cursorSeq =
-        kind === "gap" ? await watermarkFor(ctx, row.userId, row.keyHash, row.seq, row._id) : await watermarkFor(ctx, row.userId, row.keyHash, sub.scanSeq);
+        kind === "gap"
+            ? await watermarkFor(ctx, row.userId, row.keyHash, row.subscriptionLifetime, row.seq, row._id)
+            : await watermarkFor(ctx, row.userId, row.keyHash, row.subscriptionLifetime, sub.scanSeq);
 
     await ctx.db.patch("eventWebhookDeliveries", row._id, {
         attempts: row.attempts + 1,
@@ -282,19 +316,42 @@ export interface DispatchEffects {
 
 /**
  * Scans each live subscription's log forward from its position, queues a delivery for each match (and a gap row where retention
- * skipped events), then queues the due deliveries. A subscription whose host has left the allowlist is ended here, its
- * deliveries with it, and its `terminated` notice is queued.
+ * skipped events), drains the rows of ended subscriptions and purges old settled rows (one bounded batch each), then queues the due
+ * deliveries. A subscription whose host has left the allowlist is ended here (its row deleted first, its deliveries drained as
+ * orphans), and its `terminated` notice is queued.
  */
 export const dispatchOn = async (ctx: Db, now: number, effects: DispatchEffects): Promise<{ queued: number }> => {
-    const { isDone: subsDone, page: subs } = await ctx.db.eventWebhookSubscriptions.findMany({ limit: MAX_SUBSCRIPTIONS, where: { expiresAt: { gt: now } } });
-    // Work the store reports as unfinished is armed to come back for it, rather than waiting for a wake. A page that is exactly
-    // full but done (a shard at the subscription cap) does not re-arm the shard.
-    let morePending = !subsDone;
+    // Every subscription row of the shard, expired ones included: an expired row still owns its lifetime until it is reaped, and
+    // `claimOn` settles its deliveries. A page that is exactly full but done (a shard at the subscription cap) does not re-arm the shard.
+    const { isDone: subsDone, page: stored } = await ctx.db.eventWebhookSubscriptions.findMany({ consistency: "primary", limit: MAX_SUBSCRIPTIONS });
+    // A row written before lifetimes existed takes one here; its earlier deliveries then belong to none and are drained.
+    const all: (Doc<"eventWebhookSubscriptions"> & { subscriptionLifetime: string })[] = [];
 
-    for (const sub of subs) {
+    for (const sub of stored) {
+        const subscriptionLifetime = sub.subscriptionLifetime ?? crypto.randomUUID();
+
+        if (sub.subscriptionLifetime === undefined) {
+            await ctx.db.patch("eventWebhookSubscriptions", sub._id, { subscriptionLifetime });
+        }
+
+        all.push({ ...sub, subscriptionLifetime });
+    }
+
+    const known = new Set(all.map((sub) => sub.subscriptionLifetime));
+    let shardKey = all[0]?.userId;
+    // Work the store reports as unfinished is armed to come back for it, rather than waiting for a wake.
+    let morePending = !subsDone;
+    const prunedThrough = new Map<string, number>();
+    const hidden = hiddenThreadsOf(ctx);
+
+    for (const sub of all) {
+        if (sub.expiresAt <= now) {
+            continue;
+        }
+
         if (!(await isHostApproved(ctx, sub.userId, new URL(sub.url).hostname))) {
-            await deleteDeliveriesOf(ctx, sub.userId, sub.keyHash);
-            await ctx.db.delete("eventWebhookSubscriptions", sub._id);
+            await endSubscription(ctx, sub, now);
+            known.delete(sub.subscriptionLifetime);
             await effects.terminate({
                 secretCiphertext: sub.secretCiphertext,
                 subscriptionId: subscriptionIdOf(sub.keyHash),
@@ -306,11 +363,30 @@ export const dispatchOn = async (ctx: Db, now: number, effects: DispatchEffects)
         }
 
         let { scanSeq } = sub;
-        const oldest = await oldestPositionOf(ctx, sub.userId);
+        let pruned = prunedThrough.get(sub.userId);
 
-        if (scanSeq + 1 < oldest) {
-            await insertDelivery(ctx, { eventId: "", keyHash: sub.keyHash, kind: "gap", name: "", seq: oldest - 1, timestamp: 0, userId: sub.userId }, now);
-            scanSeq = oldest - 1;
+        if (pruned === undefined) {
+            pruned = await prunedThroughOf(ctx, sub.userId);
+            prunedThrough.set(sub.userId, pruned);
+        }
+
+        // The poll's rule: a gap only where retention pruned past the position, never for a deleted or hidden chat's events.
+        if (scanSeq < pruned) {
+            await insertDelivery(
+                ctx,
+                {
+                    eventId: "",
+                    keyHash: sub.keyHash,
+                    kind: "gap",
+                    name: "",
+                    seq: pruned,
+                    subscriptionLifetime: sub.subscriptionLifetime,
+                    timestamp: 0,
+                    userId: sub.userId,
+                },
+                now,
+            );
+            scanSeq = pruned;
         }
 
         const { isDone: rowsDone, page: rows } = await ctx.db.mcpEvents.findMany({
@@ -324,10 +400,20 @@ export const dispatchOn = async (ctx: Db, now: number, effects: DispatchEffects)
         for (const row of rows) {
             scanSeq = row.seq;
 
-            if (row.timestamp >= sub.minTimestamp && row.name === sub.name && matchesArguments(sub.argumentsKey, row.data)) {
+            // A locked or trashed chat's events are kept from the callback, as the poll keeps them from its caller.
+            if (row.timestamp >= sub.minTimestamp && row.name === sub.name && matchesArguments(sub.argumentsKey, row.data) && !(await hidden(row.data))) {
                 await insertDelivery(
                     ctx,
-                    { eventId: row.eventId, keyHash: sub.keyHash, kind: "event", name: row.name, seq: row.seq, timestamp: row.timestamp, userId: sub.userId },
+                    {
+                        eventId: row.eventId,
+                        keyHash: sub.keyHash,
+                        kind: "event",
+                        name: row.name,
+                        seq: row.seq,
+                        subscriptionLifetime: sub.subscriptionLifetime,
+                        timestamp: row.timestamp,
+                        userId: sub.userId,
+                    },
                     now,
                 );
             }
@@ -336,6 +422,36 @@ export const dispatchOn = async (ctx: Db, now: number, effects: DispatchEffects)
         if (scanSeq !== sub.scanSeq) {
             await ctx.db.patch("eventWebhookSubscriptions", sub._id, { scanSeq, updatedAt: now });
         }
+    }
+
+    // Orphans: rows whose lifetime no subscription holds. One batch per sweep, and the shard is armed again while more remain. Only
+    // when the subscription read was complete: `known` is then every live lifetime, where a partial page would drain a live row.
+    if (subsDone) {
+        const { isDone: orphansDone, page: orphans } = await ctx.db.eventWebhookDeliveries.findMany({
+            limit: DRAIN_BATCH,
+            where: known.size === 0 ? {} : { subscriptionLifetime: { notIn: [...known] } },
+        });
+
+        for (const row of orphans) {
+            await ctx.db.delete("eventWebhookDeliveries", row._id);
+        }
+
+        shardKey ??= orphans[0]?.userId;
+        morePending ||= !orphansDone;
+    }
+
+    // Settled rows past their retention, one batch per status.
+    for (const status of ["delivered", "abandoned"]) {
+        const { isDone: settledDone, page: settled } = await ctx.db.eventWebhookDeliveries.findMany({
+            limit: DRAIN_BATCH,
+            where: { status, updatedAt: { lt: now - SETTLED_RETENTION_MS } },
+        });
+
+        for (const row of settled) {
+            await ctx.db.delete("eventWebhookDeliveries", row._id);
+        }
+
+        morePending ||= !settledDone;
     }
 
     const { isDone: dueDone, page: due } = await ctx.db.eventWebhookDeliveries.findMany({
@@ -348,7 +464,11 @@ export const dispatchOn = async (ctx: Db, now: number, effects: DispatchEffects)
     morePending ||= !dueDone;
 
     for (const row of due) {
-        if (row.leaseUntil > now) {
+        shardKey ??= row.userId;
+
+        // An orphan left by a drain batch that ran out is not sent: its subscription has ended. With a partial subscription read the
+        // live set is unknown, so the check is left to the claim, which reads the row's own subscription.
+        if (row.leaseUntil > now || (subsDone && !known.has(row.subscriptionLifetime))) {
             continue;
         }
 
@@ -361,11 +481,11 @@ export const dispatchOn = async (ctx: Db, now: number, effects: DispatchEffects)
     // A leased delivery whose outcome is lost is due again when its lease lapses: the shard is armed for that moment, since the
     // sweep may not come back for it. Work a full page left behind is armed for now.
     if (leased) {
-        await noteShardDue(ctx, now + LEASE_MS);
+        await noteShardDue(ctx, now + LEASE_MS, shardKey);
     }
 
     if (morePending) {
-        await noteShardDue(ctx, now);
+        await noteShardDue(ctx, now, shardKey);
     }
 
     return { queued };

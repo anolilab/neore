@@ -1942,6 +1942,11 @@ export const deleteShardRows = internalMutation
             }
         }
 
+        // A subscription cleared here ends as every other does: the guest's shard is armed so the sweep drains its deliveries.
+        if (deleted && args.table === "eventWebhookSubscriptions") {
+            await noteShardDue(ctx, now, args.from);
+        }
+
         // Pins on the guest's threads (other users' among them) now sit on the new account's shard, while their routes still
         // name the guest until the `global` step: another merge's pin pass reading this shard in between must wait for them.
         if (deleted && args.table === "threadPins") {

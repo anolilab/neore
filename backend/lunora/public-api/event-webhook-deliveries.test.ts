@@ -1,7 +1,7 @@
 /**
  * The Events webhook delivery queue against the real schema: the sweep queues matching events and gaps, the claim returns the
  * watermark, a failed attempt is retried a bounded number of times, a refused one is not retried, a removed host ends its
- * subscription, an expired subscription sends nothing, and unsubscribe clears what was queued.
+ * subscription, an expired subscription sends nothing, and ending a subscription orphans what was queued, which the sweep drains.
  */
 import { lunoraTest } from "@lunora/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +9,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 import { subscribeOn, type SubscribeWrite, unsubscribeOn } from "./event-webhooks";
-import { BACKOFF_MS, claimOn, dispatchOn, LEASE_MS, MAX_ATTEMPTS, RETRY_WINDOW_MS, recordAttemptOn, watermarkFor } from "./event-webhook-deliveries";
+import {
+    BACKOFF_MS,
+    claimOn,
+    dispatchOn,
+    DRAIN_BATCH,
+    LEASE_MS,
+    MAX_ATTEMPTS,
+    RETRY_WINDOW_MS,
+    recordAttemptOn,
+    SCAN_BATCH,
+    SETTLED_RETENTION_MS,
+    watermarkFor,
+} from "./event-webhook-deliveries";
+import { pruneMcpEvents } from "./events";
+import { MAX_SUBSCRIPTIONS } from "./events-webhook";
 
 const OWNER = "owner-user";
 const HOST = "hooks.example.com";
@@ -48,6 +62,7 @@ const seed = async (events: SeedEvent[]) =>
         }
     });
 
+/** Deletes log rows directly: what a chat's deletion does, which is no retention and leaves no gap. */
 const prune = async (seqs: number[]) =>
     await harness.run(async (ctx: any) => {
         for (const seq of seqs) {
@@ -56,6 +71,77 @@ const prune = async (seqs: number[]) =>
             await ctx.db.delete("mcpEvents", row._id);
         }
     });
+
+/** Deletes log rows as the retention sweep does: the watermark's `prunedThrough` moves to the highest seq removed. */
+const retain = async (seqs: number[]) => {
+    await prune(seqs);
+    await harness.run(async (ctx: any) => {
+        const seq = Math.max(...seqs);
+        const watermark = await ctx.db.mcpEventWatermarks.findFirst({ where: { userId: OWNER } });
+
+        if (watermark) {
+            await ctx.db.patch("mcpEventWatermarks", watermark._id, { prunedThrough: seq, seq: Math.max(seq, watermark.seq) });
+        } else {
+            await ctx.db.insert("mcpEventWatermarks", { prunedThrough: seq, seq, userId: OWNER });
+        }
+    });
+};
+
+const lifetimeOf = async (): Promise<string> =>
+    await harness.run(async (ctx: any) => {
+        const row = await ctx.db.eventWebhookSubscriptions.findFirst({ where: { userId: OWNER } });
+
+        return row.subscriptionLifetime;
+    });
+
+const censusDueAt = async (): Promise<number | undefined> =>
+    await harness.run(async (ctx: any) => {
+        const census = await ctx.db.shardActivity.findFirst({ where: { shardKey: OWNER } });
+
+        return census?.nextDueAt;
+    });
+
+const prunedThroughNow = async (): Promise<number> =>
+    await harness.run(async (ctx: any) => {
+        const watermark = await ctx.db.mcpEventWatermarks.findFirst({ where: { userId: OWNER } });
+
+        return watermark.prunedThrough ?? 0;
+    });
+
+const subscriptionCount = async (): Promise<number> =>
+    await harness.run(async (ctx: any) => {
+        const { page } = await ctx.db.eventWebhookSubscriptions.findMany({ where: { userId: OWNER } });
+
+        return page.length;
+    });
+
+const deliveryCount = async (): Promise<number> => {
+    const rows = await deliveries();
+
+    return rows.length;
+};
+
+const orphanRow = (seq: number, status: string, updatedAt = NOW) => {
+    return {
+        attempts: 0,
+        createdAt: NOW,
+        eventId: `evt-${seq}`,
+        firstAttemptAt: 0,
+        keyHash: "hash-1",
+        kind: "event",
+        lastError: "",
+        leaseUntil: 0,
+        name: "run.completed",
+        nextAttemptAt: NOW,
+        seq,
+        status,
+        subscriptionLifetime: "gone",
+        timestamp: NOW,
+        updatedAt,
+        userId: OWNER,
+        webhookId: "msg_test",
+    };
+};
 
 const writeOf = (overrides: Partial<SubscribeWrite> = {}): SubscribeWrite => {
     return {
@@ -154,7 +240,7 @@ describe("the sweep", () => {
         await approve();
         await seed([{ seq: 1 }, { seq: 2 }]);
         await subscribe(writeOf());
-        await prune([1, 2]);
+        await retain([1, 2]);
         await seed([{ seq: 5 }]);
 
         await sweep(NOW);
@@ -164,9 +250,92 @@ describe("the sweep", () => {
         expect(
             rows.map((row: { kind: string; seq: number }) => [row.kind, row.seq]).toSorted((a: [string, number], b: [string, number]) => a[1] - b[1]),
         ).toStrictEqual([
-            ["gap", 4],
+            ["gap", 2],
             ["event", 5],
         ]);
+    });
+
+    it("queues no gap where a chat's events were deleted rather than pruned by retention", async () => {
+        await approve();
+        await seed([{ seq: 1 }, { seq: 2 }]);
+        await subscribe(writeOf());
+        await prune([1, 2]);
+        await seed([{ seq: 5 }]);
+
+        await sweep(NOW);
+
+        expect(await seqsOf()).toStrictEqual([5]);
+    });
+
+    it("queues no gap for a hidden chat's expired events, and one for a visible chat's, through the real retention sweep", async () => {
+        await approve();
+        await subscribe(writeOf({ cursorSeq: 0 }));
+
+        await harness.run(async (ctx: any) => {
+            const hidden = await ctx.db.insert("threads", { deleted: true, deletedAt: 1, status: "active", title: "Trashed", userId: OWNER });
+            const visible = await ctx.db.insert("threads", { deleted: false, status: "active", title: "Live", userId: OWNER });
+
+            for (const [threadId, seq] of [
+                [hidden, 1],
+                [visible, 2],
+            ] as const) {
+                await ctx.db.insert("mcpEvents", {
+                    // The hidden chat's event has expired. The visible one has not yet.
+                    createdAt: seq === 1 ? 1 : Date.now(),
+                    data: JSON.stringify({ threadId }),
+                    eventId: `evt-${seq}`,
+                    name: "run.failed",
+                    seq,
+                    threadId,
+                    timestamp: 1,
+                    userId: OWNER,
+                });
+            }
+
+            await ctx.db.insert("mcpEventWatermarks", { seq: 2, userId: OWNER });
+        });
+        await harness.run(async (ctx: any) => await ctx.runMutation(pruneMcpEvents, {}));
+        await sweep(NOW);
+
+        // The hidden event is gone from the log, and retention reports no position for it: no gap.
+        expect(await deliveries()).toHaveLength(0);
+        expect(await prunedThroughNow()).toBe(0);
+
+        // A second subscriber still behind the log, then the visible chat's event expires: retention reports it, and the gap is queued.
+        await subscribe(writeOf({ cursorSeq: 0, id: "sub_2", keyHash: "hash-2" }), NOW + 1);
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db.mcpEvents.findFirst({ where: { seq: 2, userId: OWNER } });
+
+            await ctx.db.patch("mcpEvents", row._id, { createdAt: 1 });
+        });
+        await harness.run(async (ctx: any) => await ctx.runMutation(pruneMcpEvents, {}));
+        await sweep(NOW + 2);
+
+        const rows = await deliveries();
+
+        expect(rows.map((row: { keyHash: string; kind: string; seq: number }) => [row.kind, row.keyHash, row.seq])).toStrictEqual([["gap", "hash-2", 2]]);
+    });
+
+    it("re-arms the shard when more than one scan batch of events follows, and not for an exactly full, exhausted page", async () => {
+        await approve();
+        await subscribe(writeOf({ cursorSeq: 0 }));
+
+        const other = (from: number, count: number) =>
+            Array.from({ length: count }, (_, index) => {
+                return { name: "run.failed", seq: from + index };
+            });
+
+        await seed(other(1, SCAN_BATCH));
+        await sweep(NOW);
+
+        // Exactly one full page, nothing after it: the store reports it done, so the subscribe's expiry wake is all that is armed.
+        expect(await censusDueAt()).toBe(NOW + TTL + 1);
+
+        await seed(other(SCAN_BATCH + 1, SCAN_BATCH + 1));
+        await sweep(NOW);
+
+        // A full page with more behind it: the sweep is armed to come back for the rest.
+        expect(await censusDueAt()).toBe(NOW);
     });
 
     it("sends each queued delivery once within its lease", async () => {
@@ -198,6 +367,76 @@ describe("the sweep", () => {
 
         expect(effect.terminate).toHaveBeenCalledWith(expect.objectContaining({ url: CALLBACK_URL, userId: OWNER }));
         expect(await deliveries()).toHaveLength(0);
+    });
+});
+
+describe("a sweep over a partial read, and hidden chats", () => {
+    it("leaves a live pending delivery alone when the subscriptions do not fit in one read, and re-arms", async () => {
+        await approve();
+        await subscribe(writeOf());
+
+        const lifetime = await lifetimeOf();
+
+        await harness.run(async (ctx: any) => {
+            // More subscription rows than one read holds, so the live set is only a page of them.
+            for (let index = 0; index < MAX_SUBSCRIPTIONS + 1; index += 1) {
+                await ctx.db.insert("eventWebhookSubscriptions", {
+                    argumentsKey: "{}",
+                    createdAt: NOW,
+                    expiresAt: NOW - 1,
+                    id: `old_${index}`,
+                    keyHash: `old-${index}`,
+                    minTimestamp: 0,
+                    name: "run.completed",
+                    principal: "key-1",
+                    scanSeq: 0,
+                    secretCiphertext: "ciphertext",
+                    subscriptionLifetime: `old-life-${index}`,
+                    updatedAt: NOW,
+                    url: `https://${HOST}/${index}`,
+                    userId: OWNER,
+                });
+            }
+
+            await ctx.db.insert("eventWebhookDeliveries", { ...orphanRow(7, "pending"), subscriptionLifetime: lifetime });
+            await ctx.db.insert("eventWebhookDeliveries", orphanRow(8, "pending"));
+        });
+        await sweep(NOW);
+
+        // Neither is drained: the live set is unknown for this sweep. The shard is armed to come back.
+        expect(await seqsOf()).toStrictEqual([7, 8]);
+        expect(await censusDueAt()).toBe(NOW);
+    });
+
+    it("queues nothing for a locked chat's or a trashed chat's event, and still queues a visible chat's", async () => {
+        await approve();
+        await subscribe(writeOf({ cursorSeq: 0 }));
+
+        await harness.run(async (ctx: any) => {
+            const locked = await ctx.db.insert("threads", { deleted: false, lockedAt: NOW, status: "active", title: "Locked", userId: OWNER });
+            const trashed = await ctx.db.insert("threads", { deleted: true, deletedAt: 1, status: "active", title: "Trashed", userId: OWNER });
+            const visible = await ctx.db.insert("threads", { deleted: false, status: "active", title: "Live", userId: OWNER });
+
+            for (const [threadId, seq] of [
+                [locked, 1],
+                [trashed, 2],
+                [visible, 3],
+            ] as const) {
+                await ctx.db.insert("mcpEvents", {
+                    createdAt: NOW,
+                    data: JSON.stringify({ threadId }),
+                    eventId: `evt-${seq}`,
+                    name: "run.completed",
+                    seq,
+                    threadId,
+                    timestamp: NOW,
+                    userId: OWNER,
+                });
+            }
+        });
+        await sweep(NOW);
+
+        expect(await seqsOf()).toStrictEqual([3]);
     });
 });
 
@@ -255,9 +494,64 @@ describe("the claim", () => {
         await seed([{ seq: 1 }, { seq: 2 }, { seq: 3 }]);
         await subscribe(writeOf({ cursorSeq: 0 }));
         await sweep(NOW);
-        await prune([2]);
+        await retain([2]);
 
         expect(await claim(await idAt(2), NOW)).toMatchObject({ cursorSeq: 0, kind: "gap" });
+    });
+
+    it("abandons a delivery whose event was deleted with its chat, without a gap", async () => {
+        await approve();
+        await seed([{ seq: 1 }, { seq: 2 }, { seq: 3 }]);
+        await subscribe(writeOf({ cursorSeq: 0 }));
+        await sweep(NOW);
+        await prune([2]);
+
+        expect(await claim(await idAt(2), NOW)).toBeNull();
+        expect(await deliveryAt(2)).toMatchObject({ lastError: "event_removed", status: "abandoned" });
+    });
+
+    it("never claims a delivery the key's earlier lifetime queued, after an unsubscribe and a re-subscribe", async () => {
+        await approve();
+        await seed([{ seq: 1 }]);
+        await subscribe(writeOf({ cursorSeq: 0 }));
+        await sweep(NOW);
+
+        const id = await idAt(1);
+
+        await harness.run(async (ctx: any) => await unsubscribeOn(ctx, OWNER, "hash-1", NOW));
+        // The same key again: its hash and subscription id are the same, its lifetime is not.
+        await subscribe(writeOf({ cursorSeq: null }), NOW + 1);
+
+        expect(await claim(id, NOW + 2)).toBeNull();
+        expect(await deliveryAt(1)).toMatchObject({ lastError: "subscription_ended", status: "abandoned" });
+    });
+
+    it("never claims a delivery of an expired lifetime that a re-subscribe renewed", async () => {
+        await approve();
+        await seed([{ seq: 1 }]);
+        await subscribe(writeOf({ cursorSeq: 0 }));
+        await sweep(NOW);
+
+        const id = await idAt(1);
+
+        await subscribe(writeOf({ cursorSeq: null }), NOW + TTL + 1);
+
+        expect(await claim(id, NOW + TTL + 2)).toBeNull();
+        expect(await deliveryAt(1)).toMatchObject({ status: "abandoned" });
+    });
+
+    it("ignores another lifetime's pending rows in the watermark", async () => {
+        await approve();
+        await subscribe(writeOf());
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("eventWebhookDeliveries", orphanRow(2, "pending"));
+            await ctx.db.insert("eventWebhookDeliveries", orphanRow(3, "pending"));
+            await ctx.db.insert("eventWebhookDeliveries", orphanRow(4, "pending"));
+        });
+
+        const lifetime = await lifetimeOf();
+
+        expect(await harness.run(async (ctx: any) => await watermarkFor(ctx, OWNER, "hash-1", lifetime, 10))).toBe(10);
     });
 
     it("holds the watermark below a pending delivery, however many settled rows the subscription has", async () => {
@@ -278,6 +572,7 @@ describe("the claim", () => {
                     nextAttemptAt: NOW,
                     seq,
                     status,
+                    subscriptionLifetime: "life-1",
                     timestamp: NOW,
                     updatedAt: NOW,
                     userId: OWNER,
@@ -291,7 +586,7 @@ describe("the claim", () => {
 
             await ctx.db.insert("eventWebhookDeliveries", row(5, "pending"));
 
-            return await watermarkFor(ctx, OWNER, keyHash, 1000);
+            return await watermarkFor(ctx, OWNER, keyHash, "life-1", 1000);
         });
 
         expect(cursor).toBe(4);
@@ -384,13 +679,84 @@ describe("retries", () => {
 });
 
 describe("ending a subscription", () => {
-    it("unsubscribe clears what was queued for it", async () => {
+    it("unsubscribe deletes the row first, arms the shard, and the sweep then drains what was queued for it", async () => {
         await approve();
         await seed([{ seq: 1 }]);
         await subscribe(writeOf({ cursorSeq: 0 }));
         await sweep(NOW);
 
-        expect(await harness.run(async (ctx: any) => await unsubscribeOn(ctx, OWNER, "hash-1", NOW))).toBe(true);
+        expect(await harness.run(async (ctx: any) => await unsubscribeOn(ctx, OWNER, "hash-1", NOW + 5))).toBe(true);
+        expect(await subscriptionCount()).toBe(0);
+        expect(await deliveries()).toHaveLength(1);
+        expect(await censusDueAt()).toBe(NOW + 5);
+
+        const { effect } = await sweep(NOW + 6);
+
         expect(await deliveries()).toHaveLength(0);
+        // The orphan is drained, not sent.
+        expect(effect.deliver).not.toHaveBeenCalled();
+    });
+
+    it("drains more orphans than one batch over several sweeps, re-arming until none are left", async () => {
+        await approve();
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < DRAIN_BATCH * 2 + 5; index += 1) {
+                await ctx.db.insert("eventWebhookDeliveries", orphanRow(index + 1, "pending"));
+            }
+        });
+
+        let sweeps = 0;
+
+        while ((await deliveryCount()) > 0 && sweeps < 10) {
+            await sweep(NOW);
+            sweeps += 1;
+
+            if ((await deliveryCount()) > 0) {
+                expect(await censusDueAt()).toBe(NOW);
+            }
+        }
+
+        expect(sweeps).toBe(3);
+        expect(await deliveries()).toHaveLength(0);
+    });
+
+    it("keeps a live subscription's rows while draining another lifetime's", async () => {
+        await approve();
+        await seed([{ seq: 1 }]);
+        await subscribe(writeOf({ cursorSeq: 0 }));
+        await sweep(NOW);
+        await harness.run(async (ctx: any) => await ctx.db.insert("eventWebhookDeliveries", orphanRow(9, "pending")));
+
+        await sweep(NOW + 1);
+
+        expect(await seqsOf()).toStrictEqual([1]);
+    });
+});
+
+describe("settled rows", () => {
+    it("deletes delivered and abandoned rows past their retention, in bounded batches, and keeps recent and pending ones", async () => {
+        await approve();
+        await subscribe(writeOf());
+
+        const lifetime = await lifetimeOf();
+        const old = NOW - SETTLED_RETENTION_MS - 1;
+
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < DRAIN_BATCH + 3; index += 1) {
+                await ctx.db.insert("eventWebhookDeliveries", { ...orphanRow(index + 10, "delivered", old), subscriptionLifetime: lifetime });
+            }
+
+            await ctx.db.insert("eventWebhookDeliveries", { ...orphanRow(1, "abandoned", old), subscriptionLifetime: lifetime });
+            await ctx.db.insert("eventWebhookDeliveries", { ...orphanRow(2, "delivered", NOW), subscriptionLifetime: lifetime });
+            await ctx.db.insert("eventWebhookDeliveries", { ...orphanRow(3, "pending", old), subscriptionLifetime: lifetime });
+        });
+        await sweep(NOW);
+
+        expect(await deliveryCount()).toBeGreaterThan(2);
+        expect(await censusDueAt()).toBe(NOW);
+
+        await sweep(NOW);
+
+        expect(await seqsOf()).toStrictEqual([2, 3]);
     });
 });

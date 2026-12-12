@@ -1394,6 +1394,9 @@ export const schema = defineSchema({
         nextAttemptAt: v.number(),
         seq: v.number(),
         status: v.string(),
+        // The lifetime of the subscription that queued the row (`subscriptionLifetime` there). A row whose lifetime no live
+        // subscription holds is an orphan: it is never claimed and is drained (`dispatchOn`).
+        subscriptionLifetime: v.string(),
         timestamp: v.number(),
         updatedAt: v.number(),
         userId: v.string(),
@@ -1401,9 +1404,10 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_status_nextAttemptAt", ["status", "nextAttemptAt"])
+        // Settled rows by when they settled, for the retention purge.
+        .index("by_status_updatedAt", ["status", "updatedAt"])
         .index("by_userId_keyHash", ["userId", "keyHash"])
-        // The lowest pending position of a subscription (`watermarkFor`), read in seq order without scanning settled rows.
-        .index("by_userId_keyHash_status_seq", ["userId", "keyHash", "status", "seq"]),
+        .index("by_userId_keyHash_lifetime_status_seq", ["userId", "keyHash", "subscriptionLifetime", "status", "seq"]),
 
     // The owner's approved callback hosts for Events webhooks (`auth/event-webhook-hosts.ts`). Written only from the owner's session.
     eventWebhookHosts: defineTable({
@@ -1427,6 +1431,10 @@ export const schema = defineSchema({
         principal: v.string(),
         scanSeq: v.number(),
         secretCiphertext: v.string(),
+        // A fresh random id for each lifetime of the subscription: set when a subscribe creates the row or renews an expired one, and
+        // kept by a refresh of a live one. Its queued deliveries carry it, so a re-subscribe under the same key never claims the old ones.
+        // Optional for the same reason: every subscribe that writes the row sets it, and the sweep sets it on a row that has none.
+        subscriptionLifetime: v.optional(v.string()),
         updatedAt: v.number(),
         url: v.string(),
         userId: v.string(),

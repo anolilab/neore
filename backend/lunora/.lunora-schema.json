@@ -9544,6 +9544,12 @@
           "optional": false,
           "unique": false
         },
+        "subscriptionLifetime": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
         "timestamp": {
           "kind": "number",
           "nullable": false,
@@ -9577,6 +9583,13 @@
           ],
           "unique": false
         },
+        "by_status_updatedAt": {
+          "fields": [
+            "status",
+            "updatedAt"
+          ],
+          "unique": false
+        },
         "by_userId_keyHash": {
           "fields": [
             "userId",
@@ -9584,10 +9597,11 @@
           ],
           "unique": false
         },
-        "by_userId_keyHash_status_seq": {
+        "by_userId_keyHash_lifetime_status_seq": {
           "fields": [
             "userId",
             "keyHash",
+            "subscriptionLifetime",
             "status",
             "seq"
           ],
@@ -9694,6 +9708,12 @@
           "kind": "string",
           "nullable": false,
           "optional": false,
+          "unique": false
+        },
+        "subscriptionLifetime": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
           "unique": false
         },
         "updatedAt": {
