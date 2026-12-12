@@ -214,6 +214,8 @@ export interface SettingsView {
     /** One per entry of `mcpServers`, in order. */
     mcpStatus: McpServerStatus[];
     paired: boolean;
+    /** Moves with every pairing and unpair: what a confirmation is given under, so it is not applied under another pairing. */
+    pairingEpoch: number;
     requireShellSandbox: boolean;
     roots: string[];
     sandboxUnavailable: string | null;

@@ -688,6 +688,29 @@ describe("a send with account guidance", () => {
         expect(open()).not.toContain("GUIDANCE-TEXT");
     });
 
+    it("keeps a revocation whose write failed as pending until a write succeeds, and says so while it is", async () => {
+        const commands = make([], { apply: () => HELD });
+
+        await deliverHeld(commands, "c1", GUIDED);
+        expect(commands.revocationsPending).toBe(false);
+
+        mkdirSync(`${receiptFile}.tmp`);
+        await expect(commands.finished("c1", true)).rejects.toThrow();
+        expect(commands.revocationsPending).toBe(true);
+        // Another try while the log still cannot be written says so again, and the revocation stays pending.
+        await expect(commands.settleRevocations()).rejects.toThrow();
+        expect(commands.revocationsPending).toBe(true);
+        expect(open()).toContain("GUIDANCE-TEXT");
+
+        rmSync(`${receiptFile}.tmp`, { recursive: true });
+        await commands.settleRevocations();
+        expect(commands.revocationsPending).toBe(false);
+        expect(open()).not.toContain("GUIDANCE-TEXT");
+        // Nothing is left to settle: the call is a no-op, and the send is still acknowledged, not run, when it is delivered again.
+        await commands.settleRevocations();
+        expect(await deliverHeld(commands, "c1", GUIDED)).toBe("accepted");
+    });
+
     it("answers a send that was accepted and is held from its receipt when it is delivered again after the switch went off", async () => {
         const applied: AcpCommand[] = [];
         const commands = make(applied, { apply: () => HELD });

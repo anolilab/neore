@@ -103,6 +103,9 @@ pub struct DeviceState {
     /// anything the owner changed since (folders, shell policy, servers, rules) is seen as one number.
     generation: AtomicU64,
     nonces: Mutex<NonceSet>,
+    /// Bumped by every pairing (a re-pair of the same device included) and every unpair, under the save lock. What the person
+    /// confirmed while one pairing was in force carries it, so a confirmation is never applied under another.
+    pairing_epoch: AtomicU64,
     prompts: Arc<Prompts>,
     settings: Mutex<Settings>,
     settings_path: PathBuf,
@@ -178,6 +181,7 @@ impl DeviceState {
             mcp_tools: Mutex::default(),
             save_lock: Mutex::default(),
             generation: AtomicU64::new(0),
+            pairing_epoch: AtomicU64::new(0),
             nonces: Mutex::new(NonceSet::persisted(
                 &data_dir.join("device-nonces.json"),
                 now_ms(),
@@ -389,6 +393,7 @@ impl DeviceState {
                 secret: secret.to_owned(),
             });
             settings.allow_rules.clear();
+            self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
             // Consent to send an account's skills and rules to local agents is that account's: a new pairing asks again, for
             // this computer and for the servers it keeps (a re-pair of the same device keeps them).
             settings.acp_context = false;
@@ -438,6 +443,7 @@ impl DeviceState {
             mcp_status: mcp_status(&settings),
             mcp_servers: settings.mcp_servers.clone(),
             paired: settings.pairing.is_some(),
+            pairing_epoch: self.pairing_epoch.load(Ordering::SeqCst),
             require_shell_sandbox: !settings.allow_unsandboxed_shell,
             roots: settings.roots.clone(),
             shell_network: settings.shell_network_tier(),
@@ -526,6 +532,25 @@ impl DeviceState {
         let mut wipe: Vec<String> = Vec::new();
 
         self.change_settings_counted(true, |settings| {
+            // Guidance confirmed in the window while one pairing was in force is not switched on under another: the update
+            // names the epoch the window read before it asked, and a pairing or unpair since has moved it.
+            let enabling = update.acp_context == Some(true)
+                || update
+                    .host
+                    .as_ref()
+                    .is_some_and(|host| host.acp_context == Some(true));
+
+            if enabling
+                && update
+                    .expect_pairing_epoch
+                    .is_some_and(|expected| expected != self.pairing_epoch.load(Ordering::SeqCst))
+            {
+                return Err(
+                    "the pairing changed while you were confirming, so guidance stays off; confirm again"
+                        .into(),
+                );
+            }
+
             if let Some(roots) = update.roots {
                 settings.roots = validate_roots(&roots)?;
             }
@@ -584,6 +609,7 @@ impl DeviceState {
                 settings.hosts.clear();
                 settings.allow_rules.clear();
                 settings.acp_context = false;
+                self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
             }
 
             Ok(())
@@ -1414,6 +1440,8 @@ pub struct SettingsView {
     pub mcp_status: Vec<McpServerStatus>,
     pub mcp_servers: Vec<McpServerConfig>,
     pub paired: bool,
+    /// Moves with every pairing and unpair: what a confirmation was given under (`SettingsUpdate::expect_pairing_epoch`).
+    pub pairing_epoch: u64,
     pub require_shell_sandbox: bool,
     pub roots: Vec<String>,
     /// `None` when shell commands can be sandboxed here, else why not.
@@ -1446,6 +1474,9 @@ pub struct SettingsUpdate {
     pub allow_rules: Option<Vec<String>>,
     /// The legacy switch: `true` is `On`, `false` is `Off`. `shell_network` wins when both are given.
     pub allow_shell_network: Option<bool>,
+    /// The `pairing_epoch` the window read before it asked the person: an update that switches guidance on is refused when it is
+    /// not the current one. Absent, nothing is checked (switching off never is).
+    pub expect_pairing_epoch: Option<u64>,
     /// One server's folders and shell policy.
     pub host: Option<HostUpdate>,
     pub mcp_servers: Option<Vec<McpServerConfig>>,
@@ -3102,6 +3133,7 @@ mod tests {
                 let _ = events.send(event);
             }),
         ));
+        let epoch_before = state.settings_view().pairing_epoch;
         let input = json!({ "path": "a.txt" });
         let settings = state.settings();
         let old = settings.pairing.clone().unwrap();
@@ -3122,6 +3154,8 @@ mod tests {
 
         // Prompted and rule-approved calls both stop, and the new pairing starts without rules.
         assert!(!state.settings().acp_context);
+        // A confirmation read before this pairing is not good for it, though the device is the same.
+        assert!(state.settings_view().pairing_epoch > epoch_before);
         // The same device keeps its servers, and each is asked again too; the window and the site are told.
         assert_eq!(state.settings().hosts.len(), 1);
         assert!(!state.settings().hosts[0].acp_context);
@@ -3134,6 +3168,63 @@ mod tests {
         assert!(!state.approval_holds(planned, ("fs_read", &input, false), &action, false, &old));
         assert!(!state.approval_holds(planned, ("fs_read", &input, false), &action, true, &old));
         assert!(state.settings().allow_rules.is_empty());
+    }
+
+    /// What the person confirmed while one pairing was in force is not applied under another: an update that switches guidance on
+    /// names the epoch it was confirmed under and is refused once a pairing or unpair has moved it. Switching off is never refused.
+    #[test]
+    fn guidance_confirmed_under_one_pairing_is_not_switched_on_under_another() {
+        let (state, _dir, _) = paired_state_as("epoch-guidance", "dev-epoch-guidance");
+        let confirmed = state.settings_view().pairing_epoch;
+        let enable = |epoch: u64| -> SettingsUpdate {
+            serde_json::from_value(json!({ "acpContext": true, "expectPairingEpoch": epoch }))
+                .unwrap()
+        };
+
+        state.settings_update(enable(confirmed)).unwrap();
+        assert!(state.acp_context_allowed(None));
+
+        // Switching off carries no epoch check, whatever it names.
+        state
+            .settings_update(
+                serde_json::from_value(json!({ "acpContext": false, "expectPairingEpoch": 999 }))
+                    .unwrap(),
+            )
+            .unwrap();
+        assert!(!state.acp_context_allowed(None));
+
+        // The computer is unpaired (a pairing of any device id moves the epoch the same way) after the person was asked.
+        state
+            .settings_update(serde_json::from_value(json!({ "unpair": true })).unwrap())
+            .unwrap();
+        assert!(state.settings_view().pairing_epoch > confirmed);
+
+        let refused = state
+            .settings_update(enable(confirmed))
+            .err()
+            .expect("refused");
+
+        assert!(refused.contains("pairing changed"), "{refused}");
+        assert!(!state.acp_context_allowed(None));
+
+        // A server's switch is held to it as well, whatever else the update names; an update without an epoch is not checked.
+        let host_refused = state
+            .settings_update(
+                serde_json::from_value(json!({
+                    "host": { "deviceId": "any", "acpContext": true },
+                    "expectPairingEpoch": confirmed
+                }))
+                .unwrap(),
+            )
+            .err()
+            .expect("refused");
+
+        assert!(host_refused.contains("pairing changed"), "{host_refused}");
+
+        let current = state.settings_view().pairing_epoch;
+
+        state.settings_update(enable(current)).unwrap();
+        assert!(state.acp_context_allowed(None));
     }
 
     /// Consent for account guidance is the paired account's: unpairing takes it back, so the next account is asked.

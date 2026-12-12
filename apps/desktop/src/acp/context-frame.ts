@@ -72,6 +72,20 @@ const headerOf = (text: string): "maybe" | "no" | { close: string; length: numbe
 };
 
 /**
+ * Where a frame whose header is `open` ends in `buffer` (the offset after its closing line), `"reject"` when it cannot be one of ours
+ * (closed beyond the size a frame has, or not closed within it), `"wait"` while the closing line may still come.
+ */
+const closing = (buffer: string, open: { close: string; from: number }): "reject" | "wait" | number => {
+    const end = buffer.indexOf(open.close, open.from);
+
+    if (end !== -1 && end + open.close.length <= MAX_FRAME_CHARS) {
+        return end + open.close.length;
+    }
+
+    return end !== -1 || buffer.length > MAX_FRAME_CHARS ? "reject" : "wait";
+};
+
+/**
  * Takes the guidance frames this module writes out of text that arrives in pieces. An agent that kept the framed guidance
  * in its own history replays it as something the person said, and an import would save it as a message: the frame can
  * start anywhere in what is replayed, be cut at any point (even inside its first line), and come more than once. A frame
@@ -97,20 +111,24 @@ export class FrameFilter {
 
         for (;;) {
             if (this.open !== undefined) {
-                const end = buffer.indexOf(this.open.close, this.open.from);
+                const closed = closing(buffer, this.open);
 
-                if (end !== -1) {
-                    buffer = buffer.slice(end + this.open.close.length);
+                if (typeof closed === "number") {
+                    buffer = buffer.slice(closed);
                     this.open = undefined;
 
                     continue;
                 }
 
-                if (buffer.length > MAX_FRAME_CHARS) {
-                    // Never closed: it was not a frame of ours, and what it holds is the person's.
+                if (closed === "reject") {
+                    // Closed beyond the size a frame can have, or never closed within it: not a frame of ours, so its header is the
+                    // person's words, and so is what follows it, where a later frame is still looked for. The same text gives the
+                    // same result whether the closing line arrived with the rest or after the size was passed.
+                    out += buffer.slice(0, this.open.floor);
+                    buffer = buffer.slice(this.open.floor);
                     this.open = undefined;
 
-                    return out + buffer;
+                    continue;
                 }
 
                 this.open.from = Math.max(this.open.floor, buffer.length - this.open.close.length + 1);

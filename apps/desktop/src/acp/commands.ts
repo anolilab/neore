@@ -241,6 +241,12 @@ export class HostCommands {
 
     private loaded: Promise<void> | undefined;
 
+    /**
+     * Held envelopes that were revoked (their send withdrawn) but whose removal from the log could not be written. The sends are out
+     * of every queue, and their failure was posted; only the file still holds them, until {@link settleRevocations} writes it.
+     */
+    private readonly revoking = new Set<string>();
+
     /** Set when the receipt log on disk could not be read: no command runs before this time. */
     private unreadableUntil = 0;
 
@@ -280,11 +286,28 @@ export class HostCommands {
             await this.persist();
         } catch (error) {
             if (strict) {
+                this.revoking.add(callId);
+
                 throw error;
             }
 
             // The next write carries it; at worst a restart acts on the command once more, within its expiry.
         }
+    }
+
+    /** Whether a revocation is still waiting to be written to the log (a withdrawn send the file may still hold). */
+    public get revocationsPending(): boolean {
+        return this.revoking.size > 0;
+    }
+
+    /** Writes the log again for revocations that could not be written, and says when it is durable; throws while it still cannot be. */
+    public async settleRevocations(): Promise<void> {
+        if (this.revoking.size === 0) {
+            return;
+        }
+
+        await this.persist();
+        this.revoking.clear();
     }
 
     /**

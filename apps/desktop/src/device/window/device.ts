@@ -377,10 +377,10 @@ const removeRule = (rule: string): Promise<void> =>
     });
 
 /** The change to one server's folders or shell policy. */
-const updateHost = (deviceId: string, change: Record<string, unknown>): Promise<void> =>
+const updateHost = (deviceId: string, change: Record<string, unknown>, confirmedUnder?: number): Promise<void> =>
     update(
         () => {
-            return { host: { deviceId, ...change } };
+            return { host: { deviceId, ...change }, ...confirmedUnder !== undefined && { expectPairingEpoch: confirmedUnder } };
         },
         "acpContext" in change ? deviceId : undefined,
     );
@@ -654,13 +654,17 @@ const hostCard = (host: HostView): HTMLElement => {
     guidanceBox.id = `host-guidance-${host.deviceId}`;
     guidanceBox.checked = host.acpContext;
     guidanceBox.addEventListener("change", async () => {
+        // Read before the person is asked: the core refuses the switch if the pairing changed while the dialog was open.
+        // eslint-disable-next-line unicorn/no-declarations-before-early-exit -- the dialog is the early exit, and this is read before it opens
+        const pairing = state.settings?.pairingEpoch;
+
         if (guidanceBox.checked && !await globalThis.neoreDevice.confirm(guidanceConfirmation(host.name))) {
             guidanceBox.checked = false;
 
             return;
         }
 
-        await updateHost(host.deviceId, { acpContext: guidanceBox.checked });
+        await updateHost(host.deviceId, { acpContext: guidanceBox.checked }, guidanceBox.checked ? pairing : undefined);
     });
     guidance.className = "check touch";
     guidance.append(guidanceBox, " Let Neore send my skills and project rules to coding agents on this server");
@@ -1161,6 +1165,9 @@ $("require-sandbox").addEventListener("change", async (event) => {
 $("acp-context").addEventListener("change", async (event) => {
     const checkbox = event.target as HTMLInputElement;
     const allowed = checkbox.checked;
+    // Read before the person is asked: the core refuses the switch if the pairing changed while the dialog was open.
+    // eslint-disable-next-line unicorn/no-declarations-before-early-exit -- the dialog is the early exit, and this is read before it opens
+    const pairing = state.settings?.pairingEpoch;
 
     if (allowed && !await globalThis.neoreDevice.confirm(guidanceConfirmation("this computer"))) {
         checkbox.checked = false;
@@ -1169,7 +1176,7 @@ $("acp-context").addEventListener("change", async (event) => {
     }
 
     await update(() => {
-        return { acpContext: allowed };
+        return { acpContext: allowed, ...allowed && pairing !== undefined && { expectPairingEpoch: pairing } };
     }, "computer");
 });
 

@@ -150,6 +150,20 @@ describe("a frame an agent replays as the person's words", () => {
         expect(filtered(pieces)).toBe("typed  after");
     });
 
+    it("gives the same text for a quoted block too large to be a frame, in one piece or in many, and still finds a real frame after it", () => {
+        const quoted = frameContext("x".repeat(66 * 1024), () => TOKEN);
+        const real = frameContext("rule", () => "fedcba98765432100123456f");
+        const text = `before ${quoted} between ${real} after`;
+        const expected = `before ${quoted} between  after`;
+
+        expect(withoutFramedContext(text)).toBe(expected);
+        expect(filtered([text])).toBe(expected);
+        const pieces = Array.from({ length: Math.ceil(text.length / 997) }, (_, index) => text.slice(index * 997, (index + 1) * 997));
+
+        expect(filtered(pieces)).toBe(expected);
+        expect(filtered([text.slice(0, 40_000), text.slice(40_000, 80_000), text.slice(80_000)])).toBe(expected);
+    });
+
     it("gives back a frame that is never closed once it is longer than a frame can be", () => {
         const opened = frameContext("x", () => TOKEN).replace(CLOSING_LINE, "");
         const filter = new FrameFilter();

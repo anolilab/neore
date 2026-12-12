@@ -521,6 +521,25 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** Set from the moment an unpair starts until it has ended, whatever came of it: no guided message is accepted or released meanwhile. */
     let unpairing = false;
 
+    /** The pairing or unpair that is under way, so the next waits for it: one cannot commit over the other while it drains. */
+    let transition: Promise<unknown> = Promise.resolve();
+    const exclusive = async <T>(work: () => Promise<T>): Promise<T> => {
+        const before = transition;
+        let done!: () => void;
+
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this app's TypeScript library does not have it yet
+        transition = new Promise<void>((resolve) => {
+            done = resolve;
+        });
+        await before;
+
+        try {
+            return await work();
+        } finally {
+            done();
+        }
+    };
+
     /**
      * Whether account guidance may go to this computer (`undefined`) or one of its servers now: the person's switch is on, as the core
      * holds it, and no unpair is under way (its sweep of held messages is draining, and a new one could not be failed once the pairing is gone).
@@ -679,25 +698,26 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     // ─── Relay (site window) ───────────────────────────────────────────────
 
-    const pairAndOpenSessions = async (deviceId: string, secret: string, accountLabel: string): Promise<boolean> => {
-        const paired = await requireTransport().pair(deviceId, secret, accountLabel);
+    const pairAndOpenSessions = async (deviceId: string, secret: string, accountLabel: string): Promise<boolean> =>
+        await exclusive(async () => {
+            const paired = await requireTransport().pair(deviceId, secret, accountLabel);
 
-        // Sessions opened before pairing stayed on this computer; they open on the backend now.
-        // A declined pairing keeps the existing one: nothing to open.
-        if (paired) {
-            // A pairing resets the consent for account guidance, for this computer and for the servers it keeps: what was held under the
-            // last one is not handed over. The pairing is made; a revocation that could not be written is reported, not undone.
-            try {
-                await Promise.all([state.early?.withdrawContext(CONTEXT_SWITCHED_OFF), state.servers?.withdrawAllContext(CONTEXT_SWITCHED_OFF)]);
-            } catch (error) {
-                console.error(`[acp-host] a message held with guidance could not be taken out of the command log: ${(error as Error).message}`);
+            // Sessions opened before pairing stayed on this computer; they open on the backend now.
+            // A declined pairing keeps the existing one: nothing to open.
+            if (paired) {
+                // A pairing resets the consent for account guidance, for this computer and for the servers it keeps: what was held under
+                // the last one is not handed over. The pairing is made; a revocation that could not be written is reported, not undone.
+                try {
+                    await Promise.all([state.early?.withdrawContext(CONTEXT_SWITCHED_OFF), state.servers?.withdrawAllContext(CONTEXT_SWITCHED_OFF)]);
+                } catch (error) {
+                    console.error(`[acp-host] a message held with guidance could not be taken out of the command log: ${(error as Error).message}`);
+                }
+
+                state.host?.paired();
             }
 
-            state.host?.paired();
-        }
-
-        return paired;
-    };
+            return paired;
+        });
 
     relay(DEVICE_CHANNEL.status, () => requireTransport().status());
 
@@ -877,44 +897,62 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.settingsUpdate, async (update) => {
         const json = readSettingsUpdate(update);
-        const { unpair } = JSON.parse(json) as { unpair?: unknown };
+        const { acpContext, host, unpair } = JSON.parse(json) as { acpContext?: unknown; host?: { acpContext?: unknown }; unpair?: unknown };
+        const enabling = acpContext === true || host?.acpContext === true;
 
-        // Before the first wait of the sweep below: from here no guided message is accepted or released until the unpair has ended.
-        if (unpair === true) {
-            unpairing = true;
-        }
-
-        try {
-            // Unpairing forgets every server and its secret: their sessions end first, while the end of each turn can be signed. Messages held
-            // with guidance fail first of all, so their ends are queued while the posters can still sign them, and get time to go out.
-            if (unpair === true) {
-                await Promise.all([state.early?.withdrawContext(CONTEXT_SWITCHED_OFF), state.servers?.withdrawAllContext(CONTEXT_SWITCHED_OFF)]);
-                await state.servers?.removeAll();
-                await flushHost();
-            }
-
-            // The core emits `changed` itself, so the site resends its manifest (this computer's and each server's, which reports `acpContext`).
-            const view = requireTransport().settingsUpdate(json);
-
-            // Guidance off for this computer or a server (switched off, or reset by an unpair): a message still held for its session with
-            // guidance in it is removed and fails, rather than reaching the agent later, and its envelope leaves the command log before this
-            // answers (a write that fails is thrown, so the window says so). Read from the settings the core now holds, not from what was
-            // asked. What was already handed to a session ran under the setting it was accepted with (`acp/commands.ts#outcomeOf`).
-            await Promise.all([
-                view.acpContext === true ? undefined : state.early?.withdrawContext(CONTEXT_SWITCHED_OFF),
-                ...view.hosts.map(async (host) => (host.acpContext === true ? undefined : await state.servers?.withdrawContext(host.deviceId, CONTEXT_SWITCHED_OFF))),
-            ]);
-
-            // A server's shared folders may have shrunk, and the core dropped the approvals outside them: the agents that
-            // were started under those approvals stop.
-            await state.servers?.reviewApprovals();
-
-            return view;
-        } finally {
-            if (unpair === true) {
-                unpairing = false;
+        // A withdrawal of held guidance whose removal from the command log could not be written is written again first, and guidance is
+        // not switched on while a withdrawn message could still be replayed from the log.
+        if (enabling) {
+            try {
+                await state.commands?.settleRevocations();
+            } catch (error) {
+                throw new Error(`guidance stays off until a message that was withdrawn is removed from the command log: ${(error as Error).message}`, { cause: error });
             }
         }
+
+        const apply = async (): Promise<SettingsView> => {
+            // Before the first wait of the sweep below: from here no guided message is accepted or released until the unpair has ended.
+            if (unpair === true) {
+                unpairing = true;
+            }
+
+            try {
+                // Unpairing forgets every server and its secret: their sessions end first, while the end of each turn can be signed. Messages
+                // held with guidance fail first of all, so their ends are queued while the posters can still sign them, and get time to go out.
+                if (unpair === true) {
+                    await Promise.all([state.early?.withdrawContext(CONTEXT_SWITCHED_OFF), state.servers?.withdrawAllContext(CONTEXT_SWITCHED_OFF)]);
+                    await state.servers?.removeAll();
+                    await flushHost();
+                }
+
+                // The core emits `changed` itself, so the site resends its manifest (this computer's and each server's, which reports `acpContext`).
+                const view = requireTransport().settingsUpdate(json);
+
+                // Guidance off for this computer or a server (switched off, or reset by an unpair): a message still held for its session with
+                // guidance in it is removed and fails, rather than reaching the agent later, and its envelope leaves the command log before
+                // this answers (a write that fails is thrown, so the window says so, and is tried again with the next update). Read from the
+                // settings the core now holds, not from what was asked. What was already handed to a session ran under the setting it was
+                // accepted with (`acp/commands.ts#outcomeOf`).
+                await Promise.all([
+                    view.acpContext === true ? undefined : state.early?.withdrawContext(CONTEXT_SWITCHED_OFF),
+                    ...view.hosts.map(async (server) => (server.acpContext === true ? undefined : await state.servers?.withdrawContext(server.deviceId, CONTEXT_SWITCHED_OFF))),
+                ]);
+                await state.commands?.settleRevocations();
+
+                // A server's shared folders may have shrunk, and the core dropped the approvals outside them: the agents that
+                // were started under those approvals stop.
+                await state.servers?.reviewApprovals();
+
+                return view;
+            } finally {
+                if (unpair === true) {
+                    unpairing = false;
+                }
+            }
+        };
+
+        // An unpair does not overlap a pairing: it drains first, so it cannot clear the pairing that lands meanwhile, and that one waits.
+        return unpair === true ? await exclusive(apply) : await apply();
     });
 
     local(LOCAL_CHANNEL.pickFolder, async () => {

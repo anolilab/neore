@@ -4,7 +4,7 @@
  * relay, who may call the local window's commands, where events go, and what
  * happens to a prompt when its window closes.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -955,6 +955,82 @@ describe("coding agents on a server", () => {
             }
         });
 
+        it("keeps a withdrawal whose log write failed pending, refuses to switch guidance on until it is written, and writes it with the next update", async () => {
+            setSwitches(true, false);
+            core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+
+            const receipts = path.join(fake.userData, "acp-host-receipts.json");
+
+            expect(readFileSync(receipts, "utf8")).toContain("acp_send");
+
+            // The log cannot be written: the temporary file's place is taken by a folder.
+            mkdirSync(`${receipts}.tmp`);
+            core.settingsUpdate.mockReturnValue(switches(false, false));
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow();
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+
+            // Guidance is not switched on again while the withdrawn message could still be replayed: the core is not even asked.
+            const asked = core.settingsUpdate.mock.calls.length;
+
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: true }) as Promise<unknown>).rejects.toThrow("guidance stays off");
+            expect(core.settingsUpdate.mock.calls).toHaveLength(asked);
+
+            // The next update writes it, and only then does the switch go on. The turn is not failed a second time.
+            rmSync(`${receipts}.tmp`, { recursive: true });
+            core.settingsUpdate.mockReturnValue(switches(true, false));
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: true });
+            expect(readFileSync(receipts, "utf8")).not.toContain("acp_send");
+            expect(turnEnds()).toHaveLength(1);
+        });
+
+        it("makes a pairing that arrives during an unpair wait for it, so the unpair cannot clear the pairing", async () => {
+            setSwitches(false, true);
+            core.acpPrepare.mockReturnValue(send({ callId: "held-on-server", deviceId: "srv-1", server: "build-box" }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+
+            let draining!: () => void;
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this app's TypeScript library does not have it yet
+            const isDraining = new Promise<void>((resolve) => {
+                draining = resolve;
+            });
+            let finish!: () => void;
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this app's TypeScript library does not have it yet
+            const drained = new Promise<void>((resolve) => {
+                finish = resolve;
+            });
+            const removeAll = vi.spyOn(ServerAgents.prototype, "removeAll").mockImplementation(async () => {
+                draining();
+                await drained;
+            });
+
+            try {
+                core.settingsUpdate.mockReturnValue(JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] }));
+                core.pair.mockResolvedValue(true);
+
+                const unpairing = invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true }) as Promise<unknown>;
+
+                await isDraining;
+
+                const pairing = invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "desk-2", secret: "a".repeat(64) }) as Promise<unknown>;
+
+                // Given the chance to run, it has not: the pairing is not made while the unpair drains.
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 0);
+                });
+                expect(core.pair).not.toHaveBeenCalled();
+
+                finish();
+                await unpairing;
+                expect(await pairing).toBe(true);
+                expect(core.pair).toHaveBeenCalledTimes(1);
+                // The pairing came after the unpair cleared what it was going to: nothing of it was cleared.
+                expect(core.settingsUpdate.mock.invocationCallOrder.at(-1)).toBeLessThan(core.pair.mock.invocationCallOrder[0] ?? 0);
+            } finally {
+                removeAll.mockRestore();
+            }
+        });
+
         it("is removed, and its turn fails, on every server when the computer is paired again", async () => {
             setSwitches(false, true);
             core.acpPrepare.mockReturnValue(send({ deviceId: "srv-1", server: "build-box" }));
@@ -976,18 +1052,6 @@ describe("coding agents on a server", () => {
 
             expect(core.acpContextAllowed).toHaveBeenCalledWith(undefined);
             expect(core.settingsGet).not.toHaveBeenCalled();
-        });
-
-        it("is removed, and its turn fails, when the computer is unpaired, though the update never names the switch", async () => {
-            setSwitches(true, false);
-            core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
-            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
-            expect(turnEnds()).toEqual([]);
-
-            // The core resets the switch on an unpair and answers with the settings it holds.
-            core.settingsUpdate.mockReturnValue(JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] }));
-            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
-            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
         });
 
         it("is removed, and its turn fails, when the computer is paired again", async () => {
