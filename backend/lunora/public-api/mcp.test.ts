@@ -58,7 +58,7 @@ interface Fixture {
     routes?: ReadonlyArray<RouteDefinition>;
     scopes?: ApiScopes;
     /** What `stopRun` answers, or the error it throws. Default: it stopped the run. */
-    stop?: { stopped: boolean } | { throws: unknown };
+    stop?: { outcome?: string; status?: string; stopped: boolean } | { throws: unknown };
     thread?: Record<string, unknown>;
     threadsFail?: unknown;
 }
@@ -92,7 +92,7 @@ const setup = (fixture: Fixture = {}) => {
                     throw fixture.stop.throws;
                 }
 
-                return fixture.stop ?? { stopped: true };
+                return fixture.stop ?? { status: "stopped", stopped: true };
             }
             case "chat_streaming_persistent_library:getChunksAfter": {
                 if (fixture.chunksFail) {
@@ -476,7 +476,7 @@ describe("MCP write tools", () => {
         const { calls, result } = await send({}, { streamId: "s1", threadId: "t1" }, "stop_run");
 
         expect(result?.isError).toBe(false);
-        expect(result?.structuredContent).toStrictEqual({ stopped: true, streamId: "s1" });
+        expect(result?.structuredContent).toStrictEqual({ status: "stopped", stopped: true, streamId: "s1" });
         expect(calls.find((entry) => entry.name === "chat_functions:stopRun")?.args).toStrictEqual({ streamId: "s1", threadId: "t1" });
     });
 

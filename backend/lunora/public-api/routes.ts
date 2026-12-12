@@ -113,6 +113,8 @@ export interface RouteDefinition {
     response: z.ZodType | "ndjson";
     /** Every listed scope is required. Empty = any valid key. */
     scopes: ReadonlyArray<readonly [ApiResource, ApiAction]>;
+    /** A run named by id that a newer run of the thread replaced answers 409 `run_superseded` (documented in the OpenAPI output). */
+    stopsRun?: boolean;
     successStatus?: number;
     summary: string;
     tag: string;
@@ -740,7 +742,7 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
     },
     {
         description:
-            "Stops the run that `streamId` names (the `streamId` that `POST /chat` returns) Every step it has saved stays as the reply; the step it is still writing is saved by the run when it notices the stop, so a run whose worker has died loses that last step. A run that has already ended stops nothing and answers `stopped: false`, so a late retry never stops a newer run of the thread. While another reply is live in the same thread the stop answers `409 conflict` and stops neither; retry once that reply has ended. A group chat answers `409 conflict` too: stop its turn from the app.",
+            'Stops the run that `streamId` names (the `streamId` that `POST /chat` returns) and answers `stopped: true, status: "stopped"`. Every step it has saved stays as the reply; the step it is still writing is saved by the run when it notices the stop, so a run whose worker has died loses that last step. A stop never reaches a run other than the one named. A run that has already ended stops nothing: as the thread\'s latest run it answers 200 `stopped: false` with its final `status` (`done`, `error` or `timeout`), so a retry reads the same answer; when a newer run of the thread replaced it, `409 run_superseded`; an id that is no run of this thread (or a run purged after its retention), `404 not_found`. While another reply is live in the same thread the stop answers `409 conflict` and stops neither; retry once that reply has ended. A group chat answers `409 conflict` too: stop its turn from the app.',
         handler: async (input) => {
             const threadId = idParameter(input, "threadId") as Id<"threads">;
             const streamId = idParameter(input, "streamId");
@@ -759,23 +761,41 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
             }
 
             // A lock that lands after the read above is refused by the procedure: not found too, as a locked thread is.
-            const { stopped } = await notFoundIfShardRefused(() => notFoundIfLocked(() => ctx.runMutation(api.chat.functions.stopRun, { streamId, threadId })));
+            const result = await notFoundIfShardRefused(() => notFoundIfLocked(() => ctx.runMutation(api.chat.functions.stopRun, { streamId, threadId })));
 
-            return { data: { stopped, streamId } };
+            if (result.outcome === "not_found") {
+                throw new PublicApiError("not_found", "No run with this id in this thread.");
+            }
+
+            if (result.outcome === "superseded") {
+                throw new PublicApiError("run_superseded", "This run has ended and a newer run of the thread replaced it; nothing was stopped.", {
+                    status: result.status,
+                });
+            }
+
+            return { data: { status: result.status ?? "stopped", stopped: result.stopped, streamId } };
         },
         mayConflict: true,
         mayRefuseHostThread: true,
         mcp: [
             {
-                description: `Stop a run that is stuck or no longer wanted. Pass the thread's id and the run's streamId. Only that run stops: if it already ended, nothing is stopped and the answer is stopped: false, so a retry is safe. A thread that runs on a paired computer answers host_thread_read_only, and a run while another reply is running in the thread, or in a group chat, answers conflict. ${USER_DATA_NOTE}`,
+                description: `Stop a run that is stuck or no longer wanted. Pass the thread's id and the run's streamId. Only that run stops. If it already ended as the thread's latest run, nothing is stopped and the answer is stopped: false with its final status, so a retry is safe; if a newer run replaced it the answer is run_superseded, and an unknown id is not_found. A thread that runs on a paired computer answers host_thread_read_only, and a run while another reply is running in the thread, or in a group chat, answers conflict. ${USER_DATA_NOTE}`,
                 tool: "stop_run",
             },
         ],
         method: "post",
         operationId: "stopRun",
         path: "/threads/{threadId}/runs/{streamId}/stop",
-        response: z.object({ stopped: z.boolean(), streamId: z.string() }),
+        response: z.object({
+            status: z.string().meta({
+                description:
+                    "`stopped` when this call ended the run; otherwise the final status of the thread's latest run, which had already ended (`done`, `error` or `timeout`).",
+            }),
+            stopped: z.boolean().meta({ description: "`true` only for the call that ended a live run." }),
+            streamId: z.string(),
+        }),
         scopes: [["chat", "write"]],
+        stopsRun: true,
         summary: "Stop a run",
         tag: "Chat",
     },
