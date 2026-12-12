@@ -281,30 +281,41 @@ export const retrieveRelevantMemories = internalAction
                     // crowd the chat's own out of the fetch. Until then, the unfiltered query and `topScopedHits` below.
                     const scopeKeys = gate.scopeFilter ? scopesOf(scope).flatMap((pair) => memoryScopeKey(pair) ?? []) : [];
 
-                    scopeFiltered = scopeKeys.length > 0;
+                    const filtering = scopeKeys.length > 0;
 
                     const vectorResults = await searchVectors(ctx, queryVector, {
                         dimension: dimension as VectorDimension,
                         limit: VECTOR_FETCH_K,
-                        ...(scopeFiltered && { metadataFilter: { memory_scope: { $in: scopeKeys } } }),
+                        ...(filtering && { metadataFilter: { memory_scope: { $in: scopeKeys } } }),
                         model: MEMORY_EMBEDDING_MODEL_NAME,
                         searchAllMessagesForUserId: args.userId,
                         table: "memories",
                     });
 
+                    // Only a search that answered counts as filtered: a throw leaves the keyword fallback's log unfiltered.
+                    scopeFiltered = filtering;
                     vectorFetched = vectorResults.length;
 
                     // A filtered query with no hit, though the window holds rows whose vector is old enough to be searchable: the
                     // keys may be missing or wrong. The vector's own age counts, not the memory's last confirmation. Counts only.
                     if (scopeFiltered && vectorResults.length === 0) {
                         const embeddingIds = windowMemories.flatMap((row) => row.embeddingId ?? []);
-                        const embeddedInWindow =
-                            embeddingIds.length === 0
-                                ? 0
-                                : await ctx.runQuery(internal.memory.functions.countOlderMemoryVectors, { embeddingIds, olderThanMs: VECTOR_SYNC_WINDOW_MS });
 
-                        if (embeddedInWindow > 0) {
-                            ctx.log.event("memory.scope_filter_empty", { embeddedInWindow, keys: scopeKeys.length });
+                        // A diagnostic: its own failure never turns an answered search into a failed one.
+                        try {
+                            const embeddedInWindow =
+                                embeddingIds.length === 0
+                                    ? 0
+                                    : await ctx.runQuery(internal.memory.functions.countOlderMemoryVectors, {
+                                          embeddingIds,
+                                          olderThanMs: VECTOR_SYNC_WINDOW_MS,
+                                      });
+
+                            if (embeddedInWindow > 0) {
+                                ctx.log.event("memory.scope_filter_empty", { embeddedInWindow, keys: scopeKeys.length });
+                            }
+                        } catch (error) {
+                            console.warn("[memory/retrieve] The empty-filter check failed:", error);
                         }
                     }
 

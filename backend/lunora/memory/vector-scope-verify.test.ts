@@ -9,8 +9,11 @@ import { registerModule, registeredApi } from "../../test/registered-api";
 import { runInShard } from "../lib/shard-context";
 import schema from "../schema";
 import { countOlderMemoryVectors, getMemoryRetrievalGate } from "./functions";
+import { memoryVectorValues } from "./vector-scope-verify";
 import {
     isMemoryVectorScopeDone,
+    RECHECK_CLAIM,
+    RECHECK_INTERVAL_MS,
     isMemoryVectorScopeVerified,
     parseScopePlace,
     restartMemoryVectorScope,
@@ -29,6 +32,7 @@ const { registry } = vi.hoisted(() => {
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
 const OWNER = "owner-verify";
+const VERIFIED_TIME = /^verified:\d+$/;
 const OTHER = "someone-else";
 const VECTOR = Array.from({ length: 1024 }, (_, index) => (index === 1 ? 1 : 0));
 
@@ -136,7 +140,7 @@ const fakeIndex = (held: Record<string, string | undefined>, options: { afterUps
     };
 };
 
-const verify = async (index: ReturnType<typeof fakeIndex>, claimedAt: number, start?: { cursor?: string; dirty: boolean }) =>
+const verify = async (index: ReturnType<typeof fakeIndex>, claimedAt: number, start?: { cursor?: string; dirty: boolean; recheck?: boolean }) =>
     await run(async (ctx) => {
         vi.spyOn(ctx.log, "event").mockImplementation(() => undefined);
         index.holder.ctx = ctx;
@@ -418,16 +422,135 @@ describe("from the walk's end to the gate", () => {
     });
 });
 
+describe("which vectors a repair may write", () => {
+    it("skips a vector no memory points to any more", async () => {
+        const answer = await run(async (ctx) => {
+            const linked = await seedMemory(ctx);
+            const unlinked = await seedMemory(ctx);
+            const memory = await ctx.db.query("memories").order("desc").first();
+
+            await ctx.db.patch("memories", memory._id, { embeddingId: null });
+
+            return await ctx.runQuery(memoryVectorValues, { ids: [linked, unlinked], userId: OWNER });
+        });
+
+        expect(answer.map((row: { id: string }) => row.id)).toHaveLength(1);
+    });
+});
+
 describe("the empty-filter diagnostic's window", () => {
     it("counts a vector in the second merged window (past one window's worth of ids)", async () => {
         const count = await run(async (ctx) => {
             const real = await seedMemory(ctx);
             const ids = [...Array.from({ length: 150 }, (_, index) => `no-such-vector-${String(index)}`), real];
 
-            return await ctx.runQuery(countOlderMemoryVectors, { embeddingIds: ids, olderThanMs: -1 });
+            return await ctx.runQuery(countOlderMemoryVectors, { embeddingIds: ids, olderThanMs: -60_000 });
         });
 
         expect(count).toBe(1);
+    });
+});
+
+describe("the periodic re-check", () => {
+    const sweep = async () => await run(async (ctx) => await ctx.runMutation(sweepMemoryVectorScope, {}));
+
+    /** A verified shard: the walk done, the marker recorded `ageMs` ago. */
+    const verifiedShard = async (ageMs: number): Promise<string[]> =>
+        await run(async (ctx) => {
+            const ids = [await seedMemory(ctx), await seedMemory(ctx)];
+            const at = Date.now() - ageMs;
+
+            await ctx.db.insert("idempotencyClaims", {
+                claimedAt: at - 1000,
+                expiresAt: Date.now() + 86_400_000,
+                key: OWNER,
+                result: `done:${String(at - 1000)}`,
+                scope: SCOPE_CLAIM,
+                userId: OWNER,
+            });
+            await ctx.db.insert("idempotencyClaims", {
+                claimedAt: at,
+                expiresAt: Date.now() + 86_400_000,
+                key: OWNER,
+                result: `verified:${String(at)}`,
+                scope: VERIFIED_CLAIM,
+                userId: OWNER,
+            });
+
+            return ids;
+        });
+
+    const recheckClaim = async () =>
+        await run(async (ctx) => {
+            const row = await ctx.db
+                .query("idempotencyClaims")
+                .withIndex("by_scope_key", (q: any) => q.eq("scope", RECHECK_CLAIM).eq("key", OWNER))
+                .first();
+
+            return row as { claimedAt: number; result: string } | null;
+        });
+
+    it("repairs a vector lost after the verification in a later scheduled run, and the filter stays on throughout", async () => {
+        const ids = await verifiedShard(RECHECK_INTERVAL_MS + 1000);
+        const index = fakeIndex({ [ids[0]!]: "u" });
+
+        // The sweep arms the re-check; the filter does not move.
+        await sweep();
+        expect(await filterOn()).toBe(true);
+
+        const armed = await recheckClaim();
+
+        expect(armed).not.toBeNull();
+
+        const first = await verify(index, armed!.claimedAt, { dirty: false, recheck: true });
+
+        expect(first).toMatchObject({ repaired: 1 });
+        expect(index.upserts.map((upsert) => upsert.id)).toEqual([ids[1]]);
+        expect(await filterOn()).toBe(true);
+
+        // The pass that repaired is followed by a clean one, which ends the re-check.
+        await verify(index, armed!.claimedAt, { dirty: false, recheck: true });
+        expect(index.upserts).toHaveLength(1);
+        expect((await recheckClaim())!.result).toMatch(VERIFIED_TIME);
+        expect(await filterOn()).toBe(true);
+    });
+
+    it("leaves a shard alone until its last clean pass is a week old, and checks one shard per sweep", async () => {
+        await verifiedShard(RECHECK_INTERVAL_MS - 60_000);
+        await sweep();
+
+        expect(await recheckClaim()).toBeNull();
+
+        await run(async (ctx) => {
+            const row = await ctx.db
+                .query("idempotencyClaims")
+                .withIndex("by_scope_key", (q: any) => q.eq("scope", VERIFIED_CLAIM).eq("key", OWNER))
+                .first();
+
+            await ctx.db.patch("idempotencyClaims", row._id, { result: `verified:${String(Date.now() - RECHECK_INTERVAL_MS - 1000)}` });
+        });
+        await sweep();
+
+        const first = await recheckClaim();
+
+        expect(first).not.toBeNull();
+
+        // Running: a second sweep arms nothing more.
+        await sweep();
+        expect(JSON.parse((await recheckClaim())!.result)).toMatchObject({ attempts: 1 });
+    });
+
+    it("a clean re-check records its time, and the shard is not read again for a week", async () => {
+        const ids = await verifiedShard(RECHECK_INTERVAL_MS + 1000);
+
+        await sweep();
+
+        const armed = await recheckClaim();
+
+        await verify(fakeIndex(Object.fromEntries(ids.map((id) => [id, "u"]))), armed!.claimedAt, { dirty: false, recheck: true });
+        await sweep();
+
+        expect((await recheckClaim())!.result).toMatch(VERIFIED_TIME);
     });
 });
 

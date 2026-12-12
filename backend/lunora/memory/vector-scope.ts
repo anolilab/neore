@@ -60,10 +60,26 @@ export const VERIFY_MAX_ATTEMPTS = 12;
 /** The wait between a walk's end and its first verification, for the upserts the walk's patches queued to reach the index. */
 const VERIFY_FIRST_DELAY_MS = 60 * 1000;
 
+/** The wait before a pass that follows a repair: the index shows an upsert a moment later, so an immediate pass would read the old state. */
+const VERIFY_REPAIR_DELAY_MS = 5 * 60 * 1000;
+
 /** Claim scope of the index verification (`vector-scope-verify.ts`); the key is the shard's user id. */
 export const VERIFIED_CLAIM = "memory-vector-scope-verified";
 
+/**
+ * Claim scope of the periodic re-check of a verified shard: a vector linked after the verification can lose its upsert too, with
+ * nothing to retry it. The same passes run again once the shard's last clean one is {@link RECHECK_INTERVAL_MS} old, from the
+ * housekeeping sweep; the verified marker (the filter's gate) stays while they run.
+ */
+export const RECHECK_CLAIM = "memory-vector-scope-rechecked";
+
+/** How often a verified shard is read back again: a shard costs a few runs of {@link RUN_CALL_BUDGET}-bounded calls once a week. */
+export const RECHECK_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
+
 const VERIFIED = "verified";
+
+/** Which claim a verification pass keeps its place in: the first one gates the filter, the re-check keeps it right. */
+export type VerifyScope = typeof VERIFIED_CLAIM | typeof RECHECK_CLAIM;
 
 const isDoneResult = (result: string | undefined): boolean => result === DONE || result?.startsWith(`${DONE}:`) === true;
 
@@ -159,6 +175,12 @@ export const restartMemoryVectorScope = async (ctx: Pick<MutationCtx, "db">, use
     if (verified !== null) {
         await ctx.db.delete("idempotencyClaims", verified._id);
     }
+
+    const rechecked = await claimRow(ctx, RECHECK_CLAIM, userId);
+
+    if (rechecked !== null) {
+        await ctx.db.delete("idempotencyClaims", rechecked._id);
+    }
 };
 
 /** Whether this shard's vectors have been read back from the index with their keys (`verified:<ms>`). One indexed read. */
@@ -199,13 +221,14 @@ const scheduleVerify = async (
     claimedAt: number,
     state: VerifyState,
     delayMs: number,
+    scope: VerifyScope,
 ): Promise<void> => {
-    await recordClaimResult(ctx, VERIFIED_CLAIM, userId, claimedAt, JSON.stringify({ ...state, leaseUntil: Date.now() + delayMs + VERIFY_LEASE_MS }));
+    await recordClaimResult(ctx, scope, userId, claimedAt, JSON.stringify({ ...state, leaseUntil: Date.now() + delayMs + VERIFY_LEASE_MS }));
     await runAfterOnShard(
         ctx.scheduler,
         delayMs,
         internal.memory.vector_scope_verify.verifyMemoryVectorScope,
-        { claimedAt, ...(state.cursor !== undefined && { cursor: state.cursor }), dirty: state.dirty, userId },
+        { claimedAt, ...(state.cursor !== undefined && { cursor: state.cursor }), dirty: state.dirty, recheck: scope === RECHECK_CLAIM, userId },
         userId,
     );
 };
@@ -215,26 +238,61 @@ const scheduleVerify = async (
  * from its saved place, unless the shard is verified, one is running or {@link VERIFY_MAX_ATTEMPTS} passes or takeovers in a row
  * found work left. The run is an action (`verifyMemoryVectorScope`): the index is read and written there.
  */
-export const armMemoryVectorScopeVerify = async (ctx: Pick<MutationCtx, "db" | "scheduler">, userId: string, delayMs: number): Promise<void> => {
-    const existing = await claimRow(ctx, VERIFIED_CLAIM, userId);
+export const armMemoryVectorScopeVerify = async (
+    ctx: Pick<MutationCtx, "db" | "scheduler">,
+    userId: string,
+    delayMs: number,
+    scope: VerifyScope = VERIFIED_CLAIM,
+): Promise<void> => {
+    const existing = await claimRow(ctx, scope, userId);
+    const finishedAt = existing?.result?.startsWith(`${VERIFIED}:`) === true ? Number(existing.result.slice(VERIFIED.length + 1)) : null;
 
-    if (existing?.result?.startsWith(`${VERIFIED}:`) === true) {
+    // The first verification ends once; a re-check ends until its interval has passed, then a new pass starts.
+    if (finishedAt !== null && (scope === VERIFIED_CLAIM || !Number.isFinite(finishedAt) || Date.now() - finishedAt < RECHECK_INTERVAL_MS)) {
         return;
     }
 
-    const state = parseVerifyState(existing?.result);
+    const state = parseVerifyState(finishedAt === null ? existing?.result : undefined);
 
     if (state.leaseUntil > Date.now() || state.attempts >= VERIFY_MAX_ATTEMPTS) {
         return;
     }
 
-    const claimedAt = existing?.claimedAt ?? (await claimFence(ctx, VERIFIED_CLAIM, userId, { ttlMs: SCOPE_CLAIM_TTL_MS, userId }));
+    const claimedAt = existing?.claimedAt ?? (await claimFence(ctx, scope, userId, { ttlMs: SCOPE_CLAIM_TTL_MS, userId }));
 
     if (claimedAt === null) {
         return;
     }
 
-    await scheduleVerify(ctx, userId, claimedAt, { ...state, attempts: state.attempts + 1 }, delayMs);
+    await scheduleVerify(ctx, userId, claimedAt, { ...state, attempts: state.attempts + 1 }, delayMs, scope);
+};
+
+/**
+ * Starts the periodic re-check of a verified shard (see {@link RECHECK_CLAIM}): nothing unless the shard is verified, its last
+ * clean pass is old enough and none is running. The housekeeping sweep calls it, one shard per sweep.
+ */
+export const armMemoryVectorScopeRecheck = async (ctx: Pick<MutationCtx, "db" | "scheduler">, userId: string): Promise<void> => {
+    const marker = await claimRow(ctx, VERIFIED_CLAIM, userId);
+    const last = await claimRow(ctx, RECHECK_CLAIM, userId);
+    const timeOf = (result: string | undefined): number => (result?.startsWith(`${VERIFIED}:`) === true ? Number(result.slice(VERIFIED.length + 1)) : NaN);
+    const verifiedAt = timeOf(marker?.result);
+
+    if (!Number.isFinite(verifiedAt)) {
+        return;
+    }
+
+    // The first check counts from the verification, later ones from the last clean pass; a pass in progress has no time.
+    const reference = Math.max(verifiedAt, Number.isFinite(timeOf(last?.result)) ? timeOf(last?.result) : 0);
+
+    if (last !== null && !Number.isFinite(timeOf(last.result))) {
+        await armMemoryVectorScopeVerify(ctx, userId, 0, RECHECK_CLAIM);
+
+        return;
+    }
+
+    if (Date.now() - reference >= RECHECK_INTERVAL_MS) {
+        await armMemoryVectorScopeVerify(ctx, userId, 0, RECHECK_CLAIM);
+    }
 };
 
 /**
@@ -249,8 +307,9 @@ export const saveMemoryVectorVerifyProgress = async (
     claimedAt: number,
     progress: { cursor?: string; dirty: boolean },
     now: number,
+    scope: VerifyScope = VERIFIED_CLAIM,
 ): Promise<boolean> => {
-    const existing = await claimRow(ctx, VERIFIED_CLAIM, userId);
+    const existing = await claimRow(ctx, scope, userId);
 
     if (existing?.claimedAt !== claimedAt || !(await isMemoryVectorScopeDone(ctx, userId)) || existing.result?.startsWith(`${VERIFIED}:`) === true) {
         return false;
@@ -259,21 +318,24 @@ export const saveMemoryVectorVerifyProgress = async (
     const state = parseVerifyState(existing.result);
 
     if (progress.cursor !== undefined) {
-        await scheduleVerify(ctx, userId, claimedAt, { attempts: state.attempts, cursor: progress.cursor, dirty: progress.dirty, leaseUntil: 0 }, 0);
+        await scheduleVerify(ctx, userId, claimedAt, { attempts: state.attempts, cursor: progress.cursor, dirty: progress.dirty, leaseUntil: 0 }, 0, scope);
 
         return false;
     }
 
     if (!progress.dirty) {
-        return await recordClaimResult(ctx, VERIFIED_CLAIM, userId, claimedAt, `${VERIFIED}:${String(now)}`);
+        return await recordClaimResult(ctx, scope, userId, claimedAt, `${VERIFIED}:${String(now)}`);
     }
 
     const attempts = state.attempts + 1;
 
-    if (attempts >= VERIFY_MAX_ATTEMPTS) {
-        await recordClaimResult(ctx, VERIFIED_CLAIM, userId, claimedAt, JSON.stringify({ attempts, dirty: false, leaseUntil: 0 }));
+    if (attempts < VERIFY_MAX_ATTEMPTS) {
+        await scheduleVerify(ctx, userId, claimedAt, { attempts, dirty: false, leaseUntil: 0 }, VERIFY_REPAIR_DELAY_MS, scope);
+    } else if (scope === RECHECK_CLAIM) {
+        // A re-check that keeps finding work is left until its next interval; the shard stays verified.
+        await recordClaimResult(ctx, scope, userId, claimedAt, `${VERIFIED}:${String(now)}`);
     } else {
-        await scheduleVerify(ctx, userId, claimedAt, { attempts, dirty: false, leaseUntil: 0 }, 0);
+        await recordClaimResult(ctx, scope, userId, claimedAt, JSON.stringify({ attempts, dirty: false, leaseUntil: 0 }));
     }
 
     return false;
@@ -333,6 +395,8 @@ export const sweepMemoryVectorScope = internalMutation
         } else if (isDoneResult(existing?.result)) {
             // Walked, not yet read back from the index: starts the verification, or its next run once the last lapsed.
             await armMemoryVectorScopeVerify(ctx, userId, 0);
+            // A verified shard is read back again once a week, for the vectors linked since.
+            await armMemoryVectorScopeRecheck(ctx, userId);
 
             return null;
         }

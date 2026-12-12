@@ -6,7 +6,8 @@
  * is upserted again from its row (`upsertNow`, so a failure throws here and not after a commit nobody reads).
  *
  * A run stays inside a worker's subrequest limit ({@link RUN_CALL_BUDGET} calls): when it is spent, the run saves its place and
- * schedules the next (`saveMemoryVectorVerifyProgress`), so a large shard is read over many short runs. The index answers from a
+ * schedules the next (`saveMemoryVectorVerifyProgress`), so a large shard is read over many short runs. The same passes run again
+ * once a week on a verified shard (`RECHECK_CLAIM`, from the housekeeping sweep), for vectors linked since; the marker stays on meanwhile. The index answers from a
  * moment ago, so a pass that repaired anything is not trusted: a new pass starts, and only a whole pass that found nothing to
  * repair, with every row already carrying its key, records `verified:<ms>`.
  *
@@ -26,7 +27,7 @@ import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { currentUserShard } from "../lib/shard-context";
 import { MAX_LENGTH } from "../lib/validators";
 import { memoryScopeKey, rowScope } from "./retrieve-ranking";
-import { readMemoryVectorRow, saveMemoryVectorVerifyProgress } from "./vector-scope";
+import { readMemoryVectorRow, RECHECK_CLAIM, saveMemoryVectorVerifyProgress, VERIFIED_CLAIM } from "./vector-scope";
 
 /** Memories one page reads (a vector row each). */
 export const VERIFY_PAGE = 20;
@@ -125,7 +126,17 @@ export const memoryVectorValues = internalQuery
         for (const id of args.ids) {
             const row = await readMemoryVectorRow(ctx.db, id);
 
-            if (row !== null && row.table === "memories" && row.userId === args.userId) {
+            if (row === null || row.table !== "memories" || row.userId !== args.userId) {
+                continue;
+            }
+
+            // Only a vector some memory still points to: one a concurrent edit unlinked is not written back.
+            const owner = await ctx.db
+                .query("memories")
+                .withIndex("embeddingId", (q) => q.eq("embeddingId", id))
+                .first();
+
+            if (owner !== null && owner.userId === args.userId) {
                 found.push({ id: row._id as string, values: row.vector });
             }
         }
@@ -135,7 +146,7 @@ export const memoryVectorValues = internalQuery
 
 /** Saves where the run stopped, or that its pass is over (verified, or a new pass), unless the walk was restarted or the account is being erased since it began. */
 export const saveMemoryVectorVerifyProgressStep = internalMutation
-    .input({ claimedAt: v.number(), cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), dirty: v.boolean() })
+    .input({ claimedAt: v.number(), cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), dirty: v.boolean(), recheck: v.optional(v.boolean()) })
     .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
         const userId = currentUserShard();
@@ -150,6 +161,7 @@ export const saveMemoryVectorVerifyProgressStep = internalMutation
             args.claimedAt,
             { dirty: args.dirty, ...(args.cursor !== undefined && { cursor: args.cursor }) },
             ctx.now,
+            args.recheck === true ? RECHECK_CLAIM : VERIFIED_CLAIM,
         );
     });
 
@@ -276,6 +288,8 @@ const PAGE_BASE_CALLS = 3;
 export interface VerifyStart {
     cursor?: string;
     dirty: boolean;
+    /** The periodic re-check of a verified shard, not the first verification. */
+    recheck?: boolean;
 }
 
 /** One verification run for `userId`, on the claim `claimedAt` (what the sweep armed), from `start`. Exported for the tests. */
@@ -322,6 +336,7 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
     const verified = await ctx.runMutation(internal.memory.vector_scope_verify.saveMemoryVectorVerifyProgressStep, {
         claimedAt,
         dirty,
+        recheck: start?.recheck === true,
         ...(!complete && cursor !== undefined && { cursor }),
     });
 
@@ -332,11 +347,18 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
 
 /** Scheduled by the walk's end, by the sweep and by a run that spent its budget (`armMemoryVectorScopeVerify`), on the user's shard. */
 export const verifyMemoryVectorScope = internalAction
-    .input({ claimedAt: v.number(), cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), dirty: v.optional(v.boolean()), userId: v.string() })
+    .input({
+        claimedAt: v.number(),
+        cursor: v.optional(v.string().max(MAX_LENGTH.cursor)),
+        dirty: v.optional(v.boolean()),
+        recheck: v.optional(v.boolean()),
+        userId: v.string(),
+    })
     .output(v.null())
     .action(async ({ args, ctx }) => {
         await verifyMemoryVectorScopeRun(ctx, args.userId, args.claimedAt, {
             dirty: args.dirty ?? false,
+            recheck: args.recheck === true,
             ...(args.cursor !== undefined && { cursor: args.cursor }),
         });
 
