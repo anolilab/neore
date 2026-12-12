@@ -300,20 +300,18 @@ describe("pollRun", () => {
         expect(waiting.files.has(AGENT_KEY_STAGE_PATH)).toBe(false);
     });
 
-    it("reports the id of a setup script the run skipped for lack of approval, only from the script's own line", async () => {
-        const sha = "e".repeat(40);
-        const skipped = fakeSandbox(() => pollOutput("", `repository setup skipped: the setup script ${sha} has not been approved for this repository\n`));
-        const result = await pollRun(skipped, { agent: "codex", offset: 0, secrets });
+    it("removes the staged key when the hand-over cannot run, so a late write does not outlive its request", async () => {
+        const sandbox = fakeSandbox((command) => {
+            if (command === buildKeyPublishCommand()) {
+                throw new Error("sandbox unreachable");
+            }
 
-        expect(result.setupApprovalSha).toBe(sha);
+            return command.startsWith("rm -f") ? { exitCode: 0, stderr: "", stdout: "" } : pollOutput("", "", true);
+        });
 
-        const quoted = fakeSandbox(() =>
-            pollOutput("", `agent> repository setup skipped: the setup script ${sha} has not been approved for this repository\n`),
-        );
+        await expect(pollRun(sandbox, { agent: "codex", offset: 0, providerKey: PROVIDER_KEY, secrets })).rejects.toThrow("sandbox unreachable");
 
-        const quotedResult = await pollRun(quoted, { agent: "codex", offset: 0, secrets });
-
-        expect(quotedResult.setupApprovalSha).toBeUndefined();
+        expect(sandbox.calls.some((call) => call.command === `rm -f ${AGENT_KEY_STAGE_PATH}`)).toBe(true);
     });
 
     it("says when the key hand-over failed, without the key, and tries again next poll", async () => {

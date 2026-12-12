@@ -7865,6 +7865,10 @@ msgstr "Kommerzielle Projekte, die die absolut beste Bildqualität von Black For
 msgid "Commit"
 msgstr "Committen"
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Commit {shortId} approved. Start a new run to use it; this run has already started without setup."
+msgstr "Commit {shortId} genehmigt. Starte einen neuen Lauf, um sie zu nutzen; dieser Lauf wurde bereits ohne Einrichtung gestartet."
+
 #: src/features/chat/header/commit-button.tsx
 msgid "Commit and open a pull request"
 msgstr "Committen und Pull Request öffnen"
@@ -31716,10 +31720,6 @@ msgid "Settings:"
 msgstr "Einstellungen:"
 
 #: src/features/coding-agents/components/setup-approval-button.tsx
-msgid "Setup {shortId} approved. Start a new run to use it; this run has already started without it."
-msgstr "Einrichtung {shortId} genehmigt. Starte einen neuen Lauf, um sie zu nutzen; dieser Lauf wurde bereits ohne sie gestartet."
-
-#: src/features/coding-agents/components/setup-approval-button.tsx
 msgid "Setup approved — start a new run to use it"
 msgstr "Einrichtung genehmigt — starte einen neuen Lauf, um sie zu nutzen"
 
@@ -31732,8 +31732,8 @@ msgid "Setup required"
 msgstr "Einrichtung erforderlich"
 
 #: src/features/coding-agents/components/setup-approval-button.tsx
-msgid "Setup was skipped: its script ({shortId}) is not approved for this repository."
-msgstr "Einrichtung übersprungen: Ihr Skript ({shortId}) ist für dieses Repository nicht genehmigt."
+msgid "Setup was skipped: commit {shortId} is not approved to run its setup script."
+msgstr "Einrichtung übersprungen: Commit {shortId} ist nicht für die Ausführung seines Einrichtungsskripts genehmigt."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Several agents in one chat"

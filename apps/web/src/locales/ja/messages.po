@@ -7865,6 +7865,10 @@ msgstr "Black Forest Labs の最高品質の画像を求める商用プロジェ
 msgid "Commit"
 msgstr "コミット"
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Commit {shortId} approved. Start a new run to use it; this run has already started without setup."
+msgstr "コミット {shortId} を承認しました。使うには新しい実行を開始してください。この実行はすでにセットアップなしで開始されています。"
+
 #: src/features/chat/header/commit-button.tsx
 msgid "Commit and open a pull request"
 msgstr "コミットしてプルリクエストを作成"
@@ -31716,10 +31720,6 @@ msgid "Settings:"
 msgstr "設定："
 
 #: src/features/coding-agents/components/setup-approval-button.tsx
-msgid "Setup {shortId} approved. Start a new run to use it; this run has already started without it."
-msgstr "セットアップ {shortId} を承認しました。使うには新しい実行を開始してください。この実行はすでにセットアップなしで開始されています。"
-
-#: src/features/coding-agents/components/setup-approval-button.tsx
 msgid "Setup approved — start a new run to use it"
 msgstr "セットアップを承認しました — 使うには新しい実行を開始してください"
 
@@ -31732,8 +31732,8 @@ msgid "Setup required"
 msgstr "セットアップが必要です"
 
 #: src/features/coding-agents/components/setup-approval-button.tsx
-msgid "Setup was skipped: its script ({shortId}) is not approved for this repository."
-msgstr "セットアップをスキップしました: スクリプト ({shortId}) はこのリポジトリで承認されていません。"
+msgid "Setup was skipped: commit {shortId} is not approved to run its setup script."
+msgstr "セットアップをスキップしました: コミット {shortId} はセットアップスクリプトの実行を承認されていません。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Several agents in one chat"

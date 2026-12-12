@@ -215,8 +215,6 @@ export interface PollResult {
     keyRequested?: boolean;
     /** Byte offset to resume from next time. */
     offset: number;
-    /** The id of a setup script this chunk of log says was skipped for lack of approval. */
-    setupApprovalSha?: string;
     /** Set once the script has written its status. */
     status?: RunStatus;
     /** Claude's final `result` text, when this chunk carried it. */
@@ -250,8 +248,21 @@ const formatClaudeChunk = (chunk: string): { summary?: string; text: string } =>
     return { ...(summary !== undefined && { summary }), text: lines.length > 0 ? `${lines.join("\n")}\n` : "" };
 };
 
-/** The log line the script prints when it skips a setup script nobody approved (`APPROVED_SETUP_PATH`). */
-const SETUP_UNAPPROVED = /^repository setup skipped: the setup script ([\da-f]{40}) has not been approved for this repository$/mu;
+/**
+ * Writes the key to its staging file and publishes it. A staged key outlives its request only if both steps fail, so a
+ * failure of either removes it again, best effort, before the error goes on.
+ */
+const stageAndPublishKey = async (sandbox: Pick<SandboxHandle, "run" | "writeFile">, key: string): Promise<CommandOutcome> => {
+    try {
+        await sandbox.writeFile(AGENT_KEY_STAGE_PATH, key);
+
+        return await sandbox.run(buildKeyPublishCommand(), { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS });
+    } catch (error) {
+        await sandbox.run(`rm -f ${AGENT_KEY_STAGE_PATH}`, { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS }).catch(() => {});
+
+        throw error;
+    }
+};
 
 /** The first line of `text`, and what follows it. */
 const splitLine = (text: string): [string, string] => {
@@ -283,8 +294,7 @@ export const pollRun = async (
     const keyRequested = !status && keyLine.trim() === KEY_WANTED_MARK;
 
     if (keyRequested && input.providerKey) {
-        await sandbox.writeFile(AGENT_KEY_STAGE_PATH, input.providerKey);
-        const published = await sandbox.run(buildKeyPublishCommand(), { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS });
+        const published = await stageAndPublishKey(sandbox, input.providerKey);
 
         // The next poll tries again; the person sees that and why, without any of the key.
         if (published.exitCode !== 0) {
@@ -304,11 +314,8 @@ export const pollRun = async (
     const redacted = redactSecrets(consumed, input.secrets);
     const rendered = input.agent === "claude_code" ? formatClaudeChunk(redacted) : { text: redacted };
 
-    const setupApprovalSha = SETUP_UNAPPROVED.exec(redacted)?.[1];
-
     return {
         offset: input.offset + utf8Length(consumed),
-        ...(setupApprovalSha !== undefined && { setupApprovalSha }),
         ...(keyRequested && { keyRequested }),
         ...(status && { status }),
         ...rendered,

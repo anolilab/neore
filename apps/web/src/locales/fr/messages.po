@@ -7865,6 +7865,10 @@ msgstr "Projets commerciaux exigeant la meilleure qualité d’image possible de
 msgid "Commit"
 msgstr "Commiter"
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Commit {shortId} approved. Start a new run to use it; this run has already started without setup."
+msgstr "Commit {shortId} approuvé. Lancez une nouvelle exécution pour l'utiliser ; celle-ci a déjà démarré sans configuration."
+
 #: src/features/chat/header/commit-button.tsx
 msgid "Commit and open a pull request"
 msgstr "Commiter et ouvrir une pull request"
@@ -31716,10 +31720,6 @@ msgid "Settings:"
 msgstr "Paramètres :"
 
 #: src/features/coding-agents/components/setup-approval-button.tsx
-msgid "Setup {shortId} approved. Start a new run to use it; this run has already started without it."
-msgstr "Configuration {shortId} approuvée. Lancez une nouvelle exécution pour l'utiliser ; celle-ci a déjà démarré sans elle."
-
-#: src/features/coding-agents/components/setup-approval-button.tsx
 msgid "Setup approved — start a new run to use it"
 msgstr "Configuration approuvée — lancez une nouvelle exécution pour l'utiliser"
 
@@ -31732,8 +31732,8 @@ msgid "Setup required"
 msgstr "Configuration requise"
 
 #: src/features/coding-agents/components/setup-approval-button.tsx
-msgid "Setup was skipped: its script ({shortId}) is not approved for this repository."
-msgstr "Configuration ignorée : son script ({shortId}) n'est pas approuvé pour ce dépôt."
+msgid "Setup was skipped: commit {shortId} is not approved to run its setup script."
+msgstr "Configuration ignorée : le commit {shortId} n'est pas approuvé pour exécuter son script de configuration."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Several agents in one chat"

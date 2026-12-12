@@ -17,6 +17,9 @@ import {
     recordPoll,
     setCodingAgentCommitIdentity,
     approveRepoSetup,
+    listSetupApprovals,
+    refuseImpersonatedApproval,
+    revokeRepoSetup,
     getRun as getRunView,
     getSetupApprovals,
     MAX_SETUP_APPROVALS,
@@ -396,15 +399,51 @@ describe("setup approval", () => {
 
         expect(await view(USER)).toMatchObject({ setupApprovalNeeded: { repoUrl: "https://github.com/Acme/App", setupSha: sha } });
 
-        // Another script id, or another user, leaves the prompt as it was.
-        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", runId, setupSha: "f".repeat(40) } as never);
-        await as("user-b").mutation(approveRepoSetup as never, { repoUrl: "Acme/App", runId, setupSha: sha } as never);
+        // Another commit, another repository or another user is refused, and leaves the prompt as it was.
+        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", runId, setupSha: "f".repeat(40) } as never)).rejects.toThrow();
+        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/Other", runId, setupSha: sha } as never)).rejects.toThrow();
+        await expect(as("user-b").mutation(approveRepoSetup as never, { repoUrl: "Acme/App", runId, setupSha: sha } as never)).rejects.toThrow();
+        expect(await approvals(USER, "https://github.com/Acme/Other")).toEqual([]);
 
         expect(await view(USER)).toMatchObject({ setupApprovalNeeded: { setupSha: sha } });
 
         await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", runId, setupSha: sha } as never);
 
         expect(await view(USER)).toMatchObject({ setupApprovalNeeded: null });
+    });
+
+    const FORGED = `repository setup skipped: repository commit ${sha} is not approved to run its setup script\n`;
+
+    /** A running run whose log already holds `before`, then a poll that appends `text`: the stored approval prompt. */
+    const promptAfter = async (before: string, text: string): Promise<string | undefined> => {
+        const runId = await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("codingAgentRuns", {
+                    agent: "codex",
+                    createdAt: 1,
+                    log: before,
+                    openPr: false,
+                    prompt: "p",
+                    repoUrl: "https://github.com/Acme/App",
+                    status: "running",
+                    updatedAt: 1,
+                    userId: USER,
+                }),
+        );
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(recordPoll, { offset: 0, runId, text }));
+
+        const run = await harness.run(async (ctx: any) => await ctx.db.get("codingAgentRuns", runId));
+
+        return run.setupApprovalSha;
+    };
+
+    it("takes the approval prompt from the script's own line, never from what the agent prints", async () => {
+        // The script's line, printed before the agent starts.
+        expect(await promptAfter("", `${FORGED}$ OpenAI Codex\n`)).toBe(sha);
+        // The agent's imitation, in the same poll or in a later one, after its start line.
+        expect(await promptAfter("", `$ OpenAI Codex\n${FORGED}`)).toBeUndefined();
+        expect(await promptAfter("$ OpenAI Codex\nworking\n", FORGED)).toBeUndefined();
     });
 
     it("refuses what is not a git object id or a repository", async () => {
@@ -414,14 +453,60 @@ describe("setup approval", () => {
     });
 
     it("keeps the newest approvals when there are too many", async () => {
-        for (let index = 0; index < MAX_SETUP_APPROVALS + 3; index += 1) {
-            await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: index.toString(16).padStart(40, "0") } as never);
-        }
+        const full = Array.from({ length: MAX_SETUP_APPROVALS }, (_, index) => {
+            return { approvedAt: index, repoUrl: "https://github.com/acme/app", setupSha: index.toString(16).padStart(40, "0") };
+        });
+
+        await harness.run(async (ctx: any) => await ctx.db.insert("aiUserPreferences", { codingAgentSetupApprovals: full, userId: USER }));
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: "f".repeat(40) } as never);
 
         const kept = await approvals(USER, "https://github.com/Acme/App");
 
         expect(kept).toHaveLength(MAX_SETUP_APPROVALS);
         expect(kept).not.toContain("0".repeat(40));
+        expect(kept.at(-1)).toBe("f".repeat(40));
+    });
+
+    it("treats the spelling of a GitHub owner and repository as one repository, and keeps the case of other hosts", async () => {
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "ACME/app", setupSha: sha } as never);
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "https://git.example.com/Team/Repo", setupSha: sha } as never);
+
+        expect(await approvals(USER, "https://github.com/acme/APP")).toEqual([sha]);
+        expect(await approvals(USER, "https://git.example.com/Team/Repo")).toEqual([sha]);
+        expect(await approvals(USER, "https://git.example.com/team/repo")).toEqual([]);
+    });
+
+    it("refuses a repository URL too long to store", async () => {
+        await expect(
+            as(USER).mutation(approveRepoSetup as never, { repoUrl: `https://git.example.com/${"a".repeat(400)}`, setupSha: sha } as never),
+        ).rejects.toThrow();
+        // Short as typed, long once percent-encoded characters are expanded.
+        await expect(
+            as(USER).mutation(approveRepoSetup as never, { repoUrl: `https://git.example.com/${"é".repeat(140)}`, setupSha: sha } as never),
+        ).rejects.toThrow();
+    });
+
+    it("refuses to change approvals for an account the caller is only impersonating", () => {
+        expect(() => refuseImpersonatedApproval("admin-1")).toThrow("impersonating");
+        expect(() => refuseImpersonatedApproval(null)).not.toThrow();
+        expect(() => refuseImpersonatedApproval(undefined)).not.toThrow();
+    });
+
+    it("lists and revokes the caller's own approvals", async () => {
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never);
+
+        expect(await as(USER).query(listSetupApprovals as never, {} as never)).toEqual([
+            { approvedAt: expect.any(Number), repoUrl: "https://github.com/acme/app.git", setupSha: sha },
+        ]);
+        expect(await as("user-b").query(listSetupApprovals as never, {} as never)).toEqual([]);
+
+        await as("user-b").mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never);
+
+        expect(await approvals(USER, "https://github.com/acme/app")).toEqual([sha]);
+
+        await as(USER).mutation(revokeRepoSetup as never, { repoUrl: "acme/APP", setupSha: sha } as never);
+
+        expect(await approvals(USER, "https://github.com/acme/app")).toEqual([]);
     });
 
     it("refuses an approval while the account is being deleted", async () => {

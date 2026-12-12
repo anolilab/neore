@@ -7868,6 +7868,10 @@ msgstr "Commercial projects demanding the absolute best image quality from Black
 msgid "Commit"
 msgstr "Commit"
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Commit {shortId} approved. Start a new run to use it; this run has already started without setup."
+msgstr "Commit {shortId} approved. Start a new run to use it; this run has already started without setup."
+
 #: src/features/chat/header/commit-button.tsx
 msgid "Commit and open a pull request"
 msgstr "Commit and open a pull request"
@@ -31719,10 +31723,6 @@ msgid "Settings:"
 msgstr "Settings:"
 
 #: src/features/coding-agents/components/setup-approval-button.tsx
-msgid "Setup {shortId} approved. Start a new run to use it; this run has already started without it."
-msgstr "Setup {shortId} approved. Start a new run to use it; this run has already started without it."
-
-#: src/features/coding-agents/components/setup-approval-button.tsx
 msgid "Setup approved — start a new run to use it"
 msgstr "Setup approved — start a new run to use it"
 
@@ -31735,8 +31735,8 @@ msgid "Setup required"
 msgstr "Setup required"
 
 #: src/features/coding-agents/components/setup-approval-button.tsx
-msgid "Setup was skipped: its script ({shortId}) is not approved for this repository."
-msgstr "Setup was skipped: its script ({shortId}) is not approved for this repository."
+msgid "Setup was skipped: commit {shortId} is not approved to run its setup script."
+msgstr "Setup was skipped: commit {shortId} is not approved to run its setup script."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Several agents in one chat"

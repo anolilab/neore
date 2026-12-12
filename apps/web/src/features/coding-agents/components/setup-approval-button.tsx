@@ -2,7 +2,7 @@
 
 /**
  * "Approve setup" on a run whose repository setup (`.neore/setup`) was skipped because that exact script was not
- * approved. It records the approval for the repository and the script's id, so the next run executes it; the run it
+ * approved. It records the approval for the repository and the commit, which the whole checkout is part of, so a run on it executes setup; the run it
  * is shown on has already started its agent without setup and is not changed.
  */
 
@@ -41,7 +41,7 @@ const SetupApprovalButton: FC<SetupApprovalButtonProps> = ({ approval, runId }) 
     if (approved) {
         return (
             <span className="text-muted-foreground text-xs" role="status">
-                {t`Setup ${shortId} approved. Start a new run to use it; this run has already started without it.`}
+                {t`Commit ${shortId} approved. Start a new run to use it; this run has already started without setup.`}
             </span>
         );
     }
@@ -61,7 +61,7 @@ const SetupApprovalButton: FC<SetupApprovalButtonProps> = ({ approval, runId }) 
 
     return (
         <>
-            <span className="text-muted-foreground text-xs">{t`Setup was skipped: its script (${shortId}) is not approved for this repository.`}</span>
+            <span className="text-muted-foreground text-xs">{t`Setup was skipped: commit ${shortId} is not approved to run its setup script.`}</span>
             <Button disabled={approve.isPending} onClick={submit} size="sm" variant="outline">
                 {approve.isPending ? <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <ShieldCheck aria-hidden="true" />}
                 {t`Approve setup`}

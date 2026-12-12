@@ -370,7 +370,7 @@ const LOCK_WAIT_S = 10;
  * request under the same lock, so a key can no longer land after the wait has expired.
  */
 export const buildKeyPublishCommand = (): string =>
-    `( flock -w ${String(LOCK_WAIT_S)} 9 || exit 1; if [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ]; then mv -f ${AGENT_KEY_STAGE_PATH} ${AGENT_KEY_PATH}; else rm -f ${AGENT_KEY_STAGE_PATH}; fi ) 9> ${KEY_LOCK_PATH}`;
+    `( flock -w ${String(LOCK_WAIT_S)} 9 || { rm -f ${AGENT_KEY_STAGE_PATH}; exit 1; }; if [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ]; then mv -f ${AGENT_KEY_STAGE_PATH} ${AGENT_KEY_PATH}; else rm -f ${AGENT_KEY_STAGE_PATH}; fi ) 9> ${KEY_LOCK_PATH}`;
 
 export const RUN_SCRIPT_PATH = "/tmp/neore-run.sh";
 
@@ -384,12 +384,34 @@ export const BASE_INFO_PATH = "/tmp/neore-base";
 export const REPO_SETUP_FILE = ".neore/setup";
 
 /**
- * The git object ids of the setup scripts a person approved for this repository, one per line, written by the runner
- * before the script starts. Setup runs only for a script whose id is listed; a missing or empty file runs none.
+ * The commit ids a person approved to run their `.neore/setup` for this repository, one per line, written by the runner
+ * before the script starts. Setup runs only when the clone's commit is listed; a missing or empty file runs none.
  */
 export const APPROVED_SETUP_PATH = `${RUN_DIR}/approved-setup`;
 
-/** A git object id: what an approval names, and what `git hash-object --no-filters` prints. */
+/**
+ * The line the script prints, before the agent starts, when it skips an unapproved commit's setup. Only a line before
+ * {@link agentStartLine} is the script's own: the agent can print anything after it.
+ */
+export const SETUP_UNAPPROVED_LINE = /^repository setup skipped: repository commit ([\da-f]{40}) is not approved to run its setup script$/mu;
+
+/** The line the script prints just before it starts the agent. */
+export const agentStartLine = (agent: CodingAgentId): RegExp => new RegExp(String.raw`^\$ ${CODING_AGENTS[agent].label}$`, "mu");
+
+/** The longest repository URL an approval stores (its normalised form is checked too). */
+export const MAX_APPROVAL_REPO_URL = 300;
+
+/**
+ * The identity of a repository for approvals, writes and lookups alike. GitHub owner and repository names are not case
+ * sensitive, so they are lower-cased; another host's path can be, so it is kept as written.
+ */
+export const approvalRepoKey = (repoUrl: string): string => {
+    const { cloneUrl, github } = parseRepoUrl(repoUrl);
+
+    return github ? cloneUrl.toLowerCase() : cloneUrl;
+};
+
+/** A git commit id: what an approval names, and what `git rev-parse HEAD` prints in the clone. */
 export const isSetupSha = (value: string): boolean => SETUP_SHA.test(value);
 
 const SETUP_SHA = /^[\da-f]{40}$/u;
@@ -422,6 +444,8 @@ const PGREP_NONE_SCRIPT = `pgrep -u "$1" >/dev/null; r=$?; [ "$r" -eq 1 ] && exi
 /** Setup's output is kept to its last bytes here, so a noisy script cannot fill the sandbox disk. */
 const SETUP_LOG_MAX_BYTES = 1_048_576;
 const SPACE_RESERVE_MB = 16;
+/** How long the output collector gets to finish once setup's processes are gone. */
+const COLLECTOR_WAIT_S = 10;
 /** Each ownership transfer, and each process kill or scan, is bounded; the loop below tries five times. */
 const CHOWN_TIMEOUT_S = 60;
 const SCAN_TIMEOUT_S = 10;
@@ -459,7 +483,8 @@ export const SETUP_STEP_LABELS: Readonly<Record<string, string>> = {
  */
 const repoSetupLines = (budgetSeconds: number): string[] => {
     const owner = '"$(id -u):$(id -g)"';
-    const run = `cd ${REPO_DIR} && if [ -x ${REPO_SETUP_FILE} ]; then exec ./${REPO_SETUP_FILE}; else exec bash ./${REPO_SETUP_FILE}; fi`;
+    // One interpreter for every script: the executable bit and the shebang are not part of what an approval names.
+    const run = `cd ${REPO_DIR} && exec bash ./${REPO_SETUP_FILE}`;
     const env = [
         "env -i",
         `HOME=/home/${SETUP_USER}`,
@@ -484,8 +509,12 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         `[ "$(id -G ${SETUP_USER})" = "$(id -g ${SETUP_USER})" ]`,
         `[ "$(id -g ${SETUP_USER})" -ne 0 ]`,
         `[ "$(id -g ${SETUP_USER})" != "$(id -g)" ]`,
-        `! sudo -n -u ${SETUP_USER} sudo -n true >/dev/null 2>&1`,
+        // Not one sudo rule, of any command: `sudo -l` for the account must say it may run nothing.
+        `{ sudo -n -l -U ${SETUP_USER} 2>/dev/null | grep -q 'is not allowed to run sudo'; }`,
     ].join(" && ");
+    // Runner-side commands resolve through PATH: a directory on it that setup could write, or one that is relative, would
+    // let it replace them.
+    const pathUnsafe = `path_unsafe() { local d IFS=:; for d in $PATH; do case "$d" in /*) sudo -n -u ${SETUP_USER} test -w "$d" && return 0;; *) return 0;; esac; done; return 1; }`;
     // The process check must be usable before setup runs, not only after: it answers 42 (none) or 43 (some) for root.
     const scannerWorks = `{ timeout 10 sudo -n bash -c ${shellQuote(PGREP_NONE_SCRIPT)} _ root; [ "$?" -eq ${String(PGREP_SOME_EXIT)} ]; }`;
     /** Appends a note to the agent's prompt; each `%s` in `text` takes one of `args` (the exit code by default). */
@@ -498,13 +527,15 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         // Setup's own output is untrusted: each forwarded line carries a plain-text label, so no line of it can be
         // read as an agent event, and the byte cap keeps it well below one poll read.
         `setup_tail() { [ -s ${SETUP_LOG_PATH} ] && { echo 'setup output (last lines; full log: ${SETUP_LOG_PATH})'; tail -n 20 ${SETUP_LOG_PATH} | tail -c ${String(SETUP_TAIL_BYTES)} | { iconv -c -f UTF-8 -t UTF-8 2>/dev/null || tr -cd ${asciiOnly}; } | sed 's/^/setup> /'; echo; }; }`,
-        `setup_stop() { rm -f ${SPACE_RESERVE_PATH}; echo "repository setup stopped: $1"; setup_tail; finish setup-failed:repo-setup; }`,
+        pathUnsafe,
+        `setup_stop() { rm -f ${SPACE_RESERVE_PATH}*; echo "repository setup stopped: $1"; setup_tail; finish setup-failed:repo-setup; }`,
         `if [ -f ${REPO_SETUP_FILE} ]; then`,
         `  echo ${shellQuote(`$ ${REPO_SETUP_FILE} (repository setup as ${SETUP_USER}, without secrets, up to ${String(SETUP_TIMEOUT_S / 60)} min)`)}`,
         "  git_id=$(stat -c %i:%u .git 2>/dev/null)",
-        // What would run, by its exact bytes (no line-ending or filter conversion): an approval names this id, so a changed script needs a new one.
+        // What would run is the whole checkout: the script calls the repository's build tooling, lifecycle scripts and
+        // configuration. An approval therefore names the commit (which fixes every file), not the script alone.
         `  setup_link=; [ -L ${REPO_SETUP_FILE} ] && setup_link=1`,
-        `  setup_sha=$(git hash-object --no-filters -- ${REPO_SETUP_FILE} 2>/dev/null)`,
+        `  setup_sha=$(git rev-parse HEAD 2>/dev/null)`,
         // What setup may use: the run's budget less what hand-back, the key and the agent still need.
         `  setup_s=$((${String(budgetSeconds)} - SECONDS - ${String(SETUP_RESERVE_S)}))`,
         `  [ "$setup_s" -gt ${String(SETUP_TIMEOUT_S)} ] && setup_s=${String(SETUP_TIMEOUT_S)}`,
@@ -513,12 +544,14 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         "  skip_reason=",
         `  if [ -z "$git_id" ]; then skip_reason='the .git directory could not be read'`,
         `  elif [ "$setup_s" -lt ${String(MIN_SETUP_S)} ]; then skip_reason='not enough time was left in the run'`,
-        // A link would be hashed as the link, but run as what it points at: not the bytes an approval names.
+        // A link may point outside the commit, so what runs is not what the approval names.
         `  elif [ -n "$setup_link" ]; then skip_reason='the setup script is a symbolic link'`,
         // Repository code runs only once a person approved this exact script for this repository; no list means none.
-        `  elif ! { [ -n "$setup_sha" ] && grep -qx "$setup_sha" ${APPROVED_SETUP_PATH}; } 2>/dev/null; then skip_reason="the setup script $setup_sha has not been approved for this repository"`,
+        `  elif ! { [ -n "$setup_sha" ] && grep -qx "$setup_sha" ${APPROVED_SETUP_PATH}; } 2>/dev/null; then skip_reason="repository commit $setup_sha is not approved to run its setup script"`,
         `  elif ! { sudo -n true && command -v pkill && command -v pgrep && ${scannerWorks} && { id -u ${SETUP_USER} || sudo -n useradd -m -s /bin/bash ${SETUP_USER}; } && chmod o+x /home/user && ${distinctIdentity}; } >/dev/null 2>&1; then skip_reason='this sandbox cannot run it as a separate user'`,
-        `  elif ! { fallocate -l ${String(SPACE_RESERVE_MB)}M ${SPACE_RESERVE_PATH} || head -c ${String(SPACE_RESERVE_MB * 1_048_576)} /dev/zero > ${SPACE_RESERVE_PATH}; } 2>/dev/null; then skip_reason='the sandbox has too little free disk space'`,
+        `  elif path_unsafe; then skip_reason='a directory on PATH can be written by the setup account'`,
+        // Blocks for the log and the status, and a few directory entries: a build can run out of inodes as well as space.
+        `  elif ! { { fallocate -l ${String(SPACE_RESERVE_MB)}M ${SPACE_RESERVE_PATH} || head -c ${String(SPACE_RESERVE_MB * 1_048_576)} /dev/zero > ${SPACE_RESERVE_PATH}; } && touch ${SPACE_RESERVE_PATH}.{1..16}; } 2>/dev/null; then skip_reason='the sandbox has too little free disk space'`,
         // A process the account already has could change the tree while it is handed over.
         `  elif ! { timeout ${String(SCAN_TIMEOUT_S)} sudo -n bash -c ${shellQuote(PGREP_NONE_SCRIPT)} _ ${SETUP_USER}; [ "$?" -eq ${String(PGREP_NONE_EXIT)} ]; }; then skip_reason='a process of the setup account was already running'`,
         "  fi",
@@ -531,7 +564,7 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         '    if [ "$collector_ok" -ne 1 ]; then',
         "      setup_exit=skipped; skip_reason='its output log could not be set up'",
         // The tree goes to the setup user without `.git`: setup never owns, or can write, any of the repository's git data.
-        `    elif timeout ${String(CHOWN_TIMEOUT_S)} sudo -n find ${REPO_DIR} -path ${REPO_DIR}/.git -prune -o -exec chown -h ${SETUP_USER}: {} + && chmod -R go-w ${REPO_DIR}/.git && ! sudo -n -u ${SETUP_USER} find ${REPO_DIR}/.git -writable -print -quit | grep -q .; then`,
+        `    elif timeout ${String(CHOWN_TIMEOUT_S)} sudo -n find ${REPO_DIR} -path ${REPO_DIR}/.git -prune -o -exec chown -h ${SETUP_USER}: {} + && chmod -R go-w ${REPO_DIR}/.git && { writable=$(sudo -n -u ${SETUP_USER} find ${REPO_DIR}/.git -writable -print -quit 2>&1) && [ -z "$writable" ]; }; then`,
         // The hand-over above took time of its own: what setup gets is what is left after it, less the reserve.
         `      setup_s=$((${String(budgetSeconds)} - SECONDS - ${String(SETUP_RESERVE_S)}))`,
         `      [ "$setup_s" -gt ${String(SETUP_TIMEOUT_S)} ] && setup_s=${String(SETUP_TIMEOUT_S)}`,
@@ -549,8 +582,18 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         "    setup_gone=0",
         `    for _ in 1 2 3 4 5; do timeout ${String(SCAN_TIMEOUT_S)} sudo -n pkill -KILL -u ${SETUP_USER}; sleep 1; timeout ${String(SCAN_TIMEOUT_S)} sudo -n bash -c ${shellQuote(PGREP_NONE_SCRIPT)} _ ${SETUP_USER}; [ "$?" -eq ${String(PGREP_NONE_EXIT)} ] && { setup_gone=1; break; }; done`,
         `    [ "$setup_gone" -eq 1 ] || ${takeBack("could not confirm that its processes ended")}`,
-        `    exec 8>&-; [ -z "$collector" ] || wait "$collector"; rm -f ${SPACE_RESERVE_PATH}`,
-        `    timeout ${String(CHOWN_TIMEOUT_S)} sudo -n chown -R ${owner} ${REPO_DIR} || ${takeBack("could not take the working tree back")}`,
+        // The space is freed before the pipe is closed, so the collector can still write what it holds; a writer that
+        // outlives the check above would keep it from ever ending, so it gets a deadline.
+        `    rm -f ${SPACE_RESERVE_PATH}*; exec 8>&-`,
+        '    if [ -n "$collector" ]; then',
+        `      for _ in $(seq 1 ${String(COLLECTOR_WAIT_S * 2)}); do kill -0 "$collector" 2>/dev/null || break; sleep 0.5; done`,
+        `      if kill -0 "$collector" 2>/dev/null; then kill "$collector"; ${takeBack("could not collect its output")}; fi`,
+        '      wait "$collector" || echo "some of the setup output could not be saved"',
+        "    fi",
+        // Only what the setup user owns is taken: a hard link it made to a file of someone else keeps its owner, and then
+        // the run stops rather than hand it to the agent.
+        `    timeout ${String(CHOWN_TIMEOUT_S)} sudo -n chown -R -h --from=${SETUP_USER}: ${owner} ${REPO_DIR} || ${takeBack("could not take the working tree back")}`,
+        `    [ -z "$(timeout ${String(CHOWN_TIMEOUT_S)} sudo -n find ${REPO_DIR} -not -uid "$(id -u)" -print -quit 2>/dev/null)" ] || ${takeBack("a file in the working tree belongs to neither user")}`,
         "    git_after=$(stat -c %i:%u .git 2>/dev/null)",
         `    [ -n "$git_after" ] && [ "$git_after" = "$git_id" ] || ${takeBack("the .git directory changed or could not be checked")}`,
         '    case "$setup_exit" in',
@@ -573,7 +616,7 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         '    echo "repository setup skipped: $skip_reason"',
         `    setup_exit=skipped; ${note(`Note: the repository's setup script (${REPO_SETUP_FILE}) was not run (%s); dependencies are not installed.`, '"$skip_reason"')}`,
         "  fi",
-        `  rm -f ${SPACE_RESERVE_PATH}`,
+        `  rm -f ${SPACE_RESERVE_PATH}*`,
         "fi",
     ];
 };
@@ -611,7 +654,7 @@ export const buildRunScript = (input: {
         `chmod 600 ${PROMPT_PATH}`,
         'BASE_PATH="$PATH"',
         `export PATH=${NPM_PREFIX}/bin:$PATH GIT_TERMINAL_PROMPT=0`,
-        `finish() { rm -f ${SPACE_RESERVE_PATH}; echo "$1" > ${RUN_STATUS_PATH}; exit 0; }`,
+        `finish() { rm -f ${SPACE_RESERVE_PATH}*; echo "$1" > ${RUN_STATUS_PATH}; exit 0; }`,
         "cd /home/user",
         `echo ${shellQuote(`$ git clone ${input.repo.cloneUrl}${input.branch ? ` (branch ${input.branch})` : ""}`)}`,
         `( if [ -s ${GIT_AUTH_PATH} ]; then export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=${shellQuote(extraheaderKey(input.repo.origin))} GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(cat ${GIT_AUTH_PATH})"; fi; rm -f ${GIT_AUTH_PATH}; timeout ${String(CLONE_TIMEOUT_S)} ${buildCloneCommand(input.repo, input.branch)} ) || { rm -f ${GIT_AUTH_PATH}; finish setup-failed:clone; }`,

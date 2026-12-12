@@ -57,12 +57,14 @@
   add checks the cap and its project after inserting and takes its row back.
   The task form's run picker (`project-repo-picker.tsx`) reads the picked
   project's list and preselects its default. A run still targets one repository.
-- **Setup approval** — repository setup (`.neore/setup`) runs only for a script a
-  person approved: `approveRepoSetup` stores the repository (clone form) and the
-  script's git object id in `aiUserPreferences.codingAgentSetupApprovals` (capped,
-  server-written). `startRun` writes the approved ids of the run's repository to
-  `APPROVED_SETUP_PATH`; the script hashes `.neore/setup` and skips setup, with a
-  run-log reason naming the id, when the id is not listed. No file means none
-  approved. A poll that sees the skip line stores the id on the run (`setupApprovalSha`); the run view
-  carries it as `setupApprovalNeeded`, the setup card shows "Approve setup", and the approval
-  clears it. The run it is shown on has already started without setup.
+- **Setup approval** — repository setup (`.neore/setup`) runs only for a commit a person
+  approved, because the script calls the repository's own build tooling: `approveRepoSetup`
+  stores the repository (clone form) and the commit id in
+  `aiUserPreferences.codingAgentSetupApprovals` (capped, server-written; the field is named
+  `setupSha`). `startRun` writes the approved ids of the run's repository to
+  `APPROVED_SETUP_PATH`; the script reads `git rev-parse HEAD` and skips setup, with a run-log
+  reason naming the commit, when it is not listed. No file means none approved. `recordPoll`
+  stores the id on the run (`setupApprovalSha`) from the script's own line only: text from the
+  agent's start line on is the agent's. The view carries it as `setupApprovalNeeded`, the setup
+  card shows "Approve setup", and the approval clears it. The run it is shown on has already
+  started without setup.

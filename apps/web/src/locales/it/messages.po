@@ -7865,6 +7865,10 @@ msgstr "Progetti commerciali che richiedono la massima qualità d'immagine di Bl
 msgid "Commit"
 msgstr "Commit"
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Commit {shortId} approved. Start a new run to use it; this run has already started without setup."
+msgstr "Commit {shortId} approvato. Avvia una nuova esecuzione per usarlo; questa è già partita senza configurazione."
+
 #: src/features/chat/header/commit-button.tsx
 msgid "Commit and open a pull request"
 msgstr "Esegui il commit e apri una pull request"
@@ -31716,10 +31720,6 @@ msgid "Settings:"
 msgstr "Impostazioni:"
 
 #: src/features/coding-agents/components/setup-approval-button.tsx
-msgid "Setup {shortId} approved. Start a new run to use it; this run has already started without it."
-msgstr "Configurazione {shortId} approvata. Avvia una nuova esecuzione per usarla; questa è già partita senza."
-
-#: src/features/coding-agents/components/setup-approval-button.tsx
 msgid "Setup approved — start a new run to use it"
 msgstr "Configurazione approvata — avvia una nuova esecuzione per usarla"
 
@@ -31732,8 +31732,8 @@ msgid "Setup required"
 msgstr "Configurazione richiesta"
 
 #: src/features/coding-agents/components/setup-approval-button.tsx
-msgid "Setup was skipped: its script ({shortId}) is not approved for this repository."
-msgstr "Configurazione saltata: il suo script ({shortId}) non è approvato per questo repository."
+msgid "Setup was skipped: commit {shortId} is not approved to run its setup script."
+msgstr "Configurazione saltata: il commit {shortId} non è approvato per eseguire il suo script di configurazione."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Several agents in one chat"

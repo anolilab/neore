@@ -27,7 +27,20 @@ import { createRatelimit } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
 import { loadTaskAccount } from "../tasks/account";
 import type { CommitAuthor } from "./commands";
-import { CODING_AGENTS, isSetupSha, isValidBranchName, missingKeyMessage, parseRepoUrl, prBranchName, PROMPT_MAX, RUN_TIMEOUT_MS } from "./commands";
+import {
+    agentStartLine,
+    approvalRepoKey,
+    CODING_AGENTS,
+    isSetupSha,
+    isValidBranchName,
+    MAX_APPROVAL_REPO_URL,
+    SETUP_UNAPPROVED_LINE,
+    missingKeyMessage,
+    parseRepoUrl,
+    prBranchName,
+    PROMPT_MAX,
+    RUN_TIMEOUT_MS,
+} from "./commands";
 import { repoLabel } from "./repo-label";
 import { PR_BUDGET_MS } from "./runner";
 import { buildSetupFixPrompt, isFixableSetupStep, SETUP_STEP_MAX, setupLogTail } from "./setup-fix";
@@ -730,13 +743,21 @@ export const getRunForPoll = internalQuery
         };
     });
 
+/**
+ * The commit a run's own log says it skipped for lack of approval. Only the script's lines count: everything from the
+ * agent's start line on is the agent's output, which can print anything.
+ */
+export const unapprovedSetupIn = (log: string, agent: Doc<"codingAgentRuns">["agent"]): string | undefined => {
+    const start = agentStartLine(agent).exec(log);
+
+    return SETUP_UNAPPROVED_LINE.exec(start ? log.slice(0, start.index) : log)?.[1];
+};
+
 /** One poll's worth of redacted log. Answers whether the run was cancelled meanwhile. */
 export const recordPoll = internalMutation
     .input({
         offset: v.number(),
         runId: v.id("codingAgentRuns"),
-        // The script id this poll's log said was skipped for lack of approval.
-        setupApprovalSha: v.optional(v.string()),
         // The poll that saw `setup-failed:<step>`: the end of the log is kept with the step, for "Fix setup".
         setupFailedStep: v.optional(v.string()),
         // That log's end, read from the sandbox itself: the poll's own chunk may stop short of it (see `readSetupLogTail`).
@@ -753,6 +774,7 @@ export const recordPoll = internalMutation
         }
 
         const log = args.text ? appendToLog(run.log, args.text) : run.log;
+        const setupApprovalSha = run.setupApprovalSha === undefined ? unapprovedSetupIn(log, run.agent) : undefined;
 
         await patchById(ctx.db, "codingAgentRuns", run._id, {
             ...(args.text && { log }),
@@ -762,7 +784,7 @@ export const recordPoll = internalMutation
                     step: args.setupFailedStep.slice(0, SETUP_STEP_MAX),
                 },
             }),
-            ...(args.setupApprovalSha !== undefined && isSetupSha(args.setupApprovalSha) && { setupApprovalSha: args.setupApprovalSha }),
+            ...(setupApprovalSha !== undefined && { setupApprovalSha }),
             logOffset: args.offset,
             ...(args.summary !== undefined && { summary: args.summary.slice(0, 20_000) }),
             updatedAt: ctx.now,
@@ -907,45 +929,78 @@ export const setCodingAgentCommitIdentity = authMutation
 /** Approvals kept per account; the oldest go first. */
 export const MAX_SETUP_APPROVALS = 200;
 
+const vSetupApproval = v.object({ approvedAt: v.number(), repoUrl: v.string(), setupSha: v.string() });
+
+/** The repository's approval identity, or a refusal for a URL that is not one or is too long to store. */
+const approvalKeyOf = (raw: string): string => {
+    try {
+        const key = approvalRepoKey(raw);
+
+        if (new TextEncoder().encode(key).length > MAX_APPROVAL_REPO_URL) {
+            throw new Error("The repository URL is too long");
+        }
+
+        return key;
+    } catch (error) {
+        throw new LunoraError("BAD_REQUEST", error instanceof Error ? error.message : "Invalid repository");
+    }
+};
+
+/** An admin acting as the account neither widens nor narrows what code its runs execute. */
+export const refuseImpersonatedApproval = (impersonatedBy: string | null | undefined): void => {
+    if (impersonatedBy) {
+        throw new LunoraError("FORBIDDEN", "Setup approvals cannot be changed while impersonating");
+    }
+};
+
+const loadApprovalPrefs = async (ctx: Pick<MutationCtx, "db">, userId: string) =>
+    await ctx.db
+        .query("aiUserPreferences")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .unique();
+
 /**
- * Approve the `.neore/setup` script of a repository, by its git object id (the run log names it when it skips an
- * unapproved script). Repository code runs in the sandbox only for an approved id, so a changed script needs a new approval.
+ * Approve a repository's `.neore/setup` for one commit (the run log names it when it skips an unapproved commit).
+ * Setup runs the repository's own build tooling, so the approval covers the whole checkout at that commit: any later
+ * commit, including one that changes only the build configuration, needs a new approval. It does not cover what the
+ * approved build downloads (package registries, remote scripts); that stays part of the decision to approve.
  */
 export const approveRepoSetup = authMutation
     .use(rateLimit("chat/update"))
-    .input({ repoUrl: v.string(), runId: v.optional(v.id("codingAgentRuns")), setupSha: v.string() })
+    .input({ repoUrl: v.string().max(MAX_APPROVAL_REPO_URL), runId: v.optional(v.id("codingAgentRuns")), setupSha: v.string() })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
+        refuseImpersonatedApproval(ctx.user.impersonatedBy);
+
         if (await isAccountDeletionUnderway(ctx, ctx.user.userId)) {
             throw new LunoraError("FORBIDDEN", "This account is being deleted.");
         }
 
         if (!isSetupSha(args.setupSha)) {
-            throw new LunoraError("BAD_REQUEST", "The setup script id must be a 40-character git object id");
+            throw new LunoraError("BAD_REQUEST", "The commit id must be 40 hexadecimal characters");
         }
 
-        let repoUrl: string;
-
-        try {
-            ({ cloneUrl: repoUrl } = parseRepoUrl(args.repoUrl));
-        } catch (error) {
-            throw new LunoraError("BAD_REQUEST", error instanceof Error ? error.message : "Invalid repository");
-        }
-
-        const prefs = await ctx.db
-            .query("aiUserPreferences")
-            .withIndex("by_userId", (q) => q.eq("userId", ctx.user.userId))
-            .unique();
-        const approvals = prefs?.codingAgentSetupApprovals ?? [];
-
-        // The run that asked: its prompt for approval is answered, whether this approval is new or already stored.
+        const repoUrl = approvalKeyOf(args.repoUrl);
+        // The run that asked: it must be the caller's, for this repository and this commit, before anything is written.
         const run = args.runId === undefined ? null : await ctx.db.get("codingAgentRuns", args.runId);
 
-        if (run && run.userId === ctx.user.userId && run.setupApprovalSha === args.setupSha) {
+        if (args.runId !== undefined && (!run || run.userId !== ctx.user.userId)) {
+            throw new LunoraError("NOT_FOUND", "Run not found");
+        }
+
+        if (run && (run.setupApprovalSha !== args.setupSha || approvalRepoKey(run.repoUrl) !== repoUrl)) {
+            throw new LunoraError("BAD_REQUEST", "This run did not ask for that approval");
+        }
+
+        const prefs = await loadApprovalPrefs(ctx, ctx.user.userId);
+        const approvals = prefs?.codingAgentSetupApprovals ?? [];
+
+        // The prompt is answered whether this approval is new or already stored.
+        if (run) {
             await patchById(ctx.db, "codingAgentRuns", run._id, { setupApprovalSha: undefined });
         }
 
-        if (approvals.some((entry) => entry.repoUrl === repoUrl && entry.setupSha === args.setupSha)) {
+        if (approvals.some((entry) => approvalRepoKey(entry.repoUrl) === repoUrl && entry.setupSha === args.setupSha)) {
             return null;
         }
 
@@ -958,7 +1013,47 @@ export const approveRepoSetup = authMutation
         return null;
     });
 
-/** The setup script ids `userId` approved for `repoUrl`, oldest first. */
+/** The caller's saved setup approvals, oldest first: what their runs may still execute. */
+export const listSetupApprovals = authQuery
+    .input({})
+    .output(v.array(vSetupApproval))
+    .query(async ({ ctx }) => {
+        const prefs = await ctx.db
+            .query("aiUserPreferences")
+            .withIndex("by_userId", (q) => q.eq("userId", ctx.user.userId))
+            .unique();
+
+        return prefs?.codingAgentSetupApprovals ?? [];
+    });
+
+/**
+ * Withdraw one approval: later runs skip that commit's setup again. A run already started keeps what it has; the script
+ * checked the list once, when it began.
+ */
+export const revokeRepoSetup = authMutation
+    .use(rateLimit("chat/update"))
+    .input({ repoUrl: v.string().max(MAX_APPROVAL_REPO_URL), setupSha: v.string() })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        refuseImpersonatedApproval(ctx.user.impersonatedBy);
+
+        const repoUrl = approvalKeyOf(args.repoUrl);
+        const prefs = await loadApprovalPrefs(ctx, ctx.user.userId);
+        const approvals = prefs?.codingAgentSetupApprovals ?? [];
+        const next = approvals.filter((entry) => !(approvalRepoKey(entry.repoUrl) === repoUrl && entry.setupSha === args.setupSha));
+
+        if (next.length === approvals.length) {
+            return null;
+        }
+
+        await saveAiUserPreferences(ctx.db, prefs, ctx.user.userId, { codingAgentSetupApprovals: next }, ctx.user.activeOrganization?.id ?? null);
+
+        ctx.log.event("coding_agents.revoke_setup", { approvals: next.length });
+
+        return null;
+    });
+
+/** The commit ids `userId` approved to run setup for `repoUrl`, oldest first. */
 export const getSetupApprovals = internalQuery
     .input({ repoUrl: v.string(), userId: v.string() })
     .output(v.array(v.string()))
@@ -967,9 +1062,9 @@ export const getSetupApprovals = internalQuery
             .query("aiUserPreferences")
             .withIndex("by_userId", (q) => q.eq("userId", args.userId))
             .unique();
-        const { cloneUrl } = parseRepoUrl(args.repoUrl);
+        const key = approvalRepoKey(args.repoUrl);
 
-        return (prefs?.codingAgentSetupApprovals ?? []).filter((entry) => entry.repoUrl === cloneUrl).map((entry) => entry.setupSha);
+        return (prefs?.codingAgentSetupApprovals ?? []).filter((entry) => approvalRepoKey(entry.repoUrl) === key).map((entry) => entry.setupSha);
     });
 
 /**

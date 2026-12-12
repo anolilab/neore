@@ -119,7 +119,14 @@ export const startCodingAgentRun = internalAction
 
         await ctx.runMutation(internal.coding_agents.functions.appendRunLog, { runId, text: `Starting sandbox for ${repo.cloneUrl}\n` });
 
-        const approvedSetupShas = await ctx.runQuery(internal.coding_agents.functions.getSetupApprovals, { repoUrl: claim.repoUrl, userId: claim.userId });
+        // A lookup that fails leaves setup off for this run, never unchecked: the agent still runs, without repository setup.
+        const approvedSetupShas = await ctx
+            .runQuery(internal.coding_agents.functions.getSetupApprovals, { repoUrl: claim.repoUrl, userId: claim.userId })
+            .catch((error: unknown) => {
+                ctx.log.event("coding_agents.approvals_unreadable", { message: error instanceof Error ? error.message : "unknown", runId });
+
+                return [] as string[];
+            });
 
         const started = await startRun(
             {
@@ -239,7 +246,6 @@ export const pollCodingAgentRun = internalAction
             runId,
             ...(polled.status?.kind === "setup-failed" && { setupFailedStep: polled.status.step }),
             ...(setupFailedTail !== undefined && { setupFailedTail }),
-            ...(polled.setupApprovalSha !== undefined && { setupApprovalSha: polled.setupApprovalSha }),
             ...(polled.summary !== undefined && { summary: polled.summary }),
             text: polled.text,
         });
