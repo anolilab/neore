@@ -52,7 +52,7 @@ export const useEffectiveSetting = () => {
     const organizationUnknown = memberLookup && organizationId === null && (organizationPending === true || organizationError != null);
     const options = crpc.auth.organization_policy.getOrganizationPolicy.queryOptions({});
     const {
-        data: policy,
+        data: answer,
         isError,
         isPending,
     } = useQuery({
@@ -63,9 +63,13 @@ export const useEffectiveSetting = () => {
         refetchOnWindowFocus: "always",
         staleTime: 0,
     });
+    // The server answers for the session's active organization, which another tab may have switched since this one asked: a policy
+    // that names another organization than the one asked for is not this one's, so it is no answer yet and is never applied.
+    const answeredForAnother = answer != null && answer.organizationId !== organizationId;
+    const policy = answeredForAnother ? undefined : answer;
     const unavailable = (organizationId !== null && isError) || (organizationUnknown && organizationPending !== true);
     // The first answer has not arrived: a lock may be there, so nothing is offered for edit yet.
-    const pending = (organizationId !== null && isPending && !isError) || (organizationUnknown && organizationPending === true);
+    const pending = (organizationId !== null && (isPending || answeredForAnother) && !isError) || (organizationUnknown && organizationPending === true);
 
     return {
         locked: (key: string): boolean => isSettingLocked(policy, key),

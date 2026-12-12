@@ -14,6 +14,7 @@ import { getMemoryChatRefusal } from "../memory-chat";
 
 import getAgent from "./get-agent";
 import { resumeApprovedRun } from "./agent-run";
+import { MEMORY_RESULT_WITHHELD } from "./private-tool-results";
 
 vi.mock("./get-agent", () => {
     return { default: vi.fn() };
@@ -59,7 +60,13 @@ afterEach(() => {
  * Seeds the owner's chat (locked or shared during the pause as asked), resumes its approval and returns the system prompt the
  * continuation's model call carries, read when the call is made, with the chat check's calls.
  */
-const resumedPrompt = async (chat: { locked?: boolean; memoryOff?: boolean; sharedAfterFirstStep?: boolean; sharedDuringPause?: boolean }) => {
+const resumedPrompt = async (chat: {
+    history?: unknown[];
+    locked?: boolean;
+    memoryOff?: boolean;
+    sharedAfterFirstStep?: boolean;
+    sharedDuringPause?: boolean;
+}) => {
     const current = lunoraTest(schema as never);
 
     harness = current;
@@ -98,13 +105,14 @@ const resumedPrompt = async (chat: { locked?: boolean; memoryOff?: boolean; shar
     });
 
     let sent: unknown;
+    let firstStep: unknown;
     let secondStep: unknown;
     const agent = {
         approveToolCall: vi.fn(async (_ctx: unknown, _thread: unknown, _approval: unknown, streamTextArgs: { prepareStep?: PrepareStep; system?: unknown }) => {
             sent = streamTextArgs.system ?? agent.options.instructions;
 
             // The continuation's own steps, as the SDK calls them: the chat is shared, if asked, between the first and the second.
-            await streamTextArgs.prepareStep?.({ instructions: sent, messages: [], stepNumber: 0 });
+            firstStep = await streamTextArgs.prepareStep?.({ instructions: sent, messages: chat.history ?? [], stepNumber: 0 });
 
             if (chat.sharedAfterFirstStep) {
                 await current.run(async (ctx: any) => await shareChat(ctx, threadId));
@@ -130,7 +138,7 @@ const resumedPrompt = async (chat: { locked?: boolean; memoryOff?: boolean; shar
 
     expect(agent.approveToolCall).toHaveBeenCalledTimes(1);
 
-    return { chatChecks, secondStep, sent, threadId };
+    return { chatChecks, firstStep, secondStep, sent, threadId };
 };
 
 describe("the memory block of a resumed approval", () => {
@@ -178,5 +186,60 @@ describe("the memory block of a resumed approval", () => {
         // The resume's check, then the second step's: the first step went on the resume's.
         expect(chatChecks).toHaveLength(2);
         expect(secondStep).toStrictEqual({ activeTools: [], instructions: WITHOUT_MEMORY });
+    });
+});
+
+/** What a paused run saved before it paused: a memory search that found something, and a web result that is not memory. */
+const HISTORY = [
+    {
+        content: [
+            { input: { query: "allergies" }, toolCallId: "call-memory", toolName: "searchMemory", type: "tool-call" },
+            { input: { url: "https://example.test" }, toolCallId: "call-web", toolName: "browser", type: "tool-call" },
+        ],
+        role: "assistant",
+    },
+    {
+        content: [
+            {
+                output: { type: "json", value: { memories: [{ memory: "The user is allergic to peanuts" }] } },
+                toolCallId: "call-memory",
+                toolName: "searchMemory",
+                type: "tool-result",
+            },
+            { output: { type: "json", value: { title: "Example" } }, toolCallId: "call-web", toolName: "browser", type: "tool-result" },
+        ],
+        role: "tool",
+    },
+];
+
+describe("the memory tool results of a resumed approval", () => {
+    const withheld = [
+        HISTORY[0],
+        {
+            content: [
+                { output: { type: "text", value: MEMORY_RESULT_WITHHELD }, toolCallId: "call-memory", toolName: "searchMemory", type: "tool-result" },
+                HISTORY[1]!.content[1],
+            ],
+            role: "tool",
+        },
+    ];
+
+    it("are replaced by a fixed note, each call keeping its result, when memory was turned off while the run waited", async () => {
+        const { firstStep } = await resumedPrompt({ history: HISTORY, memoryOff: true });
+
+        expect(firstStep).toStrictEqual({ messages: withheld });
+        expect(JSON.stringify(firstStep)).not.toContain("allergic to peanuts");
+    });
+
+    it("are replaced when the chat was shared during the pause", async () => {
+        const { firstStep } = await resumedPrompt({ history: HISTORY, sharedDuringPause: true });
+
+        expect(firstStep).toStrictEqual({ messages: withheld });
+    });
+
+    it("are sent as saved while memory is on and the chat is still the owner's alone", async () => {
+        const { firstStep } = await resumedPrompt({ history: HISTORY });
+
+        expect(firstStep).toBeUndefined();
     });
 });

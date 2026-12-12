@@ -180,6 +180,45 @@ export const withholdPrivateToolPartFromReader = <P>(part: P): P => {
     return rule ? (withheldPart(part as SavedPart, rule, "shared") as P) : part;
 };
 
+/** What a memory tool's result reads as in a replay that may not carry the person's memory. */
+export const MEMORY_RESULT_WITHHELD = "Withheld: the person's memory is not available in this chat.";
+
+/** The tools whose results hold what the person's memory says (`scheduleFollowUp` answers with ids and a time, never memory). */
+const MEMORY_RESULT_TOOLS: ReadonlySet<string> = new Set<PrivateTool>(["forget", "procedure_read", "remember", "searchMemory", "searchPastChats"]);
+
+const isMemoryResult = (part: unknown): boolean => {
+    const { toolName, type } = (part ?? {}) as SavedPart;
+
+    return type === "tool-result" && toolName !== undefined && MEMORY_RESULT_TOOLS.has(toolName);
+};
+
+const modelContentOf = (message: unknown): unknown[] => {
+    const { content } = (message ?? {}) as { content?: unknown };
+
+    return Array.isArray(content) ? content : [];
+};
+
+/** Whether any of the model's `messages` carries the result of a memory tool. */
+export const carriesMemoryResult = (messages: ReadonlyArray<unknown>): boolean =>
+    messages.some((message) => modelContentOf(message).some((part) => isMemoryResult(part)));
+
+/**
+ * The model's `messages` for a replay that may not carry the person's memory (a resumed run once memory is off or the chat is
+ * no longer theirs alone): the result of each memory tool is a fixed note, never what it found. The part stays, so a call
+ * still has its result; its input is left as it was.
+ */
+export const withholdMemoryResults = (messages: ReadonlyArray<unknown>): unknown[] =>
+    messages.map((message) =>
+        modelContentOf(message).some((part) => isMemoryResult(part))
+            ? {
+                  ...(message as object),
+                  content: modelContentOf(message).map((part) =>
+                      isMemoryResult(part) ? { ...(part as object), output: { type: "text", value: MEMORY_RESULT_WITHHELD } } : part,
+                  ),
+              }
+            : message,
+    );
+
 const contentOf = (entry: { message: { content?: unknown } }): unknown[] => (Array.isArray(entry.message.content) ? entry.message.content : []);
 
 /** Why `chat`'s check refuses the chat now, or `undefined` while it still holds. */

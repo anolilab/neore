@@ -16,8 +16,11 @@ const harness = vi.hoisted(() => {
         organizationError: null as Error | null,
         organizationId: null as string | null,
         organizationPending: false,
+        /** The organization the server says its answer is of; unset: the one asked for. */
+        answeredFor: null as string | null,
         read: vi.fn(async (organizationId: string) => {
             return {
+                organizationId: harness.answeredFor ?? organizationId,
                 policy: { schemaVersion: 1 as const, settings: { memoryEnabled: { locked: true, value: organizationId === "org-a" } } },
                 revision: 1,
                 updatedAt: 1,
@@ -84,6 +87,7 @@ const wrapper = (): FC<{ children: ReactNode }> => {
 
 beforeEach(() => {
     harness.anonymous = false;
+    harness.answeredFor = null;
     harness.fail = false;
     harness.organizationError = null;
     harness.organizationId = null;
@@ -117,6 +121,22 @@ describe("useEffectiveSetting", () => {
             expect(result.current.value("memoryEnabled", true)).toBe(false);
         });
         expect(harness.read).toHaveBeenCalledTimes(2);
+    });
+
+    it("takes an answer for another organization than the one asked for as no answer, and applies none of its locks", async () => {
+        harness.organizationId = "org-b";
+        // The session moved to org-a on another tab: org-a's lock on memory (on) comes back for a page that is in org-b.
+        harness.answeredFor = "org-a";
+
+        const { result } = renderHook(() => useEffectiveSetting(), { wrapper: wrapper() });
+
+        await waitFor(() => {
+            expect(harness.read).toHaveBeenCalled();
+        });
+        expect(result.current.pending).toBe(true);
+        expect(result.current.readOnly("memoryEnabled")).toBe(true);
+        expect(result.current.locked("memoryEnabled")).toBe(false);
+        expect(result.current.value("memoryEnabled", false)).toBe(false);
     });
 
     it("offers nothing for edit until the first answer arrives, then only what the policy does not lock", async () => {
