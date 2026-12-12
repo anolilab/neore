@@ -123,6 +123,20 @@ describe(guardHeldEnter, () => {
         expect(reaches({ key: "Enter", repeat: true })).toBe(true);
     });
 
+    it("also cancels the repeat's own action, as a new paragraph in the editor", () => {
+        vi.useFakeTimers();
+        guardHeldEnter();
+
+        const held = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter", repeat: true });
+        const fresh = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter" });
+
+        document.dispatchEvent(held);
+        document.dispatchEvent(fresh);
+
+        expect(held.defaultPrevented).toBe(true);
+        expect(fresh.defaultPrevented).toBe(false);
+    });
+
     it("keeps stopping Enter's repeats when another key is let go, and lets everything through once Enter is", () => {
         vi.useFakeTimers();
         guardHeldEnter();
