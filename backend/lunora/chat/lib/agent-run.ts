@@ -687,11 +687,18 @@ const listProcedureRows = async (
  * turn on someone else's thread their own `userSettings` row lives on their own shard, so that read cannot see an opt-out they
  * made: the three settings a policy manages (memory, idle-chat notes, resuming an interrupted run) are read there, with the
  * thread's organization and owner deciding the policy, and replace the local ones. Nothing else comes from that read: a
- * collaborator's personalization never enters the owner's thread prompt. A cross-shard read that fails keeps the local one,
- * which applies the locks and no default.
+ * collaborator's personalization never enters the owner's thread prompt.
+ *
+ * `sender`: whose switches those are when they are not `userId`'s: a continuation runs as the thread's owner, and the person
+ * who started the turn it continues is `startedBy`. A cross-shard read that fails keeps the locks and no default, as read on
+ * this shard for that person.
  */
-export const readRunPreferences = async (ctx: Pick<ActionCtx, "runQuery">, run: { organizationId?: string | null; threadId: string; userId: string }) => {
+export const readRunPreferences = async (
+    ctx: Pick<ActionCtx, "runQuery">,
+    run: { organizationId?: string | null; sender?: string; threadId: string; userId: string },
+) => {
     const { organizationId, threadId, userId } = run;
+    const sender = run.sender ?? userId;
     // Side by side: the thread read adds no wait to the preferences read. A thread that cannot be read is taken for the person's own.
     const [prefs, thread] = await Promise.all([
         ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, {
@@ -702,23 +709,37 @@ export const readRunPreferences = async (ctx: Pick<ActionCtx, "runQuery">, run: 
         ctx.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> }).catch(() => null),
     ]);
 
-    if (!thread?.userId || thread.userId === userId) {
+    if (!thread?.userId || thread.userId === sender) {
         return prefs;
     }
 
     const space = policyOrganizationOf(thread, organizationId);
-    const own = await callOnShard(
+    const managed = await callOnShard(
         internal.auth.functions.getUserPreferencesQuery,
-        { ...(space && { organizationId: space }), policyUserId: thread.userId, userId },
-        { shardKey: userId },
-    ).catch((error: unknown) => {
+        { ...(space && { organizationId: space }), policyUserId: thread.userId, userId: sender },
+        { shardKey: sender },
+    ).catch(async (error: unknown) => {
         streamLogger.warn("[AgentRun] The collaborator's own settings could not be read; the thread's shard answers with the locks only:", error);
 
-        return undefined;
+        // The run's own read is already the sender's when they are the run's user; else the locks are read for them here.
+        return sender === userId
+            ? undefined
+            : await ctx
+                  .runQuery(internal.auth.functions.getUserPreferencesQuery, {
+                      ...(organizationId && { organizationId }),
+                      threadId: threadId as Id<"threads">,
+                      userId: sender,
+                  })
+                  .catch(() => undefined);
     });
 
-    return own
-        ? { ...prefs, memoryEnabled: own.memoryEnabled, resumeInterruptedRuns: own.resumeInterruptedRuns, threadSummariesEnabled: own.threadSummariesEnabled }
+    return managed
+        ? {
+              ...prefs,
+              memoryEnabled: managed.memoryEnabled,
+              resumeInterruptedRuns: managed.resumeInterruptedRuns,
+              threadSummariesEnabled: managed.threadSummariesEnabled,
+          }
         : prefs;
 };
 
@@ -945,8 +966,9 @@ const readResumeProcedures = async (
     threadId: string,
     userId: string,
     organizationId: string | null,
+    sender: string | undefined,
 ): Promise<ProcedureOffer> => {
-    const prefs = await readRunPreferences(ctx, { organizationId, threadId, userId }).catch(() => undefined);
+    const prefs = await readRunPreferences(ctx, { organizationId, sender, threadId, userId }).catch(() => undefined);
     const rows = prefs ? await listProcedureRows(ctx, { allowed: async () => await memoryAllowedInChat(ctx, threadId, userId), prefs, scopes, userId }) : [];
 
     return {
@@ -1832,10 +1854,10 @@ export const resumeApprovedRun = async (
     // Likewise for `procedure_read`: offered again over the learned procedures listed anew in the scopes the paused run recorded.
     const resumeProcedures =
         config.toolNames.includes(PROCEDURE_READ_TOOL) && config.procedureScopes
-            ? readResumeProcedures(ctx, config.procedureScopes, threadId, userId, runOrganizationId)
+            ? readResumeProcedures(ctx, config.procedureScopes, threadId, userId, runOrganizationId, config.startedBy)
             : undefined;
 
-    const resumePreferences = readRunPreferences(ctx, { organizationId: runOrganizationId, threadId, userId });
+    const resumePreferences = readRunPreferences(ctx, { organizationId: runOrganizationId, sender: config.startedBy, threadId, userId });
     const memoryReadable = memoryReadableOnResume(ctx, { threadId, userId }, resumePreferences);
     const [toolResult, userProviderKeys, preferences, instructions] = await Promise.all([
         buildAgentTools(ctx, {
@@ -2106,7 +2128,7 @@ export const resumeApprovedRun = async (
             }
 
             const savedMessages = result.savedMessages ?? [];
-            const prefs = await readRunPreferences(ctx, { organizationId: runOrganizationId, threadId, userId });
+            const prefs = await readRunPreferences(ctx, { organizationId: runOrganizationId, sender: config.startedBy, threadId, userId });
 
             // The run that paused extracted its own prompt and steers; this one extracts the steers it took.
             const steered = steering?.steered() ?? [];

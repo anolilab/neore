@@ -112,6 +112,29 @@ describe(readRunPreferences, () => {
         await expect(readRunPreferences(makeCtx(ownerThread()) as never, { threadId: THREAD, userId: SENDER })).resolves.toStrictEqual(LOCAL);
     });
 
+    it("reads the named sender's settings, not the run user's: a continuation runs as the owner for the person who started the turn", async () => {
+        const prefs = await readRunPreferences(makeCtx(ownerThread()) as never, { organizationId: ORG, sender: SENDER, threadId: THREAD, userId: OWNER });
+
+        expect(ownShardReads()).toStrictEqual([SENDER_READ]);
+        expect(prefs).toMatchObject({ aboutMe: LOCAL.aboutMe, memoryEnabled: true });
+    });
+
+    it("reads nothing across shards when the sender is the thread's owner", async () => {
+        await readRunPreferences(makeCtx(ownerThread()) as never, { sender: OWNER, threadId: THREAD, userId: OWNER });
+
+        expect(callOnShard).not.toHaveBeenCalled();
+    });
+
+    it("keeps the locks read here for the sender when their own shard cannot be read", async () => {
+        vi.mocked(callOnShard).mockRejectedValue(new Error("shard unreachable"));
+
+        const ctx = makeCtx(ownerThread());
+
+        await readRunPreferences(ctx as never, { organizationId: ORG, sender: SENDER, threadId: THREAD, userId: OWNER });
+
+        expect(ctx.runQuery).toHaveBeenCalledWith(internal.auth.functions.getUserPreferencesQuery, { organizationId: ORG, threadId: THREAD, userId: SENDER });
+    });
+
     it("reads nothing across shards for the thread's own owner, or for a thread that cannot be read", async () => {
         await readRunPreferences(makeCtx(ownerThread()) as never, { threadId: THREAD, userId: OWNER });
         await expect(readRunPreferences(makeCtx(new Error("unreadable")) as never, { threadId: THREAD, userId: SENDER })).resolves.toStrictEqual(LOCAL);

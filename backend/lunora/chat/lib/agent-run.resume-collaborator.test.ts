@@ -1,0 +1,125 @@
+/**
+ * A tool-approval continuation runs as the thread's owner, for the person who started the turn it continues (`config.startedBy`).
+ * That person's own memory, idle-note and resume switches live on their own shard, so each of the continuation's three reads of
+ * them (its preferences, the paused run's procedures list and the bookkeeping after its reply) goes there for `startedBy`. The
+ * harness is one database for every shard: these assert on the arguments of the cross-shard call.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { internal } from "../../_generated/internal";
+import { callOnShard } from "../../lib/cross-shard";
+import { resumeApprovedRun } from "./agent-run";
+import { buildAgentTools } from "./agent-tools";
+import getAgent from "./get-agent";
+import type { ToolRunConfig } from "./tool-run-config";
+
+vi.mock("../../lib/cross-shard", () => {
+    return { callOnShard: vi.fn() };
+});
+vi.mock("./get-agent", () => {
+    return { default: vi.fn() };
+});
+vi.mock("./agent-tools", () => {
+    return {
+        // A run whose tools are all removed never awaits its procedures list; this one does, so its read is seen.
+        buildAgentTools: vi.fn(async (_ctx: unknown, options: { procedures?: Promise<unknown> }) => {
+            await options.procedures;
+
+            return { mcpClients: [], mcpLabels: {}, mcpServerNames: [], permissionKeys: {}, tools: {} };
+        }),
+    };
+});
+
+const OWNER = "user-owner";
+const COLLABORATOR = "user-collaborator";
+const ORG = "org-1";
+const THREAD = "thread-1";
+
+const COLLABORATOR_READ = [{ organizationId: ORG, policyUserId: OWNER, userId: COLLABORATOR }, { shardKey: COLLABORATOR }];
+
+const resume = async (extra: { startedBy: string; steerable?: boolean; withProcedures?: boolean }) => {
+    const runQuery = vi.fn(async (reference: unknown) => {
+        switch (reference) {
+            case internal.agent.threads.getThreadInternal: {
+                return { _id: THREAD, organizationId: ORG, userId: OWNER };
+            }
+            case internal.auth.functions.getDecryptedProviderKeysQuery: {
+                return {};
+            }
+            case internal.auth.functions.getUserPreferencesQuery: {
+                return { backupModels: [], learnedSkillsEnabled: true, memoryEnabled: false, threadSummariesEnabled: false };
+            }
+            case internal.chat.tool_permissions.getPendingToolApproval: {
+                return { toolName: null };
+            }
+            case internal.skills.learned_run.listRunProcedures: {
+                return [];
+            }
+            default: {
+                return null;
+            }
+        }
+    });
+    const agent = {
+        approveToolCall: vi.fn(async () => {
+            return {
+                consumeStream: async () => {},
+                fullStream: (async function* none() {})(),
+                order: 2,
+                promptMessageId: "tool-result-1",
+                savedMessages: [],
+                steps: Promise.resolve([]),
+            };
+        }),
+        options: {},
+    };
+
+    vi.mocked(getAgent).mockResolvedValue(agent as never);
+    vi.mocked(buildAgentTools).mockClear();
+
+    const config = {
+        autoMediaEnrichment: false,
+        mcpServerNames: [],
+        model: "gpt-4o",
+        organizationId: ORG,
+        searchMode: "chat",
+        startedBy: extra.startedBy,
+        toolNames: extra.withProcedures ? ["procedure_read"] : [],
+        ...(extra.withProcedures && { procedureScopes: [] }),
+    } as unknown as ToolRunConfig;
+
+    await resumeApprovedRun(
+        { runMutation: vi.fn(async () => null), runQuery, scheduler: { runAfter: vi.fn(async () => "job") } } as never,
+        { approvalId: "approval-1", approved: true, config, streamId: "stream-1", threadId: THREAD, userId: OWNER },
+        { steerable: extra.steerable === true },
+    );
+
+    const { calls } = vi.mocked(callOnShard).mock;
+
+    return calls.filter(([reference]) => reference === internal.auth.functions.getUserPreferencesQuery).map(([, args, options]) => [args, options]);
+};
+
+beforeEach(() => {
+    vi.mocked(callOnShard).mockReset();
+    vi.mocked(callOnShard).mockResolvedValue({ memoryEnabled: true, resumeInterruptedRuns: true, threadSummariesEnabled: true } as never);
+});
+
+describe("a tool-approval continuation started by a collaborator", () => {
+    it("reads the continuation's preferences on the collaborator's shard", async () => {
+        expect(await resume({ startedBy: COLLABORATOR })).toStrictEqual([COLLABORATOR_READ]);
+    });
+
+    it("reads the paused run's procedures list for them too", async () => {
+        // The continuation's own preferences, then the procedures list.
+        expect(await resume({ startedBy: COLLABORATOR, withProcedures: true })).toStrictEqual([COLLABORATOR_READ, COLLABORATOR_READ]);
+    });
+
+    it("reads the bookkeeping after its reply for them too", async () => {
+        // The continuation's own preferences, then the settings that gate its memory extraction and idle notes.
+        expect(await resume({ startedBy: COLLABORATOR, steerable: true })).toStrictEqual([COLLABORATOR_READ, COLLABORATOR_READ]);
+    });
+
+    it("reads nothing across shards when the owner started the turn", async () => {
+        expect(await resume({ startedBy: OWNER, steerable: true, withProcedures: true })).toStrictEqual([]);
+    });
+});
