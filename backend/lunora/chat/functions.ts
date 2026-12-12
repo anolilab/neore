@@ -5833,14 +5833,6 @@ export const stopRun = authMutation
         // that a replica still holds cannot stop a run.
         throwUnlessGranted(await threadGateOutcome(context, { level: "write", primary: true, threadId, userId }));
 
-        // A group chat's turn runs its speakers one after another, each a run of its own: stopping one would leave the turn to
-        // start the next. Its turn is stopped as a whole, from the app (`stopGroupTurn`).
-        const thread = await context.db.get("threads", threadId);
-
-        if (thread?.groupChat) {
-            throw new LunoraError("CONFLICT", "This is a group chat. Stop its turn from the app.");
-        }
-
         const stopped = await context.runMutation(internal.chat.streaming.persistent.library.stopActiveForThread, { streamId, threadId });
 
         const subAgents = stopped && !(await hasLiveStream(context, threadId)) ? await cancelSubAgentRunsForStop(context, threadId, userId) : 0;

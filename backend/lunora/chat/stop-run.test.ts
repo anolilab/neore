@@ -138,22 +138,40 @@ describe("stopRun", () => {
         expect(await fieldOf(threadId, "status")).toBe("running");
     });
 
-    it("refuses a run in a group chat and stops nothing, since the turn would start its next speaker", async () => {
-        const threadId = await run(
+    const groupThread = async (participants: unknown[]): Promise<string> =>
+        await run(
             async (context) =>
                 await context.db.insert("threads", {
-                    groupChat: { mode: "round-robin", participants: [] },
+                    groupChat: { mode: "round-robin", participants },
                     model: "m",
                     status: "running",
                     title: "t",
                     userId: OWNER,
                 }),
         );
+
+    it("refuses a run in a group chat and stops nothing, since the turn would start its next speaker", async () => {
+        const participants = [{ addedAt: 1, skillId: "skill-1" }];
+        const threadId = await groupThread(participants);
         const streamId = await insertStream(threadId, "streaming");
 
         await expect(stopAs(OWNER, { streamId, threadId })).rejects.toMatchObject({ code: "CONFLICT" });
         expect(await fieldOf(streamId, "status")).toBe("streaming");
-        expect(await fieldOf(threadId, "groupChat")).toStrictEqual({ mode: "round-robin", participants: [] });
+        expect(await fieldOf(threadId, "groupChat")).toStrictEqual({ mode: "round-robin", participants });
+    });
+
+    it("stops a run in a chat whose group participants are all gone, which runs as an ordinary chat", async () => {
+        const threadId = await groupThread([]);
+        const streamId = await insertStream(threadId, "streaming");
+
+        await expect(stopAs(OWNER, { streamId, threadId })).resolves.toStrictEqual({ stopped: true });
+    });
+
+    it("answers a late retry in a group chat with stopped: false, not a conflict", async () => {
+        const threadId = await groupThread([{ addedAt: 1, skillId: "skill-1" }]);
+        const ended = await insertStream(threadId, "done");
+
+        await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ stopped: false });
     });
 
     it("refuses a run while an app edit is generating in the thread", async () => {

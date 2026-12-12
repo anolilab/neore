@@ -351,6 +351,17 @@ export const stopActiveForThread = internalMutation
             throw new LunoraError("CONFLICT", "Another reply is running in this thread. Stop them from the app.");
         }
 
+        // A group chat's turn runs its speakers one after another, each a run of its own: stopping one would leave the turn to
+        // start the next. Its turn is stopped as a whole, from the app (`stopGroupTurn`). A chat whose participants are all gone
+        // runs as an ordinary one again (`steering.ts`).
+        if (namedRun !== undefined) {
+            const thread = await ctx.db.get("threads", args.threadId as Id<"threads">);
+
+            if (thread?.groupChat && thread.groupChat.participants.length > 0) {
+                throw new LunoraError("CONFLICT", "This is a group chat. Stop its turn from the app.");
+            }
+        }
+
         if (args.onlyNamed === true && live.every((stream) => stream.messageId !== args.messageId)) {
             return false;
         }
