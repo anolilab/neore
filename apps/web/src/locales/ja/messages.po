@@ -31357,6 +31357,10 @@ msgstr "フィードバックを送信"
 msgid "Send from any mode"
 msgstr "どのモードからでも送信"
 
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+msgid "Send from any mode (in a chat, then open the next thread)"
+msgstr "どのモードからでも送信(チャットでは、続けて次のスレッドを開く)"
+
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 #: src/features/auth/components/organization/organization-members-card.tsx
 msgid "Send Invitation"

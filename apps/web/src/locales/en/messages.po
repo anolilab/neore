@@ -31360,6 +31360,10 @@ msgstr "Send feedback"
 msgid "Send from any mode"
 msgstr "Send from any mode"
 
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+msgid "Send from any mode (in a chat, then open the next thread)"
+msgstr "Send from any mode (in a chat, then open the next thread)"
+
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 #: src/features/auth/components/organization/organization-members-card.tsx
 msgid "Send Invitation"

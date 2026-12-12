@@ -4,6 +4,7 @@ import { hasThreadShardLookupFailed, isThreadShardKnown, noteThreadShard, noteTh
 import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import { clearComposerDrafts, clearDraftsForSessionSwitch } from "./composer-drafts";
@@ -340,6 +341,38 @@ describe("a busy tab dropped at the cap", () => {
         } finally {
             quota.mockRestore();
         }
+    });
+
+    it("puts back the sending chat's PDF preview that the pane switch closed, and a document it handed over, but not one the person opened since", async () => {
+        await hydrateSplitLayout();
+        fill();
+
+        const pdf = { filename: "a.pdf", opener: undefined, threadId: "t11", url: "https://files.test/a.pdf" } as never;
+
+        // The sending chat (t11, focused) has its PDF open in the panel.
+        useChatUIStore.setState({ canvasThreadId: null, isCanvasOpen: true, previewFile: pdf });
+
+        const shown = await showThreadInSplitView("new");
+
+        // Its panel unmounted with the switch, and closed the preview (`useCanvasPanel`).
+        useChatUIStore.getState().closeCanvas();
+        expect(useChatUIStore.getState().previewFile).toBeNull();
+        expect(undoShowThreadInSplitView(shown!)).toBe(true);
+        expect(useChatUIStore.getState().previewFile).toBe(pdf);
+        expect(useChatUIStore.getState().isCanvasOpen).toBe(true);
+
+        // A preview the person opened after the switch closed the first one stays.
+        fill();
+        useChatUIStore.setState({ isCanvasOpen: true, previewFile: pdf });
+
+        const second = await showThreadInSplitView("new");
+        const theirs = { filename: "b.pdf", opener: undefined, threadId: "new", url: "https://files.test/b.pdf" } as never;
+
+        useChatUIStore.getState().closeCanvas();
+        useChatUIStore.setState({ isCanvasOpen: true, previewFile: theirs });
+        expect(undoShowThreadInSplitView(second!)).toBe(true);
+        expect(useChatUIStore.getState().previewFile).toBe(theirs);
+        useChatUIStore.getState().closeCanvas();
     });
 
     it("marks the chat as kept before the layout is published, so the subscribers that prune parked state see it", () => {

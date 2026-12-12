@@ -8,11 +8,12 @@ import { create } from "zustand";
 import type { StateStorage } from "zustand/middleware";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import { onSessionSwitchClear } from "./composer-drafts";
 import type { SplitAction, SplitLayout } from "./split-layout";
-import { activeThreadIds, findTab, initialSplitLayout, openThreadIds, parseSplitLayout, splitLayoutReducer } from "./split-layout";
+import { activeThreadIds, findTab, focusedThreadIdOf, initialSplitLayout, openThreadIds, parseSplitLayout, splitLayoutReducer } from "./split-layout";
 import type { TabInfo } from "./tab-info";
 
 export type TabThread = { awaitingInput?: "approval" | "question"; lockedAt?: number; status?: string; title?: string };
@@ -421,8 +422,21 @@ export const openThreadBesideFocusedPane = (threadId: string, afterThreadId?: st
 export interface ShownThread {
     after: SplitLayout;
     before: SplitLayout;
+    /** The open document and PDF preview as they were before the show: the pane switch can close or reassign them. */
+    canvas: CanvasSnapshot;
     evicted: ReadonlyArray<string>;
+    /** The chat the show left focused, where an orphaned document is handed (`watchPaneFocus`). */
+    focusedAfter: string | undefined;
 }
+
+const canvasSnapshot = () => {
+    const { activeDocumentId, canvasDirty, canvasEditMode, canvasHistoryVersions, canvasThreadId, canvasViewMode, isCanvasOpen, previewFile } =
+        useChatUIStore.getState();
+
+    return { activeDocumentId, canvasDirty, canvasEditMode, canvasHistoryVersions, canvasThreadId, canvasViewMode, isCanvasOpen, previewFile };
+};
+
+type CanvasSnapshot = ReturnType<typeof canvasSnapshot>;
 
 /**
  * Shows a chat in the main view while the split view is on: focuses its tab, or adds it as a tab of the focused pane, as a route change does.
@@ -437,6 +451,7 @@ export const showThreadInSplitView = async (threadId: string, isCurrent: () => b
     }
 
     const { layout: before } = useSplitLayoutStore.getState();
+    const canvas = canvasSnapshot();
 
     try {
         useSplitLayoutStore.getState().dispatch({ threadId, type: "show" });
@@ -456,7 +471,7 @@ export const showThreadInSplitView = async (threadId: string, isCurrent: () => b
 
     const stillOpen = new Set(openThreadIds(after));
 
-    return { after, before, evicted: openThreadIds(before).filter((id) => !stillOpen.has(id)) };
+    return { after, before, canvas, evicted: openThreadIds(before).filter((id) => !stillOpen.has(id)), focusedAfter: focusedThreadIdOf(after) };
 };
 
 /**
@@ -477,6 +492,16 @@ export const undoShowThreadInSplitView = (shown: ShownThread): boolean => {
 
     if (useSplitLayoutStore.getState().layout !== shown.before) {
         return false;
+    }
+
+    // The pane switch closes the sending chat's PDF preview (its panel unmounts) or hands its document to the focused pane. Put either back,
+    // but only while the canvas is still as the switch left it: a document or preview the person opened since is theirs.
+    const now = canvasSnapshot();
+    const closedBySwitch = shown.canvas.isCanvasOpen && !now.isCanvasOpen && now.previewFile === null;
+    const handedOver = shown.canvas.canvasThreadId !== null && now.canvasThreadId !== shown.canvas.canvasThreadId && now.canvasThreadId === shown.focusedAfter;
+
+    if (closedBySwitch || handedOver) {
+        useChatUIStore.setState(shown.canvas);
     }
 
     for (const id of shown.evicted) {

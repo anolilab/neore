@@ -31357,6 +31357,10 @@ msgstr "Invia un feedback"
 msgid "Send from any mode"
 msgstr "Invia da qualsiasi modalità"
 
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+msgid "Send from any mode (in a chat, then open the next thread)"
+msgstr "Invia da qualsiasi modalità (in una chat, poi apri il thread successivo)"
+
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 #: src/features/auth/components/organization/organization-members-card.tsx
 msgid "Send Invitation"

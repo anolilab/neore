@@ -56,12 +56,28 @@ describe("KeyboardShortcutsSheet composer send rows", () => {
         });
     });
 
-    it("keeps the send-from-any-mode row while Cmd/Ctrl+Enter is the command's chord: the new-chat composer still sends on it", () => {
+    it("shows one row, not two send actions, while Cmd/Ctrl+Enter is both the any-mode send and the command's chord", () => {
         renderSheet("enter", "cmd+enter");
 
         expect(screen.getByText("Send message")).toBeTruthy();
-        expect(screen.getByText("Send and open next thread")).toBeTruthy();
+        expect(screen.getByText("Send from any mode (in a chat, then open the next thread)")).toBeTruthy();
+        expect(screen.queryByText("Send from any mode")).toBeNull();
+        expect(screen.queryByText("Send and open next thread")).toBeNull();
+    });
+
+    it("lists the command as its own row only on a key the any-mode send does not use", () => {
+        renderSheet("enter", "alt+enter");
+
         expect(screen.getByText("Send from any mode")).toBeTruthy();
+        expect(screen.getByText("Send and open next thread")).toBeTruthy();
+    });
+
+    it("lists no command row where the send mode leaves its Cmd/Ctrl+Enter default unbound", () => {
+        renderSheet("shiftEnter", "cmd+enter");
+
+        expect(screen.getByText("Send from any mode")).toBeTruthy();
+        expect(screen.queryByText("Send and open next thread")).toBeNull();
+        expect(screen.queryByText("Send from any mode (in a chat, then open the next thread)")).toBeNull();
     });
 
     it("keeps every send row when the command's chord takes none of their keys", () => {

@@ -11,6 +11,7 @@ import type { KeyboardShortcuts } from "@/features/layout/stores/ui-state-store"
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import { activeSendAndNextChord } from "../lib/send-and-next-binding";
+import { editorChordIdentity } from "../lib/shortcut-identity";
 import type { ComposerSendRowId, ShortcutGroupId } from "../lib/shortcut-sheet";
 import { composerSendRows, matchesShortcutQuery, resolveShortcuts, SHORTCUT_GROUP_ORDER } from "../lib/shortcut-sheet";
 
@@ -105,6 +106,7 @@ const KeyboardShortcutsSheet = ({ shortcuts }: { shortcuts: Partial<KeyboardShor
         sidebarRight: t`Toggle right sidebar`,
     };
 
+    const sendAnywhereAndNextLabel = t`Send from any mode (in a chat, then open the next thread)`;
     const sendLabels: Record<ComposerSendRowId, string> = {
         composerNewline: t`New line in message`,
         sendAnywhere: t`Send from any mode`,
@@ -113,14 +115,27 @@ const KeyboardShortcutsSheet = ({ shortcuts }: { shortcuts: Partial<KeyboardShor
 
     // The command's key as it acts for this send setting: its Cmd/Ctrl+Enter default is listed only while Enter sends.
     const sendAndNextChord = activeSendAndNextChord(shortcuts.sendAndNextThread, sendBehavior, shortcuts);
-    const resolved = resolveShortcuts({ ...shortcuts, sendAndNextThread: sendAndNextChord }, isMac).map((item) => {
+    const resolvedAll = resolveShortcuts({ ...shortcuts, sendAndNextThread: sendAndNextChord }, isMac).map((item) => {
         return { group: item.entry.group, id: item.entry.id, keys: item.keys, label: labels[item.entry.id] ?? item.entry.id };
     });
     // The send chords follow the user's send setting, so they are built here rather than from the stored bindings.
-    // Every send row stays: the command is only in a thread's composer, so the new-chat composer still sends on its chord, and in a thread
-    // the command sends too.
-    const sendRows = composerSendRows(sendBehavior, isMac).map((row) => {
-        return { group: "composer" as const, id: row.id, keys: row.keys, label: sendLabels[row.id] };
+    // Every send row stays: the command is only in a thread's composer, so the new-chat composer still sends on its chord.
+    const rawSendRows = composerSendRows(sendBehavior, isMac);
+    // The any-mode send is Cmd/Ctrl+Enter, which the command also takes by default: the editor reads Command and Control as one key.
+    const isSameKey =
+        sendAndNextChord !== undefined &&
+        rawSendRows.some((row) => row.id === "sendAnywhere") &&
+        editorChordIdentity(sendAndNextChord) === editorChordIdentity("ctrl+enter");
+    // The command on the key that already sends from any mode is that send, with the thread change added in a thread: one row says so, not
+    // two send actions on one key.
+    const resolved = isSameKey ? resolvedAll.filter((row) => row.id !== "sendAndNextThread") : resolvedAll;
+    const sendRows = rawSendRows.map((row) => {
+        return {
+            group: "composer" as const,
+            id: row.id,
+            keys: row.keys,
+            label: row.id === "sendAnywhere" && isSameKey ? sendAnywhereAndNextLabel : sendLabels[row.id],
+        };
     });
     const sections = SHORTCUT_GROUP_ORDER.map((group) => {
         return {
