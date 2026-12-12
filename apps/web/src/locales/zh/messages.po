@@ -6707,6 +6707,10 @@ msgstr "已更改"
 msgid "Changed by an admin"
 msgstr "已由管理员更改"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Changed on {hostLabel}"
+msgstr "已在 {hostLabel} 上更改"
+
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "Changes from the last refinement"
 msgstr "上次优化带来的更改"
@@ -19596,6 +19600,10 @@ msgstr "保留完整历史"
 msgid "Keep it"
 msgstr "保留"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Keep my text"
+msgstr "保留我的文本"
+
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 msgid "Keep part of the video. The kept part is re-encoded as MP4 in this browser, which can take a moment."
 msgstr "保留视频的一部分。保留的部分会在此浏览器中重新编码为 MP4，可能需要一点时间。"
@@ -31061,6 +31069,10 @@ msgstr "保存会锁定此流程：助手不会改写它，也不会为腾出空
 msgid "Saving tools…"
 msgstr "正在保存工具…"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Saving waits for the latest state of this {requestNoun}."
+msgstr "保存正在等待此 {requestNoun} 的最新状态。"
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Saving your answer…"
 msgstr "正在保存你的回答…"
@@ -34654,6 +34666,10 @@ msgid "Submit review"
 msgstr "提交审查"
 
 #: src/features/develop/components/review-panel.tsx
+msgid "Submitting waits for the latest state of this {requestNoun}."
+msgstr "提交正在等待此 {requestNoun} 的最新状态。"
+
+#: src/features/develop/components/review-panel.tsx
 msgid "Submitting…"
 msgstr "正在提交…"
 
@@ -36966,6 +36982,10 @@ msgstr "在此之前，该对话会从你的活跃列表中移出。审批、提
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "The title could not be saved. Try again."
 msgstr "无法保存标题。请重试。"
+
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "The title or description changed on {hostLabel} while you were editing. Saving now would replace the newer text."
+msgstr "您编辑期间，{hostLabel} 上的标题或描述已更改。现在保存会替换较新的文本。"
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "The token budget must be a whole number of tokens."
@@ -40087,6 +40107,10 @@ msgstr "使用智能体的文本"
 #: src/features/marketing/components/tutorials-page.tsx
 msgid "Use the AI memory system to remember preferences, facts, and context across conversations."
 msgstr "使用 AI 记忆系统在不同对话间记住偏好、事实和上下文。"
+
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Use the latest text"
+msgstr "使用最新文本"
 
 #: src/features/auth/components/team/team-settings-dialog.tsx
 msgid "Use the organization's allowed models"

@@ -113,21 +113,28 @@ export const setFileViewed = authAction
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
         const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
+        // Whether the driver got as far as the mutation: only a failure from then on may have been taken by the host.
+        let mutationSent = false;
+        const written = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
             const { expected } = args;
+
+            mutationSent = false;
 
             // GitHub's mark takes no revision, so it cannot be held to one there. The pull request's node id is looked up first and the
             // comparison is checked right before the mutation, so only that one request is left for a push or retarget to land in.
-            await DEVELOP_DRIVER.setViewed(
-                request,
-                args,
-                args.path,
-                args.viewed,
-                expected === undefined ? undefined : async () => await requireComparison(DEVELOP_DRIVER, request, args, expected),
-            );
+            await DEVELOP_DRIVER.setViewed(request, args, args.path, args.viewed, async () => {
+                if (expected !== undefined) {
+                    await requireComparison(DEVELOP_DRIVER, request, args, expected);
+                }
+
+                mutationSent = true;
+            });
 
             return {};
         });
+        // A server error from the lookup or the comparison read comes before anything was written: the mark was not sent, so it is a plain
+        // host error to try again, not an unconfirmed write the reviewer should go and check.
+        const outcome = !mutationSent && written.status === "unconfirmed" ? ({ status: "host_error" } as const) : written;
 
         ctx.log.event("source_control.set_viewed", { status: outcome.status, viewed: args.viewed });
 

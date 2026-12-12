@@ -25,8 +25,12 @@ vi.mock("@lingui/core/macro", () => {
     return { plural: (count: number, forms: { one: string; other: string }) => (count === 1 ? forms.one : forms.other) };
 });
 
-const { read } = vi.hoisted(() => {
-    return { read: { denial: undefined as string | undefined, fetching: false, pending: false, pages: undefined as unknown[] | undefined } };
+const { fetchNextPage, read, refetch } = vi.hoisted(() => {
+    return {
+        fetchNextPage: vi.fn(),
+        read: { denial: undefined as string | undefined, fetching: false, nextPageError: false, pending: false, pages: undefined as unknown[] | undefined },
+        refetch: vi.fn(),
+    };
 });
 
 vi.mock("../lib/use-develop", () => {
@@ -37,11 +41,13 @@ vi.mock("../lib/use-develop", () => {
                     pages: read.pages ?? [{ commits: [{ authorName: "Ada", committedAt: 0, message: "Fix it\n\nBody", sha: SHA }], status: "ok" }],
                 },
                 denial: read.denial,
+                fetchNextPage,
                 hasNextPage: false,
-                isError: false,
+                isError: read.nextPageError,
+                isFetchNextPageError: read.nextPageError,
                 isFetching: read.fetching,
                 isPending: read.pending,
-                refetch: vi.fn(),
+                refetch,
             };
         },
     };
@@ -149,6 +155,33 @@ describe("CommitsTab copy link", () => {
             expect(screen.queryByText("Fix it")).toBeNull();
         } finally {
             read.denial = undefined;
+        }
+    });
+
+    it("asks for the missing next page on Try again after a next-page request threw, and refreshes from page one after a failed refresh", () => {
+        fetchNextPage.mockClear();
+        refetch.mockClear();
+        read.nextPageError = true;
+
+        try {
+            const { unmount } = renderTab();
+
+            fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+            expect(fetchNextPage).toHaveBeenCalledTimes(1);
+            expect(refetch).not.toHaveBeenCalled();
+            unmount();
+
+            read.nextPageError = false;
+            read.pages = [{ status: "host_error" }];
+            renderTab();
+            fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+            expect(refetch).toHaveBeenCalledTimes(1);
+            expect(fetchNextPage).toHaveBeenCalledTimes(1);
+        } finally {
+            read.nextPageError = false;
+            read.pages = undefined;
         }
     });
 

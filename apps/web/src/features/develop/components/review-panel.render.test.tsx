@@ -77,7 +77,15 @@ describe("ReviewPanel", () => {
         setReview.mockImplementation(async () => await stored);
         submit.mockClear();
 
-        render(<ReviewPanel address={{ number: 7, repository: "octo/hello" }} capabilities={{ groups: [] } as never} headSha={HEAD_SHA} hostLabel="GitHub" />);
+        render(
+            <ReviewPanel
+                address={{ number: 7, repository: "octo/hello" }}
+                capabilities={{ groups: [] } as never}
+                headSha={HEAD_SHA}
+                hostLabel="GitHub"
+                requestNoun="pull request"
+            />,
+        );
 
         fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
         fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
@@ -102,7 +110,15 @@ describe("ReviewPanel", () => {
         });
         submit.mockClear();
 
-        render(<ReviewPanel address={{ number: 7, repository: "octo/hello" }} capabilities={{ groups: [] } as never} headSha={HEAD_SHA} hostLabel="GitHub" />);
+        render(
+            <ReviewPanel
+                address={{ number: 7, repository: "octo/hello" }}
+                capabilities={{ groups: [] } as never}
+                headSha={HEAD_SHA}
+                hostLabel="GitHub"
+                requestNoun="pull request"
+            />,
+        );
 
         fireEvent.click(screen.getByRole("radio", { name: "Request changes" }));
         fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
@@ -111,6 +127,33 @@ describe("ReviewPanel", () => {
             expect(setReview).toHaveBeenCalled();
         });
         await screen.findByRole("alert");
+
+        expect(submit).not.toHaveBeenCalled();
+    });
+
+    it("holds Submit review and posts nothing while the page it was written on is not confirmed current", async () => {
+        setReview.mockReset();
+        submit.mockClear();
+
+        render(
+            <ReviewPanel
+                address={{ number: 7, repository: "octo/hello" }}
+                capabilities={{ groups: [] } as never}
+                headSha={HEAD_SHA}
+                hostLabel="GitHub"
+                requestNoun="pull request"
+                stale
+            />,
+        );
+
+        const button = screen.getByRole("button", { name: "Submit review" });
+        const line = screen.getByText("Submitting waits for the latest state of this pull request.");
+
+        expect(button.getAttribute("aria-disabled")).toBe("true");
+        expect(button.getAttribute("aria-describedby")).toBe(line.id);
+
+        fireEvent.click(button);
+        await Promise.resolve();
 
         expect(submit).not.toHaveBeenCalled();
     });

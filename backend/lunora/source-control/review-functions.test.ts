@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
 import { DEVELOP_DRIVER } from "./develop-driver";
+import { HostApiError } from "./origin-fetch";
 import { getReviewThreads, setFileViewed } from "./review-functions";
 
 const { sessionFrom } = vi.hoisted(() => {
@@ -145,5 +146,30 @@ describe("a viewed mark made against the comparison the reviewer saw", () => {
 
         expect(await mark(seen)).toMatchObject({ status: "ok" });
         expect(order).toEqual(["lookup", "check", "mutation"]);
+    });
+
+    it("is a host error, not an unconfirmed write, when the comparison read fails with a server error: nothing was sent", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockRejectedValue(new HostApiError("bad gateway", 502));
+
+        const mutation = vi.fn();
+
+        vi.spyOn(DEVELOP_DRIVER, "setViewed").mockImplementation(async (_request, _ref, _path, _viewed, beforeWrite) => {
+            await beforeWrite?.();
+            mutation();
+        });
+
+        expect(await mark(seen)).toEqual({ status: "host_error" });
+        expect(mutation).not.toHaveBeenCalled();
+    });
+
+    it("is still unconfirmed when the mutation itself fails with a server error after the check passed", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
+        vi.spyOn(DEVELOP_DRIVER, "setViewed").mockImplementation(async (_request, _ref, _path, _viewed, beforeWrite) => {
+            await beforeWrite?.();
+
+            throw new HostApiError("bad gateway", 502);
+        });
+
+        expect(await mark(seen)).toEqual({ status: "unconfirmed" });
     });
 });

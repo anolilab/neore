@@ -6706,6 +6706,10 @@ msgstr "Changed"
 msgid "Changed by an admin"
 msgstr "Changed by an admin"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Changed on {hostLabel}"
+msgstr "Changed on {hostLabel}"
+
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "Changes from the last refinement"
 msgstr "Changes from the last refinement"
@@ -19599,6 +19603,10 @@ msgstr "Keep full history"
 msgid "Keep it"
 msgstr "Keep it"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Keep my text"
+msgstr "Keep my text"
+
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 msgid "Keep part of the video. The kept part is re-encoded as MP4 in this browser, which can take a moment."
 msgstr "Keep part of the video. The kept part is re-encoded as MP4 in this browser, which can take a moment."
@@ -31064,6 +31072,10 @@ msgstr "Saving locks this procedure: the assistant won't rewrite it, and it is n
 msgid "Saving tools…"
 msgstr "Saving tools…"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Saving waits for the latest state of this {requestNoun}."
+msgstr "Saving waits for the latest state of this {requestNoun}."
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Saving your answer…"
 msgstr "Saving your answer…"
@@ -34657,6 +34669,10 @@ msgid "Submit review"
 msgstr "Submit review"
 
 #: src/features/develop/components/review-panel.tsx
+msgid "Submitting waits for the latest state of this {requestNoun}."
+msgstr "Submitting waits for the latest state of this {requestNoun}."
+
+#: src/features/develop/components/review-panel.tsx
 msgid "Submitting…"
 msgstr "Submitting…"
 
@@ -36969,6 +36985,10 @@ msgstr "The thread leaves your active list until then. An approval, a question o
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "The title could not be saved. Try again."
 msgstr "The title could not be saved. Try again."
+
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "The title or description changed on {hostLabel} while you were editing. Saving now would replace the newer text."
+msgstr "The title or description changed on {hostLabel} while you were editing. Saving now would replace the newer text."
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "The token budget must be a whole number of tokens."
@@ -40090,6 +40110,10 @@ msgstr "Use the agent's text"
 #: src/features/marketing/components/tutorials-page.tsx
 msgid "Use the AI memory system to remember preferences, facts, and context across conversations."
 msgstr "Use the AI memory system to remember preferences, facts, and context across conversations."
+
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Use the latest text"
+msgstr "Use the latest text"
 
 #: src/features/auth/components/team/team-settings-dialog.tsx
 msgid "Use the organization's allowed models"

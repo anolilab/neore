@@ -58,6 +58,35 @@ const EditPullRequestAction = ({
     // A refused save keeps the dialog open with its reason, so the typed text is still there to correct.
     const [editProblem, setEditProblem] = useState<string | null>(null);
 
+    // A field being edited that the host's page has since changed under the dialog (a refresh brought someone else's text): saving would
+    // replace their text with the dialog's, so it waits until the editor has chosen which one stays.
+    const changedOnHost =
+        editing !== null &&
+        ((editing.title.trim() !== editing.original.title.trim() && title.trim() !== editing.original.title.trim() && editing.title.trim() !== title.trim()) ||
+            (!editing.truncated &&
+                normalizeLineEndings(editing.body) !== normalizeLineEndings(editing.original.body) &&
+                normalizeLineEndings(body) !== normalizeLineEndings(editing.original.body) &&
+                normalizeLineEndings(editing.body) !== normalizeLineEndings(body)));
+
+    /** Starts the dialog's base over from the page as it is now. `keepMine`: the text typed stays where it differs, else the host's text replaces it. */
+    const rebase = (keepMine: boolean) => {
+        setEditing((current) => {
+            if (current === null) {
+                return current;
+            }
+
+            const titleTyped = current.title.trim() !== current.original.title.trim();
+            const bodyTyped = normalizeLineEndings(current.body) !== normalizeLineEndings(current.original.body);
+
+            return {
+                ...current,
+                body: keepMine && bodyTyped ? current.body : body,
+                original: { body, title },
+                title: keepMine && titleTyped ? current.title : title,
+            };
+        });
+    };
+
     const titleEmpty = (editing?.title ?? "").trim() === "";
     // The host's limit on a title, the same bound the server enforces: a longer one is said here, before the write.
     const titleTooLong = (editing?.title ?? "").trim().length > MAX_TITLE;
@@ -67,7 +96,7 @@ const EditPullRequestAction = ({
 
     const submitEdit = async () => {
         // A page that may be behind the host's is no base for a write: the host's newer title or description would be overwritten.
-        if (editing === null || stale) {
+        if (editing === null || stale || changedOnHost) {
             return;
         }
 
@@ -167,6 +196,27 @@ const EditPullRequestAction = ({
                             )}
                         </div>
                     </div>
+                    {stale && (
+                        <p className="text-muted-foreground mx-6 text-xs" id={`${titleId}-stale`} role="status">
+                            {t`Saving waits for the latest state of this ${requestNoun}.`}
+                        </p>
+                    )}
+                    {changedOnHost && (
+                        <Alert className="mx-6" id={`${titleId}-changed`} role="alert" variant="destructive">
+                            <AlertTitle>{t`Changed on ${hostLabel}`}</AlertTitle>
+                            <AlertDescription>
+                                <p>{t`The title or description changed on ${hostLabel} while you were editing. Saving now would replace the newer text.`}</p>
+                                <div className="mt-2 flex flex-wrap gap-2">
+                                    <Button onClick={() => rebase(true)} size="sm" variant="outline">
+                                        {t`Keep my text`}
+                                    </Button>
+                                    <Button onClick={() => rebase(false)} size="sm" variant="outline">
+                                        {t`Use the latest text`}
+                                    </Button>
+                                </div>
+                            </AlertDescription>
+                        </Alert>
+                    )}
                     {editProblem !== null && (
                         <Alert className="mx-6" role="alert" variant="destructive">
                             <AlertTitle>{t`Not changed`}</AlertTitle>
@@ -175,7 +225,15 @@ const EditPullRequestAction = ({
                     )}
                     <DialogFooter>
                         <DialogClose render={<Button variant="outline" />}>{t`Cancel`}</DialogClose>
-                        <Button disabled={titleProblem || bodyTooLong || actions.edit.isPending || stale} focusableWhenDisabled onClick={saveEdit}>
+                        <Button
+                            aria-describedby={
+                                [stale && `${titleId}-stale`, changedOnHost && `${titleId}-changed`].filter((id): id is string => id !== false).join(" ") ||
+                                undefined
+                            }
+                            disabled={titleProblem || bodyTooLong || actions.edit.isPending || stale || changedOnHost}
+                            focusableWhenDisabled
+                            onClick={saveEdit}
+                        >
                             {actions.edit.isPending ? t`Saving…` : t`Save`}
                         </Button>
                     </DialogFooter>

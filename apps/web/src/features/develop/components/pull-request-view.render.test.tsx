@@ -96,7 +96,7 @@ vi.mock("./pull-request-actions-panel", () => {
 });
 
 vi.mock("./review-panel", () => {
-    return { default: () => null };
+    return { default: ({ stale }: { stale?: boolean }) => <p>{stale ? "Review disabled" : "Review enabled"}</p> };
 });
 
 vi.mock("./work-on-pull-request", () => {
@@ -603,10 +603,14 @@ describe("PullRequestView refresh failure", () => {
 
         expect(screen.getByText("Edit enabled")).toBeTruthy();
 
+        expect(screen.getByText("Review enabled")).toBeTruthy();
+
         pull.current = { data: { status: "rate_limited" }, isError: false };
         renderAgain(view);
 
         expect(screen.getByText("Edit disabled")).toBeTruthy();
+        // The review written on the retained page is held back by the same guard.
+        expect(screen.getByText("Review disabled")).toBeTruthy();
 
         pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: true };
         renderAgain(view);

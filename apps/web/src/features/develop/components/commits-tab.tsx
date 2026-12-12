@@ -100,7 +100,15 @@ const CommitsTab = ({
     const listed = denied ? [] : pages.flatMap((page) => (page.status === "ok" ? page.commits : []));
     const retry = (
         // Not disabled for real while it reads again: a disabled button can lose the focus it holds. It stays focusable and says it is busy.
-        <Button aria-busy={commits.isFetching} disabled={commits.isFetching} focusableWhenDisabled onClick={() => commits.refetch()} variant="outline">
+        <Button
+            aria-busy={commits.isFetching}
+            disabled={commits.isFetching}
+            focusableWhenDisabled
+            // A next page that threw never joined the cache: refreshing the listed pages would clear the error and leave it missing, so the
+            // page is asked for again. A denial or a failed refresh starts over from the first page.
+            onClick={() => (commits.isFetchNextPageError && commits.denial === undefined ? commits.fetchNextPage() : commits.refetch())}
+            variant="outline"
+        >
             {t`Try again`}
         </Button>
     );

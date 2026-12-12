@@ -81,6 +81,14 @@ const typeInto = (element: HTMLElement, value: string): void => {
 };
 
 const ADDRESS = { number: 7, repository: "octo/hello" } as const;
+const CHANGED_ON_HOST = /changed on GitHub while you were editing/;
+
+const withTitle = (title: string) => (
+    <PullRequestActionsPanel
+        host={{ capabilities: {} as never, label: "GitHub", maxReviewers: 15, noun: "pull request" }}
+        pull={{ address: ADDRESS as never, body: "The description", bodyTruncated: false, stale: false, state: "open", title }}
+    />
+);
 
 const panel = (
     bodyTruncated = false,
@@ -134,6 +142,67 @@ describe("PullRequestActionsPanel edit dialog", () => {
 
         expect(screen.getByRole("button", { name: "Save" }).getAttribute("aria-disabled")).toBe("true");
         expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("New title");
+        expect(edit).not.toHaveBeenCalled();
+    });
+
+    it("says inside the dialog why Save waits, and describes Save by that line", async () => {
+        const view = renderPanel();
+
+        await typeNewTitle();
+
+        expect(screen.queryByText("Saving waits for the latest state of this pull request.")).toBeNull();
+
+        view.rerender(panel(false, "The description", "pull request", "open", 15, true));
+
+        const line = screen.getByText("Saving waits for the latest state of this pull request.");
+
+        expect(line.getAttribute("role")).toBe("status");
+        expect(screen.getByRole("button", { name: "Save" }).getAttribute("aria-describedby")).toBe(line.id);
+    });
+
+    it("keeps the typed title and holds Save when a refresh brings another title for the field being edited, until the editor chooses", async () => {
+        const view = render(withTitle("Old title"));
+
+        await typeNewTitle();
+        view.rerender(withTitle("Their title"));
+
+        expect(screen.getByText(CHANGED_ON_HOST)).toBeTruthy();
+        expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("New title");
+
+        const save = screen.getByRole("button", { name: "Save" });
+
+        expect(save.getAttribute("aria-disabled")).toBe("true");
+        pressButton(save);
+        expect(edit).not.toHaveBeenCalled();
+
+        // Keeping the typed text is the editor's own confirmation: Save is open again, and writes it.
+        edit.mockResolvedValueOnce({ status: "ok" });
+        pressButton(screen.getByRole("button", { name: "Keep my text" }));
+
+        expect(screen.queryByText(CHANGED_ON_HOST)).toBeNull();
+        expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("New title");
+
+        pressButton(screen.getByRole("button", { name: "Save" }));
+
+        await waitFor(() => {
+            expect(edit).toHaveBeenCalledWith({ title: "New title" });
+        });
+    });
+
+    it("loads the host's newer text into the field when the editor chooses it, and then has nothing to save", async () => {
+        const view = render(withTitle("Old title"));
+
+        await typeNewTitle();
+        view.rerender(withTitle("Their title"));
+        pressButton(screen.getByRole("button", { name: "Use the latest text" }));
+
+        expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Their title");
+
+        pressButton(screen.getByRole("button", { name: "Save" }));
+
+        await waitFor(() => {
+            expect(screen.queryByLabelText("Title")).toBeNull();
+        });
         expect(edit).not.toHaveBeenCalled();
     });
 

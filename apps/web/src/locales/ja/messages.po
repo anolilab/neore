@@ -6707,6 +6707,10 @@ msgstr "変更あり"
 msgid "Changed by an admin"
 msgstr "管理者が変更しました"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Changed on {hostLabel}"
+msgstr "{hostLabel} で変更されました"
+
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "Changes from the last refinement"
 msgstr "前回の改善からの変更点"
@@ -19596,6 +19600,10 @@ msgstr "履歴をすべて保持"
 msgid "Keep it"
 msgstr "保持する"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Keep my text"
+msgstr "自分のテキストを残す"
+
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx
 msgid "Keep part of the video. The kept part is re-encoded as MP4 in this browser, which can take a moment."
 msgstr "動画の一部を残します。残した部分はこのブラウザーで MP4 に再エンコードされるため、少し時間がかかることがあります。"
@@ -31061,6 +31069,10 @@ msgstr "保存するとこの手順はロックされます。アシスタント
 msgid "Saving tools…"
 msgstr "ツールを保存中…"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Saving waits for the latest state of this {requestNoun}."
+msgstr "この {requestNoun} の最新の状態を待っているため、保存はできません。"
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Saving your answer…"
 msgstr "回答を保存しています…"
@@ -34654,6 +34666,10 @@ msgid "Submit review"
 msgstr "レビューを送信"
 
 #: src/features/develop/components/review-panel.tsx
+msgid "Submitting waits for the latest state of this {requestNoun}."
+msgstr "この {requestNoun} の最新の状態を待っているため、送信はできません。"
+
+#: src/features/develop/components/review-panel.tsx
 msgid "Submitting…"
 msgstr "送信中…"
 
@@ -36966,6 +36982,10 @@ msgstr "それまでの間、スレッドはアクティブなリストから外
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "The title could not be saved. Try again."
 msgstr "タイトルを保存できませんでした。もう一度お試しください。"
+
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "The title or description changed on {hostLabel} while you were editing. Saving now would replace the newer text."
+msgstr "編集中に {hostLabel} でタイトルまたは説明が変更されました。今保存すると、新しいテキストが置き換えられます。"
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "The token budget must be a whole number of tokens."
@@ -40087,6 +40107,10 @@ msgstr "エージェントのテキストを使う"
 #: src/features/marketing/components/tutorials-page.tsx
 msgid "Use the AI memory system to remember preferences, facts, and context across conversations."
 msgstr "AI メモリシステムを使って、会話をまたいで好み、事実、コンテキストを記憶します。"
+
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Use the latest text"
+msgstr "最新のテキストを使う"
 
 #: src/features/auth/components/team/team-settings-dialog.tsx
 msgid "Use the organization's allowed models"

@@ -245,7 +245,14 @@ const PullRequestView = ({
                 host={{ capabilities: host.capabilities, label: host.label, maxReviewers: host.limits.reviewers, noun: requestNoun }}
                 pull={{ address, body: detail.body, bodyTruncated: detail.bodyTruncated, stale: headerStale, state: detail.state, title: detail.title }}
             />
-            <ReviewPanel address={address} capabilities={host.capabilities} headSha={detail.headSha} hostLabel={host.label} />
+            <ReviewPanel
+                address={address}
+                capabilities={host.capabilities}
+                headSha={detail.headSha}
+                hostLabel={host.label}
+                requestNoun={requestNoun}
+                stale={headerStale}
+            />
             {current === undefined ? (
                 <p className="text-muted-foreground text-sm">{t`This host does not offer any view of a ${requestNoun} yet.`}</p>
             ) : (

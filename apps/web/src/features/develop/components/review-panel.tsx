@@ -28,11 +28,16 @@ const ReviewPanel = ({
     capabilities,
     headSha,
     hostLabel,
+    requestNoun,
+    stale = false,
 }: {
     address: PullRequestAddress;
     capabilities: HostCapabilityReportInput;
     headSha: string;
     hostLabel: string;
+    requestNoun: string;
+    /** The page this review is written on is not confirmed current (a refresh was refused, failed or is under way): nothing is posted from it. */
+    stale?: boolean;
 }) => {
     const { t } = useLingui();
     const messages = useReviewMessages(hostLabel);
@@ -165,6 +170,11 @@ const ReviewPanel = ({
     };
 
     const submit = async () => {
+        // A header that may be behind the host's: the draft would be posted against a commit that is no longer the head.
+        if (stale) {
+            return;
+        }
+
         setSubmitting(true);
         setFeedback(null);
 
@@ -242,8 +252,18 @@ const ReviewPanel = ({
             {emulated && (
                 <p className="text-muted-foreground text-xs">{t`${hostLabel} has no batched review: your comments are posted one after another when you submit.`}</p>
             )}
+            {stale && (
+                <p className="text-muted-foreground text-xs" id={`${summaryId}-stale`} role="status">
+                    {t`Submitting waits for the latest state of this ${requestNoun}.`}
+                </p>
+            )}
             <div className="flex flex-wrap items-center gap-2">
-                <Button disabled={locked || ((stored === null || stored === undefined) && !dirty)} onClick={submit}>
+                <Button
+                    aria-describedby={stale ? `${summaryId}-stale` : undefined}
+                    disabled={locked || stale || ((stored === null || stored === undefined) && !dirty)}
+                    focusableWhenDisabled
+                    onClick={submit}
+                >
                     {actions.submit.isPending ? t`Submitting…` : t`Submit review`}
                 </Button>
                 {confirmingDiscard ? (

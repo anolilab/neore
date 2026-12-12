@@ -1043,6 +1043,34 @@ describe("usePullRequestFiles", () => {
         await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] }));
     });
 
+    it("adds the missing commits page when the next page is asked for again after it threw, which a refresh of the listed pages would not", async () => {
+        const comparison = { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) };
+
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ commits: [{ sha: "c1" }], comparison, hasMore: true, page: 1, status: "ok" })
+            .mockRejectedValueOnce(new Error("network"))
+            .mockResolvedValueOnce({ commits: [{ sha: "c2" }], comparison, hasMore: false, page: 2, status: "ok" });
+
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: new QueryClient() }, children);
+        const { result } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(result.current.isFetchNextPageError).toBe(true));
+        expect(result.current.data?.pages).toHaveLength(1);
+
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
+
+        expect(result.current.data?.pages[1]).toMatchObject({ commits: [{ sha: "c2" }], page: 2 });
+        expect(result.current.isError).toBe(false);
+    });
+
     it("hides the commits again when access is restored and then denied the same way on the same comparison, and a retry then fails another way", async () => {
         const settle = async () => {
             // The next response is stamped a moment after the one before it.
