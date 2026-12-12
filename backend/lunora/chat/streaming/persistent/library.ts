@@ -283,6 +283,17 @@ export const setStreamStatus = internalMutation
         }
     });
 
+/**
+ * Whether another live run answers the same prompt as the run `streamId` names. Settling a stopped run finds its pending
+ * row by the prompt's order (`finishStoppedReply`), so with a second run at that order it could take that run's row.
+ */
+export const sharesPromptWithLiveRun = async (ctx: QueryCtx | MutationCtx, threadId: string, streamId: string): Promise<boolean> => {
+    const { page } = await ctx.db.persistentStreams.findMany({ limit: LIVE_STREAM_PAGE, where: { status: { in: ["pending", "streaming"] }, threadId } });
+    const named = page.find((stream) => stream._id === streamId);
+
+    return named !== undefined && page.some((stream) => stream._id !== streamId && stream.messageId === named.messageId);
+};
+
 /** Whether any reply of the thread is still live. */
 export const hasLiveStream = async (ctx: QueryCtx | MutationCtx, threadId: string): Promise<boolean> => {
     const { page } = await ctx.db.persistentStreams.findMany({ limit: 1, where: { status: { in: ["pending", "streaming"] }, threadId } });

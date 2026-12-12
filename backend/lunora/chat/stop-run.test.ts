@@ -125,14 +125,24 @@ describe("stopRun", () => {
 
     it("stops the named run only, and the thread keeps running for the other", async () => {
         const threadId = await runningThread();
-        // Both runs answer the same prompt, so a stop by prompt would end both.
         const first = await insertStream(threadId, "streaming");
-        const second = await insertStream(threadId, "streaming");
+        const second = await insertStream(threadId, "streaming", { messageId: "m2" });
 
         await expect(stopAs(OWNER, { streamId: first, threadId })).resolves.toStrictEqual({ stopped: true });
         expect(await fieldOf(first, "status")).toBe("done");
         expect(await fieldOf(second, "status")).toBe("streaming");
         expect(await fieldOf(threadId, "status")).toBe("running");
+    });
+
+    it("refuses a run that shares its prompt with another live run, and stops neither", async () => {
+        const threadId = await runningThread();
+        // Settling a stop finds the pending row by the prompt's order, which both runs share.
+        const first = await insertStream(threadId, "streaming");
+        const second = await insertStream(threadId, "streaming");
+
+        await expect(stopAs(OWNER, { streamId: first, threadId })).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await fieldOf(first, "status")).toBe("streaming");
+        expect(await fieldOf(second, "status")).toBe("streaming");
     });
 
     it("stops nothing for an id that is not a run of this thread", async () => {

@@ -95,7 +95,7 @@ import { chatLogger, streamLogger } from "../lib/logger";
 import type { RateLimitContext } from "../lib/rate-limiter";
 import { checkRateLimit, createRatelimit, getRateLimitKey, getUserTier } from "../lib/rate-limiter";
 import { mediaJobStamp } from "./media-abandon";
-import { hasLiveStream } from "./streaming/persistent/library";
+import { hasLiveStream, sharesPromptWithLiveRun } from "./streaming/persistent/library";
 import type { FalAudioResponse } from "./lib/fal-media-parsing";
 import { extractFalAudioUrl, resolveFalVideoUrl } from "./lib/fal-media-parsing";
 import { canRunPaidModel, INTERNAL_PREFIX_RE, readRunPlan } from "./lib/agent-run";
@@ -5829,8 +5829,13 @@ export const stopRun = authMutation
     .mutation(async ({ args: { streamId, threadId }, ctx: context }) => {
         const { userId } = context.user;
 
-        // No message: a thread the caller cannot write is not found, as a missing one is.
-        throwUnlessGranted(await threadGateOutcome(context, { level: "write", threadId, userId }));
+        // No message: a thread the caller cannot write is not found, as a missing one is. From the primary, so a revoked grant
+        // that a replica still holds cannot stop a run.
+        throwUnlessGranted(await threadGateOutcome(context, { level: "write", primary: true, threadId, userId }));
+
+        if (await sharesPromptWithLiveRun(context, threadId, streamId)) {
+            throw new LunoraError("CONFLICT", "Another reply to the same message is running. Stop them from the app.");
+        }
 
         const stopped = await context.runMutation(internal.chat.streaming.persistent.library.stopActiveForThread, { streamId, threadId });
         const subAgents = stopped && !(await hasLiveStream(context, threadId)) ? await cancelSubAgentRunsForStop(context, threadId, userId) : 0;
