@@ -2,13 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 
 import { readFilesPage } from "./files-read";
 import type { HostRequest } from "./origin-fetch";
-import { HostApiError } from "./origin-fetch";
 
 const REF = { number: 7, repository: "octo/hello" };
 const request = vi.fn() as unknown as HostRequest;
 const at = (headSha: string, baseSha = "base1", baseBranch = "main") => {
     return { baseBranch, baseSha, headSha };
 };
+const CHANGED = "The pull request changed while its files were read";
 const PAGE = { files: [], hasMore: false, page: 1 };
 
 const driverReading = (...comparisons: ReturnType<typeof at>[]) => {
@@ -34,7 +34,7 @@ describe("readFilesPage", () => {
         ["a retarget", at("h1", "base1", "main"), at("h1", "base1", "release")],
         ["the base moving", at("h1", "base1"), at("h1", "base2")],
     ])("refuses the page when %s happened while the files were read", async (_name, before, after) => {
-        await expect(readFilesPage(driverReading(before, after), request, REF, 1)).rejects.toThrow(HostApiError);
+        await expect(readFilesPage(driverReading(before, after), request, REF, 1)).rejects.toMatchObject({ message: CHANGED, status: 409 });
     });
 
     it("reads the comparison once, after the page, when the first page's comparison is given", async () => {
@@ -46,6 +46,6 @@ describe("readFilesPage", () => {
     });
 
     it("refuses a later page when the pull request is no longer at the first page's comparison", async () => {
-        await expect(readFilesPage(driverReading(at("h2")), request, REF, 2, at("h1"))).rejects.toThrow(HostApiError);
+        await expect(readFilesPage(driverReading(at("h2")), request, REF, 2, at("h1"))).rejects.toMatchObject({ message: CHANGED, status: 409 });
     });
 });
