@@ -277,7 +277,7 @@ export const loadOwnSlugs = internalQuery
     });
 
 /** Distinct skills from outside the plugin that one check looks up: a plugin has at most 9 group chats, so this is generous. */
-const OUTSIDE_SKILL_LOOKUPS = 20;
+const OUTSIDE_SKILL_LOOKUPS = 200;
 
 /** The group chats among `entryKeys` of the install that still name a skill that is gone: a repair finishes partial while any remains. */
 export const groupsNamingGoneSkills = internalMutation
@@ -293,7 +293,8 @@ export const groupsNamingGoneSkills = internalMutation
         const outside = new Map<string, boolean>();
 
         // A skill the owner added from outside the plugin is read; one that is gone from the primary is dead. Past the bound the rest
-        // are not looked up and read as gone, so the install stays partial and a later repair checks again.
+        // are not looked up and read as present: the same groups come in the same order on every call, so reading them as gone would
+        // keep the install partial for good.
         const isGone = async (skillId: string): Promise<boolean> => {
             if (known.has(skillId)) {
                 return false;
@@ -306,7 +307,7 @@ export const groupsNamingGoneSkills = internalMutation
             }
 
             const gone =
-                outside.size >= OUTSIDE_SKILL_LOOKUPS || !(await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: skillId as Id<"skills"> } }));
+                outside.size < OUTSIDE_SKILL_LOOKUPS && !(await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: skillId as Id<"skills"> } }));
 
             outside.set(skillId, gone);
 

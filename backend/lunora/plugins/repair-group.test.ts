@@ -343,7 +343,7 @@ describe("repair of a plugin group chat whose skill was deleted", () => {
         expect(after.map((link) => link.replacedItemId || "")).toEqual(["", "", ""]);
     });
 
-    it("looks up each skill from outside the plugin once however many times the group names it, and no more than a bound", async () => {
+    it("looks up each skill from outside the plugin once however many times the group names it, and reads one that exists as present", async () => {
         await breakSkills([]);
 
         const group = await groupRow();
@@ -402,8 +402,8 @@ describe("repair of a plugin group chat whose skill was deleted", () => {
             return await names.handler({ ...context, db: counting }, { entryKeys: ["group:panel"], installId: install._id, userId: OWNER });
         });
 
-        // 25 distinct outside skills plus the synthesizer naming the first again: the lookups stop at the bound, and the rest read as gone.
-        expect(lookups).toBeLessThanOrEqual(20);
-        expect(result).toEqual(["group:panel"]);
+        // 25 distinct outside skills plus the synthesizer naming the first again: one lookup each, and none of them is gone.
+        expect(lookups).toBe(25);
+        expect(result).toEqual([]);
     });
 });
