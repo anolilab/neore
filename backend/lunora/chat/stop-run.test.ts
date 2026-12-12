@@ -9,6 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
 import { saveEditedSiblingHandler } from "../agent/branches";
+import { saveMessages } from "../agent/client/messages";
 import { addMessagesHandler } from "../agent/messages";
 import { addChunk, insertPersistentStream } from "./streaming/persistent/library";
 
@@ -54,6 +55,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 
 beforeAll(async () => {
     registerModule(registry, "chat_functions", await import("./functions"));
+    registerModule(registry, "agent_messages", await import("../agent/messages"));
     registerModule(registry, "agent_streams", await import("../agent/streams"));
     registerModule(registry, "chat_streaming_persistent_library", await import("./streaming/persistent/library"));
 }, 60_000);
@@ -311,12 +313,14 @@ describe("stopRun", () => {
                 userId: OWNER,
             });
 
-            await addMessagesHandler(context, {
+            // Through the client wrapper the media job calls, so a dropped `takesRunSeq` on the way to `addMessages` fails here.
+            await saveMessages(context, {
                 failPendingSteps: true,
-                messages: [{ message: { content: [{ text: "__IMAGE_GENERATING__", type: "text" }], role: "assistant" }, status: "pending" }],
-                promptMessageId: messages[0]!._id as never,
+                messages: [{ content: [{ text: "__IMAGE_GENERATING__", type: "text" }], role: "assistant" }],
+                metadata: [{ status: "pending" }],
+                promptMessageId: messages[0]!._id,
                 takesRunSeq: true,
-                threadId: threadId as never,
+                threadId,
             });
         });
 
