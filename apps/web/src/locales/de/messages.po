@@ -20301,6 +20301,10 @@ msgstr "Bilder werden geladen"
 msgid "Loading learned procedures…"
 msgstr "Gelernte Vorgehen werden geladen…"
 
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Loading memories…"
+msgstr "Erinnerungen werden geladen…"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "Loading messenger connections..."
 msgstr "Messenger-Verbindungen werden geladen..."
@@ -29647,6 +29651,7 @@ msgstr "wiederholen"
 #: src/features/settings/components/chat/deliver-to-select.tsx
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
+#: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
 #: src/features/workflow/components/nodes/file-node.tsx
@@ -41402,6 +41407,10 @@ msgstr "Dein lokaler Server hat geantwortet, diese Website aber abgelehnt (CORS)
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Your location (e.g., \"New York, USA\", \"Berlin, Germany\")."
 msgstr "Dein Standort (z. B. „New York, USA“, „Berlin, Deutschland“)."
+
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Your memories could not be loaded."
+msgstr "Deine Erinnerungen konnten nicht geladen werden."
 
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your message"

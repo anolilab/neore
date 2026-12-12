@@ -43,9 +43,13 @@ export const useEffectiveSetting = () => {
     const crpc = useCRPC();
     const { t } = useLingui();
     const { data: session } = useAuthSession();
-    const { data: organization } = useAuthActiveOrganization();
+    const { data: organization, error: organizationError, isPending: organizationPending } = useAuthActiveOrganization();
     const userId = session?.user?.id ?? null;
     const organizationId = organization?.id ?? null;
+    // Only a signed-in member has a workspace to look up: a signed-out or anonymous visitor is in personal space at once.
+    const memberLookup = userId !== null && session?.user?.isAnonymous !== true;
+    // No workspace answer yet, or none that could be read: the personal fallback is for a lookup that confirmed no active workspace.
+    const organizationUnknown = memberLookup && organizationId === null && (organizationPending === true || organizationError != null);
     const options = crpc.auth.organization_policy.getOrganizationPolicy.queryOptions({});
     const {
         data: policy,
@@ -59,9 +63,9 @@ export const useEffectiveSetting = () => {
         refetchOnWindowFocus: "always",
         staleTime: 0,
     });
-    const unavailable = organizationId !== null && isError;
+    const unavailable = (organizationId !== null && isError) || (organizationUnknown && organizationPending !== true);
     // The first answer has not arrived: a lock may be there, so nothing is offered for edit yet.
-    const pending = organizationId !== null && isPending && !isError;
+    const pending = (organizationId !== null && isPending && !isError) || (organizationUnknown && organizationPending === true);
 
     return {
         locked: (key: string): boolean => isSettingLocked(policy, key),

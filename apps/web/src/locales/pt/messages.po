@@ -20301,6 +20301,10 @@ msgstr "Carregando imagens"
 msgid "Loading learned procedures…"
 msgstr "Carregando procedimentos aprendidos…"
 
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Loading memories…"
+msgstr "Carregando memórias…"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "Loading messenger connections..."
 msgstr "Carregando conexões de mensageiros..."
@@ -29647,6 +29651,7 @@ msgstr "tentar novamente"
 #: src/features/settings/components/chat/deliver-to-select.tsx
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
+#: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
 #: src/features/workflow/components/nodes/file-node.tsx
@@ -41402,6 +41407,10 @@ msgstr "Seu servidor local respondeu, mas recusou este site (CORS). Permita a or
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Your location (e.g., \"New York, USA\", \"Berlin, Germany\")."
 msgstr "Sua localização (ex.: \"São Paulo, Brasil\", \"Berlim, Alemanha\")."
+
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Your memories could not be loaded."
+msgstr "Não foi possível carregar suas memórias."
 
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your message"

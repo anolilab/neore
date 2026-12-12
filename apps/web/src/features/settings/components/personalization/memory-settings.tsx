@@ -157,7 +157,12 @@ const MemorySettings: FC = () => {
     const memoryListShown = memoryEnabled || memorySwitchOn || (stats?.total ?? 0) > 0;
 
     // Fetch memories list (skip when memory is disabled to avoid unnecessary API calls)
-    const { data: memories, refetch: refetchMemories } = useQuery({
+    const {
+        data: memories,
+        isError: memoriesFailed,
+        isPending: memoriesPending,
+        refetch: refetchMemories,
+    } = useQuery({
         // Read by refetches, not a subscription: a shared bot's label comes from the global `botOwners` table, whose writes
         // on the bot owner's shard never reach a live query (docs/agents/lunora-upstream.md). It is read again whenever the
         // person comes back to the page, and after each change made here (`refresh`).
@@ -357,6 +362,34 @@ const MemorySettings: FC = () => {
     const retired = { total: stats?.retiredCapped === true ? `${String(retiredCount)}+` : retiredCount };
     // Counted by the retired index, so a count of none is none. A failed read is not "none": the erase stays offered.
     const retiredStored = statsFailed || retiredCount > 0;
+    // What stands where the list would be: a list that could not be read says nothing about what is stored, so it is no "none yet".
+    let listNotice: ReactNode;
+
+    if (memories === undefined && memoriesFailed) {
+        listNotice = (
+            <div className="text-muted-foreground flex flex-wrap items-center gap-2 py-2 text-sm" role="alert">
+                {t`Your memories could not be loaded.`}
+                <Button onClick={refresh} size="sm" type="button" variant="outline">
+                    {t`Retry`}
+                </Button>
+            </div>
+        );
+    } else if (memories === undefined && memoriesPending) {
+        listNotice = (
+            <div aria-live="polite" className="text-muted-foreground py-2 text-sm" role="status">
+                {t`Loading memories…`}
+            </div>
+        );
+    } else {
+        listNotice = (
+            <div className="text-muted-foreground py-2 text-sm">
+                {memories && memories.length > 0
+                    ? t`No memories of this type.`
+                    : t`No memories yet. The AI will start learning from your conversations automatically.`}
+            </div>
+        );
+    }
+
     const busy = isDeleting || isUpdating || isPinning;
     const relativeTime = (timestamp: number) => formatRelativeTime(timestamp, t);
 
@@ -494,11 +527,7 @@ const MemorySettings: FC = () => {
                                 ))}
                             </ul>
                         ) : (
-                            <div className="text-muted-foreground py-2 text-sm">
-                                {memories && memories.length > 0
-                                    ? t`No memories of this type.`
-                                    : t`No memories yet. The AI will start learning from your conversations automatically.`}
-                            </div>
+                            listNotice
                         )}
                     </div>
 

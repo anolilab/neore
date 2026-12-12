@@ -20301,6 +20301,10 @@ msgstr "画像を読み込んでいます"
 msgid "Loading learned procedures…"
 msgstr "学習した手順を読み込み中…"
 
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Loading memories…"
+msgstr "メモリを読み込み中…"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "Loading messenger connections..."
 msgstr "メッセンジャー接続を読み込んでいます..."
@@ -29647,6 +29651,7 @@ msgstr "再試行"
 #: src/features/settings/components/chat/deliver-to-select.tsx
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
+#: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
 #: src/features/workflow/components/nodes/file-node.tsx
@@ -41402,6 +41407,10 @@ msgstr "ローカルサーバーは応答しましたが、このサイトを拒
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Your location (e.g., \"New York, USA\", \"Berlin, Germany\")."
 msgstr "所在地（例：「アメリカ、ニューヨーク」「ドイツ、ベルリン」）。"
+
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Your memories could not be loaded."
+msgstr "メモリを読み込めませんでした。"
 
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your message"

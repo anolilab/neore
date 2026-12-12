@@ -235,6 +235,26 @@ describe("a person who left the organization", () => {
         expect(read).toMatchObject({ memoryEnabled: false });
     });
 
+    it("does not let an organization default fill a collaborator's setting whose row lives on their own shard", async () => {
+        const threadId = await run(async (ctx) => await ctx.db.insert("threads", { organizationId: ORG, status: "regular", title: "Filed", userId: USER }));
+
+        // The collaborator's row (memory off) is on another shard: this one holds none for them.
+        await setPolicy(
+            policy({
+                memoryEnabled: { locked: false, value: true },
+                resumeInterruptedRuns: { locked: true, value: false },
+                threadSummariesEnabled: { locked: false, value: true },
+            }),
+        );
+
+        const read = async (userId: string) => await run(async (ctx) => await ctx.runQuery(getUserPreferencesQuery, { threadId, userId }));
+
+        // The owner's own row is here, so the default fills what the owner never chose.
+        expect(await read(USER)).toMatchObject({ memoryEnabled: true, threadSummariesEnabled: true });
+        // The collaborator's choice is unknown: no default, the lock still holds.
+        expect(await read("collaborator")).toMatchObject({ memoryEnabled: false, resumeInterruptedRuns: false, threadSummariesEnabled: false });
+    });
+
     it("takes the thread owner's membership from the caller when the read runs where the thread cannot be read", async () => {
         await run(async (ctx) => await ctx.db.insert("userSettings", { memoryEnabled: true, userId: "collaborator" }));
         await setPolicy(policy({ memoryEnabled: { locked: true, value: false } }));

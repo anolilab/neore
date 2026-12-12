@@ -16,6 +16,9 @@ const harness = vi.hoisted(() => {
             Promise.resolve({ deleted: 0, done: true, left: 0 }),
         ),
         erase: vi.fn((_args: unknown): Promise<EraseResult> => Promise.resolve({ deleted: 0, done: true, left: 0 })),
+        /** While set, the list read fails; while a promise, it waits for it. */
+        listFail: false,
+        listHold: null as Promise<void> | null,
         stats: { byType: {}, capped: false, hasDigests: false, pinned: 0, retired: 0, retiredCapped: false, total: 0 },
         /** While set, the stats read fails. */
         statsFail: false,
@@ -116,7 +119,18 @@ vi.mock("@/lib/lunora/crpc", () => {
                         },
                         listUserMemories: {
                             queryOptions: () => {
-                                return { queryFn: async () => [], queryKey: ["memories"] };
+                                return {
+                                    queryFn: async () => {
+                                        await harness.listHold;
+
+                                        if (harness.listFail) {
+                                            throw new Error("list unavailable");
+                                        }
+
+                                        return [];
+                                    },
+                                    queryKey: ["memories"],
+                                };
                             },
                         },
                         setMemoryPinned: mutation(),
@@ -151,6 +165,7 @@ const { default: MemorySettings } = await import("./memory-settings");
 const NO_COUNT_CONFIRMATION = /^This will permanently delete all memories and their daily digests/;
 const TWO_MEMORIES_CONFIRMATION = /^This will permanently delete all 2 memories/;
 const LEARNING_RESUMES = /start learning fresh/;
+const NO_MEMORIES_YET = /No memories yet/;
 const FOUR_RETIRED_CONFIRMATION = /^This will permanently delete 4 retired memories/;
 const ALL_RETIRED_CONFIRMATION = /^This will permanently delete all retired memories/;
 
@@ -198,6 +213,8 @@ beforeEach(() => {
     policy.locked = new Set();
     policy.unavailable = false;
     harness.stats = { byType: {}, capped: false, hasDigests: false, pinned: 0, retired: 0, retiredCapped: false, total: 0 };
+    harness.listFail = false;
+    harness.listHold = null;
     harness.statsFail = false;
     harness.statsReads = 0;
     harness.clear.mockResolvedValue({ deleted: 0, done: true, left: 0 });
@@ -211,6 +228,34 @@ describe("MemorySettings under an organization policy", () => {
         renderSettings();
 
         expect(await screen.findByText("4 memories")).toBeTruthy();
+    });
+
+    it("says the list is loading, not empty, while stored memories are still being read with both switches off", async () => {
+        const listing = held<void>();
+
+        harness.listHold = listing.promise;
+        harness.stats = { ...harness.stats, total: 4 };
+        renderSettings();
+
+        expect(await screen.findByText("Loading memories…")).toBeTruthy();
+        expect(screen.queryByText(NO_MEMORIES_YET)).toBeNull();
+
+        listing.finish();
+        expect(await screen.findByText(NO_MEMORIES_YET)).toBeTruthy();
+    });
+
+    it("says the list could not be loaded, not that it is empty, and reads it again on Retry", async () => {
+        harness.listFail = true;
+        harness.stats = { ...harness.stats, total: 4 };
+        renderSettings();
+
+        expect(await screen.findByText("Your memories could not be loaded.")).toBeTruthy();
+        expect(screen.queryByText(NO_MEMORIES_YET)).toBeNull();
+
+        harness.listFail = false;
+        fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+        expect(await screen.findByText(NO_MEMORIES_YET)).toBeTruthy();
     });
 
     it("makes the memory switch read-only while the policy locks it", async () => {

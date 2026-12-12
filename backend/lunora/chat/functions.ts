@@ -97,7 +97,7 @@ import { checkRateLimit, createRatelimit, getRateLimitKey, getUserTier } from ".
 import { mediaJobStamp } from "./media-abandon";
 import type { FalAudioResponse } from "./lib/fal-media-parsing";
 import { extractFalAudioUrl, resolveFalVideoUrl } from "./lib/fal-media-parsing";
-import { canRunPaidModel, INTERNAL_PREFIX_RE, readRunPlan } from "./lib/agent-run";
+import { canRunPaidModel, INTERNAL_PREFIX_RE, readRunPlan, setRunOrganizationId } from "./lib/agent-run";
 import { loadOptimizerModel } from "./lib/optimizer-model-rules";
 import { resolveBackgroundModel } from "./lib/background-model";
 import { byokPaysFor, paidModelRefusal } from "./lib/paid-model";
@@ -1781,6 +1781,8 @@ const writeGeneratedTitle = async (
         chargeKey: string;
         expectedTitleDigest?: string;
         force: boolean;
+        /** The space the send came from, for a chat with none of its own: the idle notes the title model reads follow its policy. */
+        organizationId?: string;
         prompt: string;
         promptId?: string;
         /** A regenerate's one-at-a-time claim: when the write is handed to `retryTitleWrite`, that job releases it once the write settles. */
@@ -1841,6 +1843,8 @@ const writeGeneratedTitle = async (
     // admission below, and a lock committed meanwhile must stop the prompt before it is sent.
     const gateway = titleDispatchGateway(context, arguments_.threadId, gatewayFetch(context));
     const agent = await getAgent(model, { gateway: gateway.fetch, modelFilterRules, userId: billedUserId });
+
+    setRunOrganizationId(context, arguments_.organizationId);
 
     const { thread } = await agent.continueThread(context, {
         threadId: arguments_.threadId,
@@ -2137,6 +2141,7 @@ export const autoTitleChargeKey = (threadId: string, jobId: string | undefined):
 export const createTitleChat = internalAction
     .input({
         jobId: v.optional(v.string().max(MAX_LENGTH.id)),
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         prompt: v.string(),
         promptId: v.optional(v.string().max(MAX_LENGTH.id)),
         threadId: v.string(),
@@ -2145,6 +2150,7 @@ export const createTitleChat = internalAction
         await writeGeneratedTitle(context, {
             chargeKey: autoTitleChargeKey(arguments_.threadId, arguments_.jobId),
             force: false,
+            ...(arguments_.organizationId && { organizationId: arguments_.organizationId }),
             prompt: arguments_.prompt,
             promptId: arguments_.promptId,
             threadId: arguments_.threadId,
@@ -2454,6 +2460,8 @@ export const writeThreadCategory = internalMutation
  */
 export const createCategoryChat = internalAction
     .input({
+        /** The space the send came from, for a chat with none of its own (see `createTitleChat`). */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         prompt: v.string(),
         /** The prompt the category is generated from: the claim's key, so a resend's second job never calls the model again. */
         promptId: v.optional(v.string().max(MAX_LENGTH.id)),
@@ -2520,6 +2528,9 @@ export const createCategoryChat = internalAction
 
             const { billedUserId, model, modelFilterRules } = background;
             const agent = await getAgent(model, { gateway: gatewayFetch(context), modelFilterRules, userId: billedUserId });
+
+            setRunOrganizationId(context, arguments_.organizationId);
+
             const { thread } = await agent.continueThread(context, { threadId: arguments_.threadId });
 
             // Read again right before the call: the lock checked above ran before the model setup.

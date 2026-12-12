@@ -12,7 +12,7 @@ import type { Doc } from "../_generated/dataModel";
 import { getThreadRow } from "../agent/branch-rows";
 import { resetForTip, rowsAfterContextReset } from "../agent/context-reset";
 import { estimateContext } from "../agent/thread-compaction";
-import { ownedBy, summariesOf } from "../agent/thread-summaries";
+import { ownedBy, readSummaryForContext, summariesOf } from "../agent/thread-summaries";
 import { replyWindowRows, rowCharacters } from "../agent/handoff-source";
 import { MAX_LENGTH } from "../lib/validators";
 import { attachmentsIn } from "./lib/backup-model";
@@ -122,7 +122,17 @@ export const autoRouteContextOf = async (
 
     if (covered === undefined || compacted === undefined) {
         // `rowCharacters` counts what a tool result returned, so an understated history cannot route a reply to a smaller model.
-        const characters = docs.reduce((sum, row) => sum + rowCharacters(row), 0);
+        const rowsSize = docs.reduce((sum, row) => sum + rowCharacters(row), 0);
+        // A stand-alone idle note is sent beside the rows when the reply's policy lets it be (the reply's own read), so it counts too.
+        const note =
+            thread && !args.stateless && summaries.length > 0
+                ? await readSummaryForContext(ctx, {
+                      ...(args.organizationId && { organizationId: args.organizationId }),
+                      promptMessageId: prompt._id,
+                      threadId: args.threadId,
+                  })
+                : null;
+        const characters = rowsSize + (note && note.boundary === undefined ? note.summary.length : 0);
 
         return { contextTokens: Math.ceil(estimateTokensFromCharacters(characters)), ...found };
     }

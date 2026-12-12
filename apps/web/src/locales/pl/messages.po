@@ -20301,6 +20301,10 @@ msgstr "Wczytywanie obrazów"
 msgid "Loading learned procedures…"
 msgstr "Wczytywanie wyuczonych procedur…"
 
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Loading memories…"
+msgstr "Wczytywanie wspomnień…"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "Loading messenger connections..."
 msgstr "Wczytywanie połączeń z komunikatorami..."
@@ -29647,6 +29651,7 @@ msgstr "ponów"
 #: src/features/settings/components/chat/deliver-to-select.tsx
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
+#: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
 #: src/features/workflow/components/nodes/file-node.tsx
@@ -41402,6 +41407,10 @@ msgstr "Twój serwer lokalny odpowiedział, ale odrzucił tę witrynę (CORS). Z
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Your location (e.g., \"New York, USA\", \"Berlin, Germany\")."
 msgstr "Twoja lokalizacja (np. „Warszawa, Polska”, „Berlin, Niemcy”)."
+
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Your memories could not be loaded."
+msgstr "Nie udało się wczytać Twoich wspomnień."
 
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your message"

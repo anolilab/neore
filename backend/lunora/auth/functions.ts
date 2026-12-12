@@ -1298,7 +1298,8 @@ export const getUserPreferencesQuery = internalQuery
     )
     .query(async ({ args: { organizationId, policyUserId, threadId, userId }, ctx: context }) => {
         // Started beside the settings read, so it adds no wait; it never rejects, so a failed settings read below cannot hide it.
-        const policyRead = readThreadPolicy(context, policyUserId ?? userId, threadId, organizationId);
+        // Without `policyUserId` the read runs on the thread's shard: a collaborator's own row is not here, so a default must not fill it.
+        const policyRead = readThreadPolicy(context, policyUserId ?? userId, threadId, organizationId, policyUserId === undefined ? userId : undefined);
 
         try {
             const userSettings = await context.db

@@ -683,6 +683,71 @@ export const runThreadSummary = internalAction
         return null;
     });
 
+/** The summary a reply is sent for older turns (`getThreadSummaryForContext`), read under the same policy, path and reset checks wherever the reply's size is asked. */
+export const readSummaryForContext = async (
+    ctx: Reader,
+    args: { organizationId?: string; promptMessageId?: Id<"messages">; threadId: Id<"threads"> },
+): Promise<{ boundary?: CompactionBoundary; branched: boolean; summary: string } | null> => {
+    const summaries = await summariesOf(ctx, args.threadId);
+
+    if (summaries.length === 0) {
+        return null;
+    }
+
+    const thread = ownedBy(await ctx.db.get("threads", args.threadId));
+
+    // The same rules as making one: a lock stops reading what is already stored, and an opt-out stops idle summaries.
+    if (!thread || hardBlockerOf(thread) !== null) {
+        return null;
+    }
+
+    const optedIn = await summariesOptedIn(ctx, thread, args.organizationId);
+    const usable = summaries.filter((row) => row.kind === "compact" || optedIn);
+
+    if (usable.length === 0) {
+        return null;
+    }
+
+    let tip: Row | null;
+
+    if (args.promptMessageId) {
+        tip = await getThreadRow(ctx, args.threadId, args.promptMessageId);
+    } else if (thread.activeLeafMessageId) {
+        tip = await resolveLeafRow(ctx, args.threadId, thread.activeLeafMessageId);
+    } else {
+        tip = (await ctx.db.messages.findFirst({ orderBy: [...STORAGE_ORDER_DESC], where: { threadId: args.threadId } })) as Row | null;
+    }
+
+    if (!tip) {
+        return null;
+    }
+
+    // A context reset (`/clear`) ends what the model is told about the older turns: a summary of the turns before it is
+    // not sent, and one made after it is, however much more the older one covers.
+    const reset = await resetForTip(ctx, thread, tip);
+    const onPath = await summariesOnPath(ctx, args.threadId, tip, usable, SUMMARY_READ_REACH_ROWS, reset);
+    const [best] = onPath;
+
+    if (!best) {
+        return null;
+    }
+
+    if (best.summary.kind === "compact") {
+        const boundary: CompactionBoundary = { messageId: best.covered._id, order: best.covered.order, stepOrder: best.covered.stepOrder };
+        // The turns above the compaction's start stay in the notes while the owner keeps idle summaries on (only those
+        // after a reset are on the list).
+        const older = idleSummaryAbove(onPath, best)?.summary.summary;
+
+        return {
+            boundary,
+            branched: thread.activeLeafMessageId !== undefined,
+            summary: older ? `${older}\n\n${best.summary.summary}` : best.summary.summary,
+        };
+    }
+
+    return best.summary.summary === "" ? null : { branched: thread.activeLeafMessageId !== undefined, summary: best.summary.summary };
+};
+
 /**
  * What the agent reads for older turns when answering `promptMessageId` (or the thread's latest row for a prompt
  * not saved yet): the newest summary whose last covered row is an ancestor of that row. `null` is today's
@@ -710,66 +775,7 @@ export const getThreadSummaryForContext = internalQuery
             v.null(),
         ),
     )
-    .query(async ({ args, ctx }) => {
-        const summaries = await summariesOf(ctx, args.threadId);
-
-        if (summaries.length === 0) {
-            return null;
-        }
-
-        const thread = ownedBy(await ctx.db.get("threads", args.threadId));
-
-        // The same rules as making one: a lock stops reading what is already stored, and an opt-out stops idle summaries.
-        if (!thread || hardBlockerOf(thread) !== null) {
-            return null;
-        }
-
-        const optedIn = await summariesOptedIn(ctx, thread, args.organizationId);
-        const usable = summaries.filter((row) => row.kind === "compact" || optedIn);
-
-        if (usable.length === 0) {
-            return null;
-        }
-
-        let tip: Row | null;
-
-        if (args.promptMessageId) {
-            tip = await getThreadRow(ctx, args.threadId, args.promptMessageId);
-        } else if (thread.activeLeafMessageId) {
-            tip = await resolveLeafRow(ctx, args.threadId, thread.activeLeafMessageId);
-        } else {
-            tip = (await ctx.db.messages.findFirst({ orderBy: [...STORAGE_ORDER_DESC], where: { threadId: args.threadId } })) as Row | null;
-        }
-
-        if (!tip) {
-            return null;
-        }
-
-        // A context reset (`/clear`) ends what the model is told about the older turns: a summary of the turns before it is
-        // not sent, and one made after it is, however much more the older one covers.
-        const reset = await resetForTip(ctx, thread, tip);
-        const onPath = await summariesOnPath(ctx, args.threadId, tip, usable, SUMMARY_READ_REACH_ROWS, reset);
-        const [best] = onPath;
-
-        if (!best) {
-            return null;
-        }
-
-        if (best.summary.kind === "compact") {
-            const boundary: CompactionBoundary = { messageId: best.covered._id, order: best.covered.order, stepOrder: best.covered.stepOrder };
-            // The turns above the compaction's start stay in the notes while the owner keeps idle summaries on (only those
-            // after a reset are on the list).
-            const older = idleSummaryAbove(onPath, best)?.summary.summary;
-
-            return {
-                boundary,
-                branched: thread.activeLeafMessageId !== undefined,
-                summary: older ? `${older}\n\n${best.summary.summary}` : best.summary.summary,
-            };
-        }
-
-        return best.summary.summary === "" ? null : { branched: thread.activeLeafMessageId !== undefined, summary: best.summary.summary };
-    });
+    .query(async ({ args, ctx }) => await readSummaryForContext(ctx, args));
 
 /** One thread's stored summaries, for the owner's data export (`gdpr/steps.ts#collectConversations`). Lock does not apply: it is their data. */
 export const listThreadSummariesForExport = internalQuery

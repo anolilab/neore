@@ -171,6 +171,8 @@ export const recoverFinishedReply = async (ctx: Pick<ActionCtx, "runMutation" | 
         extractMemory,
         firstTokenTime: undefined,
         ...(organizationId && { organizationId }),
+        // The owner's membership decides the policy the extraction job reads, as at a normal finish.
+        ...(thread?.userId && { policyUserId: thread.userId }),
         prompt: userPrompt,
         // Relative dates read against the prompt's day, whoever wrote it.
         ...(prompt[0] && { promptAt: prompt[0]._creationTime }),

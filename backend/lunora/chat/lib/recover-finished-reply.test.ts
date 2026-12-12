@@ -77,6 +77,17 @@ describe("recoverFinishedReply organization policy", () => {
     });
 });
 
+describe("recoverFinishedReply policy owner", () => {
+    it("sends the thread owner to the extraction job as it does to the preference read, and none when the thread is unknown", async () => {
+        await recoverFinishedReply(contextWithBot(null, { _id: "t1", organizationId: "org-1", userId: "owner" }) as never, reply);
+        await recoverFinishedReply(contextWithBot(null, undefined) as never, reply);
+
+        expect(shardReads[0]).toEqual({ organizationId: "org-1", policyUserId: "owner", userId: "collaborator" });
+        expect(vi.mocked(afterRun).mock.calls[0]?.[1]).toMatchObject({ organizationId: "org-1", policyUserId: "owner", userId: "collaborator" });
+        expect(vi.mocked(afterRun).mock.calls[1]?.[1]).not.toHaveProperty("policyUserId");
+    });
+});
+
 describe("recoverFinishedReply bot scope", () => {
     it("does not scope a collaborator's recovered memory to a bot they do not own", async () => {
         await recoverFinishedReply(contextWithBot(null, undefined) as never, reply);

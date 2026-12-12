@@ -145,12 +145,28 @@ export const readRunPolicy = async (context: Pick<QueryCtx, "db">, userId: strin
     }
 };
 
-/** `readRunPolicy` for the space of a thread when one is named (`policyOrganizationOf`), else for `startedIn`. A thread that cannot be read is a failed lookup, not a chat with no organization. */
+/** The policy with its defaults dropped: only the locks remain, for a reader that cannot see what the person chose. */
+const locksOnly = (policy: RunPolicy): RunPolicy => {
+    if (policy.kind !== "policy") {
+        return policy;
+    }
+
+    const settings = Object.fromEntries(Object.entries(policy.policy.settings ?? {}).filter(([, entry]) => entry?.locked === true));
+
+    return { kind: "policy", policy: { ...policy.policy, settings } };
+};
+
+/**
+ * `readRunPolicy` for the space of a thread when one is named (`policyOrganizationOf`), else for `startedIn`. A thread that cannot be read is a failed lookup, not a chat with no organization.
+ * `sender`: the person whose stored settings the caller reads on THIS shard. When the thread is someone else's, their row lives on
+ * their own shard and an absent one here says nothing about their choice, so a default must not fill it: only the locks apply.
+ */
 export const readThreadPolicy = async (
     context: Pick<QueryCtx, "db">,
     userId: string,
     threadId: Doc<"threads">["_id"] | undefined,
     startedIn: string | null | undefined,
+    sender?: string,
 ): Promise<RunPolicy> => {
     let thread: Awaited<ReturnType<typeof context.db.get<"threads">>> | null = null;
 
@@ -163,7 +179,9 @@ export const readThreadPolicy = async (
         }
     }
 
-    return await readRunPolicy(context, thread?.userId ?? userId, policyOrganizationOf(thread, startedIn));
+    const policy = await readRunPolicy(context, thread?.userId ?? userId, policyOrganizationOf(thread, startedIn));
+
+    return sender !== undefined && thread && thread.userId !== sender ? locksOnly(policy) : policy;
 };
 
 /**
