@@ -23,7 +23,7 @@ import { gitEnvironment, SIGN_MARGIN_MS } from "./clone";
 /** The longest a commit and push may take, whatever the call allows. */
 export const COMMIT_TIMEOUT_MS = 4 * 60_000;
 /** The most the bookkeeping after a push may take. */
-const RECORD_TIMEOUT_MS = 10_000;
+const RECORD_TIMEOUT_MS = 3000;
 /** The longest one git step may take. */
 const STEP_TIMEOUT_MS = 90_000;
 /** The most output read from one git step: a list of staged paths. */
@@ -56,7 +56,7 @@ const DEFAULT_BRANCH_NAMES = new Set(["dev", "develop", "development", "main", "
 /** Hosts a push may go to: the same short list a clone may name, over https, without credentials, port or query. */
 const REMOTE_HOSTS = new Set(["bitbucket.org", "codeberg.org", "github.com", "gitlab.com"]);
 const SEGMENT = /^[\w.-]{1,100}$/u;
-const ORIGIN_PREFIX = /^origin\//u;
+const ORIGIN_HEADS_PREFIX = "refs/remotes/origin/";
 const HEADS_PREFIX = "refs/heads/";
 const TRAILING_NEWLINE = /\n$/u;
 /** The longest branch name, in bytes: the signed detail (branch, commit id, address) must fit `acp_commit.rs#DETAIL_MAX`. */
@@ -329,8 +329,10 @@ const requireBranch = async (run: Run): Promise<string> => {
         throw new Error(BRANCH_UNREPORTABLE);
     }
 
-    const named = await run(["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"]);
-    const defaultBranch = named.code === 0 ? named.stdout.trim().replace(ORIGIN_PREFIX, "") : "";
+    // The full ref: a tag that shares the short name makes `--short` print `remotes/origin/<name>`, which would pass for another branch.
+    const named = await run(["symbolic-ref", "-q", "refs/remotes/origin/HEAD"]);
+    const namedRef = named.stdout.replace(TRAILING_NEWLINE, "");
+    const defaultBranch = named.code === 0 && namedRef.startsWith(ORIGIN_HEADS_PREFIX) ? namedRef.slice(ORIGIN_HEADS_PREFIX.length) : "";
 
     // A repository that does not name its default branch (`git remote set-head origin -a`) is refused: a commit and push to a default branch
     // this app cannot recognise would go straight to it.
@@ -503,6 +505,11 @@ const stageAndCommit = async (run: Run, folder: string, request: CommitRequest):
 
     // `--only` commits these paths and leaves any other staged change; nothing is skipped (`--no-verify` is never passed).
     if ((await exitOf(run, ["commit", "--only", "-m", request.message, "--", ...changes.all], { untilDeadline: true })) !== 0) {
+        // Only what `add` staged above, and none of it was staged before (a file staged in part is refused): the index goes back as it was.
+        if (changes.toAdd.length > 0) {
+            await exitOf(run, ["reset", "-q", "--", ...changes.toAdd]);
+        }
+
         throw new Error(COMMIT_FAILED);
     }
 

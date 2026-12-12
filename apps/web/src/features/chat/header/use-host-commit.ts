@@ -130,7 +130,14 @@ const useHostCommit = (threadId: string) => {
         }
 
         setStopFailed(false);
-        stop.mutate({ callId, threadId: threadId as Id<"threads"> }, { onError: () => setStopFailed(true) });
+        stop.mutate(
+            { callId, threadId: threadId as Id<"threads"> },
+            {
+                onError: () => setStopFailed(true),
+                // A resolved refusal queued no stop: "done" means the commit is over and the status read says so.
+                onSuccess: (result) => setStopFailed(!result.sent && result.reason !== "done"),
+            },
+        );
     };
 
     const reset = () => {

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { CommitRequest, Git, GitResult } from "./commit";
 import {
@@ -39,6 +39,20 @@ const RENAME = /^R\d*\ta\.txt\trenamed\.txt$/u;
 const FORCE_OR_TAGS = /--force|-f |\+HEAD|--tags/u;
 const folders: string[] = [];
 
+// The code under test drops every `GIT_*` variable, so its real git steps read the developer's own config from here: point it at nothing.
+let home = "";
+
+beforeAll(async () => {
+    home = await mkdtemp(path.join(tmpdir(), "commit-home-"));
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("XDG_CONFIG_HOME", path.join(home, ".config"));
+});
+
+afterAll(async () => {
+    vi.unstubAllEnvs();
+    await rm(home, { force: true, recursive: true });
+});
+
 afterEach(async () => {
     const made = [...folders];
 
@@ -46,9 +60,18 @@ afterEach(async () => {
     await Promise.all(made.map(async (folder) => await rm(folder, { force: true, recursive: true })));
 });
 
+const LOCATION_VARIABLES = new Set(["GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_WORK_TREE"]);
+
+/** The environment of a fixture step: the temp repository only, and no config of the developer's. */
+const fixtureEnvironment = (): NodeJS.ProcessEnv => {
+    const kept = Object.entries(process.env).filter(([name]) => !LOCATION_VARIABLES.has(name));
+
+    return { ...Object.fromEntries(kept), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+};
+
 const git = (cwd: string, ...args: string[]): string =>
     // eslint-disable-next-line sonarjs/no-os-command-from-path -- the person's own git, run in a temp folder of the test
-    execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
+    execFileSync("git", args, { cwd, encoding: "utf8", env: fixtureEnvironment() });
 
 /**
  * A repository on branch `feature` whose only commit is also on a remote branch, with origin set to a github address, one tracked
@@ -298,6 +321,7 @@ describe(commitAndPush, () => {
 
         await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(COMMIT_FAILED);
         expect(pushes.calls).toHaveLength(0);
+        expect(git(folder, "diff", "--cached", "--name-only")).toBe("");
     });
 
     it("does not push a commit a hook has widened to a file that was not chosen", async () => {
@@ -338,6 +362,17 @@ describe(commitAndPush, () => {
 
         await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(HOOK_CHANGED_COMMIT);
         expect(pushes.calls).toHaveLength(0);
+    });
+
+    it("refuses the repository's default branch even when a tag has the default's short name", async () => {
+        const folder = await makeRepo({ branch: "stable" });
+
+        git(folder, "update-ref", "refs/remotes/origin/stable", "HEAD");
+        git(folder, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/stable");
+        git(folder, "tag", "origin/stable");
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(folder), withPush({ calls: [] }))).rejects.toThrow(DEFAULT_BRANCH);
     });
 
     it("does not let a replacement of the parent hide a changed file from the checks", async () => {

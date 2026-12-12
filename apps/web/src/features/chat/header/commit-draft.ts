@@ -86,6 +86,8 @@ const textOf = (message: DraftMessage): string =>
         .map((part) => part.text)
         .join("\n");
 
+const JSON_FENCE = /```json/gu;
+
 const isPlain = (value: unknown, max: number): value is string => typeof value === "string" && value.trim() !== "" && value.length <= max;
 
 /** The json object at the start of a fenced block: it ends at a closing fence that leaves valid json, so a fence inside a string is not the end. */
@@ -108,10 +110,11 @@ const jsonBefore = (part: string): Record<string, unknown> | undefined => {
 
 /** The commit and pull request text in an agent's reply: its last fenced json block of the exact shape, or `undefined`. */
 export const parseDraft = (text: string): CommitDraft | undefined => {
-    const parts = text.split("```json").slice(1);
+    // Each opening fence in turn, the last first: a description may hold a ```json fence of its own, which is then tried as an opening too.
+    const openings = [...text.matchAll(JSON_FENCE)].map((match) => match.index + match[0].length);
 
-    for (const part of parts.toReversed()) {
-        const value = jsonBefore(part);
+    for (const opening of openings.toReversed()) {
+        const value = jsonBefore(text.slice(opening));
 
         if (
             value !== undefined &&

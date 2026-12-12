@@ -90,6 +90,13 @@ describe(parseDraft, () => {
         expect(parseDraft(reply(json))).toStrictEqual({ body, commit: "fix: a", title: "Fix a" });
     });
 
+    it("reads a description that holds a json fence of its own", () => {
+        const body = `Example:\n${FENCE}json\n{}\n${FENCE}\nDone.`;
+        const json = JSON.stringify({ body, commit: "fix: a", title: "Fix a" });
+
+        expect(parseDraft(reply(json))).toStrictEqual({ body, commit: "fix: a", title: "Fix a" });
+    });
+
     it("skips a fenced block that is valid json but no draft, and reads the earlier one", () => {
         const text = `${reply(GOOD)}\n${FENCE}json\nnull\n${FENCE}\n${FENCE}json\n[1]\n${FENCE}`;
 

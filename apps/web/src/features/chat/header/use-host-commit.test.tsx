@@ -14,6 +14,7 @@ import useHostCommit, { COMMIT_POLL_MS } from "./use-host-commit";
 const backend = vi.hoisted(() => {
     return {
         cancelFails: false,
+        cancelRefused: false,
         cancels: [] as unknown[],
         openPullRequest: undefined as ((args: unknown) => Promise<unknown>) | undefined,
         opened: [] as unknown[],
@@ -51,7 +52,7 @@ vi.mock("@/lib/lunora/crpc", async () => {
                                             throw new Error("network");
                                         }
 
-                                        return { sent: true };
+                                        return backend.cancelRefused ? { reason: "busy", sent: false } : { sent: true };
                                     },
                                 };
                             },
@@ -98,6 +99,7 @@ const INPUT = { message: "fix: a", paths: ["a.ts"] };
 
 beforeEach(() => {
     backend.cancelFails = false;
+    backend.cancelRefused = false;
     backend.cancels = [];
     backend.opened = [];
     backend.reads = 0;
@@ -239,6 +241,21 @@ describe("useHostCommit", () => {
             result.current.cancel();
         });
         await waitFor(() => expect(result.current.stopFailed).toBe(false));
+    });
+
+    it("says so when the backend answers that no stop was queued", async () => {
+        backend.cancelRefused = true;
+
+        const { result } = mount();
+
+        act(() => {
+            result.current.start(INPUT);
+        });
+        await waitFor(() => expect(result.current.state.kind).toBe("running"));
+        act(() => {
+            result.current.cancel();
+        });
+        await waitFor(() => expect(result.current.stopFailed).toBe(true));
     });
 
     it("drops the answer of a pull request opened for a commit the person has since left", async () => {
