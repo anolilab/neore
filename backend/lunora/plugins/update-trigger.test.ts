@@ -477,6 +477,27 @@ describe("rewriting a trigger of any type", () => {
         expect(routes.set.filter((id) => id === result.triggerId).length).toBeGreaterThan(0);
     });
 
+    it("leaves the link naming the old trigger and its hash when the old trigger's delete throws", async () => {
+        const { installId, triggerId } = await installedWith(DAILY);
+        const [before] = await run(async (context) => {
+            const { page } = await context.db.pluginItems.findMany({ consistency: "primary", where: { installId } });
+
+            return page;
+        });
+
+        deleteProbe.fail = true;
+        await expect(rewrite(installId, HOOK)).rejects.toThrow("delete failed");
+        deleteProbe.fail = false;
+
+        const [link] = await run(async (context) => {
+            const { page } = await context.db.pluginItems.findMany({ consistency: "primary", where: { installId } });
+
+            return page;
+        });
+
+        expect(link).toMatchObject({ contentHash: before.contentHash, itemId: triggerId });
+    });
+
     it("writes no route for a trigger that is gone when the job runs", async () => {
         await run(async (context) => await context.runMutation(writeTriggerRoute, { triggerId: "missing" }));
 
