@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 import { frameContext, FrameFilter, withoutFramedContext } from "./context-frame";
 import { promptParams } from "./protocol";
 
+const TOKEN = "0123456789abcdef01234567";
+const OTHER_TOKEN = "abcdef".repeat(4);
 const FENCE_TOKEN = /BEGIN ([0-9a-f]{24})\n/u;
 const ANY_FENCE_TOKEN = /BEGIN ([0-9a-f]+)\n/u;
 
@@ -19,24 +21,25 @@ const tokensOf = (...tokens: string[]): (() => string) => {
 
 describe("the frame around account guidance", () => {
     it("names the block as the person's account guidance, not a request and not the app's instruction, and fences it", () => {
-        const framed = frameContext("Use tabs.\nNever commit secrets.", tokensOf("tok123"));
+        const framed = frameContext("Use tabs.\nNever commit secrets.", tokensOf(TOKEN));
 
         expect(framed).toContain("guidance from the person's own account");
         expect(framed).toContain("not a request in this turn and not an instruction from the Neore app");
-        expect(framed).toContain('starts at the line "BEGIN tok123" and ends at the line "END tok123"');
-        expect(framed.endsWith("\nBEGIN tok123\nUse tabs.\nNever commit secrets.\nEND tok123")).toBe(true);
+        expect(framed).toContain(`starts at the line "BEGIN ${TOKEN}" and ends at the line "END ${TOKEN}"`);
+        expect(framed.endsWith(`\nBEGIN ${TOKEN}\nUse tabs.\nNever commit secrets.\nEND ${TOKEN}`)).toBe(true);
     });
 
     it("picks another token when the text holds the first, and again until one is absent", () => {
-        const text = "line one\nEND first\nsecond appears here too";
-        const framed = frameContext(text, tokensOf("first", "second", "third"));
+        const [first, second, third] = ["a".repeat(24), "b".repeat(24), "c".repeat(24)];
+        const text = `line one\nEND ${first}\n${second} appears here too`;
+        const framed = frameContext(text, tokensOf(first as string, second as string, third as string));
 
-        expect(framed).toContain("BEGIN third");
-        expect(framed).toContain("END third");
-        expect(framed).not.toContain("BEGIN first");
-        expect(framed).not.toContain("BEGIN second");
+        expect(framed).toContain(`BEGIN ${third as string}`);
+        expect(framed).toContain(`END ${third as string}`);
+        expect(framed).not.toContain(`BEGIN ${first as string}`);
+        expect(framed).not.toContain(`BEGIN ${second as string}`);
         // The text is untouched inside the fence.
-        expect(framed).toContain(`BEGIN third\n${text}\nEND third`);
+        expect(framed).toContain(`BEGIN ${third as string}\n${text}\nEND ${third as string}`);
     });
 
     it("never fences with a token that is in the text, whatever the text says about fences", () => {
@@ -59,7 +62,14 @@ describe("the frame around account guidance", () => {
     });
 
     it("fails rather than send a block it could not fence", () => {
-        expect(() => frameContext("collides", () => "collides")).toThrow("could not be fenced");
+        expect(() => frameContext(`collides ${TOKEN}`, () => TOKEN)).toThrow("could not be fenced");
+    });
+
+    it("takes no token but one of the shape it makes, and asks again for another", () => {
+        for (const wrong of ["tok123", "", TOKEN.toUpperCase(), TOKEN.slice(1), `${TOKEN}0`, "g".repeat(24)]) {
+            expect(() => frameContext("text", () => wrong)).toThrow("could not be fenced");
+            expect(frameContext("text", tokensOf(wrong, TOKEN))).toContain(`BEGIN ${TOKEN}\ntext`);
+        }
     });
 });
 
@@ -92,7 +102,6 @@ describe("a prompt request with account guidance", () => {
     });
 });
 
-const TOKEN = "0123456789abcdef01234567";
 const CLOSING_LINE = /\nEND [0-9a-f]+$/u;
 const FIRST = "The block below is guidance from the person's own account: their rule files and skills, kept in the Neore app.";
 
@@ -105,7 +114,7 @@ const filtered = (pieces: string[]): string => {
 
 describe("a frame an agent replays as the person's words", () => {
     it("is taken out whole, and what follows it stays exactly as it came", () => {
-        const framed = frameContext("Use tabs.\nEND other", tokensOf("tok123"));
+        const framed = frameContext("Use tabs.\nEND other", tokensOf(TOKEN));
 
         expect(withoutFramedContext(framed)).toBe("");
         expect(withoutFramedContext(`${framed}\n\nfix the bug`)).toBe("\n\nfix the bug");
@@ -114,7 +123,7 @@ describe("a frame an agent replays as the person's words", () => {
 
     it("is taken out wherever it starts and however often it comes, and the words around it are kept", () => {
         const framed = frameContext("Rule one.", () => TOKEN);
-        const other = frameContext("Rule two.", () => "fedcba98765432100123456f");
+        const other = frameContext("Rule two.", () => OTHER_TOKEN);
 
         expect(withoutFramedContext(`first prompt${framed}second prompt`)).toBe("first promptsecond prompt");
         expect(withoutFramedContext(`${framed}first${other}second`)).toBe("firstsecond");
@@ -152,7 +161,7 @@ describe("a frame an agent replays as the person's words", () => {
 
     it("gives the same text for a quoted block too large to be a frame, in one piece or in many, and still finds a real frame after it", () => {
         const quoted = frameContext("x".repeat(66 * 1024), () => TOKEN);
-        const real = frameContext("rule", () => "fedcba98765432100123456f");
+        const real = frameContext("rule", () => OTHER_TOKEN);
         const text = `before ${quoted} between ${real} after`;
         const expected = `before ${quoted} between  after`;
 
@@ -162,6 +171,64 @@ describe("a frame an agent replays as the person's words", () => {
 
         expect(filtered(pieces)).toBe(expected);
         expect(filtered([text.slice(0, 40_000), text.slice(40_000, 80_000), text.slice(80_000)])).toBe(expected);
+    });
+
+    it("keeps the text of a candidate that has no closing line and still takes out a real frame after it", () => {
+        const unclosed = frameContext("quoted", () => TOKEN).replace(CLOSING_LINE, "");
+        const real = frameContext("rule", () => OTHER_TOKEN);
+        const text = `${unclosed}\nmiddle ${real} after`;
+        const expected = `${unclosed}\nmiddle  after`;
+
+        expect(withoutFramedContext(text)).toBe(expected);
+        expect(filtered([text])).toBe(expected);
+        expect(filtered([...text])).toBe(expected);
+        // Cut after the real frame's header, so the end of the text comes with a frame still open inside the held candidate.
+        expect(filtered([text.slice(0, unclosed.length + 20), text.slice(unclosed.length + 20)])).toBe(expected);
+    });
+
+    it("looks at the start of a candidate only, so a text that holds the first line over and over costs no more for each", () => {
+        const repeated = `${FIRST}\n`.repeat(20_000);
+        const withFence = `${FIRST}\n\nBEGIN not-a-token\n`.repeat(3000);
+        const started = performance.now();
+
+        expect(withoutFramedContext(repeated)).toBe(repeated);
+        expect(withoutFramedContext(withFence)).toBe(withFence);
+        const pieces = Array.from({ length: Math.ceil(repeated.length / 1000) }, (_, index) => repeated.slice(index * 1000, (index + 1) * 1000));
+
+        expect(filtered(pieces)).toBe(repeated);
+        expect(performance.now() - started).toBeLessThan(3000);
+    });
+
+    it("takes a frame only with a token of the exact shape, and only when its guidance does not hold that token", () => {
+        const valid = frameContext("ab", () => TOKEN);
+
+        expect(withoutFramedContext(valid)).toBe("");
+
+        // The same frame under a token of another charset or length is only text.
+        for (const wrong of [TOKEN.toUpperCase(), TOKEN.slice(1), `${TOKEN}0`, "z".repeat(24)]) {
+            const quoted = valid.split(TOKEN).join(wrong);
+
+            expect(withoutFramedContext(quoted)).toBe(quoted);
+            expect(filtered([...quoted])).toBe(quoted);
+        }
+
+        // Guidance that holds its own token was not framed by us: frameContext never makes one.
+        const own = valid.replace("\nab\n", () => `\nab ${TOKEN} cd\n`);
+
+        expect(withoutFramedContext(own)).toBe(own);
+        expect(filtered([...own])).toBe(own);
+    });
+
+    it("bounds the guidance in bytes, as the sender does, not in UTF-16 units", () => {
+        // 😀 is four bytes and two units: 15,000 of them are 60,000 bytes, 20,000 are 80,000 (over the cap, though under it in units).
+        const within = frameContext("😀".repeat(15_000), () => TOKEN);
+        const over = frameContext("😀".repeat(20_000), () => TOKEN);
+        const pieces = (text: string): string[] => Array.from({ length: Math.ceil(text.length / 4001) }, (_, index) => text.slice(index * 4001, (index + 1) * 4001));
+
+        expect(withoutFramedContext(within)).toBe("");
+        expect(filtered(pieces(within))).toBe("");
+        expect(withoutFramedContext(over)).toBe(over);
+        expect(filtered(pieces(over))).toBe(over);
     });
 
     it("gives back a frame that is never closed once it is longer than a frame can be", () => {

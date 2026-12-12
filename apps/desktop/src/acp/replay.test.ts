@@ -86,7 +86,7 @@ describe("ReplayCollector", () => {
 
     it("drops the guidance frame an agent replays in pieces, however it is cut, and keeps what was typed", () => {
         const framed = frameContext("Project rule: use tabs.", () => "0123456789abcdef01234567");
-        const cuts = [[20], [framed.indexOf("BEGIN") + 3], [framed.length - 4], [10, framed.length - 12, framed.length]];
+        const cuts = [[], [20], [framed.indexOf("BEGIN") + 3], [framed.length - 4], [10, framed.length - 12, framed.length]];
 
         for (const at of cuts) {
             const collector = new ReplayCollector(ID);
@@ -153,16 +153,6 @@ describe("ReplayCollector", () => {
             "The block below is guidance from the person's own account: their rule files and skills, kept in the Neore app.\n\nBEGIN abc\nmy notes\nEND abc\nand more",
             "The block",
         ]);
-    });
-
-    it("does not save the guidance block the desktop sent beside a prompt as something the person said", () => {
-        const collector = new ReplayCollector(ID);
-
-        say(collector, "user_message_chunk", text(frameContext("Project rule: use tabs.")), { messageId: "m1" });
-        say(collector, "user_message_chunk", text("fix the bug"), { messageId: "m1" });
-        say(collector, "agent_message_chunk", text("Done."));
-
-        expect(collector.result().turns).toEqual([{ reasoning: "", text: "Done.", user: "fix the bug" }]);
     });
 
     it("makes a turn of each user message and the agent's words that follow", () => {

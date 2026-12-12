@@ -711,6 +711,38 @@ describe("a send with account guidance", () => {
         expect(await deliverHeld(commands, "c1", GUIDED)).toBe("accepted");
     });
 
+    it("marks a revocation pending before its write starts, and not pending once it is written", async () => {
+        const commands = make([], { apply: () => HELD });
+
+        await deliverHeld(commands, "c1", GUIDED);
+
+        const writing = commands.finished("c1", true);
+
+        // Not awaited yet: a check made while the write is under way must see it.
+        expect(commands.revocationsPending).toBe(true);
+        await writing;
+        expect(commands.revocationsPending).toBe(false);
+    });
+
+    it("tells the applier the guidance epoch the core prepared the call under", async () => {
+        const seen: (number | undefined)[] = [];
+        const commands = new HostCommands({
+            apply: (_command, call) => {
+                seen.push(call.guidanceEpoch);
+
+                return "accepted";
+            },
+            core: fakeCore({ guidanceEpoch: 7 }),
+            log: () => undefined,
+            receiptFile,
+        });
+
+        await deliverHeld(commands, "c1", GUIDED);
+        // A core that says nothing leaves it out.
+        await make([], { file: path.join(directory, "other.json") }).execute(envelopeFor("c2"), "sig");
+        expect(seen).toEqual([7]);
+    });
+
     it("answers a send that was accepted and is held from its receipt when it is delivered again after the switch went off", async () => {
         const applied: AcpCommand[] = [];
         const commands = make(applied, { apply: () => HELD });

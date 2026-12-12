@@ -110,6 +110,11 @@ export declare class DeviceCore {
    * No folder is touched, so it is cheap enough to ask right before a message is handed to an agent.
    */
   acpContextAllowed(deviceId?: string | undefined | null): boolean
+  /**
+   * The epoch of the guidance consent as saved now: it moves with every pairing, unpair and change of a guidance switch.
+   * A prepared call carries the one it was judged under (`acpPrepare`), and is dropped at dispatch if this is another.
+   */
+  guidanceEpoch(): number
   /** Applies a `SettingsUpdate` (JSON). Validation is in Rust. */
   settingsUpdate(update: string): string
   /** The registered coding agents and the names of their environment variables, never the values (JSON). */

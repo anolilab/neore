@@ -106,6 +106,9 @@ pub struct DeviceState {
     /// Bumped by every pairing (a re-pair of the same device included) and every unpair, under the save lock. What the person
     /// confirmed while one pairing was in force carries it, so a confirmation is never applied under another.
     pairing_epoch: AtomicU64,
+    /// Bumped, under the save lock, by every pairing and unpair and by every change of a guidance switch (the computer's or a
+    /// server's), so a call remembers it when it is prepared and sees at dispatch that the consent it was judged under is gone.
+    guidance_epoch: AtomicU64,
     prompts: Arc<Prompts>,
     settings: Mutex<Settings>,
     settings_path: PathBuf,
@@ -182,6 +185,7 @@ impl DeviceState {
             save_lock: Mutex::default(),
             generation: AtomicU64::new(0),
             pairing_epoch: AtomicU64::new(0),
+            guidance_epoch: AtomicU64::new(0),
             nonces: Mutex::new(NonceSet::persisted(
                 &data_dir.join("device-nonces.json"),
                 now_ms(),
@@ -394,6 +398,7 @@ impl DeviceState {
             });
             settings.allow_rules.clear();
             self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
+            self.guidance_epoch.fetch_add(1, Ordering::SeqCst);
             // Consent to send an account's skills and rules to local agents is that account's: a new pairing asks again, for
             // this computer and for the servers it keeps (a re-pair of the same device keeps them).
             settings.acp_context = false;
@@ -425,8 +430,20 @@ impl DeviceState {
         }
     }
 
+    /// The epoch of the guidance consent as saved now. A call prepared under an older one was judged under consent that has gone.
+    pub fn guidance_epoch(&self) -> u64 {
+        self.guidance_epoch.load(Ordering::SeqCst)
+    }
+
     pub fn settings_view(&self) -> SettingsView {
+        // The settings and the epoch are read under the lock every change of them is made under, so a view never shows one pairing's
+        // account beside another's epoch.
+        let guard = self.save_lock.lock().unwrap();
         let settings = self.settings();
+        let pairing_epoch = self.pairing_epoch.load(Ordering::SeqCst);
+
+        drop(guard);
+
         let hosts = self.host_views(&settings);
 
         SettingsView {
@@ -443,7 +460,7 @@ impl DeviceState {
             mcp_status: mcp_status(&settings),
             mcp_servers: settings.mcp_servers.clone(),
             paired: settings.pairing.is_some(),
-            pairing_epoch: self.pairing_epoch.load(Ordering::SeqCst),
+            pairing_epoch,
             require_shell_sandbox: !settings.allow_unsandboxed_shell,
             roots: settings.roots.clone(),
             shell_network: settings.shell_network_tier(),
@@ -551,6 +568,8 @@ impl DeviceState {
                 );
             }
 
+            let consent_before = consent_of(settings);
+
             if let Some(roots) = update.roots {
                 settings.roots = validate_roots(&roots)?;
             }
@@ -610,6 +629,10 @@ impl DeviceState {
                 settings.allow_rules.clear();
                 settings.acp_context = false;
                 self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
+            }
+
+            if consent_of(settings) != consent_before {
+                self.guidance_epoch.fetch_add(1, Ordering::SeqCst);
             }
 
             Ok(())
@@ -1485,6 +1508,18 @@ pub struct SettingsUpdate {
     pub shell_network: Option<NetworkTier>,
     #[serde(default)]
     pub unpair: bool,
+}
+
+/// Every guidance switch as it stands: the computer's, then each server's by device id.
+fn consent_of(settings: &Settings) -> (bool, Vec<(String, bool)>) {
+    (
+        settings.acp_context,
+        settings
+            .hosts
+            .iter()
+            .map(|host| (host.device_id.clone(), host.acp_context))
+            .collect(),
+    )
 }
 
 /// Validates a new folder list: existing folders, canonical, never a filesystem root
@@ -3134,6 +3169,7 @@ mod tests {
             }),
         ));
         let epoch_before = state.settings_view().pairing_epoch;
+        let guidance_before = state.guidance_epoch();
         let input = json!({ "path": "a.txt" });
         let settings = state.settings();
         let old = settings.pairing.clone().unwrap();
@@ -3156,6 +3192,8 @@ mod tests {
         assert!(!state.settings().acp_context);
         // A confirmation read before this pairing is not good for it, though the device is the same.
         assert!(state.settings_view().pairing_epoch > epoch_before);
+        // A call prepared before the pairing is judged under consent that has gone, though the device is the same.
+        assert!(state.guidance_epoch() > guidance_before);
         // The same device keeps its servers, and each is asked again too; the window and the site are told.
         assert_eq!(state.settings().hosts.len(), 1);
         assert!(!state.settings().hosts[0].acp_context);
@@ -3168,6 +3206,64 @@ mod tests {
         assert!(!state.approval_holds(planned, ("fs_read", &input, false), &action, false, &old));
         assert!(!state.approval_holds(planned, ("fs_read", &input, false), &action, true, &old));
         assert!(state.settings().allow_rules.is_empty());
+    }
+
+    /// The settings view takes the lock every settings change is made under: it never reads one pairing's settings beside the epoch of
+    /// the next.
+    #[test]
+    fn the_settings_view_waits_for_a_change_in_progress() {
+        use std::sync::mpsc::{channel, RecvTimeoutError};
+        use std::time::Duration;
+
+        let (state, _dir, _) = paired_state_as("view-lock", "dev-view-lock");
+        let (sent, view) = channel();
+
+        std::thread::scope(|scope| {
+            let guard = state.save_lock.lock().unwrap();
+
+            scope.spawn(|| {
+                let _ = sent.send(state.settings_view().pairing_epoch);
+            });
+
+            assert_eq!(
+                view.recv_timeout(Duration::from_millis(100)),
+                Err(RecvTimeoutError::Timeout)
+            );
+            drop(guard);
+            assert!(view.recv_timeout(Duration::from_secs(10)).is_ok());
+        });
+    }
+
+    /// A call remembers the guidance epoch it was prepared under, which moves with every pairing, unpair and change of a switch:
+    /// an off and on again, or a pairing, between the prepare and the dispatch is seen as a changed epoch.
+    #[test]
+    fn the_guidance_epoch_moves_with_each_switch_change_and_each_pairing() {
+        let (state, _dir, _) = paired_state_as("guidance-epoch", "dev-guidance-epoch");
+        let set = |on: bool| {
+            state
+                .settings_update(serde_json::from_value(json!({ "acpContext": on })).unwrap())
+                .unwrap();
+        };
+        let start = state.guidance_epoch();
+
+        set(true);
+        let on = state.guidance_epoch();
+        assert!(on > start);
+
+        // The same value again is no change.
+        set(true);
+        assert_eq!(state.guidance_epoch(), on);
+
+        set(false);
+        set(true);
+        assert!(state.guidance_epoch() > on + 1);
+
+        let before_unpair = state.guidance_epoch();
+
+        state
+            .settings_update(serde_json::from_value(json!({ "unpair": true })).unwrap())
+            .unwrap();
+        assert!(state.guidance_epoch() > before_unpair);
     }
 
     /// What the person confirmed while one pairing was in force is not applied under another: an update that switches guidance on

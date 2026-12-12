@@ -68,6 +68,8 @@ interface Prepared {
     /** The device the call was made for: this computer, or one of its servers. */
     deviceId?: string;
     expiresAt: number;
+    /** The core's guidance epoch when the call was prepared; absent for a core that does not say. */
+    guidanceEpoch?: number;
     refusal: string | null;
     /** The server's name when the command is for a server; null for this computer. */
     server?: string | null;
@@ -85,6 +87,8 @@ export interface AppliedCall {
     /** The server's device id when the command is for one of this computer's servers; absent for this computer. */
     deviceId?: string;
     expiresAt: number;
+    /** The core's guidance epoch when the call was prepared: a command that carries guidance is dropped at dispatch if it has moved. */
+    guidanceEpoch?: number;
     /** The server's name, with `deviceId`. */
     server?: string;
     /** The thread the backend made the call for; absent only for an envelope that carried none. */
@@ -202,6 +206,7 @@ const appliedOf = (prepared: Prepared, envelope: string): AppliedCall => {
         callId: prepared.callId,
         ...(prepared.server != null && prepared.deviceId !== undefined && { deviceId: prepared.deviceId, server: prepared.server }),
         expiresAt: prepared.expiresAt,
+        ...prepared.guidanceEpoch !== undefined && { guidanceEpoch: prepared.guidanceEpoch },
         threadId: threadOf(envelope),
     };
 };
@@ -282,12 +287,19 @@ export class HostCommands {
 
         delete receipt.held;
 
+        // Pending before the write starts, so a check made while it is under way does not see nothing to wait for.
+        if (strict) {
+            this.revoking.add(callId);
+        }
+
         try {
             await this.persist();
+
+            if (strict) {
+                this.revoking.delete(callId);
+            }
         } catch (error) {
             if (strict) {
-                this.revoking.add(callId);
-
                 throw error;
             }
 
@@ -306,8 +318,14 @@ export class HostCommands {
             return;
         }
 
+        // Only the ones this write covers: one made pending while it runs is cleared by its own write.
+        const covered = [...this.revoking];
+
         await this.persist();
-        this.revoking.clear();
+
+        for (const callId of covered) {
+            this.revoking.delete(callId);
+        }
     }
 
     /**

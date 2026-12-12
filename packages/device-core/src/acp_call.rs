@@ -133,6 +133,8 @@ pub struct AcpPrepared {
     /// to know where the agent runs.
     pub device_id: String,
     pub expires_at: u64,
+    /// The guidance epoch when the call was prepared: dispatching a command that carries guidance under another is refused.
+    pub guidance_epoch: u64,
     pub refusal: Option<String>,
     /// The server's name when the command is for a server.
     pub server: Option<String>,
@@ -210,6 +212,8 @@ impl DeviceState {
     /// Step 1: checks the call and the command in it. A command Rust will not allow comes back as `refusal`, to be
     /// signed by step 3; a call that is not valid at all (signature, device, expiry) is an `Err` and gets no result.
     pub fn acp_prepare(&self, signed: &Signed) -> Result<AcpPrepared, String> {
+        // Read first: a switch that changes while the command is judged leaves the call with the older epoch, which fails safe.
+        let guidance_epoch = self.guidance_epoch();
         let (call, signer) = self.verified_acp_call(signed)?;
         let (command, refusal) = match self.acp_command(&call, signer.host.as_ref()) {
             Ok(command) => (Some(command), None),
@@ -221,6 +225,7 @@ impl DeviceState {
             command,
             device_id: signer.device_id,
             expires_at: call.expires_at,
+            guidance_epoch,
             refusal,
             server: signer.host.map(|host| host.name),
         })
@@ -1242,6 +1247,28 @@ mod tests {
                 .unwrap_err(),
             ALREADY_ANSWERED
         );
+    }
+
+    #[test]
+    fn a_prepared_call_carries_the_guidance_epoch_it_was_judged_under() {
+        let (state, _dir, _) = state_with_context("context-epoch", true);
+        let signed = call("acp_send", send_input(json!("guidance")));
+        let first = state.acp_prepare(&signed).unwrap();
+
+        assert_eq!(first.guidance_epoch, state.guidance_epoch());
+
+        // Off and on again: the same switch value, a new epoch. A call prepared before it can tell at dispatch.
+        for on in [false, true] {
+            state
+                .settings_update(serde_json::from_value(json!({ "acpContext": on })).unwrap())
+                .unwrap();
+        }
+
+        let again = state.acp_prepare(&signed).unwrap();
+
+        assert!(again.guidance_epoch > first.guidance_epoch);
+        assert!(again.command.is_some());
+        assert_eq!(again.guidance_epoch, state.guidance_epoch());
     }
 
     #[test]

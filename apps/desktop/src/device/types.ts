@@ -268,6 +268,8 @@ export interface DeviceCore {
     auditTail: () => string[];
     denyPrompts: () => void;
     execute: (envelope: string, signature: string) => Promise<string>;
+    /** The epoch of the guidance consent as saved now; a prepared call carries the one it was judged under (`acpPrepare`). */
+    guidanceEpoch: () => number;
     hostAcpUpdate: (deviceId: string, update: string) => string;
     hostAgentStart: (deviceId: string, handle: number, agentKey: string, folder: string) => string;
     hostAgentStop: (handle: number) => void;

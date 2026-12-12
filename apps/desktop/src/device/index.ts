@@ -546,12 +546,19 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
      */
     const contextAllowed = (deviceId: string | undefined): boolean => !unpairing && requireCore().acpContextAllowed(deviceId);
 
+    /**
+     * Whether guidance may still go with a call: the switch is on, and the consent it was prepared under has not changed since (an off and
+     * on again, a pairing or an unpair while its receipt was written is a new consent, which the call was not judged under).
+     */
+    const guidanceStillAllowed = (call: AppliedCall): boolean =>
+        contextAllowed(call.deviceId) && (call.guidanceEpoch === undefined || requireCore().guidanceEpoch() === call.guidanceEpoch);
+
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */
     const applyCommand = (command: AcpCommand, call: AppliedCall): "accepted" | Promise<"accepted"> | typeof HELD => {
         // The core judged the switch when it prepared the call, and the receipt was written since: a switch turned off in between, or an
         // unpair that began, must stop guidance that no sweep of the held sends has seen yet. Before anything is acquired for the send:
         // a server's runtime is not made for a message that is refused.
-        if (command.kind === "send" && command.context !== undefined && !contextAllowed(call.deviceId)) {
+        if (command.kind === "send" && command.context !== undefined && !guidanceStillAllowed(call)) {
             throw new Error(CONTEXT_OFF);
         }
 
@@ -900,16 +907,6 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const { acpContext, host, unpair } = JSON.parse(json) as { acpContext?: unknown; host?: { acpContext?: unknown }; unpair?: unknown };
         const enabling = acpContext === true || host?.acpContext === true;
 
-        // A withdrawal of held guidance whose removal from the command log could not be written is written again first, and guidance is
-        // not switched on while a withdrawn message could still be replayed from the log.
-        if (enabling) {
-            try {
-                await state.commands?.settleRevocations();
-            } catch (error) {
-                throw new Error(`guidance stays off until a message that was withdrawn is removed from the command log: ${(error as Error).message}`, { cause: error });
-            }
-        }
-
         const apply = async (): Promise<SettingsView> => {
             // Before the first wait of the sweep below: from here no guided message is accepted or released until the unpair has ended.
             if (unpair === true) {
@@ -918,9 +915,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
             try {
                 // Unpairing forgets every server and its secret: their sessions end first, while the end of each turn can be signed. Messages
-                // held with guidance fail first of all, so their ends are queued while the posters can still sign them, and get time to go out.
+                // held with guidance fail first of all, so their ends are queued while the posters can still sign them, and get time to go out,
+                // and a withdrawal that could not be written before is written first: if it cannot be, nothing is cleared and the error says so.
                 if (unpair === true) {
                     await Promise.all([state.early?.withdrawContext(CONTEXT_SWITCHED_OFF), state.servers?.withdrawAllContext(CONTEXT_SWITCHED_OFF)]);
+                    await state.commands?.settleRevocations();
                     await state.servers?.removeAll();
                     await flushHost();
                 }
@@ -928,20 +927,22 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // The core emits `changed` itself, so the site resends its manifest (this computer's and each server's, which reports `acpContext`).
                 const view = requireTransport().settingsUpdate(json);
 
-                // Guidance off for this computer or a server (switched off, or reset by an unpair): a message still held for its session with
-                // guidance in it is removed and fails, rather than reaching the agent later, and its envelope leaves the command log before
-                // this answers (a write that fails is thrown, so the window says so, and is tried again with the next update). Read from the
-                // settings the core now holds, not from what was asked. What was already handed to a session ran under the setting it was
-                // accepted with (`acp/commands.ts#outcomeOf`).
-                await Promise.all([
-                    view.acpContext === true ? undefined : state.early?.withdrawContext(CONTEXT_SWITCHED_OFF),
-                    ...view.hosts.map(async (server) => (server.acpContext === true ? undefined : await state.servers?.withdrawContext(server.deviceId, CONTEXT_SWITCHED_OFF))),
-                ]);
-                await state.commands?.settleRevocations();
-
-                // A server's shared folders may have shrunk, and the core dropped the approvals outside them: the agents that
-                // were started under those approvals stop.
-                await state.servers?.reviewApprovals();
+                try {
+                    // Guidance off for this computer or a server (switched off, or reset by an unpair): a message still held for its session with
+                    // guidance in it is removed and fails, rather than reaching the agent later, and its envelope leaves the command log before
+                    // this answers (a write that fails is thrown, so the window says so, and is tried again with the next update). Read from the
+                    // settings the core now holds, not from what was asked. What was already handed to a session ran under the setting it was
+                    // accepted with (`acp/commands.ts#outcomeOf`).
+                    await Promise.all([
+                        view.acpContext === true ? undefined : state.early?.withdrawContext(CONTEXT_SWITCHED_OFF),
+                        ...view.hosts.map(async (server) => (server.acpContext === true ? undefined : await state.servers?.withdrawContext(server.deviceId, CONTEXT_SWITCHED_OFF))),
+                    ]);
+                    await state.commands?.settleRevocations();
+                } finally {
+                    // A server's shared folders may have shrunk, and the core dropped the approvals outside them: the agents that were started
+                    // under those approvals stop. The settings are saved, so this does not wait on the command log being written.
+                    await state.servers?.reviewApprovals();
+                }
 
                 return view;
             } finally {
@@ -952,7 +953,23 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         };
 
         // An unpair does not overlap a pairing: it drains first, so it cannot clear the pairing that lands meanwhile, and that one waits.
-        return unpair === true ? await exclusive(apply) : await apply();
+        if (unpair === true) {
+            return await exclusive(apply);
+        }
+
+        // Guidance is not switched on while a withdrawn message could still be replayed from the command log: a withdrawal that could not be
+        // written is written again first, and the check and the switch run in turn with the pairings, an unpair and the other switches.
+        const enable = async (): Promise<SettingsView> => {
+            try {
+                await state.commands?.settleRevocations();
+            } catch (error) {
+                throw new Error(`guidance stays off until a message that was withdrawn is removed from the command log: ${(error as Error).message}`, { cause: error });
+            }
+
+            return await apply();
+        };
+
+        return enabling ? await exclusive(enable) : await apply();
     });
 
     local(LOCAL_CHANNEL.pickFolder, async () => {
