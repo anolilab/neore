@@ -105,6 +105,12 @@ describe("generateSummary", () => {
         expect(await scheduledSummary("org-session")).toStrictEqual({ organizationId: "org-session", threadId, userId: OWNER });
     });
 
+    it("says the space is unknown, not personal, when the sign-in names no session the server can place", async () => {
+        await harness.withIdentity({ userId: OWNER } as never).action(generateSummary as never, { threadId } as never);
+
+        expect(harness.scheduler.list()[0]?.args).toStrictEqual({ sessionOrganizationUnknown: true, threadId, userId: OWNER });
+    });
+
     it("names no organization for the personal space", async () => {
         expect(await scheduledSummary(undefined)).toStrictEqual({ threadId, userId: OWNER });
     });

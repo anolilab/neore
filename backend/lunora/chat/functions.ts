@@ -99,8 +99,8 @@ import { mediaJobStamp } from "./media-abandon";
 import { hasLiveStream } from "./streaming/persistent/library";
 import type { FalAudioResponse } from "./lib/fal-media-parsing";
 import { extractFalAudioUrl, resolveFalVideoUrl } from "./lib/fal-media-parsing";
-import { canRunPaidModel, INTERNAL_PREFIX_RE, readRunPlan, setRunOrganizationId } from "./lib/agent-run";
-import { readSessionOrganization } from "./lib/session-organization";
+import { canRunPaidModel, INTERNAL_PREFIX_RE, readRunPlan, setRunOrganizationId, setRunSessionOrganizationUnknown } from "./lib/agent-run";
+import { readSessionOrganization, sessionOrganizationArgs } from "./lib/session-organization";
 import { loadOptimizerModel } from "./lib/optimizer-model-rules";
 import { resolveBackgroundModel } from "./lib/background-model";
 import { byokPaysFor, paidModelRefusal } from "./lib/paid-model";
@@ -2602,6 +2602,8 @@ export const createSummarizeChat = internalAction
     .input({
         /** The caller's active organization, read from their session by the scheduler of this job: the space of a chat with none of its own. */
         organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        /** Whether the session's organization could not be confirmed: a thread with no organization of its own is then read without idle notes. */
+        sessionOrganizationUnknown: v.optional(v.boolean()),
         threadId: v.string(),
         userId: v.string(),
     })
@@ -2635,6 +2637,7 @@ export const createSummarizeChat = internalAction
 
         // The idle notes the thread's context holds are read in this space when the thread has none of its own.
         setRunOrganizationId(context, arguments_.organizationId);
+        setRunSessionOrganizationUnknown(context, arguments_.sessionOrganizationUnknown);
 
         const { thread } = await agent.continueThread(context, {
             threadId: arguments_.threadId as Id<"threads">,
@@ -2742,10 +2745,10 @@ export const generateSummary = authAction
         }
 
         // Schedule the summarization, in the space of the caller's own session.
-        const organizationId = await readSessionOrganization(context, userId);
+        const sessionOrganization = await readSessionOrganization(context, userId);
 
         await context.scheduler.runAfter(0, internal.chat.functions.createSummarizeChat, {
-            ...(organizationId && { organizationId }),
+            ...sessionOrganizationArgs(sessionOrganization),
             threadId,
             userId,
         });
@@ -3824,11 +3827,20 @@ const runOptimizer = async (
     {
         modelId,
         organizationId,
+        sessionOrganizationUnknown,
         systemPrompt,
         threadId,
         userId,
         userPrompt,
-    }: { modelId: string; organizationId?: string | null; systemPrompt: string; threadId?: string; userId: string; userPrompt: string },
+    }: {
+        modelId: string;
+        organizationId?: string | null;
+        sessionOrganizationUnknown?: boolean;
+        systemPrompt: string;
+        threadId?: string;
+        userId: string;
+        userPrompt: string;
+    },
 ): Promise<string> => {
     // `threadId` arrives from an HTTP body, and continuing a thread loads its recent
     // messages into the prompt — whose rewrite goes back to the caller. So it must
@@ -3850,6 +3862,7 @@ const runOptimizer = async (
 
     // The thread's idle notes are read in the caller's space when the thread has none of its own (the thread's wins).
     setRunOrganizationId(context, organizationId);
+    setRunSessionOrganizationUnknown(context, sessionOrganizationUnknown);
 
     const { thread } = threadId
         ? await agent.continueThread(context, { threadId })
@@ -3877,6 +3890,8 @@ export const improvePrompt = internalAction
         /** The caller's active organization, read from their session by the route: the space of a thread with none of its own. */
         organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         prompt: v.string(),
+        /** Whether the session's organization could not be confirmed: a thread with no organization of its own is then read without idle notes. */
+        sessionOrganizationUnknown: v.optional(v.boolean()),
         /** Optimizer style. Defaults to "basic" for backwards compatibility. */
         style: v.optional(v.string()),
         /** Existing thread to attach the optimizer call to. Omit for a fresh temp thread. */
@@ -3884,21 +3899,31 @@ export const improvePrompt = internalAction
         userId: v.string(),
         userPlan: v.optional(v.union(v.literal("free"), v.literal("premium"))),
     })
-    .action(async ({ args: { improvementInstructions, organizationId, prompt, style, threadId, userId, userPlan }, ctx: context }) => {
-        if (!prompt.trim()) {
-            throw new LunoraError("BAD_REQUEST", "Prompt cannot be empty");
-        }
+    .action(
+        async ({ args: { improvementInstructions, organizationId, prompt, sessionOrganizationUnknown, style, threadId, userId, userPlan }, ctx: context }) => {
+            if (!prompt.trim()) {
+                throw new LunoraError("BAD_REQUEST", "Prompt cannot be empty");
+            }
 
-        await checkPromptOptimizerRateLimit(context, userId, userPlan);
+            await checkPromptOptimizerRateLimit(context, userId, userPlan);
 
-        const resolvedStyle: UserOptimizerStyle = style && isUserOptimizerStyle(style) ? style : DEFAULT_USER_OPTIMIZER_STYLE;
-        const { systemPrompt, userPrompt } = buildUserOptimizerPrompt(resolvedStyle, prompt.trim(), { improvementInstructions });
+            const resolvedStyle: UserOptimizerStyle = style && isUserOptimizerStyle(style) ? style : DEFAULT_USER_OPTIMIZER_STYLE;
+            const { systemPrompt, userPrompt } = buildUserOptimizerPrompt(resolvedStyle, prompt.trim(), { improvementInstructions });
 
-        const modelId = DEFAULT_USER_PROMPT_OPTIMIZATION_MODEL || DEFAULT_PROMPT_IMPROVEMENT_MODEL;
-        const improvedPrompt = await runOptimizer(context, { modelId, organizationId, systemPrompt, threadId, userId, userPrompt });
+            const modelId = DEFAULT_USER_PROMPT_OPTIMIZATION_MODEL || DEFAULT_PROMPT_IMPROVEMENT_MODEL;
+            const improvedPrompt = await runOptimizer(context, {
+                modelId,
+                organizationId,
+                sessionOrganizationUnknown,
+                systemPrompt,
+                threadId,
+                userId,
+                userPrompt,
+            });
 
-        return { improvedPrompt };
-    });
+            return { improvedPrompt };
+        },
+    );
 
 export const optimizeSystemPrompt = internalAction
     .input({
@@ -3908,27 +3933,42 @@ export const optimizeSystemPrompt = internalAction
         /** The caller's active organization, read from their session by the route: the space of a thread with none of its own. */
         organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         prompt: v.string(),
+        /** Whether the session's organization could not be confirmed: a thread with no organization of its own is then read without idle notes. */
+        sessionOrganizationUnknown: v.optional(v.boolean()),
         /** Optimizer style. Defaults to "general". */
         style: v.optional(v.string()),
         threadId: v.optional(v.string()),
         userId: v.string(),
         userPlan: v.optional(v.union(v.literal("free"), v.literal("premium"))),
     })
-    .action(async ({ args: { improvementInstructions, modelId, organizationId, prompt, style, threadId, userId, userPlan }, ctx: context }) => {
-        if (!prompt.trim()) {
-            throw new LunoraError("BAD_REQUEST", "Prompt cannot be empty");
-        }
+    .action(
+        async ({
+            args: { improvementInstructions, modelId, organizationId, prompt, sessionOrganizationUnknown, style, threadId, userId, userPlan },
+            ctx: context,
+        }) => {
+            if (!prompt.trim()) {
+                throw new LunoraError("BAD_REQUEST", "Prompt cannot be empty");
+            }
 
-        await checkPromptOptimizerRateLimit(context, userId, userPlan);
+            await checkPromptOptimizerRateLimit(context, userId, userPlan);
 
-        const resolvedStyle: SystemOptimizerStyle = style && isSystemOptimizerStyle(style) ? style : DEFAULT_SYSTEM_OPTIMIZER_STYLE;
-        const { systemPrompt, userPrompt } = buildSystemOptimizerPrompt(resolvedStyle, prompt.trim(), { improvementInstructions, modelId });
+            const resolvedStyle: SystemOptimizerStyle = style && isSystemOptimizerStyle(style) ? style : DEFAULT_SYSTEM_OPTIMIZER_STYLE;
+            const { systemPrompt, userPrompt } = buildSystemOptimizerPrompt(resolvedStyle, prompt.trim(), { improvementInstructions, modelId });
 
-        const optimizerModelId = DEFAULT_SYSTEM_PROMPT_OPTIMIZATION_MODEL || DEFAULT_PROMPT_IMPROVEMENT_MODEL;
-        const improvedPrompt = await runOptimizer(context, { modelId: optimizerModelId, organizationId, systemPrompt, threadId, userId, userPrompt });
+            const optimizerModelId = DEFAULT_SYSTEM_PROMPT_OPTIMIZATION_MODEL || DEFAULT_PROMPT_IMPROVEMENT_MODEL;
+            const improvedPrompt = await runOptimizer(context, {
+                modelId: optimizerModelId,
+                organizationId,
+                sessionOrganizationUnknown,
+                systemPrompt,
+                threadId,
+                userId,
+                userPrompt,
+            });
 
-        return { improvedPrompt };
-    });
+            return { improvedPrompt };
+        },
+    );
 
 export const iteratePrompt = internalAction
     .input({
@@ -3938,11 +3978,13 @@ export const iteratePrompt = internalAction
         mode: v.optional(v.union(v.literal("user"), v.literal("system"))),
         /** The caller's active organization, read from their session by the route: the space of a thread with none of its own. */
         organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        /** Whether the session's organization could not be confirmed: a thread with no organization of its own is then read without idle notes. */
+        sessionOrganizationUnknown: v.optional(v.boolean()),
         threadId: v.optional(v.string()),
         userId: v.string(),
         userPlan: v.optional(v.union(v.literal("free"), v.literal("premium"))),
     })
-    .action(async ({ args: { iterateInput, lastOptimizedPrompt, organizationId, threadId, userId, userPlan }, ctx: context }) => {
+    .action(async ({ args: { iterateInput, lastOptimizedPrompt, organizationId, sessionOrganizationUnknown, threadId, userId, userPlan }, ctx: context }) => {
         if (!lastOptimizedPrompt.trim()) {
             throw new LunoraError("BAD_REQUEST", "lastOptimizedPrompt cannot be empty");
         }
@@ -3956,7 +3998,7 @@ export const iteratePrompt = internalAction
         const { systemPrompt, userPrompt } = buildIteratePrompt(lastOptimizedPrompt.trim(), iterateInput.trim());
 
         const modelId = DEFAULT_PROMPT_ITERATION_MODEL || DEFAULT_PROMPT_IMPROVEMENT_MODEL;
-        const improvedPrompt = await runOptimizer(context, { modelId, organizationId, systemPrompt, threadId, userId, userPrompt });
+        const improvedPrompt = await runOptimizer(context, { modelId, organizationId, sessionOrganizationUnknown, systemPrompt, threadId, userId, userPrompt });
 
         return { improvedPrompt };
     });

@@ -361,6 +361,14 @@ export const setRunOrganizationId = (ctx: object, organizationId: string | null 
 };
 
 /**
+ * That the space the caller's session is in could not be confirmed (`readSessionOrganization`): a thread with no organization of its
+ * own is read without its idle notes, as no organization's lock can be ruled out. Read where the thread's context is built.
+ */
+export const setRunSessionOrganizationUnknown = (ctx: object, unknown: boolean | undefined): void => {
+    (ctx as { sessionOrganizationUnknown?: boolean }).sessionOrganizationUnknown = unknown === true;
+};
+
+/**
  * A reply ended for good — drop the ciphertext of that reply's saved secret references (`requestSecret`). Best
  * effort: it must never fail or delay the end of a run, and what it misses waits for the housekeeping sweep.
  */
@@ -794,8 +802,9 @@ export const readRunPreferences = async (
     }
 
     const space = policyOrganizationOf(thread, organizationId);
+    // The narrow read: the sender's personalization has no business reaching this shard.
     const managed = await callOnShard(
-        internal.auth.functions.getUserPreferencesQuery,
+        internal.auth.functions.getManagedPreferencesQuery,
         { ...(space && { organizationId: space }), policyUserId: thread.userId, userId: sender },
         { shardKey: sender },
     ).catch(async (error: unknown) => {

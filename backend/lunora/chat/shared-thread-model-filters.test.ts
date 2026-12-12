@@ -151,6 +151,30 @@ describe("createSummarizeChat, which never shows the caller's profile", () => {
         expect(getAgent).toHaveBeenCalled();
     });
 
+    it.each([
+        ["when the job was scheduled with a space the server could not confirm", true],
+        ["not when it was scheduled without that", undefined],
+    ])("opens the thread's context as an unconfirmed space %s", async (_name, unknown) => {
+        let seen: unknown = "never opened";
+
+        getAgent.mockResolvedValue({
+            continueThread: async (context: { sessionOrganizationUnknown?: boolean }) => {
+                seen = context.sessionOrganizationUnknown;
+
+                throw new Error(REACHED);
+            },
+        });
+
+        await harness
+            .action(
+                async (context: any) =>
+                    await context.runAction(createSummarizeChat, { threadId, userId: COLLABORATOR, ...(unknown && { sessionOrganizationUnknown: true }) }),
+            )
+            .catch(() => undefined);
+
+        expect(seen).toBe(unknown === true);
+    });
+
     // The idle notes a thread's context holds are read in the run's space when the thread has none of its own.
     it.each([
         ["the caller's organization the job was scheduled with", "org-9", "org-9"],

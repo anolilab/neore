@@ -21,16 +21,8 @@ const THREAD = "thread-1";
 
 /** What the thread's shard answers for the collaborator: no row of theirs, so the locks and no default. */
 const LOCAL = { aboutMe: "the owner's note", backupModels: [], memoryEnabled: false, threadSummariesEnabled: false, timezone: "Europe/Berlin" };
-/** What the collaborator's own shard answers: their own choices, and their personalization, which must stay there. */
-const OWN = {
-    aboutMe: "the collaborator's private note",
-    backupModels: [],
-    customInstructions: "the collaborator's instructions",
-    memoryEnabled: true,
-    nickname: "Colly",
-    resumeInterruptedRuns: false,
-    threadSummariesEnabled: true,
-};
+/** What the collaborator's own shard answers: their own choices of the three managed settings, and nothing of their personalization. */
+const OWN = { memoryEnabled: true, resumeInterruptedRuns: false, threadSummariesEnabled: true };
 
 const ownerThread = (extra: Record<string, unknown> = {}) => {
     return { _id: THREAD, organizationId: ORG, userId: OWNER, ...extra };
@@ -71,7 +63,7 @@ const makeCtx = (thread: unknown) => {
 const ownShardReads = () => {
     const { calls } = vi.mocked(callOnShard).mock;
 
-    return calls.filter(([reference]) => reference === internal.auth.functions.getUserPreferencesQuery).map(([, args, options]) => [args, options]);
+    return calls.filter(([reference]) => reference === internal.auth.functions.getManagedPreferencesQuery).map(([, args, options]) => [args, options]);
 };
 
 const SENDER_READ = [{ organizationId: ORG, policyUserId: OWNER, userId: SENDER }, { shardKey: SENDER }];
@@ -89,11 +81,12 @@ describe(readRunPreferences, () => {
         expect(prefs).toMatchObject({ memoryEnabled: true, resumeInterruptedRuns: false, threadSummariesEnabled: true });
     });
 
-    it("takes only the three managed settings from there, never the collaborator's personalization", async () => {
+    it("takes only the three managed settings from there, and asks for no more than that across shards", async () => {
         const prefs = await readRunPreferences(makeCtx(ownerThread()) as never, { threadId: THREAD, userId: SENDER });
 
         expect(prefs).toStrictEqual({ ...LOCAL, memoryEnabled: true, resumeInterruptedRuns: false, threadSummariesEnabled: true });
-        expect(JSON.stringify(prefs)).not.toContain("collaborator's");
+        // The full preferences, which carry the collaborator's profile and instructions, are never read on their shard.
+        expect(vi.mocked(callOnShard).mock.calls.map(([reference]) => reference)).toStrictEqual([internal.auth.functions.getManagedPreferencesQuery]);
     });
 
     it("reads in the organization the run started in when the thread has none of its own", async () => {

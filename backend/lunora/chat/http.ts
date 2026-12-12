@@ -14,7 +14,7 @@ import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import type { BetterAuthUser } from "../auth/lib/types";
 import { assertPaidModel } from "./lib/enabled-model";
-import { readSessionOrganization } from "./lib/session-organization";
+import { readSessionOrganization, sessionOrganizationArgs } from "./lib/session-organization";
 import { hmacSha256Hex, sha256Hex, timingSafeEqual } from "../lib/crypto";
 import type { Signer } from "../lib/storage-sign";
 import { httpScheduler } from "../lib/http-scheduler";
@@ -154,12 +154,12 @@ export const improvePromptHttpAction = async (context: HttpActionCtx, request: R
     }
 
     // From the sign-in, never from the body: the space a thread with none of its own is read in. No thread, no idle notes to read.
-    const organizationId = threadId ? await readSessionOrganization(context, userId) : null;
+    const sessionOrganization = threadId ? sessionOrganizationArgs(await readSessionOrganization(context, userId)) : {};
 
     try {
         const result = await context.runAction(internal.chat.functions.improvePrompt, {
             improvementInstructions,
-            ...(organizationId && { organizationId }),
+            ...sessionOrganization,
             prompt,
             style,
             threadId,
@@ -201,7 +201,7 @@ const respondWithUserError = (error: unknown, fallback: string) => {
 const authenticateOptimizerRequest = async (
     context: HttpActionCtx,
     threadId: string | undefined,
-): Promise<Response | { organizationId: string | null; userId: string; userPlan?: "free" | "premium" }> => {
+): Promise<Response | { sessionOrganization: ReturnType<typeof sessionOrganizationArgs>; userId: string; userPlan?: "free" | "premium" }> => {
     let user: BetterAuthUser | undefined;
 
     try {
@@ -228,7 +228,7 @@ const authenticateOptimizerRequest = async (
     }
 
     return {
-        organizationId: threadId ? await readSessionOrganization(context, userId) : null,
+        sessionOrganization: threadId ? sessionOrganizationArgs(await readSessionOrganization(context, userId)) : {},
         userId,
         userPlan: getUserTier({ plan: user.plan ?? null }) === "premium" ? "premium" : "free",
     };
@@ -264,7 +264,7 @@ export const optimizeSystemPromptHttpAction = async (context: HttpActionCtx, req
         const result = await context.runAction(internal.chat.functions.optimizeSystemPrompt, {
             improvementInstructions,
             modelId,
-            ...(auth.organizationId && { organizationId: auth.organizationId }),
+            ...auth.sessionOrganization,
             prompt,
             style,
             threadId,
@@ -314,7 +314,7 @@ export const iteratePromptHttpAction = async (context: HttpActionCtx, request: R
             iterateInput,
             lastOptimizedPrompt,
             mode,
-            ...(auth.organizationId && { organizationId: auth.organizationId }),
+            ...auth.sessionOrganization,
             threadId,
             userId: auth.userId,
             userPlan: auth.userPlan,

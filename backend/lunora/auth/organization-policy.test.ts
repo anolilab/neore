@@ -273,21 +273,21 @@ describe("getOrganizationPolicy", () => {
         expect(await read(userId)).toMatchObject({ organizationId: ORG, policy: POLICY, revision: 1 });
     });
 
-    it("answers null while the organization has set none", async () => {
-        expect(await read(MEMBER)).toBeNull();
+    it("answers no policy, named for the organization, while the organization has set none", async () => {
+        expect(await read(MEMBER)).toStrictEqual({ organizationId: ORG, policy: null });
     });
 
-    it("never shows another organization's policy", async () => {
+    it("never shows another organization's policy, and names the organization its answer is of", async () => {
         await write(OWNER, POLICY);
 
-        expect(await read(OUTSIDER)).toBeNull();
+        expect(await read(OUTSIDER)).toStrictEqual({ organizationId: OTHER_ORG, policy: null });
     });
 
-    it("answers null with no active organization", async () => {
+    it("answers no policy for the personal space, named by no organization", async () => {
         await write(OWNER, POLICY);
         sessions.set(MEMBER, null);
 
-        expect(await read(MEMBER)).toBeNull();
+        expect(await read(MEMBER)).toStrictEqual({ organizationId: null, policy: null });
     });
 
     it("follows a rewrite", async () => {

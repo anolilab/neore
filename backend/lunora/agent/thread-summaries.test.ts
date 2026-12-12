@@ -113,6 +113,14 @@ const contextRead = async (promptMessageId?: string, organizationId?: string) =>
 const contextSummary = async (promptMessageId?: string, organizationId?: string): Promise<string | null> =>
     ((await contextRead(promptMessageId, organizationId)) as { summary: string } | null)?.summary ?? null;
 
+/** The notes text for a caller whose space the server could not confirm, or `null` for none. */
+const contextSummaryForUnknownSession = async (promptMessageId?: string): Promise<string | null> =>
+    (
+        (await harness.run(
+            async (ctx: any) => await ctx.runQuery(getThreadSummaryForContext, { promptMessageId, sessionOrganizationUnknown: true, threadId }),
+        )) as { summary: string } | null
+    )?.summary ?? null;
+
 const SPACE = "org-x";
 
 /** An organization policy on `threadSummariesEnabled`, stored as the policy screen writes it. */
@@ -656,6 +664,38 @@ describe("what the agent reads", () => {
 
         expect(await contextSummary(rowIds.at(-1))).toBe("Early turns: trip planning.");
         expect(await contextSummary(rowIds.at(-1), SPACE)).toBeNull();
+    });
+
+    describe("for a caller whose space the server could not confirm", () => {
+        it("sends a thread with no organization of its own no idle note, though its owner opted in; a confirmed personal session still gets it", async () => {
+            expect.assertions(2);
+
+            await seedThread(ROWS);
+            await storeSummary(49, "Early turns: trip planning.");
+
+            expect(await contextSummaryForUnknownSession(rowIds.at(-1))).toBeNull();
+            expect(await contextSummary(rowIds.at(-1))).toBe("Early turns: trip planning.");
+        });
+
+        it("leaves the thread's own organization authoritative: it is judged by that organization's policy, as ever", async () => {
+            expect.assertions(2);
+
+            await seedThread(ROWS, { organizationId: SPACE });
+            await storeSummary(49, "Early turns: trip planning.");
+            await setSummariesPolicy({ locked: false, value: true });
+
+            expect(await contextSummaryForUnknownSession(rowIds.at(-1))).toBe("Early turns: trip planning.");
+
+            await harness.run(async (ctx: any) => {
+                const rows = await ctx.db.organizationPolicies.findMany({ where: { organizationId: SPACE } });
+
+                await ctx.db.patch("organizationPolicies", rows.page[0]._id, {
+                    document: JSON.stringify({ schemaVersion: 1, settings: { threadSummariesEnabled: { locked: true, value: false } } }),
+                });
+            });
+
+            expect(await contextSummaryForUnknownSession(rowIds.at(-1))).toBeNull();
+        });
     });
 });
 

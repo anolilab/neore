@@ -131,7 +131,7 @@ const resume = async (extra: { ownerMemoryOn?: boolean; senderUnreadable?: boole
 
     const { calls } = vi.mocked(callOnShard).mock;
 
-    return calls.filter(([reference]) => reference === internal.auth.functions.getUserPreferencesQuery).map(([, args, options]) => [args, options]);
+    return calls.filter(([reference]) => reference === internal.auth.functions.getManagedPreferencesQuery).map(([, args, options]) => [args, options]);
 };
 
 beforeEach(() => {

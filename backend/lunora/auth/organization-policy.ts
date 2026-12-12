@@ -103,39 +103,40 @@ export const setOrganizationPolicy = authMutation
     });
 
 /**
- * The active organization's policy and its revision, or `null` when the caller
- * has no active organization or the organization has set none.
+ * The active organization's policy and its revision. Every answer names the space it was read in (`organizationId`: `null` for the
+ * personal space), so a reader that asked for another (a session switched elsewhere meanwhile) can tell an answer for another space
+ * from an empty one: `policy` is `null` when the caller has no active organization or the organization has set none, and
+ * `revision` and `updatedAt` come with a policy only.
  */
 export const getOrganizationPolicy = authQuery
     .output(
-        v.union(
-            v.object({
-                /** The organization the policy is of, so a reader that asked for another one (a session switched elsewhere meanwhile) can tell. */
-                organizationId: v.string(),
-                policy: v.object({
+        v.object({
+            organizationId: v.union(v.string(), v.null()),
+            policy: v.union(
+                v.object({
                     models: v.optional(v.object({ allowed: v.array(v.string()) })),
                     permissionCap: v.optional(v.union(v.literal("off"), v.literal("ask"), v.literal("auto"))),
                     schemaVersion: v.literal(1),
                     settings: v.optional(v.record(v.string(), v.object({ locked: v.boolean(), value: v.boolean() }))),
                 }),
-                revision: v.number(),
-                updatedAt: v.number(),
-            }),
-            v.null(),
-        ),
+                v.null(),
+            ),
+            revision: v.optional(v.number()),
+            updatedAt: v.optional(v.number()),
+        }),
     )
     .query(async ({ ctx: context }) => {
         const organizationId = context.user.activeOrganization?.id;
 
         if (!organizationId) {
-            return null;
+            return { organizationId: null, policy: null };
         }
 
         // From the primary, as a run reads it: a lock an owner just set must show on the page as it holds for the next run.
         const row = await context.db.organizationPolicies.findFirst({ consistency: "primary", where: { organizationId } });
 
         if (!row) {
-            return null;
+            return { organizationId, policy: null };
         }
 
         const parsed = parseOrganizationPolicy(row.document);

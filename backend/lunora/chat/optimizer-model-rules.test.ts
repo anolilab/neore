@@ -243,4 +243,24 @@ describe("an optimizer that continues a thread", () => {
 
         expect(seen).toBe("org-9");
     });
+
+    it("opens it as an unconfirmed space when the route could not confirm the caller's", async () => {
+        let seen: unknown = "never opened";
+        const threadId = await harness.run(
+            async (ctx: any) => await ctx.db.insert("threads", { createdAt: 1, status: "active", title: "T", updatedAt: 1, userId: USER }),
+        );
+
+        getAgent.mockResolvedValue({
+            continueThread: async (context: { sessionOrganizationUnknown?: boolean }) => {
+                seen = context.sessionOrganizationUnknown;
+
+                return { thread: { generateObject, threadId } };
+            },
+            options: { languageModel: { id: "model" } },
+        });
+
+        await run(improvePrompt, { prompt: "write a poem", sessionOrganizationUnknown: true, threadId });
+
+        expect(seen).toBe(true);
+    });
 });

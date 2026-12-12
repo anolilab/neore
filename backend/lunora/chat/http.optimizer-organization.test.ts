@@ -17,7 +17,7 @@ const { improvePromptHttpAction, iteratePromptHttpAction, optimizeSystemPromptHt
 const post = (body: unknown) => new Request("https://x/chat/optimize", { body: JSON.stringify(body), method: "POST" });
 
 /** A request whose sign-in is in `organizationId` (`null`: the personal space); returns the context and the arguments it ran the action with. */
-const signedInIn = (organizationId: string | null) => {
+const signedInIn = (organizationId: string | null, lookupFails = false) => {
     const runAction = vi.fn(async () => {
         return { improvedPrompt: "better" };
     });
@@ -31,6 +31,10 @@ const signedInIn = (organizationId: string | null) => {
             },
             runAction,
             runQuery: vi.fn(async () => {
+                if (lookupFails) {
+                    throw new Error("the session could not be read");
+                }
+
                 return { organizationId };
             }),
         } as never,
@@ -72,6 +76,23 @@ describe.each(Object.keys(handlers) as (keyof typeof handlers)[])("%s", (name) =
         await handlers[name](context);
 
         expect(runAction).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ organizationId: expect.anything() }));
+    });
+
+    it("tells the action the space is unknown, not personal, when the lookup fails", async () => {
+        const { context, runAction } = signedInIn(null, true);
+
+        await handlers[name](context);
+
+        expect(runAction).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ sessionOrganizationUnknown: true }));
+        expect(runAction).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ organizationId: expect.anything() }));
+    });
+
+    it("tells it nothing of the space for a confirmed personal session", async () => {
+        const { context, runAction } = signedInIn(null);
+
+        await handlers[name](context);
+
+        expect(runAction).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ sessionOrganizationUnknown: expect.anything() }));
     });
 
     it("reads no sign-in without a thread: there are no idle notes to read", async () => {
