@@ -5,6 +5,7 @@ import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx as MutationContext, type QueryCtx as QueryContext } from "../_generated/server";
 import { query } from "../lib/crpc";
+import { markThreadPurged } from "./grant-revision";
 import { getAuthUserIdentity } from "../auth";
 import { deleteHumanChecksOfThread } from "../browser/gdpr";
 import { ERASE_DRAIN_ROWS, eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
@@ -30,6 +31,8 @@ import { patchById, patchRow, withoutUndefined } from "../lib/patch";
 import { paginationOptionsValidator, MAX_LENGTH } from "../lib/validators";
 import { endHostThread, restoreHostThread } from "../acp/lib/thread-removed";
 import { settleOwedMergesOf } from "../source-control/pr-thread-links";
+import { groupFingerprint } from "../chat/group/fingerprint";
+import { threadOwnerCustomized, threadSharedPrivately } from "../chat/group/shared";
 import { deleteMessage } from "./messages";
 import { deleteChatFileLinksForThread } from "./files";
 import { deleteStreamsPageForThreadId } from "./streams";
@@ -40,10 +43,12 @@ import { systemDb } from "../lib/rls/scope";
 import { readPasscodeRow } from "./thread-passcode";
 import { clearAwaitingInput, patchThread } from "./table-writes";
 import { deleteMcpEventsOfThread, hasMcpEventsOfThread } from "../public-api/events-log";
-import { runAfterOnShard } from "../lib/shard-scheduler";
+import { runAfterOnShard, runAfterWithRetry } from "../lib/shard-scheduler";
+import { leaseLapsed } from "../plugins/held-install";
 import { deletePullRequestLinksOfThread, setLinksThreadDeleted } from "../source-control/pr-thread-links";
 import { refuseWhileWaking, wakeLeaseHeld } from "../source-control/pr-watch-wake-lease";
 import { deleteThreadSummaries } from "./thread-summaries";
+import { CLEANUP_RETRY } from "./thread-search-triggers";
 import { SEARCH_INTERNAL_FIELDS } from "./thread-search-plan";
 
 export const publicThread = (thread: Doc<"threads">): ThreadDoc => {
@@ -91,7 +96,8 @@ const OWNER_STATE_KEYS = [
 export const threadForViewer = (thread: Doc<"threads">, viewerId: string | undefined): ThreadDoc => {
     const isOwner = thread.userId !== undefined && thread.userId === viewerId;
 
-    return publicThread(isOwner ? thread : (omit(thread, [...OWNER_STATE_KEYS]) as Doc<"threads">));
+    // The plugin install a group chat came from is the owner's bookkeeping, as for a skill (`getSkill`): a viewer sees neither id.
+    return publicThread(isOwner ? thread : (omit(thread, [...OWNER_STATE_KEYS, "pluginInstallId", "pluginMarker"]) as Doc<"threads">));
 };
 
 /**
@@ -483,6 +489,23 @@ const deleteThreadReturns = {
 
 type DeleteThreadReturns = InferArgs<typeof deleteThreadReturns>;
 
+/** Writes a chat's purge mark once its deletion has begun (scheduled by the first delete page, so only a committed delete marks it). */
+export const markThreadDeleting = internalMutation
+    .input({ threadId: v.id("threads") })
+    .output(v.null())
+    .mutation(async ({ args, ctx: context }) => {
+        const thread = await context.db.get("threads", args.threadId);
+
+        // A chat that is live again (no deletion state) is not marked; one already gone is marked, as the purge would.
+        if (thread && thread.deletingAt === undefined) {
+            return null;
+        }
+
+        await markThreadPurged(context, args.threadId);
+
+        return null;
+    });
+
 export const _deletePageForThreadId = internalMutation
     .input(deleteThreadArgs)
     .output(v.from(v.object(deleteThreadReturns)))
@@ -494,9 +517,96 @@ interface PageUsage {
 }
 
 export const deleteAllForThreadIdAsync = internalMutation
-    .input(deleteThreadArgs)
-    .output(v.object({ isDone: v.boolean() }))
+    .input({
+        ...deleteThreadArgs,
+        // False from a plugin update: a kept group is detached alone, as the plugin's skills it names usually stay in the plugin.
+        // Unset or true (uninstall) detaches those skills with it.
+        detachSkills: v.optional(v.boolean()),
+        // With `pluginInstallId`, checked on the first page only (the point of no return): the install must still be at this generation,
+        // and, when `expectedGroupFingerprint` is given, the group's fields must still match it (`chat/group/fingerprint.ts`).
+        // A mismatch keeps the group as a message does. Later pages never stop.
+        expectedGroupFingerprint: v.optional(v.string()),
+        pluginGeneration: v.optional(v.number()),
+        // Set only by a plugin uninstall, which drives every page itself: the first call rechecks, in its transaction, that the group
+        // is still the plugin's and still empty, and detaches and keeps it otherwise (`kept`). An incomplete page returns its
+        // continuation (`next`) for the caller to pass back, so one party owns the pagination until the thread row is gone; the pages after that go
+        // to the scheduled chain, so a caller that dies then leaves nothing behind.
+        // Ordinary deletes leave it unset and keep their scheduled chain.
+        pluginInstallId: v.optional(v.string()),
+    })
+    .output(
+        v.object({
+            isDone: v.boolean(),
+            kept: v.optional(v.boolean()),
+            next: v.optional(
+                v.object({
+                    cursor: v.optional(v.string()),
+                    deltaCursor: v.optional(v.string()),
+                    messagesDone: v.boolean(),
+                    pinsDone: v.boolean(),
+                    streamOrder: v.optional(v.number()),
+                    streamsDone: v.boolean(),
+                }),
+            ),
+        }),
+    )
     .mutation(async ({ args, ctx }) => {
+        if (args.pluginInstallId !== undefined && args.cursor === undefined && !args.messagesDone) {
+            const group = await ctx.db.get("threads", args.threadId);
+
+            if (!group || group.pluginInstallId !== args.pluginInstallId) {
+                return { isDone: true, kept: true };
+            }
+
+            const message = await ctx.db
+                .query("messages")
+                .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", args.threadId))
+                .first();
+
+            // A pin keeps the group as a message does: its deletion would need a second page after the thread row has gone.
+            const pin = message
+                ? undefined
+                : await ctx.db
+                      .query("threadPins")
+                      .withIndex("by_thread", (q) => q.eq("threadId", args.threadId))
+                      .first();
+
+            let fenced = false;
+
+            if (args.pluginGeneration !== undefined) {
+                const install = await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { _id: args.pluginInstallId as Id<"pluginInstalls"> } });
+
+                // Before any write, the keeping of a busy group included (it clears the marker and detaches skills): a caller that lost the
+                // install writes nothing, and the action that took it over decides this group.
+                if (!install || install.generation !== args.pluginGeneration || leaseLapsed(install)) {
+                    return { isDone: true, kept: true };
+                }
+
+                // A plugin update also keeps a group that gained a private share since it judged the group.
+                fenced =
+                    !message &&
+                    !pin &&
+                    args.expectedGroupFingerprint !== undefined &&
+                    (groupFingerprint(group) !== args.expectedGroupFingerprint || (await threadSharedPrivately(ctx, args.threadId, group)));
+
+                // An uninstall (no fingerprint) keeps a chat the owner customized between its claim and this delete.
+                fenced ||= !message && !pin && args.expectedGroupFingerprint === undefined && (await threadOwnerCustomized(ctx, args.threadId, group));
+            }
+
+            if (message || pin || fenced) {
+                // Loaded lazily, as the sub-agent module above: the group and the plugin skills it names are detached together.
+                if (args.detachSkills === false) {
+                    await ctx.db.patch("threads", args.threadId, { pluginInstallId: "", pluginMarker: "" });
+                } else {
+                    const { detachKeptGroup } = await import("../plugins/uninstall");
+
+                    await detachKeptGroup(ctx, args.threadId, args.pluginInstallId);
+                }
+
+                return { isDone: true, kept: true };
+            }
+        }
+
         let messagesResult: { cursor: null | string | undefined; isDone: boolean } = {
             cursor: args.cursor,
             isDone: args.messagesDone ?? false,
@@ -560,16 +670,40 @@ export const deleteAllForThreadIdAsync = internalMutation
             // The purge's first page ended the organization share (and set `deletingAt`, which sharing refuses), so the grants'
             // revoke does not end it again: that would spend global statements this page has already planned for the pin routes.
             await revokeThreadGrants(ctx, args.threadId, { purge: true, shareEnded: true });
+        } else if (args.pluginInstallId === undefined || messagesResult.isDone) {
+            // A plugin caller that drives the pages itself hands the rest to this chain once the thread row is gone: its leftovers (streams,
+            // pins, the isDone cleanup) are found by nothing else, and a caller that died after this page would never come back to them.
+            // It reports done: what is left no longer belongs to the plugin, and it continues without `pluginInstallId`.
+            // Retried without a cap, as the other cleanups are: once the thread row is gone nothing else would find what is left.
+            await runAfterWithRetry(
+                ctx.scheduler,
+                0,
+                internal.agent.threads.deleteAllForThreadIdAsync,
+                {
+                    cursor: messagesResult.cursor,
+                    deltaCursor: streamResult.deltaCursor,
+                    messagesDone: messagesResult.isDone,
+                    pinsDone,
+                    streamOrder: streamResult.streamOrder,
+                    streamsDone: streamResult.isDone,
+                    threadId: args.threadId,
+                },
+                CLEANUP_RETRY,
+            );
+
+            return { isDone: args.pluginInstallId !== undefined };
         } else {
-            await ctx.scheduler.runAfter(0, internal.agent.threads.deleteAllForThreadIdAsync, {
-                cursor: messagesResult.cursor,
-                deltaCursor: streamResult.deltaCursor,
-                messagesDone: messagesResult.isDone,
-                pinsDone,
-                streamOrder: streamResult.streamOrder,
-                streamsDone: streamResult.isDone,
-                threadId: args.threadId,
-            });
+            return {
+                isDone,
+                next: {
+                    cursor: messagesResult.cursor ?? undefined,
+                    deltaCursor: streamResult.deltaCursor ?? undefined,
+                    messagesDone: messagesResult.isDone,
+                    pinsDone,
+                    streamOrder: streamResult.streamOrder ?? undefined,
+                    streamsDone: streamResult.isDone,
+                },
+            };
         }
 
         return { isDone };
@@ -595,6 +729,10 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
         if (host) {
             // The thread is going from here on, whatever page the delete is on: no sub-agent's result posts into it.
             await context.db.patch("threads", args.threadId, { deletingAt: context.now });
+            // The purge mark goes down with the first page, not the last: an invite redeemed on the invitee's shard cannot read this
+            // thread's `deletingAt`, so the global mark is what refuses a grant written while the pages run. It is written by a job
+            // this page schedules, which runs only if the page commits: a page that throws leaves the chat live and unmarked.
+            await runAfterWithRetry(context.scheduler, 0, internal.agent.threads.markThreadDeleting, { threadId: args.threadId }, CLEANUP_RETRY);
             await endHostThread(context, host, context.now);
 
             // A sub-agent waiting on this thread's request, or one this thread delegated, ends with it. Loaded lazily, as

@@ -25,11 +25,13 @@ import { collectAcpSessionPages } from "../acp/gdpr";
 import { BROWSER_EXPORT_BYTES, browserExportPageKey, readAllBrowserPages } from "../browser/export-pages";
 import { readAllTaskSuggestionPages, taskSuggestionsExportPageKey, taskSuggestionsSectionBudget } from "../tasks/export-pages";
 import { collectAllFeedback } from "../feedback/gdpr";
+import { capPluginsToFile, dropLinksOfUnlistedInstalls } from "../plugins/gdpr";
 import { collectAllTriggers } from "../triggers/export-pages";
 import { attachProjectRuleFiles, collectAllOwnedProjects, collectAllRepositories } from "../projects/export-pages";
 import {
     chatFilesReadBudget,
     feedbackReadBudget,
+    pluginsReadBudget,
     projectDetailsReadBudget,
     repositoriesReadBudget,
     orgSharesReadBudget,
@@ -635,6 +637,9 @@ const EXPORT_ACTIVITY_CAP = 5000;
 /** The export JSON is built whole in memory before it is stored; this is the largest one we will write. */
 const MAX_EXPORT_BYTES = 32 * 1024 * 1024;
 
+/** Held back from the file's size limit for the text the suggestion and chat-file splices add after the plugin section is measured. */
+const PLUGINS_SPLICE_SLACK_BYTES = 2048;
+
 /** The share of the export trigger run history may take; past it, the oldest runs are left out and marked as cut. */
 const TRIGGER_EXPORT_BYTES = 8 * 1024 * 1024;
 
@@ -836,12 +841,57 @@ export const generateExportFile = internalAction
                 async (cursor) => await context.runQuery(internal.acp.gdpr.collectAcpSessionsForExport, { cursor, userId: args.userId }),
                 MAX_EXPORT_BYTES,
             ));
-        // The project repositories share the action's read budget with the ACP sessions. Their rows cannot be cut short,
-        // so a set too large for what is left fails with PAYLOAD_TOO_LARGE (a floor keeps a small set exportable even past
+        const readBytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).byteLength;
+
+        // The plugin installs and links (`plugins/gdpr.ts`), read here a page per query so no workflow step result carries them, within
+        // what the ACP sessions left of the read budget; past it the section is marked as cut, as the neighbours' are.
+        let plugins: { installs: unknown[]; items: unknown[]; slots: unknown[]; truncated: boolean } = {
+            installs: [],
+            items: [],
+            slots: [],
+            truncated: false,
+        };
+        const pluginsBudget = pluginsReadBudget(readBytes(acpSessions));
+        let pluginReadBytes = 0;
+
+        for (let cursor: string | undefined; ;) {
+            if (pluginReadBytes >= pluginsBudget) {
+                // Cut only when a row is left: a budget used up exactly (or none at all) over an end that was reached is not a cut.
+                const left: { hasMore?: boolean } = await context.runQuery(internal.plugins.gdpr.collectPluginsForExport, {
+                    cursor,
+                    peek: true,
+                    userId: args.userId,
+                });
+
+                plugins.truncated = left.hasMore === true;
+                break;
+            }
+
+            const page: { continueCursor?: string; installs: unknown[]; items: unknown[]; readBytes: number; slots: unknown[] } = await context.runQuery(
+                internal.plugins.gdpr.collectPluginsForExport,
+                { cursor, userId: args.userId },
+            );
+
+            plugins.installs.push(...page.installs);
+            plugins.items.push(...page.items);
+            plugins.slots.push(...page.slots);
+            pluginReadBytes += page.readBytes;
+
+            if (page.continueCursor === undefined) {
+                break;
+            }
+
+            cursor = page.continueCursor;
+        }
+
+        // A link whose install was not listed (a merge moved it between the reads) is not exported.
+        plugins = dropLinksOfUnlistedInstalls(plugins);
+
+        // The project repositories share the action's read budget with the ACP sessions and the plugin rows. Their rows cannot be cut
+        // short, so a set too large for what is left fails with PAYLOAD_TOO_LARGE (a floor keeps a small set exportable even past
         // the ACP sessions); their projects' details past the budget are marked as left out. The trigger history, which
         // is cut oldest first, reads only from what is left after both.
-        const readBytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).byteLength;
-        const earlierReadBytes = readBytes(acpSessions);
+        const earlierReadBytes = readBytes(acpSessions) + pluginReadBytes;
         // The user's repository rows with their projects' details (`projects/gdpr.ts`), read here a page per query.
         const repositories = await collectAllRepositories(
             async (cursor) => await context.runQuery(internal.projects.gdpr.collectProjectRepositoriesForExport, { cursor, userId: args.userId }),
@@ -1043,6 +1093,7 @@ export const generateExportFile = internalAction
             notifications: args.notifications ?? { notifications: [], pushSubscriptions: [] },
             orgShares: { shares: orgShares.section.follows, truncated: orgShares.section.truncated },
             pages: args.pages ?? { comments: [], favorites: [], grants: [], pages: [] },
+            plugins,
             profile: args.profile,
             projectRepositories,
             projects: ownedWithRules.projects,
@@ -1069,6 +1120,12 @@ export const generateExportFile = internalAction
         };
 
         const usageBytes = usageJson === undefined ? 0 : textBytes(usageJson);
+        // The plugin rows take what the other sections leave under the file's size limit (usage JSON included), before the suggestions and the
+        // chat files do: past it they are cut and the section says so, so the file is still written.
+        const withoutPlugins =
+            textBytes(JSON.stringify({ ...exportData, plugins: { installs: [], items: [], slots: [], truncated: true } }, null, 2)) + usageBytes;
+
+        exportData.plugins = capPluginsToFile(plugins, MAX_EXPORT_BYTES - withoutPlugins - PLUGINS_SPLICE_SLACK_BYTES);
         // The task suggestions, every page the workflow stored under the run's prefix (`tasks/export-pages.ts`), read from their objects.
         // They take what every section above leaves under the file's size limit (usage JSON included), up to their own share: past it the
         // history is cut and flagged (`taskSuggestionsCut`: the rows after the last page kept, accepted ones first, are left out) and the export is
