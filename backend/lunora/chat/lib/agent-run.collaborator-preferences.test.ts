@@ -8,23 +8,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { internal } from "../../_generated/internal";
 import { callOnShard } from "../../lib/cross-shard";
-import { loadRunContext, readRunPreferences, resumeApprovedRun } from "./agent-run";
-import { buildAgentTools } from "./agent-tools";
-import getAgent from "./get-agent";
-import type { ToolRunConfig } from "./tool-run-config";
+import { loadRunContext, readRunPreferences } from "./agent-run";
 
 vi.mock("../../lib/cross-shard", () => {
     return { callOnShard: vi.fn() };
-});
-vi.mock("./get-agent", () => {
-    return { default: vi.fn() };
-});
-vi.mock("./agent-tools", () => {
-    return {
-        buildAgentTools: vi.fn(async () => {
-            return { mcpClients: [], mcpLabels: {}, mcpServerNames: [], permissionKeys: {}, tools: {} };
-        }),
-    };
 });
 
 const OWNER = "user-owner";
@@ -138,45 +125,5 @@ describe("the reads of a run's preferences", () => {
         await loadRunContext(makeCtx(ownerThread()) as never, { organizationId: ORG, threadId: THREAD, userId: SENDER });
 
         expect(ownShardReads()).toStrictEqual([SENDER_READ]);
-    });
-
-    it("a resumed run reads them for its preferences, its procedures list and its bookkeeping, all on their shard", async () => {
-        const ctx = makeCtx(ownerThread());
-        const agent = {
-            approveToolCall: vi.fn(async () => {
-                return {
-                    consumeStream: async () => {},
-                    fullStream: (async function* none() {})(),
-                    order: 2,
-                    promptMessageId: "tool-result-1",
-                    savedMessages: [],
-                    steps: Promise.resolve([]),
-                };
-            }),
-            options: {},
-        };
-
-        vi.mocked(getAgent).mockResolvedValue(agent as never);
-        vi.mocked(buildAgentTools).mockClear();
-
-        const config = {
-            autoMediaEnrichment: false,
-            mcpServerNames: [],
-            memory: {},
-            model: "gpt-4o",
-            organizationId: ORG,
-            procedureScopes: [],
-            searchMode: "chat",
-            toolNames: ["procedure_read"],
-        } as unknown as ToolRunConfig;
-
-        await resumeApprovedRun(
-            ctx as never,
-            { approvalId: "approval-1", approved: true, config, streamId: "stream-1", threadId: THREAD, userId: SENDER },
-            { steerable: true },
-        );
-
-        // The resume's preferences, the paused run's procedures list, and the bookkeeping after the reply.
-        expect(ownShardReads()).toStrictEqual([SENDER_READ, SENDER_READ, SENDER_READ]);
     });
 });

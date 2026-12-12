@@ -79,11 +79,9 @@ vi.mock("@/lib/lunora/crpc", () => {
     };
 });
 
-const wrapper = (): FC<{ children: ReactNode }> => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-
-    return ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-};
+const wrapper =
+    (client = new QueryClient({ defaultOptions: { queries: { retry: false } } })): FC<{ children: ReactNode }> =>
+    ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 
 beforeEach(() => {
     harness.anonymous = false;
@@ -128,10 +126,13 @@ describe("useEffectiveSetting", () => {
         // The session moved to org-a on another tab: org-a's lock on memory (on) comes back for a page that is in org-b.
         harness.answeredFor = "org-a";
 
-        const { result } = renderHook(() => useEffectiveSetting(), { wrapper: wrapper() });
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const { result } = renderHook(() => useEffectiveSetting(), { wrapper: wrapper(client) });
 
+        // The answer has arrived and is held by the query: what the hook makes of it is what is asserted.
         await waitFor(() => {
             expect(harness.read).toHaveBeenCalled();
+            expect(client.isFetching()).toBe(0);
         });
         expect(result.current.pending).toBe(true);
         expect(result.current.readOnly("memoryEnabled")).toBe(true);

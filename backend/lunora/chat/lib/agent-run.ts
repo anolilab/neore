@@ -71,7 +71,7 @@ import type { ToolRunConfig } from "./tool-run-config";
 import { policyOrganizationOf } from "../../auth/lib/run-settings";
 import { ActionCache } from "../../lib/action-cache";
 import { callOnShard } from "../../lib/cross-shard";
-import { carriesMemoryResult, withholdMemoryResults } from "./private-tool-results";
+import { carriesMemoryTool, withholdMemoryResults } from "./private-tool-results";
 import { servesUser } from "../../lib/shard-context";
 import { runAfterOnShard } from "../../lib/shard-scheduler";
 import { shouldNoteBriefActivity } from "../../notifications/daily-brief-logic";
@@ -1713,7 +1713,7 @@ const withholdReplayedMemoryResults = (args: Record<string, unknown>, memoryRead
         const adjusted = (await inner?.(step)) as { messages?: ReadonlyArray<unknown> } | undefined;
         const messages = adjusted?.messages ?? step.messages;
 
-        if (!carriesMemoryResult(messages) || (await memoryReadable())) {
+        if (!carriesMemoryTool(messages) || (await memoryReadable())) {
             return adjusted;
         }
 

@@ -183,13 +183,11 @@ export const withholdPrivateToolPartFromReader = <P>(part: P): P => {
 /** What a memory tool's result reads as in a replay that may not carry the person's memory. */
 export const MEMORY_RESULT_WITHHELD = "Withheld: the person's memory is not available in this chat.";
 
-/** The tools whose results hold what the person's memory says (`scheduleFollowUp` answers with ids and a time, never memory). */
-const MEMORY_RESULT_TOOLS: ReadonlySet<string> = new Set<PrivateTool>(["forget", "procedure_read", "remember", "searchMemory", "searchPastChats"]);
-
-const isMemoryResult = (part: unknown): boolean => {
+/** `scheduleFollowUp` is private-chat-only too, but its result holds ids and a time, never what memory says. */
+const holdsMemory = (part: unknown): boolean => {
     const { toolName, type } = (part ?? {}) as SavedPart;
 
-    return type === "tool-result" && toolName !== undefined && MEMORY_RESULT_TOOLS.has(toolName);
+    return (type === "tool-call" || type === "tool-result") && toolName !== "scheduleFollowUp" && ruleOf(part) !== undefined;
 };
 
 const modelContentOf = (message: unknown): unknown[] => {
@@ -198,23 +196,31 @@ const modelContentOf = (message: unknown): unknown[] => {
     return Array.isArray(content) ? content : [];
 };
 
-/** Whether any of the model's `messages` carries the result of a memory tool. */
-export const carriesMemoryResult = (messages: ReadonlyArray<unknown>): boolean =>
-    messages.some((message) => modelContentOf(message).some((part) => isMemoryResult(part)));
+/** Whether any of the model's `messages` carries a call or result of a memory tool. */
+export const carriesMemoryTool = (messages: ReadonlyArray<unknown>): boolean =>
+    messages.some((message) => modelContentOf(message).some((part) => holdsMemory(part)));
 
 /**
  * The model's `messages` for a replay that may not carry the person's memory (a resumed run once memory is off or the chat is
- * no longer theirs alone): the result of each memory tool is a fixed note, never what it found. The part stays, so a call
- * still has its result; its input is left as it was.
+ * no longer theirs alone): the result of each memory tool is a fixed note, never what it found, and its call keeps only the
+ * input form a chat it no longer belongs to may store (`RULES`). Every part stays, so no call is left without a result.
  */
 export const withholdMemoryResults = (messages: ReadonlyArray<unknown>): unknown[] =>
     messages.map((message) =>
-        modelContentOf(message).some((part) => isMemoryResult(part))
+        modelContentOf(message).some((part) => holdsMemory(part))
             ? {
                   ...(message as object),
-                  content: modelContentOf(message).map((part) =>
-                      isMemoryResult(part) ? { ...(part as object), output: { type: "text", value: MEMORY_RESULT_WITHHELD } } : part,
-                  ),
+                  content: modelContentOf(message).map((part) => {
+                      const saved = part as SavedPart;
+
+                      if (!holdsMemory(part)) {
+                          return part;
+                      }
+
+                      return saved.type === "tool-call"
+                          ? { ...saved, input: ruleOf(part)?.input(saved.input) }
+                          : { ...saved, output: { type: "text", value: MEMORY_RESULT_WITHHELD } };
+                  }),
               }
             : message,
     );

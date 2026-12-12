@@ -39,13 +39,22 @@ const signedInIn = (organizationId: string | null) => {
 };
 
 // A client names a space of its own: it is never believed.
-const FORGED = { organizationId: "org-forged" };
+const FORGED = { organizationId: "org-forged", threadId: "thread-1" };
+
+/** `withoutThread`: the same request naming no thread. */
+const body = (extra: Record<string, unknown>, withoutThread: boolean | undefined) => {
+    const { threadId, ...forged } = FORGED;
+
+    return { ...forged, ...(!withoutThread && { threadId }), ...extra };
+};
 
 const handlers = {
-    improvePrompt: async (context: never) => await improvePromptHttpAction(context, post({ ...FORGED, prompt: "write a poem" })),
-    iteratePrompt: async (context: never) =>
-        await iteratePromptHttpAction(context, post({ ...FORGED, iterateInput: "shorter", lastOptimizedPrompt: "write a poem" })),
-    optimizeSystemPrompt: async (context: never) => await optimizeSystemPromptHttpAction(context, post({ ...FORGED, prompt: "be helpful" })),
+    improvePrompt: async (context: never, withoutThread?: boolean) =>
+        await improvePromptHttpAction(context, post(body({ prompt: "write a poem" }, withoutThread))),
+    iteratePrompt: async (context: never, withoutThread?: boolean) =>
+        await iteratePromptHttpAction(context, post(body({ iterateInput: "shorter", lastOptimizedPrompt: "write a poem" }, withoutThread))),
+    optimizeSystemPrompt: async (context: never, withoutThread?: boolean) =>
+        await optimizeSystemPromptHttpAction(context, post(body({ prompt: "be helpful" }, withoutThread))),
 };
 
 describe.each(Object.keys(handlers) as (keyof typeof handlers)[])("%s", (name) => {
@@ -61,6 +70,14 @@ describe.each(Object.keys(handlers) as (keyof typeof handlers)[])("%s", (name) =
         const { context, runAction } = signedInIn(null);
 
         await handlers[name](context);
+
+        expect(runAction).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ organizationId: expect.anything() }));
+    });
+
+    it("reads no sign-in without a thread: there are no idle notes to read", async () => {
+        const { context, runAction } = signedInIn("org-session");
+
+        await handlers[name](context, true);
 
         expect(runAction).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ organizationId: expect.anything() }));
     });

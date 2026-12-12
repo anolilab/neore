@@ -214,7 +214,10 @@ const HISTORY = [
 
 describe("the memory tool results of a resumed approval", () => {
     const withheld = [
-        HISTORY[0],
+        {
+            content: [{ input: { query: "" }, toolCallId: "call-memory", toolName: "searchMemory", type: "tool-call" }, HISTORY[0]!.content[1]],
+            role: "assistant",
+        },
         {
             content: [
                 { output: { type: "text", value: MEMORY_RESULT_WITHHELD }, toolCallId: "call-memory", toolName: "searchMemory", type: "tool-result" },
