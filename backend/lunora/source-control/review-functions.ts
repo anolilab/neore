@@ -107,7 +107,8 @@ export const setFileViewed = authAction
         // Required: a mark queued by an earlier client without it is refused here, before any host call, instead of sent unchecked.
         expected: v.object({
             baseBranch: v.string().max(MAX_LENGTH.short),
-            baseSha: v.string().max(MAX_LENGTH.short),
+            // Never empty: a base commit the reviewer did not see cannot hold the mark to a revision.
+            baseSha: v.string().min(1).max(MAX_LENGTH.short),
             headSha: v.string().max(MAX_LENGTH.short),
         }),
         path: v.string().max(MAX_LENGTH.key),

@@ -33,12 +33,14 @@ const address = { number: 7, repository: "octo/hello" };
 
 const deferred = <Value,>() => {
     let finish: (value: Value) => void = () => {};
+    let fail: (reason: unknown) => void = () => {};
     // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
-    const promise = new Promise<Value>((resolve) => {
+    const promise = new Promise<Value>((resolve, reject) => {
         finish = resolve;
+        fail = reject;
     });
 
-    return { promise, resolve: finish };
+    return { promise, reject: fail, resolve: finish };
 };
 
 const page = (path: string) => {
@@ -1166,6 +1168,61 @@ describe("usePullRequestFiles", () => {
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
     });
 
+    it("evicts the files and commits cached under other comparisons when a files denial lands after the tab was left", async () => {
+        const late = deferred<{ status: "forbidden" }>();
+
+        getFiles.mockReset();
+        getFiles.mockReturnValueOnce(late.promise);
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const otherFiles = ["develop", "user", "files", address, "b".repeat(40), "main", "s"];
+        const otherCommits = ["develop", "user", "commits", address, "b".repeat(40), "main", "s"];
+
+        client.setQueryData(otherFiles, { pageParams: [1], pages: [{ files: [{ path: "old.ts" }], page: 1, status: "ok" }] });
+        client.setQueryData(otherCommits, { pageParams: [1], pages: [{ commits: [{ sha: "c1" }], page: 1, status: "ok" }] });
+
+        const { unmount } = renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+        unmount();
+        await act(async () => {
+            late.resolve({ status: "forbidden" });
+            await Promise.resolve();
+        });
+
+        // No view was left to evict them, and the header refresh may still fail: the read itself drops what the account may no longer see.
+        expect(client.getQueryData(otherFiles)).toBeUndefined();
+        expect(client.getQueryData(otherCommits)).toBeUndefined();
+    });
+
+    it("evicts the files and commits cached under other comparisons when a commits read is rejected with a coded denial after the tab was left", async () => {
+        const late = deferred<never>();
+
+        getFiles.mockReset();
+        getFiles.mockReturnValueOnce(late.promise);
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const otherFiles = ["develop", "user", "files", address, "b".repeat(40), "main", "s"];
+        const otherCommits = ["develop", "user", "commits", address, "b".repeat(40), "main", "s"];
+
+        client.setQueryData(otherFiles, { pageParams: [1], pages: [{ files: [{ path: "old.ts" }], page: 1, status: "ok" }] });
+        client.setQueryData(otherCommits, { pageParams: [1], pages: [{ commits: [{ sha: "c1" }], page: 1, status: "ok" }] });
+
+        const { unmount } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+        unmount();
+        await act(async () => {
+            late.reject({ code: "FORBIDDEN" });
+            await Promise.resolve();
+        });
+
+        expect(client.getQueryData(otherFiles)).toBeUndefined();
+        expect(client.getQueryData(otherCommits)).toBeUndefined();
+    });
+
     it("asks for the missing commits page again when it came back refused, which a refresh of the listed pages would not", async () => {
         const comparison = { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) };
 
@@ -1658,6 +1715,42 @@ describe("usePullRequestFiles", () => {
         unmount();
 
         expect(client.getQueryData(["develop", "user", "commits", address, "a".repeat(40), "main", "s"])).toBeUndefined();
+    });
+
+    it("does not show the superseded commits when the mismatch is found after the tab was left and the tab is opened again with the header on the old comparison", async () => {
+        const own = { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) };
+        const late = deferred<{ commits: { sha: string }[]; comparison: typeof own; hasMore: boolean; page: number; status: "ok" }>();
+
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ commits: [{ sha: "c1" }], comparison: own, hasMore: false, page: 1, status: "ok" })
+            .mockReturnValueOnce(late.promise)
+            .mockRejectedValueOnce(new Error("network"));
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result: firstResult, unmount: leave } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(firstResult.current.data?.pages[0]).toMatchObject({ commits: [{ sha: "c1" }] }));
+
+        // A refresh starts and the reviewer leaves Commits before it answers: no view is mounted when it finds the host at another comparison.
+        act(() => {
+            void firstResult.current.refetch();
+        });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(2));
+        leave();
+        await act(async () => {
+            late.resolve({ commits: [{ sha: "c9" }], comparison: { ...own, headSha: "f".repeat(40) }, hasMore: false, page: 1, status: "ok" });
+            await Promise.resolve();
+        });
+
+        // Back on the tab, the header still names the old comparison and the next read fails: the superseded rows are not shown.
+        const { result: againResult } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        expect(againResult.current.data).toBeUndefined();
+        await waitFor(() => expect(againResult.current.error?.message).toBe("network"));
+
+        expect(againResult.current.data).toBeUndefined();
     });
 
     it("forgets a file denial of an account a disconnect names in another tab even when this tab holds no query of it, so reopening Files shows none", async () => {

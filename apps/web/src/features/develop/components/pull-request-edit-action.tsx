@@ -84,11 +84,14 @@ const EditPullRequestAction = ({
                 return current;
             }
 
+            // A description the host has since cut short is a preview, not the text: it takes the host's flag, not the dialog's first one,
+            // and replaces what was typed (that text could not be saved over a preview), so the field is locked and no body is written.
             return {
                 ...current,
-                body: bodyTypedIn(current) && (keepMine || !bodyConflicts(current)) ? current.body : body,
+                body: !bodyTruncated && bodyTypedIn(current) && (keepMine || !bodyConflicts(current)) ? current.body : body,
                 original: { body, title },
                 title: titleTypedIn(current) && (keepMine || !titleConflicts(current)) ? current.title : title,
+                truncated: bodyTruncated,
             };
         });
         // Both choices go from the dialog: the button that held focus is removed, so focus moves to the title, which stays.

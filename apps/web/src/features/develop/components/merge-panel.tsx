@@ -197,12 +197,13 @@ const MergePanel = ({
             )}
             <div className="flex flex-wrap items-center gap-2">
                 {canMerge && allowedMethod !== null && (
-                    <Button disabled={busy} onClick={() => setPending("merge")}>
+                    // Focusable while disabled, as the other panels' buttons are: a refresh that starts under a keyboard user does not drop focus to the document.
+                    <Button disabled={busy} focusableWhenDisabled onClick={() => setPending("merge")}>
                         {actions.merge.isPending ? t`Merging…` : methodLabels[method]}
                     </Button>
                 )}
                 {canAutoMerge && allowedMethod !== null && autoMergeAllowed && !autoMergeEnabled && (
-                    <Button disabled={busy} onClick={() => setPending("auto")} variant="outline">
+                    <Button disabled={busy} focusableWhenDisabled onClick={() => setPending("auto")} variant="outline">
                         {t`Merge when ready`}
                     </Button>
                 )}

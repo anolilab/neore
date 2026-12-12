@@ -79,6 +79,14 @@ describe("requireComparison", () => {
         await expect(requireComparison(reading(at("h1")), request, REF, at("h1"))).resolves.toBeUndefined();
     });
 
+    it("refuses a write when neither side names a base commit, instead of taking two empty values for a match", async () => {
+        await expect(requireComparison(reading(at("h1", "")), request, REF, at("h1", ""))).rejects.toMatchObject({ status: 409 });
+    });
+
+    it("refuses a write when the host names no base commit now, whatever the reviewer saw", async () => {
+        await expect(requireComparison(reading(at("h1", "")), request, REF, at("h1"))).rejects.toMatchObject({ status: 409 });
+    });
+
     it.each([
         ["a push", at("h2")],
         ["a retarget", at("h1", "base1", "release")],

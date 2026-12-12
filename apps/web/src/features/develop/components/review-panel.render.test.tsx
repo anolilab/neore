@@ -191,12 +191,10 @@ describe("ReviewPanel", () => {
         rerender(panel(true));
         screen.getByText("Submitting waits for the latest state of this pull request.");
 
-        // The save answers; one task later every promise step of the held submit has run, and it has decided.
+        // The save answers; the held submit continues on promise steps alone, which the act drains before it returns.
         await act(async () => {
             storeVerdict({ status: "ok" });
-            await new Promise((resolve) => {
-                setTimeout(resolve, 0);
-            });
+            await stored;
         });
 
         expect(submit).not.toHaveBeenCalled();

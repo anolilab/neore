@@ -14,7 +14,8 @@ export const sameComparison = (left: PullComparison, right: PullComparison): boo
 /**
  * Refuses a write made against a comparison the pull request has since left. A client sends the comparison its reviewer saw, and a
  * write that waited (offline, paused) is held to it: the host is asked for the current one and a difference is a refusal (409), so
- * a mark never lands on changes the reviewer has not seen.
+ * a mark never lands on changes the reviewer has not seen. A comparison without a base commit (the driver reports a host that omits it
+ * as an empty one) names no base revision to hold the write to, so two empty ones are not a match: that is refused too.
  */
 export const requireComparison = async (
     driver: Pick<HostDriver, "readComparison">,
@@ -22,7 +23,9 @@ export const requireComparison = async (
     ref: PullRequestRef,
     expected: PullComparison,
 ): Promise<void> => {
-    if (!sameComparison(expected, await driver.readComparison(request, ref))) {
+    const current = await driver.readComparison(request, ref);
+
+    if (expected.baseSha === "" || current.baseSha === "" || !sameComparison(expected, current)) {
         throw new HostApiError("The pull request changed since this diff was shown", 409, false, {
             detail: "The pull request changed since this diff was shown. Refresh and try again.",
         });

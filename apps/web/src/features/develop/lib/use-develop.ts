@@ -126,6 +126,13 @@ class ComparisonChangedError extends Error {
 /** The first commits page was read at another comparison than the key names: what the key holds is a superseded list. */
 const supersededError = (): Error => new Error("The commits were read at another comparison than the header names");
 
+/**
+ * The commit lists whose first page was read at another comparison than their key names, by key, and the response each held then: the
+ * rows are superseded until a newer response comes. Kept beyond the view (like the denials), since the read can find the mismatch
+ * after the reviewer left Commits, and a return to the key must not show the rows.
+ */
+const supersededCommits = new Map<string, { count: number; query: WeakRef<object> | undefined }>();
+
 /** The key of one comparison's commit list: a push, a force-push or a retarget reads the list again instead of answering from the earlier one. */
 export const commitsQueryKey = (userId: string | undefined, address: PullRequestAddress | undefined, headSha: string, baseBranch: string, baseSha = "") => [
     DEVELOP_QUERY_ROOT,
@@ -145,8 +152,6 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
     const keyText = JSON.stringify(queryKey);
     // The comparison the first page of the read in progress names, per key: later pages are held to it, as the files' are.
     const firstReads = useRef(new Map<string, { baseBranch: string; baseSha: string; headSha: string }>());
-    // The response a key held when a read found the host at another comparison: what it holds is superseded until a newer response comes.
-    const supersededAt = useRef(new Map<string, HeldResponse>());
     const sameAs = (left: { baseBranch: string; baseSha: string; headSha: string }, right: { baseBranch: string; baseSha: string; headSha: string }) =>
         left.baseBranch === right.baseBranch && left.baseSha === right.baseSha && left.headSha === right.headSha;
     const headerKey = [DEVELOP_QUERY_ROOT, userId, "pull", address];
@@ -176,6 +181,8 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
                     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
                     if (codedDenial(error) !== undefined) {
                         void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+                        // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
+                        evictDeniedReads(queryClient, userId, address, keyText);
                     }
 
                     throw error;
@@ -185,6 +192,8 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
             // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module constant, read when the function runs
             if (ACCESS_REFUSALS.has(page.status)) {
                 void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+                // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
+                evictDeniedReads(queryClient, userId, address, keyText);
             }
 
             // A page read under another account than the session's is nothing to cache under this account.
@@ -213,7 +222,9 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
 
                     // The rows the key holds now stay hidden until a read brings a response after them, whatever fails in between.
                     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
-                    supersededAt.current.set(keyText, responseOf(queryClient, queryKey));
+                    const held = responseOf(queryClient, queryKey);
+
+                    supersededCommits.set(keyText, { count: held.count, query: held.query === undefined ? undefined : new WeakRef(held.query) });
 
                     throw supersededError();
                 }
@@ -283,18 +294,20 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
     // A read that found the host at another comparison than the key names leaves the rows cached under the key where they were: they are
     // the superseded comparison's. They are not shown (nor offered for copying) until a read at the key's comparison brings a response,
     // not even beside a later failure of another kind, and they are not served when the pull request comes back to the key.
-    const mark = supersededAt.current.get(keyText);
-    const superseded = mark !== undefined && response.query === mark.query && response.count <= mark.count;
+    // The mark is a module-level record, not this view's: a read that finds the mismatch after the view was left still hides the rows
+    // when it is opened again with the header on the old comparison.
+    const mark = supersededCommits.get(keyText);
+    const superseded = mark !== undefined && response.query === mark.query?.deref() && response.count <= mark.count;
 
     useEffect(() => {
         if (mark !== undefined && !superseded) {
-            supersededAt.current.delete(keyText);
+            supersededCommits.delete(keyText);
         }
     }, [keyText, mark, superseded]);
 
     useEffect(
         () => () => {
-            if (supersededAt.current.has(keyText)) {
+            if (supersededCommits.has(keyText)) {
                 queryClient.removeQueries({ exact: true, queryKey: JSON.parse(keyText) as unknown[] });
             }
         },
@@ -362,6 +375,20 @@ const responseOf = (queryClient: QueryClient, queryKey: ReadonlyArray<unknown>):
 };
 
 /**
+ * A denied read leaves nothing of the pull request's files or commits behind, whichever comparison they were read at: the eviction
+ * runs in the query function, so it does not wait for a view that may be gone by the time the denial arrives. Only the read that was
+ * just denied stays (`keepKeyText`), to carry the notice.
+ */
+const evictDeniedReads = (queryClient: QueryClient, userId: string | undefined, address: PullRequestAddress | undefined, keepKeyText: string): void => {
+    for (const kind of ["files", "commits"]) {
+        queryClient.removeQueries({
+            predicate: (cached) => JSON.stringify(cached.queryKey) !== keepKeyText,
+            queryKey: [DEVELOP_QUERY_ROOT, userId, kind, address],
+        });
+    }
+};
+
+/**
  * Pull requests a read was refused for with a denial (by account, pull request and grant), and the response the query held at the
  * time. It outlives the view: a reopened view finds the query still holding that response, and must not show it.
  */
@@ -413,6 +440,12 @@ const forgetDenialsOf = (account: string): void => {
             deniedFiles.delete(owner);
         }
     }
+
+    for (const key of supersededCommits.keys()) {
+        if (key.startsWith(`[${JSON.stringify(DEVELOP_QUERY_ROOT)},${JSON.stringify(account)},`)) {
+            supersededCommits.delete(key);
+        }
+    }
 };
 
 const bumpGrant = (remote = false, accounts?: ReadonlyArray<string>): void => {
@@ -457,6 +490,7 @@ const bumpGrant = (remote = false, accounts?: ReadonlyArray<string>): void => {
         grantState.all += 1;
         deniedPulls.clear();
         deniedFiles.clear();
+        supersededCommits.clear();
     } else {
         const ended = new Set(accounts);
 
@@ -635,6 +669,7 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
             }).catch((error: unknown) => {
                 if (codedDenial(error) !== undefined) {
                     void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+                    evictDeniedReads(queryClient, userId, address, keyText);
                 }
 
                 throw error;
@@ -642,6 +677,7 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
 
             if (ACCESS_REFUSALS.has(page.status)) {
                 void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+                evictDeniedReads(queryClient, userId, address, keyText);
             }
 
             // Patches read under another account than the session's are nothing to cache under this account: the session the page holds

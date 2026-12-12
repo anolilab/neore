@@ -130,6 +130,17 @@ describe("a viewed mark made against the comparison the reviewer saw", () => {
         expect(mutation).not.toHaveBeenCalled();
     });
 
+    it("is refused, and no mutation is sent, when the base commit it names is empty and the host names none either", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue({ ...seen, baseSha: "" });
+
+        const setViewed = vi.spyOn(DEVELOP_DRIVER, "setViewed").mockImplementation(async (_request, _ref, _path, _viewed, beforeWrite) => {
+            await beforeWrite?.();
+        });
+
+        await expect(mark({ ...seen, baseSha: "" })).rejects.toThrow();
+        expect(setViewed).not.toHaveBeenCalled();
+    });
+
     it("is checked after the pull request's node is looked up and right before the mutation, not before the lookup", async () => {
         const order: string[] = [];
 

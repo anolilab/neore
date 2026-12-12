@@ -226,6 +226,33 @@ describe("PullRequestActionsPanel edit dialog", () => {
         });
     });
 
+    it.each(["Keep my text", "Use the latest text"])(
+        "locks the description and sends no body when it outgrew the host's limit under the open dialog and the editor chooses: %s",
+        async (choice) => {
+            const view = renderPanel();
+
+            await typeNewTitle();
+            typeInto(screen.getByLabelText("Description"), "My description");
+            // The description grew past the host's limit while the dialog was open: the host now sends a cut preview.
+            view.rerender(panel(true, "Their cut preview"));
+            pressButton(screen.getByRole("button", { name: choice }));
+
+            const description = screen.getByLabelText("Description") as HTMLTextAreaElement;
+
+            // A preview is not the text: it cannot be edited, and what was typed over it could not be saved.
+            expect(description.readOnly).toBe(true);
+            expect(description.value).toBe("Their cut preview");
+            expect(screen.getByText("GitHub shortened this description, so it cannot be edited here. The title can still change.")).toBeTruthy();
+
+            edit.mockResolvedValueOnce({ status: "ok" });
+            pressButton(screen.getByRole("button", { name: "Save" }));
+
+            await waitFor(() => {
+                expect(edit).toHaveBeenCalledWith({ title: "New title" });
+            });
+        },
+    );
+
     it.each(["Keep my text", "Use the latest text"])("moves focus to the title, which stays, when the editor activates %s", async (choice) => {
         const view = render(withTitle("Old title"));
 

@@ -61,6 +61,7 @@ vi.mock("../lib/use-review-messages", () => {
 });
 
 const WAITS = /Merging waits for the latest state/u;
+const CONFIRM = /^confirm:/u;
 const UNKNOWN_METHODS = /does not show which ways of merging/u;
 const NATIVE = { degradation: "none", supported: true };
 const capabilities = { groups: { merge: { auto: NATIVE, now: NATIVE } } } as never;
@@ -180,6 +181,28 @@ describe("MergePanel with no merge method allowed", () => {
         view.rerender(panel(true));
 
         expect(screen.getByText(WAITS)).toBeTruthy();
+    });
+
+    it.each(["Merge when ready", "Squash and merge"])("keeps keyboard focus on %s when a refresh starts under it, and does not act on it", (name) => {
+        ready({ methods: ["squash"] });
+
+        const view = render(panel(false));
+        const button = screen.getByRole("button", { name });
+
+        button.focus();
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(button);
+
+        // A background refresh starts while no confirmation is open.
+        view.rerender(panel(true));
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(screen.getByRole("button", { name }));
+        expect(screen.getByRole("button", { name }).getAttribute("aria-disabled")).toBe("true");
+
+        fireEvent.click(screen.getByRole("button", { name }));
+
+        expect(screen.queryByRole("button", { name: CONFIRM })).toBeNull();
     });
 
     it("moves keyboard focus to the panel when a refresh closes the confirmation that was open", () => {
