@@ -67,12 +67,7 @@ const MinimapRail: FC<MinimapRailProps> = ({ className, items, threadId }) => {
     return (
         // not-prose: the rail sits inside the `prose` message column, whose list typography would otherwise apply.
         // The ticks are direct children of the rail: the hover falloff reads their siblings.
-        <ChatMinimap
-            aria-label={t`Prompts in this conversation`}
-            className={cn("not-prose max-h-[60vh] w-10 shrink-0 overflow-y-auto px-0.5 py-1", className)}
-            ref={navRef}
-            side="left"
-        >
+        <ChatMinimap aria-label={t`Prompts in this conversation`} className={cn("not-prose max-h-[60vh] shrink-0", className)} ref={navRef} side="left">
             {items.map((item, index) => {
                 const promptNumber = index + 1;
                 const preview = item.preview || t`Attachment only`;

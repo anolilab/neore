@@ -33,18 +33,20 @@ const HOVER_CLOSE_DELAY_MS = 100;
 /**
  * The tick under the pointer (or keyboard focus) grows, and its neighbours grow and brighten less the further they are,
  * like a dock. It reads the item's siblings, so the items have to be direct children of the rail.
+ * A tick that is itself hovered or focused is left out of the neighbour rules, and a tick one step from the pointer is
+ * left out of the two-step rules, so the closer input always wins when hover and keyboard focus are on different ticks.
  */
 const ITEM_FALLOFF_CLASS_NAME = [
     "[&:is(:hover,:focus-visible)_svg]:w-6",
-    "[&:has(+[data-minimap-item]:is(:hover,:focus-visible))_svg]:w-5",
-    "[[data-minimap-item]:is(:hover,:focus-visible)+&_svg]:w-5",
-    "[&:has(+*+[data-minimap-item]:is(:hover,:focus-visible))_svg]:w-4",
-    "[[data-minimap-item]:is(:hover,:focus-visible)+*+&_svg]:w-4",
+    "[&:not(:is(:hover,:focus-visible)):has(+[data-minimap-item]:is(:hover,:focus-visible))_svg]:w-5",
+    "[[data-minimap-item]:is(:hover,:focus-visible)+&:not(:is(:hover,:focus-visible))_svg]:w-5",
+    "[&:not(:is(:hover,:focus-visible)):not(:has(+[data-minimap-item]:is(:hover,:focus-visible))):not(:is([data-minimap-item]:is(:hover,:focus-visible)+*)):has(+*+[data-minimap-item]:is(:hover,:focus-visible))_svg]:w-4",
+    "[[data-minimap-item]:is(:hover,:focus-visible)+*+&:not(:is(:hover,:focus-visible)):not(:has(+[data-minimap-item]:is(:hover,:focus-visible))):not(:is([data-minimap-item]:is(:hover,:focus-visible)+*))_svg]:w-4",
     "focus-visible:text-foreground",
-    "[&:has(+[data-minimap-item]:is(:hover,:focus-visible))]:text-foreground/75",
-    "[[data-minimap-item]:is(:hover,:focus-visible)+&]:text-foreground/75",
-    "[&:has(+*+[data-minimap-item]:is(:hover,:focus-visible))]:text-foreground/55",
-    "[[data-minimap-item]:is(:hover,:focus-visible)+*+&]:text-foreground/55",
+    "[&:not(:is(:hover,:focus-visible)):has(+[data-minimap-item]:is(:hover,:focus-visible))]:text-foreground/75",
+    "[[data-minimap-item]:is(:hover,:focus-visible)+&:not(:is(:hover,:focus-visible))]:text-foreground/75",
+    "[&:not(:is(:hover,:focus-visible)):not(:has(+[data-minimap-item]:is(:hover,:focus-visible))):not(:is([data-minimap-item]:is(:hover,:focus-visible)+*)):has(+*+[data-minimap-item]:is(:hover,:focus-visible))]:text-foreground/55",
+    "[[data-minimap-item]:is(:hover,:focus-visible)+*+&:not(:is(:hover,:focus-visible)):not(:has(+[data-minimap-item]:is(:hover,:focus-visible))):not(:is([data-minimap-item]:is(:hover,:focus-visible)+*))]:text-foreground/55",
 ].join(" ");
 
 const ChatMinimapContext = createContext<ChatMinimapSide>("right");
@@ -61,7 +63,11 @@ export const ChatMinimap = ({ children, className, side = "right", ...props }: C
             {({ payload }) => (
                 <>
                     <nav
-                        className={cn("group/chat-minimap flex w-fit flex-col", side === "left" ? "items-end" : "items-start", className)}
+                        className={cn(
+                            "group/chat-minimap flex w-fit flex-col overflow-y-auto px-1 py-1 [scrollbar-gutter:stable]",
+                            side === "left" ? "items-end" : "items-start",
+                            className,
+                        )}
                         data-side={side}
                         data-slot="chat-minimap"
                         {...props}
@@ -97,7 +103,7 @@ export const ChatMinimapItem = ({ active = false, className, description, title,
                 <Button
                     aria-current={active ? "location" : undefined}
                     className={cn(
-                        "text-muted-foreground/40 hover:text-foreground data-active:text-foreground! data-popup-open:text-foreground h-2 w-8 rounded-none px-1 transition-colors hover:bg-transparent dark:hover:bg-transparent",
+                        "text-muted-foreground/40 hover:text-foreground data-active:text-foreground! data-popup-open:text-foreground h-2 w-8 rounded-none px-1 transition-colors any-pointer-coarse:h-11 any-pointer-coarse:w-11 hover:bg-transparent dark:hover:bg-transparent",
                         ITEM_FALLOFF_CLASS_NAME,
                         side === "left" ? "justify-end" : "justify-start",
                         className,

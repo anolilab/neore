@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen, userEvent } from "storybook/test";
+import { expect, screen, userEvent, waitFor } from "storybook/test";
 
 import type { ChatMinimapSide } from "./chat-minimap";
 import { ChatMinimap, ChatMinimapItem } from "./chat-minimap";
@@ -12,9 +12,13 @@ const TURNS = [
     { description: "Today, 2:05 PM", title: "Summarise the thread so far" },
 ];
 
-const Rail = ({ active, side }: { active: number; side: ChatMinimapSide }) => (
-    <ChatMinimap aria-label="Turns in this conversation" side={side}>
-        {TURNS.map((turn, index) => (
+const LONG_TURNS = Array.from({ length: 40 }, (_, index) => {
+    return { description: `Day ${index + 1}`, title: `Question ${index + 1} in a long conversation` };
+});
+
+const Rail = ({ active, className, side, turns = TURNS }: { active: number; className?: string; side: ChatMinimapSide; turns?: typeof TURNS }) => (
+    <ChatMinimap aria-label="Turns in this conversation" className={className} side={side}>
+        {turns.map((turn, index) => (
             <ChatMinimapItem
                 active={index === active}
                 aria-label={`Go to turn ${index + 1}: ${turn.title}`}
@@ -57,6 +61,9 @@ export const OpensOnTheRight: Story = {
     ],
 };
 
+/** Scrolls inside its own height: the ticks keep their width beside the scrollbar and a focused tick's ring is not clipped. */
+export const LongConversation: Story = { args: { active: 20, className: "max-h-64", turns: LONG_TURNS } };
+
 export const CurrentTurnIsMarked: Story = {
     play: async ({ canvas }) => {
         await expect(canvas.getByRole("button", { current: "location" })).toHaveAccessibleName(/turn 3/);
@@ -66,7 +73,7 @@ export const CurrentTurnIsMarked: Story = {
 export const PreviewOnHover: Story = {
     play: async ({ canvas }) => {
         await userEvent.hover(canvas.getByRole("button", { name: /turn 2/ }));
-        await expect(await screen.findByText("Today, 9:14 AM")).toBeInTheDocument();
+        await waitFor(() => expect(screen.getByText("Today, 9:14 AM")).toBeVisible());
     },
 };
 
@@ -74,6 +81,6 @@ export const PreviewOnKeyboardFocus: Story = {
     play: async ({ canvas }) => {
         await userEvent.tab();
         await expect(canvas.getByRole("button", { name: /turn 1/ })).toHaveFocus();
-        await expect(await screen.findByText("Today, 9:02 AM")).toBeInTheDocument();
+        await waitFor(() => expect(screen.getByText("Today, 9:02 AM")).toBeVisible());
     },
 };
