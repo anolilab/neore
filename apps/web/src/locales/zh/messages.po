@@ -20333,6 +20333,10 @@ msgstr "正在加载图片"
 msgid "Loading learned procedures…"
 msgstr "正在加载已学习的流程…"
 
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Loading memories…"
+msgstr "正在加载记忆…"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "Loading messenger connections..."
 msgstr "正在加载即时通讯连接..."
@@ -21080,6 +21084,10 @@ msgstr "管理你的组织和成员身份"
 #: src/features/prompts/components/prompt-header.tsx
 msgid "Manage your system prompts for threads. Use them via slash commands or set as default for new threads."
 msgstr "管理对话的系统提示词。通过斜杠命令使用，或设为新对话的默认提示词。"
+
+#: src/features/auth/hooks/use-effective-setting.ts
+msgid "Managed by your organization."
+msgstr "由你的组织管理。"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Managed Postgres with schema migrations and backups"
@@ -29696,6 +29704,7 @@ msgstr "重试"
 #: src/features/settings/components/chat/deliver-to-select.tsx
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
+#: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
 #: src/features/workflow/components/nodes/file-node.tsx
@@ -41476,6 +41485,10 @@ msgstr "你的本地服务器有响应，但拒绝了此网站（CORS）。请�
 msgid "Your location (e.g., \"New York, USA\", \"Berlin, Germany\")."
 msgstr "你的位置（例如“New York, USA”“Berlin, Germany”）。"
 
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Your memories could not be loaded."
+msgstr "无法加载你的记忆。"
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your message"
 msgstr "你的消息"
@@ -41525,6 +41538,10 @@ msgstr "你所在的组织不允许在你的电脑上运行智能体。"
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Your organization manages the Daily Brief."
 msgstr "每日简报由你的组织管理。"
+
+#: src/features/auth/hooks/use-effective-setting.ts
+msgid "Your organization's policy could not be read, so this setting may not apply."
+msgstr "无法读取你的组织策略，因此此设置可能不会生效。"
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Your organization's projects, summed over every member, for the selected period"

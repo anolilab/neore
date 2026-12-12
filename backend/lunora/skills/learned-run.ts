@@ -8,6 +8,7 @@
 import { v } from "lunorash/server";
 
 import { internalMutation, internalQuery } from "../_generated/server";
+import { readThreadSetting } from "../auth/lib/run-settings";
 import { pastChatsRefusal } from "../chat/lib/private-chat";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
@@ -75,6 +76,7 @@ export const listRunProcedures = internalQuery
  */
 export const readRunProcedure = internalQuery
     .input({
+        organizationId: v.optional(v.string()),
         procedureId: v.id("learnedSkills"),
         scopes: v.array(v.object({ botId: v.union(v.id("bots"), v.null()), projectId: v.union(v.id("projects"), v.null()) })),
         threadId: v.id("threads"),
@@ -98,7 +100,9 @@ export const readRunProcedure = internalQuery
             .withIndex("by_userId", (q) => q.eq("userId", args.userId))
             .unique();
 
-        if (settings?.learnedSkillsEnabled !== true || settings.memoryEnabled !== true) {
+        const memoryOn = await readThreadSetting(ctx, args.userId, args.threadId, args.organizationId, "memoryEnabled", settings?.memoryEnabled);
+
+        if (settings?.learnedSkillsEnabled !== true || memoryOn !== true) {
             return { ok: false as const, reason: "off" as const };
         }
 

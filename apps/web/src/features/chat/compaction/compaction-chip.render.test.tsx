@@ -3,14 +3,14 @@
  * reply still running in another chat is no reply in this one and must not hide it.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import CompactionChip from "./compaction-chip";
 
 const harness = vi.hoisted(() => {
-    return { isStreaming: false, isThreadStreaming: false };
+    return { isStreaming: false, isThreadStreaming: false, organizationId: "org-a", statusReads: 0 };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -26,6 +26,9 @@ vi.mock("@/features/auth/lib/auth-ui-provider", () => {
         useAuth: () => {
             return {
                 hooks: {
+                    useActiveOrganization: () => {
+                        return { data: { id: harness.organizationId } };
+                    },
                     useSession: () => {
                         return { data: { user: { id: "owner" } } };
                     },
@@ -65,6 +68,8 @@ vi.mock("@/lib/lunora/crpc", () => {
                             queryOptions: () => {
                                 return {
                                     queryFn: async () => {
+                                        harness.statusReads += 1;
+
                                         return { canCompact: true, contextTokens: 1_000_000, lastActivityAt: Date.now() - 24 * 60 * 60 * 1000 };
                                     },
                                     queryKey: ["compaction-status"],
@@ -94,11 +99,29 @@ const renderChip = () => {
 };
 
 afterEach(() => {
+    harness.organizationId = "org-a";
+    harness.statusReads = 0;
     harness.isStreaming = false;
     harness.isThreadStreaming = false;
 });
 
 describe("the Compact chip", () => {
+    it("asks for the size again when the active organization changes with the chat open", async () => {
+        expect.assertions(2);
+
+        const { rerender } = renderChip();
+
+        await screen.findByRole("button", { name: "Compact the conversation before the next prompt" });
+        expect(harness.statusReads).toBe(1);
+
+        harness.organizationId = "org-b";
+        rerender(<CompactionChip />);
+
+        await waitFor(() => {
+            expect(harness.statusReads).toBe(2);
+        });
+    });
+
     it("stays while a local reply runs in another chat", async () => {
         expect.assertions(1);
 

@@ -42,6 +42,8 @@ export const compactThread = authAction
 
                 await chargeCompactionCall(ctx, { _id: userId, isAnonymous: flags.isAnonymous, plan: plan ?? null, role: role ?? null });
             },
+            // The space the person works in: an unfiled chat is read in it by their runs (`policyOrganizationOf`).
+            organizationId: ctx.user.activeOrganization?.id,
             threadId,
             userId,
         });
@@ -94,7 +96,7 @@ export const getCompactionStatus = authQuery
             return { canCompact: false, contextTokens: 0 };
         }
 
-        const { compactedAt, tokens } = await estimateContext(ctx, thread, tip);
+        const { compactedAt, tokens } = await estimateContext(ctx, thread, tip, ctx.user.activeOrganization?.id);
 
         return {
             canCompact:

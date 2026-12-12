@@ -731,6 +731,23 @@ describe("runHeadlessAgent thread tags", () => {
         expect(patches.some((patch) => patch && "organizationId" in patch)).toBe(false);
     });
 
+    it("reads the owner's settings under the run's organization, and under none for a personal run", async () => {
+        const preferenceQueries = (ctx: unknown) => {
+            const { calls } = (ctx as { runQuery: { mock: { calls: [string, unknown][] } } }).runQuery.mock;
+            const reads = calls.filter(([reference]) => reference === "auth_functions:getUserPreferencesQuery");
+
+            return reads.map(([, args]) => args);
+        };
+        const inOrganization = fakeCtx();
+        const personal = fakeCtx();
+
+        await run(inOrganization as unknown as MockRunContext, { organizationId: "org-a" });
+        await run(personal as unknown as MockRunContext, {});
+
+        expect(preferenceQueries(inOrganization)).toEqual([{ organizationId: "org-a", userId: "owner" }]);
+        expect(preferenceQueries(personal)).toEqual([{ userId: "owner" }]);
+    });
+
     it("refuses a run whose owner left its organization, filing no thread under it", async () => {
         const ctx = fakeCtx();
 

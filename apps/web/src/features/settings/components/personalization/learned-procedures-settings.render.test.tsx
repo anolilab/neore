@@ -51,6 +51,25 @@ vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
     return { useImpersonating: () => harness.impersonation !== "self", useImpersonationState: () => harness.impersonation };
 });
 
+// What the active organization's policy makes of a setting; none unless a test sets one.
+const policy = vi.hoisted(() => {
+    return { locked: new Set<string>(), overrides: {} as Record<string, boolean>, unavailable: false };
+});
+
+vi.mock("@/features/auth/hooks/use-effective-setting", () => {
+    return {
+        useEffectiveSetting: () => {
+            return {
+                locked: (key: string) => policy.locked.has(key),
+                readOnly: (key: string) => policy.locked.has(key) || policy.unavailable,
+                note: (key: string) => (policy.locked.has(key) ? "Managed by your organization." : undefined),
+                unavailable: policy.unavailable,
+                value: (key: string, stored: boolean | undefined) => policy.overrides[key] ?? stored,
+            };
+        },
+    };
+});
+
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
     return {
         useUpdateUserSettings: () => {
@@ -206,6 +225,9 @@ const rowOf = async (title: string): Promise<HTMLElement> => {
 
 describe("LearnedProceduresSettings", () => {
     beforeEach(() => {
+        policy.overrides = {};
+        policy.locked = new Set();
+        policy.unavailable = false;
         // A dialog's scroll area watches its size with a ResizeObserver and reads getAnimations; jsdom has neither.
         Element.prototype.getAnimations = () => [];
         vi.stubGlobal(
@@ -478,6 +500,31 @@ describe("LearnedProceduresSettings", () => {
         expect(control.matches(":disabled, [data-disabled]")).toBe(true);
         expect(await screen.findByText("Capture is off; your saved procedures stay.")).toBeTruthy();
         expect(screen.getByText(NEEDS_MEMORY)).toBeTruthy();
+    });
+
+    it("still lets the person turn learning off while the organization's policy is unknown", () => {
+        policy.unavailable = true;
+        harness.settings = { learnedSkillsEnabled: true, memoryEnabled: true };
+        renderCard();
+
+        expect(screen.getByRole("switch", { name: "Save learned procedures" }).matches(":disabled, [data-disabled]")).toBe(false);
+    });
+
+    it("offers no enablement while the organization's policy is unknown, since a lock on memory may be in it", () => {
+        policy.unavailable = true;
+        harness.settings = { learnedSkillsEnabled: false, memoryEnabled: true };
+        renderCard();
+
+        expect(screen.getByRole("switch", { name: "Save learned procedures" }).matches(":disabled, [data-disabled]")).toBe(true);
+    });
+
+    it("counts memory as on when the organization's policy turns it on for a run, though the person stored off", () => {
+        policy.overrides = { memoryEnabled: true };
+        harness.settings = { learnedSkillsEnabled: false, memoryEnabled: false };
+        renderCard();
+
+        expect(screen.queryByText(NEEDS_MEMORY)).toBeNull();
+        expect(screen.getByRole("switch", { name: "Save learned procedures" }).matches(":disabled, [data-disabled]")).toBe(false);
     });
 
     it("turns capture on with exactly the value the switch shows, and shows the server's message when that is refused", async () => {

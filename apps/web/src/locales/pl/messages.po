@@ -20333,6 +20333,10 @@ msgstr "Wczytywanie obrazów"
 msgid "Loading learned procedures…"
 msgstr "Wczytywanie wyuczonych procedur…"
 
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Loading memories…"
+msgstr "Wczytywanie wspomnień…"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "Loading messenger connections..."
 msgstr "Wczytywanie połączeń z komunikatorami..."
@@ -21080,6 +21084,10 @@ msgstr "Zarządzaj swoimi organizacjami i członkostwami"
 #: src/features/prompts/components/prompt-header.tsx
 msgid "Manage your system prompts for threads. Use them via slash commands or set as default for new threads."
 msgstr "Zarządzaj promptami systemowymi dla wątków. Używaj ich przez komendy z ukośnikiem lub ustaw jako domyślne dla nowych wątków."
+
+#: src/features/auth/hooks/use-effective-setting.ts
+msgid "Managed by your organization."
+msgstr "Zarządzane przez Twoją organizację."
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Managed Postgres with schema migrations and backups"
@@ -29696,6 +29704,7 @@ msgstr "ponów"
 #: src/features/settings/components/chat/deliver-to-select.tsx
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
+#: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
 #: src/features/workflow/components/nodes/file-node.tsx
@@ -41476,6 +41485,10 @@ msgstr "Twój serwer lokalny odpowiedział, ale odrzucił tę witrynę (CORS). Z
 msgid "Your location (e.g., \"New York, USA\", \"Berlin, Germany\")."
 msgstr "Twoja lokalizacja (np. „Warszawa, Polska”, „Berlin, Niemcy”)."
 
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Your memories could not be loaded."
+msgstr "Nie udało się wczytać Twoich wspomnień."
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your message"
 msgstr "Twoja wiadomość"
@@ -41525,6 +41538,10 @@ msgstr "Twoja organizacja nie zezwala na agentów na Twoim komputerze."
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Your organization manages the Daily Brief."
 msgstr "Daily Brief jest zarządzany przez twoją organizację."
+
+#: src/features/auth/hooks/use-effective-setting.ts
+msgid "Your organization's policy could not be read, so this setting may not apply."
+msgstr "Nie udało się odczytać zasad Twojej organizacji, więc to ustawienie może nie obowiązywać."
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Your organization's projects, summed over every member, for the selected period"

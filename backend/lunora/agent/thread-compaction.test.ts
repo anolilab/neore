@@ -102,12 +102,13 @@ const seedThread = async (turns: number, thread: Record<string, unknown> = {}) =
     }
 };
 
-const compact = async (args: { anchor?: string; minTokens?: number; userId?: string } = {}) =>
+const compact = async (args: { anchor?: string; minTokens?: number; organizationId?: string; userId?: string } = {}) =>
     await harness.action(
         async (ctx: any) =>
             await compactThreadContext(ctx, {
                 ...(args.anchor && { anchorMessageId: args.anchor as never }),
                 ...(args.minTokens !== undefined && { minTokens: args.minTokens }),
+                ...(args.organizationId && { organizationId: args.organizationId }),
                 threadId: threadId as never,
                 userId: args.userId ?? OWNER,
             }),
@@ -475,6 +476,41 @@ describe("compacting a thread", () => {
         expect(read?.boundary?.messageId).toBe(rowIds[(TURNS - COMPACT_KEEP_TURNS) * 2 - 1]);
         // Older turns first, then the compaction: the model keeps what it knew about the turns above the compaction.
         expect(read?.summary).toBe("an idle summary\n\nThe user is planning a trip.");
+    });
+
+    // The reader sends the idle summary in the space the run started in, so the fold must start after it there too.
+    it("folds from after an idle summary an organization default turned on, in the space the run started in", async () => {
+        expect.assertions(2);
+
+        await seedThread(TURNS);
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("member", { createdAt: 0, organizationId: "org-x", role: "member", userId: OWNER });
+            await ctx.db.insert("organizationPolicies", {
+                document: JSON.stringify({ schemaVersion: 1, settings: { threadSummariesEnabled: { locked: false, value: true } } }),
+                organizationId: "org-x",
+                revision: 1,
+                schemaVersion: 1,
+                updatedAt: 1,
+            });
+        });
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("threadContextSummaries", {
+                    coveredCount: 4,
+                    coveredUpToMessageId: rowIds[3],
+                    createdAt: Date.now() - 1000,
+                    summary: "an idle summary",
+                    taintedBy: [],
+                    threadId,
+                    userId: OWNER,
+                }),
+        );
+
+        expect(await compact({ organizationId: "org-x" })).toStrictEqual({ compacted: true });
+
+        const prompt = String(generateText.mock.calls[0]?.[0].prompt);
+
+        expect(prompt.includes("turn 0") || prompt.includes("turn 3")).toBe(false);
     });
 
     it("lets a refusal before the first model call through and costs nothing", async () => {

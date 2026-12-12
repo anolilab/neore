@@ -39,6 +39,7 @@ import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import type { ResearchDepth } from "../../agent/client/create-tool";
 import { MAX_ATTACHED_FILES } from "../../agent/file-attach-claim";
+import { policyOrganizationOf } from "../../auth/lib/run-settings";
 import { callOnShard } from "../../lib/cross-shard";
 import { streamLogger } from "../../lib/logger";
 import { gatewayFetch, type ServiceFetch } from "../../lib/services";
@@ -716,6 +717,7 @@ const loadTurnContext = async (
         admittedRun: true,
         customSystemPrompt: args.customSystemPrompt,
         fileIds: args.fileIds,
+        organizationId: policyOrganizationOf(thread, args.organizationId),
         promptText: args.promptText,
         researchDepth: args.researchDepth,
         threadId,
