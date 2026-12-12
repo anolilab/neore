@@ -43,7 +43,9 @@ const SortableThreadItem: FC<SortableThreadItemProperties> = ({
     toggleExpanded,
     updateThread,
 }) => {
-    const { attributes, isDragging, listeners, setNodeRef, transform, transition } = useSortable({ id: node.threadId });
+    // A linked search hit keeps the place the search gave it (`isDragBlocked`): it is neither dragged nor dropped on.
+    const isLinkedHit = node.linkedPullRequest !== undefined;
+    const { attributes, isDragging, listeners, setNodeRef, transform, transition } = useSortable({ disabled: isLinkedHit, id: node.threadId });
 
     const style = {
         opacity: isDragging ? 0.5 : 1,
@@ -55,8 +57,8 @@ const SortableThreadItem: FC<SortableThreadItemProperties> = ({
         <div onMouseEnter={handleMouseEnter} ref={setNodeRef} style={style}>
             <ThreadNode
                 // The drag handle is the only focusable part of the sortable item: the row holds buttons and a link.
-                dragAttributes={attributes}
-                dragListeners={listeners}
+                dragAttributes={isLinkedHit ? undefined : attributes}
+                dragListeners={isLinkedHit ? undefined : listeners}
                 expandedThreads={expandedThreads}
                 handleCreateBranch={handleCreateBranch}
                 handleDeleteThread={handleDeleteThread}

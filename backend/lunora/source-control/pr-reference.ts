@@ -14,7 +14,11 @@ export interface PullRequestReference {
 const NUMBER = /^(?:pr\s*)?#?(\d{1,16})$/iu;
 const REPOSITORY_NUMBER = /^([\w.-]+\/[\w.-]+)#(\d{1,16})$/u;
 const WHITESPACE = /\s/u;
-const LINK_PATH = /^\/([\w.-]+\/[\w.-]+)\/pull\/(\d{1,16})(?:\/[\w-]*)?\/?$/u;
+const HTTPS = /^https:\/\//iu;
+/** The pull request's page, or one of its tabs (`/files`, `/commits`, a commit under `/commits/<sha>`). */
+const LINK_PATH = /^\/([\w.-]+\/[\w.-]+)\/pull\/(\d{1,16})(?:\/[\w-]*|\/commits\/[\da-f]{7,64})?\/?$/iu;
+/** The host's origin, and the `www.` alias it redirects. */
+const LINK_ORIGINS = new Set([GITHUB_WEB_ORIGIN, GITHUB_WEB_ORIGIN.replace("https://", "https://www.")]);
 
 const toReference = (digits: string, repo?: string): PullRequestReference | null => {
     const number = Number(digits);
@@ -38,7 +42,7 @@ const fromLink = (query: string): PullRequestReference | null => {
         return null;
     }
 
-    if (url.origin !== GITHUB_WEB_ORIGIN) {
+    if (!LINK_ORIGINS.has(url.origin)) {
         return null;
     }
 
@@ -63,5 +67,5 @@ export const parsePullRequestReference = (query: string): PullRequestReference |
     }
 
     // `URL` would fold text after a space into the query or fragment: a link with any whitespace in it is not one reference.
-    return trimmed.startsWith("https://") && !WHITESPACE.test(trimmed) ? fromLink(trimmed) : null;
+    return HTTPS.test(trimmed) && !WHITESPACE.test(trimmed) ? fromLink(trimmed) : null;
 };

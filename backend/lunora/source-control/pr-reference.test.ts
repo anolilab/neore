@@ -15,6 +15,9 @@ describe("parsePullRequestReference", () => {
         ["https://github.com/octo/hello/pull/12/files", { number: 12, repository: "octo/hello" }],
         ["https://github.com/octo/hello.js/pull/12/commits/", { number: 12, repository: "octo/hello.js" }],
         ["https://github.com/octo/hello/pull/12?w=1#discussion", { number: 12, repository: "octo/hello" }],
+        ["HTTPS://GitHub.com/octo/hello/pull/12", { number: 12, repository: "octo/hello" }],
+        ["https://www.github.com/octo/hello/pull/12", { number: 12, repository: "octo/hello" }],
+        ["https://github.com/octo/hello/pull/12/commits/0123abc", { number: 12, repository: "octo/hello" }],
     ])("reads %j", (query, expected) => {
         expect(parsePullRequestReference(query)).toStrictEqual(expected);
     });
@@ -32,6 +35,7 @@ describe("parsePullRequestReference", () => {
         "https://example.com/octo/hello/pull/12",
         "https://github.com/octo/hello/issues/12",
         "https://github.com/octo/hello/pull/12/files/extra",
+        "https://gist.github.com/octo/hello/pull/12",
         // eslint-disable-next-line unicorn/prefer-https -- the plain-HTTP link is the case under test
         "http://github.com/octo/hello/pull/12",
         "99999999999999999",
