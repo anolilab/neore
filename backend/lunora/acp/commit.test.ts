@@ -346,6 +346,41 @@ describe("commitAndPush", () => {
     });
 });
 
+describe("a queued commit at the claim", () => {
+    const claim = async (device: Device, callId: string) =>
+        await as(ownerId).mutation(devices.claimDeviceCall as never, { callId, claimId: "window-1", deviceId: device.deviceId } as never);
+
+    it("is not handed out once the chat was locked since it was queued, and says why", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await start(threadId)) as { callId: string };
+
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: 1 }));
+
+        await expect(claim(device, callId)).resolves.toEqual({ claimed: false });
+        await expect(status(threadId, callId)).resolves.toMatchObject({
+            reason: "This chat was locked or removed before the computer took the commit.",
+            state: "failed",
+        });
+    });
+
+    it("is not handed out to a computer that fell below the commit protocol since it was queued", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await start(threadId)) as { callId: string };
+
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId, { hostProtocol: MIN_COMMIT_PROTOCOL - 1 }));
+
+        await expect(claim(device, callId)).resolves.toEqual({ claimed: false });
+        await expect(status(threadId, callId)).resolves.toMatchObject({ state: "failed" });
+    });
+
+    it("is handed out when nothing changed", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await start(threadId)) as { callId: string };
+
+        await expect(claim(device, callId)).resolves.toEqual({ claimed: true });
+    });
+});
+
 describe("getHostCommit", () => {
     it("reads running, then the branch, commit id and address the computer signed", async () => {
         const { device, threadId } = await readySession();

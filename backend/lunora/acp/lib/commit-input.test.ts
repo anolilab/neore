@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest";
 import {
     checkCommitInput,
     COMMIT_MESSAGE_MAX_BYTES,
+    COMMIT_LOCKED_REASON,
+    COMMIT_OUTDATED_REASON,
     COMMIT_REASONS,
     COMMIT_PATH_MAX_BYTES,
     COMMIT_PATHS_MAX,
@@ -134,7 +136,10 @@ describe("the phrases a failed commit can show", () => {
         const desktop = read("apps/desktop/src/acp/commit.ts") + read("apps/desktop/src/acp/commands.ts");
         const rust = read("packages/device-core/src/acp_commit.rs") + read("packages/device-core/src/acp_call.rs");
 
-        for (const phrase of COMMIT_REASONS) {
+        // The backend's own two (`claimDeviceCall`) are not the computer's to sign.
+        const computers = [...COMMIT_REASONS].filter((reason) => reason !== COMMIT_OUTDATED_REASON && reason !== COMMIT_LOCKED_REASON);
+
+        for (const phrase of computers) {
             expect(desktop.includes(`"${phrase}"`) || rust.includes(`"${phrase}"`), phrase).toBe(true);
         }
     });

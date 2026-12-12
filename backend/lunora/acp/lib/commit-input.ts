@@ -85,6 +85,10 @@ export const parseCommitDetail = (output: string | undefined): CommitDetail | un
  * The only phrases a failed commit shows: the computer signs one of these (`apps/desktop/src/acp/commit.ts`, `acp_commit.rs`). What else a
  * failed call carries can quote git's output or a local path, so it is never shown, and neither is the call's input.
  */
+/** The reasons the backend itself ends a queued commit with, when the computer is about to take it (`claimDeviceCall`). */
+export const COMMIT_OUTDATED_REASON = "the app on that computer is out of date; update it, then try again";
+export const COMMIT_LOCKED_REASON = "this chat was locked or removed before the computer took the commit";
+
 export const COMMIT_REASONS: ReadonlySet<string> = new Set([
     "a commit has a message",
     "a commit message is plain text",
@@ -95,6 +99,8 @@ export const COMMIT_REASONS: ReadonlySet<string> = new Set([
     "a commit stages plain paths inside the repository",
     "a file of this chat is staged in part, and staging it again would replace what was staged",
     "a hook changed what the commit holds, so it was not pushed; the commit stays on this computer",
+    COMMIT_LOCKED_REASON,
+    COMMIT_OUTDATED_REASON,
     "git could not make the commit (a hook or signing may have refused it)",
     "git could not stage this chat's files",
     "git did not finish in time",

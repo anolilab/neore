@@ -15,7 +15,9 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { ACP_CLEARED } from "../acp/lib/constants";
 import { onAcpCallEnded, recordRemovedDeviceOptions } from "../acp/lib/calls";
+import { COMMIT_LOCKED_REASON, COMMIT_OUTDATED_REASON } from "../acp/lib/commit-input";
 import { CONTEXT_OFF_NOTICE, OUTDATED_NOTICE } from "../acp/lib/start";
+import { isThreadLocked } from "../lib/thread-lock";
 import { endHostSessionsOfDevice } from "../acp/lib/revoke";
 import { internal } from "../_generated/internal";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
@@ -40,7 +42,7 @@ import { noteShardActivity } from "../lib/shard-housekeeping";
 import { announceNewDevice, assertRoomForDevice, insertDevice } from "./lib/register";
 import { parseAcpOffers, parseManifestTools } from "./lib/manifest";
 import { filterOwnProjectIds, ownProjectTitles } from "./lib/scope";
-import { carriesContext, claimWindowMs, expireOpenCalls, isAcpTool, isContextCapable, isDeviceOutdated, isForwardPhase } from "./lib/state";
+import { carriesContext, claimWindowMs, expireOpenCalls, isAcpTool, isCommitCapable, isContextCapable, isDeviceOutdated, isForwardPhase } from "./lib/state";
 import { capUtf8, clockSkewData, clockSkewMessage, isFreshTimestamp, parseSignedPayload, verifyDevicePayload } from "./lib/signing";
 import { vDeviceCallView, vDevicePlatform, vDeviceView, vDeviceCallStatusView } from "./validators";
 
@@ -515,6 +517,24 @@ export const listPendingDeviceCalls = authQuery
             });
     });
 
+/**
+ * Why a queued commit is not handed out as it stands now, or `undefined`: the computer fell below the commit protocol after it was queued,
+ * or the chat was locked or removed since. The commit writes to the person's repository and pushes, so it is judged again at the claim.
+ */
+const commitRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<string | undefined> => {
+    if (call.toolName !== "acp_commit") {
+        return undefined;
+    }
+
+    if (!isCommitCapable(device)) {
+        return COMMIT_OUTDATED_REASON;
+    }
+
+    const thread = call.threadId === undefined ? null : await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId: call.userId } });
+
+    return !thread || thread.deleted === true || isThreadLocked(thread) ? COMMIT_LOCKED_REASON : undefined;
+};
+
 /** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
 const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: string, now: number): Promise<void> => {
     await ctx.db.patch("deviceCalls", call._id, {
@@ -562,6 +582,14 @@ export const claimDeviceCall = authMutation
                 return { claimed: false };
             }
 
+            const refusal = await commitRefusalNow(ctx, call, holder);
+
+            if (refusal !== undefined) {
+                await refuseClaim(ctx, call, refusal, now);
+
+                return { claimed: false };
+            }
+
             return { claimed: true };
         }
 
@@ -589,6 +617,14 @@ export const claimDeviceCall = authMutation
         // handed out once the computer reported its switch off. An ordinary send is unaffected.
         if (carriesContext(call) && !isContextCapable(device)) {
             await refuseClaim(ctx, call, CONTEXT_OFF_NOTICE, now);
+
+            return { claimed: false };
+        }
+
+        const refusal = await commitRefusalNow(ctx, call, device);
+
+        if (refusal !== undefined) {
+            await refuseClaim(ctx, call, refusal, now);
 
             return { claimed: false };
         }
