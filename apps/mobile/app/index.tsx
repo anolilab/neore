@@ -108,6 +108,8 @@ const ThreadList = () => {
     const removedAt = useRef(new Map<string, number>());
     // Set once the person picks a row: the launch reopen must not push a chat over a selection begun meanwhile.
     const hasPicked = useRef(false);
+    // Moves on with every first-page read: a page still coming from before it belongs to a list that is gone.
+    const listRead = useRef(0);
 
     useEffect(() => {
         if (status !== "signed-in") {
@@ -137,6 +139,7 @@ const ThreadList = () => {
 
         const load = async () => {
             setLoadError(undefined);
+            listRead.current += 1;
 
             const cachedShown = showCached();
 
@@ -245,8 +248,13 @@ const ThreadList = () => {
         setIsLoadingMore(true);
 
         const startedAt = Date.now();
+        const readNumber = listRead.current;
 
         const showPage = (read: ThreadPage) => {
+            if (readNumber !== listRead.current) {
+                return;
+            }
+
             const page = { ...read, rows: splitRemoved(read.rows, removedAt.current).shown };
 
             setThreads((current) => {
@@ -280,7 +288,7 @@ const ThreadList = () => {
 
                         showPage(page);
 
-                        if (page.isDone || page.rows.some((row) => isListed(row))) {
+                        if (readNumber !== listRead.current || page.isDone || page.rows.some((row) => isListed(row))) {
                             return;
                         }
 
@@ -317,13 +325,17 @@ const ThreadList = () => {
             markRemoved(removedAt.current, gone);
 
             setThreads((current) => current.filter((thread) => !gone.has(thread.id)));
-            // A cache that cannot forget is pruned by the next complete list read.
-            await withCatch(
-                async () => {
-                    await cache?.forgetThreads(result.done);
-                },
-                () => undefined,
-            );
+
+            // An archived chat keeps its saved messages (it still opens): the next read saves it as archived. A deleted one is
+            // forgotten; a cache that cannot forget is pruned by the next complete list read.
+            if (action.kind === "delete") {
+                await withCatch(
+                    async () => {
+                        await cache?.forgetThreads(result.done);
+                    },
+                    () => undefined,
+                );
+            }
 
             // A deleted chat is not the one to reopen on the next launch (an archived one still opens).
             if (userId && action.kind === "delete") {

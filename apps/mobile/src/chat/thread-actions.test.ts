@@ -108,7 +108,7 @@ describe(applyThreadAction, () => {
         expect(mutation).not.toHaveBeenCalled();
     });
 
-    it("deletes all the picked threads in one request", async () => {
+    it("deletes a few picked threads in one request", async () => {
         const { client, mutation } = fakeClient({ mutation: answers({ deletedCount: 2, success: true }) });
 
         const result = await applyThreadAction(client, { kind: "delete" }, ["a", "b"]);
@@ -116,6 +116,60 @@ describe(applyThreadAction, () => {
         expect(result).toStrictEqual({ done: ["a", "b"], failed: [], skipped: [], unsent: [] });
         expect(mutation).toHaveBeenCalledTimes(1);
         expect(mutation.mock.calls[0]?.[1]).toStrictEqual({ threadIds: ["a", "b"] });
+    });
+
+    it("sends a large delete in requests of at most 25 chats, as the server refuses more than 32 at once", async () => {
+        const ids = Array.from({ length: 60 }, (_, index) => `t${String(index)}`);
+        const { client, mutation } = fakeClient({
+            mutation: async (_function: unknown, args: { threadIds: string[] }) => { return { deletedCount: args.threadIds.length, success: true }; },
+        });
+
+        const result = await applyThreadAction(client, { kind: "delete" }, ids);
+
+        expect(mutation.mock.calls.map((call) => (call[1] as { threadIds: string[] }).threadIds.length)).toStrictEqual([25, 25, 10]);
+        expect(result.done).toStrictEqual(ids);
+    });
+
+    it("confirms only the requests that deleted all their chats, and says how many went in all", async () => {
+        const ids = Array.from({ length: 30 }, (_, index) => `t${String(index)}`);
+        let call = 0;
+        const { client } = fakeClient({
+            mutation: async (_function: unknown, args: { threadIds: string[] }) => {
+                call += 1;
+
+                return { deletedCount: call === 1 ? args.threadIds.length : 3, success: true };
+            },
+        });
+
+        const result = await applyThreadAction(client, { kind: "delete" }, ids);
+
+        expect(result.done).toHaveLength(25);
+        expect(result.failed).toHaveLength(5);
+        expect(result.deletedCount).toBe(28);
+    });
+
+    it("stops a large delete at the request limit and reports the requests it did not send", async () => {
+        const ids = Array.from({ length: 60 }, (_, index) => `t${String(index)}`);
+        let call = 0;
+        const { client, mutation } = fakeClient({
+            mutation: async (_function: unknown, args: { threadIds: string[] }) => {
+                call += 1;
+
+                if (call === 2) {
+                    throw Object.assign(new Error("Slow down"), { data: { code: "TOO_MANY_REQUESTS" } });
+                }
+
+                return { deletedCount: args.threadIds.length, success: true };
+            },
+        });
+
+        const result = await applyThreadAction(client, { kind: "delete" }, ids);
+
+        expect(mutation).toHaveBeenCalledTimes(2);
+        expect(result.done).toHaveLength(25);
+        expect(result.failed).toHaveLength(25);
+        expect(result.unsent).toHaveLength(10);
+        expect(result.isLimited).toBe(true);
     });
 
     it("confirms none of them when the server deleted fewer than it was asked to, as it does not say which", async () => {

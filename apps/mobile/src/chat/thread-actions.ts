@@ -104,10 +104,57 @@ const applyToOne = async (
     return answer.applied;
 };
 
+/** Chats per delete request: the server looks each one up at once, and a request of more than 32 is refused whole. */
+const DELETE_CHUNK = 25;
+
+/**
+ * Deletes in requests of at most `DELETE_CHUNK` chats, one after another. A request answers how many it deleted, not which: one
+ * that deleted all of its chats confirms them, any other confirms none (`deletedCount` then says how many went, so the list is
+ * read again). The request limit stops the rest.
+ */
+const deleteInChunks = async (client: ThreadActionClient, threadIds: ReadonlyArray<string>): Promise<ActionResult> => {
+    const result: ActionResult = { done: [], failed: [], skipped: [], unsent: [] };
+    let partlyDeleted = 0;
+
+    for (let start = 0; start < threadIds.length; start += DELETE_CHUNK) {
+        const chunk = threadIds.slice(start, start + DELETE_CHUNK);
+
+        try {
+            // eslint-disable-next-line no-await-in-loop -- one request at a time: the server rate-limits a burst
+            const answer = await client.mutation(api.chat.functions.deleteThreads, { threadIds: chunk }, { onlineOnly: true });
+
+            if (answer.success && answer.deletedCount >= chunk.length) {
+                result.done.push(...chunk);
+            } else {
+                result.failed.push(...chunk);
+
+                if (answer.success) {
+                    partlyDeleted += answer.deletedCount;
+                }
+            }
+        } catch (error) {
+            result.failed.push(...chunk);
+
+            if (isRateLimited(error)) {
+                result.isLimited = true;
+                result.unsent.push(...threadIds.slice(start + DELETE_CHUNK));
+
+                break;
+            }
+        }
+    }
+
+    if (partlyDeleted > 0) {
+        result.deletedCount = result.done.length + partlyDeleted;
+    }
+
+    return result;
+};
+
 /**
  * Applies one action to the picked threads, one at a time, so one refusal (a locked chat, a chat gone since the list was read)
  * leaves the others done. The server's request limit stops the batch instead: the rest would be refused the same way, so they are
- * left unsent. Delete is one request for all of them: the server says how many it deleted, not which.
+ * left unsent. Delete goes in requests of several chats each (`deleteInChunks`).
  */
 export const applyThreadAction = async (
     client: ThreadActionClient,
@@ -116,21 +163,7 @@ export const applyThreadAction = async (
     chosenAt: number = Date.now(),
 ): Promise<ActionResult> => {
     if (action.kind === "delete") {
-        try {
-            const answer = await client.mutation(api.chat.functions.deleteThreads, { threadIds: [...threadIds] }, { onlineOnly: true });
-
-            if (!answer.success) {
-                return { done: [], failed: [...threadIds], skipped: [], unsent: [] };
-            }
-
-            if (answer.deletedCount < threadIds.length) {
-                return { deletedCount: answer.deletedCount, done: [], failed: [...threadIds], skipped: [], unsent: [] };
-            }
-
-            return { done: [...threadIds], failed: [], skipped: [], unsent: [] };
-        } catch {
-            return { done: [], failed: [...threadIds], skipped: [], unsent: [] };
-        }
+        return deleteInChunks(client, threadIds);
     }
 
     const result: ActionResult = { done: [], failed: [], skipped: [], unsent: [] };
