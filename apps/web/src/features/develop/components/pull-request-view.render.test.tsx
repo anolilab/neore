@@ -369,4 +369,18 @@ describe("PullRequestView refresh failure", () => {
 
         expect(screen.getByText("Merge disabled")).toBeTruthy();
     });
+
+    it("keeps merging off while the header refresh is paused, as when the browser is offline", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, fetchStatus: "idle", isError: false };
+
+        const view = renderView();
+
+        expect(screen.getByText("Merge enabled")).toBeTruthy();
+
+        // A refresh was asked for, and the browser went offline: it waits instead of running.
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, fetchStatus: "paused", isError: false, isFetching: false };
+        renderAgain(view);
+
+        expect(screen.getByText("Merge disabled")).toBeTruthy();
+    });
 });

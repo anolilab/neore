@@ -61,18 +61,26 @@ const useConnectorActions = () => {
         const askedBy = userId;
 
         try {
-            const { revoked } = await disconnectMutation.mutateAsync({ connectorId: connectorId as Id<"userConnectors"> });
+            const { ownerId, revoked } = await disconnectMutation.mutateAsync({ connectorId: connectorId as Id<"userConnectors"> });
+            // Lunora authenticated the disconnect as the connector's owner, which the session read may not name (it can be pending, or
+            // have moved to another account): both are purged.
+            const accounts = [...new Set([askedBy, ownerId].filter((account): account is string => account !== undefined))];
 
             // Develop caches the host's pulls per account for minutes; they must not outlive the grant. Only the connector Develop reads
             // from owns them: another provider's disconnect leaves them, and what a mounted view keeps on screen, alone.
             if (backsDevelop(connectorSlug, askedBy)) {
                 // Mounted lists keep their own copy of what they showed: ending the grant drops those too, at once, unless another account is
                 // on screen by now, whose connector this disconnect did not touch.
-                if (activeUser.current === askedBy) {
+                if (activeUser.current === undefined || accounts.includes(activeUser.current)) {
                     endDevelopGrant();
                 }
 
-                queryClient.removeQueries({ queryKey: [DEVELOP_QUERY_ROOT, askedBy] });
+                // With no account known at all, everything Develop cached goes.
+                const toPurge = accounts.length === 0 ? [undefined] : accounts;
+
+                for (const account of toPurge) {
+                    queryClient.removeQueries({ queryKey: account === undefined ? [DEVELOP_QUERY_ROOT] : [DEVELOP_QUERY_ROOT, account] });
+                }
             }
 
             await queryClient.invalidateQueries({ queryKey: crpc.connectors.user_connectors.listConnectorCatalog.queryKey({}) });

@@ -118,7 +118,7 @@ export const listConnectorCatalog = authQuery
 export const disconnectConnector = authAction
     .use(rateLimit("connectors/oauth"))
     .input({ connectorId: v.id("userConnectors") })
-    .output(v.object({ revoked: v.boolean(), success: v.boolean() }))
+    .output(v.object({ ownerId: v.optional(v.string()), revoked: v.boolean(), success: v.boolean() }))
     .action(async ({ args: { connectorId }, ctx }) => {
         const grant = await ctx.runQuery(internal.connectors.store.getOwnedConnectorGrant, { connectorId, userId: ctx.user.userId });
 
@@ -132,5 +132,6 @@ export const disconnectConnector = authAction
 
         ctx.log.event("connectors.disconnect_connector", { revoked });
 
-        return { revoked, success: true };
+        // The account the disconnect was authenticated under, so a page can drop what it cached for that account whatever its own session says.
+        return { ownerId: ctx.user.userId, revoked, success: true };
     });
