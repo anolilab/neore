@@ -84,18 +84,18 @@ const inputRefusal = (
     }
 
     const { context, ...rest } = input;
-    const fits =
-        typeof context === "string" &&
-        utf8Length(context) <= HOST_CONTEXT_MAX_BYTES &&
-        utf8Length(JSON.stringify(rest)) <= MAX_DEVICE_INPUT_BYTES &&
-        utf8Length(json) <= MAX_ACP_SEND_INPUT_BYTES;
 
-    if (!fits) {
+    if (
+        typeof context !== "string" ||
+        utf8Length(context) > HOST_CONTEXT_MAX_BYTES ||
+        utf8Length(JSON.stringify(rest)) > MAX_DEVICE_INPUT_BYTES ||
+        utf8Length(json) > MAX_ACP_SEND_INPUT_BYTES
+    ) {
         return "input_too_large";
     }
 
     // A context the computer would refuse for its content fails the whole turn there, the person's prompt with it: never signed.
-    return hasForbiddenControl(context as string) ? "context_unsupported" : undefined;
+    return hasForbiddenControl(context) ? "context_unsupported" : undefined;
 };
 
 export const createAcpCall = async (
