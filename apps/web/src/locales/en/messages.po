@@ -4093,6 +4093,10 @@ msgstr "Anonymous users inactive for this many days become eligible for deletion
 msgid "Another action already uses this key combination. Change or clear one of them to save."
 msgstr "Another action already uses this key combination. Change or clear one of them to save."
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Another action uses this key combination, so it does not run the command. Record another key to use it."
+msgstr "Another action uses this key combination, so it does not run the command. Record another key to use it."
+
 #: src/features/settings/components/personalization/memory-import-apps.ts
 msgid "Another assistant"
 msgstr "Another assistant"

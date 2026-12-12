@@ -496,6 +496,8 @@ const threadFocusArea = {
  * opening the next thread (the composer may unmount meanwhile, and the watch must outlive it), and `stop` releases the subscription.
  */
 interface NavigationWatch {
+    /** How many navigations have begun since the key press. The command's own is one of them, so more than one is the person's. */
+    events: number;
     handedOff: boolean;
     started: boolean;
     stop: () => void;
@@ -534,7 +536,8 @@ const releaseAutofocusWhenMounted = (area: { current: HTMLElement | null }, onRe
  * (the single view mounts a new composer, the split view swaps the pane). `focusedAtPress` is the element that had focus when the shortcut
  * fired: a focus the person moved elsewhere since, while the navigation was pending, is left alone.
  * `isCurrent` says the press is still the person's latest intent: the layout read can take a while, and a chat they open meanwhile wins.
- * `stopWatch` ends the navigation watch, before the command's own navigation so that it does not count as the person's.
+ * `watch` counts the navigations since the key press: it stays on while the command's own navigation is pending, and a second one (the
+ * person opened another chat, even this one's URL again) cancels the handoff once the first settles.
  * `router` tells of any later navigation: the person went elsewhere (Back, another chat) while the destination composer was still
  * loading, so the focus retry ends and no composer is pulled into focus.
  */
@@ -543,7 +546,7 @@ const openNextThread = async (
     next: Exclude<NextThread, { type: "stay" }>,
     focusedAtPress: Element | null,
     isCurrent: () => boolean,
-    stopWatch: () => void,
+    watch: NavigationWatch,
     router: ReturnType<typeof useRouter>,
 ): Promise<void> => {
     // The composer that mounts in the next thread must not autofocus: the guarded request below is the only owner of focus for this handoff.
@@ -576,8 +579,16 @@ const openNextThread = async (
             return;
         }
 
-        stopWatch();
         await navigate(next.type === "new" ? { search: {}, to: "/chat" } : { params: { threadId: next.threadId }, to: "/chat/$threadId" });
+
+        const navigatedAgain = watch.events > 1;
+
+        watch.stop();
+
+        if (navigatedAgain) {
+            return;
+        }
+
         focusPending = true;
 
         let finished = false;
@@ -612,7 +623,7 @@ const openNextThread = async (
             });
         }
     } finally {
-        stopWatch();
+        watch.stop();
 
         if (!focusPending) {
             setComposerAutofocusSuppressed(false);
@@ -1721,10 +1732,11 @@ const ComposerInput = ({
         // wait for uploads sends nothing to follow, and leaves no listener behind.
         handleSubmit(false, () => {
             navigationSinceSendRef.current?.stop();
-            const watch: NavigationWatch = { handedOff: false, started: false, stop: () => {} };
+            const watch: NavigationWatch = { events: 0, handedOff: false, started: false, stop: () => {} };
 
             watch.stop = router.subscribe("onBeforeNavigate", () => {
                 watch.started = true;
+                watch.events += 1;
             });
             navigationSinceSendRef.current = watch;
 
@@ -1743,7 +1755,7 @@ const ComposerInput = ({
 
                 watch.handedOff = true;
                 startTransition(() => {
-                    void openNextThread(navigate, next, focusedAtPress, isCurrent, watch.stop, router);
+                    void openNextThread(navigate, next, focusedAtPress, isCurrent, watch, router);
                 });
             };
         });

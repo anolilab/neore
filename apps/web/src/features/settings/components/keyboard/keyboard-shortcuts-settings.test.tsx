@@ -308,6 +308,25 @@ describe("KeyboardShortcutsSettings", () => {
         }
     });
 
+    it("says another action owns the chord, not the send mode, when Cmd/Ctrl+Enter went to another action and Enter sends again", () => {
+        act(() => {
+            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, archiveThread: "ctrl+enter" } });
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+        });
+        renderSettings();
+
+        const field = screen.getByLabelText("Send and Open Next Thread");
+        const text = (field.getAttribute("aria-describedby") ?? "")
+            .split(" ")
+            .filter(Boolean)
+            // eslint-disable-next-line testing-library/no-node-access -- the description is found by the ids the field names
+            .map((id) => document.querySelector(`#${CSS.escape(id)}`)?.textContent ?? "")
+            .join(" ");
+
+        expect(text).toContain("Another action uses this key combination, so it does not run the command");
+        expect(text).not.toContain("current send mode");
+    });
+
     it("refuses a recorded Ctrl+Tab, which the browser takes before the page sees it", () => {
         renderSettings();
 

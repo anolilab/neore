@@ -4094,6 +4094,10 @@ msgstr "不活跃超过此天数的匿名用户将可被删除。"
 msgid "Another action already uses this key combination. Change or clear one of them to save."
 msgstr "另一个操作已使用此组合键。请更改或清除其中一个后再保存。"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Another action uses this key combination, so it does not run the command. Record another key to use it."
+msgstr "此组合键已被其他操作使用，因此不会运行该命令。请录制其他按键以使用它。"
+
 #: src/features/settings/components/personalization/memory-import-apps.ts
 msgid "Another assistant"
 msgstr "其他助手"

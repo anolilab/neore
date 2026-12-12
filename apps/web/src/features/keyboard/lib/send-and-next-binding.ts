@@ -68,10 +68,12 @@ const BROWSER_RESERVED_CHORDS = new Set(
 const DICTATION_CHORDS = new Set(["ctrl+shift+d", "ctrl+shift+y"].map((chord) => chordIdentity(chord)));
 
 /**
- * Control+D and Control+H delete forward and back in a macOS text field (Cmd and Ctrl are one key in this file's identity, so both
- * spellings are refused): the composer takes its chord before the editor acts, so binding one would send the draft instead of deleting.
+ * The macOS editing keys the editor's keymap binds (tiptap core and ProseMirror's `macBaseKeymap`): Control+D and Control+H delete forward
+ * and back, Control+E moves to the end of the block, Alt+D deletes a word. Control+A (to the start) is another action's chord already.
+ * Cmd and Ctrl are one key in this file's identity, so both spellings are refused. The composer takes its chord before the editor acts,
+ * so binding one would send the draft instead of editing it.
  */
-const MAC_EDITING_CHORDS = new Set(["ctrl+d", "ctrl+h"].map((chord) => chordIdentity(chord)));
+const MAC_EDITING_CHORDS = new Set(["ctrl+d", "ctrl+h", "ctrl+e", "alt+d"].map((chord) => chordIdentity(chord)));
 
 /**
  * Whether the chord pastes, cuts or copies in the editor or the browser: Cmd/Ctrl with V, X or C (plain paste, Cmd/Ctrl+Shift+V, included),

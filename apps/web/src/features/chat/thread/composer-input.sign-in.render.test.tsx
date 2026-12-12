@@ -1249,6 +1249,31 @@ describe("ComposerInput send and next thread", () => {
         expect(harness.router.listeners.size).toBe(0);
     });
 
+    it("does not hand focus over when the person navigated again while the command's own navigation was pending", async () => {
+        const navigation = deferredSend();
+
+        // The router announces the command's own navigation, as the real one does.
+        harness.navigate.mockImplementationOnce(() => {
+            startNavigation();
+
+            return navigation.promise;
+        });
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+        // Another navigation starts before the first settles (to /chat, or to this very URL again).
+        startNavigation();
+        await act(async () => {
+            navigation.resolve({ refused: false, started: true });
+            await Promise.resolve();
+        });
+
+        expect(harness.focusComposer).not.toHaveBeenCalled();
+        expect(isComposerAutofocusSuppressed()).toBe(false);
+        expect(harness.router.listeners.size).toBe(0);
+    });
+
     it("opens the new-chat view after the last thread", async () => {
         harness.threadId = "thread-c";
         harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);

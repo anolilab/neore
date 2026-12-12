@@ -4094,6 +4094,10 @@ msgstr "Los usuarios anónimos inactivos durante este número de días pasan a p
 msgid "Another action already uses this key combination. Change or clear one of them to save."
 msgstr "Otra acción ya usa esta combinación de teclas. Cambia o borra una de ellas para guardar."
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Another action uses this key combination, so it does not run the command. Record another key to use it."
+msgstr "Otra acción usa esta combinación de teclas, así que no ejecuta el comando. Graba otra tecla para usarlo."
+
 #: src/features/settings/components/personalization/memory-import-apps.ts
 msgid "Another assistant"
 msgstr "Otro asistente"

@@ -262,13 +262,27 @@ describe("window-manager chords", () => {
 });
 
 describe("macOS editing chords", () => {
-    it.each(["ctrl+d", "control+d", "cmd+d", "ctrl+h", "control+h", "cmd+h"])(
-        "refuses %s, which deletes forward or back in a text field, and reads a saved one as unbound",
-        (chord) => {
-            expect(isAllowedSendAndNextChord(chord)).toBe(false);
-            expect(activeSendAndNextChord(chord, "enter")).toBeUndefined();
-        },
-    );
+    it.each([
+        "ctrl+d",
+        "control+d",
+        "cmd+d",
+        "ctrl+h",
+        "control+h",
+        "cmd+h",
+        "ctrl+e",
+        "control+e",
+        "cmd+e",
+        "alt+d",
+        "ctrl+a",
+        "ctrl+k",
+        "ctrl+b",
+        "ctrl+f",
+        "ctrl+n",
+        "ctrl+p",
+    ])("refuses %s, which deletes forward or back in a text field, and reads a saved one as unbound", (chord) => {
+        expect(isAllowedSendAndNextChord(chord)).toBe(false);
+        expect(activeSendAndNextChord(chord, "enter")).toBeUndefined();
+    });
 
     it("still allows Ctrl+Shift+H", () => {
         expect(isAllowedSendAndNextChord("ctrl+shift+h")).toBe(true);

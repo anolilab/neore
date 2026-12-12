@@ -365,11 +365,14 @@ const KeyboardShortcutsSettings: FC = () => {
                                 control={
                                     <form.AppField name={key}>
                                         {(field) => {
-                                            // The stored chord does not run the command in this send mode (the default, while Enter does not send).
-                                            const isInactive =
-                                                key === "sendAndNextThread" &&
-                                                field.state.value !== "" &&
-                                                activeSendAndNextChord(field.state.value, sendBehavior) === undefined;
+                                            // The stored chord does not run the command: the send mode leaves it unbound (the default, while Enter does not
+                                            // send), or another action's saved shortcut is on it. The hint says which.
+                                            const isChecked =
+                                                key === "sendAndNextThread" && field.state.value !== "" && isAllowedSendAndNextChord(field.state.value);
+                                            const isModeInactive = isChecked && activeSendAndNextChord(field.state.value, sendBehavior, {}) === undefined;
+                                            const isConflict =
+                                                isChecked && !isModeInactive && activeSendAndNextChord(field.state.value, sendBehavior) === undefined;
+                                            const isInactive = isModeInactive || isConflict;
                                             const describedBy = [isDuplicate(field.state.meta.errors) && `${key}-error`, isInactive && `${key}-inactive`]
                                                 .filter(Boolean)
                                                 .join(" ");
@@ -378,7 +381,9 @@ const KeyboardShortcutsSettings: FC = () => {
                                                 <div className="flex items-center gap-2">
                                                     {isInactive && (
                                                         <span className="sr-only" id={`${key}-inactive`}>
-                                                            {t`This key does not run the command in the current send mode. Record another key to use it.`}
+                                                            {isConflict
+                                                                ? t`Another action uses this key combination, so it does not run the command. Record another key to use it.`
+                                                                : t`This key does not run the command in the current send mode. Record another key to use it.`}
                                                         </span>
                                                     )}
                                                     <Input
