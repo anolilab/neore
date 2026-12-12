@@ -97,12 +97,16 @@ interface PanelItemProps {
     statusLabels: Record<PanelRunState, string>;
 }
 
-/** A run and, in a list of its own, the runs its child thread started, so assistive technology hears which run they belong to. */
+/**
+ * A run and, in a list of its own, the runs its child thread started, so assistive technology hears which run they belong to.
+ * A styled list loses its list semantics in some browsers, so both lists say their role out loud.
+ */
 const PanelItem: FC<PanelItemProps> = ({ openChat, rootThreadId, row, statusLabels }) => (
     <li>
         <RunLine openChat={openChat} rootThreadId={rootThreadId} run={row.run} statusLabel={statusLabels[row.run.state]} />
         {row.nested.length > 0 && (
-            <ul className="mt-1 ml-6 flex flex-col gap-1">
+            // eslint-disable-next-line jsx-a11y/no-redundant-roles
+            <ul className="mt-1 ml-6 flex flex-col gap-1" role="list">
                 {row.nested.map((nested) => (
                     <li key={nested.runId}>
                         <RunLine openChat={openChat} rootThreadId={rootThreadId} run={nested} statusLabel={statusLabels[nested.state]} />
@@ -174,7 +178,8 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
                 {runningLabel}
             </span>
             {isOpen && (
-                <ul className="flex flex-col gap-1" id={listId}>
+                // eslint-disable-next-line jsx-a11y/no-redundant-roles
+                <ul className="flex flex-col gap-1" id={listId} role="list">
                     {rows.map((row) => (
                         <PanelItem key={row.run.runId} openChat={openChat} rootThreadId={threadId} row={row} statusLabels={statusLabels} />
                     ))}

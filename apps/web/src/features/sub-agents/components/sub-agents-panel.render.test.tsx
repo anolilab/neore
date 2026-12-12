@@ -158,12 +158,15 @@ describe("sub-agents panel", () => {
         expect(toggle.getAttribute("aria-controls")).toBe(screen.getByRole("list").id);
     });
 
-    it("stays open when the last live run ends, so a focused link is not removed", async () => {
-        const { queryClient } = mount([run({ name: "Live", runId: "live" })]);
+    it("stays open when the last live run ends, and a focused run link keeps its focus", async () => {
+        const live = run({ childThreadId: "child-1", name: "Live", runId: "live" });
+        const { queryClient } = mount([live]);
 
-        await screen.findByText("Live");
+        const link = (await screen.findByText("Live")) as HTMLAnchorElement;
 
-        const finished = [run({ name: "Live", runId: "live", state: "succeeded" })];
+        link.focus();
+
+        const finished = [{ ...live, state: "succeeded" as const }];
 
         harness.runs = finished;
         act(() => {
@@ -171,7 +174,9 @@ describe("sub-agents panel", () => {
         });
 
         expect(await screen.findByText("Done")).toBeTruthy();
-        expect(screen.getByText("Live")).toBeTruthy();
+        expect(screen.getByText("Live")).toBe(link);
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(link);
         expect(screen.getByRole("button", { name: PANEL_TOGGLE }).getAttribute("aria-expanded")).toBe("true");
     });
 });

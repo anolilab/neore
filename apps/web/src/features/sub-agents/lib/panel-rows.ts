@@ -26,15 +26,20 @@ export const countActiveRuns = (runs: ReadonlyArray<PanelRun>): number => runs.f
 /** Active runs first, then the newest finished ones. */
 const byActivityThenNewest = (a: PanelRun, b: PanelRun): number => Number(isRunActive(b.state)) - Number(isRunActive(a.state)) || b.createdAt - a.createdAt;
 
+const isGroupLive = (row: PanelRow): boolean => isRunActive(row.run.state) || row.nested.some((nested) => isRunActive(nested.state));
+
 /**
- * The panel's rows: the runs `rootThreadId` started, each with the runs its child thread started. A run whose parent
- * is neither the thread nor one of its listed children is not shown.
+ * The panel's rows: the runs `rootThreadId` started, each with the runs its child thread started. A group with a live run
+ * in it, the parent's or a nested one, comes before the finished ones, so a nested run waiting on its owner is never below
+ * groups that are all done. A run whose parent is neither the thread nor one of its listed children is not shown.
  */
 export const buildPanelRows = (runs: ReadonlyArray<PanelRun>, rootThreadId: string): PanelRow[] => {
     const startedBy = (parentThreadId: string): PanelRun[] =>
         runs.filter((candidate) => candidate.parentThreadId === parentThreadId).toSorted(byActivityThenNewest);
 
-    return startedBy(rootThreadId).map((run) => {
-        return { nested: run.childThreadId === null ? [] : startedBy(run.childThreadId), run };
-    });
+    return startedBy(rootThreadId)
+        .map((run) => {
+            return { nested: run.childThreadId === null ? [] : startedBy(run.childThreadId), run };
+        })
+        .toSorted((a, b) => Number(isGroupLive(b)) - Number(isGroupLive(a)) || b.run.createdAt - a.run.createdAt);
 };

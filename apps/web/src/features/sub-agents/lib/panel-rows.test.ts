@@ -54,6 +54,19 @@ describe(buildPanelRows, () => {
         ]);
     });
 
+    it("ranks a finished run above newer finished ones when a run nested under it is still live", () => {
+        const rows = buildPanelRows(
+            [
+                run({ childThreadId: "child-old", createdAt: 1, runId: "old", state: "succeeded" }),
+                run({ createdAt: 9, runId: "new-done", state: "succeeded" }),
+                run({ createdAt: 5, depth: 2, parentThreadId: "child-old", runId: "old-nested", state: "awaiting" }),
+            ],
+            "lead",
+        );
+
+        expect(rows.map((row) => row.run.runId)).toStrictEqual(["old", "new-done"]);
+    });
+
     it("drops a run whose parent is not shown, and a queued run with no child thread starts no nesting", () => {
         const rows = buildPanelRows([run({ runId: "a" }), run({ parentThreadId: "elsewhere", runId: "stray" })], "lead");
 
