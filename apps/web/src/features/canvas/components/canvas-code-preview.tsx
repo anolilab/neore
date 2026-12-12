@@ -12,7 +12,9 @@ import type { FC } from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 
 import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
+import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 
+import { acceptPreviewReply, createReplyGate, hasRecentUserAction } from "../lib/preview-reply";
 import type { PreviewShellRenderMessage } from "../lib/preview-shell";
 import { ARTIFACT_PREVIEW_PATH, encodePreviewFragment, isPreviewShellReadyMessage, isPreviewShellRenderedMessage } from "../lib/preview-shell";
 import type { PreviewLanguage, PreviewMessage } from "../lib/preview-srcdoc";
@@ -40,10 +42,12 @@ interface CanvasCodePreviewProps {
     content: string;
     isStreaming?: boolean;
     language: PreviewLanguage;
+    /** The thread whose composer takes a reply the page sends; without one, replies are ignored. */
+    threadId?: string;
     title: string;
 }
 
-const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreaming, language, title }) => {
+const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreaming, language, threadId, title }) => {
     const { t } = useLingui();
     // Double-buffered: `active` stays visible while `pending` loads hidden
     // behind it, and is replaced only once the pending shell has rendered.
@@ -58,10 +62,17 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
     // One blocked request is reported once per policy (shell + artifact); keep one.
     const isDuplicateViolationRef = useRef(createViolationDeduper());
     const slotsRef = useRef({ active, pending });
+    // Replies one frame queued: a few at most, so a page cannot flood the composer.
+    const replyGateRef = useRef(createReplyGate());
+    const threadIdRef = useRef(threadId);
 
     useEffect(() => {
         slotsRef.current = { active, pending };
     }, [active, pending]);
+
+    useEffect(() => {
+        threadIdRef.current = threadId;
+    }, [threadId]);
 
     const promotePending = useCallback((key: number) => {
         const current = slotsRef.current.pending;
@@ -155,6 +166,25 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
 
             if (isPreviewShellRenderedMessage(event.data)) {
                 promotePending(sourceKey);
+
+                return;
+            }
+
+            const replyThreadId = threadIdRef.current;
+            const reply =
+                replyThreadId === undefined
+                    ? undefined
+                    : acceptPreviewReply({
+                          data: event.data,
+                          frameKey: sourceKey,
+                          gate: replyGateRef.current,
+                          hasRecentUserAction: hasRecentUserAction(),
+                          visibleKey: currentActive.key,
+                      });
+
+            if (reply !== undefined && replyThreadId !== undefined) {
+                // Into the composer after what is typed, never sent: the person reads it first.
+                prefillComposer(replyThreadId, reply);
 
                 return;
             }

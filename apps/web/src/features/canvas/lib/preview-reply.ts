@@ -1,0 +1,112 @@
+/**
+ * The reply an HTML answer page can send back: text for the thread's composer, which the person reads and sends. The page is
+ * untrusted, so the host takes a reply only from the preview frame on screen, only of the exact shape below, with the text cut
+ * down to plain characters, a few per frame, and only while the person has just acted on the page.
+ */
+
+import { stripHiddenText } from "@neore/ai/utils";
+
+import { PREVIEW_MESSAGE_SOURCE } from "./preview-srcdoc";
+
+/** Longest reply text accepted; a longer one is refused whole, not cut. */
+export const PREVIEW_REPLY_MAX_LENGTH = 2000;
+
+/** Replies one frame may queue; the next ones are dropped. */
+export const PREVIEW_REPLY_MAX_PER_FRAME = 5;
+
+export interface PreviewReplyMessage {
+    source: typeof PREVIEW_MESSAGE_SOURCE;
+    text: string;
+    type: "reply";
+}
+
+const TAB = 9;
+const NEWLINE = 10;
+const SPACE = 32;
+const DELETE = 127;
+const LAST_C1_CONTROL = 159;
+
+/** Newlines and tabs stay; every other control character (C0, DEL, C1) goes. */
+const stripControlCharacters = (text: string): string =>
+    [...text]
+        .filter((character) => {
+            const code = character.codePointAt(0) ?? 0;
+
+            return code === TAB || code === NEWLINE || (code >= SPACE && code !== DELETE && !(code > DELETE && code <= LAST_C1_CONTROL));
+        })
+        .join("");
+
+/** The reply text of a `message` payload, or `undefined` when it is not a well-formed reply or has nothing to say. */
+export const parsePreviewReply = (data: unknown): string | undefined => {
+    if (typeof data !== "object" || data === null) {
+        return undefined;
+    }
+
+    const candidate = data as { source?: unknown; text?: unknown; type?: unknown };
+
+    if (candidate.source !== PREVIEW_MESSAGE_SOURCE || candidate.type !== "reply" || typeof candidate.text !== "string") {
+        return undefined;
+    }
+
+    if (candidate.text.length > PREVIEW_REPLY_MAX_LENGTH) {
+        return undefined;
+    }
+
+    // The composer drops hidden characters (zero-width ones among them): a reply of nothing else says nothing and costs no quota.
+    const { text } = stripHiddenText(stripControlCharacters(candidate.text));
+
+    return text.trim() === "" ? undefined : text;
+};
+
+/** Counts the replies each frame queued, so one page cannot flood the composer. */
+export const createReplyGate = (limit: number = PREVIEW_REPLY_MAX_PER_FRAME) => {
+    const counts = new Map<number, number>();
+
+    return (frameKey: number): boolean => {
+        const count = counts.get(frameKey) ?? 0;
+
+        if (count >= limit) {
+            return false;
+        }
+
+        counts.set(frameKey, count + 1);
+
+        return true;
+    };
+};
+
+/**
+ * The text to put in the composer for a message from the frame `frameKey`, or `undefined` when it is refused: not a reply, not
+ * from the frame on screen (a frame still loading behind it, or one already replaced, is not what the person is using), over the frame's limit, or sent with no recent action by the person.
+ */
+export const acceptPreviewReply = ({
+    data,
+    frameKey,
+    gate,
+    hasRecentUserAction,
+    visibleKey,
+}: {
+    data: unknown;
+    frameKey: number;
+    gate: (frameKey: number) => boolean;
+    hasRecentUserAction: boolean;
+    visibleKey: number;
+}): string | undefined => {
+    if (frameKey !== visibleKey || !hasRecentUserAction) {
+        return undefined;
+    }
+
+    const text = parsePreviewReply(data);
+
+    return text !== undefined && gate(frameKey) ? text : undefined;
+};
+
+/**
+ * Whether the person has just clicked or pressed a key on the page (a click inside the frame counts for the app window too).
+ * A browser without the API cannot say, so the cap alone limits what a page sends.
+ */
+export const hasRecentUserAction = (): boolean => {
+    const activation = (globalThis.navigator as { userActivation?: { isActive: boolean } } | undefined)?.userActivation;
+
+    return activation?.isActive ?? true;
+};
