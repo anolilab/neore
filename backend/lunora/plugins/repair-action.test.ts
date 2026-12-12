@@ -154,6 +154,29 @@ describe("repair through the action", () => {
         expect(after).toMatchObject({ status: "installed" });
     });
 
+    it.each([
+        ["the confirmation hash", async () => await confirmationHash(hash, "daily-brief", "1.0.0")],
+        ["the file's body hash", async () => hash],
+    ])("accepts %s as the token", async (_name, token) => {
+        await as().action(procedureAt("plugins_install_action", "installPlugin"), {
+            contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),
+            markdown: pluginFile(hash),
+        } as never);
+        await run(async (context) => {
+            const { page } = await context.db.pluginInstalls.findMany({ where: { userId: OWNER } });
+
+            await context.db.patch("pluginInstalls", page[0]._id, { status: "needs-repair" });
+        });
+
+        await expect(
+            as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
+                contentHash: await token(),
+                markdown: pluginFile(hash),
+                pluginSlug: "daily-brief",
+            } as never),
+        ).resolves.toMatchObject({ status: "installed" });
+    });
+
     it("finishes an install whose edited skill the rollback kept, and leaves the owner's edit alone", async () => {
         await as().action(procedureAt("plugins_install_action", "installPlugin"), {
             contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),

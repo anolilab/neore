@@ -328,6 +328,43 @@ describe("plugin update: early removal", () => {
         expect(await skillSlugs()).toStrictEqual(["a", "b", "c", "d", "e"]);
     });
 
+    it("refuses to set a skill aside when the owner edited it in the same millisecond after the checks read it, and keeps the edit", async () => {
+        await completeIndex();
+        const setAsideChild = procedureAt("plugins_update_apply", "setAsideChild") as { handler: (ctx: any, args: unknown) => Promise<unknown> };
+        const original = setAsideChild.handler.bind(setAsideChild);
+        const spy = vi.spyOn(setAsideChild, "handler").mockImplementation(async (ctx, args) => {
+            const stale = await ctx.db.skills.findFirst({ consistency: "primary", where: { name: "e", userId: OWNER } });
+
+            // The owner's edit keeps updatedAt and lands after this read: the checks that follow still see the old row.
+            await ctx.db.patch("skills", stale._id, { instructions: "edited by the owner" });
+
+            const db = new Proxy(ctx.db, {
+                get: (target, key) =>
+                    key === "skills"
+                        ? new Proxy(target.skills, {
+                              get: (skills, method) =>
+                                  method === "findFirst"
+                                      ? async (query: { where: { pluginMarker?: string } }) =>
+                                            query.where.pluginMarker === undefined ? await skills.findFirst(query) : stale
+                                      : Reflect.get(skills, method),
+                          })
+                        : Reflect.get(target, key),
+            });
+
+            return await original(new Proxy(ctx, { get: (target, key) => (key === "db" ? db : Reflect.get(target, key)) }), args);
+        });
+
+        try {
+            await expect(apply(await fileOf(SWAPPED, "1.1.0"))).rejects.toThrow("changed while it was set aside");
+        } finally {
+            spy.mockRestore();
+        }
+
+        // The refusal rolls the whole step back, the simulated edit included: nothing was moved over it.
+        expect(await setAsideRows()).toHaveLength(0);
+        expect(await skillSlugs()).toStrictEqual(["a", "b", "c", "d", "e"]);
+    });
+
     const setAsideRows = async () =>
         await run(async (context) => {
             const { page } = await context.db.skills.findMany({ where: { pluginSetAsideAt: { isNull: false }, userId: OWNER } });

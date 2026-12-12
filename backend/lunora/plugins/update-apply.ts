@@ -594,8 +594,10 @@ export const setAsideChild = internalMutation
             return true;
         }
 
+        const firstHash = await skillRowHash(skill);
+
         if (
-            (await skillRowHash(skill)) !== link.contentHash ||
+            firstHash !== link.contentHash ||
             skillVisibility(skill) !== "private" ||
             (await groupUsing(ctx, skill._id as string, args.userId)) ||
             // A rated skill is detached, not deleted, when it goes (`removeChild`), so it would not free the slot the exemption assumes.
@@ -608,7 +610,8 @@ export const setAsideChild = internalMutation
         // read refuses the move instead of being replaced by it.
         const fresh = await currentSkill(ctx, skill);
 
-        if (fresh === null || fresh.updatedAt !== skill.updatedAt) {
+        // `updatedAt` alone misses an edit in the same millisecond, so the content hash is compared too.
+        if (fresh === null || fresh.updatedAt !== skill.updatedAt || (await skillRowHash(fresh)) !== firstHash) {
             throw new LunoraError("CONFLICT", "The skill changed while it was set aside. Preview the update again.");
         }
 

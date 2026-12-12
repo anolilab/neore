@@ -43,6 +43,11 @@ import { orgShareOwnerFor } from "./org-share-read";
 const refuseGrantOnLockedThread = async (ctx: Pick<QueryContext, "db">, threadId: Id<"threads">): Promise<Doc<"threads"> | null> => {
     const thread = await ctx.db.get("threads", threadId);
 
+    // A hard delete marks the thread first and its pages read the grants and invites once: one written now would be missed or erased.
+    if (thread?.deletingAt !== undefined) {
+        throwThreadPurged();
+    }
+
     if (thread && isThreadLocked(thread)) {
         throw new LunoraError("BAD_REQUEST", "A locked chat cannot be shared. Unlock it first.");
     }

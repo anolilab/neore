@@ -602,7 +602,7 @@ export const repairPlugin = authAction
 
             const { confirmHash, hash, header } = await checkPluginFile(args.markdown);
 
-            if (header.slug !== args.pluginSlug || confirmHash !== args.contentHash) {
+            if (header.slug !== args.pluginSlug || (confirmHash !== args.contentHash && hash !== args.contentHash)) {
                 throw new LunoraError("BAD_REQUEST", "This is not the file the plugin was installed from. Preview it again to repair it.");
             }
 
