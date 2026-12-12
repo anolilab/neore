@@ -158,15 +158,19 @@ const outputIsSafe = (saved: SavedPart, rule: Rule): boolean => {
     return typeof value === "object" && value !== null && !rule.holdsPrivateText(value as Record<string, unknown>);
 };
 
+/** A result's output as a chat it is no longer private to may hold it: as the tool returned it when it holds no private text, else the tool's refusal. */
+const withheldOutput = (saved: SavedPart, rule: Rule, why: Refusal): SavedPart["output"] =>
+    outputIsSafe(saved, rule) ? saved.output : { type: "json", value: rule.refusal(saved.output?.type === "json" ? saved.output.value : undefined, why) };
+
 /** A call or result as a chat it is no longer private to may store it: its input cut, an unsafe output its tool's refusal. */
 const withheldPart = (saved: SavedPart, rule: Rule, why: Refusal): SavedPart => {
     const input = rule.input(saved.input);
 
-    if (saved.type === "tool-call" || outputIsSafe(saved, rule)) {
+    if (saved.type === "tool-call") {
         return { ...saved, input };
     }
 
-    return { ...saved, input, output: { type: "json", value: rule.refusal(saved.output?.type === "json" ? saved.output.value : undefined, why) } };
+    return { ...saved, input, output: withheldOutput(saved, rule, why) };
 };
 
 /**
@@ -179,9 +183,6 @@ export const withholdPrivateToolPartFromReader = <P>(part: P): P => {
 
     return rule ? (withheldPart(part as SavedPart, rule, "shared") as P) : part;
 };
-
-/** What a memory tool's result reads as in a replay that may not carry the person's memory. */
-export const MEMORY_RESULT_WITHHELD = "Withheld: the person's memory is not available in this chat.";
 
 /** `scheduleFollowUp` is private-chat-only too, but its result holds ids and a time, never what memory says. */
 const holdsMemory = (part: unknown): boolean => {
@@ -202,8 +203,9 @@ export const carriesMemoryTool = (messages: ReadonlyArray<unknown>): boolean =>
 
 /**
  * The model's `messages` for a replay that may not carry the person's memory (a resumed run once memory is off or the chat is
- * no longer theirs alone): the result of each memory tool is a fixed note, never what it found, and its call keeps only the
- * input form a chat it no longer belongs to may store (`RULES`). Every part stays, so no call is left without a result.
+ * no longer theirs alone): a memory tool's result is cut as a save cuts it in a chat it is no longer private to (`withheldOutput`),
+ * so a count of what was written or deleted and the tool's own refusal stay and only what holds memory text is replaced, and its
+ * call keeps only the input form such a chat may store (`RULES`). Every part stays, so no call is left without a result.
  */
 export const withholdMemoryResults = (messages: ReadonlyArray<unknown>): unknown[] =>
     messages.map((message) =>
@@ -212,14 +214,15 @@ export const withholdMemoryResults = (messages: ReadonlyArray<unknown>): unknown
                   ...(message as object),
                   content: modelContentOf(message).map((part) => {
                       const saved = part as SavedPart;
+                      const rule = holdsMemory(part) ? ruleOf(part) : undefined;
 
-                      if (!holdsMemory(part)) {
+                      if (!rule) {
                           return part;
                       }
 
                       return saved.type === "tool-call"
-                          ? { ...saved, input: ruleOf(part)?.input(saved.input) }
-                          : { ...saved, output: { type: "text", value: MEMORY_RESULT_WITHHELD } };
+                          ? { ...saved, input: rule.input(saved.input) }
+                          : { ...saved, output: withheldOutput(saved, rule, "not_private") };
                   }),
               }
             : message,

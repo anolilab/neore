@@ -556,12 +556,24 @@ const MEMORY_CHAT_TOOLS: ReadonlySet<string> = new Set([PROCEDURE_READ_TOOL, "se
 export const recheckMemoryEachStep = (
     ctx: Pick<ActionCtx, "runQuery">,
     args: Record<string, unknown>,
-    run: { system: string | undefined; threadId: string; toolNames: ReadonlyArray<string>; userId: string },
+    run: {
+        /**
+         * A resumed run's history is replayed too: it holds the results of memory tools from before the pause, which go out only while
+         * the same check passes. `firstStep` answers for its first step (the check made at the resume, `memoryOn` included); each
+         * later one asks the chat again and needs `memoryOn` too.
+         */
+        replay?: { firstStep: () => Promise<boolean>; memoryOn: Promise<boolean> };
+        system: string | undefined;
+        threadId: string;
+        toolNames: ReadonlyArray<string>;
+        userId: string;
+    },
 ): (() => Promise<boolean>) | undefined => {
-    const { system, threadId, toolNames, userId } = run;
+    const { replay, system, threadId, toolNames, userId } = run;
     const holdsBlock = system !== undefined && withoutMemoryContext(system) !== system;
+    const hasMemoryTool = toolNames.some((name) => MEMORY_CHAT_TOOLS.has(name));
 
-    if (!holdsBlock && toolNames.every((name) => !MEMORY_CHAT_TOOLS.has(name))) {
+    if (!holdsBlock && !replay && !hasMemoryTool) {
         return undefined;
     }
 
@@ -577,15 +589,31 @@ export const recheckMemoryEachStep = (
     };
     const inner = args.prepareStep as ((step: unknown) => unknown) | undefined;
 
-    args.prepareStep = async (step: { instructions?: unknown }) => {
-        const adjusted = (await inner?.(step)) as { activeTools?: ReadonlyArray<string>; instructions?: unknown } | undefined;
+    args.prepareStep = async (step: { instructions?: unknown; messages?: ReadonlyArray<unknown> }) => {
+        const adjusted = (await inner?.(step)) as
+            | { activeTools?: ReadonlyArray<string>; instructions?: unknown; messages?: ReadonlyArray<unknown> }
+            | undefined;
+        const first = firstStep;
+        const messages = adjusted?.messages ?? step.messages;
+        // A step with nothing of memory in it asks nothing, as a run without a block or a memory tool never did.
+        const replayedMessages = replay !== undefined && messages !== undefined && carriesMemoryTool(messages) ? messages : undefined;
         // The first call the run makes goes on the check at its start; a later run of the same arguments (a goal round, a retry) is checked.
-        const stepAllowed = firstStep || (await allowed());
+        const stepAllowed = first || (!holdsBlock && replayedMessages === undefined && !hasMemoryTool) || (await allowed());
 
         firstStep = false;
 
+        let history = adjusted;
+
+        if (replay && replayedMessages) {
+            const readable = first ? await replay.firstStep() : stepAllowed && (await replay.memoryOn);
+
+            if (!readable) {
+                history = { ...adjusted, messages: withholdMemoryResults(replayedMessages) };
+            }
+        }
+
         if (stepAllowed) {
-            return adjusted;
+            return history;
         }
 
         const current = adjusted?.instructions ?? step.instructions;
@@ -593,7 +621,7 @@ export const recheckMemoryEachStep = (
         const instructions = typeof current === "string" ? current : system;
 
         return {
-            ...adjusted,
+            ...history,
             activeTools: (adjusted?.activeTools ?? toolNames).filter((name) => !MEMORY_CHAT_TOOLS.has(name)),
             ...(instructions !== undefined && { instructions: withoutMemoryContext(instructions) }),
         };
@@ -965,10 +993,9 @@ const readResumeProcedures = async (
     scopes: ReadonlyArray<ScopePair>,
     threadId: string,
     userId: string,
-    organizationId: string | null,
-    sender: string | undefined,
+    preferences: ReturnType<typeof readRunPreferences>,
 ): Promise<ProcedureOffer> => {
-    const prefs = await readRunPreferences(ctx, { organizationId, sender, threadId, userId }).catch(() => undefined);
+    const prefs = await preferences.catch(() => undefined);
     const rows = prefs ? await listProcedureRows(ctx, { allowed: async () => await memoryAllowedInChat(ctx, threadId, userId), prefs, scopes, userId }) : [];
 
     return {
@@ -1702,44 +1729,22 @@ const replayedInstructions = async (saved: string, memoryReadable: () => Promise
 };
 
 /**
- * Whether a resumed run may send what the person's memory holds again: the chat is still theirs alone (`memoryAllowedInChat`) and
- * memory is on as the chat's organization policy and their own switch now leave it (`preferences`; a failed read is off). Memory may
- * have been locked off, or the switch turned off, while the run waited. Asked once, the first time something needs it.
+ * Whether a resumed run's first step may send what the person's memory holds again: the chat is still theirs alone
+ * (`memoryAllowedInChat`) and memory is on (`memoryOn`). Memory may have been locked off, or the switch turned off, while the run
+ * waited. Asked once, the first time something needs it: the saved prompt's block and the saved history share the answer, and each
+ * later step goes on `recheckMemoryEachStep`'s own.
  */
 const memoryReadableOnResume = (
     ctx: Pick<ActionCtx, "runQuery">,
     run: { threadId: string; userId: string },
-    preferences: Promise<{ memoryEnabled: boolean }>,
+    memoryOn: Promise<boolean>,
 ): (() => Promise<boolean>) => {
     let answer: Promise<boolean> | undefined;
 
     return async () => {
-        answer ??= Promise.all([
-            memoryAllowedInChat(ctx, run.threadId, run.userId),
-            preferences.then((prefs) => prefs.memoryEnabled === true).catch(() => false),
-        ]).then(([allowed, memoryOn]) => allowed && memoryOn);
+        answer ??= Promise.all([memoryAllowedInChat(ctx, run.threadId, run.userId), memoryOn]).then(([allowed, on]) => allowed && on);
 
         return await answer;
-    };
-};
-
-/**
- * Wraps `args.prepareStep` (call it after every wrapper that changes the step) so the history a resumed run replays carries no
- * result of a memory tool once memory is not readable (`memoryReadable`): each such result is a fixed note, its part kept so the
- * call is not left without one. A step whose history holds none asks nothing.
- */
-const withholdReplayedMemoryResults = (args: Record<string, unknown>, memoryReadable: () => Promise<boolean>): void => {
-    const inner = args.prepareStep as ((step: unknown) => unknown) | undefined;
-
-    args.prepareStep = async (step: { messages: ReadonlyArray<unknown> }) => {
-        const adjusted = (await inner?.(step)) as { messages?: ReadonlyArray<unknown> } | undefined;
-        const messages = adjusted?.messages ?? step.messages;
-
-        if (!carriesMemoryTool(messages) || (await memoryReadable())) {
-            return adjusted;
-        }
-
-        return { ...adjusted, messages: withholdMemoryResults(messages) };
     };
 };
 
@@ -1851,14 +1856,15 @@ export const resumeApprovedRun = async (
     // A run whose tools are all removed never awaits it; a failed read still fails a run that does.
     resumeInstructions?.catch(() => undefined);
 
+    const resumePreferences = readRunPreferences(ctx, { organizationId: runOrganizationId, sender: config.startedBy, threadId, userId });
     // Likewise for `procedure_read`: offered again over the learned procedures listed anew in the scopes the paused run recorded.
     const resumeProcedures =
         config.toolNames.includes(PROCEDURE_READ_TOOL) && config.procedureScopes
-            ? readResumeProcedures(ctx, config.procedureScopes, threadId, userId, runOrganizationId, config.startedBy)
+            ? readResumeProcedures(ctx, config.procedureScopes, threadId, userId, resumePreferences)
             : undefined;
-
-    const resumePreferences = readRunPreferences(ctx, { organizationId: runOrganizationId, sender: config.startedBy, threadId, userId });
-    const memoryReadable = memoryReadableOnResume(ctx, { threadId, userId }, resumePreferences);
+    // Whether memory is on as the policy and the person's own switch now leave it: a failed read is off.
+    const memoryOn = resumePreferences.then((prefs) => prefs.memoryEnabled === true).catch(() => false);
+    const memoryReadable = memoryReadableOnResume(ctx, { threadId, userId }, memoryOn);
     const [toolResult, userProviderKeys, preferences, instructions] = await Promise.all([
         buildAgentTools(ctx, {
             ...(options.admittedRun && { admittedRun: true }),
@@ -2091,9 +2097,14 @@ export const resumeApprovedRun = async (
         }
 
         // Its first step goes on the check `replayedInstructions` made; each later one checks the chat again.
-        recheckMemoryEachStep(ctx, streamTextArgs, { system: instructions, threadId, toolNames: Object.keys(toolResult.tools), userId });
-        // The saved history is replayed too: what a memory tool found does not go out again once memory is not readable.
-        withholdReplayedMemoryResults(streamTextArgs, memoryReadable);
+        // The saved history is replayed too: what a memory tool found goes out again only while the same check passes.
+        recheckMemoryEachStep(ctx, streamTextArgs, {
+            replay: { firstStep: memoryReadable, memoryOn },
+            system: instructions,
+            threadId,
+            toolNames: Object.keys(toolResult.tools),
+            userId,
+        });
 
         await options.beforeStream?.();
 

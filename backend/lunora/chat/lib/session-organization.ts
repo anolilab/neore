@@ -1,6 +1,9 @@
 import { internal } from "../../_generated/internal";
 import type { ActionCtx } from "../../_generated/server";
 import { requestSignIn, requestSignInIsGrant } from "../../auth/lib/request-sign-in";
+import { logger } from "../../lib/logger";
+
+const sessionLogger = logger.scope("session-organization");
 
 /**
  * The organization a request's own sign-in is active in, read on the server (`getSessionOrganizationForCap`), never from what the
@@ -25,7 +28,12 @@ export const readSessionOrganization = async (ctx: Pick<ActionCtx, "auth" | "run
         });
 
         return placed?.organizationId ?? null;
-    } catch {
+    } catch (error: unknown) {
+        // The class only: the lookup's own message may name the session or the person.
+        sessionLogger.warn("The session's organization could not be read; the personal space applies", {
+            error: (error as Error | undefined)?.constructor?.name,
+        });
+
         return null;
     }
 };

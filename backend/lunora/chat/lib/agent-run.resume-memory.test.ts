@@ -14,7 +14,6 @@ import { getMemoryChatRefusal } from "../memory-chat";
 
 import getAgent from "./get-agent";
 import { resumeApprovedRun } from "./agent-run";
-import { MEMORY_RESULT_WITHHELD } from "./private-tool-results";
 
 vi.mock("./get-agent", () => {
     return { default: vi.fn() };
@@ -33,6 +32,7 @@ const GUEST = "user-guest";
 const MEMORY = buildMemoryContext([{ category: "preference", confidence: 90, memory: "The user is allergic to peanuts", score: 0.8 }], { today: "2026-11-29" });
 const WITHOUT_MEMORY = ["You are a helpful assistant.", "PROJECT CONTEXT:\nShip the launch notes."].join("\n\n");
 /** The paused run's final prompt, as a chat run composes it: the agent's instructions, then the memory block first among the parts. */
+const MEMORY_TEXT = /allergic to peanuts|Allergic to peanuts|Vegetarian|Likes tea/;
 const SAVED_PROMPT = ["You are a helpful assistant.", MEMORY, "PROJECT CONTEXT:\nShip the launch notes."].join("\n\n");
 
 let harness: ReturnType<typeof lunoraTest> | undefined;
@@ -118,7 +118,7 @@ const resumedPrompt = async (chat: {
                 await current.run(async (ctx: any) => await shareChat(ctx, threadId));
             }
 
-            secondStep = await streamTextArgs.prepareStep?.({ instructions: sent, messages: [], stepNumber: 1 });
+            secondStep = await streamTextArgs.prepareStep?.({ instructions: sent, messages: chat.history ?? [], stepNumber: 1 });
 
             throw new Error("stop after the model call is made");
         }),
@@ -189,11 +189,16 @@ describe("the memory block of a resumed approval", () => {
     });
 });
 
-/** What a paused run saved before it paused: a memory search that found something, and a web result that is not memory. */
+/**
+ * What a paused run saved before it paused: a memory search that found something, a `remember` that saved two facts, a `forget`
+ * that deleted one memory, and a web result that is not memory.
+ */
 const HISTORY = [
     {
         content: [
-            { input: { query: "allergies" }, toolCallId: "call-memory", toolName: "searchMemory", type: "tool-call" },
+            { input: { query: "allergies" }, toolCallId: "call-search", toolName: "searchMemory", type: "tool-call" },
+            { input: {}, toolCallId: "call-remember", toolName: "remember", type: "tool-call" },
+            { input: { memories: [{ id: "m1", memory: "Likes tea" }] }, toolCallId: "call-forget", toolName: "forget", type: "tool-call" },
             { input: { url: "https://example.test" }, toolCallId: "call-web", toolName: "browser", type: "tool-call" },
         ],
         role: "assistant",
@@ -202,8 +207,20 @@ const HISTORY = [
         content: [
             {
                 output: { type: "json", value: { memories: [{ memory: "The user is allergic to peanuts" }] } },
-                toolCallId: "call-memory",
+                toolCallId: "call-search",
                 toolName: "searchMemory",
+                type: "tool-result",
+            },
+            {
+                output: { type: "json", value: { facts: [{ memory: "Allergic to peanuts" }, { memory: "Vegetarian" }], status: "saved" } },
+                toolCallId: "call-remember",
+                toolName: "remember",
+                type: "tool-result",
+            },
+            {
+                output: { type: "json", value: { deleted: [{ id: "m1", memory: "Likes tea" }], status: "deleted" } },
+                toolCallId: "call-forget",
+                toolName: "forget",
                 type: "tool-result",
             },
             { output: { type: "json", value: { title: "Example" } }, toolCallId: "call-web", toolName: "browser", type: "tool-result" },
@@ -213,25 +230,65 @@ const HISTORY = [
 ];
 
 describe("the memory tool results of a resumed approval", () => {
+    // What was written or deleted stays told as a count, as a save in a chat that is no longer private tells it; text is replaced.
     const withheld = [
         {
-            content: [{ input: { query: "" }, toolCallId: "call-memory", toolName: "searchMemory", type: "tool-call" }, HISTORY[0]!.content[1]],
+            content: [
+                { input: { query: "" }, toolCallId: "call-search", toolName: "searchMemory", type: "tool-call" },
+                { input: {}, toolCallId: "call-remember", toolName: "remember", type: "tool-call" },
+                { input: { memories: [{ id: "m1" }] }, toolCallId: "call-forget", toolName: "forget", type: "tool-call" },
+                HISTORY[0]!.content[3],
+            ],
             role: "assistant",
         },
         {
             content: [
-                { output: { type: "text", value: MEMORY_RESULT_WITHHELD }, toolCallId: "call-memory", toolName: "searchMemory", type: "tool-result" },
-                HISTORY[1]!.content[1],
+                {
+                    output: { type: "json", value: { memories: [], unavailable: "not_private" } },
+                    toolCallId: "call-search",
+                    toolName: "searchMemory",
+                    type: "tool-result",
+                },
+                {
+                    output: { type: "json", value: { facts: [], savedCount: 2, status: "not_private", withheldBecause: "not_private" } },
+                    toolCallId: "call-remember",
+                    toolName: "remember",
+                    type: "tool-result",
+                },
+                {
+                    output: { type: "json", value: { deleted: [], deletedCount: 1, status: "not_private", withheldBecause: "not_private" } },
+                    toolCallId: "call-forget",
+                    toolName: "forget",
+                    type: "tool-result",
+                },
+                HISTORY[1]!.content[3],
             ],
             role: "tool",
         },
     ];
 
-    it("are replaced by a fixed note, each call keeping its result, when memory was turned off while the run waited", async () => {
+    it("are replaced where they hold memory text and keep their counts, each call keeping its result, when memory was turned off while the run waited", async () => {
         const { firstStep } = await resumedPrompt({ history: HISTORY, memoryOff: true });
 
         expect(firstStep).toStrictEqual({ messages: withheld });
-        expect(JSON.stringify(firstStep)).not.toContain("allergic to peanuts");
+        expect(JSON.stringify(firstStep)).not.toMatch(MEMORY_TEXT);
+    });
+
+    it("keeps a refusal the tool itself gave, which holds no memory text", async () => {
+        const refusal = {
+            content: [
+                {
+                    output: { type: "json", value: { memories: [], unavailable: "background_run" } },
+                    toolCallId: "c1",
+                    toolName: "searchMemory",
+                    type: "tool-result",
+                },
+            ],
+            role: "tool",
+        };
+        const { firstStep } = await resumedPrompt({ history: [refusal], memoryOff: true });
+
+        expect(firstStep).toStrictEqual({ messages: [refusal] });
     });
 
     it("are replaced when the chat was shared during the pause", async () => {
@@ -244,5 +301,12 @@ describe("the memory tool results of a resumed approval", () => {
         const { firstStep } = await resumedPrompt({ history: HISTORY });
 
         expect(firstStep).toBeUndefined();
+    });
+
+    it("are sent for the continuation's first step and withheld from its next one when the chat is shared in between", async () => {
+        const { firstStep, secondStep } = await resumedPrompt({ history: HISTORY, sharedAfterFirstStep: true });
+
+        expect(firstStep).toBeUndefined();
+        expect(secondStep).toMatchObject({ activeTools: [], messages: withheld });
     });
 });

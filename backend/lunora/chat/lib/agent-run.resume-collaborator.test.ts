@@ -37,6 +37,9 @@ const THREAD = "thread-1";
 
 const COLLABORATOR_READ = [{ organizationId: ORG, policyUserId: OWNER, userId: COLLABORATOR }, { shardKey: COLLABORATOR }];
 
+/** The procedures lists the last continuation read. */
+const listed: unknown[] = [];
+
 const resume = async (extra: { startedBy: string; steerable?: boolean; withProcedures?: boolean }) => {
     const runQuery = vi.fn(async (reference: unknown) => {
         switch (reference) {
@@ -53,6 +56,8 @@ const resume = async (extra: { startedBy: string; steerable?: boolean; withProce
                 return { toolName: null };
             }
             case internal.skills.learned_run.listRunProcedures: {
+                listed.push(reference);
+
                 return [];
             }
             default: {
@@ -100,6 +105,7 @@ const resume = async (extra: { startedBy: string; steerable?: boolean; withProce
 };
 
 beforeEach(() => {
+    listed.length = 0;
     vi.mocked(callOnShard).mockReset();
     vi.mocked(callOnShard).mockResolvedValue({ memoryEnabled: true, resumeInterruptedRuns: true, threadSummariesEnabled: true } as never);
 });
@@ -109,9 +115,9 @@ describe("a tool-approval continuation started by a collaborator", () => {
         expect(await resume({ startedBy: COLLABORATOR })).toStrictEqual([COLLABORATOR_READ]);
     });
 
-    it("reads the paused run's procedures list for them too", async () => {
-        // The continuation's own preferences, then the procedures list.
-        expect(await resume({ startedBy: COLLABORATOR, withProcedures: true })).toStrictEqual([COLLABORATOR_READ, COLLABORATOR_READ]);
+    it("lists the paused run's procedures on the same read, not a second one", async () => {
+        expect(await resume({ startedBy: COLLABORATOR, withProcedures: true })).toStrictEqual([COLLABORATOR_READ]);
+        expect(listed).toHaveLength(1);
     });
 
     it("reads the bookkeeping after its reply for them too", async () => {
