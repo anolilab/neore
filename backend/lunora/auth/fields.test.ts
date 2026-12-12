@@ -24,3 +24,14 @@ describe("userSettings.threadTitleInstructions", () => {
         expect(validate(settings, { threadTitleInstructions: "x".repeat(MAX_THREAD_TITLE_INSTRUCTIONS_LENGTH + 1) })).toBe(false);
     });
 });
+
+describe("userSettings.keyboardShortcuts.sendAndNextThread", () => {
+    it("is kept by the input schema, not stripped as an unknown key", () => {
+        expect(settings.parse({ keyboardShortcuts: { sendAndNextThread: "ctrl+enter" } }).keyboardShortcuts).toStrictEqual({ sendAndNextThread: "ctrl+enter" });
+    });
+
+    it("is refused when it is not a short string", () => {
+        expect(validate(settings, { keyboardShortcuts: { sendAndNextThread: "x".repeat(501) } })).toBe(false);
+        expect(validate(settings, { keyboardShortcuts: { sendAndNextThread: 5 } })).toBe(false);
+    });
+});

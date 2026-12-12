@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { prefillComposer, useComposerTakesPrefill } from "@/features/chat/thread/composer-prefill";
 import { focusNextArea } from "@/features/keyboard/lib/focus-areas";
+import { holdSendAndNextKey, releaseSendAndNextKey } from "@/features/keyboard/lib/send-and-next-binding";
 
 const NAME_0 = /^(Send|Queue)$/;
 
@@ -980,6 +981,27 @@ describe("the coding-agent composer", () => {
 
         expect(await screen.findByRole("button", { name: "Send next" })).toBeTruthy();
         expect(sendCalls()).toHaveLength(0);
+    });
+
+    it("does not send the draft on the repeat of the key that ran send-and-next, but does on a fresh Enter", async () => {
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        fireEvent.change(box, { target: { value: "saved draft" } });
+        holdSendAndNextKey(new KeyboardEvent("keydown", { code: "Enter", ctrlKey: true, key: "Enter" }));
+
+        try {
+            fireEvent.keyDown(box, { code: "Enter", key: "Enter", repeat: true });
+
+            expect(sendCalls()).toHaveLength(0);
+            expect(box.value).toBe("saved draft");
+
+            fireEvent.keyDown(box, { code: "Enter", key: "Enter" });
+            await waitFor(() => expect(sendCalls()).toHaveLength(1));
+        } finally {
+            releaseSendAndNextKey();
+        }
     });
 
     it("queues a message typed right after a send, before the stream shows the turn running", async () => {

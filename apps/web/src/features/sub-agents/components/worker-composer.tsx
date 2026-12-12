@@ -20,6 +20,7 @@ import { useEffect, useRef, useState } from "react";
 import BrowserLiveView from "@/features/chat/browser-live-view/browser-live-view";
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
+import { isHeldSendAndNextKeyRepeat } from "@/features/keyboard/lib/send-and-next-binding";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -116,6 +117,13 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+        // The key that ran send-and-next is still down: its repeat is not a send, in this composer or the next thread's.
+        if (isHeldSendAndNextKeyRepeat(event.nativeEvent)) {
+            event.preventDefault();
+
+            return;
+        }
+
         if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) {
             return;
         }
@@ -135,7 +143,13 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
                 }}
             >
                 {notice && (
-                    <p className="text-muted-foreground mb-2 text-xs" role="status">
+                    // An archived worker's input is disabled: its notice is where focus lands when a handoff opens this chat.
+                    <p
+                        className="text-muted-foreground mb-2 text-xs"
+                        data-focus-fallback={archived ? "" : undefined}
+                        role="status"
+                        tabIndex={archived ? -1 : undefined}
+                    >
                         {notice}
                     </p>
                 )}

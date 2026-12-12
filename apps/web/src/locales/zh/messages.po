@@ -4094,6 +4094,10 @@ msgstr "不活跃超过此天数的匿名用户将可被删除。"
 msgid "Another action already uses this key combination. Change or clear one of them to save."
 msgstr "另一个操作已使用此组合键。请更改或清除其中一个后再保存。"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Another action uses this key combination, so it does not run the command. Record another key to use it."
+msgstr "此组合键已被其他操作使用，因此不会运行该命令。请录制其他按键以使用它。"
+
 #: src/features/settings/components/personalization/memory-import-apps.ts
 msgid "Another assistant"
 msgstr "其他助手"
@@ -7168,6 +7172,11 @@ msgstr "清理失败"
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Clear"
 msgstr "清除"
+
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Clear {0}"
+msgstr "清除{0}"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
@@ -28516,6 +28525,11 @@ msgstr "正在重新连接…"
 msgid "Record"
 msgstr "录制"
 
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Record {0}"
+msgstr "录制{0}"
+
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Record audio"
 msgstr "录音"
@@ -31331,6 +31345,14 @@ msgstr "发送一条消息开始"
 msgid "Send a new verification link"
 msgstr "发送新的验证链接"
 
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+msgid "Send and open next thread"
+msgstr "发送并打开下一个对话"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Send and Open Next Thread"
+msgstr "发送并打开下一个对话"
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Send answer"
 msgstr "发送回答"
@@ -31359,6 +31381,10 @@ msgstr "发送反馈"
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Send from any mode"
 msgstr "在任何模式下发送"
+
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+msgid "Send from any mode (in a chat, then open the next thread)"
+msgstr "从任何模式发送(在聊天中,随后打开下一个会话)"
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 #: src/features/auth/components/organization/organization-members-card.tsx
@@ -31405,6 +31431,11 @@ msgstr "立即发送排队消息 {0}"
 #: src/features/develop/components/review-thread.tsx
 msgid "Send reply now"
 msgstr "立即发送回复"
+
+#. placeholder {0}: defaultShortcut("sendAndNextThread")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread ({0}). The default key works only while Enter sends; in the other send modes it stays unbound until you record another key."
+msgstr "发送消息，然后打开侧边栏中的下一个对话；最后一个对话之后打开新聊天。回复正在运行时，与普通发送一样将消息排入队列或引导到回复中，并停留在当前对话（{0}）。默认按键仅在 Enter 发送时有效；在其他发送模式下保持未绑定，直到你录制其他按键。"
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Send the secret as <0>X-Gitlab-Token</0>, in plain text, as GitLab's secret token works. GitLab does not sign the body and sends no timestamp, so the secret is a bearer token: whoever holds it can send any request. Every delivery must also carry <1>X-Gitlab-Event-UUID</1>, which GitLab sends itself. Each accepted delivery is remembered by that UUID and its body, and a resend of it is answered as a duplicate. Requests carrying other signature headers are rejected."
@@ -33496,6 +33527,11 @@ msgstr "股票"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Stop"
 msgstr "停止"
+
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Stop {0}"
+msgstr "停止录制{0}"
 
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Stop {name}"
@@ -36828,6 +36864,10 @@ msgstr "太短了：至少 {minLength} 个字符。"
 msgid "This is your organization's URL namespace"
 msgstr "这是你的组织的 URL 命名空间"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "This key does not run the command in the current send mode. Record another key to use it."
+msgstr "此按键在当前发送模式下不会运行该命令。请录制其他按键以使用它。"
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "This link has ended."
 msgstr "此链接已失效。"
@@ -39103,6 +39143,10 @@ msgstr "使用场景——Neore 能做什么"
 #: src/routes/(public)/use-cases/index.tsx
 msgid "Use cases for Neore: routines, approvals and messaging apps"
 msgstr "Neore 的使用场景：例行任务、批准和消息应用"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Use Cmd/Ctrl or Alt with a key that is not a paste, cut or copy key or another action's key"
+msgstr "请使用 Cmd/Ctrl 或 Alt 搭配一个不是粘贴、剪切、复制键，也不属于其他操作的按键"
 
 #: src/features/chat/thread/composer-draw-dialog.tsx
 msgid "Use Drawing"

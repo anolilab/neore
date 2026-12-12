@@ -16,7 +16,8 @@ import * as z from "zod";
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { findEffortConflicts } from "@/features/keyboard/lib/recorded-shortcut-converter";
-import { shortcutIdentity } from "@/features/keyboard/lib/shortcut-identity";
+import { activeSendAndNextChord, isAllowedSendAndNextChord } from "@/features/keyboard/lib/send-and-next-binding";
+import { editorChordIdentity, shortcutIdentity } from "@/features/keyboard/lib/shortcut-identity";
 import { SHORTCUT_ENTRIES, TAB_SHORTCUT_CHORDS } from "@/features/keyboard/lib/shortcut-sheet";
 import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
 import type { KeyboardShortcuts } from "@/features/layout/stores/ui-state-store";
@@ -26,6 +27,10 @@ import { useCRPC } from "@/lib/lunora/crpc";
 // Same rule the backend applies on save (`@neore/backend/auth/shortcut`); "" is a cleared binding.
 const DUPLICATE_SHORTCUT_MESSAGE = "Already used by another action";
 const shortcutValueSchema = z.string().refine(isValidShortcut, { error: "Not a valid shortcut" });
+// Send and Next Thread takes its chord before the editor inserts text, and ahead of the commands it would shadow (Ctrl+R's prompt search).
+const sendAndNextValueSchema = z.string().refine((value) => value === "" || isAllowedSendAndNextChord(value), {
+    error: "Use Cmd/Ctrl or Alt with a key another action does not use",
+});
 
 // Exactly the shortcuts this page edits. The store holds more (navigation, audio) that stay fixed.
 // Strict, so a key added to the form without a schema entry fails instead of being saved unchecked.
@@ -53,14 +58,41 @@ const keyboardShortcutSchema = z
         newChat: shortcutValueSchema,
         newTemporaryChat: shortcutValueSchema,
         openModelPicker: shortcutValueSchema,
+        sendAndNextThread: sendAndNextValueSchema,
         sidebarLeft: shortcutValueSchema,
         sidebarRight: shortcutValueSchema,
     })
     .check((context) => {
         const owners = new Map<string, string[]>();
+        const { sendBehavior } = useUIStateStore.getState().preferences;
+        const sendValue = context.value.sendAndNextThread;
+        // A send-and-next chord the current send mode leaves unbound (the default Cmd/Ctrl+Enter, while Enter does not send) takes nothing.
+        const saved = useUIStateStore.getState().keyboardShortcuts as Record<string, string | undefined>;
+        const sendIsAllowed = Boolean(sendValue) && isValidShortcut(sendValue) && activeSendAndNextChord(sendValue, sendBehavior, {}) !== undefined;
+        // Other actions on the send-and-next chord, as the editor sees it (Control and Command are one key there).
+        const sendOwners = sendIsAllowed
+            ? Object.entries(context.value)
+                  .filter(([key, value]) => key !== "sendAndNextThread" && value && editorChordIdentity(value) === editorChordIdentity(sendValue))
+                  .map(([key]) => key)
+            : [];
+        // The chord was already shared when the form opened, so this save does not make it so: a person who switched the send mode back
+        // to Enter finds the stored default under an action that took it meanwhile. The editor leaves the command off there, so the save goes on.
+        const sharedAlready =
+            sendOwners.length > 0 &&
+            sendValue === saved.sendAndNextThread &&
+            sendOwners.every((owner) => context.value[owner as keyof typeof context.value] === saved[owner]);
+        // Saved bindings this form does not edit (audio recording, list navigation) are owners too: the editor looks at the whole saved map.
+        const formKeys = new Set(Object.keys(context.value));
+        const savedOwners = sendIsAllowed
+            ? Object.entries(saved).filter(
+                  ([key, value]) => key !== "sendAndNextThread" && !formKeys.has(key) && value && editorChordIdentity(value) === editorChordIdentity(sendValue),
+              )
+            : [];
+        const savedOwned = savedOwners.length > 0 && sendValue !== saved.sendAndNextThread;
+        const sendIsLive = sendIsAllowed && !sharedAlready;
 
         for (const [key, value] of Object.entries(context.value)) {
-            if (!(value && isValidShortcut(value))) {
+            if (!(value && isValidShortcut(value)) || (key === "sendAndNextThread" && !sendIsLive)) {
                 continue;
             }
 
@@ -71,8 +103,20 @@ const keyboardShortcutSchema = z
 
         // A recorded Control chord also answers to Command on a Mac, so the effort commands are judged by what they register.
         // The fixed bindings (audio, list navigation) are not in the form but register at runtime, so they count too.
-        const effortConflicts = Object.keys(findEffortConflicts({ ...useUIStateStore.getState().keyboardShortcuts, ...context.value }));
-        const conflicting = new Set([...[...owners.values()].filter((keys) => keys.length > 1).flat(), ...effortConflicts]);
+        // An unbound send-and-next takes no chord from them either.
+        const registered: Record<string, string | undefined> = { ...useUIStateStore.getState().keyboardShortcuts, ...context.value };
+
+        if (!sendIsLive) {
+            delete registered.sendAndNextThread;
+        }
+
+        const effortConflicts = Object.keys(findEffortConflicts(registered));
+        const conflicting = new Set([
+            ...[...owners.values()].filter((keys) => keys.length > 1).flat(),
+            ...effortConflicts,
+            ...(sendIsLive ? sendOwners : []),
+            ...((sendIsLive && sendOwners.length > 0) || savedOwned ? ["sendAndNextThread"] : []),
+        ]);
 
         for (const key of conflicting) {
             context.issues.push({ code: "custom", input: context.value, message: DUPLICATE_SHORTCUT_MESSAGE, path: [key] });
@@ -127,8 +171,15 @@ type KeyboardShortcutForm = z.infer<typeof keyboardShortcutSchema>;
 
 const EDITABLE_SHORTCUT_KEYS = Object.keys(keyboardShortcutSchema.shape) as (keyof KeyboardShortcutForm)[];
 
+// A saved Send and Next Thread chord the command now refuses (a bare key, Space, Ctrl+R) shows as cleared, as the composer leaves it unbound.
 const pickEditableShortcuts = (shortcuts: Partial<KeyboardShortcuts>): KeyboardShortcutForm =>
-    Object.fromEntries(EDITABLE_SHORTCUT_KEYS.map((key) => [key, shortcuts[key] ?? ""])) as KeyboardShortcutForm;
+    Object.fromEntries(
+        EDITABLE_SHORTCUT_KEYS.map((key) => {
+            const value = shortcuts[key] ?? "";
+
+            return [key, key === "sendAndNextThread" && value !== "" && !isAllowedSendAndNextChord(value) ? "" : value];
+        }),
+    ) as KeyboardShortcutForm;
 
 const isDuplicate = (errors: unknown[] | undefined): boolean =>
     (errors ?? []).some((error) => (error as { message?: string } | undefined)?.message === DUPLICATE_SHORTCUT_MESSAGE);
@@ -149,7 +200,12 @@ const defaultShortcut = (key: keyof KeyboardShortcutForm): string => formatShort
 const withoutDefaultShortcut = (description: string, key: keyof KeyboardShortcutForm): string => {
     const combo = defaultShortcut(key);
 
-    return combo ? description.replace(` (${combo})`, "").replace(`(${combo})`, "").trim() : description;
+    if (!combo) {
+        return description;
+    }
+
+    // Half-width or full-width parentheses, the latter in the Japanese catalog, and the space before them if any.
+    return description.replace(new RegExp(String.raw`\s*[(（]${combo.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`)}[)）]`), "").trim();
 };
 
 const KeyboardShortcutsSettings: FC = () => {
@@ -170,6 +226,7 @@ const KeyboardShortcutsSettings: FC = () => {
         newChat: t`New Chat`,
         newTemporaryChat: t`New Temporary Chat`,
         openModelPicker: t`Open Model Picker`,
+        sendAndNextThread: t`Send and Open Next Thread`,
         sidebarLeft: t`Sidebar Left`,
         sidebarRight: t`Sidebar Right`,
     };
@@ -189,10 +246,28 @@ const KeyboardShortcutsSettings: FC = () => {
         newChat: t`Start a new chat (${defaultShortcut("newChat")})`,
         newTemporaryChat: t`Start a new temporary chat (${defaultShortcut("newTemporaryChat")})`,
         openModelPicker: t`Open the model picker in the composer (${defaultShortcut("openModelPicker")})`,
+        sendAndNextThread: t`Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread (${defaultShortcut("sendAndNextThread")}). The default key works only while Enter sends; in the other send modes it stays unbound until you record another key.`,
         sidebarLeft: t`Toggle left sidebar (${defaultShortcut("sidebarLeft")})`,
         sidebarRight: t`Toggle right sidebar (${defaultShortcut("sidebarRight")})`,
     };
     const { keyboardShortcuts, resetKeyboardShortcuts, setKeyboardShortcuts } = useKeyboardShortcuts();
+    const sendBehavior = useUIStateStore((state) => state.preferences.sendBehavior);
+    // Why a stored send-and-next chord does not run the command: another action's saved shortcut is on it, or the send mode leaves it unbound
+    // (the default, while Enter does not send). Nothing for an empty or refused chord.
+    // The other actions are read from the form's edited values (over the saved ones the form does not edit), not from what was saved.
+    const inactiveReason = (value: string, edited: Readonly<Record<string, string | undefined>>): "conflict" | "mode" | undefined => {
+        if (value === "" || !isAllowedSendAndNextChord(value)) {
+            return undefined;
+        }
+
+        if (activeSendAndNextChord(value, sendBehavior, {}) === undefined) {
+            return "mode";
+        }
+
+        return activeSendAndNextChord(value, sendBehavior, { ...useUIStateStore.getState().keyboardShortcuts, ...edited }) === undefined
+            ? "conflict"
+            : undefined;
+    };
     const crpc = useCRPC();
 
     const { mutateAsync: updateUserSettings } = useMutation(crpc.auth.functions.updateUserSettings.mutationOptions());
@@ -229,6 +304,7 @@ const KeyboardShortcutsSettings: FC = () => {
 
     // A string, not `t`: a new function identity per render would tear down the recording listeners mid-press.
     const invalidShortcutMessage = t`That key combination cannot be used as a shortcut`;
+    const invalidSendAndNextMessage = t`Use Cmd/Ctrl or Alt with a key that is not a paste, cut or copy key or another action's key`;
 
     // Handle keyboard recording
     useEffect(() => {
@@ -261,10 +337,10 @@ const KeyboardShortcutsSettings: FC = () => {
             // Stop recording on key up
             const handleKeyUp = () => {
                 // Keep a combination the backend would refuse out of the form, so Save never greys out unexplained.
-                if (isValidShortcut(shortcut)) {
+                if (isValidShortcut(shortcut) && (isRecording !== "sendAndNextThread" || isAllowedSendAndNextChord(shortcut))) {
                     form.setFieldValue(isRecording as keyof KeyboardShortcutForm, shortcut);
                 } else {
-                    toast.error(invalidShortcutMessage);
+                    toast.error(isValidShortcut(shortcut) ? invalidSendAndNextMessage : invalidShortcutMessage);
                 }
 
                 setIsRecording(undefined);
@@ -279,7 +355,7 @@ const KeyboardShortcutsSettings: FC = () => {
         return () => {
             controller.abort();
         };
-    }, [isRecording, form, invalidShortcutMessage]);
+    }, [isRecording, form, invalidShortcutMessage, invalidSendAndNextMessage]);
 
     const startRecording = (field: string) => {
         setIsRecording(field);
@@ -341,7 +417,8 @@ const KeyboardShortcutsSettings: FC = () => {
                                             <div className="flex items-center gap-2">
                                                 <Input
                                                     // The field names its own error, so a person who comes back to it hears why it was refused.
-                                                    aria-describedby={isDuplicate(field.state.meta.errors) ? `${key}-error` : undefined}
+                                                    // The row's description holds the guidance, the field's error and the inactive notice: one reference reads each once.
+                                                    aria-describedby={`${key}-description`}
                                                     aria-invalid={isDuplicate(field.state.meta.errors) || undefined}
                                                     className="w-32"
                                                     id={key}
@@ -354,7 +431,7 @@ const KeyboardShortcutsSettings: FC = () => {
                                                     }
                                                 />
                                                 <Button
-                                                    aria-label={`${isRecording === key ? t`Stop` : t`Record`} ${shortcutLabels[key]}`}
+                                                    aria-label={isRecording === key ? t`Stop ${shortcutLabels[key]}` : t`Record ${shortcutLabels[key]}`}
                                                     disabled={isResetting}
                                                     onClick={() => {
                                                         if (isRecording === key) {
@@ -370,7 +447,7 @@ const KeyboardShortcutsSettings: FC = () => {
                                                     {isRecording === key ? t`Stop` : t`Record`}
                                                 </Button>
                                                 <Button
-                                                    aria-label={`${t`Clear`} ${shortcutLabels[key]}`}
+                                                    aria-label={t`Clear ${shortcutLabels[key]}`}
                                                     disabled={!field.state.value}
                                                     onClick={() => {
                                                         form.setFieldValue(key, "");
@@ -397,8 +474,22 @@ const KeyboardShortcutsSettings: FC = () => {
                                                 )
                                             }
                                         </form.Subscribe>
+                                        {key === "sendAndNextThread" && (
+                                            <form.Subscribe selector={(state) => inactiveReason(state.values.sendAndNextThread, state.values)}>
+                                                {(reason) =>
+                                                    reason && (
+                                                        <span className="text-muted-foreground mt-1 block" id={`${key}-inactive`}>
+                                                            {reason === "conflict"
+                                                                ? t`Another action uses this key combination, so it does not run the command. Record another key to use it.`
+                                                                : t`This key does not run the command in the current send mode. Record another key to use it.`}
+                                                        </span>
+                                                    )
+                                                }
+                                            </form.Subscribe>
+                                        )}
                                     </>
                                 }
+                                descriptionId={`${key}-description`}
                                 htmlFor={key}
                                 title={shortcutLabels[key]}
                             />

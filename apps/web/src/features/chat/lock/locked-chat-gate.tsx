@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { DEFAULT_MESSAGE_OPTS } from "@/features/chat/core/constants/query-options";
 import { removeStoredDraftsOf } from "@/features/chat/split/composer-drafts";
+import { isHeldSendAndNextKeyRepeat } from "@/features/keyboard/lib/send-and-next-binding";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { ThreadLockDialog } from "./thread-lock-dialog";
@@ -99,14 +100,16 @@ export const LockedChatGate = ({ children, lockedExtras, threadId }: { children:
     }, [refused, threadId]);
 
     if (!refused && !relockedAndPending) {
-        // A relocked chat whose read fails for another reason shows that error, not the prompt,
-        // and its content stays unmounted.
+        // A relocked chat whose read fails for another reason shows that error, not the prompt, and its content stays unmounted.
+        // The error is where a send-and-next handoff lands focus, as it is for the prompt's button.
         if (proof === undefined && relocked && error) {
             return (
                 <>
                     {lockedExtras}
-                    <section className="flex h-full flex-col items-center justify-center p-6 text-center" role="alert">
-                        <p className="text-destructive text-sm">{error.message}</p>
+                    <section className="flex h-full flex-col items-center justify-center p-6 text-center" data-locked-gate="" role="alert">
+                        <p className="text-destructive text-sm" data-focus-fallback="" tabIndex={-1}>
+                            {error.message}
+                        </p>
                     </section>
                 </>
             );
@@ -118,12 +121,22 @@ export const LockedChatGate = ({ children, lockedExtras, threadId }: { children:
     return (
         <>
             {lockedExtras}
-            <section aria-labelledby={headingId} className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+            <section aria-labelledby={headingId} className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center" data-locked-gate="">
                 <h2 className="text-lg font-medium" id={headingId}>
                     {t`This chat is locked`}
                 </h2>
                 <p className="text-muted-foreground max-w-md text-sm">{t`Enter its passcode to read it in this browser. Closing the tab or staying idle locks it again.`}</p>
-                <Button onClick={() => setUnlocking(true)} type="button">
+                <Button
+                    data-focus-fallback=""
+                    onClick={() => setUnlocking(true)}
+                    onKeyDown={(event) => {
+                        // A handoff may land here with Enter still held and Ctrl or Cmd already released: that repeat is not a press of this button.
+                        if (isHeldSendAndNextKeyRepeat(event.nativeEvent)) {
+                            event.preventDefault();
+                        }
+                    }}
+                    type="button"
+                >
                     {t`Unlock chat`}
                 </Button>
                 {unlocking && (

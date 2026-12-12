@@ -13,13 +13,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useLoginPromptStore } from "@/features/auth/stores/login-prompt-store";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import { useModelStore } from "@/features/chat/core/stores/model-store";
 import type { QueuedChatPrompt } from "@/features/chat/core/stores/prompt-queue-store";
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { requestComposerRestore } from "@/features/chat/core/utils/composer-restore";
 import { requestComposerSubmit } from "@/features/chat/core/utils/composer-submit";
 import { clearSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { setDraftBound } from "@/features/chat/split/composer-drafts";
+import { leaveSplitView } from "@/features/chat/split/pane-state";
+import { useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
+import { useSidebarThreadOrderStore } from "@/features/chat/thread-list/stores/sidebar-thread-order-store";
+import { isComposerAutofocusSuppressed } from "@/features/keyboard/lib/send-and-next-binding";
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import type { ComposerInputAreaRef } from "./composer-input-area";
 import type { ComposerTiptapEditorRef } from "./composer-tiptap/composer-tiptap-editor";
@@ -28,16 +34,42 @@ import { appendPlainText, composerCoreExtensionOptions, pastePlainText } from ".
 
 const harness = vi.hoisted(() => {
     return {
+        /** Moves focus into the composer of the thread just opened, once the route has changed. */
+        focusComposer: vi.fn((_area?: unknown, _settled?: (focused: boolean) => void, _from?: unknown) => vi.fn()),
         isStreaming: false,
         /** Every mutation the composer calls through `useCRPC`, with its arguments. */
         mutate: vi.fn(async (_args: unknown) => undefined),
         mustSignIn: true,
+        /** The router's `navigate`, which the send-and-next command calls once its message is out. */
+        // Announces the command's own navigation as the real router does: the watch counts it as the first.
+        navigate: vi.fn((..._args: unknown[]): unknown => {
+            for (const listener of harness.router.listeners) {
+                listener();
+            }
+
+            return undefined;
+        }),
+        /** The router's `subscribe`, which tells a navigation has started: `startNavigation` calls what is subscribed. */
+        router: {
+            listeners: new Set<() => void>(),
+            // Only a navigation-start listener is announced to by `startNavigation`; any other event is kept apart and never fired.
+            otherListeners: new Set<() => void>(),
+            subscribe(event: string, listener: () => void) {
+                const target = event === "onBeforeNavigate" ? harness.router.listeners : harness.router.otherListeners;
+
+                target.add(listener);
+
+                return () => target.delete(listener);
+            },
+        },
         /** A send held through sign-in, handed back once by `usePendingSend`. */
         pending: undefined as { draftFrom?: string; text: string } | undefined,
         /** The runner's report: `steer` gives the composer its steer control. */
         runner: null as unknown,
         sendComparisonMessage: vi.fn(async () => undefined),
         sendMessage: vi.fn(async () => undefined),
+        /** Selects the chat's pane in the split view, which the send-and-next command does before it navigates. */
+        showThreadInSplitView: vi.fn(async (_threadId: string, _isCurrent?: () => boolean): Promise<void> => undefined),
         /** The input row's editor; none by default, as a composer before the editor loads. */
         editor: null as ComposerTiptapEditorRef | null,
         /** The person's `followUpSteer` default: a text-only send during a reply steers into it. */
@@ -52,6 +84,10 @@ const harness = vi.hoisted(() => {
 
 vi.mock("@/features/connection/hooks/use-connection", () => {
     return { useConnectionView: () => harness.view };
+});
+
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("@tanstack/react-router")>()), useNavigate: () => harness.navigate, useRouter: () => harness.router };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -136,6 +172,14 @@ vi.mock("@/features/layout/hooks/use-ui-state", () => {
     };
 });
 
+vi.mock("@/features/chat/split/split-layout-store", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("@/features/chat/split/split-layout-store")>()), showThreadInSplitView: harness.showThreadInSplitView };
+});
+
+vi.mock("@/features/chat/split/focus-composer", () => {
+    return { COMPOSER_INPUT: '[role="textbox"]', focusComposerWhenMounted: harness.focusComposer };
+});
+
 vi.mock("@/features/chat/core/hooks/use-comparison-chat", () => {
     return {
         default: () => {
@@ -185,6 +229,7 @@ vi.mock("./composer-tiptap/use-composer-autocomplete", () => {
 const InputArea = ({
     onPaste,
     onQueue,
+    onSendAndNext,
     onSteer,
     onSubmit,
     ref,
@@ -192,6 +237,7 @@ const InputArea = ({
 }: {
     onPaste?: (event: unknown) => void;
     onQueue?: () => void;
+    onSendAndNext?: () => void;
     onSteer?: () => void;
     onSubmit: () => void;
     ref?: Ref<ComposerInputAreaRef>;
@@ -209,6 +255,11 @@ const InputArea = ({
             <button onClick={onSubmit} type="button">
                 Send message
             </button>
+            {onSendAndNext && (
+                <button onClick={onSendAndNext} type="button">
+                    Send and next
+                </button>
+            )}
             {onQueue && (
                 <button onClick={onQueue} type="button">
                     Queue message
@@ -310,7 +361,7 @@ describe("ComposerInput paste", () => {
         harness.threadId = "chat-b";
         view.rerender(
             <QueryClientProvider client={new QueryClient()}>
-                <ComposerInput />
+                <ComposerInput placeholder="streaming now" />
             </QueryClientProvider>,
         );
 
@@ -866,5 +917,1186 @@ describe("ComposerInput and the draft's not-typed mark", () => {
         await waitFor(() => {
             expect(useChatUIStore.getState()).toMatchObject({ composerDraftFrom: undefined, composerText: "my earlier message" });
         });
+    });
+});
+
+/** The router starts a navigation. */
+const startNavigation = () => {
+    for (const listener of harness.router.listeners) {
+        listener();
+    }
+};
+
+/** A send that resolves when the test says so, to act between the key press and the gateway's answer. */
+const deferredSend = () => {
+    const held = {} as { promise: Promise<{ refused: boolean; started: boolean }>; resolve: (outcome: { refused: boolean; started: boolean }) => void };
+
+    // The tsconfig lib predates `Promise.withResolvers`.
+    held.promise = new Promise((resolve: (outcome: { refused: boolean; started: boolean }) => void) => {
+        held.resolve = resolve;
+    });
+
+    return held;
+};
+
+/** The canvas fields a show records, as the chat UI store holds them now. */
+const canvasState = () => {
+    const { activeDocumentId, canvasDirty, canvasEditMode, canvasHistoryVersions, canvasThreadId, canvasViewMode, isCanvasOpen, previewFile } =
+        useChatUIStore.getState();
+
+    return { activeDocumentId, canvasDirty, canvasEditMode, canvasHistoryVersions, canvasThreadId, canvasViewMode, isCanvasOpen, previewFile };
+};
+
+describe("ComposerInput send and next thread", () => {
+    beforeEach(() => {
+        harness.mustSignIn = false;
+        harness.isStreaming = false;
+        harness.threadId = "thread-b";
+        harness.sseStreamState = null;
+        useSidebarThreadOrderStore.getState().setOrder(["thread-a", "thread-b", "thread-c"]);
+        useChatUIStore.getState().setComposerText("ship it");
+    });
+
+    afterEach(() => {
+        // Finish what a test left in flight the way the product does (a later navigation ends a handoff), then require that nothing is
+        // left behind: a hold or a subscriber that survives is a leak in the handoff, not something to reset away.
+        act(() => {
+            startNavigation();
+        });
+        expect(isComposerAutofocusSuppressed()).toBe(false);
+        expect(harness.router.listeners.size).toBe(0);
+        harness.threadId = undefined;
+        harness.isStreaming = false;
+        harness.followUpSteer = false;
+        harness.runner = null;
+        harness.sseStreamState = null;
+        usePromptQueueStore.setState({ queues: {} });
+        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: false });
+        harness.sendMessage.mockReset();
+        harness.sendMessage.mockResolvedValue(undefined);
+        useSidebarThreadOrderStore.getState().setOrder([]);
+        useChatUIStore.getState().clearComposer();
+        useChatUIStore.getState().setIsSubmitting(false);
+        vi.clearAllMocks();
+    });
+
+    const press = () => fireEvent.click(screen.getByRole("button", { name: "Send and next" }));
+    // Awaits the promise the composer got from its last send, so what its outcome did is there to assert straight after.
+    const settled = () =>
+        act(async () => {
+            await harness.sendMessage.mock.results.at(-1)?.value;
+            await Promise.resolve();
+        });
+
+    it("opens the next thread once the message has gone out", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+
+        expect(harness.sendMessage).toHaveBeenCalledWith("ship it", [], { draftFrom: undefined });
+        await settled();
+
+        expect(harness.navigate).toHaveBeenCalledOnce();
+        expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
+        // Focus follows into the composer of the thread that opened, and not before the route has moved.
+        expect(harness.focusComposer).toHaveBeenCalledOnce();
+        expect(usePromptQueueStore.getState().queues["thread-b"]).toBeUndefined();
+        expect(harness.mutate).not.toHaveBeenCalled();
+    });
+
+    it("hands focus over from the element that had it when the key was pressed, not from where it is once the route has moved", async () => {
+        const navigation = deferredSend();
+        const baseline = document.createElement("button");
+        const moved = document.createElement("button");
+
+        document.body.appendChild(baseline);
+        document.body.appendChild(moved);
+        harness.navigate.mockReturnValueOnce(navigation.promise);
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        baseline.focus();
+        press();
+        await settled();
+        // The route has not changed yet: the handoff has not started, and the old composer's element is not asked to take focus.
+        expect(harness.focusComposer).not.toHaveBeenCalled();
+        // The person tabs to another control while the navigation is still pending.
+        moved.focus();
+        await act(async () => {
+            navigation.resolve({ refused: false, started: true });
+            await Promise.resolve();
+        });
+
+        expect(harness.focusComposer).toHaveBeenCalledOnce();
+        expect(harness.focusComposer.mock.calls[0]?.[2]).toBe(baseline);
+        // The person's own move stands: nothing in the handoff took focus from the control they tabbed to.
+        // eslint-disable-next-line testing-library/no-node-access -- where focus is is what is under test
+        expect(document.activeElement).toBe(moved);
+        baseline.remove();
+        moved.remove();
+    });
+
+    it("keeps the next thread's composer from autofocusing while the route changes, so the guarded request owns focus", async () => {
+        const navigation = deferredSend();
+
+        harness.navigate.mockReturnValueOnce(navigation.promise);
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        expect(isComposerAutofocusSuppressed()).toBe(false);
+        press();
+        await settled();
+
+        // The route has not committed: a composer that mounts now must not take focus on its own.
+        expect(isComposerAutofocusSuppressed()).toBe(true);
+        await act(async () => {
+            navigation.resolve({ refused: false, started: true });
+            await Promise.resolve();
+        });
+        expect(isComposerAutofocusSuppressed()).toBe(true);
+        // The handoff releases its own hold: a later navigation ends it, as in the product.
+        act(() => {
+            startNavigation();
+        });
+        expect(isComposerAutofocusSuppressed()).toBe(false);
+    });
+
+    it("keeps autofocus off however long the next composer takes to mount, then restores it once it has", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        vi.useFakeTimers();
+
+        const area = document.createElement("div");
+
+        area.dataset.focusArea = "thread";
+        document.body.appendChild(area);
+
+        try {
+            // The guarded focus request gave up (the person moved focus): the editor is still loading.
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            // Far past the 60 frames the wait once had.
+            act(() => {
+                vi.advanceTimersByTime(16 * 200);
+            });
+
+            expect(isComposerAutofocusSuppressed()).toBe(true);
+
+            const textbox = document.createElement("div");
+
+            textbox.setAttribute("role", "textbox");
+            area.appendChild(textbox);
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            expect(isComposerAutofocusSuppressed()).toBe(false);
+        } finally {
+            area.remove();
+            vi.useRealTimers();
+        }
+    });
+
+    describe("a composer that mounts after the focus request gave up", () => {
+        const lateMount = async (moveFocusTo?: HTMLElement) => {
+            harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+            renderComposer();
+            press();
+            await settled();
+
+            vi.useFakeTimers();
+
+            const area = document.createElement("div");
+            const textbox = document.createElement("textarea");
+
+            area.dataset.focusArea = "thread";
+            textbox.setAttribute("role", "textbox");
+            document.body.appendChild(area);
+
+            try {
+                act(() => {
+                    harness.focusComposer.mock.calls[0]?.[1]?.(false);
+                });
+                act(() => {
+                    vi.advanceTimersByTime(16 * 200);
+                });
+                moveFocusTo?.focus();
+                area.appendChild(textbox);
+                act(() => {
+                    vi.advanceTimersByTime(32);
+                });
+
+                // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+                return { focused: document.activeElement === textbox, suppressed: isComposerAutofocusSuppressed() };
+            } finally {
+                area.remove();
+                vi.useRealTimers();
+            }
+        };
+
+        it("takes focus when the person has not moved it", async () => {
+            expect(await lateMount()).toStrictEqual({ focused: true, suppressed: false });
+        });
+
+        it("leaves focus where the person moved it", async () => {
+            const other = document.createElement("button");
+
+            document.body.appendChild(other);
+
+            try {
+                expect(await lateMount(other)).toStrictEqual({ focused: false, suppressed: false });
+            } finally {
+                other.remove();
+            }
+        });
+    });
+
+    it("in the split view, a composer that mounts late takes focus from the pane's focus button, where the view parked it", async () => {
+        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        vi.useFakeTimers();
+
+        const pane = document.createElement("section");
+        const parkedButton = document.createElement("button");
+        const textbox = document.createElement("textarea");
+
+        pane.dataset.paneThreadId = "thread-c";
+        parkedButton.dataset.paneFocus = "";
+        textbox.setAttribute("role", "textbox");
+        pane.appendChild(parkedButton);
+        document.body.appendChild(pane);
+
+        try {
+            act(() => {
+                parkedButton.focus();
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            act(() => {
+                vi.advanceTimersByTime(16 * 200);
+            });
+            pane.appendChild(textbox);
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).toBe(textbox);
+        } finally {
+            pane.remove();
+            vi.useRealTimers();
+        }
+    });
+
+    it("in the split view, leaves focus on the pane's focus button when the person tabbed onto it while the composer loaded", async () => {
+        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        vi.useFakeTimers();
+
+        const pane = document.createElement("section");
+        const button = document.createElement("button");
+        const textbox = document.createElement("textarea");
+
+        pane.dataset.paneThreadId = "thread-c";
+        button.dataset.paneFocus = "";
+        textbox.setAttribute("role", "textbox");
+        pane.appendChild(button);
+        document.body.appendChild(pane);
+
+        try {
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            // The person presses Tab and lands on the button.
+            act(() => {
+                document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Tab" }));
+                button.focus();
+            });
+            act(() => {
+                vi.advanceTimersByTime(16 * 200);
+            });
+            pane.appendChild(textbox);
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).toBe(button);
+        } finally {
+            pane.remove();
+            vi.useRealTimers();
+        }
+    });
+
+    it("stops the focus retry and leaves focus alone once the person has moved it with the keyboard, even if it ends on the page", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        const cancelFocus = harness.focusComposer.mock.results[0]?.value as ReturnType<typeof vi.fn>;
+
+        vi.useFakeTimers();
+
+        const area = document.createElement("div");
+        const other = document.createElement("button");
+        const textbox = document.createElement("textarea");
+
+        area.dataset.focusArea = "thread";
+        textbox.setAttribute("role", "textbox");
+        document.body.appendChild(other);
+        document.body.appendChild(area);
+
+        try {
+            // The person tabs to a sidebar control, then away again: focus is back on the page, where a late editor would take it.
+            act(() => {
+                document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Tab" }));
+                other.focus();
+                other.blur();
+            });
+            expect(cancelFocus).toHaveBeenCalledOnce();
+            area.appendChild(textbox);
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).not.toBe(textbox);
+            // The cancelled retry still lets autofocus come back once the composer is there.
+            expect(isComposerAutofocusSuppressed()).toBe(false);
+        } finally {
+            area.remove();
+            other.remove();
+            vi.useRealTimers();
+        }
+    });
+
+    it("does not start the focus retry when the person pressed a key while the navigation was pending, and still lifts the hold when the composer mounts", async () => {
+        const navigation = deferredSend();
+
+        harness.navigate.mockReturnValueOnce(navigation.promise);
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        const area = document.createElement("div");
+        const textbox = document.createElement("textarea");
+
+        area.dataset.focusArea = "thread";
+        textbox.setAttribute("role", "textbox");
+        document.body.appendChild(area);
+
+        vi.useFakeTimers();
+
+        try {
+            // The person tabs somewhere while the route is still changing.
+            act(() => {
+                document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Tab" }));
+            });
+            await act(async () => {
+                navigation.resolve({ refused: false, started: true });
+                await Promise.resolve();
+            });
+
+            expect(harness.focusComposer).not.toHaveBeenCalled();
+            expect(isComposerAutofocusSuppressed()).toBe(true);
+            area.appendChild(textbox);
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).not.toBe(textbox);
+            expect(isComposerAutofocusSuppressed()).toBe(false);
+        } finally {
+            area.remove();
+            vi.useRealTimers();
+        }
+    });
+
+    it("moves focus to the Unlock button when the destination is a locked chat, which has no composer", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        vi.useFakeTimers();
+
+        const area = document.createElement("div");
+        const unlock = document.createElement("button");
+
+        area.dataset.focusArea = "thread";
+        unlock.dataset.focusFallback = "";
+        area.appendChild(unlock);
+        document.body.appendChild(area);
+
+        try {
+            // The guarded request found no composer within its frames and gave up; the sending editor is gone, so focus is on the page.
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).toBe(unlock);
+            expect(isComposerAutofocusSuppressed()).toBe(false);
+        } finally {
+            area.remove();
+            vi.useRealTimers();
+        }
+    });
+
+    it("moves focus to the Unlock button of a route-level locked gate, which replaces the thread area", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        vi.useFakeTimers();
+
+        const gate = document.createElement("section");
+        const unlock = document.createElement("button");
+
+        gate.dataset.lockedGate = "";
+        unlock.dataset.focusFallback = "";
+        gate.appendChild(unlock);
+        document.body.appendChild(gate);
+
+        try {
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).toBe(unlock);
+        } finally {
+            gate.remove();
+            vi.useRealTimers();
+        }
+    });
+
+    it("in the split view, moves focus to the Unlock button when a route-level lock replaced the panes, not one in another pane", async () => {
+        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        vi.useFakeTimers();
+
+        const otherPane = document.createElement("section");
+        const otherGate = document.createElement("section");
+        const otherUnlock = document.createElement("button");
+        const gate = document.createElement("section");
+        const unlock = document.createElement("button");
+
+        otherPane.dataset.paneThreadId = "thread-z";
+        otherGate.dataset.lockedGate = "";
+        otherUnlock.dataset.focusFallback = "";
+        otherGate.appendChild(otherUnlock);
+        otherPane.appendChild(otherGate);
+        gate.dataset.lockedGate = "";
+        unlock.dataset.focusFallback = "";
+        gate.appendChild(unlock);
+        document.body.appendChild(otherPane);
+        document.body.appendChild(gate);
+
+        try {
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).toBe(unlock);
+        } finally {
+            otherPane.remove();
+            gate.remove();
+            vi.useRealTimers();
+        }
+    });
+
+    it("moves focus to the fallback of an ended chat, whose composer is disabled and cannot take it", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        vi.useFakeTimers();
+
+        const area = document.createElement("div");
+        const disabledBox = document.createElement("textarea");
+        const note = document.createElement("p");
+
+        area.dataset.focusArea = "thread";
+        disabledBox.setAttribute("role", "textbox");
+        disabledBox.disabled = true;
+        note.dataset.focusFallback = "";
+        note.tabIndex = -1;
+        area.appendChild(disabledBox);
+        area.appendChild(note);
+        document.body.appendChild(area);
+
+        try {
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).toBe(note);
+        } finally {
+            area.remove();
+            vi.useRealTimers();
+        }
+    });
+
+    it("stops waiting for a composer that never mounts, and brings autofocus back", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        vi.useFakeTimers();
+
+        try {
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            act(() => {
+                vi.advanceTimersByTime(60_000);
+            });
+
+            expect(isComposerAutofocusSuppressed()).toBe(false);
+            expect(harness.router.listeners.size).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("in the split view, a hidden editor in the sending pane is not the next composer and does not release autofocus", async () => {
+        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        const pane = (threadId: string) => {
+            const element = document.createElement("section");
+            const textbox = document.createElement("textarea");
+
+            element.dataset.paneThreadId = threadId;
+            textbox.setAttribute("role", "textbox");
+            element.appendChild(textbox);
+            document.body.appendChild(element);
+
+            return { element, textbox };
+        };
+        const sending = pane("thread-b");
+
+        vi.useFakeTimers();
+
+        let destination: ReturnType<typeof pane> | undefined;
+
+        try {
+            // The retry looks for the destination's own pane: the sending pane's editor is not it.
+            const area = harness.focusComposer.mock.calls[0]?.[0] as { current: HTMLElement | null };
+
+            expect(area.current).toBeNull();
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            act(() => {
+                vi.advanceTimersByTime(16 * 20);
+            });
+
+            expect(isComposerAutofocusSuppressed()).toBe(true);
+
+            destination = pane("thread-c");
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            expect(isComposerAutofocusSuppressed()).toBe(false);
+        } finally {
+            sending.element.remove();
+            destination?.element.remove();
+            vi.useRealTimers();
+        }
+    });
+
+    it("leaves autofocus alone when the send stays in the thread", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: true, started: false } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        expect(harness.navigate).not.toHaveBeenCalled();
+        expect(isComposerAutofocusSuppressed()).toBe(false);
+    });
+
+    it("sends and stays when the sidebar publishes no order (it is closed), and moves on again once it does", async () => {
+        useSidebarThreadOrderStore.getState().setOrder([]);
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+
+        expect(harness.sendMessage).toHaveBeenCalledOnce();
+        await settled();
+        expect(harness.navigate).not.toHaveBeenCalled();
+
+        useSidebarThreadOrderStore.getState().setOrder(["thread-a", "thread-b", "thread-c"]);
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        useChatUIStore.getState().setIsSubmitting(false);
+        useChatUIStore.getState().setComposerText("ship it");
+        press();
+        await settled();
+
+        expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
+    });
+
+    it("stops the focus retry and releases autofocus when the person navigates again while the next composer is still loading", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        expect(harness.focusComposer).toHaveBeenCalledOnce();
+
+        const cancelFocus = harness.focusComposer.mock.results[0]?.value as ReturnType<typeof vi.fn>;
+
+        expect(cancelFocus).not.toHaveBeenCalled();
+        expect(isComposerAutofocusSuppressed()).toBe(true);
+        // Browser Back, or another chat: not the command's own navigation, which has already finished.
+        act(() => {
+            startNavigation();
+        });
+
+        expect(cancelFocus).toHaveBeenCalledOnce();
+        expect(isComposerAutofocusSuppressed()).toBe(false);
+        expect(harness.router.listeners.size).toBe(0);
+    });
+
+    it("does not hand focus over when the person navigated again while the command's own navigation was pending", async () => {
+        const navigation = deferredSend();
+
+        // The router announces the command's own navigation, as the real one does.
+        harness.navigate.mockImplementationOnce(() => {
+            startNavigation();
+
+            return navigation.promise;
+        });
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+        // Another navigation starts before the first settles (to /chat, or to this very URL again).
+        startNavigation();
+        await act(async () => {
+            navigation.resolve({ refused: false, started: true });
+            await Promise.resolve();
+        });
+
+        expect(harness.focusComposer).not.toHaveBeenCalled();
+        expect(isComposerAutofocusSuppressed()).toBe(false);
+        expect(harness.router.listeners.size).toBe(0);
+    });
+
+    it("does not move when the person selected another split pane before the send was acknowledged", async () => {
+        const send = deferredSend();
+
+        harness.sendMessage.mockReturnValueOnce(send.promise as never);
+        renderComposer();
+        press();
+        // The URL does not change: the person only moves the live composer to another pane.
+        act(() => {
+            leaveSplitView(undefined, undefined);
+        });
+        await act(async () => {
+            send.resolve({ refused: false, started: true });
+            await send.promise;
+        });
+
+        expect(harness.navigate).not.toHaveBeenCalled();
+        expect(harness.focusComposer).not.toHaveBeenCalled();
+        expect(harness.router.listeners.size).toBe(0);
+    });
+
+    it("opens the new-chat view after the last thread", async () => {
+        harness.threadId = "thread-c";
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+
+        await settled();
+
+        expect(harness.navigate).toHaveBeenCalledWith({ search: {}, to: "/chat" });
+    });
+
+    it("stays when the send was held for sign-in or refused", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, signIn: true, started: false } as never);
+        renderComposer();
+        press();
+
+        expect(harness.sendMessage).toHaveBeenCalledOnce();
+        await settled();
+        harness.sendMessage.mockResolvedValueOnce({ refused: true, started: false } as never);
+        useChatUIStore.getState().setIsSubmitting(false);
+        useChatUIStore.getState().setComposerText("ship it");
+        press();
+
+        expect(harness.sendMessage).toHaveBeenCalledTimes(2);
+        // The decision is made once the send resolves: let that settle before asserting nothing moved.
+        await settled();
+        expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    it("moves to the thread that was next when the key was pressed, though the sidebar re-sorts while the send runs", async () => {
+        const send = deferredSend();
+
+        harness.sendMessage.mockReturnValueOnce(send.promise as never);
+        renderComposer();
+        press();
+        act(() => {
+            useSidebarThreadOrderStore.getState().setOrder(["thread-a", "thread-b", "thread-x", "thread-c"]);
+        });
+        await act(async () => {
+            send.resolve({ refused: false, started: true });
+            await send.promise;
+        });
+
+        expect(harness.navigate).toHaveBeenCalledOnce();
+        expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
+    });
+
+    it("does not move when the person started navigating elsewhere before the send resolved", async () => {
+        const send = deferredSend();
+
+        harness.sendMessage.mockReturnValueOnce(send.promise as never);
+        renderComposer();
+        press();
+        // The route has not committed: this composer still shows thread-b and is mounted.
+        startNavigation();
+        await act(async () => {
+            send.resolve({ refused: false, started: true });
+            await send.promise;
+        });
+
+        expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    it("does not move when a navigation started and returned to this chat before the send resolved", async () => {
+        const send = deferredSend();
+
+        harness.sendMessage.mockReturnValueOnce(send.promise as never);
+        renderComposer();
+        press();
+        // Away and back: two navigations start, and the second returns to the URL the key was pressed on. This composer stays mounted on
+        // thread-b throughout, so only the watch can tell the person navigated.
+        startNavigation();
+        startNavigation();
+        await act(async () => {
+            send.resolve({ refused: false, started: true });
+            await send.promise;
+        });
+
+        expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    it("does not move when the person left the chat and came back before the send resolved", async () => {
+        const send = deferredSend();
+        const element = (placeholder: string) => (
+            <QueryClientProvider client={new QueryClient()}>
+                <ComposerInput placeholder={placeholder} />
+            </QueryClientProvider>
+        );
+
+        harness.sendMessage.mockReturnValueOnce(send.promise as never);
+
+        const { rerender } = render(element("one"));
+
+        press();
+        harness.threadId = "thread-z";
+        rerender(element("two"));
+        harness.threadId = "thread-b";
+        rerender(element("three"));
+        await act(async () => {
+            send.resolve({ refused: false, started: true });
+            await send.promise;
+        });
+
+        expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    it("stays and sends when the thread is not in the sidebar list", async () => {
+        useSidebarThreadOrderStore.getState().setOrder(["thread-a"]);
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+
+        expect(harness.sendMessage).toHaveBeenCalledOnce();
+        await settled();
+
+        expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    it("does not advance when a follow-up was queued before the first send was acknowledged", async () => {
+        const send = deferredSend();
+
+        harness.sendMessage.mockReturnValueOnce(send.promise as never);
+        renderComposer();
+        press();
+        expect(harness.sendMessage).toHaveBeenCalledOnce();
+
+        // The gateway has not answered yet: the send is still starting, and the person queues a follow-up with the same key.
+        markSendStarting("thread-b");
+        // The real `sendMessage` has cleared the submitting flag by now; the mock does not.
+        useChatUIStore.getState().setIsSubmitting(false);
+        useChatUIStore.getState().setComposerText("and this too");
+
+        try {
+            press();
+            await act(async () => {
+                send.resolve({ refused: false, started: true });
+                await send.promise;
+            });
+
+            expect(harness.sendMessage).toHaveBeenCalledOnce();
+            expect(usePromptQueueStore.getState().queues["thread-b"]?.items[0]).toMatchObject({ text: "and this too" });
+            expect(harness.navigate).not.toHaveBeenCalled();
+            expect(harness.router.listeners.size).toBe(0);
+        } finally {
+            clearSendStarting("thread-b");
+        }
+    });
+
+    it("still hands off from the earlier send when a later press has an empty draft and sends nothing", async () => {
+        const send = deferredSend();
+
+        harness.sendMessage.mockReturnValueOnce(send.promise as never);
+        renderComposer();
+        press();
+        markSendStarting("thread-b");
+        // The first press took the draft; this one finds none.
+        useChatUIStore.getState().setComposerText("");
+
+        try {
+            press();
+            await act(async () => {
+                send.resolve({ refused: false, started: true });
+                await send.promise;
+            });
+
+            expect(harness.sendMessage).toHaveBeenCalledOnce();
+            expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
+        } finally {
+            clearSendStarting("thread-b");
+        }
+    });
+
+    it("does not advance when an ordinary send queues a follow-up before the first send was acknowledged", async () => {
+        const send = deferredSend();
+
+        harness.sendMessage.mockReturnValueOnce(send.promise as never);
+        renderComposer();
+        press();
+        markSendStarting("thread-b");
+        useChatUIStore.getState().setIsSubmitting(false);
+        useChatUIStore.getState().setComposerText("second message");
+
+        try {
+            // The person types a second message and presses plain Enter (the send button): the send is still starting, so it queues.
+            fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+            expect(usePromptQueueStore.getState().queues["thread-b"]?.items[0]).toMatchObject({ text: "second message" });
+            await act(async () => {
+                send.resolve({ refused: false, started: true });
+                await send.promise;
+            });
+
+            expect(harness.navigate).not.toHaveBeenCalled();
+        } finally {
+            clearSendStarting("thread-b");
+        }
+    });
+
+    it("queues the draft while a reply is running and stays in the thread", () => {
+        harness.isStreaming = true;
+        harness.sseStreamState = "stream-1";
+        renderComposer();
+        press();
+
+        expect(harness.sendMessage).not.toHaveBeenCalled();
+        expect(harness.navigate).not.toHaveBeenCalled();
+        expect(usePromptQueueStore.getState().queues["thread-b"]?.items[0]).toMatchObject({ text: "ship it" });
+    });
+
+    it("steers the running reply with the draft and stays in the thread", async () => {
+        harness.followUpSteer = true;
+        harness.isStreaming = true;
+        harness.runner = { groups: { turns: { followUp: { kind: "steer" } } } };
+        harness.sseStreamState = "stream-1";
+        renderComposer();
+        press();
+
+        await settled();
+
+        expect(harness.mutate).toHaveBeenCalledWith(expect.objectContaining({ streamId: "stream-1", text: "ship it" }), expect.anything());
+        expect(harness.sendMessage).not.toHaveBeenCalled();
+        expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    it("does nothing for an empty draft, and leaves no navigation listener running", () => {
+        useChatUIStore.getState().setComposerText("  ");
+        renderComposer();
+        press();
+
+        expect(harness.sendMessage).not.toHaveBeenCalled();
+        expect(harness.navigate).not.toHaveBeenCalled();
+        expect(harness.router.listeners.size).toBe(0);
+    });
+
+    it("leaves no navigation listener running for a draft that is queued, not sent", () => {
+        harness.isStreaming = true;
+        harness.sseStreamState = "stream-1";
+        renderComposer();
+        press();
+
+        expect(harness.sendMessage).not.toHaveBeenCalled();
+        expect(harness.router.listeners.size).toBe(0);
+    });
+
+    it("opens the next thread after the pane is shown when the layout read succeeds", async () => {
+        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        expect(harness.showThreadInSplitView).toHaveBeenCalledWith("thread-c", expect.any(Function));
+        expect(harness.navigate).toHaveBeenCalledOnce();
+        expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
+        expect(harness.focusComposer).toHaveBeenCalledOnce();
+        // The watch for a later navigation lasts until the next composer has mounted; once it has, no listener is left.
+        const area = document.createElement("div");
+        const textbox = document.createElement("div");
+
+        area.dataset.paneThreadId = "thread-c";
+        textbox.setAttribute("role", "textbox");
+        area.appendChild(textbox);
+        document.body.appendChild(area);
+        act(() => {
+            harness.focusComposer.mock.calls[0]?.[1]?.(true);
+        });
+        area.remove();
+        expect(harness.router.listeners.size).toBe(0);
+    });
+
+    it("releases the navigation watch when the send throws, and lets the error go on", () => {
+        const failure = new Error("offline");
+        let rethrown: unknown;
+
+        // A thenable whose `catch` runs the composer's handler on the spot and keeps what it throws: the error the composer lets go on is
+        // asserted here, and no rejected promise is left for the runtime to report as unhandled.
+        harness.sendMessage.mockReturnValueOnce({
+            catch: (handler: (error: unknown) => unknown) => {
+                try {
+                    handler(failure);
+                } catch (error) {
+                    rethrown = error;
+                }
+
+                return Promise.resolve({ refused: false, started: false });
+            },
+        } as never);
+        renderComposer();
+        press();
+
+        expect(rethrown).toBe(failure);
+        expect(harness.router.listeners.size).toBe(0);
+        expect(harness.navigate).not.toHaveBeenCalled();
+    });
+
+    describe("a navigation the router refuses", () => {
+        const selectingPane = () => {
+            const box = {} as {
+                after: ReturnType<typeof useSplitLayoutStore.getState>["layout"];
+                before: ReturnType<typeof useSplitLayoutStore.getState>["layout"];
+            };
+
+            harness.showThreadInSplitView.mockImplementationOnce((async () => {
+                box.before = useSplitLayoutStore.getState().layout;
+                // The command selects the destination pane: the layout is now another object.
+                box.after = { ...box.before };
+                useSplitLayoutStore.setState({ layout: box.after });
+
+                // The full record the real call returns: the undo reads its canvas and parked-model parts too.
+                return {
+                    after: box.after,
+                    before: box.before,
+                    canvas: { ...canvasState() },
+                    canvasHandedTo: undefined,
+                    closedBySwitch: { value: false },
+                    evicted: [],
+                    parkedModels: new Map(),
+                };
+            }) as never);
+
+            return box;
+        };
+
+        afterEach(() => {
+            delete (harness.router as { state?: unknown }).state;
+        });
+
+        it("puts the panes back when the navigation throws", async () => {
+            const box = selectingPane();
+
+            useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+            harness.navigate.mockRejectedValueOnce(new Error("blocked"));
+            harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+            renderComposer();
+            press();
+            await settled();
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            expect(useSplitLayoutStore.getState().layout).toBe(box.before);
+            expect(harness.focusComposer).not.toHaveBeenCalled();
+        });
+
+        it("puts the panes back and lifts the hold when a blocker cancels the navigation, which stays pending and announces nothing", async () => {
+            const box = selectingPane();
+
+            useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+            // The update dialog blocks the route change, then resets: the router is idle on the sending chat, and the promise never settles.
+            (harness.router as { state?: unknown }).state = { location: { pathname: "/chat/thread-b" }, status: "idle" };
+            harness.navigate.mockReturnValueOnce(new Promise(() => {}));
+            harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+            // Fake timers from the start: the navigation watch begins polling as soon as the key is pressed.
+            vi.useFakeTimers();
+            renderComposer();
+            press();
+
+            try {
+                await settled();
+                await act(async () => {
+                    await vi.advanceTimersByTimeAsync(1500);
+                });
+
+                expect(useSplitLayoutStore.getState().layout).toBe(box.before);
+                expect(harness.focusComposer).not.toHaveBeenCalled();
+                expect(isComposerAutofocusSuppressed()).toBe(false);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it("leaves a change the person made while the navigation was pending, and still refuses", async () => {
+            const box = selectingPane();
+            const navigation = {} as { promise: Promise<never>; reject: (error: Error) => void };
+
+            // The tsconfig lib predates `Promise.withResolvers`.
+            navigation.promise = new Promise<never>((_resolve, reject) => {
+                navigation.reject = reject;
+            });
+            useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+            harness.navigate.mockReturnValueOnce(navigation.promise);
+            harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+            renderComposer();
+            press();
+            await settled();
+            // The person closes an inactive tab while the route change is pending: the layout is theirs now.
+            const closedByPerson = { ...box.after };
+
+            act(() => {
+                useSplitLayoutStore.setState({ layout: closedByPerson });
+            });
+            // The router then refuses the move.
+            await act(async () => {
+                navigation.reject(new Error("blocked"));
+                await navigation.promise.catch(() => undefined);
+                await Promise.resolve();
+            });
+
+            expect(useSplitLayoutStore.getState().layout).toBe(closedByPerson);
+            expect(harness.focusComposer).not.toHaveBeenCalled();
+        });
+
+        it("keeps the new pane once the router lands on the destination", async () => {
+            const box = selectingPane();
+
+            useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+            (harness.router as { state?: unknown }).state = { location: { pathname: "/chat/thread-c" } };
+            harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+            renderComposer();
+            press();
+            await settled();
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            expect(useSplitLayoutStore.getState().layout).not.toBe(box.before);
+            expect(harness.focusComposer).toHaveBeenCalledOnce();
+        });
+    });
+
+    it("hands the layout read an intent that the person's navigation ends", async () => {
+        const layout = deferredSend();
+
+        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+        harness.showThreadInSplitView.mockReturnValueOnce(layout.promise as never);
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        const isCurrent = harness.showThreadInSplitView.mock.calls[0]?.[1];
+
+        expect(isCurrent?.()).toBe(true);
+        startNavigation();
+        expect(isCurrent?.()).toBe(false);
+        await act(async () => {
+            layout.resolve({ refused: false, started: true });
+            await layout.promise;
+        });
+
+        expect(harness.navigate).not.toHaveBeenCalled();
+        expect(harness.focusComposer).not.toHaveBeenCalled();
+        expect(harness.router.listeners.size).toBe(0);
+    });
+
+    it("is not offered in a comparison, which fans out to several models and stays a plain send", () => {
+        useModelStore.setState({ comparisonMode: true, selectedModelsForComparison: ["model-a", "model-b"] as never });
+        renderComposer();
+
+        expect(screen.queryByRole("button", { name: "Send and next" })).toBeNull();
+        useModelStore.setState({ comparisonMode: false, selectedModelsForComparison: [] });
+    });
+
+    it("is not offered in the new-chat composer", () => {
+        harness.threadId = undefined;
+        renderComposer();
+
+        expect(screen.queryByRole("button", { name: "Send and next" })).toBeNull();
     });
 });

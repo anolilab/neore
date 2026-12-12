@@ -4,6 +4,8 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useState } from "react";
 
+import { isHeldSendAndNextKeyRepeat } from "@/features/keyboard/lib/send-and-next-binding";
+
 import { getLoadedEmojiIndex, loadEmojiIndex } from "./emoji-shortcode/emoji-index";
 import type { EmojiIndex, EmojiSuggestion } from "./emoji-shortcode/search";
 import { searchEmojiShortcodes } from "./emoji-shortcode/search";
@@ -122,7 +124,8 @@ export const useEmojiShortcode = ({ enabled, focused, match, onReplace }: UseEmo
     // Effect Event: the listener is attached once per open/close, not re-attached on every keystroke that changes the rows.
     const onKeyDown = useEffectEvent((event: KeyboardEvent): void => {
         // The listener is removed in an effect after the list closes: a key in that gap must not be taken for the list.
-        if (!open || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) {
+        // The held key of send-and-next: its repeat is the editor's, so a plain Enter after Ctrl or Cmd was released picks nothing.
+        if (!open || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || isHeldSendAndNextKeyRepeat(event)) {
             return;
         }
 

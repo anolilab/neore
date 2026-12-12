@@ -1,7 +1,9 @@
 import { isValidShortcut } from "@neore/backend/auth/shortcut";
+import { formatShortcutForDisplay } from "@neore/ui/utils/keyboard-shortcuts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -58,6 +60,15 @@ const recordShortcut = (rowLabel: string, key: string) => {
     fireEvent.keyUp(document, { ctrlKey: true, key });
 };
 
+/** The field's accessible description: the text of every element its `aria-describedby` names, in order, so a removed target shows. */
+const accessibleDescription = (element: HTMLElement): string =>
+    (element.getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .filter(Boolean)
+        // eslint-disable-next-line testing-library/no-node-access -- the description is found by the ids the field names
+        .map((id) => document.querySelector(`#${CSS.escape(id)}`)?.textContent ?? "")
+        .join(" ");
+
 describe("KeyboardShortcutsSettings", () => {
     beforeEach(() => {
         updateUserSettings.mockClear();
@@ -101,6 +112,7 @@ describe("KeyboardShortcutsSettings", () => {
             "newChat",
             "newTemporaryChat",
             "openModelPicker",
+            "sendAndNextThread",
             "sidebarLeft",
             "sidebarRight",
         ]);
@@ -200,8 +212,12 @@ describe("KeyboardShortcutsSettings", () => {
         await waitFor(() => {
             expect(field.getAttribute("aria-invalid")).toBe("true");
         });
-        expect(field.getAttribute("aria-describedby")).toBe("archiveThread-error");
-        expect(screen.getByRole("alert").id).toBe("archiveThread-error");
+        // The error is read once, inside the row's description, with the guidance.
+        const description = accessibleDescription(field);
+
+        expect(description.split("Another action already uses this key combination")).toHaveLength(2);
+        expect(description).toContain("Archive");
+        expect(screen.getByRole("alert").textContent).toContain("Another action already uses this key combination");
     });
 
     it("refuses Save when an archive chord is Cmd+A on a Mac, which the list's select-all answers to as it does Ctrl+A", async () => {
@@ -215,6 +231,250 @@ describe("KeyboardShortcutsSettings", () => {
             expect((screen.getByRole("button", { name: "Save Shortcuts" }) as HTMLButtonElement).disabled).toBe(true);
         });
         expect(screen.getAllByRole("alert")).toHaveLength(1);
+    });
+
+    it("keeps a key that types text, or the prompt search's Ctrl+R, out of the Send and Open Next Thread field", () => {
+        renderSettings();
+
+        const field = screen.getByLabelText("Send and Open Next Thread") as HTMLInputElement;
+
+        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Thread" }));
+        fireEvent.keyDown(document, { key: "r" });
+        fireEvent.keyUp(document, { key: "r" });
+        expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
+
+        recordShortcut("Send and Open Next Thread", "r");
+        expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
+        // The refusal says what the field needs, not only that the key cannot be a shortcut.
+        expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(expect.stringContaining("Use Cmd/Ctrl or Alt with a key"));
+
+        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Thread" }));
+        fireEvent.keyDown(document, { altKey: true, key: "Enter" });
+        fireEvent.keyUp(document, { altKey: true, key: "Enter" });
+        expect(field.value).toBe(formatShortcutForDisplay("alt+enter"));
+    });
+
+    it("tells the field's description that the stored chord does not run the command in a send mode where Enter does not send", () => {
+        act(() => {
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "modEnter" });
+        });
+
+        try {
+            renderSettings();
+
+            const field = screen.getByLabelText("Send and Open Next Thread");
+
+            expect(accessibleDescription(field)).toContain("does not run the command in the current send mode");
+
+            act(() => {
+                useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+            });
+
+            expect(accessibleDescription(field)).not.toContain("current send mode");
+        } finally {
+            act(() => {
+                useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+            });
+        }
+    });
+
+    it("refuses a recorded Space or Shift+R, which type text, and keeps the stored chord", () => {
+        renderSettings();
+
+        const field = screen.getByLabelText("Send and Open Next Thread") as HTMLInputElement;
+
+        for (const press of [{ key: " " }, { key: "R", shiftKey: true }]) {
+            fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Thread" }));
+            fireEvent.keyDown(document, press);
+            fireEvent.keyUp(document, press);
+
+            expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
+        }
+    });
+
+    it("lets Cmd/Ctrl+Enter be recorded for another action while send-and-next is unbound in this send mode", async () => {
+        act(() => {
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "modEnter" });
+        });
+
+        try {
+            renderSettings();
+            recordShortcut("Archive Open Thread", "Enter");
+
+            // The stored default of send-and-next is not active here, so it is not a second owner of the chord.
+            await waitFor(() => {
+                expect((screen.getByRole("button", { name: "Save Shortcuts" }) as HTMLButtonElement).disabled).toBe(false);
+            });
+            expect(screen.queryAllByRole("alert")).toHaveLength(0);
+        } finally {
+            act(() => {
+                useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+            });
+        }
+    });
+
+    it("says another action owns the chord, not the send mode, when Cmd/Ctrl+Enter went to another action and Enter sends again", () => {
+        act(() => {
+            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, archiveThread: "ctrl+enter" } });
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+        });
+        renderSettings();
+
+        const field = screen.getByLabelText("Send and Open Next Thread");
+        const text = accessibleDescription(field);
+
+        // Announced once: the hint sits inside the row's description, which the field points at alone.
+        expect(text.split("Another action uses this key combination, so it does not run the command")).toHaveLength(2);
+        expect(text).not.toContain("current send mode");
+    });
+
+    it("refuses Ctrl+Shift+Enter for Send and Next while the model picker has Cmd+Shift+Enter: the editor reads them as one chord", async () => {
+        act(() => {
+            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, openModelPicker: "meta+shift+enter" } });
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+        });
+        renderSettings();
+
+        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Thread" }));
+        fireEvent.keyDown(document, { ctrlKey: true, key: "Enter", shiftKey: true });
+        fireEvent.keyUp(document, { ctrlKey: true, key: "Enter", shiftKey: true });
+
+        await waitFor(() => {
+            expect((screen.getByRole("button", { name: "Save Shortcuts" }) as HTMLButtonElement).disabled).toBe(true);
+        });
+    });
+
+    it("lets Cmd/Ctrl+Enter be recorded for an effort action while send-and-next is unbound in this send mode", async () => {
+        act(() => {
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "modEnter" });
+        });
+
+        try {
+            renderSettings();
+            recordShortcut("Increase Reasoning Effort", "Enter");
+
+            await waitFor(() => {
+                expect((screen.getByRole("button", { name: "Save Shortcuts" }) as HTMLButtonElement).disabled).toBe(false);
+            });
+            expect(screen.queryAllByRole("alert")).toHaveLength(0);
+        } finally {
+            act(() => {
+                useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+            });
+        }
+    });
+
+    it("shows the reason a stored send-and-next chord does not run as visible text", () => {
+        act(() => {
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "modEnter" });
+        });
+
+        try {
+            renderSettings();
+
+            const note = screen.getByText("This key does not run the command in the current send mode. Record another key to use it.");
+
+            expect(note.className).not.toContain("sr-only");
+        } finally {
+            act(() => {
+                useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+            });
+        }
+    });
+
+    it("points the field at the row's description, so an active binding still has its guidance", () => {
+        renderSettings();
+
+        const field = screen.getByLabelText("Archive Open Thread");
+
+        // The description names what the shortcut does: a removed target would leave the field with no guidance.
+        expect(accessibleDescription(field)).toContain("Archive");
+    });
+
+    it("lets the stored send-and-next chord stay under another action when the send mode goes back to Enter, and other changes save", async () => {
+        act(() => {
+            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, archiveThread: "ctrl+enter", sendAndNextThread: "ctrl+enter" } });
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+        });
+        renderSettings();
+        // An unrelated change: the shared chord was shared before this save and the editor leaves the command off there.
+        fireEvent.click(screen.getByRole("button", { name: "Record Open Model Picker" }));
+        fireEvent.keyDown(document, { ctrlKey: true, key: "j", shiftKey: true });
+        fireEvent.keyUp(document, { ctrlKey: true, key: "j", shiftKey: true });
+
+        await waitFor(() => {
+            expect((screen.getByRole("button", { name: "Save Shortcuts" }) as HTMLButtonElement).disabled).toBe(false);
+        });
+        expect(screen.queryAllByRole("alert")).toHaveLength(0);
+    });
+
+    it("refuses a send-and-next chord a saved audio-recording binding owns, which the editor would leave to that binding", async () => {
+        act(() => {
+            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, audioRecord: "ctrl+shift+j" } });
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+        });
+        renderSettings();
+
+        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Thread" }));
+        fireEvent.keyDown(document, { ctrlKey: true, key: "J", shiftKey: true });
+        fireEvent.keyUp(document, { ctrlKey: true, key: "J", shiftKey: true });
+
+        await waitFor(() => {
+            expect((screen.getByRole("button", { name: "Save Shortcuts" }) as HTMLButtonElement).disabled).toBe(true);
+        });
+    });
+
+    it("drops the conflict hint once the other action's chord is edited away, though the saved one still owns it", async () => {
+        act(() => {
+            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, archiveThread: "ctrl+enter", sendAndNextThread: "ctrl+enter" } });
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+        });
+        renderSettings();
+
+        const field = screen.getByLabelText("Send and Open Next Thread");
+
+        expect(accessibleDescription(field)).toContain("Another action uses this key combination, so it does not run the command");
+
+        // Archive moves to another chord in the form, unsaved: send-and-next is free there now.
+        recordShortcut("Archive Open Thread", "j");
+
+        await waitFor(() => {
+            expect(accessibleDescription(field)).not.toContain("Another action uses this key combination, so it does not run the command");
+        });
+    });
+
+    it("refuses a recorded Ctrl+Tab, which the browser takes before the page sees it", () => {
+        renderSettings();
+
+        const field = screen.getByLabelText("Send and Open Next Thread") as HTMLInputElement;
+
+        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Thread" }));
+        fireEvent.keyDown(document, { ctrlKey: true, key: "Tab" });
+        fireEvent.keyUp(document, { ctrlKey: true, key: "Tab" });
+
+        expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
+    });
+
+    it("refuses a recorded Ctrl+Alt+J, which Windows reads as AltGr and the command would never run on", () => {
+        renderSettings();
+
+        const field = screen.getByLabelText("Send and Open Next Thread") as HTMLInputElement;
+
+        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Thread" }));
+        fireEvent.keyDown(document, { altKey: true, ctrlKey: true, key: "j" });
+        fireEvent.keyUp(document, { altKey: true, ctrlKey: true, key: "j" });
+
+        expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
+        expect(vi.mocked(toast.error)).toHaveBeenLastCalledWith(expect.stringContaining("Use Cmd/Ctrl or Alt with a key"));
+    });
+
+    it("shows a saved Send and Open Next Thread chord that the command refuses as cleared", () => {
+        act(() => {
+            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, sendAndNextThread: "ctrl+r" } });
+        });
+        renderSettings();
+
+        expect((screen.getByLabelText("Send and Open Next Thread") as HTMLInputElement).value).toBe("Not set");
     });
 
     it("saves the defaults to the server on reset", async () => {

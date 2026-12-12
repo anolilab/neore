@@ -4094,6 +4094,10 @@ msgstr "Les utilisateurs anonymes inactifs depuis ce nombre de jours deviennent 
 msgid "Another action already uses this key combination. Change or clear one of them to save."
 msgstr "Une autre action utilise déjà cette combinaison de touches. Modifiez ou effacez l’une des deux pour enregistrer."
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Another action uses this key combination, so it does not run the command. Record another key to use it."
+msgstr "Une autre action utilise cette combinaison de touches, elle n'exécute donc pas la commande. Enregistrez une autre touche pour l'utiliser."
+
 #: src/features/settings/components/personalization/memory-import-apps.ts
 msgid "Another assistant"
 msgstr "Un autre assistant"
@@ -7168,6 +7172,11 @@ msgstr "Échec du nettoyage"
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Clear"
 msgstr "Effacer"
+
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Clear {0}"
+msgstr "Effacer {0}"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
@@ -28516,6 +28525,11 @@ msgstr "Reconnexion…"
 msgid "Record"
 msgstr "Enregistrer"
 
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Record {0}"
+msgstr "Enregistrer {0}"
+
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Record audio"
 msgstr "Enregistrer l’audio"
@@ -31331,6 +31345,14 @@ msgstr "Envoyez un message pour commencer"
 msgid "Send a new verification link"
 msgstr "Envoyer un nouveau lien de vérification"
 
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+msgid "Send and open next thread"
+msgstr "Envoyer et ouvrir la conversation suivante"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Send and Open Next Thread"
+msgstr "Envoyer et ouvrir la conversation suivante"
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Send answer"
 msgstr "Envoyer la réponse"
@@ -31359,6 +31381,10 @@ msgstr "Envoyer un avis"
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Send from any mode"
 msgstr "Envoyer dans n’importe quel mode"
+
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+msgid "Send from any mode (in a chat, then open the next thread)"
+msgstr "Envoyer depuis n'importe quel mode (dans un chat, puis ouvrir le fil suivant)"
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx
 #: src/features/auth/components/organization/organization-members-card.tsx
@@ -31405,6 +31431,11 @@ msgstr "Envoyer maintenant le message en file {0}"
 #: src/features/develop/components/review-thread.tsx
 msgid "Send reply now"
 msgstr "Envoyer la réponse maintenant"
+
+#. placeholder {0}: defaultShortcut("sendAndNextThread")
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread ({0}). The default key works only while Enter sends; in the other send modes it stays unbound until you record another key."
+msgstr "Envoie le message, puis ouvre la conversation suivante de la barre latérale, ou une nouvelle conversation après la dernière. Pendant qu’une réponse est en cours, met le message en file d’attente ou le dirige vers elle comme un envoi normal, et vous restez dans la conversation ({0}). La touche par défaut ne fonctionne que lorsque Entrée envoie ; dans les autres modes d’envoi, elle reste non assignée jusqu’à ce que vous enregistriez une autre touche."
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Send the secret as <0>X-Gitlab-Token</0>, in plain text, as GitLab's secret token works. GitLab does not sign the body and sends no timestamp, so the secret is a bearer token: whoever holds it can send any request. Every delivery must also carry <1>X-Gitlab-Event-UUID</1>, which GitLab sends itself. Each accepted delivery is remembered by that UUID and its body, and a resend of it is answered as a duplicate. Requests carrying other signature headers are rejected."
@@ -33496,6 +33527,11 @@ msgstr "Bourse"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Stop"
 msgstr "Arrêter"
+
+#. placeholder {0}: shortcutLabels[key]
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Stop {0}"
+msgstr "Arrêter l'enregistrement de {0}"
 
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Stop {name}"
@@ -36828,6 +36864,10 @@ msgstr "C'est trop court : au moins {minLength} caractères."
 msgid "This is your organization's URL namespace"
 msgstr "Il s’agit de l’espace de noms d’URL de votre organisation"
 
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "This key does not run the command in the current send mode. Record another key to use it."
+msgstr "Cette touche n'exécute pas la commande dans le mode d'envoi actuel. Enregistrez une autre touche pour l'utiliser."
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "This link has ended."
 msgstr "Ce lien a expiré."
@@ -39103,6 +39143,10 @@ msgstr "Cas d’usage — ce que fait Neore"
 #: src/routes/(public)/use-cases/index.tsx
 msgid "Use cases for Neore: routines, approvals and messaging apps"
 msgstr "Cas d’usage de Neore : routines, approbations et applications de messagerie"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Use Cmd/Ctrl or Alt with a key that is not a paste, cut or copy key or another action's key"
+msgstr "Utilisez Cmd/Ctrl ou Alt avec une touche qui n'est ni de collage, de coupe ou de copie, ni celle d'une autre action"
 
 #: src/features/chat/thread/composer-draw-dialog.tsx
 msgid "Use Drawing"

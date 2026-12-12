@@ -122,9 +122,11 @@ interface ComposerInputAreaProps {
     onSelectChat?: (chat: ChatReference) => void;
     /** Called when "Upload new file" is selected from the @ popup */
     onSelectFileUpload?: () => void;
-
     /** Called when a vault file is selected from the @ popup */
     onSelectVaultFile?: (file: VaultFileRef) => void;
+
+    /** Send, then open the next thread in the sidebar, see `ComposerTiptapEditor`. */
+    onSendAndNext?: () => void;
 
     /**
      * While streaming, a "Steer" button sends the text INTO the running reply,
@@ -183,6 +185,7 @@ const ComposerInputArea = ({
     onSelectChat,
     onSelectFileUpload,
     onSelectVaultFile,
+    onSendAndNext,
     onSteer,
     onSubmit,
     nextPromptScope,
@@ -333,6 +336,7 @@ const ComposerInputArea = ({
                         onSelectChat={onSelectChat}
                         onSelectFileUpload={onSelectFileUpload}
                         onSelectVaultFile={onSelectVaultFile}
+                        onSendAndNext={onSendAndNext}
                         onSubmit={onSubmit}
                         placeholder={placeholder}
                         ref={tiptapRef}

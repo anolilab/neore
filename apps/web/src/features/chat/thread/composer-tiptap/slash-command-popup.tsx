@@ -25,6 +25,7 @@ import useCompactThread from "@/features/chat/compaction/use-compact-thread";
 import useClearContext from "@/features/chat/context-reset/use-clear-context";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { noteSavedPrompt } from "@/features/chat/core/utils/draft-origin";
+import { isSendAndNextKeyPress } from "@/features/keyboard/lib/send-and-next-binding";
 import { useLunoraActionOptions } from "@/lib/lunora/crpc";
 
 import type { ComposerSlashState, SlashCommandMatch } from "./extensions/slash-command";
@@ -60,6 +61,8 @@ interface SlashCommandPopupProps {
     onReplace: (from: number, to: number, replacement: string) => void;
     /** The editor's whole text now; a `/clear` that finished reads it, so an edit the menu has not seen yet is not cut. */
     readDraft: () => string;
+    /** Whether the composer this list belongs to offers the send-and-next command: its chord is then the editor's, not the list's. */
+    sendAndNextOffered?: boolean;
     /** The person has typed in the composer (`use-mention-prefetch.ts`): load the prompts and skills now, so "/prompt" and "/skill" open with them. */
     warm?: boolean;
 }
@@ -156,6 +159,7 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
     onOpenChange,
     onReplace,
     readDraft,
+    sendAndNextOffered = false,
     warm = false,
 }) => {
     const { i18n } = useLingui();
@@ -465,6 +469,11 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
         }
 
         const handleKeyDown = (event: KeyboardEvent) => {
+            // The editor's command chord is not a pick in the list.
+            if (isSendAndNextKeyPress(event, sendAndNextOffered)) {
+                return;
+            }
+
             if (event.key === "ArrowDown") {
                 event.preventDefault();
                 event.stopPropagation();
@@ -487,7 +496,7 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
         globalThis.addEventListener("keydown", handleKeyDown, { capture: true });
 
         return () => globalThis.removeEventListener("keydown", handleKeyDown, true);
-    }, [isOpen, itemCount]);
+    }, [isOpen, itemCount, sendAndNextOffered]);
 
     if (!isOpen || !editorRect) {
         return null;

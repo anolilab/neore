@@ -6,16 +6,19 @@ import { Plural, useLingui } from "@lingui/react/macro";
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
+import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Loader2, Trash2, X } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { lazy, memo, startTransition, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useMediaMatch } from "rooks";
 
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import { PullRequestCountsProvider } from "@/features/develop/components/pull-request-counts";
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import {
     useDeleteProject,
     useMoveThreadToProject,
@@ -46,6 +49,7 @@ import { renameFocusTarget } from "./rename-focus-target";
 import RenameThreadDialog from "./rename-thread-dialog";
 import SnoozeUntilDialog from "./snooze-until-dialog";
 import SortableThreadItem from "./sortable-thread-item";
+import { useSidebarThreadOrderStore } from "./stores/sidebar-thread-order-store";
 import { selectSectionFilter, useThreadListUIStore } from "./stores/thread-list-ui-store";
 import { isThreadLocked } from "./thread-lock";
 import type { BranchNode, GroupType, HierarchicalThreadListProperties, MinimalThreadRelationship, ThreadGroup } from "./types";
@@ -807,6 +811,26 @@ const HierarchicalThreadList: FC<
 
         return flattened;
     }, [threadGroups, expandedThreads]);
+
+    // The order the person sees, for the commands that move to the next thread from outside the list (the composer's send and next).
+    // Not while the loading screen shows: the rows are not on screen yet, and a search over them would name a thread nobody has seen.
+    const isLoaded = Boolean(threadsData);
+    // A closed left sidebar slides the list off screen without unmounting it, so its rows are not a visible order: send and next stays put.
+    // The desktop sidebar and the mobile drawer have their own flags, and only the one for the current viewport says the list is on screen.
+    const isMobileViewport = useMediaMatch(MOBILE_BREAKPOINT_QUERY);
+    const isSidebarShown = useUIStateStore((state) => (isMobileViewport ? state.sidebars.left?.isMobileOpen : state.sidebars.left?.isOpen) === true);
+
+    useEffect(() => {
+        if (!isLoaded || !isSidebarShown) {
+            return undefined;
+        }
+
+        const order = flattenedThreads.map((node) => node.threadId);
+
+        useSidebarThreadOrderStore.getState().setOrder(order);
+
+        return () => useSidebarThreadOrderStore.getState().clearOrder(order);
+    }, [flattenedThreads, isLoaded, isSidebarShown]);
 
     const navigate = useNavigate({ from: "/chat/$threadId" });
     const {

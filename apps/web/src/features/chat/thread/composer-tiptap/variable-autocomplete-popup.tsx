@@ -15,6 +15,7 @@ import type { FC } from "react";
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { isSendAndNextKeyPress } from "@/features/keyboard/lib/send-and-next-binding";
 import type { CommonVariableCategoryKey, PromptVariable, VariableItem } from "@/features/prompts/lib/prompt-variables";
 import { COMMON_VARIABLE_CATEGORIES, formatVariable, getAllFilteredVariables } from "@/features/prompts/lib/prompt-variables";
 
@@ -35,6 +36,8 @@ interface VariableAutocompletePopupProps {
     onDismiss: () => void;
     /** Called to replace the {{ text range in the editor with the full variable */
     onReplace: (from: number, to: number, replacement: string) => void;
+    /** Whether the composer this list belongs to offers the send-and-next command: its chord is then the editor's, not the list's. */
+    sendAndNextOffered?: boolean;
 }
 
 const MENU_WIDTH = 320;
@@ -56,6 +59,7 @@ const VariableAutocompletePopup: FC<VariableAutocompletePopupProps> = ({
     match,
     onDismiss,
     onReplace,
+    sendAndNextOffered = false,
 }) => {
     const { i18n, t } = useLingui();
     const [selectedIndex, setSelectedIndex] = useState(0);
@@ -108,6 +112,11 @@ const VariableAutocompletePopup: FC<VariableAutocompletePopupProps> = ({
     // attached once per open/close instead of being torn down and re-attached on
     // every keystroke (`items`/`selectedIndex` change constantly while typing).
     const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+        // The editor's command chord is not a pick in the list.
+        if (isSendAndNextKeyPress(event, sendAndNextOffered)) {
+            return;
+        }
+
         if (event.key === "ArrowDown") {
             event.preventDefault();
             event.stopPropagation();

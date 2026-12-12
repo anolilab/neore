@@ -8,6 +8,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import type { CodeHighlightThemeId, MermaidThemeId } from "@/features/appearance/lib/code-themes";
 import type { ContrastId, DensityId, MainFontId } from "@/features/appearance/lib/display-preferences";
 import type { AccentChoice, ExplicitAppearance } from "@/features/appearance/lib/native-appearance";
+import { editorChordIdentity } from "@/features/keyboard/lib/shortcut-identity";
 
 const platformModifier = "ctrl";
 
@@ -76,6 +77,12 @@ export type KeyboardShortcuts = {
     nextItem: string;
     openModelPicker: string;
     prevItem: string;
+
+    /**
+     * Sends the composer's message, then opens the next thread in the sidebar's order (`composer.sendAndNextThread`). Absent in
+     * settings saved before it existed. Its Cmd/Ctrl+Enter default is live only while Enter sends (`send-and-next-binding.ts`).
+     */
+    sendAndNextThread?: string;
     sidebarLeft: string;
     sidebarRight: string;
 };
@@ -132,6 +139,7 @@ export const defaultKeyboardShortcuts: KeyboardShortcuts = {
     nextItem: "arrowdown",
     openModelPicker: `${platformModifier}+shift+m`,
     prevItem: "arrowup",
+    sendAndNextThread: `${platformModifier}+enter`,
     sidebarLeft: `${platformModifier}+b`,
     sidebarRight: `${platformModifier}+shift+b`,
 };
@@ -216,10 +224,16 @@ export const mergeKeyboardShortcuts = (saved: Partial<KeyboardShortcuts> | undef
     // A binding on F6 or Shift+F6 is cleared: those keys move focus, and a saved action on them would run as well.
     const merged = withoutFocusAreaKeys({ ...defaultKeyboardShortcuts, ...saved });
 
-    // The thread actions are newer than many saved sets. A saved binding already on one of their default chords would make both
-    // fire, so the new action stays unbound there; a binding the user saved for it is theirs and stays.
-    for (const key of ["archiveThread", "deleteThread"] as const) {
-        const takenBySaved = Object.values(saved ?? {}).includes(defaultKeyboardShortcuts[key]);
+    // The thread actions and Send and Next Thread are newer than many saved sets. A saved binding already on one of their
+    // default chords would make both fire, so the new action stays unbound there; a binding the user saved for it is theirs and stays.
+    for (const key of ["archiveThread", "deleteThread", "sendAndNextThread"] as const) {
+        const defaultChord = defaultKeyboardShortcuts[key];
+        // Send and Next Thread is compared as the editor reads a chord: a saved `cmd+enter` or `meta+enter` is the default `ctrl+enter`.
+        const sameChord = (chord: string): boolean =>
+            key === "sendAndNextThread" && defaultChord !== undefined
+                ? editorChordIdentity(chord) === editorChordIdentity(defaultChord)
+                : chord === defaultChord;
+        const takenBySaved = defaultChord !== undefined && Object.values(saved ?? {}).some((chord) => typeof chord === "string" && sameChord(chord));
 
         if (saved?.[key] === undefined && takenBySaved) {
             merged[key] = "";

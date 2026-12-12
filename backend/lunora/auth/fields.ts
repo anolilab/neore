@@ -125,6 +125,7 @@ export const userSettingsFieldsWithoutUserId = {
             pinThread: v.optional(v.string().max(MAX_LENGTH.short)),
             prevItem: v.optional(v.string().max(MAX_LENGTH.short)),
             search: v.optional(v.string().max(MAX_LENGTH.short)),
+            sendAndNextThread: v.optional(v.string().max(MAX_LENGTH.short)),
             sidebarLeft: v.optional(v.string().max(MAX_LENGTH.short)),
             sidebarRight: v.optional(v.string().max(MAX_LENGTH.short)),
         }),

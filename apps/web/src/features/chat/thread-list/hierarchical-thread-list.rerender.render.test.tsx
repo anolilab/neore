@@ -9,6 +9,9 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { useMemo, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
+
+import { useSidebarThreadOrderStore } from "./stores/sidebar-thread-order-store";
 import type { BranchNode, LoadingStates, ThreadGroup } from "./types";
 
 const renders = vi.hoisted(() => new Map<string, number>());
@@ -49,6 +52,15 @@ const pullRequestCounts = vi.hoisted(() => {
             return () => listeners.delete(listener);
         },
     };
+});
+
+/** Whether the viewport is the mobile one, which `useMediaMatch` reports to the list. */
+const viewport = vi.hoisted(() => {
+    return { mobile: false };
+});
+
+vi.mock("rooks", async (importOriginal) => {
+    return { ...(await importOriginal<Record<string, unknown>>()), useMediaMatch: () => viewport.mobile };
 });
 
 // An admin impersonating the owner hides the chat's archive and delete; these tests act as the owner themselves.
@@ -405,10 +417,45 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
+    useUIStateStore.getState().setSidebarStates({ left: { isMobileOpen: false, isOpen: true } });
     vi.unstubAllGlobals();
 });
 
 describe("the sidebar thread list", () => {
+    it("follows the mobile drawer's flag on a mobile viewport, and not the desktop one", () => {
+        viewport.mobile = true;
+        useUIStateStore.getState().setSidebarStates({ left: { isMobileOpen: false, isOpen: true } });
+
+        try {
+            const { unmount } = render(<HierarchicalThreadList {...listProps} currentThreadId={first} />);
+
+            expect(useSidebarThreadOrderStore.getState().order).toStrictEqual([]);
+
+            act(() => useUIStateStore.getState().setSidebarStates({ left: { isMobileOpen: true, isOpen: false } }));
+            expect(useSidebarThreadOrderStore.getState().order).toStrictEqual(threadIds);
+            unmount();
+        } finally {
+            viewport.mobile = false;
+        }
+    });
+
+    it("publishes its order only while the left sidebar is shown, so send and next never opens a hidden thread", () => {
+        useUIStateStore.getState().setSidebarStates({ left: { isMobileOpen: false, isOpen: false } });
+        render(<HierarchicalThreadList {...listProps} currentThreadId={first} />);
+
+        expect(useSidebarThreadOrderStore.getState().order).toStrictEqual([]);
+
+        act(() => useUIStateStore.getState().setSidebarStates({ left: { isMobileOpen: false, isOpen: true } }));
+        expect(useSidebarThreadOrderStore.getState().order).toStrictEqual(threadIds);
+
+        act(() => useUIStateStore.getState().setSidebarStates({ left: { isMobileOpen: false, isOpen: false } }));
+        expect(useSidebarThreadOrderStore.getState().order).toStrictEqual([]);
+
+        // A drawer opened on mobile and left open across a resize to desktop is not the visible list: the desktop flag decides there.
+        act(() => useUIStateStore.getState().setSidebarStates({ left: { isMobileOpen: true, isOpen: false } }));
+        expect(useSidebarThreadOrderStore.getState().order).toStrictEqual([]);
+    });
+
     it("drops a selected thread the list no longer shows, so bulk delete never takes it", () => {
         const setSelectedThreadIds = vi.fn();
 

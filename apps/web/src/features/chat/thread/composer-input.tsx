@@ -23,9 +23,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/to
 import cn from "@neore/ui/utils/cn";
 import { formatNumber } from "@neore/ui/utils/locale-format";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { AlertTriangleIcon, EditIcon, InfoIcon, XIcon } from "lucide-react";
 import type { ChangeEvent, DragEvent, FC } from "react";
-import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, startTransition, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import useInviteOnly from "@/features/auth/hooks/use-invite-only";
@@ -46,6 +47,7 @@ import {
     uploadedAttachment,
 } from "@/features/chat/core/adapters/lunora-attachment-adapter";
 import { useChatActions, useChatIsStreaming, useChatLunora, useChatThread } from "@/features/chat/core/context/chat-context";
+import type { SendOutcome } from "@/features/chat/core/context/send-message";
 import useComparisonChat from "@/features/chat/core/hooks/use-comparison-chat";
 import usePendingSend, { holdForSignIn } from "@/features/chat/core/hooks/use-pending-send";
 import useRunnerCapabilities from "@/features/chat/core/hooks/use-runner-capabilities";
@@ -62,10 +64,16 @@ import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features
 import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button";
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
-import { restoreLiveComposerFor } from "@/features/chat/split/pane-state";
+import { COMPOSER_INPUT, focusComposerWhenMounted } from "@/features/chat/split/focus-composer";
+import { paneFocusEpoch, restoreLiveComposerFor } from "@/features/chat/split/pane-state";
+import { showThreadInSplitView, undoShowThreadInSplitView } from "@/features/chat/split/split-layout-store";
+import type { NextThread } from "@/features/chat/thread-list/lib/next-thread";
+import { pickNextThread } from "@/features/chat/thread-list/lib/next-thread";
+import { useSidebarThreadOrderStore } from "@/features/chat/thread-list/stores/sidebar-thread-order-store";
 import AutoReadReplies from "@/features/chat/voice-mode/auto-read-replies";
 import VoiceModeButton from "@/features/chat/voice-mode/voice-mode-button";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
+import { holdComposerAutofocusOff } from "@/features/keyboard/lib/send-and-next-binding";
 import { useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { trackEvent } from "@/lib/analytics";
@@ -476,6 +484,279 @@ const AttachmentItem = memo<{
 
 AttachmentItem.displayName = "AttachmentItem";
 
+/** How often a pending navigation is checked for a blocker that cancelled it. */
+const CANCEL_POLL_MS = 500;
+
+/** The new-chat route, with or without a trailing slash. */
+const NEW_CHAT_PATH = /^\/chat\/?$/u;
+
+/** The page's thread area (the single view's chat, or the split view's panes): where the composer of the thread just opened mounts. */
+const threadFocusArea = {
+    get current(): HTMLElement | null {
+        // A locked chat's gate replaces the thread area at the route, so it stands in for it.
+        return document.querySelector<HTMLElement>('[data-focus-area="thread"]') ?? document.querySelector<HTMLElement>("[data-locked-gate]");
+    },
+};
+
+/**
+ * The navigation watch of one send-and-next press. `started` is set when any navigation begins, `handedOff` once the command is
+ * opening the next thread (the composer may unmount meanwhile, and the watch must outlive it), and `stop` releases the subscription.
+ */
+interface NavigationWatch {
+    /** How many navigations have begun since the key press. The command's own is one of them, so more than one is the person's. */
+    events: number;
+    handedOff: boolean;
+    /** The split view's pane-focus count at the key press (or at the command's own pane selection): a later change is the person's. */
+    paneEpoch: number;
+    started: boolean;
+    stop: () => void;
+    /** Takes the split view's current pane-focus count as the new baseline. */
+    syncPaneEpoch: () => void;
+}
+
+/** How long the wait for the next thread's composer may last before autofocus comes back anyway (a locked or missing composer never mounts). */
+const AUTOFOCUS_RELEASE_MS = 30_000;
+
+/**
+ * Lets composers autofocus again once the one in the thread just opened has mounted (it loads lazily, and may take a while): a person who
+ * moved focus while the route changed must not have it taken by an editor that mounts after the guarded request gave up. `onReleased` gets
+ * the editor that mounted, or null when the wait ran out. The caller ends the wait early when a later navigation replaces the handoff's.
+ */
+const releaseAutofocusWhenMounted = (area: { current: HTMLElement | null }, onReleased: (editor: HTMLElement | null) => void): (() => void) => {
+    const deadline = Date.now() + AUTOFOCUS_RELEASE_MS;
+    let frame = 0;
+    const tick = (): void => {
+        // A destination that cannot show a composer (a locked chat, an ended session) marks the element to start from, such as its Unlock
+        // button. A composer that is disabled cannot take focus, so it is not the target.
+        const editor =
+            [...(area.current?.querySelectorAll<HTMLElement>(`${COMPOSER_INPUT}, [data-focus-fallback]`) ?? [])].find(
+                (element) =>
+                    !(element instanceof HTMLTextAreaElement && element.disabled) &&
+                    element.getAttribute("aria-disabled") !== "true" &&
+                    element.getAttribute("contenteditable") !== "false",
+            ) ?? null;
+
+        if (editor || Date.now() >= deadline) {
+            onReleased(editor);
+
+            return;
+        }
+
+        frame = requestAnimationFrame(tick);
+    };
+
+    tick();
+
+    return () => cancelAnimationFrame(frame);
+};
+
+/**
+ * Opens the thread `send and next` chose, then moves focus into the composer that follows: the one typed in is gone or hidden by then
+ * (the single view mounts a new composer, the split view swaps the pane). `focusedAtPress` is the element that had focus when the shortcut
+ * fired: a focus the person moved elsewhere since, while the navigation was pending, is left alone.
+ * `isCurrent` says the press is still the person's latest intent: the layout read can take a while, and a chat they open meanwhile wins.
+ * `watch` counts the navigations since the key press: it stays on while the command's own navigation is pending, and a second one (the
+ * person opened another chat, even this one's URL again) cancels the handoff once the first settles.
+ * `router` tells of any later navigation: the person went elsewhere (Back, another chat) while the destination composer was still
+ * loading, so the focus retry ends and no composer is pulled into focus.
+ */
+const openNextThread = async (
+    navigate: ReturnType<typeof useNavigate>,
+    next: Exclude<NextThread, { type: "stay" }>,
+    focusedAtPress: Element | null,
+    isCurrent: () => boolean,
+    watch: NavigationWatch,
+    router: ReturnType<typeof useRouter>,
+): Promise<void> => {
+    // The composer that mounts in the next thread must not autofocus: the guarded request below is the only owner of focus for this handoff.
+    const releaseHold = holdComposerAutofocusOff();
+    // Whether the person pressed a key or a pointer button since the handoff began: focus on the pane's button after that is theirs. A held
+    // key's repeats are the press that ran the command, not a new one.
+    let interacted = false;
+    let stopFocusRetry = (): void => {};
+    const markInteraction = (event: Event): void => {
+        if (event instanceof KeyboardEvent && event.repeat) {
+            return;
+        }
+
+        interacted = true;
+        // The person is moving focus themselves: the retry ends here, and nothing is taken from them later.
+        stopFocusRetry();
+    };
+
+    globalThis.addEventListener("keydown", markInteraction, { capture: true });
+    globalThis.addEventListener("pointerdown", markInteraction, { capture: true });
+
+    const releaseAutofocus = (): void => {
+        globalThis.removeEventListener("keydown", markInteraction, true);
+        globalThis.removeEventListener("pointerdown", markInteraction, true);
+        releaseHold();
+    };
+
+    let focusPending = false;
+    const isSplit = next.type === "thread" && useUIStateStore.getState().preferences.splitViewEnabled === true;
+    // In the split view the sending pane stays mounted until the layout commits, with its own (possibly hidden) editor: only the
+    // destination chat's pane counts as the next composer. Elsewhere the thread area holds a single composer.
+    const area =
+        isSplit && next.type === "thread"
+            ? {
+                  get current(): HTMLElement | null {
+                      // A route-level lock replaces the whole split view, so there is no pane: that gate (not one inside another pane) stands in.
+                      return (
+                          document.querySelector<HTMLElement>(`[data-pane-thread-id="${CSS.escape(next.threadId)}"]`) ??
+                          document.querySelector<HTMLElement>("[data-locked-gate]:not([data-pane-thread-id] [data-locked-gate])")
+                      );
+                  },
+              }
+            : threadFocusArea;
+
+    try {
+        // With the split view on, the chat's pane is selected first: a route that already names the chat would leave focus in the sending pane.
+        let shown: Awaited<ReturnType<typeof showThreadInSplitView>>;
+
+        if (isSplit && next.type === "thread") {
+            try {
+                shown = await showThreadInSplitView(next.threadId, isCurrent);
+                // The pane the command selected is its own doing, not the person's.
+                watch.syncPaneEpoch();
+            } catch {
+                // A saved layout that cannot be read leaves the pane hidden, and the route still opens the chat.
+            }
+        }
+
+        if (!isCurrent()) {
+            return;
+        }
+
+        // A navigation the router refuses (a blocker, a guard) leaves the route where it was: the pane the command selected goes back too, so
+        // a refused send-and-next does not change the split view.
+        const putPanesBack = (): void => {
+            // Only while the layout is still the one the selection left: a change the person made since stays.
+            if (shown !== undefined && undoShowThreadInSplitView(shown)) {
+                watch.syncPaneEpoch();
+            }
+        };
+
+        const isDestination = (pathname: string): boolean => (next.type === "new" ? NEW_CHAT_PATH.test(pathname) : pathname.endsWith(`/${next.threadId}`));
+
+        // A blocker (the update dialog) that cancels the navigation leaves its promise pending and announces nothing: the router is then idle on
+        // the route it was on. That is read from the router's state while the navigation is awaited.
+        let stopWatchingCancel = (): void => {};
+        const cancelled = new Promise<"cancelled">((resolve) => {
+            const timer = setInterval(() => {
+                const { state } = router;
+
+                if (state && state.status !== "pending" && !isDestination(state.location.pathname)) {
+                    resolve("cancelled");
+                }
+            }, CANCEL_POLL_MS);
+
+            stopWatchingCancel = () => clearInterval(timer);
+        });
+
+        try {
+            const outcome = await Promise.race([
+                Promise.resolve(
+                    navigate(next.type === "new" ? { search: {}, to: "/chat" } : { params: { threadId: next.threadId }, to: "/chat/$threadId" }),
+                ).then(() => "settled" as const),
+                cancelled,
+            ]);
+
+            stopWatchingCancel();
+
+            if (outcome === "cancelled") {
+                putPanesBack();
+                watch.stop();
+
+                return;
+            }
+        } catch {
+            stopWatchingCancel();
+            putPanesBack();
+            watch.stop();
+
+            return;
+        }
+
+        const landedOn = router.state?.location?.pathname;
+
+        if (landedOn !== undefined && !isDestination(landedOn)) {
+            putPanesBack();
+            watch.stop();
+
+            return;
+        }
+
+        const navigatedAgain = watch.events > 1;
+
+        watch.stop();
+
+        if (navigatedAgain) {
+            return;
+        }
+
+        focusPending = true;
+
+        let finished = false;
+        let unsubscribe = (): void => {};
+        let cancelRelease = (): void => {};
+        // Autofocus comes back when the next composer has mounted, or when the person navigates again before it does.
+        const finish = (editor: HTMLElement | null = null): void => {
+            finished = true;
+            unsubscribe();
+            cancelRelease();
+            releaseAutofocus();
+
+            // A composer that mounted after the focus request gave up takes focus now, unless the person moved it meanwhile.
+            const current = document.activeElement;
+            // The split view parks focus on the destination pane's focus button when its own short wait for the composer runs out: that is
+            // where the view put it, unless the person has pressed a key or button since (then they chose it).
+            const parked = interacted ? null : (area.current?.querySelector("[data-pane-focus]") ?? null);
+
+            if (editor && !interacted && [document.body, focusedAtPress, null, parked].includes(current)) {
+                editor.focus();
+            }
+        };
+        let releasing = false;
+        // The bounded wait for the next composer, which lifts the autofocus hold when it mounts (or the wait runs out).
+        const startRelease = (): void => {
+            if (releasing || finished) {
+                return;
+            }
+
+            releasing = true;
+            cancelRelease = releaseAutofocusWhenMounted(area, finish);
+        };
+        let cancelFocus = (): void => {};
+
+        // A person who pressed a key or button while the navigation was pending has chosen where focus is: no retry, only the wait.
+        if (interacted) {
+            startRelease();
+        } else {
+            cancelFocus = focusComposerWhenMounted(area, startRelease, focusedAtPress);
+        }
+
+        // From here an interaction ends the retry but still starts the wait, so the hold is not left on.
+        stopFocusRetry = () => {
+            cancelFocus();
+            startRelease();
+        };
+
+        if (!finished) {
+            unsubscribe = router.subscribe("onBeforeNavigate", () => {
+                cancelFocus();
+                finish();
+            });
+        }
+    } finally {
+        watch.stop();
+
+        if (!focusPending) {
+            releaseAutofocus();
+        }
+    }
+};
+
 /**
  * Main ComposerInput component.
  */
@@ -512,10 +793,11 @@ const ComposerInput = ({
     const { clear: clearThreadContext } = useClearContext(threadId);
     // The chat this composer shows now, and whether it is still mounted: a `/clear` that finishes after the person moved to
     // another chat must leave that chat's draft alone.
-    const composerStateRef = useRef({ mounted: true, threadId });
+    // `visits` counts the chats this composer has shown, so a send-and-next that began in one chat can tell the person left and came back.
+    const composerStateRef = useRef({ mounted: true, threadId, visits: 0 });
 
     useEffect(() => {
-        composerStateRef.current = { mounted: true, threadId };
+        composerStateRef.current = { mounted: true, threadId, visits: composerStateRef.current.visits + 1 };
 
         return () => {
             composerStateRef.current = { ...composerStateRef.current, mounted: false };
@@ -1258,8 +1540,20 @@ const ComposerInput = ({
     // `true` when the press did something with the draft (sent, queued, held, or said why not); `false` when it refused it
     // without a word, so a send that waited on uploads can say why it did not go out.
     // `explicitQueue` is the queue button's: it queues even where a send would steer. Any other argument (an event from a button) is a send.
+    // `onPlainSend` is called right before a plain message goes to `sendMessage`, and only then: not for a queued, steered, held or
+    // waiting draft, an empty one, or a command, which `true` also reports. It returns what runs with the send's outcome, which
+    // says whether the gateway took the message (`started`).
+    // The navigation watch of the latest send-and-next press: released when the send settles, the next press starts, or the composer unmounts.
+    const navigationSinceSendRef = useRef<NavigationWatch | null>(null);
+
+    // Ends an earlier send-and-next press's pending handoff: a follow-up queued or steered after it, by any key, means the person stays.
+    const disarmAdvance = useCallback((): void => {
+        navigationSinceSendRef.current?.stop();
+        navigationSinceSendRef.current = null;
+    }, []);
+
     const handleSubmit = useCallback(
-        (explicitQueue?: boolean): boolean => {
+        (explicitQueue?: boolean, onPlainSend?: () => (outcome: SendOutcome) => void): boolean => {
             // Read the draft from the store, not the render: a key pressed right after typing runs the handler of
             // the previous render, which still sees the old (possibly empty) draft.
             // The draft's not-typed mark goes with it, down every path out (`draft-origin.ts`).
@@ -1384,6 +1678,7 @@ const ComposerInput = ({
                 draftText.trim() !== "" &&
                 draftText.length <= MAX_PROMPT_CHARS
             ) {
+                disarmAdvance();
                 handleSteer();
 
                 return true;
@@ -1393,6 +1688,7 @@ const ComposerInput = ({
             // when the stream finishes (see ComposerPromptQueue). A composer without a queue waits.
             if (intent === "queue" || intent === "wait") {
                 if (intent === "queue" && threadId) {
+                    disarmAdvance();
                     usePromptQueueStore.getState().enqueue(threadId, {
                         attachments: draftAttachments,
                         ...(draftFrom !== undefined && { draftFrom }),
@@ -1474,7 +1770,19 @@ const ComposerInput = ({
             } else {
                 // Fire-and-forget: sendMessage updates optimistic state synchronously
                 // (clears composer, shows Thinking...) then runs the fetch in the background
-                void sendMessage(draftText, draftAttachments, { draftFrom });
+                const onSent = onPlainSend?.();
+                const sending = sendMessage(draftText, draftAttachments, { draftFrom });
+
+                if (onSent) {
+                    // A send that throws has no outcome: the callback still runs, so what it holds is released, and the error goes on as before.
+                    const settled = sending.catch((error: unknown) => {
+                        onSent({ refused: false, started: false });
+
+                        throw error;
+                    });
+
+                    void settled.then(onSent);
+                }
             }
 
             onSubmitProp?.();
@@ -1483,6 +1791,7 @@ const ComposerInput = ({
         },
         [
             canSteer,
+            disarmAdvance,
             followUp,
             followUpSteerDefault,
             handleSteer,
@@ -1517,6 +1826,89 @@ const ComposerInput = ({
     const queueMessage = useCallback((): void => {
         handleSubmit(true);
     }, [handleSubmit]);
+
+    const navigate = useNavigate();
+    const router = useRouter();
+
+    useEffect(
+        () => () => {
+            const watch = navigationSinceSendRef.current;
+
+            // A watch the command handed to `openNextThread` ends there: the pane change it makes can unmount this composer first.
+            if (watch && !watch.handedOff) {
+                watch.stop();
+            }
+        },
+        [],
+    );
+
+    // `composer.sendAndNextThread`: sends the draft, then opens the next thread in the sidebar's order (the new-chat view after the
+    // last one). While a reply runs the press is the plain send: it queues or steers the draft as the chord always did, and the
+    // thread stays. The move waits for the gateway to take the message (`started` resolves before the reply streams): a draft held
+    // for sign-in, refused or failed stays, and so does a person who left.
+    const sendAndNextThread = useCallback((): void => {
+        // A comparison send fans out to several models and has no single reply to wait for: it stays a plain send.
+        if (!isThreadComposer || isComparisonValid) {
+            return;
+        }
+
+        if (isStreaming || isSendStarting(threadId)) {
+            // A follow-up queued or steered here ends an earlier press's handoff (`handleSubmit` disarms it where it queues or steers);
+            // a press that does nothing (an empty draft, a command, a wait for uploads) leaves it alone.
+            handleSubmit(false);
+
+            return;
+        }
+
+        // Chosen now, from the order the person sees as they press the key: the sidebar may re-sort while the send is in flight.
+        const next = pickNextThread(useSidebarThreadOrderStore.getState().order, threadId);
+        const { visits } = composerStateRef.current;
+        const focusedAtPress = document.activeElement;
+
+        // Any navigation that starts after the key press, even one that comes back to this URL before it commits, is the person's own choice.
+        // The watch starts only once a plain message is about to go out: an empty draft, a queued or steered one, a slash command or a
+        // wait for uploads sends nothing to follow, and leaves no listener behind.
+        handleSubmit(false, () => {
+            navigationSinceSendRef.current?.stop();
+            const watch: NavigationWatch = {
+                events: 0,
+                handedOff: false,
+                paneEpoch: paneFocusEpoch(),
+                started: false,
+                stop: () => {},
+                syncPaneEpoch: () => {},
+            };
+
+            watch.syncPaneEpoch = () => {
+                watch.paneEpoch = paneFocusEpoch();
+            };
+
+            watch.stop = router.subscribe("onBeforeNavigate", () => {
+                watch.started = true;
+                watch.events += 1;
+            });
+            navigationSinceSendRef.current = watch;
+
+            // The latest press, and no navigation since it: the person's own choice wins over the command's.
+            const isCurrent = (): boolean => !watch.started && navigationSinceSendRef.current === watch && paneFocusEpoch() === watch.paneEpoch;
+
+            return (outcome) => {
+                const state = composerStateRef.current;
+
+                // Not if the person already left this chat (or left and came back, or is mid-navigation).
+                if (!outcome.started || !state.mounted || state.threadId !== threadId || state.visits !== visits || !isCurrent() || next.type === "stay") {
+                    watch.stop();
+
+                    return;
+                }
+
+                watch.handedOff = true;
+                startTransition(() => {
+                    void openNextThread(navigate, next, focusedAtPress, isCurrent, watch, router);
+                });
+            };
+        });
+    }, [handleSubmit, isComparisonValid, isStreaming, isThreadComposer, navigate, router, threadId]);
 
     // "Send as a new chat" from outside the chat UI (the native shell's Quick
     // Composer — see `core/utils/composer-submit.ts`). Only the full new-thread
@@ -1681,6 +2073,10 @@ const ComposerInput = ({
     // Handle cancel/stop
     // A manual stop pauses the queue: the chips stay, nothing auto-sends.
     const handleCancel = useCallback(() => {
+        // Stopping disarms a send-and-next still waiting for its send to be acknowledged: the person chose to stay.
+        navigationSinceSendRef.current?.stop();
+        navigationSinceSendRef.current = null;
+
         if (threadId) {
             usePromptQueueStore.getState().setPaused(threadId, true);
         }
@@ -2155,6 +2551,7 @@ const ComposerInput = ({
                 onSelectChat={compact ? undefined : handleSelectChat}
                 onSelectFileUpload={compact ? undefined : handleSelectFileUpload}
                 onSelectVaultFile={compact ? undefined : handleSelectVaultFile}
+                onSendAndNext={isThreadComposer && !isComparisonValid ? sendAndNextThread : undefined}
                 onSteer={canSteer ? handleSteer : undefined}
                 onSubmit={handleSubmit}
                 placeholder={placeholder ?? t`Type your message...`}
