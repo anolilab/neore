@@ -364,6 +364,24 @@ describe(commitAndPush, () => {
         expect(pushes.calls).toHaveLength(0);
     });
 
+    it("takes what it staged back out of the index when a cancel or the deadline ends the commit", async () => {
+        const folder = await makeRepo();
+
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+        await writeFile(path.join(folder, "new.txt"), "new\n");
+
+        const stopAtCommit: Git = async (args, options) => {
+            if (args.includes("commit")) {
+                throw new Error(CANCELLED);
+            }
+
+            return await runGitCommand(args, options);
+        };
+
+        await expect(commitAndPush(request(folder, { paths: ["a.txt", "new.txt"] }), stopAtCommit)).rejects.toThrow(CANCELLED);
+        expect(git(folder, "diff", "--cached", "--name-only")).toBe("");
+    });
+
     it("refuses the repository's default branch even when a tag has the default's short name", async () => {
         const folder = await makeRepo({ branch: "stable" });
 

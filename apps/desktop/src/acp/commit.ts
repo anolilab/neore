@@ -490,27 +490,32 @@ const changedAmong = async (run: Run, folder: string, paths: ReadonlyArray<strin
 };
 
 /** Stages the chat's files that changed and commits them, as the person's own git setup has hooks and signing; returns the new commit's id. */
-const stageAndCommit = async (run: Run, folder: string, request: CommitRequest): Promise<string> => {
+const stageAndCommit = async (run: Run, folder: string, request: CommitRequest, unstage: (paths: ReadonlyArray<string>) => Promise<void>): Promise<string> => {
     const changes = await changedAmong(run, folder, request.paths);
 
     if (changes.all.length === 0) {
         throw new Error(NOTHING_TO_COMMIT);
     }
 
-    if (changes.toAdd.length > 0 && (await exitOf(run, ["add", "--", ...changes.toAdd])) !== 0) {
-        throw new Error(STAGE_FAILED);
-    }
+    let before: GitResult;
 
-    const before = await run(["rev-parse", "HEAD"]);
-
-    // `--only` commits these paths and leaves any other staged change; nothing is skipped (`--no-verify` is never passed).
-    if ((await exitOf(run, ["commit", "--only", "-m", request.message, "--", ...changes.all], { untilDeadline: true })) !== 0) {
-        // Only what `add` staged above, and none of it was staged before (a file staged in part is refused): the index goes back as it was.
-        if (changes.toAdd.length > 0) {
-            await exitOf(run, ["reset", "-q", "--", ...changes.toAdd]);
+    try {
+        if (changes.toAdd.length > 0 && (await exitOf(run, ["add", "--", ...changes.toAdd])) !== 0) {
+            throw new Error(STAGE_FAILED);
         }
 
-        throw new Error(COMMIT_FAILED);
+        before = await run(["rev-parse", "HEAD"]);
+
+        // `--only` commits these paths and leaves any other staged change; nothing is skipped (`--no-verify` is never passed).
+        if ((await exitOf(run, ["commit", "--only", "-m", request.message, "--", ...changes.all], { untilDeadline: true })) !== 0) {
+            throw new Error(COMMIT_FAILED);
+        }
+    } catch (error) {
+        // Whatever stopped it (a refusal, a cancel, the deadline): what `add` staged goes back. None of it was staged before, since a file
+        // staged in part is refused.
+        await unstage(changes.toAdd);
+
+        throw error;
     }
 
     const after = await run(["rev-parse", "HEAD"]);
@@ -542,6 +547,19 @@ const requireOnlyTheseFiles = async (
         commit.expected.some((name) => !names.has(name))
     ) {
         throw new Error(HOOK_CHANGED_COMMIT);
+    }
+};
+
+/** Takes these paths out of the index again, outside the deadline and the cancel: it runs when one of them has ended the commit. A failure changes nothing that was signed. */
+const unstagePaths = async (git: Git, where: { cwd: string; env: NodeJS.ProcessEnv }, paths: ReadonlyArray<string>): Promise<void> => {
+    if (paths.length === 0) {
+        return;
+    }
+
+    try {
+        await git([...SAFE_FLAGS, "reset", "-q", "--", ...paths], { ...where, timeoutMs: RECORD_TIMEOUT_MS });
+    } catch {
+        // The files stay staged; the next commit from another chat is refused as one with other files staged, and the person is told so.
     }
 };
 
@@ -585,7 +603,7 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
 
     await requireOnlyThisChat(run, request.paths);
 
-    const sha = await stageAndCommit(run, folder, request);
+    const sha = await stageAndCommit(run, folder, request, async (paths) => await unstagePaths(git, { cwd: folder, env }, paths));
 
     // To the address that was checked, as a literal, and not to the name `origin`: a plain push of this branch, no force, no tags.
     const pushed = await run(["push", "--no-follow-tags", "--recurse-submodules=no", "--", remote, `${sha}:refs/heads/${branch}`], { untilDeadline: true });
