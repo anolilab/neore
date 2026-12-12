@@ -314,6 +314,8 @@ describe("stopRun", () => {
             });
 
             // Through the client wrapper the media job calls, so a dropped `takesRunSeq` on the way to `addMessages` fails here.
+            const runMutation = vi.spyOn(context, "runMutation");
+
             await saveMessages(context, {
                 failPendingSteps: true,
                 messages: [{ content: [{ text: "__IMAGE_GENERATING__", type: "text" }], role: "assistant" }],
@@ -322,6 +324,9 @@ describe("stopRun", () => {
                 takesRunSeq: true,
                 threadId,
             });
+
+            // One mutation saves the row and moves the counter: split in two, a text run started between them would read replaced.
+            expect(runMutation).toHaveBeenCalledOnce();
         });
 
         await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
