@@ -185,7 +185,7 @@ const ThreadList = () => {
                     setPicked((current) =>
                         keepListed(
                             current,
-                            shown.map((thread) => thread.id),
+                            shown.filter((thread) => isListed(thread)).map((thread) => thread.id),
                         ),
                     );
                     setCursor(result.page.continueCursor);
@@ -256,6 +256,15 @@ const ThreadList = () => {
             }
 
             const page = { ...read, rows: splitRemoved(read.rows, removedAt.current).shown };
+
+            // A chat the page now shows as archived, newer than the row held, is no longer picked: restored later, it is not picked again.
+            const hidden = page.rows
+                .filter((row) => !isListed(row) && threads.some((held) => held.id === row.id && isAtLeastAsNew(row, held)))
+                .map((row) => row.id);
+
+            if (hidden.length > 0) {
+                setPicked((current) => without(current, hidden));
+            }
 
             setThreads((current) => {
                 const incoming = new Map(page.rows.map((thread) => [thread.id, thread]));

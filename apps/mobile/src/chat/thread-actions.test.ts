@@ -116,6 +116,7 @@ describe(applyThreadAction, () => {
         expect(result).toStrictEqual({ done: ["a", "b"], failed: [], skipped: [], unsent: [] });
         expect(mutation).toHaveBeenCalledTimes(1);
         expect(mutation.mock.calls[0]?.[1]).toStrictEqual({ threadIds: ["a", "b"] });
+        expect(mutation.mock.calls[0]?.[2]).toStrictEqual({ onlineOnly: true });
     });
 
     it("sends a large delete in requests of at most 25 chats, as the server refuses more than 32 at once", async () => {
