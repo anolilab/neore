@@ -39,6 +39,8 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
     editorElement.className = "ProseMirror";
 
     beforeEach(() => {
+        // Unbound by default: these tests are for a person who bound the command to Cmd/Ctrl+Enter.
+        useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "ctrl+enter" });
         document.body.appendChild(editorElement);
         // The scroll area under the list needs a constructible observer; the setup's mock is an arrow function.
         vi.stubGlobal(

@@ -7,6 +7,7 @@ import { LunoraError } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { readThreadSetting } from "../auth/lib/run-settings";
 import { patchRow } from "../lib/patch";
 import { REDACTED } from "../lib/secret-redaction";
 import { mentionsHealth } from "../memory/evidence";
@@ -19,6 +20,8 @@ export { LEARNED_LIMITS } from "./constants";
 
 export interface LearnedDraft {
     botId?: Id<"bots">;
+    /** The organization the run started in: the space of a thread with none of its own (`policyOrganizationOf`). */
+    organizationId?: string;
     projectId?: Id<"projects">;
     source: Doc<"learnedSkills">["source"];
     steps: string;
@@ -197,7 +200,9 @@ export const saveLearnedSkill = async (ctx: MutationCtx, draft: LearnedDraft, no
         .withIndex("by_userId", (q) => q.eq("userId", draft.userId))
         .unique();
 
-    if (settings?.learnedSkillsEnabled !== true || settings.memoryEnabled !== true) {
+    const memoryOn = await readThreadSetting(ctx, draft.userId, draft.source.threadId, draft.organizationId, "memoryEnabled", settings?.memoryEnabled);
+
+    if (settings?.learnedSkillsEnabled !== true || memoryOn !== true) {
         return { kind: "dropped", reason: "off" };
     }
 

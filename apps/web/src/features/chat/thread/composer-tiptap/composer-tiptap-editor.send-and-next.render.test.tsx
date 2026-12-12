@@ -4,7 +4,7 @@
  */
 import { act, render, screen } from "@testing-library/react";
 import { createRef } from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { activeSendAndNextChord, releaseSendAndNextKey, setComposerAutofocusSuppressed } from "@/features/keyboard/lib/send-and-next-binding";
 import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -118,6 +118,11 @@ describe("ComposerTiptapEditor send and next thread key", () => {
         Element.prototype.scrollIntoView = () => {};
         // The variable list's popup motion asks for running animations; jsdom has none.
         Element.prototype.getAnimations = () => [];
+    });
+
+    beforeEach(() => {
+        // Unbound by default: these tests are for a person who bound the command to Cmd/Ctrl+Enter.
+        useUIStateStore.getState().setKeyboardShortcuts({ sendAndNextThread: "ctrl+enter" });
     });
 
     afterEach(() => {

@@ -8,6 +8,7 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
 import { listActivePathPage } from "../agent/branches";
+import { throwThreadPurged } from "../agent/grant-revision";
 import { listMessagesByThreadIdHandler } from "../agent/messages";
 import {
     getThreadInvitesWithAccessCheckHandler,
@@ -548,6 +549,11 @@ export const acceptThreadInvite = authMutation
 
         // The client routes this chat to `ownerId`: an invite of a merging guest names a shard the merge is emptying.
         await refuseGrantOnMergingOwner(context, ownerId);
+
+        // Before either grant path: a chat being deleted is joined neither by a new grant nor by an existing one the invite raises.
+        if (await context.runQuery(internal.agent.sharing.isThreadBeingDeleted, { threadId: invite.threadId })) {
+            throwThreadPurged();
+        }
 
         // Check if user already has access
         const existingAccess = await context.runQuery(internal.agent.sharing.getThreadAccess, {

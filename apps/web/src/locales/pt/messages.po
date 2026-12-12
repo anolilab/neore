@@ -894,14 +894,26 @@ msgstr "Mais de {0} modelos de texto, {1} de imagem e {2} de vídeo — do Claud
 msgid "{action}: {displayTitle}"
 msgstr "{action}: {displayTitle}"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "{activeCount, plural, one {# active} other {# active}}"
+msgstr "{activeCount, plural, one {# ativo} other {# ativos}}"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "{activeCount, plural, one {You have # messenger connected} other {You have # messengers connected}}"
 msgstr "{activeCount, plural, one {Você tem # mensageiro conectado} other {Você tem # mensageiros conectados}}"
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+#~ msgid "{activeCount} active"
+#~ msgstr "{activeCount} ativos"
 
 #. placeholder {0}: enabledServers.length
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "{activeCount} of {0} MCP servers active"
 msgstr "{activeCount} de {0} servidores MCP ativos"
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+#~ msgid "{activeCount} running"
+#~ msgstr "{activeCount} em execução"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{address}: {reason}"
@@ -9711,6 +9723,7 @@ msgid "Could not stop the reply. Your message is queued; send it next when you a
 msgstr "Não foi possível parar a resposta. Sua mensagem está na fila; envie-a em seguida, quando estiver pronto."
 
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Could not stop the sub-agent."
 msgstr "Não foi possível interromper o subagente."
 
@@ -11139,6 +11152,10 @@ msgstr "Excluir com os arquivos"
 msgid "Deleted {0, plural, one {# prompt} other {# prompts}}"
 msgstr "{0, plural, one {# prompt excluído} other {# prompts excluídos}}"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "Deleted chat"
+msgstr "Chat excluído"
+
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Deleted user"
 msgstr "Usuário excluído"
@@ -11856,6 +11873,7 @@ msgstr "Não usar suas instruções padrão neste projeto"
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
 msgid "Done"
@@ -14142,6 +14160,7 @@ msgstr "falhou"
 #: src/features/evals/components/run-status.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
 #: src/features/workflow/components/canvas/execution-history-panel.tsx
@@ -20067,6 +20086,10 @@ msgstr "Vinculado manualmente"
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "Pull requests vinculados: {linkedPullRequests}"
 
+#: src/components/command-palette.tsx
+msgid "Linked to the pull request"
+msgstr "Vinculados ao pull request"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Linked to this thread."
 msgstr "Vinculado a esta conversa."
@@ -20322,6 +20345,10 @@ msgstr "Carregando imagens"
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Loading learned procedures…"
 msgstr "Carregando procedimentos aprendidos…"
+
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Loading memories…"
+msgstr "Carregando memórias…"
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "Loading messenger connections..."
@@ -21070,6 +21097,10 @@ msgstr "Gerencie suas organizações e participações"
 #: src/features/prompts/components/prompt-header.tsx
 msgid "Manage your system prompts for threads. Use them via slash commands or set as default for new threads."
 msgstr "Gerencie seus prompts de sistema para conversas. Use-os com comandos de barra ou defina como padrão para novas conversas."
+
+#: src/features/auth/hooks/use-effective-setting.ts
+msgid "Managed by your organization."
+msgstr "Gerido pela sua organização."
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Managed Postgres with schema migrations and backups"
@@ -24103,6 +24134,14 @@ msgstr "Nenhum — mostrar só as respostas"
 msgid "None (top-level task)"
 msgstr "Nenhuma (tarefa de nível superior)"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "None active"
+msgstr "Nenhum ativo"
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+#~ msgid "None running"
+#~ msgstr "Nenhum em execução"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Normal"
 msgstr "Normal"
@@ -26788,6 +26827,10 @@ msgstr "Verifique seu novo endereço de e-mail"
 msgid "Plug in your own tools"
 msgstr "Conecte suas próprias ferramentas"
 
+#: src/features/skills/components/skill-item.tsx
+msgid "Plugin"
+msgstr "Plugin"
+
 #: src/features/workflow/components/nodes/background-removal-node.tsx
 msgid "PNG (Transparent)"
 msgstr "PNG (transparente)"
@@ -26919,6 +26962,14 @@ msgstr "Modelo de uso geral poderoso da Z.AI"
 #: src/lib/model-descriptions.ts
 msgid "Powerful multimodal model from MiniMax"
 msgstr "Modelo multimodal poderoso da MiniMax"
+
+#: src/components/command-palette.tsx
+msgid "PR {repository}#{number}"
+msgstr "PR {repository}#{number}"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "PR #{pullRequestNumber}"
+msgstr "PR #{pullRequestNumber}"
 
 #: src/features/marketing/data/models-data.ts
 msgid "precise control"
@@ -27996,6 +28047,7 @@ msgstr "Colocar mensagem na fila — será enviada quando a resposta atual termi
 
 #: src/features/home/components/home-page.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
@@ -29674,6 +29726,7 @@ msgstr "tentar novamente"
 #: src/features/settings/components/chat/deliver-to-select.tsx
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
+#: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
 #: src/features/workflow/components/nodes/file-node.tsx
@@ -31409,8 +31462,12 @@ msgstr "Enviar resposta agora"
 
 #. placeholder {0}: defaultShortcut("sendAndNextThread")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread ({0}). The default key works only while Enter sends; in the other send modes it stays unbound until you record another key."
-msgstr "Envia a mensagem e abre a próxima conversa da barra lateral, ou um novo chat depois da última. Enquanto uma resposta está em andamento, coloca a mensagem na fila ou a direciona para ela como um envio normal, e você fica na conversa ({0}). A tecla padrão só funciona enquanto o Enter envia; nos outros modos de envio ela fica sem atribuição até você gravar outra tecla."
+#~ msgid "Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread ({0}). The default key works only while Enter sends; in the other send modes it stays unbound until you record another key."
+#~ msgstr "Envia a mensagem e abre a próxima conversa da barra lateral, ou um novo chat depois da última. Enquanto uma resposta está em andamento, coloca a mensagem na fila ou a direciona para ela como um envio normal, e você fica na conversa ({0}). A tecla padrão só funciona enquanto o Enter envia; nos outros modos de envio ela fica sem atribuição até você gravar outra tecla."
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread. It is off until you record a key; Cmd/Ctrl+Enter works for it only while Enter sends."
+msgstr "Envia a mensagem e depois abre a próxima conversa da barra lateral, ou um novo chat depois da última. Enquanto uma resposta está em andamento, coloca a mensagem na fila ou a direciona como um envio normal e você fica na conversa. Fica desativado até você gravar uma tecla; Cmd/Ctrl+Enter só funciona para isso enquanto o Enter envia."
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Send the secret as <0>X-Gitlab-Token</0>, in plain text, as GitLab's secret token works. GitLab does not sign the body and sends no timestamp, so the secret is a bearer token: whoever holds it can send any request. Every delivery must also carry <1>X-Gitlab-Event-UUID</1>, which GitLab sends itself. Each accepted delivery is remembered by that UUID and its body, and a resend of it is answered as a duplicate. Requests carrying other signature headers are rejected."
@@ -33508,6 +33565,7 @@ msgstr "Parar"
 msgid "Stop {0}"
 msgstr "Parar gravação de {0}"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Stop {name}"
 msgstr "Parar {name}"
@@ -33564,6 +33622,7 @@ msgstr "Parar de monitorar {0}"
 
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 msgid "Stopped"
 msgstr "Interrompido"
@@ -34007,6 +34066,10 @@ msgstr "Funções de subagentes"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Sub-agent was not approved."
 msgstr "O subagente não foi aprovado."
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "Sub-agents"
+msgstr "Subagentes"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Subheading"
@@ -40091,6 +40154,7 @@ msgstr "Aguardando sua resposta em {0}"
 #: src/features/home/components/home-page.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Waiting for your approval"
 msgstr "Aguardando sua aprovação"
 
@@ -40739,6 +40803,7 @@ msgstr "Fluxos de trabalho"
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/section-bar.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 msgid "Working"
@@ -41476,6 +41541,10 @@ msgstr "Seu servidor local respondeu, mas recusou este site (CORS). Permita a or
 msgid "Your location (e.g., \"New York, USA\", \"Berlin, Germany\")."
 msgstr "Sua localização (ex.: \"São Paulo, Brasil\", \"Berlim, Alemanha\")."
 
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Your memories could not be loaded."
+msgstr "Não foi possível carregar suas memórias."
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your message"
 msgstr "Sua mensagem"
@@ -41525,6 +41594,10 @@ msgstr "Sua organização não permite agentes no seu computador."
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Your organization manages the Daily Brief."
 msgstr "Sua organização gerencia o Daily Brief."
+
+#: src/features/auth/hooks/use-effective-setting.ts
+msgid "Your organization's policy could not be read, so this setting may not apply."
+msgstr "Não foi possível ler a política da sua organização, por isso esta configuração pode não ser aplicada."
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Your organization's projects, summed over every member, for the selected period"

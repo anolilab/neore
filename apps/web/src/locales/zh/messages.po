@@ -894,14 +894,26 @@ msgstr "{0}+ 个文本模型、{1}+ 个图像模型和 {2}+ 个视频模型—�
 msgid "{action}: {displayTitle}"
 msgstr "{action}：{displayTitle}"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "{activeCount, plural, one {# active} other {# active}}"
+msgstr "{activeCount, plural, other {# 个活跃}}"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "{activeCount, plural, one {You have # messenger connected} other {You have # messengers connected}}"
 msgstr "{activeCount, plural, other {你已连接 # 个即时通讯平台}}"
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+#~ msgid "{activeCount} active"
+#~ msgstr "{activeCount} 个活跃"
 
 #. placeholder {0}: enabledServers.length
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "{activeCount} of {0} MCP servers active"
 msgstr "{activeCount}/{0} 个 MCP 服务器已启用"
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+#~ msgid "{activeCount} running"
+#~ msgstr "{activeCount} 个运行中"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{address}: {reason}"
@@ -9711,6 +9723,7 @@ msgid "Could not stop the reply. Your message is queued; send it next when you a
 msgstr "无法停止回复。你的消息已排队；准备好后再接着发送。"
 
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Could not stop the sub-agent."
 msgstr "无法停止子智能体。"
 
@@ -11139,6 +11152,10 @@ msgstr "连同文件一起删除"
 msgid "Deleted {0, plural, one {# prompt} other {# prompts}}"
 msgstr "{0, plural, other {已删除 # 个提示词}}"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "Deleted chat"
+msgstr "已删除的聊天"
+
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "Deleted user"
 msgstr "已删除的用户"
@@ -11856,6 +11873,7 @@ msgstr "在此项目中不使用你的默认指令"
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
 msgid "Done"
@@ -14142,6 +14160,7 @@ msgstr "失败"
 #: src/features/evals/components/run-status.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
 #: src/features/workflow/components/canvas/execution-history-panel.tsx
@@ -20067,6 +20086,10 @@ msgstr "手动关联"
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "已关联的拉取请求：{linkedPullRequests}"
 
+#: src/components/command-palette.tsx
+msgid "Linked to the pull request"
+msgstr "已关联到该拉取请求"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Linked to this thread."
 msgstr "已关联到此对话。"
@@ -20322,6 +20345,10 @@ msgstr "正在加载图片"
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "Loading learned procedures…"
 msgstr "正在加载已学习的流程…"
+
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Loading memories…"
+msgstr "正在加载记忆…"
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "Loading messenger connections..."
@@ -21070,6 +21097,10 @@ msgstr "管理你的组织和成员身份"
 #: src/features/prompts/components/prompt-header.tsx
 msgid "Manage your system prompts for threads. Use them via slash commands or set as default for new threads."
 msgstr "管理对话的系统提示词。通过斜杠命令使用，或设为新对话的默认提示词。"
+
+#: src/features/auth/hooks/use-effective-setting.ts
+msgid "Managed by your organization."
+msgstr "由你的组织管理。"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Managed Postgres with schema migrations and backups"
@@ -24103,6 +24134,14 @@ msgstr "无 — 仅显示回答"
 msgid "None (top-level task)"
 msgstr "无（顶级任务）"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "None active"
+msgstr "没有活跃的"
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+#~ msgid "None running"
+#~ msgstr "没有运行中的"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Normal"
 msgstr "正常"
@@ -26788,6 +26827,10 @@ msgstr "请验证你的新邮箱地址"
 msgid "Plug in your own tools"
 msgstr "接入你自己的工具"
 
+#: src/features/skills/components/skill-item.tsx
+msgid "Plugin"
+msgstr "插件"
+
 #: src/features/workflow/components/nodes/background-removal-node.tsx
 msgid "PNG (Transparent)"
 msgstr "PNG（透明）"
@@ -26919,6 +26962,14 @@ msgstr "Z.AI 的强大通用模型"
 #: src/lib/model-descriptions.ts
 msgid "Powerful multimodal model from MiniMax"
 msgstr "MiniMax 的强大多模态模型"
+
+#: src/components/command-palette.tsx
+msgid "PR {repository}#{number}"
+msgstr "PR {repository}#{number}"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "PR #{pullRequestNumber}"
+msgstr "PR #{pullRequestNumber}"
 
 #: src/features/marketing/data/models-data.ts
 msgid "precise control"
@@ -27996,6 +28047,7 @@ msgstr "排队消息——当前回复完成后发送"
 
 #: src/features/home/components/home-page.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
@@ -29674,6 +29726,7 @@ msgstr "重试"
 #: src/features/settings/components/chat/deliver-to-select.tsx
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
+#: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
 #: src/features/workflow/components/nodes/file-node.tsx
@@ -31409,8 +31462,12 @@ msgstr "立即发送回复"
 
 #. placeholder {0}: defaultShortcut("sendAndNextThread")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-msgid "Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread ({0}). The default key works only while Enter sends; in the other send modes it stays unbound until you record another key."
-msgstr "发送消息，然后打开侧边栏中的下一个对话；最后一个对话之后打开新聊天。回复正在运行时，与普通发送一样将消息排入队列或引导到回复中，并停留在当前对话（{0}）。默认按键仅在 Enter 发送时有效；在其他发送模式下保持未绑定，直到你录制其他按键。"
+#~ msgid "Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread ({0}). The default key works only while Enter sends; in the other send modes it stays unbound until you record another key."
+#~ msgstr "发送消息，然后打开侧边栏中的下一个对话；最后一个对话之后打开新聊天。回复正在运行时，与普通发送一样将消息排入队列或引导到回复中，并停留在当前对话（{0}）。默认按键仅在 Enter 发送时有效；在其他发送模式下保持未绑定，直到你录制其他按键。"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
+msgid "Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread. It is off until you record a key; Cmd/Ctrl+Enter works for it only while Enter sends."
+msgstr "发送消息,然后打开侧边栏中的下一个会话,最后一个之后打开新聊天。回复进行时,它会像普通发送一样将消息排队或引导,并停留在当前会话。录制按键之前处于关闭状态;Cmd/Ctrl+Enter 仅在 Enter 发送时对它有效。"
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Send the secret as <0>X-Gitlab-Token</0>, in plain text, as GitLab's secret token works. GitLab does not sign the body and sends no timestamp, so the secret is a bearer token: whoever holds it can send any request. Every delivery must also carry <1>X-Gitlab-Event-UUID</1>, which GitLab sends itself. Each accepted delivery is remembered by that UUID and its body, and a resend of it is answered as a duplicate. Requests carrying other signature headers are rejected."
@@ -33508,6 +33565,7 @@ msgstr "停止"
 msgid "Stop {0}"
 msgstr "停止录制{0}"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Stop {name}"
 msgstr "停止 {name}"
@@ -33564,6 +33622,7 @@ msgstr "停止监视 {0}"
 
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 msgid "Stopped"
 msgstr "已停止"
@@ -34007,6 +34066,10 @@ msgstr "子代理角色"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Sub-agent was not approved."
 msgstr "子代理未获批准。"
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "Sub-agents"
+msgstr "子代理"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Subheading"
@@ -40091,6 +40154,7 @@ msgstr "正在“{0}”中等待你的回答"
 #: src/features/home/components/home-page.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Waiting for your approval"
 msgstr "正在等待你的批准"
 
@@ -40739,6 +40803,7 @@ msgstr "工作流"
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/section-bar.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 msgid "Working"
@@ -41476,6 +41541,10 @@ msgstr "你的本地服务器有响应，但拒绝了此网站（CORS）。请�
 msgid "Your location (e.g., \"New York, USA\", \"Berlin, Germany\")."
 msgstr "你的位置（例如“New York, USA”“Berlin, Germany”）。"
 
+#: src/features/settings/components/personalization/memory-settings.tsx
+msgid "Your memories could not be loaded."
+msgstr "无法加载你的记忆。"
+
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your message"
 msgstr "你的消息"
@@ -41525,6 +41594,10 @@ msgstr "你所在的组织不允许在你的电脑上运行智能体。"
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Your organization manages the Daily Brief."
 msgstr "每日简报由你的组织管理。"
+
+#: src/features/auth/hooks/use-effective-setting.ts
+msgid "Your organization's policy could not be read, so this setting may not apply."
+msgstr "无法读取你的组织策略，因此此设置可能不会生效。"
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Your organization's projects, summed over every member, for the selected period"

@@ -846,8 +846,12 @@ const readOlderSummary = async (
         return null;
     }
 
+    const { organizationId } = context as { organizationId?: string | null };
+
     try {
         return await context.runQuery(internal.agent.thread_summaries.getThreadSummaryForContext, {
+            // The run's space (`setRunOrganizationId`), for a chat with none of its own: the job that made the summary read it too.
+            ...(organizationId && { organizationId }),
             ...(args.promptMessageId && { promptMessageId: args.promptMessageId as Id<"messages"> }),
             threadId: args.threadId as Id<"threads">,
         });

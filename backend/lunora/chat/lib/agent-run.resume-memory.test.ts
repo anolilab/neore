@@ -59,7 +59,7 @@ afterEach(() => {
  * Seeds the owner's chat (locked or shared during the pause as asked), resumes its approval and returns the system prompt the
  * continuation's model call carries, read when the call is made, with the chat check's calls.
  */
-const resumedPrompt = async (chat: { locked?: boolean; sharedAfterFirstStep?: boolean; sharedDuringPause?: boolean }) => {
+const resumedPrompt = async (chat: { locked?: boolean; memoryOff?: boolean; sharedAfterFirstStep?: boolean; sharedDuringPause?: boolean }) => {
     const current = lunoraTest(schema as never);
 
     harness = current;
@@ -87,6 +87,11 @@ const resumedPrompt = async (chat: { locked?: boolean; sharedAfterFirstStep?: bo
             chatChecks.push(args);
 
             return await current.run(async (ctx: any) => await ctx.runQuery(getMemoryChatRefusal, args));
+        }
+
+        // The continuation's preferences, memory as the chat's organization policy and the person's own switch now leave it.
+        if (reference === internal.auth.functions.getUserPreferencesQuery) {
+            return { memoryEnabled: chat.memoryOff !== true };
         }
 
         return { toolName: null };
@@ -133,6 +138,13 @@ describe("the memory block of a resumed approval", () => {
         const { chatChecks, sent, threadId } = await resumedPrompt({ sharedDuringPause: true });
 
         expect(chatChecks).toStrictEqual([{ now: expect.any(Number), threadId, userId: OWNER }]);
+        expect(sent).toBe(WITHOUT_MEMORY);
+        expect(String(sent)).not.toContain("allergic to peanuts");
+    });
+
+    it("is dropped when memory was turned off, or locked off by the organization, while the run waited", async () => {
+        const { sent } = await resumedPrompt({ memoryOff: true });
+
         expect(sent).toBe(WITHOUT_MEMORY);
         expect(String(sent)).not.toContain("allergic to peanuts");
     });

@@ -220,6 +220,10 @@ export const executeTrigger = internalAction
             if (note) {
                 const executionId = await ctx.runMutation(internal.triggers.functions.createExecution, { payload, triggerId });
 
+                if (executionId === null) {
+                    return;
+                }
+
                 await ctx.runMutation(internal.triggers.functions.updateExecution, {
                     error: `Skipped: the trigger is disabled. ${note}`,
                     executionId,
@@ -304,14 +308,6 @@ export const executeTrigger = internalAction
             const systemPrompt = [bot?.instructions, trigger.systemPrompt].filter(Boolean).join("\n\n") || undefined;
             const triggerType = trigger.type;
 
-            // The window boundary this run leaves behind: the time taken before its quiet snapshot was read (see `windowStart`).
-            let runStartedAt: number | undefined;
-
-            // Whether the run created its thread. Only then did it post anything, so only then does it move the window:
-            // a run refused at admission or failed before a thread existed leaves its activity for the next run to report.
-            // Assigned from a callback, which the compiler does not follow: without the widening it reads the flag as always false.
-            let threadCreated = false as boolean;
-
             if (takesWindow) {
                 const expected = trigger.lastTriggeredAt;
                 const reserved = await beforeRun(
@@ -341,6 +337,25 @@ export const executeTrigger = internalAction
                         triggerId,
                     }),
             );
+
+            // The trigger was deleted since it was read: no run row exists, so nothing is left to settle but the holds this call took.
+            if (executionId === null) {
+                console.warn(`[Triggers] Trigger ${triggerId} was deleted before its run was recorded, skipping`);
+                await releaseFiring("was skipped because the trigger was deleted");
+                await giveBack();
+                await releaseWindow();
+
+                return;
+            }
+
+            // The window boundary this run leaves behind: the time taken before its quiet snapshot was read (see `windowStart`).
+            let runStartedAt: number | undefined;
+
+            // Whether the run created its thread. Only then did it post anything, so only then does it move the window:
+            // a run refused at admission or failed before a thread existed leaves its activity for the next run to report.
+            // Assigned from a callback, which the compiler does not follow: without the widening it reads the flag as always false.
+            let threadCreated = false as boolean;
+
             // The prompt the run was given, for the run log. Set once the input is built; a run that fails before that logs none.
             let loggedPrompt: string | undefined;
             // Whether the prompt quoted a thread's text, for the export (`quotesThread`). Unset for a run that checked no thread, which the export judges by the routine.

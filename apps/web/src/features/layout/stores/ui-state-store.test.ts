@@ -103,16 +103,13 @@ describe("find in thread shortcut", () => {
         expect(mergeKeyboardShortcuts({ findInThread: "ctrl+g", focusSearch: "" }).findInThread).toBe("ctrl+g");
     });
 
-    it("leaves Send and Next Thread unbound for a set that already uses Cmd/Ctrl+Enter, and fills it otherwise", () => {
+    it("leaves Send and Next Thread unbound for any saved set without it, so Cmd/Ctrl+Enter keeps sending and staying", () => {
+        expect(mergeKeyboardShortcuts({ newChat: "ctrl+j" }).sendAndNextThread).toBe("");
         expect(mergeKeyboardShortcuts({ newChat: "ctrl+enter" }).sendAndNextThread).toBe("");
-        expect(mergeKeyboardShortcuts({ newChat: "ctrl+j" }).sendAndNextThread).toBe("ctrl+enter");
-        expect(mergeKeyboardShortcuts({ newChat: "ctrl+enter", sendAndNextThread: "ctrl+enter" }).sendAndNextThread).toBe("ctrl+enter");
-    });
-
-    it("reads a saved Command+Enter or Meta+Enter as the default Ctrl+Enter, as the editor does", () => {
         expect(mergeKeyboardShortcuts({ newChat: "cmd+enter" }).sendAndNextThread).toBe("");
-        expect(mergeKeyboardShortcuts({ newChat: "meta+enter" }).sendAndNextThread).toBe("");
-        expect(mergeKeyboardShortcuts({ newChat: "Command+Enter" }).sendAndNextThread).toBe("");
+        expect(mergeKeyboardShortcuts(undefined).sendAndNextThread).toBe("");
+        // A key the person recorded for it is theirs.
+        expect(mergeKeyboardShortcuts({ newChat: "ctrl+j", sendAndNextThread: "ctrl+enter" }).sendAndNextThread).toBe("ctrl+enter");
     });
 
     it("fills every default for nothing saved", () => {

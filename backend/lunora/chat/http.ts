@@ -1370,20 +1370,33 @@ const runChatStartOnShard = async (
                 // The prompt's id: the job refuses to title from a prompt deleted before it runs.
                 titleJobs.push({
                     job,
-                    schedule: async () =>
-                        await httpScheduler(context).runAfter(0, internal.chat.functions.createTitleChat, {
+                    schedule: async () => {
+                        // The space the send came from: a chat with none of its own is read under it, as the reply is.
+                        const organizationId = await activeOrganizationPromise;
+
+                        return await httpScheduler(context).runAfter(0, internal.chat.functions.createTitleChat, {
                             jobId,
+                            ...(organizationId && { organizationId }),
                             prompt,
                             promptId,
                             threadId: titleThreadId,
-                        }),
+                        });
+                    },
                 });
             } else {
                 // Keyed by the prompt too: one delivery per prompt calls the model, however often the job was scheduled.
                 titleJobs.push({
                     job,
-                    schedule: async () =>
-                        await httpScheduler(context).runAfter(0, internal.chat.functions.createCategoryChat, { prompt, promptId, threadId: titleThreadId }),
+                    schedule: async () => {
+                        const organizationId = await activeOrganizationPromise;
+
+                        return await httpScheduler(context).runAfter(0, internal.chat.functions.createCategoryChat, {
+                            ...(organizationId && { organizationId }),
+                            prompt,
+                            promptId,
+                            threadId: titleThreadId,
+                        });
+                    },
                 });
             }
         }

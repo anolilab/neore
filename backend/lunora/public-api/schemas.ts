@@ -248,6 +248,7 @@ export const zChatCompletedSchema = z.object({
         description:
             "`done` on success; `waiting_on_person` when the run paused for an approval or a question (see `pendingRequest`); `interrupted` when the reply could not be followed to its end; otherwise why the generation stopped. For `interrupted`, and for a run that paused and was answered before this read ended, read the full reply from the thread's messages.",
     }),
+    streamId: z.string().meta({ description: "The run's id: pass it to POST /threads/{threadId}/runs/{streamId}/stop to stop a run that is still going." }),
     text: z.string(),
     threadId: z.string(),
 });

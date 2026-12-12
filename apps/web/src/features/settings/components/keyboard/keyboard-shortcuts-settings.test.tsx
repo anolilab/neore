@@ -73,7 +73,8 @@ describe("KeyboardShortcutsSettings", () => {
     beforeEach(() => {
         updateUserSettings.mockClear();
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts } });
+            // Send and Next Thread is unbound by default; these tests are for a person who has bound it to Cmd/Ctrl+Enter.
+            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, sendAndNextThread: "ctrl+enter" } });
         });
     });
 
@@ -315,7 +316,7 @@ describe("KeyboardShortcutsSettings", () => {
 
     it("says another action owns the chord, not the send mode, when Cmd/Ctrl+Enter went to another action and Enter sends again", () => {
         act(() => {
-            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, archiveThread: "ctrl+enter" } });
+            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, archiveThread: "ctrl+enter", sendAndNextThread: "ctrl+enter" } });
             useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
         });
         renderSettings();

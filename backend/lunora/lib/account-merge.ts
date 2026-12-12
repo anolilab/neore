@@ -90,6 +90,8 @@ import { AUDIT_TABLES } from "./audit-triggers";
 import { hasClaimWithPrefix, prefixEnd, releaseClaimsWithPrefix } from "./claim-once";
 import { authLogger } from "./logger";
 import { callOnShard } from "./cross-shard";
+import { moveInstallSlot, releaseInstallSlot } from "../plugins/install-slots";
+import { LEASE_MS } from "../plugins/logic";
 import { enqueueJob } from "./job-queue";
 import { noteRetentionDueAt, noteShardActivity, noteShardDue } from "./shard-housekeeping";
 import { currentShard } from "./shard-context";
@@ -108,6 +110,7 @@ import { restartMemoryVectorScope } from "../memory/vector-scope";
 import { copyMergedRunWebhooks } from "../run-webhooks/table-writes";
 import { copyMergedMcpEvents, deleteMcpEventsOfThread, storedThreadOf } from "../public-api/events-log";
 import { runAfterOnShard } from "./shard-scheduler";
+import { detachSkill } from "../plugins/set-aside";
 
 /** Rows moved per round trip. */
 export const MERGE_PAGE_SIZE = 100;
@@ -167,9 +170,11 @@ const NOT_MOVED = new Set(["cronRuns", "idempotencyClaims", "rateLimits"]);
  * Dropped with the guest's shard, never copied. A scan position into the guest's pull-request links, which the merge re-inserts
  * under new ids, so a carried cursor would point at nothing; the new account's sweep starts from its first link. A subscription is
  * keyed to the API key that made it, which the new account did not make, so a copy would be a live delivery it could not list
- * or cancel with its own key. The guest's subscriptions end with the merge instead.
+ * or cancel with its own key. The guest's subscriptions end with the merge instead. The group-chat skill index is the same as the
+ * scan position: its rows are made by the `threads` triggers as the guest's threads are imported, and the guest's "complete" mark
+ * says nothing about the new account's own threads, so it is never carried over.
  */
-const NOT_COPIED = new Set(["eventWebhookSubscriptions", "pullRequestStateScans"]);
+const NOT_COPIED = new Set(["eventWebhookSubscriptions", "groupChatSkillIndex", "groupChatSkills", "pullRequestStateScans"]);
 
 /**
  * The tables whose rows live on a user's shard — everything but `.global()` — sorted, but `threads` just before
@@ -246,6 +251,11 @@ export const GLOBAL_USER_COLUMNS: Readonly<Record<string, ReadonlyArray<string>>
     passkey: ["userId"],
     // A route restore still owed to the guest's pins (`chat/pins/functions.ts`): both columns follow the merge, as `sharedPinRoutes` does.
     pendingPinRestores: ["ownerId", "userId"],
+    pluginInstalls: [],
+    // A plugin install is moved by its own step (`mergePluginInstallsPage`) ahead of this loop: a person has one install per plugin, so
+    // an install of a plugin the new account already has is dropped with its links, and its children detached, rather than moved.
+    pluginInstallSlots: [],
+    pluginItems: [],
     projectRepositories: ["userId"],
     projectRuleFiles: ["userId"],
     projects: ["userId"],
@@ -2245,6 +2255,16 @@ export const firstTableWithGuestRows = async (ctx: { db: unknown }, guestId: str
     return null;
 };
 
+/** The install statuses an action works under a lease in; a lease left on any other status is a stale stamp, not a holder. */
+const BUSY_INSTALL_STATUSES = ["installing", "updating", "uninstalling"] as const;
+
+/** Whether an action holds one of the guest's plugin installs right now (a live lease). */
+const guestInstallHeld = async (ctx: MutationCtx, from: string): Promise<boolean> =>
+    (await ctx.db.pluginInstalls.findFirst({
+        consistency: "primary",
+        where: { leaseUntil: { gt: ctx.now }, status: { in: [...BUSY_INSTALL_STATUSES] }, userId: from },
+    })) !== null;
+
 /** Organization contributor entries one {@link handOverOrganizationContributors} call decides. */
 const HAND_OVER_BATCH = 50;
 
@@ -2258,10 +2278,14 @@ const HAND_OVER_BATCH = 50;
  * theirs are still on their shard (`usage/cohorts.ts#insertContributor`). Handing over first also means a reply the new account records
  * during the merge finds an entry, and books no cohort of its own that the guest's rows would then land in. Nothing for a delivery whose
  * lease a later one took (`fenced`); each call is safe to run twice (a decided entry leaves the filter).
+ *
+ * It is also the merge's first step, so the guest's plugin installs are checked here, before the shard drain: an action holding one
+ * (a live lease) may still create a child on the guest's shard, which the drain would already have passed, and the guest's deletion
+ * would lose it. A held install defers the merge (`deferred`) until the lease has ended.
  */
 export const handOverOrganizationContributors = internalMutation
     .input({ from: v.string(), generation: v.number(), to: v.string() })
-    .output(v.object({ done: v.boolean(), erasing: v.optional(v.boolean()), fenced: v.boolean() }))
+    .output(v.object({ deferred: v.optional(v.boolean()), done: v.boolean(), erasing: v.optional(v.boolean()), fenced: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         if ((await mergeFinished(ctx.db, args.from, ctx.now)) || !(await holdMergeLease(ctx.db, args.from, args.generation, ctx.now))) {
             return { done: false, fenced: true };
@@ -2269,6 +2293,10 @@ export const handOverOrganizationContributors = internalMutation
 
         if (await stoppedForErasure(ctx, args.from, args.to, ctx.now)) {
             return { done: false, erasing: true, fenced: false };
+        }
+
+        if (await guestInstallHeld(ctx, args.from)) {
+            return { deferred: true, done: false, fenced: false };
         }
 
         // Primary reads: a decided entry is marked, and leaves the filter, so the next call starts where this one stopped.
@@ -2312,12 +2340,305 @@ const REASSIGN_BATCH = 200;
  */
 const REASSIGN_BATCH_BY_TABLE: Readonly<Record<string, number>> = { projectRuleFiles: 8 };
 
+/** Installs one `mergePluginInstallsPage` call moves: each costs a read, and a patch that reads before it writes (3 D1 queries). */
+const PLUGIN_MERGE_INSTALLS = 6;
+
+/**
+ * Skills, then links, one call detaches or deletes for a duplicate install; the call that does the rest deletes the install. A
+ * patch or delete of a `.global()` row reads before it writes (two D1 queries): 4 + 4 of them, three reads and the install's
+ * delete are about 22, leaving room in the invocation for the grant steps ahead of this one.
+ */
+const PLUGIN_MERGE_CHILDREN = 4;
+
+/**
+ * The most statements one install of a page can cost: the target read (1), the links read (1), up to `PLUGIN_MERGE_CHILDREN` links
+ * moved (2 each), a leftover slot move or claim (10) and the install patch (2).
+ */
+const PLUGIN_MERGE_INSTALL_STATEMENTS = 2 + PLUGIN_MERGE_CHILDREN * 2 + 10 + 2;
+
+/**
+ * The statements a page may reach, the page's own read included. Half the 50 an invocation may send: the call that runs the page has
+ * spent some on its own reads before it, and plans its later work on what the page reports.
+ */
+const PLUGIN_MERGE_STATEMENT_CEILING = 24;
+
+/**
+ * Moves the guest's plugin installs to the new account, one install per plugin: for a plugin the new account already has, the
+ * guest's install is not moved. Its children (skills, triggers, group chats) are detached, as an uninstall keeps an edited one,
+ * and its links and the install row are deleted. A duplicate takes as many calls as it has rows (`done: false`); the rest of the
+ * installs are moved with their links (the links first, then the install), so no install is split from its links.
+ * `statements` is the D1 work the call did.
+ */
+export const mergePluginInstallsPage = async (ctx: MutationCtx, from: string, to: string): Promise<{ busy?: boolean; done: boolean; statements: number }> => {
+    const { page } = await ctx.db.pluginInstalls.findMany({ consistency: "primary", limit: PLUGIN_MERGE_INSTALLS + 1, where: { userId: from } });
+    let statements = 1;
+    let busy = false;
+
+    for (const install of page.slice(0, PLUGIN_MERGE_INSTALLS)) {
+        // An action holding the install (a live lease) is using its rows: left alone this page, and found again by a later one. Checked
+        // before the ceiling, so a held install behind the ceiling still reports `busy` and is not taken for done.
+        if (install.leaseUntil !== undefined && install.leaseUntil > ctx.now && (BUSY_INSTALL_STATUSES as ReadonlyArray<string>).includes(install.status)) {
+            busy = true;
+
+            continue;
+        }
+
+        // The rest of the installs wait for the next call: it finds them again, as the installs moved are no longer the guest's.
+        if (statements + PLUGIN_MERGE_INSTALL_STATEMENTS > PLUGIN_MERGE_STATEMENT_CEILING) {
+            return { done: false, statements, ...(busy && { busy }) };
+        }
+
+        const installId = install._id as string;
+        const target = await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { pluginSlug: install.pluginSlug, userId: to } });
+
+        statements += 1;
+
+        // An install a duplicate drop already claimed reads `uninstalling` (the claim below sets it, and a lapsed lease keeps it). It is
+        // finished as a duplicate even when the new account's twin is gone since: moving a half-dismantled install over would leave it
+        // `uninstalling` for good. The drop's detaches and link deletes are what the person's own uninstall does.
+        if (!target && install.status !== "uninstalling") {
+            // The install's links move first, a few a call, and the install last: a merge stopped between two calls leaves the install
+            // still the guest's, found again by the next call, never an install whose links name another account.
+            const links = await ctx.db.pluginItems.findMany({ consistency: "primary", limit: PLUGIN_MERGE_CHILDREN + 1, where: { installId, userId: from } });
+
+            statements += 1;
+
+            for (const link of links.page.slice(0, PLUGIN_MERGE_CHILDREN)) {
+                await ctx.db.patch("pluginItems", link._id, { userId: to });
+                statements += 2;
+            }
+
+            if (links.page.length > PLUGIN_MERGE_CHILDREN) {
+                return { done: false, statements };
+            }
+
+            // The slot moves first; a person who already holds one for the plugin gets this install dropped below, as a duplicate.
+            const { moved: slotMoved, statements: slotStatements } = await moveInstallSlot(ctx, installId, to);
+
+            statements += slotStatements;
+
+            if (slotMoved) {
+                // Only while the install is still the one read: an action that took it over since (a new generation) keeps it for a later page.
+                const { applied } = await ctx.db.patchIf("pluginInstalls", install._id, {
+                    // The generation moves with the owner: a claim taken from the guest's snapshot of the install no longer matches.
+                    patch: { generation: install.generation + 1, userId: to },
+                    where: { generation: install.generation },
+                });
+
+                statements += 2;
+
+                if (!applied) {
+                    busy = true;
+
+                    continue;
+                }
+
+                // An install with links is a call of its own, as a duplicate is.
+                if (links.page.length > 0) {
+                    return { done: false, statements };
+                }
+
+                continue;
+            }
+
+            // The slot move was refused: the new account holds a live slot for the plugin but no install yet (another merge's move is
+            // mid-way, or a create of theirs has not finished). Not a duplicate to drop yet, so the step waits and comes back.
+            busy = true;
+
+            continue;
+        }
+
+        // The new account's install is being uninstalled (a live lease): dropping the guest's install as a duplicate would leave neither
+        // once that uninstall finishes. It waits; when the install is gone its slot is free and the guest's install moves. A lapsed
+        // uninstall is not waited for: a stalled one must not block the merge forever, so that install still counts as the duplicate's twin.
+        if (target?.status === "uninstalling" && target.leaseUntil !== undefined && target.leaseUntil > ctx.now) {
+            busy = true;
+
+            continue;
+        }
+
+        // A duplicate costs up to two dozen D1 statements (its skills and links are global rows), so it gets a call to itself.
+        if (statements > 2) {
+            return { done: false, statements };
+        }
+
+        // The drop writes other tables that cannot be fenced on the install, so the claim goes first: the generation moves (an action
+        // still holding the old one stops at its next step, `STALE_LEASE`), and the status and a live lease make every takeover (an
+        // uninstall, a repair, an update) refuse while the drop runs. A takeover since the read keeps the install for a later page.
+        const claimedGeneration = install.generation + 1;
+        const { applied: claimed } = await ctx.db.patchIf("pluginInstalls", install._id, {
+            patch: { generation: claimedGeneration, leaseUntil: ctx.now + LEASE_MS, status: "uninstalling", updatedAt: ctx.now },
+            where: { generation: install.generation },
+        });
+
+        statements += 2;
+
+        if (!claimed) {
+            busy = true;
+
+            continue;
+        }
+
+        const skills = await ctx.db.skills.findMany({ consistency: "primary", limit: PLUGIN_MERGE_CHILDREN + 1, where: { pluginInstallId: installId } });
+
+        statements += 1;
+
+        for (const skill of skills.page.slice(0, PLUGIN_MERGE_CHILDREN)) {
+            await detachSkill(ctx, skill);
+            // The slug holder read (a set-aside skill), then the patch that reads before it writes.
+            statements += 3;
+        }
+
+        const triggers = await ctx.db
+            .query("triggers")
+            .withIndex("by_plugin_install", (q) => q.eq("pluginInstallId", installId))
+            .take(PLUGIN_MERGE_CHILDREN + 1);
+
+        for (const trigger of triggers.slice(0, PLUGIN_MERGE_CHILDREN)) {
+            // Off as well: the new account's own install of the plugin has its own copy of this trigger.
+            await ctx.db.patch("triggers", trigger._id as Id<"triggers">, { enabled: false, pluginInstallId: "", pluginMarker: "" });
+        }
+
+        const groups = await ctx.db
+            .query("threads")
+            .withIndex("by_plugin_install", (q) => q.eq("pluginInstallId", installId))
+            .take(PLUGIN_MERGE_CHILDREN + 1);
+
+        for (const group of groups.slice(0, PLUGIN_MERGE_CHILDREN)) {
+            await ctx.db.patch("threads", group._id as Id<"threads">, { pluginInstallId: "", pluginMarker: "" });
+        }
+
+        const more = skills.page.length > PLUGIN_MERGE_CHILDREN || triggers.length > PLUGIN_MERGE_CHILDREN || groups.length > PLUGIN_MERGE_CHILDREN;
+
+        const links = await ctx.db.pluginItems.findMany({ consistency: "primary", limit: PLUGIN_MERGE_CHILDREN + 1, where: { installId } });
+
+        statements += 1;
+
+        for (const link of links.page.slice(0, PLUGIN_MERGE_CHILDREN)) {
+            await ctx.db.delete("pluginItems", link._id);
+            statements += 2;
+        }
+
+        // The install goes last, in a call that found nothing left to detach: the trigger and chat detaches above commit with the shard,
+        // the install delete is a global write that stays even if that commit fails, and a retry could then not find the children. A
+        // call that touched any row is followed by another.
+        const touched = skills.page.length > 0 || triggers.length > 0 || groups.length > 0 || links.page.length > 0;
+
+        if (more || touched || links.page.length > PLUGIN_MERGE_CHILDREN) {
+            // The lease lapses so the next call (which skips an install under a live lease) claims the drop again. Between two calls an
+            // uninstall may take the lapsed install over (update and repair refuse its status); the next claim then fails and waits for it.
+            await ctx.db.patchIf("pluginInstalls", install._id, { patch: { leaseUntil: ctx.now }, where: { generation: claimedGeneration } });
+            statements += 2;
+
+            return { done: false, statements };
+        }
+
+        await releaseInstallSlot(ctx, installId);
+        await ctx.db.delete("pluginInstalls", install._id);
+        // The slot read (1), the slot delete (2) and the install delete (2).
+        statements += 5;
+
+        return { done: false, statements };
+    }
+
+    if (page.length === 0) {
+        return await dropGuestSlots(ctx, from, statements);
+    }
+
+    // A skipped install is still the guest's: `busy` asks the caller to try again later, not at once.
+    return { done: !busy && page.length <= PLUGIN_MERGE_INSTALLS, statements, ...(busy && { busy }) };
+};
+
+/** Slots one `dropGuestSlots` call deletes: a read of the slot's install and a delete (2) each, within the ceiling above. */
+const PLUGIN_MERGE_SLOTS = 4;
+
+/** The most statements one slot costs `dropGuestSlots`: the install read (1) and the delete (2). */
+const PLUGIN_MERGE_SLOT_STATEMENTS = 3;
+
+/**
+ * Once the guest has no install left, deletes the slots still under its id: a create that stopped between claiming the slot and
+ * inserting or settling the install leaves one that nothing else removes. A slot a live create may still finish (no install row yet,
+ * younger than the install lease) is left, and the walk reads past it, within the statement ceiling, so an expired slot behind it is
+ * still found. Done only when no slot of the guest remains; a call that left a held slot returns `busy`, so the merge asks again
+ * later, after the lease has lapsed.
+ */
+const dropGuestSlots = async (ctx: MutationCtx, from: string, spent: number): Promise<{ busy?: boolean; done: boolean; statements: number }> => {
+    let statements = spent;
+    let deleted = 0;
+    let held = 0;
+    let cursor: string | undefined;
+    let exhausted = false;
+    let cut = false;
+
+    while (deleted < PLUGIN_MERGE_SLOTS && statements + PLUGIN_MERGE_SLOT_STATEMENTS + 1 <= PLUGIN_MERGE_STATEMENT_CEILING) {
+        const read = await ctx.db.pluginInstallSlots.findMany({
+            consistency: "primary",
+            ...(cursor !== undefined && { cursor }),
+            limit: PLUGIN_MERGE_SLOTS,
+            where: { userId: from },
+        });
+
+        // The read is counted only when it found slots: the caller reports these statements as rows moved, and an empty read moved none.
+        statements += read.page.length > 0 ? 1 : 0;
+
+        for (const slot of read.page) {
+            if (deleted >= PLUGIN_MERGE_SLOTS || statements + PLUGIN_MERGE_SLOT_STATEMENTS > PLUGIN_MERGE_STATEMENT_CEILING) {
+                cut = true;
+                break;
+            }
+
+            const live =
+                slot.installId === undefined
+                    ? slot.createdAt + LEASE_MS >= ctx.now
+                    : Boolean(await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { _id: slot.installId as Id<"pluginInstalls"> } }));
+
+            statements += slot.installId === undefined ? 0 : 1;
+
+            if (live) {
+                held += 1;
+                continue;
+            }
+
+            await ctx.db.delete("pluginInstallSlots", slot._id);
+            statements += 2;
+            deleted += 1;
+        }
+
+        if (read.isDone) {
+            exhausted = !cut;
+            break;
+        }
+
+        if (read.continueCursor === null || read.continueCursor === undefined) {
+            break;
+        }
+
+        cursor = read.continueCursor;
+    }
+
+    // Nothing of the guest's is left only when the walk reached the end and held no slot back.
+    if (exhausted && held === 0) {
+        return { done: true, statements };
+    }
+
+    // Held slots with no progress to make wait for their lease; a call that deleted something asks for the next one at once.
+    return { done: false, statements, ...(deleted === 0 && { busy: true }) };
+};
+
 export const reassignGlobalRows = internalMutation
     // `guestDrained: false` when rows are still on the guest's shard: the organization contributor entries are left as the hand-over
     // marked them (their cohorts withheld), so the guest's leftover ledger rows are never booked into a cohort of their own. The merge's
     // `global` step runs only after its clear emptied the guest's shard, so it never passes `false`.
     .input({ from: v.string(), generation: v.number(), guestDrained: v.optional(v.boolean()), to: v.string() })
-    .output(v.object({ done: v.boolean(), erasing: v.optional(v.boolean()), fenced: v.optional(v.boolean()), reassigned: v.number() }))
+    .output(
+        v.object({
+            deferred: v.optional(v.boolean()),
+            done: v.boolean(),
+            erasing: v.optional(v.boolean()),
+            fenced: v.optional(v.boolean()),
+            reassigned: v.number(),
+        }),
+    )
     .mutation(async ({ args, ctx }) => {
         // In the transaction that writes: a delivery whose lease a later one took (one that may have stopped the merge for an
         // erasure since) re-points nothing, nor does one that finds an erasure begun since its run's start.
@@ -2369,7 +2690,15 @@ export const reassignGlobalRows = internalMutation
             return { done: false, reassigned: owned.moved };
         }
 
-        let reassigned = 0;
+        // The guest's plugin installs: one per plugin for the new account, so a duplicate is dropped, not moved.
+        const plugins = await mergePluginInstallsPage(ctx, args.from, args.to);
+
+        if (!plugins.done) {
+            // An install an action holds is tried again after a delay (`deferred`); its lease ends within `LEASE_MS`.
+            return { done: false, reassigned: plugins.statements, ...(plugins.busy && { deferred: true }) };
+        }
+
+        let reassigned = plugins.statements - 1;
 
         const settleContributors = args.guestDrained !== false;
 
@@ -2691,6 +3020,9 @@ interface MergeState {
 /** How long a `repins` step waits for the pins another merge's clear moved away to be routed where they now are. */
 export const PINS_LEFT_RECHECK_MS = 60 * 1000;
 
+/** Wait before the merge looks again at a plugin install an action holds. */
+const PLUGIN_BUSY_RECHECK_MS = 60 * 1000;
+
 interface MergeContext {
     call: ShardCall;
     from: string;
@@ -2834,7 +3166,7 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
     // which ledger rows keep their cohort ({@link handOverOrganizationContributors}).
     contributors: async ({ call, from, generation, references, to }, state) => {
         state.calls -= 1;
-        const { done, erasing, fenced }: { done: boolean; erasing?: boolean; fenced: boolean } = await call(
+        const { deferred, done, erasing, fenced }: { deferred?: boolean; done: boolean; erasing?: boolean; fenced: boolean } = await call(
             references.handOverContributors,
             { from, generation, to },
             to,
@@ -2848,6 +3180,12 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
             state.superseded = true;
 
             return true;
+        }
+
+        if (deferred === true) {
+            state.deferMs = PLUGIN_BUSY_RECHECK_MS;
+
+            return false;
         }
 
         if (done) {
@@ -2940,10 +3278,11 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
     global: async ({ call, from, generation, references, to }, state) => {
         state.calls -= 1;
         const {
+            deferred,
             done,
             erasing,
             fenced: stale,
-        }: { done: boolean; erasing?: boolean; fenced?: boolean } = await call(references.reassignGlobal, { from, generation, to }, to);
+        }: { deferred?: boolean; done: boolean; erasing?: boolean; fenced?: boolean } = await call(references.reassignGlobal, { from, generation, to }, to);
 
         if (erasing === true) {
             return stoppedByErasure(state);
@@ -2953,6 +3292,12 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
             state.superseded = true;
 
             return true;
+        }
+
+        if (deferred === true) {
+            state.deferMs = PLUGIN_BUSY_RECHECK_MS;
+
+            return false;
         }
 
         if (done) {
@@ -2978,7 +3323,7 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
         // A `.global()` row the guest wrote after the `global` step (a project made meanwhile) still names the guest: moved
         // here before the guest goes, and then the merge goes back to that step, the guest kept until it is done again.
         state.calls -= 1;
-        const global: { done: boolean; erasing?: boolean; fenced?: boolean; reassigned: number } = await call(
+        const global: { deferred?: boolean; done: boolean; erasing?: boolean; fenced?: boolean; reassigned: number } = await call(
             references.reassignGlobal,
             { from, generation, to },
             to,
@@ -2996,6 +3341,10 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
 
         if (!global.done || global.reassigned > 0) {
             enter(state, "global");
+
+            if (global.deferred === true) {
+                state.deferMs = PLUGIN_BUSY_RECHECK_MS;
+            }
 
             return false;
         }

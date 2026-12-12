@@ -68,6 +68,8 @@ export const userFixtures = (
     return [
         lunora(api.auth.functions.getAIUserPreferences, () => ownedBy(preferencesRow)),
         lunora(api.auth.functions.getUserSettings, () => ownedBy(settingsRow)),
+        // No organization policy: the settings switches show the stored values.
+        lunora(api.auth.organization_policy.getOrganizationPolicy, null),
         // Unless a story says otherwise, these follow the persona.
         lunora(api.auth.admin.isCurrentUserAdmin, () => {
             return { isAdmin: options.isAdmin ?? getActivePersona() === "admin" };

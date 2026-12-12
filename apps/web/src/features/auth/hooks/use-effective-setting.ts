@@ -1,0 +1,85 @@
+"use client";
+
+import { useLingui } from "@lingui/react/macro";
+import type { ReturnOf } from "@lunora/react";
+import type { api } from "@neore/backend/api";
+import { useQuery } from "@tanstack/react-query";
+
+import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import { useCRPC } from "@/lib/lunora/crpc";
+
+type OrganizationPolicy = ReturnOf<typeof api.auth.organization_policy.getOrganizationPolicy>;
+
+/** The policy is a `.global()` row written from other shards: it is read again each minute and on focus, never subscribed to. */
+const POLICY_REFRESH_MS = 60_000;
+
+const entryOf = (policy: OrganizationPolicy | null | undefined, key: string) => policy?.policy.settings?.[key];
+
+/**
+ * The value a run of the active organization reads for a setting the organization manages (`effectiveSetting` in the
+ * backend): the locked value when the policy locks it, else the person's own, else the policy's default. `stored` is
+ * the person's own value (`undefined`: never chosen). Callers keep their own meaning for an `undefined` result.
+ */
+export const effectiveSettingOf = (policy: OrganizationPolicy | null | undefined, key: string, stored: boolean | undefined): boolean | undefined => {
+    const entry = entryOf(policy, key);
+
+    if (entry === undefined) {
+        return stored;
+    }
+
+    return entry.locked ? entry.value : (stored ?? entry.value);
+};
+
+/** Whether the policy locks `key`: the person cannot change it. */
+export const isSettingLocked = (policy: OrganizationPolicy | null | undefined, key: string): boolean => entryOf(policy, key)?.locked === true;
+
+/**
+ * What a settings switch shows for a managed setting: the value a run reads (`value`), whether the organization locks it
+ * (`locked`) and a sentence for a switch that cannot be changed or whose value is unknown (`note`). The policy is the active
+ * organization's, keyed by it, so a switch of organizations never shows the other's. With no organization, the stored value
+ * stands. A policy that cannot be read is not guessed at: the switch is `unavailable` and says so.
+ */
+export const useEffectiveSetting = () => {
+    const crpc = useCRPC();
+    const { t } = useLingui();
+    const { data: session } = useAuthSession();
+    const { data: organization, error: organizationError, isPending: organizationPending } = useAuthActiveOrganization();
+    const userId = session?.user?.id ?? null;
+    const organizationId = organization?.id ?? null;
+    // Only a signed-in member has a workspace to look up: a signed-out or anonymous visitor is in personal space at once.
+    const memberLookup = userId !== null && session?.user?.isAnonymous !== true;
+    // No workspace answer yet, or none that could be read: the personal fallback is for a lookup that confirmed no active workspace.
+    const organizationUnknown = memberLookup && organizationId === null && (organizationPending === true || organizationError != null);
+    const options = crpc.auth.organization_policy.getOrganizationPolicy.queryOptions({});
+    const {
+        data: policy,
+        isError,
+        isPending,
+    } = useQuery({
+        ...options,
+        enabled: organizationId !== null,
+        queryKey: [...options.queryKey, userId, organizationId],
+        refetchInterval: POLICY_REFRESH_MS,
+        refetchOnWindowFocus: "always",
+        staleTime: 0,
+    });
+    const unavailable = (organizationId !== null && isError) || (organizationUnknown && organizationPending !== true);
+    // The first answer has not arrived: a lock may be there, so nothing is offered for edit yet.
+    const pending = (organizationId !== null && isPending && !isError) || (organizationUnknown && organizationPending === true);
+
+    return {
+        locked: (key: string): boolean => isSettingLocked(policy, key),
+        /** Whether the switch for `key` cannot be changed: locked, its policy unknown, or not yet read. */
+        readOnly: (key: string): boolean => unavailable || pending || isSettingLocked(policy, key),
+        note: (key: string): string | undefined => {
+            if (unavailable) {
+                return t`Your organization's policy could not be read, so this setting may not apply.`;
+            }
+
+            return isSettingLocked(policy, key) ? t`Managed by your organization.` : undefined;
+        },
+        pending,
+        unavailable,
+        value: (key: string, stored: boolean | undefined): boolean | undefined => effectiveSettingOf(policy, key, stored),
+    };
+};

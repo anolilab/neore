@@ -7,7 +7,7 @@ import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/sto
 import { editorChordIdentity as chordIdentity } from "./shortcut-identity";
 import { SHORTCUT_ENTRIES, TAB_SHORTCUT_CHORDS } from "./shortcut-sheet";
 
-/** Cmd/Ctrl+Enter, the chord that sends in every send mode (`send-behavior.ts`) and the command's default. */
+/** Cmd/Ctrl+Enter, the chord that sends in every send mode (`send-behavior.ts`). The command is unbound by default; this chord is free for it only while Enter sends. */
 const MOD_ENTER = "ctrl+enter";
 
 /**
@@ -130,7 +130,7 @@ export const isAllowedSendAndNextChord = (value: string): boolean => {
 export const isCommandOrCtrlEnter = (binding: string | undefined): boolean => binding !== undefined && chordIdentity(binding) === MOD_ENTER;
 
 /**
- * The chord `composer.sendAndNextThread` answers to, or undefined while it is unbound. The stored default is Cmd/Ctrl+Enter, which
+ * The chord `composer.sendAndNextThread` answers to, or undefined while it is unbound (it is by default). Cmd/Ctrl+Enter, if the person records it,
  * is only free while Enter sends: when Cmd/Ctrl+Enter is itself the send chord (the Ctrl/Cmd+Enter mode), or the way to send from
  * a mode that sends elsewhere, the command leaves it alone and stays unbound until the person records another chord. It is also unbound
  * while another action's shortcut (`shortcuts`, the saved map by default) is on the same chord.

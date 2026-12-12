@@ -37,9 +37,12 @@ export const withoutUndefined = <T extends object>(fields: T): Defined<T> =>
 // `never` target accepts any of them. `table` and `row._id` are tied together below.
 interface RowWriter {
     get: (table: never, id: never) => Promise<unknown>;
-    patch: (table: never, id: never, value: never) => Promise<unknown>;
-    replace: (table: never, id: never, value: never) => Promise<unknown>;
+    patch: (table: never, id: never, value: never, options?: never) => Promise<unknown>;
+    replace: (table: never, id: never, value: never, options?: never) => Promise<unknown>;
 }
+
+/** A verdict the store takes on the row it reads, as the write happens: false refuses the write ("update denied by policy"). */
+export type WriteGuard = (previous: Record<string, unknown>, next: Record<string, unknown>) => boolean;
 
 /** System-managed keys (`_id`, `_creationTime`, …) are never written back. */
 const isSystemKey = (key: string): boolean => key.startsWith("_");
@@ -47,19 +50,22 @@ const isSystemKey = (key: string): boolean => key.startsWith("_");
 /**
  * Applies `changes` to `row`, where a key set to `undefined` REMOVES that field.
  * With nothing to remove it is a plain patch; otherwise the row is replaced from
- * its current contents minus the removed keys.
+ * its current contents minus the removed keys. A `guard` is taken on the stored row by that one write, so a row that changed since it was
+ * read is refused instead of overwritten.
  */
 export const patchRow = async <T extends TableName, R extends { _id: Id<T> }>(
     db: Pick<RowWriter, "patch" | "replace">,
     table: T,
     row: R,
     changes: object,
+    guard?: WriteGuard,
 ): Promise<void> => {
+    const options = guard === undefined ? undefined : { verify: guard };
     const entries = Object.entries(changes);
     const removed = new Set(entries.filter(([, value]) => value === undefined).map(([key]) => key));
 
     if (removed.size === 0) {
-        await db.patch(table as never, row._id as never, changes as never);
+        await db.patch(table as never, row._id as never, changes as never, options as never);
 
         return;
     }
@@ -68,7 +74,7 @@ export const patchRow = async <T extends TableName, R extends { _id: Id<T> }>(
         Object.entries({ ...row, ...changes }).filter(([key, value]) => !isSystemKey(key) && !removed.has(key) && value !== undefined),
     );
 
-    await db.replace(table as never, row._id as never, next as never);
+    await db.replace(table as never, row._id as never, next as never, options as never);
 };
 
 /** The same as {@link patchRow}, for a row not loaded yet. Returns `false`, writing nothing, when the row is gone. */

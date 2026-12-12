@@ -12,6 +12,7 @@ import type { QueryCtx } from "../_generated/server";
 
 import { internal } from "../_generated/internal";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
+import { readThreadSetting } from "../auth/lib/run-settings";
 import { requestedChatRefusal } from "../chat/lib/private-chat";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
@@ -37,6 +38,8 @@ const vToolStep = v.object({ kind: v.string().max(MAX_LENGTH.short), ok: v.boole
 
 const vCaptureArgs = {
     botId: v.optional(v.id("bots")),
+    /** The organization the run started in: the space of a thread with none of its own (`policyOrganizationOf`). */
+    organizationId: v.optional(v.string()),
     /** The turn carries the privacy marker (`hasPrivacyMarker`, read over the whole turn): nothing is learned from it. */
     private: v.boolean(),
     projectId: v.optional(v.id("projects")),
@@ -57,13 +60,15 @@ const chatRefused = async (ctx: Parameters<typeof requestedChatRefusal>[0], thre
 };
 
 /** Both opt-ins on, the chat still the owner's alone, and the account not being erased. */
-const captureAllowed = async (ctx: QueryCtx, threadId: Id<"threads">, userId: string, now: number): Promise<boolean> => {
+const captureAllowed = async (ctx: QueryCtx, threadId: Id<"threads">, userId: string, now: number, startedIn?: string): Promise<boolean> => {
     const settings = await ctx.db
         .query("userSettings")
         .withIndex("by_userId", (q) => q.eq("userId", userId))
         .unique();
 
-    if (settings?.learnedSkillsEnabled !== true || settings.memoryEnabled !== true) {
+    const memoryOn = await readThreadSetting(ctx, userId, threadId, startedIn, "memoryEnabled", settings?.memoryEnabled);
+
+    if (settings?.learnedSkillsEnabled !== true || memoryOn !== true) {
         return false;
     }
 
@@ -97,7 +102,7 @@ export const claimLearnedCapture = internalMutation
             return "skip";
         }
 
-        if (!(await captureAllowed(ctx, args.threadId, args.userId, ctx.now))) {
+        if (!(await captureAllowed(ctx, args.threadId, args.userId, ctx.now, args.organizationId))) {
             return "skip";
         }
 
@@ -118,14 +123,15 @@ export const claimLearnedCapture = internalMutation
 
 /** The claim's chat, opt-in and erasure checks read again, right before the typed words go to the model. */
 export const isCaptureAllowed = internalQuery
-    .input({ now: v.number(), threadId: v.id("threads"), userId: v.string().max(MAX_LENGTH.id) })
+    .input({ now: v.number(), organizationId: v.optional(v.string()), threadId: v.id("threads"), userId: v.string().max(MAX_LENGTH.id) })
     .output(v.boolean())
-    .query(async ({ args, ctx }) => await captureAllowed(ctx, args.threadId, args.userId, args.now));
+    .query(async ({ args, ctx }) => await captureAllowed(ctx, args.threadId, args.userId, args.now, args.organizationId));
 
 /** Saves a drafted procedure in the run's scope, through the one write path (which re-reads the opt-ins and the erasure). */
 export const saveCapturedProcedure = internalMutation
     .input({
         botId: v.optional(v.id("bots")),
+        organizationId: v.optional(v.string()),
         projectId: v.optional(v.id("projects")),
         promptMessageId: v.id("messages"),
         steps: v.string().max(16_000),
@@ -147,6 +153,7 @@ export const saveCapturedProcedure = internalMutation
             ctx,
             {
                 ...scope,
+                ...(args.organizationId && { organizationId: args.organizationId }),
                 source: { at: ctx.now, messageId: args.promptMessageId, threadId: args.threadId },
                 steps: args.steps,
                 title: args.title,
@@ -184,7 +191,14 @@ export const captureLearnedProcedure = internalAction
             });
 
             // The chat may have been locked or shared, or an opt-in turned off, since the claim: then the words are not sent.
-            if (!(await ctx.runQuery(internal.skills.learned_capture.isCaptureAllowed, { now: Date.now(), threadId: args.threadId, userId: args.userId }))) {
+            if (
+                !(await ctx.runQuery(internal.skills.learned_capture.isCaptureAllowed, {
+                    now: Date.now(),
+                    ...(args.organizationId && { organizationId: args.organizationId }),
+                    threadId: args.threadId,
+                    userId: args.userId,
+                }))
+            ) {
                 ctx.log.event("skills.learned_capture", { outcome: "skip" });
 
                 return null;
@@ -228,6 +242,7 @@ export const captureLearnedProcedure = internalAction
 
         const saved = await ctx.runMutation(internal.skills.learned_capture.saveCapturedProcedure, {
             ...(args.botId && { botId: args.botId }),
+            ...(args.organizationId && { organizationId: args.organizationId }),
             ...(args.projectId && { projectId: args.projectId }),
             promptMessageId: args.promptMessageId,
             steps: draft.steps.slice(0, 16_000),

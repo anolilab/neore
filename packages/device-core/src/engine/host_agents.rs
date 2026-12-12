@@ -573,6 +573,7 @@ mod tests {
                 folder_label: "app".into(),
                 folder_path: "/srv/app".into(),
             }],
+            acp_context: false,
             address: "build.example.com".into(),
             allow_shell_network: false,
             allow_unsandboxed_shell: false,
@@ -720,6 +721,59 @@ mod tests {
             .unwrap();
 
         assert!(unapproved.command.is_none());
+    }
+
+    #[test]
+    fn a_server_takes_a_context_only_under_its_own_switch_and_reports_it() {
+        let (state, _dir, _) = engine("context", Some(&Link::new()));
+        let (host, desk) = ("ha-context-host", "ha-context-desk");
+        let send = |secret: &str, device: &str| {
+            state
+                .acp_prepare(&call(
+                    secret,
+                    device,
+                    "acp_send",
+                    json!({ "sessionId": "s1", "turnId": "u1", "text": "hi", "context": "guidance" }),
+                ))
+                .unwrap()
+        };
+        let manifest = |device: &str| -> Value {
+            serde_json::from_str(&state.manifest_for(Some(device)).unwrap().payload).unwrap()
+        };
+
+        assert_eq!(
+            send(HOST_SECRET, host).refusal.as_deref(),
+            Some("context_off")
+        );
+        assert_eq!(manifest(host)["acpContext"], false);
+        assert_eq!(manifest(host)["protocol"], 4);
+
+        // The computer's own switch says nothing about a server.
+        state
+            .settings_update(serde_json::from_value(json!({ "acpContext": true })).unwrap())
+            .unwrap();
+
+        assert_eq!(
+            send(HOST_SECRET, host).refusal.as_deref(),
+            Some("context_off")
+        );
+        assert_eq!(manifest(host)["acpContext"], false);
+        assert!(send(DESKTOP_SECRET, desk).refusal.is_none());
+
+        state
+            .settings_update(
+                serde_json::from_value(json!({ "host": { "deviceId": host, "acpContext": true } }))
+                    .unwrap(),
+            )
+            .unwrap();
+
+        let prepared = send(HOST_SECRET, host);
+
+        assert!(matches!(
+            prepared.command,
+            Some(AcpCommand::Send { context: Some(ref context), .. }) if context == "guidance"
+        ));
+        assert_eq!(manifest(host)["acpContext"], true);
     }
 
     #[test]

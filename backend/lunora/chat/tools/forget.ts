@@ -102,6 +102,7 @@ const forgetTool = createTool<ForgetInput, ForgetResult, ToolContext>({
         try {
             return await context.runAction(internal.memory.forget.forgetMemories, {
                 ...(input.memories !== undefined && input.memories.length > 0 ? { memories: input.memories } : { query: input.query }),
+                ...(context.organizationId && { organizationId: context.organizationId }),
                 promptMessageId,
                 replyKey: context.replyKey,
                 threadId: context.threadId as Id<"threads">,
