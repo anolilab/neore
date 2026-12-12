@@ -6,7 +6,7 @@ A coding agent on a paired computer is told the person's own enabled skills and 
 
 ## What goes in
 
-- **Rule files first**, in the project's order within each mode: `always` whole; `glob` whole, headed by its patterns as a condition the agent applies to the files it works on (a glob file with no pattern is skipped); `auto` as a list of name and one-line description only, because a host agent has no tool to read the text. A blank file is skipped. A legacy `context` arrives as the first `always` file (`projectRuleFiles`).
+- **Rule files first**, in the project's order within each mode: `always` whole; `glob` whole, headed by its patterns as a condition the agent applies to the files it works on (a glob file with no pattern is skipped; one whose pattern holds secret-shaped text is left out whole and counted in the closing line, since a rewritten pattern would name other files); `auto` as a list of name and one-line description only (`- title — description`: a colon would read as an assignment to the secret scan), because a host agent has no tool to read the text. A blank file is skipped. A legacy `context` arrives as the first `always` file (`projectRuleFiles`).
 - **Then skills**, by slug: `/slug`, name, description, instruction text. `{{NAME}}` placeholders stay as written; nothing is filled in.
 - **Never**: `config`, `variables` and their defaults, `source` beyond its type, tags, bundled files, anything from `userSettings`. The composer's skill type has no field for them, so a row full of them cannot leak.
 
@@ -34,4 +34,5 @@ A sent skill whose `source.type` is not `editor` (a repository import, an upload
 - `digest` is the SHA-256 of the guidance itself, without the replacement line, so the same set always has the same digest.
 - With `previousDigest`: an equal digest gives `text: ""`; a different one is led by the replacement line; an empty set (no eligible entry at all) gives the withdrawal ("no guidance is configured now; earlier guidance no longer applies") once, then `""`. A set whose every entry is over the budget is not empty: it gives the closing line alone ("N more are in the app, not sent: size.") through the same digest and replacement handling.
 - Without `previousDigest`, an empty set gives `""`: nothing was sent, so nothing is withdrawn.
+- `sent` and `tainted` describe the current guidance, also when `text` is `""` because the digest is unchanged: the session already holds that guidance, and a tainted session stays tainted.
 - A withdrawal is a request to the agent, not a revocation: its earlier context still holds the old text for the life of the session. Documentation and the UI say so.

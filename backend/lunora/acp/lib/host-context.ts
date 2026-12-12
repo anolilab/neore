@@ -54,10 +54,11 @@ export interface HostContextResult {
     bytes: number;
     /** The SHA-256 of the guidance itself, without the replacement line: the same set gives the same digest whatever came before. */
     digest: string;
-    /** Entries left out whole, because they did not fit. */
-    omitted: (HostContextEntry & { reason: "size" })[];
+    /** Entries left out whole: `size` did not fit; `pattern` is a rule file whose file pattern held secret-shaped text, which cannot be sent as the scope it was saved with. */
+    omitted: (HostContextEntry & { reason: "pattern" | "size" })[];
+    /** The entries the current guidance holds, also when `text` is `""` because the session already has it (the digest is unchanged). */
     sent: HostContextEntry[];
-    /** A sent skill was not written in the editor (a repository import, an upload, a marketplace copy): the send must mark the session tainted. */
+    /** The current guidance holds a skill not written in the editor (a repository import, an upload, a marketplace copy), also when `text` is `""`: the session stays marked tainted. */
     tainted: boolean;
     /** What to send, or `""` when there is nothing new to say (the digest equals `previousDigest`, or nothing was ever sent and nothing is configured). */
     text: string;
@@ -115,44 +116,56 @@ export const hostContextAllowed = (_ctx: MutationCtx | QueryCtx, _organizationId
 interface Candidate {
     kind: HostContextEntry["kind"];
     name: string;
+    /** Set on a candidate that cannot be sent whole, with why: it goes to `omitted`, not `sent`. */
+    omitReason?: "pattern";
     redacted: boolean;
     skillTaint: boolean;
     text: string;
 }
 
 /**
- * Control characters out, then the secret scan. A `{{NAME}}` placeholder is not a value (`token={{API_TOKEN}}` must stay), and
- * the scan cannot read through one (`ghp_{{X}}abc` is no token to it, and taking one out can join two words it tells apart). So
- * the entry is read twice, with each placeholder taken out and with each read as a space. No secret in either: the text stays,
- * placeholders and all. One reading finds one: that reading's redaction is the text (its placeholders go with it). Both do and
- * they disagree about what to replace: the whole entry is held back. A secret that spans lines is found as it is in any scan.
+ * Control characters out, then the secret scan. Two things stand in the detector's way and are read around, so the entry is read
+ * four ways: with each control character taken out and read as a space (taking one out can join two words the detector tells
+ * apart), and with each `{{NAME}}` placeholder taken out and read as a space (a placeholder is no value, `token={{API_TOKEN}}` must
+ * stay, and the scan cannot read through one). No secret in any reading: the text stays, placeholders and all. A reading that
+ * finds one: its redaction is the text (its placeholders go with it). Readings that find one and disagree about what to replace:
+ * the whole entry is held back. A secret that spans lines is found as it is in any scan.
  */
 const clean = (raw: string): { redacted: boolean; text: string } => {
     const stripped = raw.replaceAll(CONTROL_CHARACTERS, "");
-    // A quoted value of placeholders alone (`API_KEY="{{API_KEY}}"`) is no secret, but the detector reads any quoted value as one:
-    // it is left out of the readings (the text keeps it).
-    const [taken, spaced] = ["", " "].map((stand) => stripped.replaceAll(PLACEHOLDER_ONLY_QUOTED, "").replaceAll(PLACEHOLDER, () => stand)) as [string, string];
-    const fromTaken = redactSecrets(taken);
-    const fromSpaced = redactSecrets(spaced);
-    const foundTaken = fromTaken !== taken;
-    const foundSpaced = fromSpaced !== spaced;
+    const found: string[] = [];
 
-    if (!foundTaken && !foundSpaced) {
+    for (const controlStand of ["", " "]) {
+        const base = raw.replaceAll(CONTROL_CHARACTERS, () => controlStand);
+
+        for (const placeholderStand of ["", " "]) {
+            // A quoted value of placeholders alone (`API_KEY="{{API_KEY}}"`) is no secret, but the detector reads any quoted value as one:
+            // it is left out of the readings (the text keeps it).
+            const reading = base.replaceAll(PLACEHOLDER_ONLY_QUOTED, "").replaceAll(PLACEHOLDER, () => placeholderStand);
+            const redacted = redactSecrets(reading);
+
+            if (redacted !== reading) {
+                found.push(redacted);
+            }
+        }
+    }
+
+    if (found.length === 0) {
         return { redacted: false, text: stripped };
     }
 
-    // The readings differ in where a placeholder stood (nothing or a space): the same secret replaced in both is no conflict.
-    if (foundTaken && foundSpaced && fromTaken.replaceAll(WHITESPACE, "") !== fromSpaced.replaceAll(WHITESPACE, "")) {
-        return { redacted: true, text: REDACTED };
-    }
+    // The readings differ only in where a stand-in stood (nothing or a space): the same secret replaced in all is no conflict.
+    const [first] = found;
+    const agree = found.every((text) => text.replaceAll(WHITESPACE, "") === (first ?? "").replaceAll(WHITESPACE, ""));
 
-    return { redacted: true, text: foundTaken ? fromTaken : fromSpaced };
+    return { redacted: true, text: agree ? (first ?? REDACTED) : REDACTED };
 };
 
 // The entry is scanned as a whole, from the raw title: a title redacted on its own could lose the marker that opens a block
-// continuing into the text. The label reported beside it is the title scanned alone.
+// continuing into the text. The label reported beside it is the title scanned alone. A dash, not a colon, joins title and
+// description: a colon makes two separate fields read as an assignment (`API token: OAuth2 ...`).
 const autoLine = (file: RuleFile): Candidate => {
-    const line = clean(`- ${oneLine(file.title)}: ${oneLine(file.description ?? "")}`);
+    const line = clean(`- ${oneLine(file.title)} — ${oneLine(file.description ?? "")}`);
 
     return { kind: "rule_list", name: clean(oneLine(file.title)).text, redacted: line.redacted, skillTaint: false, text: line.text };
 };
@@ -200,11 +213,17 @@ const wholeFile = (file: RuleFile): Candidate | undefined => {
 
     // The applicability line goes under the heading line (or after the text, when a redaction ran the heading into it).
     const { list, redacted } = patternList(patterns);
+
+    // A pattern that was redacted no longer names the files the project saved, so it cannot stand as the rule's scope: the rule is left out.
+    if (redacted) {
+        return { kind: "rule_file", name, omitReason: "pattern", redacted: true, skillTaint: false, text: entry.text };
+    }
+
     const condition = `Applies when working on files matching: ${list}`;
     const at = entry.text.indexOf("\n");
     const text = at === -1 ? `${entry.text}\n${condition}` : `${entry.text.slice(0, at)}\n${condition}${entry.text.slice(at)}`;
 
-    return { kind: "rule_file", name, redacted: entry.redacted || redacted, skillTaint: false, text };
+    return { kind: "rule_file", name, redacted: entry.redacted, skillTaint: false, text };
 };
 
 /** Whole files first (`always`, then `glob`), then the `auto` list's lines; each in the project's order. */
@@ -289,6 +308,11 @@ export const composeHostContext = async (input: HostContextInput): Promise<HostC
         const joiner = joinerFor(parts.length === 0, isListLine && listOpen);
         const entry: HostContextEntry = { bytes, kind: candidate.kind, name: candidate.name, redacted: candidate.redacted };
 
+        if (candidate.omitReason) {
+            omitted.push({ ...entry, reason: candidate.omitReason });
+            continue;
+        }
+
         if (bytes + joiner.length > left) {
             omitted.push({ ...entry, reason: "size" });
             continue;
@@ -325,8 +349,17 @@ const finish = async (
 
     const closing: string[] = [];
 
-    if (omitted.length > 0) {
-        closing.push(`${omitted.length} more ${plural(omitted.length, "is", "are")} in the app, not sent: size.`);
+    const tooBig = omitted.filter((entry) => entry.reason === "size").length;
+    const unsafePattern = omitted.length - tooBig;
+
+    if (tooBig > 0) {
+        closing.push(`${tooBig} more ${plural(tooBig, "is", "are")} in the app, not sent: size.`);
+    }
+
+    if (unsafePattern > 0) {
+        closing.push(
+            `${unsafePattern} rule ${plural(unsafePattern, "file is", "files are")} in the app, not sent: ${plural(unsafePattern, "its", "their")} file pattern held secret-shaped text.`,
+        );
     }
 
     const replaced = sent.filter((entry) => entry.redacted).length;

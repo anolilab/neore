@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RuleFile } from "../../projects/rule-files";
+import { sha256Hex } from "../../lib/crypto";
 import { HOST_CONTEXT_MAX_BYTES } from "./constants";
 import {
     composeHostContext,
@@ -168,12 +169,23 @@ describe("which skills are sent", () => {
         expect(result.text).toContain("work");
     });
 
-    it("scans each glob pattern raw: a credential in a pattern is replaced, and the quoted list stays well formed", async () => {
+    it("leaves out a rule whose file pattern holds secret-shaped text, rather than presenting a rewritten pattern as its scope", async () => {
         const token = `ghp_${"a1B2c3D4e5".repeat(3)}`;
-        const result = await compose({ ruleFiles: [rule({ globs: [`src/${token}/*.ts`, "docs/*.md"], id: "g", mode: "glob" })] });
+        const result = await compose({
+            ruleFiles: [rule({ globs: [`src/${token}/*.ts`, "docs/*.md"], id: "g", mode: "glob", title: "Scoped" }), rule({ id: "a", title: "Plain" })],
+        });
 
         expect(result.text).not.toContain(token);
-        expect(result.sent[0]?.redacted).toBe(true);
+        expect(result.text).not.toContain("Applies when working on files matching");
+        expect(result.sent.map((entry) => entry.name)).toEqual(["Plain"]);
+        expect(result.omitted).toEqual([expect.objectContaining({ name: "Scoped", reason: "pattern" })]);
+        expect(result.text).toContain("1 rule file is in the app, not sent: its file pattern held secret-shaped text.");
+        expect(JSON.stringify(result.omitted)).not.toContain(token);
+    });
+
+    it("keeps a well-formed quoted list for patterns that hold no secret", async () => {
+        const result = await compose({ ruleFiles: [rule({ globs: ["src/**/*.ts", "docs/*.md"], id: "g", mode: "glob" })] });
+
         expect(JSON.parse(MATCHING_LIST.exec(result.text)?.[1] ?? "null")).toHaveLength(2);
     });
 
@@ -204,6 +216,31 @@ describe("which skills are sent", () => {
 
         expect(result.text).not.toContain("{{\u{212A}EY}}");
         expect(result.sent[0]?.redacted).toBe(true);
+    });
+
+    it("finds a Basic credential whose preceding word an invisible character joined to it when the character is taken out", async () => {
+        // Built from parts: the literal would trip the secret scan on this file.
+        const credential = ["dXNlcjpw", "YXNzd29y", "ZHZhbHVl"].join("");
+        const result = await compose({ skills: [skill({ instructions: `see Authorization\u{200B}Basic ${credential}` })] });
+
+        expect(result.text).not.toContain(credential);
+        expect(result.sent[0]?.redacted).toBe(true);
+    });
+
+    it("keeps an auto rule's ordinary description, without reading title and description as an assignment", async () => {
+        const result = await compose({ ruleFiles: [rule({ content: "x", description: "OAuth2 refresh setup", id: "a", mode: "auto", title: "API token" })] });
+
+        expect(result.text).toContain("OAuth2 refresh setup");
+        expect(result.sent[0]?.redacted).toBe(false);
+    });
+
+    it("says what the current guidance holds, taint included, when the text is empty because the session already has it", async () => {
+        const first = await compose({ skills: [skill({ source: { type: "github" } })] });
+        const again = await compose({ previousDigest: first.digest, skills: [skill({ source: { type: "github" } })] });
+
+        expect(again.text).toBe("");
+        expect(again.sent).toHaveLength(1);
+        expect(again.tainted).toBe(true);
     });
 
     it("never carries config, variables or their defaults", async () => {
@@ -276,7 +313,7 @@ describe("rule files", () => {
         expect(result.text).toContain("Use pnpm.\nNever npm.");
         expect(result.text).toContain('Applies when working on files matching: ["src/**/*.ts","*.tsx"]');
         expect(result.text).toContain("Strict null checks.");
-        expect(result.text).toContain("- SQL style: When writing SQL");
+        expect(result.text).toContain("- SQL style — When writing SQL");
         expect(result.text).not.toContain("AUTO BODY");
         expect(result.text.indexOf("Tooling")).toBeLessThan(result.text.indexOf("TypeScript"));
         expect(result.text.indexOf("TypeScript")).toBeLessThan(result.text.indexOf("SQL style"));
@@ -360,6 +397,18 @@ describe("the size budget", () => {
         expect(encoded(result.text)).toBe(result.bytes);
     });
 
+    it("reserves room for the replacement and size lines: three entries that fit the raw cap but not with those lines send two", async () => {
+        // About 65,470 bytes together: under the 65,536 cap, but over it once the replacement and size lines are added.
+        const files = [0, 1, 2].map((index) => rule({ content: "y".repeat(21_800), id: `r${index}`, title: `File ${index}` }));
+        const result = await compose({ previousDigest: "older", ruleFiles: files });
+
+        expect(result.sent).toHaveLength(2);
+        expect(result.omitted.map((entry) => entry.name)).toEqual(["File 2"]);
+        expect(result.text.startsWith(HOST_CONTEXT_REPLACEMENT)).toBe(true);
+        expect(result.text).toContain("1 more is in the app, not sent: size.");
+        expect(result.bytes).toBeLessThanOrEqual(HOST_CONTEXT_MAX_BYTES);
+    });
+
     it("gives the header of the auto list to the first line that fits", async () => {
         const result = await compose({
             ruleFiles: [
@@ -369,7 +418,7 @@ describe("the size budget", () => {
         });
 
         expect(result.text).toContain("Instruction files kept in the app");
-        expect(result.text).toContain("- Fits: short");
+        expect(result.text).toContain("- Fits — short");
         expect(result.omitted.map((entry) => entry.name)).toEqual(["Too long"]);
     });
 });
@@ -407,7 +456,10 @@ describe("digest, replacement and withdrawal", () => {
         const first = await compose({ skills: [skill()] });
         const second = await compose({ skills: [skill({ instructions: "Something else." })] });
 
-        expect(second.digest).not.toBe(first.digest);
+        expect(second.text).not.toBe(first.text);
+        // The digest is the SHA-256 of the guidance itself, so each says exactly what its own text is.
+        expect(first.digest).toBe(await sha256Hex(first.text));
+        expect(second.digest).toBe(await sha256Hex(second.text));
     });
 
     it("sends nothing when the digest is the one already delivered", async () => {
