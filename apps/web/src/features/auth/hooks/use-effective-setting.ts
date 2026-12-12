@@ -74,7 +74,7 @@ export const useEffectiveSetting = () => {
     // so a switch does not stay read-only until something else happens to refresh the lookup.
     useEffect(() => {
         if (answeredForAnother) {
-            refetchOrganization();
+            refetchOrganization?.();
         }
     }, [answeredForAnother, dataUpdatedAt, refetchOrganization]);
 
