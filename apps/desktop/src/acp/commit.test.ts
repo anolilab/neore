@@ -382,6 +382,25 @@ describe(commitAndPush, () => {
         expect(git(folder, "diff", "--cached", "--name-only")).toBe("");
     });
 
+    it("refuses a shared folder that now resolves elsewhere, and runs no git in the target", async () => {
+        const folder = await makeRepo();
+        const approved = `${folder}-approved`;
+
+        folders.push(approved);
+        await symlink(folder, approved);
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        const calls: ReadonlyArray<string>[] = [];
+        const spy: Git = async (args, options) => {
+            calls.push(args);
+
+            return await runGitCommand(args, options);
+        };
+
+        await expect(commitAndPush(request(approved), spy)).rejects.toThrow(NOT_A_REPOSITORY);
+        expect(calls).toHaveLength(0);
+    });
+
     it("refuses the repository's default branch even when a tag has the default's short name", async () => {
         const folder = await makeRepo({ branch: "stable" });
 

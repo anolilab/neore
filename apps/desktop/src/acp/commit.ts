@@ -578,7 +578,9 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
     const env = gitEnvironment(process.env);
     const folder = await realpathOrEmpty(request.folderPath);
 
-    if (folder === "") {
+    // The approval holds the folder's canonical path: one that now resolves elsewhere (swapped for a link) is not the folder that was approved.
+    // Windows spells a canonical path with a prefix that `realpath` drops, so the comparison is for the other platforms.
+    if (folder === "" || (process.platform !== "win32" && folder !== request.folderPath)) {
         throw new Error(NOT_A_REPOSITORY);
     }
 

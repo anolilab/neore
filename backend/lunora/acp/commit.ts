@@ -296,7 +296,7 @@ export const readCommitForPullRequest = internalQuery
         return detail?.canOpenPullRequest ? { branch: detail.branch, repository: detail.repository } : null;
     });
 
-const repoInfoSchema = z.object({ default_branch: z.string().min(1).max(200) });
+const repoInfoSchema = z.object({ default_branch: z.string().min(1).max(250) });
 
 /** The repository's default branch: the base a pull request is opened against. */
 const defaultBranchOf = async (token: string, owner: string, name: string): Promise<string> => {

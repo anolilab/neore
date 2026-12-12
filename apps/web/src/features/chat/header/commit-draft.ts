@@ -87,6 +87,8 @@ const textOf = (message: DraftMessage): string =>
         .join("\n");
 
 const JSON_FENCE = /```json/gu;
+/** A reply with more fences than this is not a draft: each opening is tried against each closing, so the work is bounded. */
+const FENCES_TRIED_MAX = 20;
 
 const isPlain = (value: unknown, max: number): value is string => typeof value === "string" && value.trim() !== "" && value.length <= max;
 
@@ -94,7 +96,7 @@ const isPlain = (value: unknown, max: number): value is string => typeof value =
 const jsonBefore = (part: string): Record<string, unknown> | undefined => {
     let end = part.indexOf("```");
 
-    while (end !== -1) {
+    for (let tried = 0; end !== -1 && tried < FENCES_TRIED_MAX; tried += 1) {
         try {
             const value: unknown = JSON.parse(part.slice(0, end));
 
@@ -111,7 +113,7 @@ const jsonBefore = (part: string): Record<string, unknown> | undefined => {
 /** The commit and pull request text in an agent's reply: its last fenced json block of the exact shape, or `undefined`. */
 export const parseDraft = (text: string): CommitDraft | undefined => {
     // Each opening fence in turn, the last first: a description may hold a ```json fence of its own, which is then tried as an opening too.
-    const openings = [...text.matchAll(JSON_FENCE)].map((match) => match.index + match[0].length);
+    const openings = [...text.matchAll(JSON_FENCE)].map((match) => match.index + match[0].length).slice(-FENCES_TRIED_MAX);
 
     for (const opening of openings.toReversed()) {
         const value = jsonBefore(text.slice(opening));
