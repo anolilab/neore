@@ -15,6 +15,7 @@ export interface PullRequestReference {
 const MAX_NUMBER = 1_000_000_000;
 const NUMBER = /^(?:pr\s*)?#?(\d{1,10})$/iu;
 const REPOSITORY_NUMBER = /^([\w.-]+\/[\w.-]+)#(\d{1,10})$/u;
+const WHITESPACE = /\s/u;
 const LINK_PATH = /^\/([\w.-]+\/[\w.-]+)\/pull\/(\d{1,10})(?:\/[\w-]*)?\/?$/u;
 
 const toReference = (digits: string, repo?: string): PullRequestReference | null => {
@@ -62,5 +63,6 @@ export const parsePullRequestReference = (query: string): PullRequestReference |
         return toReference(qualified[2] as string, qualified[1]);
     }
 
-    return trimmed.startsWith("https://") ? fromLink(trimmed) : null;
+    // `URL` would fold text after a space into the query or fragment: a link with any whitespace in it is not one reference.
+    return trimmed.startsWith("https://") && !WHITESPACE.test(trimmed) ? fromLink(trimmed) : null;
 };

@@ -156,7 +156,10 @@ describe("findThreadsByReference", () => {
 
 describe("searchThreads with a pull request reference", () => {
     const search = async (searchQuery: string): Promise<any> =>
-        await as(A).query(registry.get("chat_functions:searchThreads") as never, { paginationOpts: { cursor: null, numItems: 20 }, searchQuery } as never);
+        await as(A).query(
+            registry.get("chat_functions:searchThreads") as never,
+            { includeLinkedPullRequests: true, paginationOpts: { cursor: null, numItems: 20 }, searchQuery } as never,
+        );
 
     it("lists the linked thread first, marked with its pull request, ahead of the short-query title filter", async () => {
         const linked = await thread(A, "Refactor the parser");
@@ -181,6 +184,7 @@ describe("searchThreads with a pull request reference", () => {
         const inTeam = await as(A).query(
             registry.get("chat_functions:searchThreads") as never,
             {
+                includeLinkedPullRequests: true,
                 organizationId: "org-1",
                 paginationOpts: { cursor: null, numItems: 20 },
                 searchQuery: "8",
@@ -189,6 +193,7 @@ describe("searchThreads with a pull request reference", () => {
         const inPersonal = await as(A).query(
             registry.get("chat_functions:searchThreads") as never,
             {
+                includeLinkedPullRequests: true,
                 organizationId: null,
                 paginationOpts: { cursor: null, numItems: 20 },
                 searchQuery: "8",
@@ -197,6 +202,23 @@ describe("searchThreads with a pull request reference", () => {
 
         expect((inTeam as any).page.filter((row: any) => row.linkedPullRequest).map((row: any) => row._id)).toStrictEqual([team]);
         expect((inPersonal as any).page.filter((row: any) => row.linkedPullRequest).map((row: any) => row._id)).toStrictEqual([personal]);
+    });
+
+    it("lists no linked thread for a caller that does not ask for them, as the composer's picker", async () => {
+        const linked = await thread(A, "Refactor the parser");
+        const titled = await thread(A, "Ticket 42 notes");
+
+        await link(A, linked, "octo/hello", 42, 1);
+
+        const result: any = await as(A).query(
+            registry.get("chat_functions:searchThreads") as never,
+            {
+                paginationOpts: { cursor: null, numItems: 20 },
+                searchQuery: "42",
+            } as never,
+        );
+
+        expect(result.page.map((row: any) => row._id)).toStrictEqual([titled]);
     });
 
     it("searches titles as before when nothing is linked to the number", async () => {

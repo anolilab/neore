@@ -187,6 +187,8 @@ const useThreadGroups = (
 
         return {
             childrenMap,
+            // The linked hits shown as rows that are branches or side chats: not roots for root-only controls (snooze, idle).
+            linkedChildIds: new Set<string>([...linkedRootIds].filter((threadId) => relationshipMap.has(threadId))),
             linkedRootIds,
             pinnedThreadsSet,
             relationshipMap,
@@ -213,7 +215,7 @@ const useThreadGroups = (
             return null;
         }
 
-        const { childrenMap, linkedRootIds, pinnedThreadsSet, rootThreads, temporaryRootThreads, threadMap, threadOrderMap } = lookupMaps;
+        const { childrenMap, linkedChildIds, linkedRootIds, pinnedThreadsSet, rootThreads, temporaryRootThreads, threadMap, threadOrderMap } = lookupMaps;
         const userTags = compositeData?.tags;
         // Absent from the stored placeholder copy and from search results: those rows simply show no people.
         const participantsById = new Map((compositeData?.participants ?? []).map((entry) => [entry.threadId, entry]));
@@ -276,6 +278,7 @@ const useThreadGroups = (
                 lastReplyAt: thread.lastReplyAt,
                 lastUserMessageAt: thread.lastUserMessageAt,
                 lastViewedAt: thread.lastViewedAt,
+                ...(linkedChildIds.has(threadId) && { linkedChild: true }),
                 linkedPullRequest: thread.linkedPullRequest,
                 model: thread.model,
                 order: threadOrderMap.get(threadId),

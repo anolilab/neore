@@ -34,6 +34,8 @@ describe("parsePullRequestReference", () => {
         // eslint-disable-next-line unicorn/prefer-https -- the plain-HTTP link is the case under test
         "http://github.com/octo/hello/pull/12",
         "99999999999",
+        "https://github.com/octo/hello/pull/12#discussion please check",
+        "https://github.com/octo/hello/pull/12?w=1 and more",
     ])("ignores %j", (query) => {
         expect(parsePullRequestReference(query)).toBeNull();
     });

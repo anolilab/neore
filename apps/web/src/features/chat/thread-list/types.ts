@@ -28,6 +28,8 @@ export interface BranchNode {
     lastReplyAt?: number; // When the thread last got a reply (owned threads only)
     lastUserMessageAt?: number; // When a person last sent a message past the thread's first (owned threads only)
     lastViewedAt?: number; // When its owner last opened it after a reply (owned threads only)
+    /** A branch or side chat a search lists as its own row (`linkedPullRequest`): it takes no root-only control. */
+    linkedChild?: boolean;
     /** The pull request a search named, when this thread is linked to it: the row says so. */
     linkedPullRequest?: { number: number; repository: string };
     lockedAt?: number | null; // Present while the chat has a passcode (`isThreadLocked`)

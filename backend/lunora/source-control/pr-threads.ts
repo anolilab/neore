@@ -311,12 +311,30 @@ export const listForPullRequest = authQuery
 /** The palette's first rows for a query that names a pull request: the caller's threads linked to it (`threadsLinkedToReference`). */
 export const findThreadsByReference = authQuery
     .input({ query: v.string().max(MAX_LENGTH.long) })
-    .output(v.array(v.object({ archived: v.boolean(), number: v.number(), repository: v.string(), threadId: v.string(), title: v.optional(v.string()) })))
+    .output(
+        v.array(
+            v.object({
+                archived: v.boolean(),
+                number: v.number(),
+                projectId: v.optional(v.string()),
+                repository: v.string(),
+                threadId: v.string(),
+                title: v.optional(v.string()),
+            }),
+        ),
+    )
     .query(async ({ args, ctx }) => {
         const linked = await threadsLinkedToReference(ctx, ctx.user.userId, args.query);
 
         return linked.map(({ number, repository, thread }) => {
-            return { archived: isThreadArchived(thread), number, repository, threadId: thread._id, ...(thread.title && { title: thread.title }) };
+            return {
+                archived: isThreadArchived(thread),
+                number,
+                ...(thread.projectId && { projectId: thread.projectId }),
+                repository,
+                threadId: thread._id,
+                ...(thread.title && { title: thread.title }),
+            };
         });
     });
 

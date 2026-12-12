@@ -351,7 +351,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const hasChildren = node?.children?.length > 0;
     const isComparisonParent = hasChildren && node.children?.some((child: any) => child.branchType === "comparison");
     const isExpanded = expandedThreads.has(node.threadId);
-    const isRootThread = node?.depth === 0;
+    const isRootThread = node?.depth === 0 && node.linkedChild !== true;
 
     const isPinning = loadingStates.pinning.has(node.threadId);
     const isDeleting = loadingStates.deleting.has(node.threadId);

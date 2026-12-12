@@ -336,8 +336,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
 
     // A query that names a pull request (`4127`, `#4127`, `owner/repo#12`, its link) lists the threads linked to it first. Only a
     // query with a digit can be one; the server decides (`source-control/pr-reference.ts`).
-    const isReferenceSearchCurrent =
-        shouldQuery && threadRowsVisible(scope) && projectFilter === undefined && HAS_DIGIT.test(debouncedSearch) && trimmedSearch === debouncedSearch;
+    const isReferenceSearchCurrent = shouldQuery && threadRowsVisible(scope) && HAS_DIGIT.test(debouncedSearch) && trimmedSearch === debouncedSearch;
     const { data: linkedHits } = useQuery(
         crpc.source_control.pr_threads.findThreadsByReference.queryOptions(isReferenceSearchCurrent ? { query: debouncedSearch } : skipToken, { live: false }),
     );
@@ -652,7 +651,9 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
 
     const groupedItems = (() => {
         const groups: Group[] = [];
-        const linkedRows = (isReferenceSearchCurrent ? (linkedHits ?? []) : []).filter((hit) => threadRowVisible(scope, hit.archived ? "archived" : "active"));
+        const linkedRows = (isReferenceSearchCurrent ? (linkedHits ?? []) : []).filter(
+            (hit) => threadRowVisible(scope, hit.archived ? "archived" : "active") && (projectFilter === undefined || hit.projectId === projectFilter.id),
+        );
         const linkedIds = new Set(linkedRows.map((hit) => hit.threadId));
 
         if (linkedRows.length > 0) {
