@@ -27,4 +27,24 @@ describe(observeUniverAccessibility, () => {
         expect(canvas.getAttribute("tabindex")).toBe("0");
         stop();
     });
+
+    it("unnames Univer's notification region that mounts after the sheet, before the next frame", async () => {
+        vi.useFakeTimers({ toFake: ["requestAnimationFrame"] });
+
+        const root = document.createElement("div");
+
+        document.body.append(root);
+
+        const stop = observeUniverAccessibility(root);
+        const region = document.createElement("section");
+
+        region.setAttribute("aria-live", "polite");
+        region.setAttribute("aria-label", "Notifications alt+T");
+        root.append(region);
+        await Promise.resolve();
+
+        // No frame has run (they are faked), so the repair ran in the observer's own callback.
+        expect(region.hasAttribute("aria-label")).toBe(false);
+        stop();
+    });
 });

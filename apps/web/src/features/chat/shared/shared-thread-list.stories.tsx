@@ -105,7 +105,10 @@ export const LoadFailed: Story = {
 export const NoLongerShared: Story = {
     parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...sharedFixtures({ refused: true })) } } },
     play: async ({ canvas }) => {
-        await userEvent.click(await canvas.findByRole("link", { name: /Quarterly planning notes/u }, PAGE_WAIT));
+        // The organization resolves after the session and the list is read again for it, which ends any open made before (an open
+        // belongs to one account and organization). Click once the organization's rows are in, as `Default` waits for them.
+        await waitFor(async () => await expect(canvas.getAllByRole("listitem")).toHaveLength(INVITED.length + ORGANIZATION_SHARED.length), PAGE_WAIT);
+        await userEvent.click(canvas.getByRole("link", { name: /Quarterly planning notes/u }));
         await lunoraAnswered(api.chat.sharing.getMyThreadAccess);
 
         await expect(await canvas.findByText("No longer shared", undefined, PAGE_WAIT)).toBeVisible();

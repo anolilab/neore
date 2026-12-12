@@ -48,6 +48,7 @@ links neither. A plain `cargo build` of it links the keyring.
 | `egress`                | The "common dependencies only" network tier: a CONNECT-only filtering proxy on the loopback and the fixed list of hosts it dials (below)                                                             |
 | `ssh`, `install`        | The desktop's side of a server: pinned host keys, passphrase pipes, frame client, `neore-host` upload checked by SHA-256                                                                              |
 | `acp`, `acp_permission` | Coding agents speaking the Agent Client Protocol: the spawn plan and local-only permission answers                                                                                                    |
+| `acp_call`              | The signed `acp_*` commands. An `acp_send` may carry a `context` (account guidance, at most 64 KiB, no control characters but `\n \r \t`) that is refused unless the local `acp_context` switch is on; Rust validates it, the backend composes it, the desktop frames it (protocol 4; the manifest reports `acpContext`) |
 | `frame`, `host`         | The `neore-host` protocol: big-endian `u32` length + JSON, stdout carries frames only                                                                                                                 |
 
 ## Test vectors
