@@ -1143,6 +1143,10 @@ msgstr "{fps} fps"
 msgid "{full} credits"
 msgstr "{full} Credits"
 
+#: src/features/chat/thread/thread-minimap.tsx
+msgid "{gap} after the previous prompt"
+msgstr "{gap} nach dem vorherigen Prompt"
+
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 msgid "{handoff} credits"
 msgstr "{handoff} Credits"
@@ -19122,10 +19126,6 @@ msgstr "Bewerter: {0}"
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Jump to my last message"
 msgstr "Zu meiner letzten Nachricht springen"
-
-#: src/features/chat/thread/thread-minimap.tsx
-msgid "Jump to prompt {promptNumber}, {gap} after the previous prompt: {preview}"
-msgstr "Zu Prompt {promptNumber} springen, {gap} nach dem vorherigen Prompt: {preview}"
 
 #: src/features/chat/thread/thread-minimap.tsx
 msgid "Jump to prompt {promptNumber}: {preview}"

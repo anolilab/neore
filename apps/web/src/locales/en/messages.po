@@ -1142,6 +1142,10 @@ msgstr "{fps} fps"
 msgid "{full} credits"
 msgstr "{full} credits"
 
+#: src/features/chat/thread/thread-minimap.tsx
+msgid "{gap} after the previous prompt"
+msgstr "{gap} after the previous prompt"
+
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 msgid "{handoff} credits"
 msgstr "{handoff} credits"
@@ -19125,10 +19129,6 @@ msgstr "Judge: {0}"
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Jump to my last message"
 msgstr "Jump to my last message"
-
-#: src/features/chat/thread/thread-minimap.tsx
-msgid "Jump to prompt {promptNumber}, {gap} after the previous prompt: {preview}"
-msgstr "Jump to prompt {promptNumber}, {gap} after the previous prompt: {preview}"
 
 #: src/features/chat/thread/thread-minimap.tsx
 msgid "Jump to prompt {promptNumber}: {preview}"

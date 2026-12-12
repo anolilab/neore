@@ -357,7 +357,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                                     {hasSubAgents && <WorkerList className="mb-4 w-full" threadId={threadId} />}
                                 </div>
                                 {/* Sticky within the scroll viewport, so it stays in view while the thread scrolls. */}
-                                <ThreadMinimap className="sticky top-4 hidden self-start md:block" />
+                                <ThreadMinimap className="sticky top-4 hidden self-start md:flex" />
                             </div>
                         )}
                         {composerMode === "text" && !showMessageList && (

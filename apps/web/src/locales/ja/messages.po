@@ -1143,6 +1143,10 @@ msgstr "{fps} fps"
 msgid "{full} credits"
 msgstr "{full} クレジット"
 
+#: src/features/chat/thread/thread-minimap.tsx
+msgid "{gap} after the previous prompt"
+msgstr "前のプロンプトから {gap} 後"
+
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 msgid "{handoff} credits"
 msgstr "{handoff} クレジット"
@@ -19122,10 +19126,6 @@ msgstr "ジャッジ：{0}"
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Jump to my last message"
 msgstr "自分の最後のメッセージに移動"
-
-#: src/features/chat/thread/thread-minimap.tsx
-msgid "Jump to prompt {promptNumber}, {gap} after the previous prompt: {preview}"
-msgstr "プロンプト {promptNumber} へ移動（前のプロンプトから {gap} 後）: {preview}"
 
 #: src/features/chat/thread/thread-minimap.tsx
 msgid "Jump to prompt {promptNumber}: {preview}"
