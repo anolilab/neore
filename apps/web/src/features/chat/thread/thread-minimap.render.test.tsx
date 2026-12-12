@@ -102,8 +102,7 @@ const renderRail = (messages = harness.messages) => {
 };
 
 const jumpButtons = () => screen.getAllByRole("button", { name: ANY_JUMP });
-const jumpButton = (name: RegExp) => screen.getByRole("button", { name });
-const nameOf = (element: HTMLElement | undefined) => element?.getAttribute("aria-label");
+const jumpButton = (name: RegExp | string) => screen.getByRole("button", { name });
 
 /** The floating layer measures what it is anchored to; jsdom has no layout, so these observers only need to exist. */
 const idle = () => {};
@@ -134,10 +133,7 @@ describe("ThreadMinimap", () => {
         const nav = screen.getByRole("navigation", { name: "Prompts in this conversation" });
         const buttons = within(nav).getAllByRole("button");
 
-        expect(buttons).toHaveLength(3);
-        expect(nameOf(buttons[0])).toBe("Jump to prompt 1: First question");
-        expect(nameOf(buttons[1])).toMatch(GAP_JUMP);
-        expect(nameOf(buttons[2])).toBe("Jump to prompt 3: Third question");
+        expect(buttons).toEqual([jumpButton("Jump to prompt 1: First question"), jumpButton(GAP_JUMP), jumpButton("Jump to prompt 3: Third question")]);
     });
 
     it("renders nothing below three prompts", () => {
@@ -149,7 +145,7 @@ describe("ThreadMinimap", () => {
     it("describes an attachment-only prompt", () => {
         renderRail([prompt("p1", ""), prompt("p2", "Second question"), prompt("p3", "Third question")]);
 
-        expect(nameOf(jumpButtons()[0])).toBe("Jump to prompt 1: Attachment only");
+        expect(jumpButtons()[0]).toBe(jumpButton("Jump to prompt 1: Attachment only"));
     });
 
     it("jumps to the prompt's message in this thread on click", async () => {
@@ -183,11 +179,22 @@ describe("ThreadMinimap", () => {
         ]);
     });
 
+    it("describes a prompt with the time it was sent", () => {
+        renderRail();
+
+        expect(screen.getByRole("button", { description: (content) => content.includes(TIME_OF_SECOND_PROMPT) })).toBe(jumpButton(SECOND_JUMP));
+    });
+
     it("previews the prompt, its send time and the pause before it in a card on focus", () => {
         // Only the timers the card's delay uses: the floating layer's frame loop and the clock stay real.
         vi.useFakeTimers({ toFake: ["clearTimeout", "setTimeout"] });
 
         renderRail();
+
+        // Closed: only the button's own description carries the time and the pause.
+        expect(screen.queryByText("Second question")).toBeNull();
+        expect(screen.getAllByText("3h after the previous prompt")).toHaveLength(1);
+
         act(() => {
             jumpButton(SECOND_JUMP).focus();
         });
@@ -197,8 +204,8 @@ describe("ThreadMinimap", () => {
         });
 
         expect(screen.getByText("Second question")).toBeTruthy();
-        expect(screen.getByText("3h after the previous prompt")).toBeTruthy();
-        expect(screen.getByText(TIME_OF_SECOND_PROMPT)).toBeTruthy();
+        expect(screen.getAllByText("3h after the previous prompt")).toHaveLength(2);
+        expect(screen.getAllByText(TIME_OF_SECOND_PROMPT)).toHaveLength(2);
     });
 
     describe("active prompt", () => {
@@ -213,7 +220,6 @@ describe("ThreadMinimap", () => {
         };
         const scrolled = () => fireEvent.scroll(document.body);
         const current = () => jumpButtons().filter((button) => button.getAttribute("aria-current") === "location");
-        const keptInView = () => (scrollIntoView.mock.contexts.at(-1) as HTMLElement | undefined)?.getAttribute("aria-label");
 
         beforeEach(() => {
             tops.clear();
@@ -280,22 +286,19 @@ describe("ThreadMinimap", () => {
             renderWithRows();
             scrolled();
 
-            expect(current()).toHaveLength(1);
-            expect(nameOf(current()[0])).toMatch(FIRST_JUMP);
+            expect(current()).toEqual([jumpButton(FIRST_JUMP)]);
 
             setTops({ p1: -900, p2: 300, p3: 1100 });
             scrolled();
 
-            expect(current()).toHaveLength(1);
-            expect(nameOf(current()[0])).toMatch(SECOND_JUMP);
+            expect(current()).toEqual([jumpButton(SECOND_JUMP)]);
 
             setTops({ p1: -1500, p2: -600, p3: 200 });
             scrolled();
 
-            expect(current()).toHaveLength(1);
-            expect(nameOf(current()[0])).toMatch(THIRD_JUMP);
+            expect(current()).toEqual([jumpButton(THIRD_JUMP)]);
             // The rail keeps the prompt being read in its own view.
-            expect(keptInView()).toMatch(THIRD_JUMP);
+            expect(scrollIntoView.mock.contexts.at(-1)).toBe(jumpButton(THIRD_JUMP));
         });
     });
 });

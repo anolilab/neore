@@ -4,7 +4,7 @@ import { Button } from "@ui/components/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@ui/components/hover-card";
 import cn from "@ui/utils/cn";
 import type { ComponentProps, ReactNode } from "react";
-import { createContext, use } from "react";
+import { createContext, use, useId } from "react";
 
 export type ChatMinimapSide = "left" | "right";
 
@@ -43,10 +43,10 @@ const ITEM_FALLOFF_CLASS_NAME = [
     "[&:not(:is(:hover,:focus-visible)):not(:has(+[data-minimap-item]:is(:hover,:focus-visible))):not(:is([data-minimap-item]:is(:hover,:focus-visible)+*)):has(+*+[data-minimap-item]:is(:hover,:focus-visible))_svg]:w-4",
     "[[data-minimap-item]:is(:hover,:focus-visible)+*+&:not(:is(:hover,:focus-visible)):not(:has(+[data-minimap-item]:is(:hover,:focus-visible))):not(:is([data-minimap-item]:is(:hover,:focus-visible)+*))_svg]:w-4",
     "focus-visible:text-foreground",
-    "[&:not(:is(:hover,:focus-visible)):has(+[data-minimap-item]:is(:hover,:focus-visible))]:text-foreground/75",
-    "[[data-minimap-item]:is(:hover,:focus-visible)+&:not(:is(:hover,:focus-visible))]:text-foreground/75",
-    "[&:not(:is(:hover,:focus-visible)):not(:has(+[data-minimap-item]:is(:hover,:focus-visible))):not(:is([data-minimap-item]:is(:hover,:focus-visible)+*)):has(+*+[data-minimap-item]:is(:hover,:focus-visible))]:text-foreground/55",
-    "[[data-minimap-item]:is(:hover,:focus-visible)+*+&:not(:is(:hover,:focus-visible)):not(:has(+[data-minimap-item]:is(:hover,:focus-visible))):not(:is([data-minimap-item]:is(:hover,:focus-visible)+*))]:text-foreground/55",
+    "[&:not(:is(:hover,:focus-visible)):has(+[data-minimap-item]:is(:hover,:focus-visible))]:text-foreground/90",
+    "[[data-minimap-item]:is(:hover,:focus-visible)+&:not(:is(:hover,:focus-visible))]:text-foreground/90",
+    "[&:not(:is(:hover,:focus-visible)):not(:has(+[data-minimap-item]:is(:hover,:focus-visible))):not(:is([data-minimap-item]:is(:hover,:focus-visible)+*)):has(+*+[data-minimap-item]:is(:hover,:focus-visible))]:text-foreground/75",
+    "[[data-minimap-item]:is(:hover,:focus-visible)+*+&:not(:is(:hover,:focus-visible)):not(:has(+[data-minimap-item]:is(:hover,:focus-visible))):not(:is([data-minimap-item]:is(:hover,:focus-visible)+*))]:text-foreground/75",
 ].join(" ");
 
 const ChatMinimapContext = createContext<ChatMinimapSide>("right");
@@ -65,7 +65,7 @@ export const ChatMinimap = ({ children, className, side = "right", ...props }: C
                     <nav
                         className={cn(
                             "group/chat-minimap flex w-fit flex-col overflow-y-auto px-1 py-1 [scrollbar-gutter:stable]",
-                            side === "left" ? "items-end" : "items-start",
+                            side === "left" ? "items-end rtl:items-start" : "items-start rtl:items-end",
                             className,
                         )}
                         data-side={side}
@@ -92,6 +92,7 @@ export const ChatMinimap = ({ children, className, side = "right", ...props }: C
 
 export const ChatMinimapItem = ({ active = false, className, description, title, ...props }: ChatMinimapItemProps) => {
     const side = use(ChatMinimapContext);
+    const descriptionId = useId();
     const payload: ChatMinimapPayload = { description, title };
 
     return (
@@ -102,10 +103,11 @@ export const ChatMinimapItem = ({ active = false, className, description, title,
             render={
                 <Button
                     aria-current={active ? "location" : undefined}
+                    aria-describedby={description ? descriptionId : undefined}
                     className={cn(
-                        "text-muted-foreground/40 hover:text-foreground data-active:text-foreground! data-popup-open:text-foreground h-2 w-8 rounded-none px-1 transition-colors any-pointer-coarse:h-11 any-pointer-coarse:w-11 hover:bg-transparent dark:hover:bg-transparent",
+                        "text-muted-foreground/80 hover:text-foreground data-active:text-foreground! data-popup-open:text-foreground h-2 w-8 rounded-none px-1 transition-colors any-pointer-coarse:h-11 any-pointer-coarse:w-11 hover:bg-transparent dark:hover:bg-transparent",
                         ITEM_FALLOFF_CLASS_NAME,
-                        side === "left" ? "justify-end" : "justify-start",
+                        side === "left" ? "justify-end rtl:justify-start" : "justify-start rtl:justify-end",
                         className,
                     )}
                     data-active={active || undefined}
@@ -127,6 +129,11 @@ export const ChatMinimapItem = ({ active = false, className, description, title,
             >
                 <rect fill="currentColor" height="2" width="24" />
             </svg>
+            {description ? (
+                <span className="sr-only" id={descriptionId}>
+                    {description}
+                </span>
+            ) : null}
         </HoverCardTrigger>
     );
 };

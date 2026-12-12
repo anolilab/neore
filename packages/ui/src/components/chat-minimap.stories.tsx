@@ -73,7 +73,7 @@ export const CurrentTurnIsMarked: Story = {
 export const PreviewOnHover: Story = {
     play: async ({ canvas }) => {
         await userEvent.hover(canvas.getByRole("button", { name: /turn 2/ }));
-        await waitFor(() => expect(screen.getByText("Today, 9:14 AM")).toBeVisible());
+        await waitFor(() => expect(screen.getByText("Show me the migration for the new column")).toBeVisible());
     },
 };
 
@@ -81,6 +81,6 @@ export const PreviewOnKeyboardFocus: Story = {
     play: async ({ canvas }) => {
         await userEvent.tab();
         await expect(canvas.getByRole("button", { name: /turn 1/ })).toHaveFocus();
-        await waitFor(() => expect(screen.getByText("Today, 9:02 AM")).toBeVisible());
+        await waitFor(() => expect(screen.getByText("How do I rotate the signing key without downtime?")).toBeVisible());
     },
 };
