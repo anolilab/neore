@@ -126,7 +126,7 @@ describe(commitAndPush, () => {
 
         const [push] = pushes.calls;
 
-        expect(push?.slice(push.indexOf("push"))).toStrictEqual(["push", "--no-follow-tags", "--", REMOTE, `${result.sha}:refs/heads/feature`]);
+        expect(push?.slice(push.indexOf("push"))).toStrictEqual(["push", "--no-follow-tags", "--recurse-submodules=no", "--", REMOTE, `${result.sha}:refs/heads/feature`]);
         expect(push?.join(" ")).not.toMatch(FORCE_OR_TAGS);
         expect(detailOf(result)).toBe(`feature\t${result.sha}\t${REMOTE}`);
     });
@@ -309,6 +309,20 @@ describe(commitAndPush, () => {
         const pushes: Pushes = { calls: [] };
 
         await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(HOOK_CHANGED_COMMIT);
+        expect(pushes.calls).toHaveLength(0);
+    });
+
+    it("does not push a commit a hook has narrowed to fewer of the chosen files", async () => {
+        const folder = await makeRepo();
+        const hook = path.join(folder, ".git", "hooks", "pre-commit");
+
+        await writeFile(hook, "#!/bin/sh\ngit reset -q HEAD -- a.txt\n", { mode: 0o755 });
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+        await writeFile(path.join(folder, "src", "b.txt"), "changed too\n");
+
+        const pushes: Pushes = { calls: [] };
+
+        await expect(commitAndPush(request(folder, { paths: ["a.txt", "src/b.txt"] }), withPush(pushes))).rejects.toThrow(HOOK_CHANGED_COMMIT);
         expect(pushes.calls).toHaveLength(0);
     });
 

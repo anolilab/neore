@@ -506,25 +506,30 @@ const stageAndCommit = async (run: Run, folder: string, request: CommitRequest):
     const after = await run(["rev-parse", "HEAD"]);
     const sha = after.stdout.trim();
 
-    await requireOnlyTheseFiles(run, { parent: before.stdout.trim(), paths: request.paths, sha });
+    await requireOnlyTheseFiles(run, { expected: changes.all, parent: before.stdout.trim(), paths: request.paths, sha });
 
     return sha;
 };
 
 /**
  * The commit that was made is the one that was asked for: one commit on the parent it started from, holding only the chosen files. A hook
- * runs after the check of what is staged and can add a file or make a commit of its own; such a commit stays here and is not pushed.
+ * runs after the check of what is staged and can add a file, drop one or make a commit of its own; such a commit stays here and is not pushed.
  */
-const requireOnlyTheseFiles = async (run: Run, commit: { parent: string; paths: ReadonlyArray<string>; sha: string }): Promise<void> => {
+const requireOnlyTheseFiles = async (
+    run: Run,
+    commit: { expected: ReadonlyArray<string>; parent: string; paths: ReadonlyArray<string>; sha: string },
+): Promise<void> => {
     const parents = await run(["rev-list", "--parents", "-n", "1", commit.sha]);
     const changed = await run(["diff-tree", "--no-commit-id", "--name-only", "-r", "--no-renames", "-z", commit.sha]);
     const chosen = new Set(commit.paths);
+    const names = new Set(changed.stdout.split("\0").filter((name) => name !== ""));
 
     if (
         parents.code !== 0 ||
         changed.code !== 0 ||
         parents.stdout.trim() !== `${commit.sha} ${commit.parent}` ||
-        changed.stdout.split("\0").some((name) => name !== "" && !chosen.has(name))
+        [...names].some((name) => !chosen.has(name)) ||
+        commit.expected.some((name) => !names.has(name))
     ) {
         throw new Error(HOOK_CHANGED_COMMIT);
     }
@@ -573,7 +578,7 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
     const sha = await stageAndCommit(run, folder, request);
 
     // To the address that was checked, as a literal, and not to the name `origin`: a plain push of this branch, no force, no tags.
-    const pushed = await run(["push", "--no-follow-tags", "--", remote, `${sha}:refs/heads/${branch}`], { untilDeadline: true });
+    const pushed = await run(["push", "--no-follow-tags", "--recurse-submodules=no", "--", remote, `${sha}:refs/heads/${branch}`], { untilDeadline: true });
 
     if (pushed.code !== 0) {
         throw new Error(PUSH_FAILED);

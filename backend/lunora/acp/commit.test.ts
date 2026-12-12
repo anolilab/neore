@@ -110,6 +110,8 @@ const rows = async (table: string, where: Row = {}): Promise<Row[]> =>
 
 const commitCalls = async () => await rows("deviceCalls", { toolName: "acp_commit" });
 
+const TOO_LONG = /args\.message: .*length <= 4096/u;
+
 const start = async (threadId: string, input: { message?: string; paths?: string[] } = {}, userId = ownerId) =>
     await as(userId).mutation(commit.commitAndPush as never, { message: MESSAGE, paths: PATHS, ...input, threadId } as never);
 
@@ -213,7 +215,7 @@ describe("commitAndPush", () => {
 
         await expect(start(threadId, { paths: [] })).rejects.toThrow("Name 1 to 200 files");
         await expect(start(threadId, { paths: Array.from({ length: 201 }, (_, index) => `f${String(index)}.ts`) })).rejects.toThrow("Name 1 to 200 files");
-        await expect(start(threadId, { message: "a".repeat(4097) })).rejects.toThrow();
+        await expect(start(threadId, { message: "a".repeat(4097) })).rejects.toThrow(TOO_LONG);
         expect(await commitCalls()).toHaveLength(0);
     });
 
@@ -291,7 +293,11 @@ describe("commitAndPush", () => {
         await as(ownerId).mutation(devices.claimDeviceCall as never, { callId, claimId: "window-1", deviceId: device.deviceId } as never);
         await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { deadline: Date.now() - 1, status: "pending" }));
 
-        await expect(start(threadId)).resolves.toHaveProperty("callId");
+        const second = await start(threadId);
+
+        expect(second).toMatchObject({ sent: true });
+        expect((second as { callId: string }).callId).not.toBe(callId);
+        expect(await commitCalls()).toHaveLength(2);
     });
 
     it("does not count a commit nobody claimed within the claim window", async () => {
@@ -299,7 +305,11 @@ describe("commitAndPush", () => {
         const { callId } = (await start(threadId)) as { callId: string };
 
         await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { createdAt: Date.now() - ACP_CLAIM_WINDOW_MS - 1 }));
-        await expect(start(threadId)).resolves.toHaveProperty("callId");
+        const second = await start(threadId);
+
+        expect(second).toMatchObject({ sent: true });
+        expect((second as { callId: string }).callId).not.toBe(callId);
+        expect(await commitCalls()).toHaveLength(2);
     });
 });
 

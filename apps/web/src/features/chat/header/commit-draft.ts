@@ -88,29 +88,37 @@ const textOf = (message: DraftMessage): string =>
 
 const isPlain = (value: unknown, max: number): value is string => typeof value === "string" && value.trim() !== "" && value.length <= max;
 
+/** The json object at the start of a fenced block: it ends at a closing fence that leaves valid json, so a fence inside a string is not the end. */
+const jsonBefore = (part: string): Record<string, unknown> | undefined => {
+    let end = part.indexOf("```");
+
+    while (end !== -1) {
+        try {
+            return JSON.parse(part.slice(0, end)) as Record<string, unknown>;
+        } catch {
+            end = part.indexOf("```", end + 1);
+        }
+    }
+
+    return undefined;
+};
+
 /** The commit and pull request text in an agent's reply: its last fenced json block of the exact shape, or `undefined`. */
 export const parseDraft = (text: string): CommitDraft | undefined => {
-    // Each part after an opening fence, up to the next fence.
-    const blocks = text
-        .split("```json")
-        .slice(1)
-        .map((part) => part.split("```", 1)[0] ?? "");
+    const parts = text.split("```json").slice(1);
 
-    for (const block of blocks.toReversed()) {
-        try {
-            const value = JSON.parse(block) as Record<string, unknown>;
+    for (const part of parts.toReversed()) {
+        const value = jsonBefore(part);
 
-            if (
-                isPlain(value.commit, COMMIT_MESSAGE_MAX) &&
-                commitMessageFits(value.commit) &&
-                isPlain(value.title, PULL_REQUEST_TITLE_MAX) &&
-                typeof value.body === "string" &&
-                value.body.length <= PULL_REQUEST_BODY_MAX
-            ) {
-                return { body: value.body.trim(), commit: value.commit.trimEnd(), title: value.title.trim() };
-            }
-        } catch {
-            // Not json: an earlier block may be.
+        if (
+            value !== undefined &&
+            isPlain(value.commit, COMMIT_MESSAGE_MAX) &&
+            commitMessageFits(value.commit) &&
+            isPlain(value.title, PULL_REQUEST_TITLE_MAX) &&
+            typeof value.body === "string" &&
+            value.body.length <= PULL_REQUEST_BODY_MAX
+        ) {
+            return { body: value.body.trim(), commit: value.commit.trimEnd(), title: value.title.trim() };
         }
     }
 

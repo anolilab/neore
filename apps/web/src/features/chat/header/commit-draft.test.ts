@@ -83,6 +83,13 @@ describe(commitMessageFits, () => {
 });
 
 describe(parseDraft, () => {
+    it("reads a description that holds a code fence of its own", () => {
+        const body = `Steps:\n${FENCE}sh\npnpm test\n${FENCE}\nDone.`;
+        const json = JSON.stringify({ body, commit: "fix: a", title: "Fix a" });
+
+        expect(parseDraft(reply(json))).toStrictEqual({ body, commit: "fix: a", title: "Fix a" });
+    });
+
     it("ignores an agent's commit message that is over the size in bytes", () => {
         const json = JSON.stringify({ body: "", commit: "€".repeat(1400), title: "t" });
 
