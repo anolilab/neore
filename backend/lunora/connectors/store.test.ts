@@ -8,7 +8,7 @@
  * rather than through `saveConnectorGrant`, whose definition lookup is D1.
  */
 import { lunoraTest } from "@lunora/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
 import {
@@ -167,6 +167,23 @@ describe("grant lifecycle", () => {
 
         expect(grant).not.toBeNull();
         expect(grant.connectorSlug).toBeUndefined();
+    });
+
+    it("still hands over the verified grant, without a slug, when the catalog cannot be read, so a disconnect revokes and clears it", async () => {
+        const connectorId = await seedGrant();
+        const grant = await harness.run(async (context: any) => {
+            const lookup = vi.spyOn(context.db.connectorDefinitions, "findFirst").mockRejectedValue(new Error("catalog down"));
+            const found = await context.runQuery(getOwnedConnectorGrant, { connectorId, userId: "alice" });
+
+            expect(lookup).toHaveBeenCalledTimes(1);
+
+            return found;
+        });
+
+        expect(grant).toMatchObject({ encryptedTokens: "c1:first" });
+        expect(grant.connectorSlug).toBeUndefined();
+        await expect(mutate(harness, clearConnectorGrant, { connectorId, userId: "alice" })).resolves.toBe(true);
+        await expect(rowOf(connectorId)).resolves.toMatchObject({ status: "disconnected" });
     });
 
     it("disconnect drops every secret, and only for the owner", async () => {

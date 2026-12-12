@@ -681,6 +681,8 @@ const FilesTabContent = ({
                         : t`An earlier revision is shown; the latest could not be loaded.`}
                 </p>
             )}
+            {/* The list stayed at another comparison than the pull request's after it was asked for again: it is read once more on request. */}
+            {files.stuckOnOther && !failure && !files.isFetching && retryButton}
             {leftOut > 0 && (
                 <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="note">
                     {t`The host lists at most ${plural(fileLimit, { one: "# file", other: "# files" })} for one change. ${plural(leftOut, { one: "# more is not shown here.", other: "# more are not shown here." })}`}

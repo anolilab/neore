@@ -304,7 +304,15 @@ export const getOwnedConnectorGrant = internalQuery
             return null;
         }
 
-        const definition = await ctx.db.connectorDefinitions.findFirst({ where: { _id: row.connectorDefinitionId } });
+        // The slug only says which connector this is. The grant was verified above and clearing it needs no catalog, so a catalog that
+        // cannot be read leaves the slug out (which a disconnect treats as possibly backing Develop) instead of keeping the credentials.
+        let definition: { slug: string } | null = null;
+
+        try {
+            definition = await ctx.db.connectorDefinitions.findFirst({ where: { _id: row.connectorDefinitionId } });
+        } catch {
+            // The slug stays unknown.
+        }
 
         return {
             ...(definition && { connectorSlug: definition.slug }),

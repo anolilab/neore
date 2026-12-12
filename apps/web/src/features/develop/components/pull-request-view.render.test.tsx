@@ -48,7 +48,10 @@ vi.mock("../lib/use-develop", () => {
             denials.set(owner, { at, status });
         },
         usePullRequest: () => {
-            return { dataUpdatedAt: 1, ...pull.current };
+            const current = { dataUpdatedAt: 1, ...pull.current } as { dataUpdatedAt: number };
+
+            // The count of reads answered, which follows the test's own marks of "a newer response".
+            return { ...current, response: { count: current.dataUpdatedAt, query: undefined } };
         },
     };
 });

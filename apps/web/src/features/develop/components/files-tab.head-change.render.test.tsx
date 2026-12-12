@@ -7,7 +7,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { endDevelopGrant } from "../lib/use-develop";
+import { createDraftEditStore } from "./draft-edits";
 import FilesTab from "./files-tab";
+import { createNewCommentStore } from "./new-comment-session";
 
 const { draft, getFiles, saveComment, setViewed, viewed } = vi.hoisted(() => {
     return { draft: { data: undefined as unknown }, getFiles: vi.fn(), saveComment: vi.fn(), setViewed: vi.fn(), viewed: { on: false } };
@@ -79,6 +82,11 @@ const HEAD_B = "b".repeat(40);
 const PULL = "https://github.com/octo/hello/pull/7";
 const file = { additions: 1, deletions: 0, patch: "@@ -1,1 +1,1 @@\n+new\n", patchState: "full", path: "src/a.ts", previousPath: null, status: "modified" };
 
+/** The stores a view above the tab keeps, when a test leaves the tab and comes back to it. */
+const kept: { stores: { draftEdits: ReturnType<typeof createDraftEditStore>; newComments: ReturnType<typeof createNewCommentStore> } | undefined } = {
+    stores: undefined,
+};
+
 /** What the tab last asked for: a page the host answers is stamped with the comparison at the time it is read. */
 const asked = { base: "main", head: "" };
 
@@ -136,6 +144,7 @@ const TabUnderTest = ({ baseBranch, headSha, reviewable }: { baseBranch: string;
         leftOut={0}
         pullUrl={PULL}
         showDiff
+        stores={kept.stores}
     />
 );
 
@@ -154,11 +163,21 @@ const openOnHeadA = async (reviewable = true) => {
 
     fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
 
-    return { rerenderAt: (headSha: string, baseBranch = "main") => view.rerender(wrapper(headSha, baseBranch)) };
+    return {
+        // Leaves the tab (the view above it stays, with the text typed in it) and opens it again.
+        leaveAndReturnAt: (headSha: string) => {
+            view.rerender(<QueryClientProvider client={client}>{null}</QueryClientProvider>);
+            view.rerender(wrapper(headSha, "main"));
+        },
+        rerenderAt: (headSha: string, baseBranch = "main") => view.rerender(wrapper(headSha, baseBranch)),
+    };
 };
 
 describe("FilesTab: the head changes while the list is on screen", () => {
     beforeEach(() => {
+        // A denial outlives a tab: one test's must not stand for the next one's.
+        endDevelopGrant();
+        kept.stores = undefined;
         getFiles.mockReset();
         saveComment.mockReset();
         draft.data = undefined;
@@ -1130,6 +1149,26 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             await screen.findByText(FALLBACK_NOTE);
             fireEvent.click(screen.getByRole("button", { name: "Try again" }));
             await screen.findByText("Rate limited");
+            fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+
+            expect(await screen.findByText(COMMENT_NOT_ADDED)).toBeTruthy();
+            expect(saveComment).not.toHaveBeenCalled();
+        });
+
+        it("keeps a kept-apart composer from saving when Files is left and opened again after a denial and a rate-limited retry", async () => {
+            saveComment.mockClear();
+            kept.stores = { draftEdits: createDraftEditStore(), newComments: createNewCommentStore() };
+
+            const { leaveAndReturnAt, rerenderAt } = await typeOnHeadA();
+
+            getFiles.mockResolvedValueOnce({ status: "forbidden" }).mockResolvedValueOnce({ status: "rate_limited" });
+            rerenderAt(HEAD_B);
+            await screen.findByText(FALLBACK_NOTE);
+            fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+            await screen.findByText("Rate limited");
+
+            leaveAndReturnAt(HEAD_B);
+            await screen.findByText(FALLBACK_NOTE);
             fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
 
             expect(await screen.findByText(COMMENT_NOT_ADDED)).toBeTruthy();

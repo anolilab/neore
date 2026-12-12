@@ -10,7 +10,11 @@ const { getFiles } = vi.hoisted(() => {
 });
 
 vi.mock("@neore/backend/api", () => {
-    return { api: { source_control: { functions: { getPullRequestCommits: "getPullRequestCommits", getPullRequestFiles: "getPullRequestFiles" } } } };
+    return {
+        api: {
+            source_control: { functions: { getInbox: "getInbox", getPullRequestCommits: "getPullRequestCommits", getPullRequestFiles: "getPullRequestFiles" } },
+        },
+    };
 });
 vi.mock("@/features/auth/hooks/use-auth-session", () => {
     return {
@@ -23,7 +27,7 @@ vi.mock("@/lib/lunora/crpc", () => {
     return { createLunoraActionQueryOptions: vi.fn(), useAction: () => getFiles, useCRPC: vi.fn(), useLunora: vi.fn() };
 });
 
-const { endDevelopGrant, usePullRequestCommits, usePullRequestFiles } = await import("./use-develop");
+const { endDevelopGrant, useInbox, usePullRequestCommits, usePullRequestFiles } = await import("./use-develop");
 
 const address = { number: 7, repository: "octo/hello" };
 
@@ -878,6 +882,8 @@ describe("usePullRequestFiles", () => {
             await result.current.refetch();
         });
         await waitFor(() => expect(result.current.error?.message).toBe("network"));
+        // The retry that failed another way does not bring the commits back, in the view that read them.
+        expect(result.current.denial).toBe("signed_out");
         unmount();
 
         // The query still holds the commit rows read before the denial; the reopened view must not be handed them as readable.
@@ -1035,35 +1041,6 @@ describe("usePullRequestFiles", () => {
         renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
 
         await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] }));
-    });
-
-    it("keeps reporting the denial when Try again then fails another way, so the commits read before it stay hidden", async () => {
-        getFiles.mockReset();
-        getFiles
-            .mockResolvedValueOnce({
-                commits: [{ sha: "c1" }],
-                comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) },
-                hasMore: true,
-                page: 1,
-                status: "ok",
-            })
-            .mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "UNAUTHORIZED" }))
-            .mockRejectedValueOnce(new Error("network"));
-
-        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: new QueryClient() }, children);
-        const { result } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
-
-        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
-        await act(async () => {
-            await result.current.fetchNextPage();
-        });
-        await waitFor(() => expect(result.current.denial).toBe("signed_out"));
-        await act(async () => {
-            await result.current.refetch();
-        });
-        await waitFor(() => expect(result.current.error?.message).toBe("network"));
-
-        expect(result.current.denial).toBe("signed_out");
     });
 
     it("hides the commits again when access is restored and then denied the same way on the same comparison, and a retry then fails another way", async () => {
@@ -1260,5 +1237,93 @@ describe("usePullRequestFiles", () => {
 
         expect(getFiles).toHaveBeenCalledTimes(2);
         expect(result.current.loadedHeadSha).toBe("z".repeat(40));
+    });
+
+    it("shows no inbox rows once the grant they were read under ends for the account, whatever else is mounted", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ hasMore: false, items: [{ title: "Private change" }], page: 1, status: "ok" })
+            .mockResolvedValue({ status: "not_connected" });
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result } = renderHook(() => useInbox("mine"), { wrapper });
+
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ items: [{ title: "Private change" }] }));
+
+        // What the connector disconnect does: the cached reads go, and the grant ends.
+        act(() => {
+            endDevelopGrant(["user"]);
+            client.removeQueries({ queryKey: ["develop", "user"] });
+        });
+        await waitFor(() => expect(result.current.data?.pages[0]).not.toMatchObject({ items: [{ title: "Private change" }] }));
+    });
+
+    it("asks again for a list at another comparison after an earlier ask was answered, and offers Try again once the ask did not help", async () => {
+        const other = { ...page("other.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "z".repeat(40) } };
+        const own = { ...page("own.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) } };
+
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce(other).mockResolvedValueOnce(own);
+
+        const { result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ headSha: "a".repeat(40) }));
+        expect(getFiles).toHaveBeenCalledTimes(2);
+        expect(result.current.stuckOnOther).toBe(false);
+
+        // A later refresh of the same key is answered at another comparison again: it is asked for once more, not left on the wrong patch.
+        getFiles.mockResolvedValueOnce(other).mockResolvedValueOnce(other);
+        await act(async () => {
+            await result.current.refetch();
+        });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(4));
+        await waitFor(() => expect(result.current.stuckOnOther).toBe(true));
+
+        // Try again reads from page one, and ends the stuck state once the list is the key's own.
+        getFiles.mockResolvedValueOnce(own);
+        await act(async () => {
+            await result.current.retry();
+        });
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ headSha: "a".repeat(40) }));
+
+        expect(result.current.stuckOnOther).toBe(false);
+    });
+
+    it("shows the restored commits when access comes back in a response stamped with the very time of the one held at the denial", async () => {
+        const now = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+        const first = {
+            commits: [{ sha: "c1" }],
+            comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) },
+            hasMore: true,
+            page: 1,
+            status: "ok",
+        };
+
+        try {
+            getFiles.mockReset();
+            getFiles
+                .mockResolvedValueOnce(first)
+                .mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "UNAUTHORIZED" }))
+                // Access is back; the clock has not moved.
+                .mockResolvedValueOnce(first);
+
+            const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: new QueryClient() }, children);
+            const { result } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+            await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+            await act(async () => {
+                await result.current.fetchNextPage();
+            });
+            await waitFor(() => expect(result.current.denial).toBe("signed_out"));
+            await act(async () => {
+                await result.current.refetch();
+            });
+            await waitFor(() => expect(result.current.denial).toBeUndefined());
+
+            expect(result.current.data?.pages[0]).toMatchObject({ commits: [{ sha: "c1" }] });
+        } finally {
+            now.mockRestore();
+        }
     });
 });

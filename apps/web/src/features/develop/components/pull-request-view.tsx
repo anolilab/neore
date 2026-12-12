@@ -77,9 +77,9 @@ const PullRequestView = ({
     // A read that threw because access is gone (the session ended, or the host refuses) leaves nothing of the page to show or to keep.
     const thrownDenial = pull.isError ? codedDenial(pull.error) : undefined;
     // The denial is remembered beyond this view (a reopened one finds the query still holding the response from before it), and holds
-    // until a read brings a response newer than the one held then, whatever the failures in between.
-    const heldAt = pull.dataUpdatedAt;
-    const remembered = pullDenialOf(owner, heldAt);
+    // until a read brings a response after the one held then, whatever the failures in between.
+    const held = pull.response;
+    const remembered = pullDenialOf(owner, held.count, held.query);
 
     // A response that names the account it was read under is shown only to that account: the session the page holds can have moved on.
     const foreign = pull.data?.status === "ok" && pull.data.readAs !== undefined && userId !== undefined && pull.data.readAs !== userId;
@@ -98,9 +98,9 @@ const PullRequestView = ({
 
     useEffect(() => {
         if (thrownDenial !== undefined) {
-            rememberPullDenial(owner, heldAt, thrownDenial);
+            rememberPullDenial(owner, held.count, thrownDenial, held.query);
         }
-    }, [heldAt, owner, thrownDenial]);
+    }, [held.count, held.query, owner, thrownDenial]);
 
     if (thrownDenial !== undefined || remembered !== undefined) {
         if (heldPage !== undefined) {

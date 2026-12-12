@@ -38,6 +38,11 @@ export const useDevelopUser = (): string | undefined => useAuthSession().data?.u
 export const useDevelopHost = () => {
     const client = useLunora();
     const userId = useDevelopUser();
+
+    // A grant that ends removes the account's cached reads; this render makes the mounted query look its key up again, so it holds
+    // the empty entry that replaced them and not the result it was showing.
+    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declared below, hoisted
+    useDevelopGrant(userId);
     const options = createLunoraActionQueryOptions(client, api.source_control.functions.getDevelopHost, {});
 
     return useQuery({ ...READ, ...options, enabled: userId !== undefined, queryKey: [DEVELOP_QUERY_ROOT, userId, "host"], staleTime: 5 * MINUTE_MS });
@@ -68,6 +73,9 @@ export const useInbox = (section: InboxSection | undefined) => {
     const userId = useDevelopUser();
 
     useWatchedClient(useQueryClient());
+    // As in `useDevelopHost`: the inbox rows (private titles, repositories, authors) go with the grant they were read under.
+    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declared below, hoisted
+    useDevelopGrant(userId);
 
     return useInfiniteQuery({
         ...READ,
@@ -87,14 +95,21 @@ export const usePullRequest = (address: PullRequestAddress | undefined) => {
     const options = createLunoraActionQueryOptions(client, api.source_control.functions.getPullRequest, address as PullRequestAddress);
 
     useWatchedClient(queryClient);
+    // As in `useDevelopHost`: what the mounted read shows goes with the grant it was read under.
+    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declared below, hoisted
+    useDevelopGrant(userId);
 
-    return useQuery({
+    const queryKey = [DEVELOP_QUERY_ROOT, userId, "pull", address];
+    const query = useQuery({
         ...READ,
         ...options,
         enabled: address !== undefined && userId !== undefined,
-        queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address],
+        queryKey,
         staleTime: MINUTE_MS,
     });
+
+    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
+    return { ...query, response: responseOf(queryClient, queryKey) };
 };
 
 /** A later page was read at another comparison than the first: the pages are not combined. */
@@ -187,6 +202,8 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
     });
     const restart = query.isError && query.error instanceof ComparisonChangedError;
     const { dataUpdatedAt, errorUpdatedAt, isFetching } = query;
+    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
+    const response = responseOf(queryClient, queryKey);
     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module constant, read when the effect runs
     const refusedNow = query.data?.pages.flatMap((read) => (ACCESS_REFUSALS.has(read.status) ? [read.status] : []))[0] as FilesFailure | undefined;
     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
@@ -197,15 +214,15 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
     const denialOwner = `${String(userId)}|commits|${keyText}`;
     const refused = deniedNow !== undefined;
     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
-    const denial = deniedNow ?? pullDenialOf(denialOwner, dataUpdatedAt);
+    const denial = deniedNow ?? pullDenialOf(denialOwner, response.count, response.query);
 
     useEffect(() => {
         // Recorded against the response held at the time: a denial after access came back (a newer response) is a new one.
         if (thrownDenial !== undefined) {
             // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module constant, read when the effect runs
-            rememberPullDenial(denialOwner, dataUpdatedAt, thrownDenial);
+            rememberPullDenial(denialOwner, response.count, thrownDenial, response.query);
         }
-    }, [dataUpdatedAt, denialOwner, thrownDenial]);
+    }, [denialOwner, response.count, response.query, thrownDenial]);
 
     // An account that may not read the commits is shown none of them: what was cached for this pull request under other comparisons goes
     // too, so a pull request that returns to one of them does not bring a denied commit back.
@@ -253,20 +270,48 @@ const subscribeGrant = (listener: () => void) => {
 const readGrantOf = (account: string | undefined): number => grantState.all + (account === undefined ? 0 : (grantState.byAccount.get(account) ?? 0));
 
 /**
- * Pull requests a read was refused for with a denial (by account, pull request and grant), and when the response the query held at the
- * time was read. It outlives the view: a reopened view finds the query still holding that response, and must not show it.
+ * Which response a query holds: how many reads it has answered, and which query it is. Responses are ordered by that count, never by
+ * the clock (two answers can share a timestamp, and a clock can run back). A query that was dropped and built again starts counting
+ * over, so the count alone cannot be compared with one from before: the query itself is kept along with it.
  */
-const deniedPulls = new Map<string, { at: number; status: "forbidden" | "signed_out" }>();
+export interface HeldResponse {
+    count: number;
+    query: object | undefined;
+}
 
-export const rememberPullDenial = (owner: string, at: number, status: "forbidden" | "signed_out"): void => {
-    deniedPulls.set(owner, { at, status });
+const responseOf = (queryClient: QueryClient, queryKey: ReadonlyArray<unknown>): HeldResponse => {
+    const query = queryClient.getQueryCache().find({ exact: true, queryKey });
+
+    return { count: query?.state.dataUpdateCount ?? 0, query };
+};
+
+/**
+ * Pull requests a read was refused for with a denial (by account, pull request and grant), and the response the query held at the
+ * time. It outlives the view: a reopened view finds the query still holding that response, and must not show it.
+ */
+const deniedPulls = new Map<string, { at: number; query: WeakRef<object> | undefined; status: "forbidden" | "signed_out" }>();
+
+/** The unresolved file denials by account, pull request and grant (the owner is that triple as JSON). A grant that ends for an account forgets that account's. */
+const deniedFiles = new Map<string, FilesDenial>();
+
+export const rememberPullDenial = (owner: string, at: number, status: "forbidden" | "signed_out", query?: object): void => {
+    deniedPulls.set(owner, { at, query: query === undefined ? undefined : new WeakRef(query), status });
 };
 
 /** The denial recorded for this pull request, unless a read has brought a response since. */
-export const pullDenialOf = (owner: string, dataUpdatedAt: number): "forbidden" | "signed_out" | undefined => {
+export const pullDenialOf = (owner: string, count: number, query?: object): "forbidden" | "signed_out" | undefined => {
     const denial = deniedPulls.get(owner);
 
-    return denial !== undefined && dataUpdatedAt <= denial.at ? denial.status : undefined;
+    if (denial === undefined) {
+        return undefined;
+    }
+
+    // Another query than the one that held the response at the denial holds nothing from before it.
+    if (denial.query !== undefined && denial.query.deref() !== query) {
+        return undefined;
+    }
+
+    return count <= denial.at ? denial.status : undefined;
 };
 
 /** The grant the Develop reads were made under: it changes when a connector that backs Develop is disconnected. */
@@ -312,6 +357,7 @@ const bumpGrant = (remote = false, accounts?: ReadonlyArray<string>): void => {
     if (accounts === undefined || accounts.length === 0) {
         grantState.all += 1;
         deniedPulls.clear();
+        deniedFiles.clear();
     } else {
         const ended = new Set(accounts);
 
@@ -322,6 +368,12 @@ const bumpGrant = (remote = false, accounts?: ReadonlyArray<string>): void => {
             for (const owner of deniedPulls.keys()) {
                 if (owner.startsWith(`${account}|`)) {
                     deniedPulls.delete(owner);
+                }
+            }
+
+            for (const owner of deniedFiles.keys()) {
+                if (owner.startsWith(`[${JSON.stringify(account)},`)) {
+                    deniedFiles.delete(owner);
                 }
             }
         }
@@ -407,6 +459,14 @@ const ACCESS_REFUSALS: ReadonlySet<string> = new Set(["forbidden", "needs_reconn
 /** Why a files read stopped: a page the host refused, or one that threw. */
 type FilesFailure = "forbidden" | "host_error" | "needs_reconnect" | "not_connected" | "not_found" | "rate_limited" | "signed_out";
 
+/** An unresolved denial of access to a pull request's files, with the key it was read under and whether the read stays paused until Try again. */
+interface FilesDenial {
+    failure: FilesFailure;
+    key: string;
+    owner: string;
+    thrown: boolean;
+}
+
 const hasFailedPage = (data: { pages: ReadonlyArray<{ status: string }> }): boolean => data.pages.some((read) => read.status !== "ok");
 
 /** Whether a read holds at least one page the host answered with files: a refusal alone is no list, not even an empty one. */
@@ -428,8 +488,25 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
     const queryKey = filesQueryKey(userId, address, headSha, baseBranch, baseSha);
     const owner = sameAccountAndPullRequestKey(userId, address, grant);
     // Set when a read was answered with a denial, and kept until a read lists a page again: whatever was shown before the denial is
-    // not stood in for the next read (Try again, a push, a retarget) either.
-    const [denied, setDenied] = useState<{ failure: FilesFailure; key: string; owner: string; thrown: boolean } | undefined>();
+    // not stood in for the next read (Try again, a push, a retarget) either. It is kept beyond this tab too (the tab unmounts when the
+    // reviewer leaves Files, and the composer above it stays): a reopened tab finds the denial still standing, whatever the retry before it got.
+    const [denied, setDeniedState] = useState<FilesDenial | undefined>(() => {
+        const earlier = deniedFiles.get(owner);
+
+        // A reopened tab reads again (the denial no longer holds the read back), but nothing is shown or saved until a page is listed.
+        return earlier === undefined ? undefined : { ...earlier, thrown: false };
+    });
+    const setDenied = (next: FilesDenial | undefined | ((current: FilesDenial | undefined) => FilesDenial | undefined)): void => {
+        const value = typeof next === "function" ? next(denied) : next;
+
+        if (value === undefined) {
+            deniedFiles.delete(owner);
+        } else {
+            deniedFiles.set(value.owner, value);
+        }
+
+        setDeniedState(value);
+    };
     const deniedHere = denied?.owner === owner;
     // A coded denial leaves the read with nothing a later read could mistake for a listing, and it is not asked again until Try again.
     const keyText = JSON.stringify(queryKey);
@@ -555,7 +632,8 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
 
     // A list the host reported at another comparison than the key names is asked for once more when the read settles: if the pull request
     // went back to the key's comparison by then (the header never moved), the next answer is the key's own. Once only per key, so a pull
-    // request that stays at the other one is left to the header refresh, which moves the key.
+    // request that stays at the other one is left to the header refresh, which moves the key. The mark ends when the list is the key's
+    // own again, so a later refresh that comes back at another comparison is asked for once more too.
     const retriedMismatch = useRef(new Set<string>());
     const firstLoaded = query.data?.pages[0];
     const mismatched =
@@ -577,6 +655,23 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
         retriedMismatch.current.add(keyText);
         void refetch();
     }, [keyText, mismatched, refetch]);
+
+    const settledOnKey =
+        !query.isFetching &&
+        !query.isError &&
+        !query.isPlaceholderData &&
+        firstLoaded !== undefined &&
+        !mismatched &&
+        query.data?.pages.every((read) => read.status === "ok") === true;
+
+    useEffect(() => {
+        if (settledOnKey) {
+            retriedMismatch.current.delete(keyText);
+        }
+    }, [keyText, query.dataUpdatedAt, settledOnKey]);
+
+    // Asked for once and still at another comparison than the key names: the list is left as it is, and Try again reads it from page one.
+    const stuckOnOther = mismatched && retriedMismatch.current.has(keyText);
 
     const comparisonChanged = query.isError && query.error instanceof ComparisonChangedError;
 
@@ -665,6 +760,8 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
         denied: blocked,
         /** Why the current head's read stopped, whichever list is on screen: a page the host refused, or one that threw. */
         failure,
+        /** Whether the list is at another comparison than the key names, and the read that was asked for again once did not change that. */
+        stuckOnOther,
         loadedBaseBranch: data?.pages[0]?.baseBranch ?? baseBranch,
         loadedBaseSha: data?.pages[0]?.baseSha,
         loadedHeadSha: data?.pages[0]?.headSha ?? headSha,
@@ -677,6 +774,13 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
             if (blocked) {
                 // The read may be asked again, but nothing shown before the denial stands in for it until a page is listed.
                 setDenied((current) => (current === undefined ? current : { ...current, thrown: false }));
+                await queryClient.resetQueries({ queryKey });
+
+                return;
+            }
+
+            if (stuckOnOther) {
+                // The mark stays: the read asked for again by hand is not followed by one asked for by itself, and it ends when the list is the key's own.
                 await queryClient.resetQueries({ queryKey });
 
                 return;
