@@ -65,7 +65,7 @@ import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button";
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
 import { COMPOSER_INPUT, focusComposerWhenMounted } from "@/features/chat/split/focus-composer";
-import { restoreLiveComposerFor } from "@/features/chat/split/pane-state";
+import { paneFocusEpoch, restoreLiveComposerFor } from "@/features/chat/split/pane-state";
 import { showThreadInSplitView } from "@/features/chat/split/split-layout-store";
 import type { NextThread } from "@/features/chat/thread-list/lib/next-thread";
 import { pickNextThread } from "@/features/chat/thread-list/lib/next-thread";
@@ -500,8 +500,12 @@ interface NavigationWatch {
     /** How many navigations have begun since the key press. The command's own is one of them, so more than one is the person's. */
     events: number;
     handedOff: boolean;
+    /** The split view's pane-focus count at the key press (or at the command's own pane selection): a later change is the person's. */
+    paneEpoch: number;
     started: boolean;
     stop: () => void;
+    /** Takes the split view's current pane-focus count as the new baseline. */
+    syncPaneEpoch: () => void;
 }
 
 /** How long the wait for the next thread's composer may last before autofocus comes back anyway (a locked or missing composer never mounts). */
@@ -600,6 +604,8 @@ const openNextThread = async (
         if (isSplit && next.type === "thread") {
             try {
                 await showThreadInSplitView(next.threadId, isCurrent);
+                // The pane the command selected is its own doing, not the person's.
+                watch.syncPaneEpoch();
             } catch {
                 // A saved layout that cannot be read leaves the pane hidden, and the route still opens the chat.
             }
@@ -1765,7 +1771,18 @@ const ComposerInput = ({
         // wait for uploads sends nothing to follow, and leaves no listener behind.
         handleSubmit(false, () => {
             navigationSinceSendRef.current?.stop();
-            const watch: NavigationWatch = { events: 0, handedOff: false, started: false, stop: () => {} };
+            const watch: NavigationWatch = {
+                events: 0,
+                handedOff: false,
+                paneEpoch: paneFocusEpoch(),
+                started: false,
+                stop: () => {},
+                syncPaneEpoch: () => {},
+            };
+
+            watch.syncPaneEpoch = () => {
+                watch.paneEpoch = paneFocusEpoch();
+            };
 
             watch.stop = router.subscribe("onBeforeNavigate", () => {
                 watch.started = true;
@@ -1774,7 +1791,7 @@ const ComposerInput = ({
             navigationSinceSendRef.current = watch;
 
             // The latest press, and no navigation since it: the person's own choice wins over the command's.
-            const isCurrent = (): boolean => !watch.started && navigationSinceSendRef.current === watch;
+            const isCurrent = (): boolean => !watch.started && navigationSinceSendRef.current === watch && paneFocusEpoch() === watch.paneEpoch;
 
             return (outcome) => {
                 const state = composerStateRef.current;

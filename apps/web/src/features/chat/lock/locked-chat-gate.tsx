@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { DEFAULT_MESSAGE_OPTS } from "@/features/chat/core/constants/query-options";
 import { removeStoredDraftsOf } from "@/features/chat/split/composer-drafts";
+import { isHeldSendAndNextKeyRepeat } from "@/features/keyboard/lib/send-and-next-binding";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { ThreadLockDialog } from "./thread-lock-dialog";
@@ -123,7 +124,17 @@ export const LockedChatGate = ({ children, lockedExtras, threadId }: { children:
                     {t`This chat is locked`}
                 </h2>
                 <p className="text-muted-foreground max-w-md text-sm">{t`Enter its passcode to read it in this browser. Closing the tab or staying idle locks it again.`}</p>
-                <Button data-focus-fallback="" onClick={() => setUnlocking(true)} type="button">
+                <Button
+                    data-focus-fallback=""
+                    onClick={() => setUnlocking(true)}
+                    onKeyDown={(event) => {
+                        // A handoff may land here with Enter still held and Ctrl or Cmd already released: that repeat is not a press of this button.
+                        if (isHeldSendAndNextKeyRepeat(event.nativeEvent)) {
+                            event.preventDefault();
+                        }
+                    }}
+                    type="button"
+                >
                     {t`Unlock chat`}
                 </Button>
                 {unlocking && (

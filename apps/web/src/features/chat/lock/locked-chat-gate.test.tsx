@@ -7,8 +7,10 @@
 
 import { currentUnlockProof, forgetAllUnlockProofs, forgetUnlockProof, rememberUnlockProof } from "@neore/client-runtime";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { holdSendAndNextKey, releaseSendAndNextKey } from "@/features/keyboard/lib/send-and-next-binding";
 
 import { LockedChatGate } from "./locked-chat-gate";
 
@@ -110,6 +112,24 @@ afterEach(() => {
 });
 
 describe("a locked chat behind its gate", () => {
+    it("ignores the repeat of the Enter that ran send-and-next on the Unlock button, and takes a fresh Enter", async () => {
+        renderGate();
+        await promptHeading();
+
+        const unlock = screen.getByRole("button", { name: "Unlock chat" });
+
+        holdSendAndNextKey(new KeyboardEvent("keydown", { code: "Enter", ctrlKey: true, key: "Enter" }));
+
+        try {
+            // Ctrl is up, Enter still down: the repeat would click the button.
+            expect(fireEvent.keyDown(unlock, { code: "Enter", key: "Enter", repeat: true })).toBe(false);
+            // A fresh press is not a repeat: the browser may click.
+            expect(fireEvent.keyDown(unlock, { code: "Enter", key: "Enter" })).toBe(true);
+        } finally {
+            releaseSendAndNextKey();
+        }
+    });
+
     it("removes the chat's draft stored before the lock, and leaves the other chats' drafts", async () => {
         draft("thread-1", "secret");
         draft("thread-2", "other");

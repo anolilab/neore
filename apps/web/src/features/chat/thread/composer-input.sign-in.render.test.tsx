@@ -20,6 +20,7 @@ import { requestComposerRestore } from "@/features/chat/core/utils/composer-rest
 import { requestComposerSubmit } from "@/features/chat/core/utils/composer-submit";
 import { clearSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { setDraftBound } from "@/features/chat/split/composer-drafts";
+import { leaveSplitView } from "@/features/chat/split/pane-state";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 import { useSidebarThreadOrderStore } from "@/features/chat/thread-list/stores/sidebar-thread-order-store";
 import { isComposerAutofocusSuppressed, setComposerAutofocusSuppressed } from "@/features/keyboard/lib/send-and-next-binding";
@@ -1501,6 +1502,26 @@ describe("ComposerInput send and next thread", () => {
 
         expect(harness.focusComposer).not.toHaveBeenCalled();
         expect(isComposerAutofocusSuppressed()).toBe(false);
+        expect(harness.router.listeners.size).toBe(0);
+    });
+
+    it("does not move when the person selected another split pane before the send was acknowledged", async () => {
+        const send = deferredSend();
+
+        harness.sendMessage.mockReturnValueOnce(send.promise as never);
+        renderComposer();
+        press();
+        // The URL does not change: the person only moves the live composer to another pane.
+        act(() => {
+            leaveSplitView(undefined, undefined);
+        });
+        await act(async () => {
+            send.resolve({ refused: false, started: true });
+            await send.promise;
+        });
+
+        expect(harness.navigate).not.toHaveBeenCalled();
+        expect(harness.focusComposer).not.toHaveBeenCalled();
         expect(harness.router.listeners.size).toBe(0);
     });
 
