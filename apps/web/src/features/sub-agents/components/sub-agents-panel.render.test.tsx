@@ -175,6 +175,26 @@ describe("sub-agents panel", () => {
         expect(document.activeElement?.textContent).toContain("Live");
     });
 
+    it("moves focus off a Stop that goes when the list updates before the stop is answered", async () => {
+        harness.cancel.mockReturnValue(new Promise(() => {}));
+
+        const live = run({ childThreadId: "child-1", name: "Live", runId: "live" });
+        const { queryClient } = mount([live]);
+        const stop = await screen.findByRole("button", { name: "Stop Live" });
+
+        stop.focus();
+        fireEvent.click(stop);
+        act(() => {
+            queryClient.setQueryData(["listThreadSubAgentRuns"], [{ ...live, state: "cancelled" }]);
+        });
+
+        expect(await screen.findByText("Stopped")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Stop Live" })).toBeNull();
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).not.toBe(document.body);
+        expect(document.activeElement?.textContent).toContain("Live");
+    });
+
     it("keeps Stop focusable and ignores a second press while the stop is pending", async () => {
         harness.cancel.mockReturnValue(new Promise(() => {}));
         mount([run({ name: "Live", runId: "live" })]);

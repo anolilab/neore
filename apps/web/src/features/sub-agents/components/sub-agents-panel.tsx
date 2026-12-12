@@ -13,8 +13,8 @@ import { Button } from "@neore/ui/components/button";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Bot, ChevronDownIcon, ChevronRightIcon, SquareIcon } from "lucide-react";
-import type { FC } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import type { FC, RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { useOpenChatClick } from "@/features/chat/split/use-open-chat";
 import type { PanelRow, PanelRun, PanelRunState } from "@/features/sub-agents/lib/panel-rows";
@@ -22,6 +22,59 @@ import { buildPanelRows, countActiveRuns, isRunActive } from "@/features/sub-age
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
+
+interface StopButtonProps {
+    lineRef: RefObject<HTMLDivElement | null>;
+    name: string;
+    onStopped: () => void;
+    runId: string;
+}
+
+/** Stops one run. It goes when the run ends; focus it held then moves to the run's line, whether the stop's answer or the list's update comes first. */
+const StopButton: FC<StopButtonProps> = ({ lineRef, name, onStopped, runId }) => {
+    const { t } = useLingui();
+    const crpc = useCRPC();
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    const stop = useMutation(
+        crpc.sub_agents.functions.cancelRun.mutationOptions({
+            onError: (error: unknown) => showError(error instanceof Error ? error : t`Could not stop the sub-agent.`),
+            // The list is live, but a subscription that fell back to a one-shot read would keep showing the run as going.
+            onSettled: onStopped,
+        }),
+    );
+
+    useLayoutEffect(() => {
+        const button = buttonRef.current;
+
+        // Runs as the button is removed, while it is still the focused element.
+        return () => {
+            if (document.activeElement === button) {
+                // eslint-disable-next-line react-hooks/exhaustive-deps -- the line is the parent element and outlives this button; its ref is set after this effect first runs, so only the latest node is the one to focus
+                lineRef.current?.focus();
+            }
+        };
+    }, [lineRef]);
+
+    return (
+        <Button
+            aria-disabled={stop.isPending}
+            aria-label={t`Stop ${name}`}
+            className="aria-disabled:opacity-50 any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
+            onClick={() => {
+                // Not `disabled`: a disabled button drops keyboard focus, which a failed Stop would then have lost.
+                if (!stop.isPending) {
+                    stop.mutate({ runId: runId as Id<"subAgentRuns"> });
+                }
+            }}
+            ref={buttonRef}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+        >
+            <SquareIcon aria-hidden="true" />
+        </Button>
+    );
+};
 
 interface RunLineProps {
     onStopped: () => void;
@@ -32,17 +85,7 @@ interface RunLineProps {
 }
 
 const RunLine: FC<RunLineProps> = ({ onStopped, openChat, rootThreadId, run, statusLabel }) => {
-    const { t } = useLingui();
-    const crpc = useCRPC();
     const lineRef = useRef<HTMLDivElement>(null);
-    const stopRef = useRef<HTMLButtonElement>(null);
-    const stop = useMutation(
-        crpc.sub_agents.functions.cancelRun.mutationOptions({
-            onError: (error: unknown) => showError(error instanceof Error ? error : t`Could not stop the sub-agent.`),
-            // The list is live, but a subscription that fell back to a one-shot read would keep showing the run as going.
-            onSettled: onStopped,
-        }),
-    );
     const { childThreadId, name } = run;
 
     return (
@@ -79,35 +122,7 @@ const RunLine: FC<RunLineProps> = ({ onStopped, openChat, rootThreadId, run, sta
                 </Link>
             )}
             <Badge variant={run.state === "failed" ? "destructive" : "secondary"}>{statusLabel}</Badge>
-            {isRunActive(run.state) && (
-                <Button
-                    aria-disabled={stop.isPending}
-                    aria-label={t`Stop ${name}`}
-                    className="aria-disabled:opacity-50 any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
-                    onClick={() => {
-                        // Not `disabled`: a disabled button drops keyboard focus, which a failed Stop would then have lost.
-                        if (!stop.isPending) {
-                            stop.mutate(
-                                { runId: run.runId as Id<"subAgentRuns"> },
-                                {
-                                    // The Stop button goes once the run has ended: focus it was holding moves to the run's own line, which reads out its new state.
-                                    onSuccess: () => {
-                                        if (document.activeElement === stopRef.current) {
-                                            lineRef.current?.focus();
-                                        }
-                                    },
-                                },
-                            );
-                        }
-                    }}
-                    ref={stopRef}
-                    size="icon-sm"
-                    type="button"
-                    variant="ghost"
-                >
-                    <SquareIcon aria-hidden="true" />
-                </Button>
-            )}
+            {isRunActive(run.state) && <StopButton lineRef={lineRef} name={name} onStopped={onStopped} runId={run.runId} />}
         </div>
     );
 };
