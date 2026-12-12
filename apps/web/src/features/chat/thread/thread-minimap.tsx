@@ -71,17 +71,13 @@ const MinimapRail: FC<MinimapRailProps> = ({ className, items, threadId }) => {
             {items.map((item, index) => {
                 const promptNumber = index + 1;
                 const preview = item.preview || t`Attachment only`;
-                // The time since the previous prompt, so a long pause between sends is visible: in the card and in the tick's name.
+                // The time since the previous prompt, so a long pause between sends is visible: in the card, and read out as the tick's description.
                 const gap = minimapGapLabel(items[index - 1]?.createdAt, item.createdAt, (value, unit) => formatters[unit].format(value));
 
                 return (
                     <ChatMinimapItem
                         active={item.id === activeId}
-                        aria-label={
-                            gap
-                                ? t`Jump to prompt ${promptNumber}, ${gap} after the previous prompt: ${preview}`
-                                : t`Jump to prompt ${promptNumber}: ${preview}`
-                        }
+                        aria-label={t`Jump to prompt ${promptNumber}: ${preview}`}
                         description={
                             item.createdAt !== undefined && (
                                 <>

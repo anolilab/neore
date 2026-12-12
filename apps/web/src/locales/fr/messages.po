@@ -19128,10 +19128,6 @@ msgid "Jump to my last message"
 msgstr "Aller à mon dernier message"
 
 #: src/features/chat/thread/thread-minimap.tsx
-msgid "Jump to prompt {promptNumber}, {gap} after the previous prompt: {preview}"
-msgstr "Aller au prompt {promptNumber}, {gap} après le précédent : {preview}"
-
-#: src/features/chat/thread/thread-minimap.tsx
 msgid "Jump to prompt {promptNumber}: {preview}"
 msgstr "Aller au prompt {promptNumber} : {preview}"
 

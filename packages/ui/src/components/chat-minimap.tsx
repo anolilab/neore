@@ -105,7 +105,7 @@ export const ChatMinimapItem = ({ active = false, className, description, title,
                     aria-current={active ? "location" : undefined}
                     aria-describedby={description ? descriptionId : undefined}
                     className={cn(
-                        "text-muted-foreground/80 hover:text-foreground data-active:text-foreground! data-popup-open:text-foreground h-2 w-8 rounded-none px-1 transition-colors any-pointer-coarse:h-11 any-pointer-coarse:w-11 hover:bg-transparent dark:hover:bg-transparent",
+                        "text-muted-foreground/80 hover:text-foreground data-active:text-foreground! data-popup-open:text-foreground h-6 w-8 rounded-none px-1 transition-colors forced-colors:data-active:[&_svg]:h-1 any-pointer-coarse:h-11 any-pointer-coarse:w-11 hover:bg-transparent dark:hover:bg-transparent",
                         ITEM_FALLOFF_CLASS_NAME,
                         side === "left" ? "justify-end rtl:justify-start" : "justify-start rtl:justify-end",
                         className,

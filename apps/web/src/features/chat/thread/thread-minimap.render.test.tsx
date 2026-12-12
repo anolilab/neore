@@ -82,7 +82,6 @@ const FIRST_JUMP = /^Jump to prompt 1: /;
 const SECOND_JUMP = /^Jump to prompt 2/;
 const THIRD_JUMP = /^Jump to prompt 3: /;
 const TIME_OF_SECOND_PROMPT = formatMessageTime(Date.UTC(2026, 11, 1, 12, 0, 0), "en");
-const GAP_JUMP = /^Jump to prompt 2, .* after the previous prompt: Second question$/;
 
 const prompt = (id: string, text: string, hoursAfterStart = 0) => {
     return { _creationTime: BASE_TIME + hoursAfterStart * HOUR, id, role: "user", text };
@@ -133,7 +132,11 @@ describe("ThreadMinimap", () => {
         const nav = screen.getByRole("navigation", { name: "Prompts in this conversation" });
         const buttons = within(nav).getAllByRole("button");
 
-        expect(buttons).toEqual([jumpButton("Jump to prompt 1: First question"), jumpButton(GAP_JUMP), jumpButton("Jump to prompt 3: Third question")]);
+        expect(buttons).toEqual([
+            jumpButton("Jump to prompt 1: First question"),
+            jumpButton("Jump to prompt 2: Second question"),
+            jumpButton("Jump to prompt 3: Third question"),
+        ]);
     });
 
     it("renders nothing below three prompts", () => {
