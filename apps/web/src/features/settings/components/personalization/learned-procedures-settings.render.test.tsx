@@ -409,9 +409,8 @@ describe("LearnedProceduresSettings", () => {
         ];
         renderCard();
 
-        // Waits on plain text first: a role query over forty rows is slow to poll while they render. Rendering them can take longer than
-        // the default one second on a busy runner, so the wait on the condition itself is longer.
-        await screen.findByText("Bot · Docs helper", undefined, { timeout: 8000 });
+        // Waits on plain text first: a role query over forty rows is slow to poll while they render.
+        await screen.findByText("Bot · Docs helper");
 
         const section = screen.getByRole("region", { name: "Bot · Docs helper" });
 
@@ -426,7 +425,7 @@ describe("LearnedProceduresSettings", () => {
         );
         renderCard();
 
-        await screen.findByText("Procedure p-0", undefined, { timeout: 8000 });
+        await screen.findByText("Procedure p-0");
 
         const notices = screen.getAllByRole("status");
 

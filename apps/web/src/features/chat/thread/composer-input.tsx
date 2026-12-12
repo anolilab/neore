@@ -603,8 +603,11 @@ const openNextThread = async (
 
             // A composer that mounted after the focus request gave up takes focus now, unless the person moved it meanwhile.
             const current = document.activeElement;
+            // The split view parks focus on the destination pane's focus button when its own short wait for the composer runs out: that is
+            // where the view put it, not where the person chose to go.
+            const parked = area.current?.querySelector("[data-pane-focus]") ?? null;
 
-            if (editor && [document.body, focusedAtPress, null].includes(current)) {
+            if (editor && [document.body, focusedAtPress, null, parked].includes(current)) {
                 editor.focus();
             }
         };

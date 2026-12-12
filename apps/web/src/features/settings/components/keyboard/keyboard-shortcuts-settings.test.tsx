@@ -203,7 +203,8 @@ describe("KeyboardShortcutsSettings", () => {
         await waitFor(() => {
             expect(field.getAttribute("aria-invalid")).toBe("true");
         });
-        expect(field.getAttribute("aria-describedby")).toBe("archiveThread-error");
+        // The error comes first, then the row's description.
+        expect(field.getAttribute("aria-describedby")).toBe("archiveThread-error archiveThread-description");
         expect(screen.getByRole("alert").id).toBe("archiveThread-error");
     });
 
@@ -265,7 +266,7 @@ describe("KeyboardShortcutsSettings", () => {
                 useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
             });
 
-            expect(describedBy(field)).toBe("");
+            expect(describedBy(field)).not.toContain("current send mode");
         } finally {
             act(() => {
                 useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
@@ -379,6 +380,31 @@ describe("KeyboardShortcutsSettings", () => {
                 useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
             });
         }
+    });
+
+    it("points the field at the row's description, so an active binding still has its guidance", () => {
+        renderSettings();
+
+        const field = screen.getByLabelText("Archive Open Thread");
+
+        expect(field.getAttribute("aria-describedby")).toBe("archiveThread-description");
+    });
+
+    it("lets the stored send-and-next chord stay under another action when the send mode goes back to Enter, and other changes save", async () => {
+        act(() => {
+            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, archiveThread: "ctrl+enter", sendAndNextThread: "ctrl+enter" } });
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+        });
+        renderSettings();
+        // An unrelated change: the shared chord was shared before this save and the editor leaves the command off there.
+        fireEvent.click(screen.getByRole("button", { name: "Record Open Model Picker" }));
+        fireEvent.keyDown(document, { ctrlKey: true, key: "j", shiftKey: true });
+        fireEvent.keyUp(document, { ctrlKey: true, key: "j", shiftKey: true });
+
+        await waitFor(() => {
+            expect((screen.getByRole("button", { name: "Save Shortcuts" }) as HTMLButtonElement).disabled).toBe(false);
+        });
+        expect(screen.queryAllByRole("alert")).toHaveLength(0);
     });
 
     it("refuses a recorded Ctrl+Tab, which the browser takes before the page sees it", () => {

@@ -1123,6 +1123,46 @@ describe("ComposerInput send and next thread", () => {
         });
     });
 
+    it("in the split view, a composer that mounts late takes focus from the pane's focus button, where the view parked it", async () => {
+        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        vi.useFakeTimers();
+
+        const pane = document.createElement("section");
+        const parkedButton = document.createElement("button");
+        const textbox = document.createElement("textarea");
+
+        pane.dataset.paneThreadId = "thread-c";
+        parkedButton.setAttribute("data-pane-focus", "");
+        textbox.setAttribute("role", "textbox");
+        pane.appendChild(parkedButton);
+        document.body.appendChild(pane);
+
+        try {
+            act(() => {
+                parkedButton.focus();
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            act(() => {
+                vi.advanceTimersByTime(16 * 200);
+            });
+            pane.appendChild(textbox);
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).toBe(textbox);
+        } finally {
+            pane.remove();
+            vi.useRealTimers();
+        }
+    });
+
     it("stops waiting for a composer that never mounts, and brings autofocus back", async () => {
         harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
         renderComposer();

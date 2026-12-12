@@ -67,7 +67,21 @@ const keyboardShortcutSchema = z
         const { sendBehavior } = useUIStateStore.getState().preferences;
         const sendValue = context.value.sendAndNextThread;
         // A send-and-next chord the current send mode leaves unbound (the default Cmd/Ctrl+Enter, while Enter does not send) takes nothing.
-        const sendIsLive = Boolean(sendValue) && isValidShortcut(sendValue) && activeSendAndNextChord(sendValue, sendBehavior, {}) !== undefined;
+        const saved = useUIStateStore.getState().keyboardShortcuts as Record<string, string | undefined>;
+        const sendIsAllowed = Boolean(sendValue) && isValidShortcut(sendValue) && activeSendAndNextChord(sendValue, sendBehavior, {}) !== undefined;
+        // Other actions on the send-and-next chord, as the editor sees it (Control and Command are one key there).
+        const sendOwners = sendIsAllowed
+            ? Object.entries(context.value)
+                  .filter(([key, value]) => key !== "sendAndNextThread" && value && editorChordIdentity(value) === editorChordIdentity(sendValue))
+                  .map(([key]) => key)
+            : [];
+        // The chord was already shared when the form opened, so this save does not make it so: a person who switched the send mode back
+        // to Enter finds the stored default under an action that took it meanwhile. The editor leaves the command off there, so the save goes on.
+        const sharedAlready =
+            sendOwners.length > 0 &&
+            sendValue === saved.sendAndNextThread &&
+            sendOwners.every((owner) => context.value[owner as keyof typeof context.value] === saved[owner]);
+        const sendIsLive = sendIsAllowed && !sharedAlready;
 
         for (const [key, value] of Object.entries(context.value)) {
             if (!(value && isValidShortcut(value)) || (key === "sendAndNextThread" && !sendIsLive)) {
@@ -78,13 +92,6 @@ const keyboardShortcutSchema = z
 
             owners.set(identity, [...(owners.get(identity) ?? []), key]);
         }
-
-        // The editor reads Control and Command as one key when it looks for another owner of the send-and-next chord, so this does too.
-        const sendOwners = sendIsLive
-            ? Object.entries(context.value)
-                  .filter(([key, value]) => key !== "sendAndNextThread" && value && editorChordIdentity(value) === editorChordIdentity(sendValue))
-                  .map(([key]) => key)
-            : [];
 
         // A recorded Control chord also answers to Command on a Mac, so the effort commands are judged by what they register.
         // The fixed bindings (audio, list navigation) are not in the form but register at runtime, so they count too.
@@ -99,8 +106,8 @@ const keyboardShortcutSchema = z
         const conflicting = new Set([
             ...[...owners.values()].filter((keys) => keys.length > 1).flat(),
             ...effortConflicts,
-            ...sendOwners,
-            ...(sendOwners.length > 0 ? ["sendAndNextThread"] : []),
+            ...(sendIsLive ? sendOwners : []),
+            ...(sendIsLive && sendOwners.length > 0 ? ["sendAndNextThread"] : []),
         ]);
 
         for (const key of conflicting) {
@@ -397,7 +404,12 @@ const KeyboardShortcutsSettings: FC = () => {
                                     <form.AppField name={key}>
                                         {(field) => {
                                             const isInactive = key === "sendAndNextThread" && inactiveReason(field.state.value) !== undefined;
-                                            const describedBy = [isDuplicate(field.state.meta.errors) && `${key}-error`, isInactive && `${key}-inactive`]
+                                            // The field's own error and inactive notice first, then the row's description: what the shortcut does.
+                                            const describedBy = [
+                                                isDuplicate(field.state.meta.errors) && `${key}-error`,
+                                                isInactive && `${key}-inactive`,
+                                                `${key}-description`,
+                                            ]
                                                 .filter(Boolean)
                                                 .join(" ");
 
@@ -477,6 +489,7 @@ const KeyboardShortcutsSettings: FC = () => {
                                         )}
                                     </>
                                 }
+                                descriptionId={`${key}-description`}
                                 htmlFor={key}
                                 title={shortcutLabels[key]}
                             />
