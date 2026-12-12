@@ -382,6 +382,12 @@ export const REPO_SETUP_FILE = ".neore/setup";
 /** Its output, kept apart from the run log; the agent is pointed at it when setup did not finish. */
 export const SETUP_LOG_PATH = "/tmp/neore-setup.log";
 
+/**
+ * Disk space held back while repository setup runs and freed when it ends. A build that fills the disk then still
+ * leaves room for the key request, the log and the terminal status.
+ */
+const SPACE_RESERVE_PATH = `${RUN_DIR}/space-reserve`;
+
 /** Setup's output passes through this pipe, into {@link SETUP_LOG_PATH} through a bounded collector. */
 const SETUP_FIFO_PATH = `${RUN_DIR}/setup.fifo`;
 
@@ -393,8 +399,6 @@ export const SETUP_TIMEOUT_S = 300;
 
 const CLONE_TIMEOUT_S = 180;
 const INSTALL_TIMEOUT_S = 300;
-/** How long the script waits for the poller (every 4s) to hand over the key. */
-const KEY_WAIT_S = 60;
 /** Exit code of {@link PGREP_NONE_SCRIPT} when pgrep itself reported no process of the setup user. */
 const PGREP_NONE_EXIT = 42;
 /** The same script's exit code when pgrep found one. Any other code (a denial, a failure, a timeout) is neither answer. */
@@ -402,6 +406,7 @@ const PGREP_SOME_EXIT = 43;
 const PGREP_NONE_SCRIPT = `pgrep -u "$1" >/dev/null; r=$?; [ "$r" -eq 1 ] && exit ${String(PGREP_NONE_EXIT)}; [ "$r" -eq 0 ] && exit ${String(PGREP_SOME_EXIT)}; exit 1`;
 /** Setup's output is kept to its last bytes here, so a noisy script cannot fill the sandbox disk. */
 const SETUP_LOG_MAX_BYTES = 1_048_576;
+const SPACE_RESERVE_MB = 16;
 /** Each ownership transfer, and each process kill or scan, is bounded; the loop below tries five times. */
 const CHOWN_TIMEOUT_S = 60;
 const SCAN_TIMEOUT_S = 10;
@@ -478,7 +483,7 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         // Setup's own output is untrusted: each forwarded line carries a plain-text label, so no line of it can be
         // read as an agent event, and the byte cap keeps it well below one poll read.
         `setup_tail() { [ -s ${SETUP_LOG_PATH} ] && { echo 'setup output (last lines; full log: ${SETUP_LOG_PATH})'; tail -n 20 ${SETUP_LOG_PATH} | tail -c ${String(SETUP_TAIL_BYTES)} | { iconv -c -f UTF-8 -t UTF-8 2>/dev/null || tr -cd ${asciiOnly}; } | sed 's/^/setup> /'; echo; }; }`,
-        'setup_stop() { echo "repository setup stopped: $1"; setup_tail; finish setup-failed:repo-setup; }',
+        `setup_stop() { rm -f ${SPACE_RESERVE_PATH}; echo "repository setup stopped: $1"; setup_tail; finish setup-failed:repo-setup; }`,
         `if [ -f ${REPO_SETUP_FILE} ]; then`,
         `  echo ${shellQuote(`$ ${REPO_SETUP_FILE} (repository setup as ${SETUP_USER}, without secrets, up to ${String(SETUP_TIMEOUT_S / 60)} min)`)}`,
         "  git_id=$(stat -c %i:%u .git 2>/dev/null)",
@@ -491,6 +496,7 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         `  if [ -z "$git_id" ]; then skip_reason='the .git directory could not be read'`,
         `  elif [ "$setup_s" -lt ${String(MIN_SETUP_S)} ]; then skip_reason='not enough time was left in the run'`,
         `  elif ! { sudo -n true && command -v pkill && command -v pgrep && ${scannerWorks} && { id -u ${SETUP_USER} || sudo -n useradd -m -s /bin/bash ${SETUP_USER}; } && chmod o+x /home/user && ${distinctIdentity}; } >/dev/null 2>&1; then skip_reason='this sandbox cannot run it as a separate user'`,
+        `  elif ! { fallocate -l ${String(SPACE_RESERVE_MB)}M ${SPACE_RESERVE_PATH} || head -c ${String(SPACE_RESERVE_MB * 1_048_576)} /dev/zero > ${SPACE_RESERVE_PATH}; } 2>/dev/null; then skip_reason='the sandbox has too little free disk space'`,
         // A process the account already has could change the tree while it is handed over.
         `  elif ! { timeout ${String(SCAN_TIMEOUT_S)} sudo -n bash -c ${shellQuote(PGREP_NONE_SCRIPT)} _ ${SETUP_USER}; [ "$?" -eq ${String(PGREP_NONE_EXIT)} ]; }; then skip_reason='a process of the setup account was already running'`,
         "  fi",
@@ -521,7 +527,7 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         "    setup_gone=0",
         `    for _ in 1 2 3 4 5; do timeout ${String(SCAN_TIMEOUT_S)} sudo -n pkill -KILL -u ${SETUP_USER}; sleep 1; timeout ${String(SCAN_TIMEOUT_S)} sudo -n bash -c ${shellQuote(PGREP_NONE_SCRIPT)} _ ${SETUP_USER}; [ "$?" -eq ${String(PGREP_NONE_EXIT)} ] && { setup_gone=1; break; }; done`,
         `    [ "$setup_gone" -eq 1 ] || ${takeBack("could not confirm that its processes ended")}`,
-        '    exec 8>&-; [ -z "$collector" ] || wait "$collector"',
+        `    exec 8>&-; [ -z "$collector" ] || wait "$collector"; rm -f ${SPACE_RESERVE_PATH}`,
         `    timeout ${String(CHOWN_TIMEOUT_S)} sudo -n chown -R ${owner} ${REPO_DIR} || ${takeBack("could not take the working tree back")}`,
         "    git_after=$(stat -c %i:%u .git 2>/dev/null)",
         `    [ -n "$git_after" ] && [ "$git_after" = "$git_id" ] || ${takeBack("the .git directory changed or could not be checked")}`,
@@ -545,6 +551,7 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         '    echo "repository setup skipped: $skip_reason"',
         `    setup_exit=skipped; ${note(`Note: the repository's setup script (${REPO_SETUP_FILE}) was not run (%s); dependencies are not installed.`, '"$skip_reason"')}`,
         "  fi",
+        `  rm -f ${SPACE_RESERVE_PATH}`,
         "fi",
     ];
 };
@@ -584,7 +591,7 @@ export const buildRunScript = (input: {
         `chmod 600 ${PROMPT_PATH}`,
         'BASE_PATH="$PATH"',
         `export PATH=${NPM_PREFIX}/bin:$PATH GIT_TERMINAL_PROMPT=0`,
-        `finish() { echo "$1" > ${RUN_STATUS_PATH}; exit 0; }`,
+        `finish() { rm -f ${SPACE_RESERVE_PATH}; echo "$1" > ${RUN_STATUS_PATH}; exit 0; }`,
         "cd /home/user",
         `echo ${shellQuote(`$ git clone ${input.repo.cloneUrl}${input.branch ? ` (branch ${input.branch})` : ""}`)}`,
         `( if [ -s ${GIT_AUTH_PATH} ]; then export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=${shellQuote(extraheaderKey(input.repo.origin))} GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(cat ${GIT_AUTH_PATH})"; fi; rm -f ${GIT_AUTH_PATH}; timeout ${String(CLONE_TIMEOUT_S)} ${buildCloneCommand(input.repo, input.branch)} ) || { rm -f ${GIT_AUTH_PATH}; finish setup-failed:clone; }`,
@@ -594,9 +601,10 @@ export const buildRunScript = (input: {
         `echo ${shellQuote(`$ install ${label} ${CODING_AGENTS[input.agent].npmVersion}`)}`,
         `timeout ${String(INSTALL_TIMEOUT_S)} bash -c ${shellQuote(buildInstallCommand(input.agent))} > /tmp/neore-install.log 2>&1 || { tail -n 20 /tmp/neore-install.log; finish setup-failed:install; }`,
         ...(input.skipRepoSetup ? [`echo ${shellQuote(`repository setup (${REPO_SETUP_FILE}) skipped for this run`)}`] : repoSetupLines(budgetSeconds)),
-        `[ "$((${String(budgetSeconds)} - SECONDS))" -lt ${String(MIN_AGENT_S + KEY_WAIT_S)} ] && finish agent:${String(TIMEOUT_EXIT_CODE)}`,
-        `touch ${KEY_WANTED_PATH}`,
-        `waited=0; while [ ! -s ${AGENT_KEY_PATH} ]; do [ "$waited" -ge ${String(KEY_WAIT_S)} ] && { ( flock 9; if [ -e ${AGENT_KEY_STAGE_PATH} ]; then echo 'the provider key was staged but could not be published'; else echo 'no provider key arrived in ${String(KEY_WAIT_S)} s'; fi; rm -f ${KEY_WANTED_PATH} ${AGENT_KEY_STAGE_PATH} ${AGENT_KEY_PATH} ) 9> ${KEY_LOCK_PATH}; finish setup-failed:agent-key; }; sleep 1; waited=$((waited + 1)); done`,
+        `[ "$((${String(budgetSeconds)} - SECONDS))" -lt ${String(MIN_AGENT_S)} ] && finish agent:${String(TIMEOUT_EXIT_CODE)}`,
+        // A full disk would fail this write: the space reserved for setup is freed by then, but the failure still gets a cause.
+        `touch ${KEY_WANTED_PATH} || { echo 'could not write the key request: no space left on the sandbox disk?'; finish setup-failed:agent-key; }`,
+        `while [ ! -s ${AGENT_KEY_PATH} ]; do [ "$((${String(budgetSeconds)} - SECONDS))" -le ${String(MIN_AGENT_S)} ] && { ( flock 9; if [ -e ${AGENT_KEY_STAGE_PATH} ]; then echo 'the provider key was staged but could not be published'; else echo 'no provider key arrived before the time of the run was nearly used up'; fi; rm -f ${KEY_WANTED_PATH} ${AGENT_KEY_STAGE_PATH} ${AGENT_KEY_PATH} ) 9> ${KEY_LOCK_PATH}; finish setup-failed:agent-key; }; sleep 1; done`,
         `rm -f ${KEY_WANTED_PATH}; agent_key=$(cat ${AGENT_KEY_PATH}); rm -f ${AGENT_KEY_PATH}`,
         `agent_s=$((${String(budgetSeconds)} - SECONDS)); [ "$agent_s" -lt ${String(MIN_AGENT_S)} ] && finish agent:${String(TIMEOUT_EXIT_CODE)}`,
         `echo ${shellQuote(`$ ${label}`)}`,

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -72,6 +72,7 @@ const CHOWN_TIMEOUT = /timeout (\d+) sudo -n chown -R "\$\(id -u\):\$\(id -g\)" 
 const SCAN_TIMEOUT = /timeout (\d+) sudo -n pkill/u;
 const CLEANUP_ROUNDS = /for _ in ((?:\d ?)+); do timeout/u;
 const UNBOUNDED_PRIVILEGED = /(?<!timeout \d+ )sudo -n (?:chown|pkill)/u;
+const WITHDRAW = /\( flock 9; if \[ -e [^)]*\) 9> \S+key\.lock/u;
 const CASE_END = / ;;$/u;
 const STOP_CALL = /setup_stop '[^']+'/gu;
 const BRANCH_ERROR = /branch/u;
@@ -311,8 +312,8 @@ describe("buildRunScript", () => {
         expect(script.match(/setup_s=\$\(\(1080 - SECONDS - 360\)\)/gu)).toHaveLength(2);
         // After the hand-over, too little time left is a skip with its reason, not a failed script.
         expect(script.lastIndexOf("skip_reason='not enough time was left in the run'")).toBeGreaterThan(script.indexOf("chown -h neore-setup:"));
-        expect(script).toContain('[ "$((1080 - SECONDS))" -lt 90 ] && finish agent:124');
-        expect(script.indexOf('[ "$((1080 - SECONDS))" -lt 90 ]')).toBeLessThan(script.indexOf(`touch ${KEY_WANTED_PATH}`));
+        expect(script).toContain('[ "$((1080 - SECONDS))" -lt 30 ] && finish agent:124');
+        expect(script.indexOf('[ "$((1080 - SECONDS))" -lt 30 ]')).toBeLessThan(script.indexOf(`touch ${KEY_WANTED_PATH}`));
     });
 
     it("keeps the worst-case hand-back, with the key wait and the agent's minimum, inside the time reserved after setup", () => {
@@ -382,9 +383,67 @@ describe("buildRunScript", () => {
         expect(script).toContain("was not run (%s)");
     });
 
+    it("holds disk space back while setup runs, and frees it before the control files are written", () => {
+        const reserve = "/home/user/.neore-run/space-reserve";
+
+        expect(script).toContain(`finish() { rm -f ${reserve}`);
+        expect(script).toContain(`setup_stop() { rm -f ${reserve}`);
+        expect(script).toContain("skip_reason='the sandbox has too little free disk space'");
+        expect(script.indexOf(`fallocate -l 16M ${reserve}`)).toBeLessThan(script.indexOf("chown -h neore-setup:"));
+        expect(script.indexOf(`wait "$collector"; rm -f ${reserve}`)).toBeLessThan(script.indexOf(`touch ${KEY_WANTED_PATH}`));
+        expect(script).toContain("could not write the key request");
+    });
+
+    const LOCKED = 700;
+
+    /** Holds the handoff lock for a while, runs `operation` meanwhile, and reports the files seen while it waited and after. */
+    const underLock = (operation: string, files: string[]): { after: string; during: string } => {
+        const directory = mkdtempSync(join(tmpdir(), "neore-lock-"));
+
+        try {
+            const adapted = operation.replaceAll("/home/user/.neore-run", () => directory);
+            const seen = `for f in ${files.map((file) => `${directory}/${file}`).join(" ")}; do [ -e "$f" ] && printf '%s ' "\${f##*/}"; done; echo`;
+            const output = execFileSync(
+                "/bin/bash",
+                [
+                    "-c",
+                    `cd ${directory}; : > key-wanted; : > agent-key.stage; ( flock 9; sleep 1 ) 9> key.lock & sleep 0.3; ( ${adapted} ) > /dev/null & sleep 0.4; ${seen}; wait; ${seen}`,
+                ],
+                { encoding: "utf8", timeout: 10_000 },
+            );
+            const [during = "", after = ""] = output.split("\n", 2);
+
+            return { after: after.trim(), during: during.trim() };
+        } finally {
+            rmSync(directory, { force: true, recursive: true });
+        }
+    };
+
+    const HAS_FLOCK = ["/usr/bin/flock", "/bin/flock"].some((path) => existsSync(path));
+
+    it.skipIf(NO_BASH || !HAS_FLOCK)("publishes the key only after taking the lock the script withdraws its request under", () => {
+        const { after, during } = underLock(buildKeyPublishCommand(), ["key-wanted", "agent-key.stage", "agent-key"]);
+
+        // While the lock is held, nothing moved; once released, the key was published.
+        expect(during).toBe("key-wanted agent-key.stage");
+        expect(after).toBe("key-wanted agent-key");
+        expect(LOCKED).toBeGreaterThan(0);
+    });
+
+    it.skipIf(NO_BASH || !HAS_FLOCK)("withdraws the key request only after taking the same lock", () => {
+        const withdraw = script.match(WITHDRAW)?.[0] ?? "";
+        const { after, during } = underLock(withdraw, ["key-wanted", "agent-key.stage"]);
+
+        expect(withdraw).toContain("flock 9");
+        expect(during).toBe("key-wanted agent-key.stage");
+        expect(after).toBe("");
+    });
+
     it("says why the key never arrived when it gives up", () => {
         expect(script).toContain("the provider key was staged but could not be published");
-        expect(script).toContain("no provider key arrived in 60 s");
+        expect(script).toContain("no provider key arrived before the time of the run was nearly used up");
+        // The wait is bounded by the run's own budget, not by a fixed window a slow poll can miss.
+        expect(script).toContain('while [ ! -s /home/user/.neore-run/agent-key ]; do [ "$((1080 - SECONDS))" -le 30 ] && {');
     });
 
     it.skipIf(NO_BASH)("never takes the repository as unchanged when stat cannot tell", () => {
@@ -418,13 +477,18 @@ describe("buildRunScript", () => {
         const log = join(directory, "setup.log");
 
         // The 4 KiB cut falls inside a three-byte character.
-        writeFileSync(log, Buffer.from(`${"€".repeat(3000)}\nok\n`));
+        const content = Buffer.from(`${"€".repeat(3000)}x\nok\n`);
+
+        writeFileSync(log, content);
+        // The cut falls inside a character: what a plain byte cut leaves is not valid UTF-8.
+        expect(() => new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(content.subarray(-4096))).toThrow();
 
         try {
             const definition = (script.split("\n").find((line) => line.startsWith("setup_tail()")) ?? "").replaceAll(SETUP_LOG_PATH, () => log);
             const output = execFileSync("/bin/bash", ["-c", `${definition}; setup_tail`]);
 
             expect(() => new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(output)).not.toThrow();
+            expect(output.toString()).toContain("setup> ok");
         } finally {
             rmSync(directory, { force: true, recursive: true });
         }
