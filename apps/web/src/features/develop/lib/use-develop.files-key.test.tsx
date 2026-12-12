@@ -658,4 +658,38 @@ describe("usePullRequestFiles", () => {
         // The page was refused as not the first page's comparison: the read starts over at page one.
         expect(getFiles).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
     });
+
+    it("holds a later page to the list that stayed after a refetch failed, not to the first page that never got in", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ ...page("one.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) }, hasMore: true })
+            .mockResolvedValueOnce({ ...page("two.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) }, hasMore: true, page: 2 })
+            // The refetch: its first page names a new comparison, and its second page fails.
+            .mockResolvedValueOnce({ ...page("new.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "n".repeat(40) }, hasMore: true })
+            .mockRejectedValueOnce(new Error("page 2 failed"))
+            // The next page of the list that stayed.
+            .mockResolvedValueOnce({ ...page("three.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) }, page: 3 });
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result } = renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
+        await act(async () => {
+            await result.current.refetch();
+        });
+        await waitFor(() => expect(result.current.isFetching).toBe(false));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+
+        // The third page matches the list that is on screen: accepted into it, with no restart.
+        await waitFor(() => expect(result.current.data?.pages).toHaveLength(3));
+
+        expect(getFiles).toHaveBeenCalledTimes(5);
+    });
 });

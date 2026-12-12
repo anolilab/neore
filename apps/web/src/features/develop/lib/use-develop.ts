@@ -109,6 +109,9 @@ const subscribeGrant = (listener: () => void) => {
 };
 const readGrant = (): number => grantState.epoch;
 
+/** The grant the Develop reads were made under: it changes when a connector that backs Develop is disconnected. */
+export const useDevelopGrant = (): number => useSyncExternalStore(subscribeGrant, readGrant, readGrant);
+
 /**
  * Ends the grant every mounted Develop read was made under: the lists they keep on screen (the pages kept while a newer revision
  * loads) belong to it and stop showing at once, instead of lingering after the cache is purged.
@@ -201,7 +204,7 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
     const keyText = JSON.stringify(queryKey);
     const keyForRead = keyText;
     // The comparison the first page of the read in progress was read at, for the key it belongs to.
-    // Per key: a response of a read that was superseded (another head asked for since) lands under its own key, never over the current one's.
+    // The first page of the read in progress, per key: a response of a read that was superseded (another head asked for since) lands under its own key, never over the current one's.
     const firstReads = useRef(new Map<string, { baseBranch: string; baseSha: string | undefined; headSha: string }>());
     const baselineOf = (): { baseBranch: string; baseSha: string | undefined; headSha: string } | undefined => {
         const read = firstReads.current.get(keyForRead);
@@ -279,6 +282,18 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
         queryKey,
         staleTime: MINUTE_MS,
     });
+    // The comparison a read's first page names is the baseline of that read only while it runs: once it settles, the list that was
+    // committed (or the one that stays after a failed refetch) is what later pages are held to, not a first page that never got in.
+    const reading = query.isFetching;
+    const { dataUpdatedAt, errorUpdatedAt } = query;
+
+    // A read that ends without a render in between (a quick failure) still moves one of the two times.
+    useEffect(() => {
+        if (!reading) {
+            firstReads.current.delete(keyText);
+        }
+    }, [dataUpdatedAt, errorUpdatedAt, keyText, reading]);
+
     const comparisonChanged = query.isError && query.error instanceof ComparisonChangedError;
 
     useEffect(() => {
