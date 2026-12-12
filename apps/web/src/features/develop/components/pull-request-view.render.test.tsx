@@ -1,12 +1,17 @@
 /** A failed refresh keeps the page a write was made on; only a page that never loaded is replaced by the failure notice. */
 
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import PullRequestView from "./pull-request-view";
 
-const { account, grant, pull } = vi.hoisted(() => {
-    return { account: { current: "user" }, grant: { current: 0 }, pull: { current: {} as Record<string, unknown> } };
+const { account, denials, grant, pull } = vi.hoisted(() => {
+    return {
+        account: { current: "user" },
+        denials: new Map<string, { at: number; status: string }>(),
+        grant: { current: 0 },
+        pull: { current: {} as Record<string, unknown> },
+    };
 });
 
 vi.mock("@lingui/core/macro", () => {
@@ -32,7 +37,17 @@ vi.mock("../lib/use-develop", () => {
         codedDenial: (thrown: unknown) => ((thrown as { code?: string } | undefined)?.code === "UNAUTHORIZED" ? "signed_out" : undefined),
         useDevelopGrant: () => grant.current,
         useDevelopUser: () => account.current,
-        usePullRequest: () => pull.current,
+        pullDenialOf: (owner: string, at: number) => {
+            const denial = denials.get(owner);
+
+            return denial !== undefined && at <= denial.at ? denial.status : undefined;
+        },
+        rememberPullDenial: (owner: string, at: number, status: string) => {
+            denials.set(owner, { at, status });
+        },
+        usePullRequest: () => {
+            return { dataUpdatedAt: 1, ...pull.current };
+        },
     };
 });
 
@@ -118,6 +133,10 @@ const renderAgain = (view: ReturnType<typeof renderView>) =>
     );
 
 describe("PullRequestView refresh failure", () => {
+    beforeEach(() => {
+        denials.clear();
+    });
+
     it("keeps the page and says it may be out of date when a refetch fails", () => {
         pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: true };
         renderView();
@@ -303,10 +322,38 @@ describe("PullRequestView refresh failure", () => {
         expect(screen.queryByText("Saved title")).toBeNull();
         expect(screen.getByText("Failure notice")).toBeTruthy();
 
-        // A read that brings a new response shows it again.
-        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+        // A read that brings a newer response shows it again.
+        pull.current = { dataUpdatedAt: 2, data: { detail, leftOut: [], status: "ok" }, isError: false };
         renderAgain(view);
 
         expect(screen.getByText("Saved title")).toBeTruthy();
+    });
+
+    it("still shows the denial when the view is opened again and the query holds the response from before it", () => {
+        const held = { detail, leftOut: [], status: "ok" };
+
+        pull.current = { data: held, error: { code: "UNAUTHORIZED" }, isError: true };
+
+        const { unmount } = renderView();
+
+        unmount();
+        // Reopened: no thrown error now, but the query still holds the response read before the denial.
+        pull.current = { data: held, isError: false };
+        renderView();
+
+        expect(screen.queryByText("Saved title")).toBeNull();
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+    });
+
+    it("keeps the denial when the query returns a new object that is not a newer read", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, error: { code: "UNAUTHORIZED" }, isError: true };
+
+        const view = renderView();
+
+        // Same read (same time), another object: not a read that succeeded.
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+        renderAgain(view);
+
+        expect(screen.queryByText("Saved title")).toBeNull();
     });
 });
