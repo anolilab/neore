@@ -40,8 +40,30 @@ const COLLABORATOR_READ = [{ organizationId: ORG, policyUserId: OWNER, userId: C
 /** The procedures lists the last continuation read. */
 const listed: unknown[] = [];
 
-const resume = async (extra: { startedBy: string; steerable?: boolean; withProcedures?: boolean }) => {
-    const runQuery = vi.fn(async (reference: unknown) => {
+/** What the last continuation's first step answered for the history it was given (`undefined`: sent as saved). */
+let firstStep: unknown;
+
+/** What a paused run saved before it paused: a memory search that found something. */
+const HISTORY = [
+    {
+        content: [{ input: { query: "allergies" }, toolCallId: "call-1", toolName: "searchMemory", type: "tool-call" }],
+        role: "assistant",
+    },
+    {
+        content: [
+            {
+                output: { type: "json", value: { memories: [{ memory: "The user is allergic to peanuts" }] } },
+                toolCallId: "call-1",
+                toolName: "searchMemory",
+                type: "tool-result",
+            },
+        ],
+        role: "tool",
+    },
+];
+
+const resume = async (extra: { ownerMemoryOn?: boolean; senderUnreadable?: boolean; startedBy: string; steerable?: boolean; withProcedures?: boolean }) => {
+    const runQuery = vi.fn(async (reference: unknown, args: { userId?: string }) => {
         switch (reference) {
             case internal.agent.threads.getThreadInternal: {
                 return { _id: THREAD, organizationId: ORG, userId: OWNER };
@@ -50,7 +72,11 @@ const resume = async (extra: { startedBy: string; steerable?: boolean; withProce
                 return {};
             }
             case internal.auth.functions.getUserPreferencesQuery: {
-                return { backupModels: [], learnedSkillsEnabled: true, memoryEnabled: false, threadSummariesEnabled: false };
+                if (extra.senderUnreadable && args.userId === COLLABORATOR) {
+                    throw new Error("settings unreadable");
+                }
+
+                return { backupModels: [], learnedSkillsEnabled: true, memoryEnabled: extra.ownerMemoryOn !== false, threadSummariesEnabled: false };
             }
             case internal.chat.tool_permissions.getPendingToolApproval: {
                 return { toolName: null };
@@ -66,16 +92,20 @@ const resume = async (extra: { startedBy: string; steerable?: boolean; withProce
         }
     });
     const agent = {
-        approveToolCall: vi.fn(async () => {
-            return {
-                consumeStream: async () => {},
-                fullStream: (async function* none() {})(),
-                order: 2,
-                promptMessageId: "tool-result-1",
-                savedMessages: [],
-                steps: Promise.resolve([]),
-            };
-        }),
+        approveToolCall: vi.fn(
+            async (_ctx: unknown, _thread: unknown, _approval: unknown, streamTextArgs: { prepareStep?: (step: unknown) => Promise<unknown> }) => {
+                firstStep = await streamTextArgs.prepareStep?.({ messages: HISTORY, stepNumber: 0 });
+
+                return {
+                    consumeStream: async () => {},
+                    fullStream: (async function* none() {})(),
+                    order: 2,
+                    promptMessageId: "tool-result-1",
+                    savedMessages: [],
+                    steps: Promise.resolve([]),
+                };
+            },
+        ),
         options: {},
     };
 
@@ -106,6 +136,7 @@ const resume = async (extra: { startedBy: string; steerable?: boolean; withProce
 
 beforeEach(() => {
     listed.length = 0;
+    firstStep = undefined;
     vi.mocked(callOnShard).mockReset();
     vi.mocked(callOnShard).mockResolvedValue({ memoryEnabled: true, resumeInterruptedRuns: true, threadSummariesEnabled: true } as never);
 });
@@ -127,5 +158,47 @@ describe("a tool-approval continuation started by a collaborator", () => {
 
     it("reads nothing across shards when the owner started the turn", async () => {
         expect(await resume({ startedBy: OWNER, steerable: true, withProcedures: true })).toStrictEqual([]);
+    });
+
+    // The owner's chat is replayed on the owner's own opt-in too: a collaborator's grant lapsing leaves the chat the owner's alone.
+    describe("replaying the memory results the paused run saved", () => {
+        const placeholder = { memories: [], unavailable: "not_private" };
+
+        it("withholds them when the owner's memory is off, though the collaborator's is on", async () => {
+            await resume({ ownerMemoryOn: false, startedBy: COLLABORATOR });
+
+            expect(firstStep).toMatchObject({
+                messages: [expect.anything(), { content: [{ output: { type: "json", value: placeholder }, toolCallId: "call-1" }] }],
+            });
+            expect(JSON.stringify(firstStep)).not.toContain("allergic to peanuts");
+        });
+
+        it("sends them as saved when both are on", async () => {
+            await resume({ startedBy: COLLABORATOR });
+
+            expect(firstStep).toBeUndefined();
+        });
+
+        it("withholds them when the collaborator's memory is off and the owner's is on", async () => {
+            vi.mocked(callOnShard).mockResolvedValue({ memoryEnabled: false, resumeInterruptedRuns: true, threadSummariesEnabled: true } as never);
+
+            await resume({ startedBy: COLLABORATOR });
+
+            expect(JSON.stringify(firstStep)).not.toContain("allergic to peanuts");
+        });
+
+        it("withholds them when the collaborator's switches cannot be read at all", async () => {
+            vi.mocked(callOnShard).mockRejectedValue(new Error("shard unreachable"));
+
+            await resume({ senderUnreadable: true, startedBy: COLLABORATOR });
+
+            expect(JSON.stringify(firstStep)).not.toContain("allergic to peanuts");
+        });
+
+        it("lists no procedures of the owner's when the owner's memory is off", async () => {
+            await resume({ ownerMemoryOn: false, startedBy: COLLABORATOR, withProcedures: true });
+
+            expect(listed).toHaveLength(0);
+        });
     });
 });
