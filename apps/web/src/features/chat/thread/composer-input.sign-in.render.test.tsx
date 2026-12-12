@@ -932,14 +932,19 @@ describe("ComposerInput send and next thread", () => {
         harness.mustSignIn = false;
         harness.isStreaming = false;
         harness.threadId = "thread-b";
-        harness.router.listeners.clear();
         harness.sseStreamState = null;
         useSidebarThreadOrderStore.getState().setOrder(["thread-a", "thread-b", "thread-c"]);
         useChatUIStore.getState().setComposerText("ship it");
     });
 
     afterEach(() => {
-        setComposerAutofocusSuppressed(false);
+        // Finish what a test left in flight the way the product does (a later navigation ends a handoff), then require that nothing is
+        // left behind: a hold or a subscriber that survives is a leak in the handoff, not something to reset away.
+        act(() => {
+            startNavigation();
+        });
+        expect(isComposerAutofocusSuppressed()).toBe(false);
+        expect(harness.router.listeners.size).toBe(0);
         harness.threadId = undefined;
         harness.isStreaming = false;
         harness.followUpSteer = false;
@@ -1740,6 +1745,8 @@ describe("ComposerInput send and next thread", () => {
 
         // The gateway has not answered yet: the send is still starting, and the person queues a follow-up with the same key.
         markSendStarting("thread-b");
+        // The real `sendMessage` has cleared the submitting flag by now; the mock does not.
+        useChatUIStore.getState().setIsSubmitting(false);
         useChatUIStore.getState().setComposerText("and this too");
 
         try {
@@ -1750,8 +1757,33 @@ describe("ComposerInput send and next thread", () => {
             });
 
             expect(harness.sendMessage).toHaveBeenCalledOnce();
+            expect(usePromptQueueStore.getState().queues["thread-b"]?.items[0]).toMatchObject({ text: "and this too" });
             expect(harness.navigate).not.toHaveBeenCalled();
             expect(harness.router.listeners.size).toBe(0);
+        } finally {
+            clearSendStarting("thread-b");
+        }
+    });
+
+    it("still hands off from the earlier send when a later press has an empty draft and sends nothing", async () => {
+        const send = deferredSend();
+
+        harness.sendMessage.mockReturnValueOnce(send.promise as never);
+        renderComposer();
+        press();
+        markSendStarting("thread-b");
+        // The first press took the draft; this one finds none.
+        useChatUIStore.getState().setComposerText("");
+
+        try {
+            press();
+            await act(async () => {
+                send.resolve({ refused: false, started: true });
+                await send.promise;
+            });
+
+            expect(harness.sendMessage).toHaveBeenCalledOnce();
+            expect(harness.navigate).toHaveBeenCalledWith({ params: { threadId: "thread-c" }, to: "/chat/$threadId" });
         } finally {
             clearSendStarting("thread-b");
         }

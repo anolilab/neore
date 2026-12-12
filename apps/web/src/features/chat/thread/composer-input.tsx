@@ -1778,11 +1778,18 @@ const ComposerInput = ({
         }
 
         if (isStreaming || isSendStarting(threadId)) {
-            // A follow-up queued while an earlier press's send is still unacknowledged is a plain send: that press's watch ends, so its
-            // outcome cannot move on to the next chat after the follow-up is queued.
-            navigationSinceSendRef.current?.stop();
-            navigationSinceSendRef.current = null;
+            // A follow-up queued or steered while an earlier press's send is still unacknowledged is a plain send: that press's watch ends, so
+            // its outcome cannot move on to the next chat after it. A press that does nothing (an empty draft, a command, a wait for
+            // uploads) leaves the earlier handoff alone.
+            const queued = (): number => (threadId ? (usePromptQueueStore.getState().queues[threadId]?.items.length ?? 0) : 0);
+            const before = queued();
+
             handleSubmit(false);
+
+            if (queued() > before) {
+                navigationSinceSendRef.current?.stop();
+                navigationSinceSendRef.current = null;
+            }
 
             return;
         }
