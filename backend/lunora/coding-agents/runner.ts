@@ -25,6 +25,7 @@ import { formatClaudeStreamLine } from "./agent-output";
 import type { CodingAgentId, CommitAuthor, ParsedRepo, RunStatus } from "./commands";
 import {
     AGENT_KEY_STAGE_PATH,
+    APPROVED_SETUP_PATH,
     agentEnv,
     BASE_INFO_PATH,
     buildAgentPrompt,
@@ -38,6 +39,7 @@ import {
     credentialFor,
     DIFF_MAX_BYTES,
     GIT_AUTH_PATH,
+    isSetupSha,
     KEY_WANTED_MARK,
     parsePullRequestStatus,
     parseRunStatus,
@@ -91,6 +93,8 @@ export interface SandboxProvider {
 
 export interface RunSpec {
     agent: CodingAgentId;
+    /** Git object ids of the repository's `.neore/setup` scripts the user approved; setup runs only for one of them. */
+    approvedSetupShas?: ReadonlyArray<string>;
     branch?: string;
     githubToken?: string;
     prompt: string;
@@ -190,6 +194,9 @@ export const startRun = async (
             throw new Error("Could not create the run directory in the sandbox.");
         }
 
+        const approved = (spec.approvedSetupShas ?? []).filter((sha) => isSetupSha(sha));
+
+        await sandbox.writeFile(APPROVED_SETUP_PATH, approved.map((sha) => `${sha}\n`).join(""));
         await sandbox.startDetached(`bash ${RUN_SCRIPT_PATH} > ${RUN_LOG_PATH} 2>&1 < /dev/null`, {
             cwd: "/home/user",
             envs: agentEnv(spec.agent),

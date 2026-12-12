@@ -57,3 +57,11 @@
   add checks the cap and its project after inserting and takes its row back.
   The task form's run picker (`project-repo-picker.tsx`) reads the picked
   project's list and preselects its default. A run still targets one repository.
+- **Setup approval** — repository setup (`.neore/setup`) runs only for a script a
+  person approved: `approveRepoSetup` stores the repository (clone form) and the
+  script's git object id in `aiUserPreferences.codingAgentSetupApprovals` (capped,
+  server-written). `startRun` writes the approved ids of the run's repository to
+  `APPROVED_SETUP_PATH`; the script hashes `.neore/setup` and skips setup, with a
+  run-log reason naming the id, when the id is not listed. No file means none
+  approved. The web app has no "Approve setup" action yet: it needs the id from the
+  run log line.

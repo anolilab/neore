@@ -383,6 +383,17 @@ export const BASE_INFO_PATH = "/tmp/neore-base";
 /** The repository's own setup script, relative to its root. Executed directly when executable, else with bash. */
 export const REPO_SETUP_FILE = ".neore/setup";
 
+/**
+ * The git object ids of the setup scripts a person approved for this repository, one per line, written by the runner
+ * before the script starts. Setup runs only for a script whose id is listed; a missing or empty file runs none.
+ */
+export const APPROVED_SETUP_PATH = `${RUN_DIR}/approved-setup`;
+
+/** A git object id: what an approval names, and what `git hash-object` prints. */
+export const isSetupSha = (value: string): boolean => SETUP_SHA.test(value);
+
+const SETUP_SHA = /^[\da-f]{40}$/u;
+
 /** Its output, kept apart from the run log; the agent is pointed at it when setup did not finish. */
 export const SETUP_LOG_PATH = "/tmp/neore-setup.log";
 
@@ -491,6 +502,8 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         `if [ -f ${REPO_SETUP_FILE} ]; then`,
         `  echo ${shellQuote(`$ ${REPO_SETUP_FILE} (repository setup as ${SETUP_USER}, without secrets, up to ${String(SETUP_TIMEOUT_S / 60)} min)`)}`,
         "  git_id=$(stat -c %i:%u .git 2>/dev/null)",
+        // What would run, by content: an approval names this id, so a changed script needs a new one.
+        `  setup_sha=$(git hash-object ${REPO_SETUP_FILE} 2>/dev/null)`,
         // What setup may use: the run's budget less what hand-back, the key and the agent still need.
         `  setup_s=$((${String(budgetSeconds)} - SECONDS - ${String(SETUP_RESERVE_S)}))`,
         `  [ "$setup_s" -gt ${String(SETUP_TIMEOUT_S)} ] && setup_s=${String(SETUP_TIMEOUT_S)}`,
@@ -499,6 +512,8 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         "  skip_reason=",
         `  if [ -z "$git_id" ]; then skip_reason='the .git directory could not be read'`,
         `  elif [ "$setup_s" -lt ${String(MIN_SETUP_S)} ]; then skip_reason='not enough time was left in the run'`,
+        // Repository code runs only once a person approved this exact script for this repository; no list means none.
+        `  elif ! { [ -n "$setup_sha" ] && grep -qx "$setup_sha" ${APPROVED_SETUP_PATH}; } 2>/dev/null; then skip_reason="the setup script $setup_sha has not been approved for this repository"`,
         `  elif ! { sudo -n true && command -v pkill && command -v pgrep && ${scannerWorks} && { id -u ${SETUP_USER} || sudo -n useradd -m -s /bin/bash ${SETUP_USER}; } && chmod o+x /home/user && ${distinctIdentity}; } >/dev/null 2>&1; then skip_reason='this sandbox cannot run it as a separate user'`,
         `  elif ! { fallocate -l ${String(SPACE_RESERVE_MB)}M ${SPACE_RESERVE_PATH} || head -c ${String(SPACE_RESERVE_MB * 1_048_576)} /dev/zero > ${SPACE_RESERVE_PATH}; } 2>/dev/null; then skip_reason='the sandbox has too little free disk space'`,
         // A process the account already has could change the tree while it is handed over.

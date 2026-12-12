@@ -27,7 +27,7 @@ import { createRatelimit } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
 import { loadTaskAccount } from "../tasks/account";
 import type { CommitAuthor } from "./commands";
-import { CODING_AGENTS, isValidBranchName, missingKeyMessage, parseRepoUrl, prBranchName, PROMPT_MAX, RUN_TIMEOUT_MS } from "./commands";
+import { CODING_AGENTS, isSetupSha, isValidBranchName, missingKeyMessage, parseRepoUrl, prBranchName, PROMPT_MAX, RUN_TIMEOUT_MS } from "./commands";
 import { repoLabel } from "./repo-label";
 import { PR_BUDGET_MS } from "./runner";
 import { buildSetupFixPrompt, isFixableSetupStep, SETUP_STEP_MAX, setupLogTail } from "./setup-fix";
@@ -896,6 +896,67 @@ export const setCodingAgentCommitIdentity = authMutation
         ctx.log.event("coding_agents.set_commit_identity", { identity });
 
         return null;
+    });
+
+/** Approvals kept per account; the oldest go first. */
+export const MAX_SETUP_APPROVALS = 200;
+
+/**
+ * Approve the `.neore/setup` script of a repository, by its git object id (the run log names it when it skips an
+ * unapproved script). Repository code runs in the sandbox only for an approved id, so a changed script needs a new approval.
+ */
+export const approveRepoSetup = authMutation
+    .use(rateLimit("chat/update"))
+    .input({ repoUrl: v.string(), setupSha: v.string() })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        if (await isAccountDeletionUnderway(ctx, ctx.user.userId)) {
+            throw new LunoraError("FORBIDDEN", "This account is being deleted.");
+        }
+
+        if (!isSetupSha(args.setupSha)) {
+            throw new LunoraError("BAD_REQUEST", "The setup script id must be a 40-character git object id");
+        }
+
+        let repoUrl: string;
+
+        try {
+            ({ cloneUrl: repoUrl } = parseRepoUrl(args.repoUrl));
+        } catch (error) {
+            throw new LunoraError("BAD_REQUEST", error instanceof Error ? error.message : "Invalid repository");
+        }
+
+        const prefs = await ctx.db
+            .query("aiUserPreferences")
+            .withIndex("by_userId", (q) => q.eq("userId", ctx.user.userId))
+            .unique();
+        const approvals = prefs?.codingAgentSetupApprovals ?? [];
+
+        if (approvals.some((entry) => entry.repoUrl === repoUrl && entry.setupSha === args.setupSha)) {
+            return null;
+        }
+
+        const next = [...approvals, { approvedAt: ctx.now, repoUrl, setupSha: args.setupSha }].slice(-MAX_SETUP_APPROVALS);
+
+        await saveAiUserPreferences(ctx.db, prefs, ctx.user.userId, { codingAgentSetupApprovals: next }, ctx.user.activeOrganization?.id ?? null);
+
+        ctx.log.event("coding_agents.approve_setup", { approvals: next.length });
+
+        return null;
+    });
+
+/** The setup script ids `userId` approved for `repoUrl`, oldest first. */
+export const getSetupApprovals = internalQuery
+    .input({ repoUrl: v.string(), userId: v.string() })
+    .output(v.array(v.string()))
+    .query(async ({ args, ctx }) => {
+        const prefs = await ctx.db
+            .query("aiUserPreferences")
+            .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+            .unique();
+        const { cloneUrl } = parseRepoUrl(args.repoUrl);
+
+        return (prefs?.codingAgentSetupApprovals ?? []).filter((entry) => entry.repoUrl === cloneUrl).map((entry) => entry.setupSha);
     });
 
 /**

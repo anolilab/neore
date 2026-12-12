@@ -16,6 +16,9 @@ import {
     isPullRequestStale,
     recordPoll,
     setCodingAgentCommitIdentity,
+    approveRepoSetup,
+    getSetupApprovals,
+    MAX_SETUP_APPROVALS,
     setPullRequestSandbox,
     setupFixStep,
     startSetupFix,
@@ -337,6 +340,71 @@ describe("commit identity", () => {
         const prefs = await harness.run(async (ctx: any) => await ctx.db.query("aiUserPreferences").collect());
 
         expect(prefs).toHaveLength(0);
+    });
+});
+
+describe("setup approval", () => {
+    let harness: ReturnType<typeof lunoraTest>;
+
+    beforeEach(() => {
+        harness = lunoraTest(schema as never);
+    });
+
+    afterEach(() => {
+        harness.close();
+    });
+
+    const as = (userId: string) => harness.withIdentity({ userId } as never);
+    const sha = "a".repeat(40);
+    const approvals = async (userId: string, repoUrl: string) =>
+        await harness.run(async (ctx: any) => await ctx.runQuery(getSetupApprovals, { repoUrl, userId }));
+
+    it("approves a setup script for one repository, once, and only for the exact content", async () => {
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never);
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "https://github.com/Acme/App", setupSha: sha } as never);
+
+        expect(await approvals(USER, "https://github.com/Acme/App")).toEqual([sha]);
+        // Another repository, another script of the same repository, and another user all start unapproved.
+        expect(await approvals(USER, "https://github.com/Acme/Other")).toEqual([]);
+
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: "b".repeat(40) } as never);
+
+        expect(await approvals(USER, "https://github.com/Acme/App")).toEqual([sha, "b".repeat(40)]);
+        expect(await approvals("user-b", "https://github.com/Acme/App")).toEqual([]);
+    });
+
+    it("refuses what is not a git object id or a repository", async () => {
+        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: "HEAD" } as never)).rejects.toThrow();
+        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "not a repo", setupSha: sha } as never)).rejects.toThrow();
+        expect(await approvals(USER, "https://github.com/Acme/App")).toEqual([]);
+    });
+
+    it("keeps the newest approvals when there are too many", async () => {
+        for (let index = 0; index < MAX_SETUP_APPROVALS + 3; index += 1) {
+            await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: index.toString(16).padStart(40, "0") } as never);
+        }
+
+        const kept = await approvals(USER, "https://github.com/Acme/App");
+
+        expect(kept).toHaveLength(MAX_SETUP_APPROVALS);
+        expect(kept).not.toContain("0".repeat(40));
+    });
+
+    it("refuses an approval while the account is being deleted", async () => {
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("gdprRequests", {
+                    requestedAt: 1,
+                    requestType: "deletion",
+                    status: "pending",
+                    userEmail: "user-a@example.com",
+                    userId: USER,
+                }),
+        );
+
+        await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never)).rejects.toThrow(
+            "This account is being deleted.",
+        );
     });
 });
 

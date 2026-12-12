@@ -119,9 +119,12 @@ export const startCodingAgentRun = internalAction
 
         await ctx.runMutation(internal.coding_agents.functions.appendRunLog, { runId, text: `Starting sandbox for ${repo.cloneUrl}\n` });
 
+        const approvedSetupShas = await ctx.runQuery(internal.coding_agents.functions.getSetupApprovals, { repoUrl: claim.repoUrl, userId: claim.userId });
+
         const started = await startRun(
             {
                 agent: claim.agent,
+                approvedSetupShas,
                 ...(claim.branch !== undefined && { branch: claim.branch }),
                 ...(githubToken !== undefined && { githubToken }),
                 prompt: claim.prompt,

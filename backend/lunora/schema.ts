@@ -274,6 +274,9 @@ export const schema = defineSchema({
         // Who a coding-agent pull request's commits are made as: the agent (absent, the default) or the person who
         // started the run, with the agent as co-author. Server-written only (`coding_agents.functions.setCodingAgentCommitIdentity`).
         codingAgentCommitIdentity: v.optional(v.union(v.literal("agent"), v.literal("user"))),
+        // The `.neore/setup` scripts the user approved to run in a coding-agent sandbox: the repository (clone form) and the
+        // git object id of the script, oldest first, capped (`coding_agents.functions.approveRepoSetup`). Server-written only.
+        codingAgentSetupApprovals: v.optional(v.array(v.object({ approvedAt: v.number(), repoUrl: v.string(), setupSha: v.string() }))),
         customAIProviders: v.optional(v.any()),
         customization: v.optional(v.any()),
         customModels: v.optional(v.any()),

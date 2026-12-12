@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import {
     AGENT_KEY_PATH,
+    APPROVED_SETUP_PATH,
     AGENT_KEY_STAGE_PATH,
     buildKeyPublishCommand,
     agentEnv,
@@ -630,6 +631,49 @@ describe("buildRunScript", () => {
         } finally {
             rmSync(directory, { force: true, recursive: true });
         }
+    });
+
+    it("runs the repository's setup only when its exact content was approved, and says so when it was not", () => {
+        const gate = script.split("\n").find((line) => line.includes("has not been approved")) ?? "";
+
+        expect(gate).toContain(`grep -qx "$setup_sha" ${APPROVED_SETUP_PATH}`);
+        expect(script).toContain("setup_sha=$(git hash-object .neore/setup");
+        // Checked before anything is handed to the setup user, and before the account is even created.
+        expect(script.indexOf("has not been approved")).toBeLessThan(script.indexOf("useradd"));
+        expect(script.indexOf("has not been approved")).toBeLessThan(script.indexOf("chown -h neore-setup:"));
+    });
+
+    /** Runs the approval gate against an approved-list file with `approved` lines (or none), for a setup file of `sha`. */
+    const gateResult = (sha: string, approved: string[] | undefined): string => {
+        const directory = mkdtempSync(join(tmpdir(), "neore-approval-"));
+
+        try {
+            const file = join(directory, "approved");
+
+            if (approved) {
+                writeFileSync(file, approved.map((line) => `${line}\n`).join(""));
+            }
+
+            const gate = (script.split("\n").find((line) => line.includes("has not been approved")) ?? "").replaceAll(APPROVED_SETUP_PATH, () => file);
+
+            return execFileSync("/bin/bash", ["-c", `setup_sha=${sha}; skip_reason=; if false; then :\n${gate}\nfi; echo "$skip_reason"`], {
+                encoding: "utf8",
+            }).trim();
+        } finally {
+            rmSync(directory, { force: true, recursive: true });
+        }
+    };
+
+    it.skipIf(NO_BASH)("skips an unapproved setup with the reason, whatever else is approved, and fails closed without a list", () => {
+        const sha = "a".repeat(40);
+        const other = "b".repeat(40);
+
+        expect(gateResult(sha, [other])).toBe(`the setup script ${sha} has not been approved for this repository`);
+        expect(gateResult(sha, [])).toBe(`the setup script ${sha} has not been approved for this repository`);
+        expect(gateResult(sha, undefined)).toBe(`the setup script ${sha} has not been approved for this repository`);
+        // A longer or shorter line is not the sha.
+        expect(gateResult(sha, [`${sha}0`, sha.slice(1)])).not.toBe("");
+        expect(gateResult(sha, [other, sha])).toBe("");
     });
 
     it("explains a failed run directory in the log, and drops the key request when the key never comes", () => {

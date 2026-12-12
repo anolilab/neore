@@ -6,6 +6,7 @@ import type { HostRequest } from "../source-control/origin-fetch";
 import { HostApiError } from "../source-control/origin-fetch";
 import {
     AGENT_KEY_PATH,
+    APPROVED_SETUP_PATH,
     AGENT_KEY_STAGE_PATH,
     buildKeyPublishCommand,
     BASE_INFO_PATH,
@@ -160,6 +161,24 @@ describe("startRun (the async hand-off)", () => {
         // Only the private run directory is made in the foreground: the agent, clone and install are the script's.
         expect(sandbox.calls.map((call) => call.command)).toEqual([`mkdir -p -m 700 ${RUN_DIR}`]);
         expect(sandbox.killed).toBe(0);
+    });
+
+    it("hands the script the setup scripts approved for this repository, and only well-formed ones", async () => {
+        const sandbox = fakeSandbox();
+        const approved = "c".repeat(40);
+
+        await startRun(spec({ approvedSetupShas: [approved, "not-a-sha", `${approved}\nd`.slice(0, 41)] }), {
+            onSandbox: notCancelled,
+            sandboxes: providerFor(sandbox),
+        });
+
+        expect(sandbox.files.get(APPROVED_SETUP_PATH)).toBe(`${approved}\n`);
+
+        const none = fakeSandbox();
+
+        await startRun(spec(), { onSandbox: notCancelled, sandboxes: providerFor(none) });
+
+        expect(none.files.get(APPROVED_SETUP_PATH)).toBe("");
     });
 
     it("gives the script no secret; the GitHub credential goes to a file the clone deletes, the key waits for the poller", async () => {
