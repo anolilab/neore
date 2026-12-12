@@ -26,8 +26,9 @@ import { encodeVector } from "../embed";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { currentUserShard } from "../lib/shard-context";
 import { MAX_LENGTH } from "../lib/validators";
+import { claimRow } from "../lib/claim-once";
 import { memoryScopeKey, rowScope } from "./retrieve-ranking";
-import { readMemoryVectorRow, RECHECK_CLAIM, saveMemoryVectorVerifyProgress, VERIFIED_CLAIM } from "./vector-scope";
+import { readMemoryVectorRow, RECHECK_CLAIM, SCOPE_CLAIM, saveMemoryVectorVerifyProgress, VERIFIED_CLAIM } from "./vector-scope";
 
 /** Memories one page reads (a vector row each). */
 export const VERIFY_PAGE = 20;
@@ -46,6 +47,8 @@ const INDEX_NAME = getVectorIndexName(1024);
 /** One memory vector the index should hold: its id and the metadata its upsert carries. */
 const vEntry = v.object({
     archived: v.optional(v.boolean()),
+    /** Upserted again whatever the index answers (the one-time backfill of vectors written before the metadata index). */
+    force: v.boolean(),
     key: v.string(),
     model_table_threadId: v.optional(v.string()),
     model_table_userId: v.optional(v.string()),
@@ -54,6 +57,7 @@ const vEntry = v.object({
 
 type Entry = {
     archived?: boolean;
+    force: boolean;
     key: string;
     model_table_threadId?: string;
     model_table_userId?: string;
@@ -61,35 +65,42 @@ type Entry = {
 };
 
 /**
- * One page of the user's memories that own a vector: what the index should hold for each, and how many rows do not carry
- * their key (`unkeyed`: the walk is not right, so nothing is verified). A memory naming both a bot and a project has no key and
- * is left out, as the walk leaves it. `blocked` for an account being erased.
+ * One page of the user's memory vectors: what the index should hold for each, and how many rows do not carry their key
+ * (`unkeyed`: the walk is not right, so nothing is verified). The scan pages the vector table by user (`by_userId`, ordered by the
+ * row's creation, which an edit of the memory never changes), so a memory edited mid-scan cannot move behind the cursor. A vector
+ * no memory points to, or of a memory naming both a bot and a project (no key), is left out, as the walk leaves it. With
+ * `backfill`, a vector created before the walk began is marked `force`: the walk skipped it as already keyed, but it may have been
+ * written before the index had a metadata index on `memory_scope`, which Vectorize does not apply retroactively. `blocked` for an
+ * account being erased.
  */
 export const memoryVectorEntriesPage = internalQuery
-    .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), userId: v.string() })
+    .input({ backfill: v.optional(v.boolean()), cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), userId: v.string() })
     .output(v.object({ blocked: v.boolean(), entries: v.array(vEntry), next: v.union(v.string(), v.null()), unkeyed: v.number() }))
     .query(async ({ args, ctx }) => {
         if (await isAccountDeletionUnderway(ctx, args.userId)) {
             return { blocked: true, entries: [], next: null, unkeyed: 0 };
         }
 
+        const walk = args.backfill === true ? await claimRow(ctx, SCOPE_CLAIM, args.userId) : null;
         const page = await ctx.db
-            .query("memories")
-            .withIndex("by_userId_type", (q) => q.eq("userId", args.userId))
+            .query("embeddings_1024")
+            .withIndex("by_userId", (q) => q.eq("userId", args.userId))
             .paginate({ cursor: args.cursor ?? null, numItems: VERIFY_PAGE });
         const entries: Entry[] = [];
         let unkeyed = 0;
 
-        for (const memory of page.page) {
-            const key = memoryScopeKey(rowScope(memory));
-
-            if (!memory.embeddingId || key === null) {
+        for (const row of page.page) {
+            if (row.table !== "memories") {
                 continue;
             }
 
-            const row = await readMemoryVectorRow(ctx.db, memory.embeddingId);
+            const memory = await ctx.db
+                .query("memories")
+                .withIndex("embeddingId", (q) => q.eq("embeddingId", row._id))
+                .first();
+            const key = memory === null || memory.userId !== args.userId ? null : memoryScopeKey(rowScope(memory));
 
-            if (row === null || row.table !== "memories" || row.userId !== memory.userId) {
+            if (key === null) {
                 continue;
             }
 
@@ -101,6 +112,7 @@ export const memoryVectorEntriesPage = internalQuery
 
             entries.push({
                 ...(row.archived !== undefined && { archived: row.archived }),
+                force: walk !== null && row._creationTime < walk.claimedAt,
                 key,
                 ...(row.model_table_threadId !== undefined && { model_table_threadId: row.model_table_threadId }),
                 ...(row.model_table_userId !== undefined && { model_table_userId: row.model_table_userId }),
@@ -146,7 +158,13 @@ export const memoryVectorValues = internalQuery
 
 /** Saves where the run stopped, or that its pass is over (verified, or a new pass), unless the walk was restarted or the account is being erased since it began. */
 export const saveMemoryVectorVerifyProgressStep = internalMutation
-    .input({ claimedAt: v.number(), cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), dirty: v.boolean(), recheck: v.optional(v.boolean()) })
+    .input({
+        claimedAt: v.number(),
+        cursor: v.optional(v.string().max(MAX_LENGTH.cursor)),
+        dirty: v.boolean(),
+        recheck: v.optional(v.boolean()),
+        token: v.optional(v.string().max(MAX_LENGTH.id)),
+    })
     .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
         const userId = currentUserShard();
@@ -159,7 +177,7 @@ export const saveMemoryVectorVerifyProgressStep = internalMutation
             ctx,
             userId,
             args.claimedAt,
-            { dirty: args.dirty, ...(args.cursor !== undefined && { cursor: args.cursor }) },
+            { dirty: args.dirty, ...(args.cursor !== undefined && { cursor: args.cursor }), ...(args.token !== undefined && { token: args.token }) },
             ctx.now,
             args.recheck === true ? RECHECK_CLAIM : VERIFIED_CLAIM,
         );
@@ -201,9 +219,14 @@ const spend = (budget: Budget, calls = 1): boolean => {
 
 /** One page's repairs: the entries the index lacks or holds with another key are upserted again. How many, and whether the budget ran out first. */
 const repairPage = async (ctx: ActionCtx, userId: string, entries: Entry[], budget: Budget): Promise<{ exhausted: boolean; repaired: number }> => {
-    const missing: Entry[] = [];
+    // The forced ones are upserted whatever the index answers, so only the others are read back.
+    const missing: Entry[] = entries.filter((entry) => entry.force);
+    const toRead = chunks(
+        entries.filter((entry) => !entry.force),
+        GET_BY_IDS_CHUNK,
+    );
 
-    for (const chunk of chunks(entries, GET_BY_IDS_CHUNK)) {
+    for (const chunk of toRead) {
         // The page was admitted with room for its reads: `chunks` of one page is one call.
         spend(budget);
 
@@ -286,10 +309,14 @@ const PAGE_BASE_CALLS = 3;
 
 /** Where a run starts, and what the pass has found so far. */
 export interface VerifyStart {
+    /** The one-time backfill pass of the first verification (see {@link memoryVectorEntriesPage}). */
+    backfill?: boolean;
     cursor?: string;
     dirty: boolean;
     /** The periodic re-check of a verified shard, not the first verification. */
     recheck?: boolean;
+    /** The token of the run the claim names: a job whose token is no longer the claim's exits without writing. */
+    token?: string;
 }
 
 /** One verification run for `userId`, on the claim `claimedAt` (what the sweep armed), from `start`. Exported for the tests. */
@@ -304,7 +331,11 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
     while (budget.calls + PAGE_BASE_CALLS <= RUN_CALL_BUDGET) {
         spend(budget);
 
-        const result = await ctx.runQuery(internal.memory.vector_scope_verify.memoryVectorEntriesPage, { userId, ...(cursor !== undefined && { cursor }) });
+        const result = await ctx.runQuery(internal.memory.vector_scope_verify.memoryVectorEntriesPage, {
+            userId,
+            ...(start?.backfill === true && { backfill: true }),
+            ...(cursor !== undefined && { cursor }),
+        });
 
         if (result.blocked) {
             return { read, repaired, verified: false };
@@ -337,6 +368,7 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
         claimedAt,
         dirty,
         recheck: start?.recheck === true,
+        ...(start?.token !== undefined && { token: start.token }),
         ...(!complete && cursor !== undefined && { cursor }),
     });
 
@@ -348,10 +380,12 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
 /** Scheduled by the walk's end, by the sweep and by a run that spent its budget (`armMemoryVectorScopeVerify`), on the user's shard. */
 export const verifyMemoryVectorScope = internalAction
     .input({
+        backfill: v.optional(v.boolean()),
         claimedAt: v.number(),
         cursor: v.optional(v.string().max(MAX_LENGTH.cursor)),
         dirty: v.optional(v.boolean()),
         recheck: v.optional(v.boolean()),
+        token: v.optional(v.string().max(MAX_LENGTH.id)),
         userId: v.string(),
     })
     .output(v.null())
@@ -359,6 +393,8 @@ export const verifyMemoryVectorScope = internalAction
         await verifyMemoryVectorScopeRun(ctx, args.userId, args.claimedAt, {
             dirty: args.dirty ?? false,
             recheck: args.recheck === true,
+            ...(args.backfill === true && { backfill: true }),
+            ...(args.token !== undefined && { token: args.token }),
             ...(args.cursor !== undefined && { cursor: args.cursor }),
         });
 

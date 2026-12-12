@@ -9,7 +9,7 @@ import { registerModule, registeredApi } from "../../test/registered-api";
 import { runInShard } from "../lib/shard-context";
 import schema from "../schema";
 import { countOlderMemoryVectors, getMemoryRetrievalGate } from "./functions";
-import { memoryVectorValues } from "./vector-scope-verify";
+import { memoryVectorEntriesPage, memoryVectorValues } from "./vector-scope-verify";
 import {
     isMemoryVectorScopeDone,
     RECHECK_CLAIM,
@@ -140,12 +140,27 @@ const fakeIndex = (held: Record<string, string | undefined>, options: { afterUps
     };
 };
 
-const verify = async (index: ReturnType<typeof fakeIndex>, claimedAt: number, start?: { cursor?: string; dirty: boolean; recheck?: boolean }) =>
+const verify = async (
+    index: ReturnType<typeof fakeIndex>,
+    claimedAt: number,
+    start?: { backfill?: boolean; cursor?: string; dirty: boolean; recheck?: boolean; token?: string },
+) =>
     await run(async (ctx) => {
         vi.spyOn(ctx.log, "event").mockImplementation(() => undefined);
         index.holder.ctx = ctx;
 
-        return await verifyMemoryVectorScopeRun(Object.create(ctx, { vectors: { value: index.vectors } }), OWNER, claimedAt, start);
+        // The job's token is the claim's current one, as the scheduler hands it over; a test of a stale job names its own.
+        const row = await ctx.db
+            .query("idempotencyClaims")
+            .withIndex("by_scope_key", (q: any) => q.eq("scope", start?.recheck === true ? RECHECK_CLAIM : VERIFIED_CLAIM).eq("key", OWNER))
+            .first();
+        const token = start?.token ?? (JSON.parse(row?.result?.startsWith("{") === true ? row.result : "{}") as { token?: string }).token;
+
+        return await verifyMemoryVectorScopeRun(Object.create(ctx, { vectors: { value: index.vectors } }), OWNER, claimedAt, {
+            ...start,
+            dirty: start?.dirty ?? false,
+            ...(token !== undefined && { token }),
+        });
     });
 
 const claimResult = async (scope: string): Promise<string | undefined> =>
@@ -422,6 +437,125 @@ describe("from the walk's end to the gate", () => {
     });
 });
 
+describe("the scan, the run token and the backfill", () => {
+    it("verifies a memory edited mid-scan in the same pass: the scan's order does not depend on the memory's type", async () => {
+        const total = VERIFY_PAGE + 5;
+        const seen: string[] = [];
+        const first = await run(async (ctx) => {
+            for (let n = 0; n < total; n += 1) {
+                await seedMemory(ctx, { type: n % 2 === 0 ? "activity" : "preference" });
+            }
+
+            return await ctx.runQuery(memoryVectorEntriesPage, { userId: OWNER });
+        });
+
+        seen.push(...first.entries.map((entry: { vectorId: string }) => entry.vectorId));
+        expect(first.next).not.toBeNull();
+
+        // Every memory's type is edited after the first page: a scan ordered by type would now skip or repeat rows.
+        const second = await run(async (ctx) => {
+            const all = await ctx.db.query("memories").collect();
+
+            for (const memory of all) {
+                await ctx.db.patch("memories", memory._id, { type: "identity" });
+            }
+
+            return await ctx.runQuery(memoryVectorEntriesPage, { cursor: first.next, userId: OWNER });
+        });
+
+        seen.push(...second.entries.map((entry: { vectorId: string }) => entry.vectorId));
+        expect(second.next).toBeNull();
+        expect(seen).toHaveLength(total);
+        expect(new Set(seen).size).toBe(total);
+    });
+
+    it("a late job cannot rewind progress or record the marker once a newer run holds the claim", async () => {
+        const { claimedAt } = await run(async (ctx) => {
+            await seedMemory(ctx);
+
+            return { claimedAt: await claimWalkDone(ctx) };
+        });
+        const rows = await run(async (ctx) => await ctx.db.query("embeddings_1024").collect());
+        const index = fakeIndex(Object.fromEntries(rows.map((row: { _id: string }) => [row._id, "u"])));
+
+        // The claim names run "t2", at a saved place; the late job of run "t1" arrives.
+        await run(async (ctx) => {
+            const row = await ctx.db
+                .query("idempotencyClaims")
+                .withIndex("by_scope_key", (q: any) => q.eq("scope", VERIFIED_CLAIM).eq("key", OWNER))
+                .first();
+
+            await ctx.db.patch("idempotencyClaims", row._id, {
+                result: JSON.stringify({ attempts: 2, cursor: "later-place", dirty: false, leaseUntil: Date.now() + 1000, token: "t2" }),
+            });
+        });
+
+        const before = await claimResult(VERIFIED_CLAIM);
+        const late = await verify(index, claimedAt, { dirty: false, token: "t1" });
+
+        expect(late.verified).toBe(false);
+        expect(await claimResult(VERIFIED_CLAIM)).toBe(before);
+        expect(await filterOn()).toBe(false);
+
+        // The current run, with the same pass found clean, does record it.
+        expect(await verify(index, claimedAt, { dirty: false, token: "t2" })).toMatchObject({ verified: true });
+    });
+
+    it("backfills a vector written before the walk (already keyed), then verifies it, and leaves newer vectors alone", async () => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+
+        try {
+            const base = Date.now();
+            let oldId = "";
+            let newId = "";
+            let claimedAt = 0;
+
+            // `old` is written, the walk begins 10 s later, `fresh` 10 s after that.
+            vi.setSystemTime(base);
+            oldId = await run(async (ctx) => await seedMemory(ctx));
+            vi.setSystemTime(base + 10_000);
+            claimedAt = await run(async (ctx) => {
+                const armed = await claimWalkDone(ctx);
+                const walk = await ctx.db
+                    .query("idempotencyClaims")
+                    .withIndex("by_scope_key", (q: any) => q.eq("scope", SCOPE_CLAIM).eq("key", OWNER))
+                    .first();
+                const verifying = await ctx.db
+                    .query("idempotencyClaims")
+                    .withIndex("by_scope_key", (q: any) => q.eq("scope", VERIFIED_CLAIM).eq("key", OWNER))
+                    .first();
+
+                await ctx.db.patch("idempotencyClaims", walk._id, { claimedAt: base + 10_000 });
+                await ctx.db.patch("idempotencyClaims", verifying._id, {
+                    result: JSON.stringify({ attempts: 1, backfill: true, dirty: false, leaseUntil: base + 900_000, token: "first" }),
+                });
+
+                return armed;
+            });
+            vi.setSystemTime(base + 20_000);
+            newId = await run(async (ctx) => await seedMemory(ctx));
+
+            // The index already answers with the right key for both: only the old one is upserted again.
+            const index = fakeIndex({ [newId]: "u", [oldId]: "u" });
+            const backfill = await verify(index, claimedAt, { backfill: true, dirty: false });
+
+            expect(index.upserts.map((upsert) => upsert.id)).toEqual([oldId]);
+            // The backfill pass is followed by a read-back pass before the marker.
+            expect(backfill.verified).toBe(false);
+            expect(await filterOn()).toBe(false);
+
+            const state = JSON.parse(String(await claimResult(VERIFIED_CLAIM))) as { backfill?: boolean };
+
+            expect(state.backfill).toBeUndefined();
+            expect(await verify(index, claimedAt, { dirty: false })).toMatchObject({ repaired: 0, verified: true });
+            expect(index.upserts).toHaveLength(1);
+            expect(await filterOn()).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
+
 describe("which vectors a repair may write", () => {
     it("skips a vector no memory points to any more", async () => {
         const answer = await run(async (ctx) => {
@@ -537,6 +671,23 @@ describe("the periodic re-check", () => {
 
         // Running: a second sweep arms nothing more.
         await sweep();
+        expect(JSON.parse((await recheckClaim())!.result)).toMatchObject({ attempts: 1 });
+    });
+
+    it("tries a re-check afresh a week after its runs all died, so an index outage never stops it for good", async () => {
+        await verifiedShard(3 * RECHECK_INTERVAL_MS);
+        await run(async (ctx) => {
+            await ctx.db.insert("idempotencyClaims", {
+                claimedAt: Date.now() - 2 * RECHECK_INTERVAL_MS,
+                expiresAt: Date.now() + 86_400_000,
+                key: OWNER,
+                result: JSON.stringify({ attempts: VERIFY_MAX_ATTEMPTS, dirty: false, leaseUntil: Date.now() - RECHECK_INTERVAL_MS - 1000 }),
+                scope: RECHECK_CLAIM,
+                userId: OWNER,
+            });
+        });
+        await sweep();
+
         expect(JSON.parse((await recheckClaim())!.result)).toMatchObject({ attempts: 1 });
     });
 

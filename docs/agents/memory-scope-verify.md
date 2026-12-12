@@ -9,6 +9,13 @@ How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`)
 - The walk's end arms an action. It pages through the user's memories by cursor, asks Vectorize `getByIds` for each vector id,
   and upserts again (`upsertNow`) each vector the index lacks or holds with another key. After a page's upserts it asks again which
   rows still exist and removes the others from the index, so a repair does not outlive a memory deleted meanwhile.
+- The scan pages the user's vector rows (`embeddings_1024.by_userId`, ordered by the row's creation), not the memories: an edit
+  of a memory's type, bot or project moves it in every memory index, and would move it behind the cursor.
+- Each scheduled run carries a token stored in the claim; only the run holding the current token advances the pass or records the
+  marker, so a late or redelivered job of an earlier run exits without writing.
+- The first verification of a shard starts with one backfill pass that upserts again every vector created before the walk began
+  (the walk skipped them as already keyed, but Vectorize does not index a metadata field retroactively), then a read-back pass. A
+  weekly re-check does not backfill. Vectors created after the walk began are not forced.
 - A run makes at most 40 calls (a worker's subrequest limit), saves its cursor and whether the pass found anything in the claim,
   and schedules the next run. A pass that repaired anything is followed, five minutes later, by a new pass (up to 12); only a whole
   pass with nothing to repair records the marker. A run that died is taken over by the housekeeping sweep once its 15-minute lease

@@ -193,21 +193,34 @@ export const isMemoryVectorScopeVerified = async (ctx: Pick<QueryCtx, "db">, use
 /** What a verification claim that has not verified holds: runs started, until when the last is trusted, and the pass's place. */
 interface VerifyState {
     attempts: number;
+    /** The first verification's one-time pass that upserts the vectors written before the metadata index; the next pass reads back. */
+    backfill?: boolean;
     cursor?: string;
     /** A page of this pass needed a repair or held a row without its key: the pass cannot mark the shard verified. */
     dirty: boolean;
     leaseUntil: number;
+    /** The run the claim names: only a job holding it may advance the pass or record the marker. */
+    token?: string;
 }
 
 const parseVerifyState = (result: string | undefined): VerifyState => {
     try {
-        const parsed = JSON.parse(result ?? "{}") as { attempts?: unknown; cursor?: unknown; dirty?: unknown; leaseUntil?: unknown };
+        const parsed = JSON.parse(result ?? "{}") as {
+            attempts?: unknown;
+            backfill?: unknown;
+            cursor?: unknown;
+            dirty?: unknown;
+            leaseUntil?: unknown;
+            token?: unknown;
+        };
 
         return {
             attempts: typeof parsed.attempts === "number" ? parsed.attempts : 0,
+            ...(parsed.backfill === true && { backfill: true }),
             ...(typeof parsed.cursor === "string" && { cursor: parsed.cursor }),
             dirty: parsed.dirty === true,
             leaseUntil: typeof parsed.leaseUntil === "number" ? parsed.leaseUntil : 0,
+            ...(typeof parsed.token === "string" && { token: parsed.token }),
         };
     } catch {
         return { attempts: 0, dirty: false, leaseUntil: 0 };
@@ -223,12 +236,23 @@ const scheduleVerify = async (
     delayMs: number,
     scope: VerifyScope,
 ): Promise<void> => {
-    await recordClaimResult(ctx, scope, userId, claimedAt, JSON.stringify({ ...state, leaseUntil: Date.now() + delayMs + VERIFY_LEASE_MS }));
+    // A new token per scheduled run: a job of an earlier run (late, or redelivered) no longer matches the claim and writes nothing.
+    const token = crypto.randomUUID();
+
+    await recordClaimResult(ctx, scope, userId, claimedAt, JSON.stringify({ ...state, leaseUntil: Date.now() + delayMs + VERIFY_LEASE_MS, token }));
     await runAfterOnShard(
         ctx.scheduler,
         delayMs,
         internal.memory.vector_scope_verify.verifyMemoryVectorScope,
-        { claimedAt, ...(state.cursor !== undefined && { cursor: state.cursor }), dirty: state.dirty, recheck: scope === RECHECK_CLAIM, userId },
+        {
+            claimedAt,
+            ...(state.cursor !== undefined && { cursor: state.cursor }),
+            dirty: state.dirty,
+            recheck: scope === RECHECK_CLAIM,
+            token,
+            ...(state.backfill === true && { backfill: true }),
+            userId,
+        },
         userId,
     );
 };
@@ -252,7 +276,12 @@ export const armMemoryVectorScopeVerify = async (
         return;
     }
 
-    const state = parseVerifyState(finishedAt === null ? existing?.result : undefined);
+    const stale = parseVerifyState(finishedAt === null ? existing?.result : undefined);
+    // A re-check whose runs all died (the index was down) is tried afresh after its interval, so an outage never stops it for good.
+    const state =
+        scope === RECHECK_CLAIM && stale.attempts >= VERIFY_MAX_ATTEMPTS && Date.now() - stale.leaseUntil >= RECHECK_INTERVAL_MS
+            ? { ...stale, attempts: 0 }
+            : stale;
 
     if (state.leaseUntil > Date.now() || state.attempts >= VERIFY_MAX_ATTEMPTS) {
         return;
@@ -264,7 +293,10 @@ export const armMemoryVectorScopeVerify = async (
         return;
     }
 
-    await scheduleVerify(ctx, userId, claimedAt, { ...state, attempts: state.attempts + 1 }, delayMs, scope);
+    // A first verification of a shard (no pass yet) starts with the one-time backfill pass.
+    const backfill = scope === VERIFIED_CLAIM && existing === null ? { backfill: true } : {};
+
+    await scheduleVerify(ctx, userId, claimedAt, { ...state, ...backfill, attempts: state.attempts + 1 }, delayMs, scope);
 };
 
 /**
@@ -305,7 +337,7 @@ export const saveMemoryVectorVerifyProgress = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
     userId: string,
     claimedAt: number,
-    progress: { cursor?: string; dirty: boolean },
+    progress: { cursor?: string; dirty: boolean; token?: string },
     now: number,
     scope: VerifyScope = VERIFIED_CLAIM,
 ): Promise<boolean> => {
@@ -317,13 +349,26 @@ export const saveMemoryVectorVerifyProgress = async (
 
     const state = parseVerifyState(existing.result);
 
+    // A stale job (an earlier run's, delivered late or again) holds an old token: it exits without writing.
+    if (state.token !== progress.token) {
+        return false;
+    }
+
     if (progress.cursor !== undefined) {
-        await scheduleVerify(ctx, userId, claimedAt, { attempts: state.attempts, cursor: progress.cursor, dirty: progress.dirty, leaseUntil: 0 }, 0, scope);
+        await scheduleVerify(
+            ctx,
+            userId,
+            claimedAt,
+            { attempts: state.attempts, ...(state.backfill === true && { backfill: true }), cursor: progress.cursor, dirty: progress.dirty, leaseUntil: 0 },
+            0,
+            scope,
+        );
 
         return false;
     }
 
-    if (!progress.dirty) {
+    // The backfill pass only upserted: the pass that reads the index back follows it, whatever it found.
+    if (!progress.dirty && state.backfill !== true) {
         return await recordClaimResult(ctx, scope, userId, claimedAt, `${VERIFIED}:${String(now)}`);
     }
 
