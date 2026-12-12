@@ -13,7 +13,7 @@ import { useState } from "react";
 import { safeExternalUrl } from "../lib/format";
 import type { DevelopTab } from "../lib/search";
 import { DEVELOP_TABS } from "../lib/search";
-import { codedDenial, useDevelopUser, usePullRequest } from "../lib/use-develop";
+import { codedDenial, useDevelopGrant, useDevelopUser, usePullRequest } from "../lib/use-develop";
 import { useRequestNoun } from "../lib/use-request-noun";
 import ChecksTab from "./checks-tab";
 import CommitsTab from "./commits-tab";
@@ -61,7 +61,9 @@ const PullRequestView = ({
     // The last page the host answered in full, kept while a later refresh is refused for a passing reason.
     // It belongs to the account and pull request that loaded it: another account is never shown it.
     const userId = useDevelopUser();
-    const owner = `${String(userId)}|${repository}#${String(number)}`;
+    // And to the grant it was read under: a disconnect ends it, and the page goes with it.
+    const grant = useDevelopGrant();
+    const owner = `${String(userId)}|${repository}#${String(number)}|${String(grant)}`;
     const [heldPage, setKept] = useState<{ data: Extract<NonNullable<typeof pull.data>, { status: "ok" }>; owner: string } | undefined>();
     const kept = heldPage?.owner === owner ? heldPage.data : undefined;
 
@@ -76,7 +78,14 @@ const PullRequestView = ({
         return <FailureNotice label={host.label} status={thrownDenial} />;
     }
 
-    if (pull.data?.status === "ok" && thrownDenial === undefined && kept !== pull.data) {
+    // A response that names the account it was read under is shown only to that account: the session the page holds can have moved on.
+    const foreign = pull.data?.status === "ok" && pull.data.readAs !== undefined && userId !== undefined && pull.data.readAs !== userId;
+
+    if (foreign) {
+        return <FailureNotice label={host.label} status="host_error" />;
+    }
+
+    if (pull.data?.status === "ok" && kept !== pull.data) {
         setKept({ data: pull.data, owner });
     }
 

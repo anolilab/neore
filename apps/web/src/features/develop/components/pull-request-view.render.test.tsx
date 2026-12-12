@@ -5,8 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import PullRequestView from "./pull-request-view";
 
-const { account, pull } = vi.hoisted(() => {
-    return { account: { current: "user" }, pull: { current: {} as Record<string, unknown> } };
+const { account, grant, pull } = vi.hoisted(() => {
+    return { account: { current: "user" }, grant: { current: 0 }, pull: { current: {} as Record<string, unknown> } };
 });
 
 vi.mock("@lingui/core/macro", () => {
@@ -30,6 +30,7 @@ vi.mock("@neore/backend/source-control/capabilities", () => {
 vi.mock("../lib/use-develop", () => {
     return {
         codedDenial: (thrown: unknown) => ((thrown as { code?: string } | undefined)?.code === "UNAUTHORIZED" ? "signed_out" : undefined),
+        useDevelopGrant: () => grant.current,
         useDevelopUser: () => account.current,
         usePullRequest: () => pull.current,
     };
@@ -258,5 +259,31 @@ describe("PullRequestView refresh failure", () => {
         expect(screen.queryByText("Saved title")).toBeNull();
         expect(screen.getByText("Failure notice")).toBeTruthy();
         account.current = "user";
+    });
+
+    it("does not show, nor keep, a response that was read under another account than the session's", () => {
+        account.current = "new";
+        pull.current = { data: { detail, leftOut: [], readAs: "old", status: "ok" }, isError: false };
+        renderView();
+
+        expect(screen.queryByText("Saved title")).toBeNull();
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+        account.current = "user";
+    });
+
+    it("does not show the kept page after the grant it was read under ended", () => {
+        grant.current = 0;
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+
+        const view = renderView();
+
+        // A connector that backs Develop was disconnected, and the next refresh is refused for a passing reason.
+        grant.current = 1;
+        pull.current = { data: { status: "rate_limited" }, isError: false };
+        renderAgain(view);
+
+        expect(screen.queryByText("Saved title")).toBeNull();
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+        grant.current = 0;
     });
 });

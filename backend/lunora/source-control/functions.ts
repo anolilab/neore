@@ -172,6 +172,8 @@ export const getPullRequest = authAction
             v.object({
                 detail: vDetail,
                 leftOut: v.object({ commits: v.number(), files: v.number() }),
+                // The account the read was made under, so a page can tell it is not another account's; an older client ignores it.
+                readAs: v.optional(v.string()),
                 status: v.literal("ok"),
             }),
             vFailed,
@@ -183,7 +185,11 @@ export const getPullRequest = authAction
             const detail = await DEVELOP_DRIVER.getPullRequest(request, args);
             const { limits } = DEVELOP_DRIVER.view;
 
-            return { detail, leftOut: { commits: leftOutPast(detail.commitCount, limits.commits), files: leftOutPast(detail.changedFiles, limits.files) } };
+            return {
+                detail,
+                leftOut: { commits: leftOutPast(detail.commitCount, limits.commits), files: leftOutPast(detail.changedFiles, limits.files) },
+                readAs: ctx.user.userId,
+            };
         });
 
         ctx.log.event("source_control.get_pull_request", { status: outcome.status });
