@@ -79,6 +79,55 @@ describe("plugin rollback and set-aside keeps", () => {
         expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }))).not.toBeNull();
     });
 
+    it("keeps a skill that was rated meanwhile when a rollback would delete it", async () => {
+        const { generation, installId } = await install();
+        const skillId = await run(async (context) => await context.db.insert("skills", SKILL));
+
+        await run(async (context) => await context.db.insert("skillStats", { ratingCount: 1, skillId, usageCount: 0 }));
+
+        const outcome = await run(
+            async (context) => await context.runMutation(removeImportedItem, { id: skillId, kind: "skill", lease: { generation, installId }, userId: OWNER }),
+        );
+
+        expect(outcome).toStrictEqual({ kept: true });
+        expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }))).not.toBeNull();
+    });
+
+    it("keeps a group chat the owner changed since the install created it", async () => {
+        const { generation, installId } = await install();
+        const intentId = await run(
+            async (context) =>
+                await context.runMutation(recordIntent, {
+                    contentHash: "the-hash-the-install-recorded",
+                    entryKey: "group:panel",
+                    generation,
+                    installId,
+                    kind: "group",
+                    userId: OWNER,
+                }),
+        );
+        const threadId = await run(
+            async (context) =>
+                await context.db.insert("threads", {
+                    groupChat: { mode: "round-robin", participants: [] },
+                    pluginInstallId: installId,
+                    pluginMarker: markerFor(installId, "group:panel"),
+                    status: "active",
+                    title: "Renamed by the owner",
+                    userId: OWNER,
+                }),
+        );
+
+        await run(async (context) => await context.runMutation(recordCreated, { generation, installId, intentId, itemId: threadId }));
+
+        const outcome = await run(
+            async (context) => await context.runMutation(removeImportedItem, { id: threadId, kind: "group", lease: { generation, installId }, userId: OWNER }),
+        );
+
+        expect(outcome).toStrictEqual({ kept: true });
+        expect(await run(async (context) => await context.db.threads.findFirst({ where: { _id: threadId } }))).not.toBeNull();
+    });
+
     describe("a trigger", () => {
         const scheduled = { cronExpression: "0 9 * * *", model: "claude-haiku-5-5", name: "Daily", type: "schedule" as const };
 

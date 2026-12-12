@@ -41,6 +41,8 @@ import { withPluginHeader } from "../plugins/export";
 import { heldInstall } from "../plugins/held-install";
 import { skillRowHash, triggerRowHash } from "../plugins/entry-hash";
 import { bodyHash, parseMarker } from "../plugins/logic";
+import { liveHashOf } from "../plugins/live-hash";
+import { hasRatings } from "../plugins/set-aside";
 import { groupUsing } from "../plugins/set-aside-settle";
 import { BUNDLE_LIMITS, buildBundleMarkdown, groupItemOf, isCustomModel, parseBundleMarkdown, skillItemOf, triggerItemOf } from "./bundle-format";
 import type { PlanEntry, PlanEnv } from "./bundle-plan";
@@ -635,8 +637,9 @@ export const removeImportedItem = internalMutation
                 return { kept: true };
             }
 
-            // A plugin rollback also keeps a skill a group chat of the owner names meanwhile; it errs toward "used", which only leaves the skill for repair.
-            if (skill && lease && (await groupUsing(ctx, skill._id as string, userId))) {
+            // A plugin rollback also keeps a skill a group chat of the owner names meanwhile, or one that was rated meanwhile (published, rated
+            // and made private again); it errs toward "used", which only leaves the skill for repair.
+            if (skill && lease && ((await groupUsing(ctx, skill._id as string, userId)) || (await hasRatings(ctx, skill._id)))) {
                 return { kept: true };
             }
 
@@ -682,6 +685,18 @@ export const removeImportedItem = internalMutation
                 // rollback may only delete what finishes in this one.
                 if (await ctx.db.threadPins.findFirst({ where: { threadId: thread._id } })) {
                     return { kept: true };
+                }
+
+                // A plugin rollback keeps a group the owner changed since it was created (participants, title, model, a custom prompt,
+                // publishing): its live hash no longer matches the link's.
+                if (lease) {
+                    const markerKey = parseMarker(thread.pluginMarker ?? "")?.entryKey;
+                    const { page: links } = await ctx.db.pluginItems.findMany({ consistency: "primary", where: { installId: lease.installId } });
+                    const link = links.find((row) => row.kind === "group" && row.entryKey === markerKey);
+
+                    if (link && (await liveHashOf(ctx, lease.installId, link)) !== link.contentHash) {
+                        return { kept: true };
+                    }
                 }
 
                 await ctx.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId: thread._id });
