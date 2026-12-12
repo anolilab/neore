@@ -94,7 +94,10 @@ const jsonBefore = (part: string): Record<string, unknown> | undefined => {
 
     while (end !== -1) {
         try {
-            return JSON.parse(part.slice(0, end)) as Record<string, unknown>;
+            const value: unknown = JSON.parse(part.slice(0, end));
+
+            // `null`, a number or a list is valid json and no draft.
+            return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
         } catch {
             end = part.indexOf("```", end + 1);
         }

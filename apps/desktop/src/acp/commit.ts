@@ -274,7 +274,7 @@ const realpathOrEmpty = async (target: string): Promise<string> => {
 /** The repository is the shared folder itself, and its own settings are plain. */
 const requireRepo = async (run: Run, folder: string): Promise<void> => {
     const top = await run(["rev-parse", "--show-toplevel"]);
-    const topReal = top.code === 0 ? await realpathOrEmpty(top.stdout.trim()) : "";
+    const topReal = top.code === 0 ? await realpathOrEmpty(top.stdout.replace(TRAILING_NEWLINE, "")) : "";
 
     if (topReal === "" || topReal !== folder) {
         throw new Error(NOT_A_REPOSITORY);
@@ -286,7 +286,7 @@ const requireRepo = async (run: Run, folder: string): Promise<void> => {
     const absolute = await run(["rev-parse", "--absolute-git-dir"]);
     const common = await run(["rev-parse", "--git-common-dir"]);
 
-    if (own === "" || absolute.code !== 0 || common.code !== 0 || (await realpathOrEmpty(absolute.stdout.trim())) !== own || (await realpathOrEmpty(path.resolve(folder, common.stdout.trim()))) !== own) {
+    if (own === "" || absolute.code !== 0 || common.code !== 0 || (await realpathOrEmpty(absolute.stdout.replace(TRAILING_NEWLINE, ""))) !== own || (await realpathOrEmpty(path.resolve(folder, common.stdout.replace(TRAILING_NEWLINE, "")))) !== own) {
         throw new Error(NOT_A_REPOSITORY);
     }
 

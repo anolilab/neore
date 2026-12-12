@@ -90,6 +90,12 @@ describe(parseDraft, () => {
         expect(parseDraft(reply(json))).toStrictEqual({ body, commit: "fix: a", title: "Fix a" });
     });
 
+    it("skips a fenced block that is valid json but no draft, and reads the earlier one", () => {
+        const text = `${reply(GOOD)}\n${FENCE}json\nnull\n${FENCE}\n${FENCE}json\n[1]\n${FENCE}`;
+
+        expect(parseDraft(text)).toStrictEqual({ body: "What and why.", commit: "fix: a thing\n\nWhy.", title: "Fix a thing" });
+    });
+
     it("ignores an agent's commit message that is over the size in bytes", () => {
         const json = JSON.stringify({ body: "", commit: "€".repeat(1400), title: "t" });
 

@@ -362,6 +362,17 @@ describe(commitAndPush, () => {
         expect(pushes.calls).toHaveLength(0);
     });
 
+    it("commits in a shared folder whose name ends in a space", async () => {
+        const made = await makeRepo();
+        const padded = `${made} `;
+
+        await rename(made, padded);
+        folders.push(padded);
+        await writeFile(path.join(padded, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(padded), withPush({ calls: [] }))).resolves.toMatchObject({ branch: "feature" });
+    });
+
     it("refuses a chosen file that is staged in part, so staging it again does not replace what was staged", async () => {
         const folder = await makeRepo();
 
