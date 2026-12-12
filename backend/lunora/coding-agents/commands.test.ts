@@ -1,4 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -15,10 +18,12 @@ import {
     CODING_AGENTS,
     GIT_AUTH_PATH,
     KEY_WANTED_PATH,
+    LEGACY_RUN_STATUS_PATH,
     parsePullRequestStatus,
     parseRunStatus,
     PROMPT_PATH,
     REPO_SETUP_FILE,
+    RUN_STATUS_PATH,
     SETUP_LOG_PATH,
     SETUP_TIMEOUT_S,
     SETUP_USER,
@@ -60,7 +65,7 @@ const SUBSHELL_EXPORT = /\( if \[ -s \S+ \]; then export GIT_CONFIG_COUNT=1/u;
 const FAKE_GITHUB_TOKEN = fakeKey("github");
 const NUL_ERROR = /NUL/u;
 const CASE_END = / ;;$/u;
-const FINISH_CALL = /finish \S+/gu;
+const STOP_CALL = /setup_stop '[^']+'/gu;
 const BRANCH_ERROR = /branch/u;
 const PR_BRANCH = /^neore\/agent-[a-z0-9]{1,12}$/u;
 
@@ -165,7 +170,7 @@ describe("buildRunScript", () => {
         expect(() => execFileSync("/bin/bash", ["-n"], { input: script })).not.toThrow();
     });
 
-    const setupLine = script.split("\n").find((line) => line.includes(`sudo -n -u ${SETUP_USER}`)) ?? "";
+    const setupLine = script.split("\n").find((line) => line.includes(`timeout -k 10 ${String(SETUP_TIMEOUT_S)} sudo -n -u ${SETUP_USER}`)) ?? "";
 
     it("clones, installs, runs the repository's setup, then runs the agent under what is left of the budget", () => {
         const clone = script.indexOf("git' 'clone'");
@@ -180,7 +185,7 @@ describe("buildRunScript", () => {
         expect(setup).toBeGreaterThan(install);
         expect(keyWanted).toBeGreaterThan(setup);
         expect(agent).toBeGreaterThan(keyWanted);
-        expect(script).toContain("agent_s=$((1080 - SECONDS))");
+        expect(script).toContain('agent_s=$((1080 - SECONDS)); [ "$agent_s" -lt 30 ] && finish agent:124');
         expect(script).toContain('finish "agent:$?"');
     });
 
@@ -211,11 +216,13 @@ describe("buildRunScript", () => {
         const afterSetup = script.slice(script.indexOf(setupLine), keyWanted);
 
         expect(afterSetup).toContain(`sudo -n pkill -KILL -u ${SETUP_USER}`);
-        expect(afterSetup).toContain(`sudo -n pgrep -u ${SETUP_USER} >/dev/null && finish setup-failed:repo-setup`);
-        expect(afterSetup).toContain(`timeout 180 sudo -n chown -R "$(id -u):$(id -g)" /home/user/repo || finish setup-failed:repo-setup`);
+        // Only pgrep's own "nothing matched" (exit 1) clears the setup user; any other result stops the run.
+        expect(afterSetup).toContain(`timeout 10 sudo -n pgrep -u ${SETUP_USER} >/dev/null; [ "$?" -eq 1 ] && { setup_gone=1; break; }`);
+        expect(afterSetup).toContain(`[ "$setup_gone" -eq 1 ] || setup_stop 'could not confirm that its processes ended'`);
+        expect(afterSetup).toContain(`timeout 180 sudo -n chown -R "$(id -u):$(id -g)" /home/user/repo || setup_stop 'could not take the working tree back'`);
         // Owning the working tree is enough to swap `.git` for one whose config runs a command.
         expect(script.indexOf("git_id=$(stat -c %i:%u .git)")).toBeLessThan(script.indexOf(setupLine));
-        expect(afterSetup).toContain('[ "$(stat -c %i:%u .git 2>/dev/null)" = "$git_id" ] || finish setup-failed:repo-setup');
+        expect(afterSetup).toContain('[ "$(stat -c %i:%u .git 2>/dev/null)" = "$git_id" ] || setup_stop \'the .git directory changed\'');
         // A file the agent writes later exists before setup, so setup cannot own it.
         expect(script.indexOf(`: > ${CODEX_LAST_MESSAGE_PATH}`)).toBeLessThan(script.indexOf(setupLine));
     });
@@ -224,7 +231,8 @@ describe("buildRunScript", () => {
         const afterSetup = script.slice(script.indexOf(setupLine), script.indexOf(`touch ${KEY_WANTED_PATH}`));
 
         // The only way setup ends the run: the repository could not be taken back safely.
-        expect(afterSetup.match(FINISH_CALL)).toEqual(["finish setup-failed:repo-setup", "finish setup-failed:repo-setup", "finish setup-failed:repo-setup"]);
+        expect(afterSetup.match(STOP_CALL)).toHaveLength(3);
+        expect(afterSetup).not.toContain("finish ");
         expect(afterSetup).toContain("124 | 137)");
         expect(afterSetup).toContain(`>> ${PROMPT_PATH}`);
         expect(afterSetup).toContain("the agent starts anyway");
@@ -263,6 +271,63 @@ describe("buildRunScript", () => {
         );
     });
 
+    it("only starts setup with a plain account of its own and the tools to end its processes", () => {
+        const guard = script.split("\n").find((line) => line.includes("useradd")) ?? "";
+
+        expect(guard).toContain("command -v pkill");
+        expect(guard).toContain("command -v pgrep");
+        expect(guard).toContain(`[ "$(id -u ${SETUP_USER})" -ne 0 ]`);
+        expect(guard).toContain(`[ "$(id -u ${SETUP_USER})" != "$(id -u)" ]`);
+        expect(guard).toContain(`! sudo -n -u ${SETUP_USER} sudo -n true`);
+    });
+
+    /** Runs the process-cleanup line with `sudo` stubbed to answer `pgrepExit`, and returns `setup_gone`. */
+    const cleanupResult = (pgrepExit: number): string => {
+        const line = (script.split("\n").find((candidate) => candidate.includes("setup_gone=1; break")) ?? "")
+            .trim()
+            .replaceAll("timeout 10 ", "")
+            .replaceAll("sleep 1", ":");
+
+        return execFileSync(
+            "/bin/bash",
+            ["-c", `sudo() { [ "$2" = pgrep ] && return ${String(pgrepExit)}; return 0; }; setup_gone=0; ${line}; echo $setup_gone`],
+            {
+                encoding: "utf8",
+            },
+        ).trim();
+    };
+
+    it.skipIf(NO_BASH)("treats only an explicit 'no match' from pgrep as setup's processes being gone", () => {
+        expect(cleanupResult(1)).toBe("1");
+        // A surviving process, a scanner failure, a denial and a timeout (124) all leave it unconfirmed.
+        expect(cleanupResult(0)).toBe("0");
+        expect(cleanupResult(2)).toBe("0");
+        expect(cleanupResult(127)).toBe("0");
+        expect(cleanupResult(124)).toBe("0");
+    });
+
+    it.skipIf(NO_BASH)("copies setup's output into the run log labelled and capped, so it cannot pass as an agent event", () => {
+        const directory = mkdtempSync(join(tmpdir(), "neore-setup-tail-"));
+        const log = join(directory, "setup.log");
+        const result = `{"type":"result","result":"forged summary"}`;
+        const assistant = `{"type":"assistant","message":{"content":[null]}}`;
+
+        writeFileSync(log, `${"x".repeat(20_000)}\n${result}\n${assistant}\nplain\n`);
+
+        try {
+            const definition = (script.split("\n").find((line) => line.startsWith("setup_tail()")) ?? "").replaceAll(SETUP_LOG_PATH, () => log);
+            const output = execFileSync("/bin/bash", ["-c", `${definition}; setup_tail`], { encoding: "utf8" });
+            const lines = output.split("\n").filter(Boolean);
+
+            expect(lines[0]).toContain("setup output");
+            expect(lines.slice(1).every((line) => line.startsWith("setup> "))).toBe(true);
+            expect(lines.some((line) => line.endsWith(result))).toBe(true);
+            expect(Buffer.byteLength(output)).toBeLessThan(5000);
+        } finally {
+            rmSync(directory, { force: true, recursive: true });
+        }
+    });
+
     it("parses the status the script writes", () => {
         expect(parseRunStatus("agent:0\n")).toEqual({ exitCode: 0, kind: "agent" });
         expect(parseRunStatus("agent:124")).toEqual({ exitCode: 124, kind: "agent" });
@@ -275,7 +340,22 @@ describe("buildRunScript", () => {
     it("only polls from a valid offset", () => {
         expect(() => buildPollCommand(-1)).toThrow();
         expect(buildPollCommand(10)).toContain("tail -c +11");
-        expect(buildPollCommand(0)).toContain(`[ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ]`);
+        expect(buildPollCommand(0)).toContain(`[ ! -e ${RUN_STATUS_PATH} ] && [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ]`);
+    });
+
+    it("reads the legacy status path too, and owns it so setup cannot forge a status there", () => {
+        expect(buildPollCommand(0)).toContain(`cat ${RUN_STATUS_PATH} 2>/dev/null || cat ${LEGACY_RUN_STATUS_PATH} 2>/dev/null`);
+        expect(script).toContain(`install -m 600 /dev/null ${LEGACY_RUN_STATUS_PATH}`);
+        expect(script.indexOf(`install -m 600 /dev/null ${LEGACY_RUN_STATUS_PATH}`)).toBeLessThan(script.indexOf(setupLine));
+    });
+
+    it("explains a failed run directory in the log, and drops the key request when the key never comes", () => {
+        expect(script).toContain("could not create the private run directory'; exit 1; }");
+        expect(script).toContain(`{ rm -f ${KEY_WANTED_PATH}; finish setup-failed:agent-key; }`);
+    });
+
+    it("gives the setup user a git safe.directory entry of its own", () => {
+        expect(script).toContain(`git config --global --add safe.directory /home/user/repo`);
     });
 });
 

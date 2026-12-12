@@ -4,9 +4,10 @@
  * Everything here is pure so the escaping can be tested without a sandbox. The
  * rule the whole file follows: **no secret is ever part of a command string.**
  * A command string is logged (our audit log, the sandbox's process table, the
- * provider's own telemetry); an environment variable is not. Secrets therefore
- * travel only through {@link agentEnv} / {@link gitAuthEnv}, and every argument
- * that carries user text goes through {@link shellQuote}.
+ * provider's own telemetry); an environment variable is not. The GitHub credential
+ * therefore travels through {@link gitAuthEnv} and {@link GIT_AUTH_PATH}, and the
+ * provider key only through {@link AGENT_KEY_PATH}, written once repository setup
+ * has ended. Every argument that carries user text goes through {@link shellQuote}.
  */
 
 export type CodingAgentId = "claude_code" | "codex";
@@ -348,6 +349,12 @@ export const KEY_WANTED_PATH = `${RUN_DIR}/key-wanted`;
 /** The provider key, written by the poller once setup has ended, read into the agent's environment and deleted. */
 export const AGENT_KEY_PATH = `${RUN_DIR}/agent-key`;
 
+/**
+ * Where a script started before the status moved wrote it. The poller still reads it so a run in flight at a deploy
+ * is not failed as a timeout; remove once no such run can exist (more than 21 minutes after that deploy).
+ */
+export const LEGACY_RUN_STATUS_PATH = "/tmp/neore-run.status";
+
 export const RUN_SCRIPT_PATH = "/tmp/neore-run.sh";
 
 /** The GitHub Basic credential, read and deleted by the clone step before the agent starts. */
@@ -372,6 +379,10 @@ const CLONE_TIMEOUT_S = 180;
 const INSTALL_TIMEOUT_S = 300;
 /** How long the script waits for the poller (every 4s) to hand over the key. */
 const KEY_WAIT_S = 60;
+/** Most of setup's output copied into the run log: far below {@link READ_CHUNK_BYTES}, so one poll still reaches the agent. */
+const SETUP_TAIL_BYTES = 4096;
+/** Less than this is left for the agent: record a timeout instead of starting it past the sandbox's lifetime. */
+const MIN_AGENT_S = 30;
 
 /** Readable names of the steps a `setup-failed:<step>` status names, for the run's error. */
 export const SETUP_STEP_LABELS: Readonly<Record<string, string>> = {
@@ -411,37 +422,46 @@ const repoSetupLines = (): string[] => {
         "GIT_CONFIG_KEY_0=safe.directory",
         `GIT_CONFIG_VALUE_0=${REPO_DIR}`,
     ].join(" ");
+    // An account that already existed may be root, the runner itself or a sudoer: setup needs a plain, separate identity.
+    const distinctIdentity = `[ "$(id -u ${SETUP_USER})" -ne 0 ] && [ "$(id -u ${SETUP_USER})" != "$(id -u)" ] && ! sudo -n -u ${SETUP_USER} sudo -n true >/dev/null 2>&1`;
     const limit = `${String(SETUP_TIMEOUT_S / 60)}-minute`;
     /** Appends a note to the agent's prompt; `%s` in `text` takes the exit code. */
     const note = (text: string): string => `printf ${shellQuote(String.raw`\n\n${text}\n`)} "$setup_exit" >> ${PROMPT_PATH}`;
-    const takeBack = "finish setup-failed:repo-setup";
+    const takeBack = (reason: string): string => `setup_stop ${shellQuote(reason)}`;
 
     return [
+        // Setup's own output is untrusted: each forwarded line carries a plain-text label, so no line of it can be
+        // read as an agent event, and the byte cap keeps it well below one poll read.
+        `setup_tail() { [ -s ${SETUP_LOG_PATH} ] && { echo 'setup output (last lines; full log: ${SETUP_LOG_PATH})'; tail -n 20 ${SETUP_LOG_PATH} | tail -c ${String(SETUP_TAIL_BYTES)} | sed 's/^/setup> /'; echo; }; }`,
+        'setup_stop() { echo "repository setup stopped: $1"; setup_tail; finish setup-failed:repo-setup; }',
         `if [ -f ${REPO_SETUP_FILE} ]; then`,
         `  echo ${shellQuote(`$ ${REPO_SETUP_FILE} (repository setup as ${SETUP_USER}, without secrets, up to ${String(SETUP_TIMEOUT_S / 60)} min)`)}`,
         "  git_id=$(stat -c %i:%u .git)",
         `  : > ${CODEX_LAST_MESSAGE_PATH}`,
-        `  if sudo -n true 2>/dev/null && { id -u ${SETUP_USER} >/dev/null 2>&1 || sudo -n useradd -m -s /bin/bash ${SETUP_USER}; } && chmod o+x /home/user; then`,
+        `  if sudo -n true 2>/dev/null && command -v pkill >/dev/null && command -v pgrep >/dev/null && { id -u ${SETUP_USER} >/dev/null 2>&1 || sudo -n useradd -m -s /bin/bash ${SETUP_USER}; } && chmod o+x /home/user && ${distinctIdentity}; then`,
+        `    sudo -n -u ${SETUP_USER} env HOME=/home/${SETUP_USER} git config --global --add safe.directory ${REPO_DIR} >/dev/null 2>&1`,
         `    if timeout 180 sudo -n chown -R ${SETUP_USER}: ${REPO_DIR} && timeout 180 sudo -n chown -R ${owner} ${REPO_DIR}/.git; then`,
         `      timeout -k 10 ${String(SETUP_TIMEOUT_S)} sudo -n -u ${SETUP_USER} -- ${env} bash -c ${shellQuote(run)} > ${SETUP_LOG_PATH} 2>&1 < /dev/null`,
         "      setup_exit=$?",
         "    else",
         `      setup_exit=1; echo 'could not hand the working tree to the setup user' > ${SETUP_LOG_PATH}`,
         "    fi",
-        `    for _ in 1 2 3 4 5; do sudo -n pkill -KILL -u ${SETUP_USER} || break; sleep 1; done`,
-        `    sudo -n pgrep -u ${SETUP_USER} >/dev/null && ${takeBack}`,
-        `    timeout 180 sudo -n chown -R ${owner} ${REPO_DIR} || ${takeBack}`,
-        `    [ "$(stat -c %i:%u .git 2>/dev/null)" = "$git_id" ] || ${takeBack}`,
+        // pgrep exits 1 only when nothing matched; a failure, a denial or a timeout is not "no processes left".
+        "    setup_gone=0",
+        `    for _ in 1 2 3 4 5; do timeout 10 sudo -n pkill -KILL -u ${SETUP_USER}; sleep 1; timeout 10 sudo -n pgrep -u ${SETUP_USER} >/dev/null; [ "$?" -eq 1 ] && { setup_gone=1; break; }; done`,
+        `    [ "$setup_gone" -eq 1 ] || ${takeBack("could not confirm that its processes ended")}`,
+        `    timeout 180 sudo -n chown -R ${owner} ${REPO_DIR} || ${takeBack("could not take the working tree back")}`,
+        `    [ "$(stat -c %i:%u .git 2>/dev/null)" = "$git_id" ] || ${takeBack("the .git directory changed")}`,
         '    case "$setup_exit" in',
         "      0)",
         '        echo "repository setup finished after $SECONDS s of the run"',
         `        ${note(`The repository's setup script (${REPO_SETUP_FILE}) ran before you started (exit code %s); its output is in ${SETUP_LOG_PATH}.`)} ;;`,
         "      124 | 137)",
-        `        tail -n 20 ${SETUP_LOG_PATH}`,
+        "        setup_tail",
         `        echo 'repository setup hit its ${limit} limit; the agent starts anyway'`,
         `        ${note(`Note: the repository's setup script (${REPO_SETUP_FILE}) was stopped at its ${limit} limit (exit code %s). Its output is in ${SETUP_LOG_PATH}. Dependencies may be missing or only partly installed.`)} ;;`,
         "      *)",
-        `        tail -n 20 ${SETUP_LOG_PATH}`,
+        "        setup_tail",
         '        echo "repository setup exited with $setup_exit; the agent starts anyway"',
         `        ${note(`Note: the repository's setup script (${REPO_SETUP_FILE}) failed (exit code %s). Its output is in ${SETUP_LOG_PATH}. Dependencies may be missing or only partly installed.`)} ;;`,
         "    esac",
@@ -482,7 +502,9 @@ export const buildRunScript = (input: {
     return [
         "#!/bin/bash",
         "set -u",
-        `mkdir -p -m 700 ${RUN_DIR} && chmod 700 ${RUN_DIR} || exit 1`,
+        `mkdir -p -m 700 ${RUN_DIR} && chmod 700 ${RUN_DIR} || { echo 'could not create the private run directory'; exit 1; }`,
+        // The poller falls back to the legacy status path; owning it keeps the setup user from forging a status there.
+        `install -m 600 /dev/null ${LEGACY_RUN_STATUS_PATH} 2>/dev/null`,
         `chmod 600 ${PROMPT_PATH}`,
         'BASE_PATH="$PATH"',
         `export PATH=${NPM_PREFIX}/bin:$PATH GIT_TERMINAL_PROMPT=0`,
@@ -497,9 +519,9 @@ export const buildRunScript = (input: {
         `timeout ${String(INSTALL_TIMEOUT_S)} bash -c ${shellQuote(buildInstallCommand(input.agent))} > /tmp/neore-install.log 2>&1 || { tail -n 20 /tmp/neore-install.log; finish setup-failed:install; }`,
         ...(input.skipRepoSetup ? [`echo ${shellQuote(`repository setup (${REPO_SETUP_FILE}) skipped for this run`)}`] : repoSetupLines()),
         `touch ${KEY_WANTED_PATH}`,
-        `waited=0; while [ ! -s ${AGENT_KEY_PATH} ]; do [ "$waited" -ge ${String(KEY_WAIT_S)} ] && finish setup-failed:agent-key; sleep 1; waited=$((waited + 1)); done`,
+        `waited=0; while [ ! -s ${AGENT_KEY_PATH} ]; do [ "$waited" -ge ${String(KEY_WAIT_S)} ] && { rm -f ${KEY_WANTED_PATH}; finish setup-failed:agent-key; }; sleep 1; waited=$((waited + 1)); done`,
         `rm -f ${KEY_WANTED_PATH}; agent_key=$(cat ${AGENT_KEY_PATH}); rm -f ${AGENT_KEY_PATH}`,
-        `agent_s=$((${String(budgetSeconds)} - SECONDS)); [ "$agent_s" -lt 30 ] && agent_s=30`,
+        `agent_s=$((${String(budgetSeconds)} - SECONDS)); [ "$agent_s" -lt ${String(MIN_AGENT_S)} ] && finish agent:${String(TIMEOUT_EXIT_CODE)}`,
         `echo ${shellQuote(`$ ${label}`)}`,
         `${envVar}="$agent_key" timeout "$agent_s" ${buildAgentCommand(input.agent)} 2>&1`,
         'finish "agent:$?"',
@@ -543,7 +565,7 @@ export const buildPollCommand = (offset: number): string => {
         throw new Error("Invalid log offset");
     }
 
-    return `cat ${RUN_STATUS_PATH} 2>/dev/null; echo; [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ] && printf ${KEY_WANTED_MARK}; echo; tail -c +${String(offset + 1)} ${RUN_LOG_PATH} 2>/dev/null | head -c ${String(READ_CHUNK_BYTES)}`;
+    return `cat ${RUN_STATUS_PATH} 2>/dev/null || cat ${LEGACY_RUN_STATUS_PATH} 2>/dev/null; echo; [ ! -e ${RUN_STATUS_PATH} ] && [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ] && printf ${KEY_WANTED_MARK}; echo; tail -c +${String(offset + 1)} ${RUN_LOG_PATH} 2>/dev/null | head -c ${String(READ_CHUNK_BYTES)}`;
 };
 
 /** Stage everything (the agent may also have committed) and diff against the clone's HEAD. */

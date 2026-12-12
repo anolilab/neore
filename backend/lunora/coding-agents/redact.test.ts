@@ -61,6 +61,12 @@ describe("redactSecrets", () => {
 });
 
 describe("formatClaudeStreamLine", () => {
+    it("does not throw on a null or non-object content block", () => {
+        const line = JSON.stringify({ message: { content: [null, 3, { text: "kept", type: "text" }] }, type: "assistant" });
+
+        expect(formatClaudeStreamLine(line).text).toBe("kept");
+    });
+
     it("renders assistant text and tool calls", () => {
         const line = JSON.stringify({
             message: {
