@@ -167,12 +167,25 @@ export const updateSkillChild = internalMutation
         // Pending first: if the write below stops, repair sees a child that matches neither hash and knows an update was half done.
         await ctx.db.patch("pluginItems", link._id as Id<"pluginItems">, { pendingHash: args.contentHash });
 
+        // `patchRow` replaces the whole row when a field is removed, so it must start from the row as it is now: the reads and writes
+        // above gave an owner's edit or share, made on another shard, time to land, and a replace from the first read would undo it.
+        // The revision is numbered from this row too, the one the version write is guarded against.
+        const current = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: skill._id } });
+
+        if (!current || (await skillRowHash(current)) !== link.contentHash) {
+            throw new LunoraError("CONFLICT", `The skill for "${args.entryKey}" was edited, so it is kept as it is`);
+        }
+
+        if (skillVisibility(current) !== "private") {
+            throw new LunoraError("CONFLICT", `The skill for "${args.entryKey}" was shared, so it is kept as it is`);
+        }
+
         // The content a revision records: a change to it is a new version in the skill's history, as an edit by the owner would be.
         const contentChanged =
-            args.instructions !== skill.instructions ||
-            JSON.stringify(args.variables) !== JSON.stringify(skill.variables) ||
-            JSON.stringify(args.config) !== JSON.stringify(skill.config);
-        const currentVersion = (skill.currentVersion || 1) + (contentChanged ? 1 : 0);
+            args.instructions !== current.instructions ||
+            JSON.stringify(args.variables) !== JSON.stringify(current.variables) ||
+            JSON.stringify(args.config) !== JSON.stringify(current.config);
+        const currentVersion = (current.currentVersion || 1) + (contentChanged ? 1 : 0);
 
         if (contentChanged) {
             await ctx.db.insert("skillHistory", {
@@ -186,18 +199,6 @@ export const updateSkillChild = internalMutation
                 variables: args.variables,
                 version: currentVersion,
             });
-        }
-
-        // `patchRow` replaces the whole row when a field is removed, so it must start from the row as it is now: the reads and writes
-        // above gave an owner's edit or share, made on another shard, time to land, and a replace from the first read would undo it.
-        const current = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: skill._id } });
-
-        if (!current || (await skillRowHash(current)) !== link.contentHash) {
-            throw new LunoraError("CONFLICT", `The skill for "${args.entryKey}" was edited, so it is kept as it is`);
-        }
-
-        if (skillVisibility(current) !== "private") {
-            throw new LunoraError("CONFLICT", `The skill for "${args.entryKey}" was shared, so it is kept as it is`);
         }
 
         // The slug is part of the content hash, so the row must take the planned slug or it reads as edited on the next update.

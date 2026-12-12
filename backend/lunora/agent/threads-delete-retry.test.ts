@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
 import { deleteAllForThreadIdAsync } from "./threads";
+import { isThreadPurged } from "./grant-revision";
 import { CLEANUP_RETRY } from "./thread-search-triggers";
 
 const OWNER = "owner-a";
@@ -38,5 +39,21 @@ describe("deleteAllForThreadIdAsync's scheduled continuation", () => {
 
         expect(options.isDone).toBe(false);
         expect(options.call?.[3]).toStrictEqual({ retry: CLEANUP_RETRY });
+    });
+
+    it("writes the chat's purge mark with the first page, so a grant written while the pages run is refused", async () => {
+        const marked = await harness.run(async (ctx: any) => {
+            const threadId = await ctx.db.insert("threads", { title: "T", userId: OWNER });
+
+            for (let order = 0; order < 3; order += 1) {
+                await ctx.db.insert("messages", { order, status: "success", stepOrder: 0, threadId, tool: false, userId: OWNER });
+            }
+
+            await ctx.runMutation(deleteAllForThreadIdAsync, { limit: 1, threadId });
+
+            return await isThreadPurged(ctx, threadId);
+        });
+
+        expect(marked).toBe(true);
     });
 });

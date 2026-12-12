@@ -794,7 +794,7 @@ export const planFor = async (
  */
 export const previewBundle = authAction
     .use(rateLimit("skills/bundle"))
-    .input({ markdown: v.string().max(MAX_LENGTH.document) })
+    .input({ markdown: v.sensitive(v.string().max(MAX_LENGTH.document)) })
     .output(
         v.object({
             description: v.string(),
@@ -890,7 +890,7 @@ export const importBundle = authAction
     .input({
         /** Minted by the client per attempt (and kept across a retry of it): an id that was imported already is refused. */
         importId: v.string().max(MAX_LENGTH.id),
-        markdown: v.string().max(MAX_LENGTH.document),
+        markdown: v.sensitive(v.string().max(MAX_LENGTH.document)),
         selected: v.array(v.string().max(MAX_LENGTH.short)).max(BUNDLE_LIMITS.skills + BUNDLE_LIMITS.triggers + BUNDLE_LIMITS.groupChats),
     })
     .output(

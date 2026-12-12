@@ -231,7 +231,7 @@ export const loadInstalledForUpdate = internalQuery
     });
 
 export const previewUpdate = authAction
-    .input({ markdown: v.string().max(MAX_LENGTH.document) })
+    .input({ markdown: v.sensitive(v.string().max(MAX_LENGTH.document)) })
     .use(rateLimit("skills/bundle"))
     .output(
         v.object({
@@ -398,7 +398,7 @@ export const updatePlugin = authAction
         expectedInstallId: v.string().max(128),
         /** The version `previewUpdate` showed: the body hash leaves out the header, so a changed `pluginVersion` is caught here. */
         expectedVersion: v.string().max(64),
-        markdown: v.string().max(MAX_LENGTH.document),
+        markdown: v.sensitive(v.string().max(MAX_LENGTH.document)),
     })
     .use(rateLimit("plugins/install"))
     .output(

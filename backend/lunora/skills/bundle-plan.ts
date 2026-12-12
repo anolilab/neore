@@ -149,6 +149,25 @@ const skillCapProblems = (skill: SkillMarkdownData): string[] => {
 const describeFilter = (filter: BundleFilter): string =>
     `${filter.path} ${filter.op.replaceAll("_", " ")}${filter.value === undefined ? "" : ` "${filter.value}"`}`;
 
+const SLUG_SUFFIX_RE = /^\d+$/u;
+
+/** Whether `own` is `slug` or one `pickFreeSlug` made from it (`slug-2`, `slug-3`, …). */
+const isSlugOrVariant = (own: string, slug: string): boolean => {
+    if (own === slug) {
+        return true;
+    }
+
+    let end = Math.min(slug.length, 60);
+
+    while (end > 0 && slug[end - 1] === "-") {
+        end -= 1;
+    }
+
+    const prefix = `${slug.slice(0, end)}-`;
+
+    return own.startsWith(prefix) && SLUG_SUFFIX_RE.test(own.slice(prefix.length)) && Number(own.slice(prefix.length)) >= 2;
+};
+
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : "Not valid");
 
 const planTrigger = (
@@ -300,7 +319,10 @@ export const planBundle = (bundle: ParsedBundle, selected: ReadonlySet<string> |
             let { slug } = planned;
 
             try {
-                slug = pickFreeSlug(planned.slug, freeFor(key));
+                const own = env.ownSlugByKey?.get(key);
+
+                // An installed skill whose requested slug is unchanged keeps the slug it holds, so a freed base slug does not rename it.
+                slug = own !== undefined && isSlugOrVariant(own, planned.slug) ? own : pickFreeSlug(planned.slug, freeFor(key));
             } catch (error) {
                 problems.push(messageOf(error));
             }

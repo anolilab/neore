@@ -267,6 +267,22 @@ describe("dropLinksOfUnlistedInstalls", () => {
         expect(dropLinksOfUnlistedInstalls(section)).toEqual({ installs: [{ id: "i1" }], items: [{ entryKey: "skill:a", installId: "i1" }], truncated: true });
     });
 
+    it("keeps a slot whose install was not exported but drops the install id, and marks the section as cut", () => {
+        const section = {
+            installs: [{ id: "i1" }],
+            items: [],
+            slots: [{ installId: "i1", pluginSlug: "p-1" }, { installId: "late-install", pluginSlug: "p-2" }, { pluginSlug: "p-3" }],
+            truncated: false,
+        };
+
+        expect(dropLinksOfUnlistedInstalls(section)).toEqual({
+            installs: [{ id: "i1" }],
+            items: [],
+            slots: [{ installId: "i1", pluginSlug: "p-1" }, { pluginSlug: "p-2" }, { pluginSlug: "p-3" }],
+            truncated: true,
+        });
+    });
+
     it("returns the section as it is when every link names an exported install", () => {
         const section = { installs: [{ id: "i1" }], items: [{ entryKey: "skill:a", installId: "i1" }], truncated: false };
 

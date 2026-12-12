@@ -68,6 +68,11 @@ const replacedIdOf = (row: { itemId?: string; kind: ChildKind; replacedItemId?: 
     row.kind === "skill" ? row.replacedItemId || row.itemId : row.replacedItemId;
 
 export interface RepairResult {
+    /**
+     * Webhook triggers found by their marker that this call did not create: their one-time secret may never have reached the
+     * owner, who should rotate it. Left out when there are none.
+     */
+    adoptedWebhooks?: { entryKey: string; id: string }[];
     /** Children an update dropped that stay as the person's own, with the plugin's marker removed. */
     kept: string[];
     linked: number;
@@ -417,6 +422,7 @@ export const repairRows = async (
 
     let linked = 0;
     const missing: string[] = [];
+    const adoptedWebhooks: { entryKey: string; id: string }[] = [];
     // Read after the dropped children were detached, so a detached skill is not seen as a child.
     const skills = await pluginSkillsByKey(ctx, installId);
 
@@ -459,6 +465,13 @@ export const repairRows = async (
         await completeSkillRows(ctx, row, skills);
         await ctx.db.patch("pluginItems", row._id as Id<"pluginItems">, { itemId: childId, state: "created" });
         linked += 1;
+
+        // The create that made this webhook committed but never settled its row, so its one-time secret may not have been shown.
+        const trigger = row.kind === "trigger" ? await ctx.db.triggers.findFirst({ consistency: "primary", where: { _id: childId as Id<"triggers"> } }) : null;
+
+        if (trigger?.type === "webhook") {
+            adoptedWebhooks.push({ entryKey: row.entryKey, id: childId });
+        }
     }
 
     // With nothing left to create, a skill the update set aside and the file dropped is deleted now. With children still to create it
@@ -474,6 +487,7 @@ export const repairRows = async (
     }
 
     const outdated = await anyOutdated(ctx, installId, entryHashes, missing);
+    const adopted = adoptedWebhooks.length === 0 ? {} : { adoptedWebhooks };
 
     // A recreated skill's link keeps its old id until the groups were pointed at the new one: finishing now would strand that remap,
     // since an installed row is refused as not needing repair. Read again, as the loop above relinked rows.
@@ -492,7 +506,7 @@ export const repairRows = async (
             );
         }
 
-        return { kept, linked, missing, moreDropped: false, outdated, remapOwed: true, status: "needs-repair" };
+        return { ...adopted, kept, linked, missing, moreDropped: false, outdated, remapOwed: true, status: "needs-repair" };
     }
 
     if (missing.length === 0) {
@@ -522,7 +536,7 @@ export const repairRows = async (
             install.status,
         );
 
-        return { kept, linked, missing, moreDropped: false, outdated, status: "installed" };
+        return { ...adopted, kept, linked, missing, moreDropped: false, outdated, status: "installed" };
     }
 
     if (install.status === "installing" && held === undefined) {
@@ -536,5 +550,5 @@ export const repairRows = async (
         );
     }
 
-    return { kept, linked, missing, moreDropped: false, outdated, status: "needs-repair" };
+    return { ...adopted, kept, linked, missing, moreDropped: false, outdated, status: "needs-repair" };
 };

@@ -106,16 +106,32 @@ export const capPluginsToFile = <Section extends { installs: unknown[]; items: u
 /**
  * Keeps only the links whose install is in the exported install list. A guest merge moves an install's links before the install, so
  * an export that ran between the two reads links of an install it never listed: those are left out and the section is marked cut.
+ * An install can also finish between the install read and the slot read: a slot naming an unlisted install stays, without its
+ * `installId`, and the section is marked cut.
  */
-export const dropLinksOfUnlistedInstalls = <Section extends { installs: unknown[]; items: unknown[]; truncated: boolean }>(section: Section): Section => {
+export const dropLinksOfUnlistedInstalls = <Section extends { installs: unknown[]; items: unknown[]; slots?: unknown[]; truncated: boolean }>(
+    section: Section,
+): Section => {
     const listed = new Set(section.installs.map((install) => (install as { id?: unknown }).id));
     const items = section.items.filter((item) => {
         const { installId } = item as { installId?: unknown };
 
         return typeof installId !== "string" || listed.has(installId);
     });
+    let slotsCut = false;
+    const slots = section.slots?.map((slot) => {
+        const { installId, ...rest } = slot as { installId?: unknown };
 
-    return items.length === section.items.length ? section : { ...section, items, truncated: true };
+        if (typeof installId !== "string" || listed.has(installId)) {
+            return slot;
+        }
+
+        slotsCut = true;
+
+        return rest;
+    });
+
+    return items.length === section.items.length && !slotsCut ? section : { ...section, items, ...(slots && { slots }), truncated: true };
 };
 
 /** Rows read per page for the export, installs, links and slots alike. */

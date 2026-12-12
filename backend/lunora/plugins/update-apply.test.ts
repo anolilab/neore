@@ -8,11 +8,11 @@ import { createInstallRow, finishInstall, recordCreated, recordIntent } from "./
 import { patchInstallIf } from "./held-install";
 import { diffUpdate, markerFor } from "./logic";
 import { loadInstalledForUpdate } from "./update";
-import { beginUpdate, failUpdate, finishUpdate, removeChild, updateSkillChild } from "./update-apply";
+import { beginUpdate, failUpdate, finishUpdate, removeChild, setAsideChild, updateSkillChild } from "./update-apply";
 
 // The fields each write to a skill row sets, in order: a version number must not advance ahead of the history row it describes.
 const skillWrites = vi.hoisted(() => {
-    return { calls: [] as string[][], pendingAtVersion: undefined as undefined | string };
+    return { before: undefined as undefined | ((db: any) => Promise<void>), calls: [] as string[][], pendingAtVersion: undefined as undefined | string };
 });
 
 vi.mock("../lib/patch", async (importOriginal) => {
@@ -23,6 +23,7 @@ vi.mock("../lib/patch", async (importOriginal) => {
         patchRow: async (db: unknown, table: string, row: unknown, changes: object, guard?: never) => {
             if (table === "skills") {
                 skillWrites.calls.push(Object.keys(changes));
+                await skillWrites.before?.(db);
 
                 if ("currentVersion" in changes) {
                     const { page } = await (db as any).pluginItems.findMany({ where: {} });
@@ -314,6 +315,71 @@ describe("applying an update", () => {
                     }),
             ),
         ).rejects.toThrow("changed while it was updated");
+
+        // The refusal rolls the whole mutation back (the harness keeps the owner's interleaved edit in it too): the plugin's version 2
+        // was not written, and neither the content nor a revision of it survived.
+        const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
+        const { page } = await run(async (context) => await context.db.skillHistory.findMany({ where: { skillId } }));
+
+        expect(skill?.currentVersion).toBe(1);
+        expect(skill).not.toMatchObject({ instructions: REVISED.instructions });
+        expect(page.map((row: { instructions: string }) => row.instructions)).not.toContain(REVISED.instructions);
+    });
+
+    it("numbers the revision from the row the version write is guarded against, so an edit and restore between the reads cannot reuse a number", async () => {
+        const { installId, skillId } = await installed();
+        const generation = await run(
+            async (context) => await context.runMutation(beginUpdate, { expectedGeneration: 1, installId, targetVersion: "1.1.0", userId: OWNER }),
+        );
+
+        // An owner edit and its restore, from another shard, after the first read: the content is the installed one again, at version 3.
+        interleaved.write = async (context) => {
+            await context.db.patch("skills", skillId, { currentVersion: 3, updatedAt: Date.now() + 1000 });
+        };
+
+        await run(
+            async (context) =>
+                await context.runMutation(updateSkillChild, {
+                    contentHash: await skillRowHash(REVISED),
+                    description: REVISED.description,
+                    entryKey: "skill:analyst",
+                    generation,
+                    installId,
+                    instructions: REVISED.instructions,
+                    name: REVISED.name,
+                    pluginVersion: "1.1.0",
+                    slug: REVISED.slug,
+                    userId: OWNER,
+                }),
+        );
+
+        const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
+        const { page } = await run(async (context) => await context.db.skillHistory.findMany({ where: { skillId } }));
+        const revision = page.find((row: { changeType: string }) => row.changeType === "plugin-update");
+
+        expect(revision?.version).toBe(4);
+        expect(skill?.currentVersion).toBe(4);
+    });
+
+    it("refuses to set a skill aside when a rename in the same millisecond lands after the fresh read", async () => {
+        const { installId, skillId } = await installed();
+        const generation = await run(
+            async (context) => await context.runMutation(beginUpdate, { expectedGeneration: 1, installId, targetVersion: "1.1.0", userId: OWNER }),
+        );
+
+        // Only the slug changes: `updatedAt` stays as read, so a guard on it alone lets the write through.
+        skillWrites.before = async (db) => {
+            skillWrites.before = undefined;
+            await db.patch("skills", skillId, { slug: "analyst-renamed" });
+        };
+
+        try {
+            await expect(
+                run(async (context) => await context.runMutation(setAsideChild, { entryKey: "skill:analyst", generation, installId, userId: OWNER })),
+            ).rejects.toThrow("changed while it was set aside");
+        } finally {
+            skillWrites.before = undefined;
+        }
     });
 
     it("removes an optional field the new version leaves out, in the same write", async () => {

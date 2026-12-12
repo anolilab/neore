@@ -5,6 +5,7 @@ import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx as MutationContext, type QueryCtx as QueryContext } from "../_generated/server";
 import { query } from "../lib/crpc";
+import { markThreadPurged } from "./grant-revision";
 import { getAuthUserIdentity } from "../auth";
 import { deleteHumanChecksOfThread } from "../browser/gdpr";
 import { ERASE_DRAIN_ROWS, eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
@@ -711,6 +712,9 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
         if (host) {
             // The thread is going from here on, whatever page the delete is on: no sub-agent's result posts into it.
             await context.db.patch("threads", args.threadId, { deletingAt: context.now });
+            // The purge mark goes down with the first page, not the last: an invite redeemed on the invitee's shard cannot read this
+            // thread's `deletingAt`, so the global mark is what refuses a grant written while the pages run.
+            await markThreadPurged(context, args.threadId);
             await endHostThread(context, host, context.now);
 
             // A sub-agent waiting on this thread's request, or one this thread delegated, ends with it. Loaded lazily, as

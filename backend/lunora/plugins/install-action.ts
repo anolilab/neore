@@ -79,7 +79,7 @@ export const checkPluginFile = async (markdown: string) => {
 };
 
 export const previewPlugin = authAction
-    .input({ markdown: v.string().max(MAX_LENGTH.document) })
+    .input({ markdown: v.sensitive(v.string().max(MAX_LENGTH.document)) })
     .use(rateLimit("skills/bundle"))
     .output(
         v.object({
@@ -170,7 +170,7 @@ export const previewPlugin = authAction
 export const installPlugin = authAction
     .input({
         contentHash: v.string().max(128),
-        markdown: v.string().max(MAX_LENGTH.document),
+        markdown: v.sensitive(v.string().max(MAX_LENGTH.document)),
     })
     .use(rateLimit("plugins/install"))
     .output(

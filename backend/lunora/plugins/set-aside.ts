@@ -70,12 +70,24 @@ export const currentSkill = (ctx: Context, skill: Doc<"skills">): Promise<Doc<"s
     ctx.db.skills.findFirst({ consistency: "primary", where: { _id: skill._id } });
 
 /**
- * Writes `changes` to a skill only if its `updatedAt` is still the one of `current`: an edit, rename or share by the owner on another
- * shard since the read moves it, and a replace from the older row would undo it. Returns false when the store refused the write.
+ * Writes `changes` to a skill only if its `updatedAt`, slug and text are still those of `current`: an edit, rename or share by the owner
+ * on another shard since the read moves `updatedAt`, and a replace from the older row would undo it. The slug and text are compared too,
+ * because a change in the same millisecond leaves `updatedAt` as it was. Returns false when the store refused the write.
  */
 export const patchSkillIfCurrent = async (ctx: Context, current: Doc<"skills">, changes: object): Promise<boolean> => {
     try {
-        await patchRow(ctx.db, "skills", current, changes, (previous) => previous.updatedAt === current.updatedAt);
+        await patchRow(
+            ctx.db,
+            "skills",
+            current,
+            changes,
+            (previous) =>
+                previous.updatedAt === current.updatedAt &&
+                previous.slug === current.slug &&
+                previous.name === current.name &&
+                previous.description === current.description &&
+                previous.instructions === current.instructions,
+        );
 
         return true;
     } catch (error) {

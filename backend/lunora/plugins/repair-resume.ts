@@ -46,6 +46,8 @@ export const beginRepair = internalMutation
     })
     .output(
         v.object({
+            /** Webhooks repair found made by an earlier call: their one-time secret may not have been shown. */
+            adoptedWebhooks: v.array(v.object({ entryKey: v.string(), id: v.string() })),
             existing: v.array(v.object({ entryKey: v.string(), itemId: v.string() })),
             generation: v.number(),
             installId: v.string(),
@@ -85,6 +87,7 @@ export const beginRepairRows = async (
     /** The file header's version, which must be the one the install finishes at: recreated children are stamped with it. */
     version?: string,
 ): Promise<{
+    adoptedWebhooks: { entryKey: string; id: string }[];
     existing: { entryKey: string; itemId: string }[];
     generation: number;
     installId: string;
@@ -246,6 +249,7 @@ const repairClaimed = async (
         }
 
         return {
+            adoptedWebhooks: result.adoptedWebhooks ?? [],
             existing,
             generation: ended ? claimed + 1 : claimed,
             installId,
@@ -263,6 +267,7 @@ const repairClaimed = async (
     // Takeover: the claim made above carries over, so an action started before this one writes nothing more and no other repair or
     // uninstall starts while this one creates children. The action ends it with `finishInstall` or `markNeedsRepair`.
     return {
+        adoptedWebhooks: result.adoptedWebhooks ?? [],
         existing,
         generation: claimed,
         installId,
@@ -571,11 +576,13 @@ export const setIntentHash = internalMutation
 export const repairPlugin = authAction
     .input({
         contentHash: v.string().max(128),
-        markdown: v.string().max(MAX_LENGTH.document),
+        markdown: v.sensitive(v.string().max(MAX_LENGTH.document)),
         pluginSlug: v.string().max(64),
     })
     .output(
         v.object({
+            /** Webhooks an earlier, interrupted call made: their one-time secret may never have been shown, so the owner should rotate it. */
+            adoptedWebhooks: v.array(v.object({ entryKey: v.string(), id: v.string() })),
             created: v.array(v.string()),
             /** The children made now, as install returns them: a new webhook's id and its one-time secret. */
             items: v.array(v.object({ id: v.string(), key: v.string(), kind: vPluginItemKind, title: v.string(), webhookSecret: v.optional(v.string()) })),
@@ -587,6 +594,8 @@ export const repairPlugin = authAction
         }),
     )
     .action(async ({ args, ctx }) => {
+        let adoptedWebhooks: { entryKey: string; id: string }[] = [];
+
         const attempt = async (): Promise<{
             created: string[];
             items: Awaited<ReturnType<typeof runBundleImport>>;
@@ -650,6 +659,8 @@ export const repairPlugin = authAction
                     ? []
                     : await ctx.runMutation(internal.plugins.repair_resume.groupsNamingGoneSkills, { entryKeys: groups, installId, userId });
             };
+
+            adoptedWebhooks = begun.adoptedWebhooks;
 
             if (begun.missing.length === 0) {
                 // A remap is owed: the lease is held. The install stays `needs-repair` if the remap throws, so the next call does it again.
@@ -788,7 +799,7 @@ export const repairPlugin = authAction
                 unmatchedGroups: result.unmatchedGroups.length,
             });
 
-            return result;
+            return { ...result, adoptedWebhooks };
         } catch (error) {
             ctx.log.event("plugins.repair_failed", {});
 

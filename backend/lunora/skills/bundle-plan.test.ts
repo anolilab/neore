@@ -88,6 +88,21 @@ describe("the dry run", () => {
         expect(entryOf(entries, "skill:0").warnings.join(" ")).toMatch(RE_1);
     });
 
+    it("keeps the slug an installed skill holds when the file's slug is unchanged, even after the base slug is freed", () => {
+        const own = new Map([["skill:0", "alpha-2"]]);
+        const [entry] = plan([skill("alpha")], undefined, { existingSlugs: new Set(["alpha-2"]), ownSlugByKey: own });
+
+        expect(entry?.view.skill?.slug).toBe("alpha-2");
+        expect(entry?.plan?.kind === "skill" && entry.plan.create.slug).toBe("alpha-2");
+    });
+
+    it("gives an installed skill a fresh slug when the file now asks for another one", () => {
+        const own = new Map([["skill:0", "alpha-2"]]);
+        const [entry] = plan([skill("gamma")], undefined, { existingSlugs: new Set(["alpha-2"]), ownSlugByKey: own });
+
+        expect(entry?.view.skill?.slug).toBe("gamma");
+    });
+
     it("lists the tools a skill adds and the ones it drops", () => {
         const [entry] = plan([skill("alpha", { additionalTools: ["webSearch", "shellRun"], disabledTools: ["webSearch"] })]);
 

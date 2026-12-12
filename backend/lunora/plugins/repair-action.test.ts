@@ -357,6 +357,40 @@ describe("repair through the action", () => {
         expect(links.page).toEqual([expect.objectContaining({ entryKey: expect.stringContaining("t"), state: "intent" })]);
     });
 
+    it("reports a webhook it found made by an earlier call, so the owner can rotate the secret that may never have been shown", async () => {
+        const file = buildBundleMarkdown({
+            description: "",
+            items: [{ key: "t", kind: "trigger", trigger: { model: MODEL, name: "On PR", type: "webhook" } }],
+            name: "Daily brief",
+        });
+        const fileHash = await bodyHash(file);
+        const markdown = withPluginHeader(file, { contentHash: fileHash, slug: "daily-brief", version: "1.0.0" });
+        const token = await confirmationHash(fileHash, "daily-brief", "1.0.0");
+
+        await as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: token, markdown } as never);
+
+        const { page: installs } = await run(async (context) => await context.db.pluginInstalls.findMany({ where: { userId: OWNER } }));
+        const { page: triggers } = await run(async (context) => await context.db.triggers.findMany({ where: { userId: OWNER } }));
+        const [install] = installs;
+        const [trigger] = triggers;
+        const { page: links } = await run(async (context) => await context.db.pluginItems.findMany({ where: { installId: install._id } }));
+        const [link] = links;
+
+        // The crash: the trigger committed, but the install stopped before its row was settled (and before the secret was returned).
+        await run(async (context) => {
+            await context.db.patch("pluginItems", link._id, { state: "intent" });
+            await context.db.patch("pluginInstalls", install._id, { status: "needs-repair" });
+        });
+
+        const result = await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
+            contentHash: token,
+            markdown,
+            pluginSlug: "daily-brief",
+        } as never);
+
+        expect(result).toMatchObject({ adoptedWebhooks: [{ entryKey: link.entryKey, id: trigger._id }], created: [], status: "installed" });
+    });
+
     it("does not mark an install partial for an unchanged trigger whose model was retired since an update carried it forward", async () => {
         const fileWith = (model: string) =>
             buildBundleMarkdown({
