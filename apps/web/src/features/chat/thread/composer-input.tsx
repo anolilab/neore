@@ -484,6 +484,9 @@ const AttachmentItem = memo<{
 
 AttachmentItem.displayName = "AttachmentItem";
 
+/** How often a pending navigation is checked for a blocker that cancelled it. */
+const CANCEL_POLL_MS = 500;
+
 /** The new-chat route, with or without a trailing slash. */
 const NEW_CHAT_PATH = /^\/chat\/?$/u;
 
@@ -634,9 +637,41 @@ const openNextThread = async (
             }
         };
 
+        const isDestination = (pathname: string): boolean => (next.type === "new" ? NEW_CHAT_PATH.test(pathname) : pathname.endsWith(`/${next.threadId}`));
+
+        // A blocker (the update dialog) that cancels the navigation leaves its promise pending and announces nothing: the router is then idle on
+        // the route it was on. That is read from the router's state while the navigation is awaited.
+        let stopWatchingCancel = (): void => {};
+        const cancelled = new Promise<"cancelled">((resolve) => {
+            const timer = setInterval(() => {
+                const { state } = router;
+
+                if (state && state.status !== "pending" && !isDestination(state.location.pathname)) {
+                    resolve("cancelled");
+                }
+            }, CANCEL_POLL_MS);
+
+            stopWatchingCancel = () => clearInterval(timer);
+        });
+
         try {
-            await navigate(next.type === "new" ? { search: {}, to: "/chat" } : { params: { threadId: next.threadId }, to: "/chat/$threadId" });
+            const outcome = await Promise.race([
+                Promise.resolve(
+                    navigate(next.type === "new" ? { search: {}, to: "/chat" } : { params: { threadId: next.threadId }, to: "/chat/$threadId" }),
+                ).then(() => "settled" as const),
+                cancelled,
+            ]);
+
+            stopWatchingCancel();
+
+            if (outcome === "cancelled") {
+                putPanesBack();
+                watch.stop();
+
+                return;
+            }
         } catch {
+            stopWatchingCancel();
             putPanesBack();
             watch.stop();
 
@@ -645,7 +680,7 @@ const openNextThread = async (
 
         const landedOn = router.state?.location?.pathname;
 
-        if (landedOn !== undefined && !(next.type === "new" ? NEW_CHAT_PATH.test(landedOn) : landedOn.endsWith(`/${next.threadId}`))) {
+        if (landedOn !== undefined && !isDestination(landedOn)) {
             putPanesBack();
             watch.stop();
 

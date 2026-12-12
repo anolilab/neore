@@ -438,7 +438,15 @@ export const showThreadInSplitView = async (threadId: string, isCurrent: () => b
 
     const { layout: before } = useSplitLayoutStore.getState();
 
-    useSplitLayoutStore.getState().dispatch({ threadId, type: "show" });
+    try {
+        useSplitLayoutStore.getState().dispatch({ threadId, type: "show" });
+    } catch (error) {
+        // The layout is published before it is saved: a save that fails (a full storage quota) still left the selection in place, and the
+        // caller needs the record of it. A failure before the layout changed is the caller's to handle.
+        if (useSplitLayoutStore.getState().layout === before) {
+            throw error;
+        }
+    }
 
     const { layout: after } = useSplitLayoutStore.getState();
 
@@ -461,7 +469,15 @@ export const undoShowThreadInSplitView = (shown: ShownThread): boolean => {
         return false;
     }
 
-    useSplitLayoutStore.setState({ layout: shown.before });
+    try {
+        useSplitLayoutStore.setState({ layout: shown.before });
+    } catch {
+        // Saving the restored layout failed (a full storage quota): it is restored in memory all the same, and the notices go below.
+    }
+
+    if (useSplitLayoutStore.getState().layout !== shown.before) {
+        return false;
+    }
 
     for (const id of shown.evicted) {
         const toastId = `tab-evicted-${id}`;

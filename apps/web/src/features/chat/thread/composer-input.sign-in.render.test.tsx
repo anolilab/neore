@@ -1967,22 +1967,31 @@ describe("ComposerInput send and next thread", () => {
             expect(harness.focusComposer).not.toHaveBeenCalled();
         });
 
-        it("puts the panes back when the navigation resolves without reaching the destination", async () => {
+        it("puts the panes back and lifts the hold when a blocker cancels the navigation, which stays pending and announces nothing", async () => {
             const box = selectingPane();
 
             useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
-            // A blocker holds the route on the sending chat.
-            (harness.router as { state?: unknown }).state = { location: { pathname: "/chat/thread-b" } };
+            // The update dialog blocks the route change, then resets: the router is idle on the sending chat, and the promise never settles.
+            (harness.router as { state?: unknown }).state = { location: { pathname: "/chat/thread-b" }, status: "idle" };
+            harness.navigate.mockReturnValueOnce(new Promise(() => {}));
             harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+            // Fake timers from the start: the navigation watch begins polling as soon as the key is pressed.
+            vi.useFakeTimers();
             renderComposer();
             press();
-            await settled();
-            await act(async () => {
-                await Promise.resolve();
-            });
 
-            expect(useSplitLayoutStore.getState().layout).toBe(box.before);
-            expect(harness.focusComposer).not.toHaveBeenCalled();
+            try {
+                await settled();
+                await act(async () => {
+                    await vi.advanceTimersByTimeAsync(1500);
+                });
+
+                expect(useSplitLayoutStore.getState().layout).toBe(box.before);
+                expect(harness.focusComposer).not.toHaveBeenCalled();
+                expect(isComposerAutofocusSuppressed()).toBe(false);
+            } finally {
+                vi.useRealTimers();
+            }
         });
 
         it("leaves a change the person made while the navigation was pending, and still refuses", async () => {

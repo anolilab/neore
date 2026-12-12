@@ -316,6 +316,32 @@ describe("a busy tab dropped at the cap", () => {
         expect(useSplitLayoutStore.getState().layout).toBe(theirs);
     });
 
+    it("still returns the record of a show whose layout could not be saved, and clears the notices of an undo that could not be saved", async () => {
+        await hydrateSplitLayout();
+        fill();
+        useSplitLayoutStore.setState({ isBusyKnown: true, busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])) });
+        evictedBusyThreads.clear();
+        toastDismiss.mockClear();
+
+        // A full storage quota: the layout is published, then saving it throws.
+        const quota = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new Error("QuotaExceededError");
+        });
+
+        try {
+            const shown = await showThreadInSplitView("new");
+
+            expect(shown?.evicted).toEqual(["t0"]);
+            expect(useSplitLayoutStore.getState().layout).toBe(shown!.after);
+            expect(undoShowThreadInSplitView(shown!)).toBe(true);
+            expect(useSplitLayoutStore.getState().layout).toBe(shown!.before);
+            expect(evictedBusyThreads.has("t0")).toBe(false);
+            expect(toastDismiss).toHaveBeenCalledWith("tab-evicted-t0");
+        } finally {
+            quota.mockRestore();
+        }
+    });
+
     it("marks the chat as kept before the layout is published, so the subscribers that prune parked state see it", () => {
         fill();
         useSplitLayoutStore.setState({ isBusyKnown: true, busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])) });
