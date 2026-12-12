@@ -100,14 +100,16 @@ export const LockedChatGate = ({ children, lockedExtras, threadId }: { children:
     }, [refused, threadId]);
 
     if (!refused && !relockedAndPending) {
-        // A relocked chat whose read fails for another reason shows that error, not the prompt,
-        // and its content stays unmounted.
+        // A relocked chat whose read fails for another reason shows that error, not the prompt, and its content stays unmounted.
+        // The error is where a send-and-next handoff lands focus, as it is for the prompt's button.
         if (proof === undefined && relocked && error) {
             return (
                 <>
                     {lockedExtras}
-                    <section className="flex h-full flex-col items-center justify-center p-6 text-center" role="alert">
-                        <p className="text-destructive text-sm">{error.message}</p>
+                    <section className="flex h-full flex-col items-center justify-center p-6 text-center" data-locked-gate="" role="alert">
+                        <p className="text-destructive text-sm" data-focus-fallback="" tabIndex={-1}>
+                            {error.message}
+                        </p>
                     </section>
                 </>
             );

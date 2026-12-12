@@ -417,20 +417,59 @@ export const openThreadInSplitView = (threadId: string): Promise<PaneOpenResult>
 export const openThreadBesideFocusedPane = (threadId: string, afterThreadId?: string, isCurrent: () => boolean = () => true): Promise<PaneOpenResult> =>
     openPane(threadId, "openBeside", afterThreadId, isCurrent);
 
+/** What `showThreadInSplitView` changed: the layout before and after, and the open chats it closed to make room. */
+export interface ShownThread {
+    after: SplitLayout;
+    before: SplitLayout;
+    evicted: ReadonlyArray<string>;
+}
+
 /**
- * Returns the layout from before the change (undefined when nothing changed). Shows a chat in the main view while the split view is on: focuses its tab, or adds it as a tab of the focused pane, as a route change does. A route that already names the chat does not change, so the main view needs this to move focus to it.
+ * Shows a chat in the main view while the split view is on: focuses its tab, or adds it as a tab of the focused pane, as a route change does.
+ * A route that already names the chat does not change, so the main view needs this to move focus to it. Returns what it changed (undefined
+ * when nothing did), for a caller whose navigation does not commit to undo with `undoShowThreadInSplitView`.
  */
-export const showThreadInSplitView = async (threadId: string, isCurrent: () => boolean = () => true): Promise<SplitLayout | undefined> => {
+export const showThreadInSplitView = async (threadId: string, isCurrent: () => boolean = () => true): Promise<ShownThread | undefined> => {
     await hydrateSplitLayout();
 
     if (!isCurrent()) {
         return undefined;
     }
 
-    // The layout as it was, so a caller whose navigation does not commit can put the panes back.
-    const { layout } = useSplitLayoutStore.getState();
+    const { layout: before } = useSplitLayoutStore.getState();
 
     useSplitLayoutStore.getState().dispatch({ threadId, type: "show" });
 
-    return layout;
+    const { layout: after } = useSplitLayoutStore.getState();
+
+    if (after === before) {
+        return undefined;
+    }
+
+    const stillOpen = new Set(openThreadIds(after));
+
+    return { after, before, evicted: openThreadIds(before).filter((id) => !stillOpen.has(id)) };
+};
+
+/**
+ * Puts the panes back after a `showThreadInSplitView` whose navigation did not commit. Only while the layout is still the one that call left:
+ * a tab the person selected, closed or resized since is theirs, and stays. The closed-to-make-room notices go too, so a tab that is open again
+ * is not offered back and not marked as evicted. Returns whether it undid anything.
+ */
+export const undoShowThreadInSplitView = (shown: ShownThread): boolean => {
+    if (useSplitLayoutStore.getState().layout !== shown.after) {
+        return false;
+    }
+
+    useSplitLayoutStore.setState({ layout: shown.before });
+
+    for (const id of shown.evicted) {
+        const toastId = `tab-evicted-${id}`;
+
+        evictedBusyThreads.delete(id);
+        evictionToasts.delete(toastId);
+        toast.dismiss(toastId);
+    }
+
+    return true;
 };

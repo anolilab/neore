@@ -18,6 +18,7 @@ import {
     showThreadInSplitView,
     survivingPaneAfterDelete,
     tabRoute,
+    undoShowThreadInSplitView,
     useSplitLayoutStore,
 } from "./split-layout-store";
 import { useRegisterTabRoute } from "./tab-strip-focus";
@@ -287,6 +288,32 @@ describe("a busy tab dropped at the cap", () => {
         expect(toastInfo).toHaveBeenCalledTimes(1);
         expect(String(toastInfo.mock.calls[0]?.[0])).toContain("Chat 0");
         expect(evictedBusyThreads.has("t0")).toBe(true);
+    });
+
+    it("takes the closed-tab notice and mark back when the show is undone, and leaves a layout the person changed since", async () => {
+        // The show reads the saved layout first, so that is done before the layout is set up.
+        await hydrateSplitLayout();
+        fill();
+        useSplitLayoutStore.setState({ isBusyKnown: true, busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])) });
+        evictedBusyThreads.clear();
+        toastDismiss.mockClear();
+
+        const shown = await showThreadInSplitView("new");
+
+        expect(shown?.evicted).toEqual(["t0"]);
+        expect(evictedBusyThreads.has("t0")).toBe(true);
+        expect(undoShowThreadInSplitView(shown!)).toBe(true);
+        expect(useSplitLayoutStore.getState().layout).toBe(shown!.before);
+        expect(evictedBusyThreads.has("t0")).toBe(false);
+        expect(toastDismiss).toHaveBeenCalledWith("tab-evicted-t0");
+
+        // A layout that changed after the show is the person's: nothing is undone.
+        const again = await showThreadInSplitView("new");
+        const theirs = { ...useSplitLayoutStore.getState().layout };
+
+        useSplitLayoutStore.setState({ layout: theirs });
+        expect(undoShowThreadInSplitView(again!)).toBe(false);
+        expect(useSplitLayoutStore.getState().layout).toBe(theirs);
     });
 
     it("marks the chat as kept before the layout is published, so the subscribers that prune parked state see it", () => {

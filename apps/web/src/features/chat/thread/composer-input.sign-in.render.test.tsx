@@ -1929,14 +1929,18 @@ describe("ComposerInput send and next thread", () => {
 
     describe("a navigation the router refuses", () => {
         const selectingPane = () => {
-            const box = {} as { before: ReturnType<typeof useSplitLayoutStore.getState>["layout"] };
+            const box = {} as {
+                after: ReturnType<typeof useSplitLayoutStore.getState>["layout"];
+                before: ReturnType<typeof useSplitLayoutStore.getState>["layout"];
+            };
 
             harness.showThreadInSplitView.mockImplementationOnce((async () => {
                 box.before = useSplitLayoutStore.getState().layout;
                 // The command selects the destination pane: the layout is now another object.
-                useSplitLayoutStore.setState({ layout: { ...box.before } });
+                box.after = { ...box.before };
+                useSplitLayoutStore.setState({ layout: box.after });
 
-                return box.before;
+                return { after: box.after, before: box.before, evicted: [] };
             }) as never);
 
             return box;
@@ -1978,6 +1982,37 @@ describe("ComposerInput send and next thread", () => {
             });
 
             expect(useSplitLayoutStore.getState().layout).toBe(box.before);
+            expect(harness.focusComposer).not.toHaveBeenCalled();
+        });
+
+        it("leaves a change the person made while the navigation was pending, and still refuses", async () => {
+            const box = selectingPane();
+            const navigation = {} as { promise: Promise<never>; reject: (error: Error) => void };
+
+            // The tsconfig lib predates `Promise.withResolvers`.
+            navigation.promise = new Promise<never>((_resolve, reject) => {
+                navigation.reject = reject;
+            });
+            useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+            harness.navigate.mockReturnValueOnce(navigation.promise);
+            harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+            renderComposer();
+            press();
+            await settled();
+            // The person closes an inactive tab while the route change is pending: the layout is theirs now.
+            const closedByPerson = { ...box.after };
+
+            act(() => {
+                useSplitLayoutStore.setState({ layout: closedByPerson });
+            });
+            // The router then refuses the move.
+            await act(async () => {
+                navigation.reject(new Error("blocked"));
+                await navigation.promise.catch(() => undefined);
+                await Promise.resolve();
+            });
+
+            expect(useSplitLayoutStore.getState().layout).toBe(closedByPerson);
             expect(harness.focusComposer).not.toHaveBeenCalled();
         });
 

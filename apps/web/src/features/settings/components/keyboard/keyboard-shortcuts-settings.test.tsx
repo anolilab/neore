@@ -212,10 +212,10 @@ describe("KeyboardShortcutsSettings", () => {
         await waitFor(() => {
             expect(field.getAttribute("aria-invalid")).toBe("true");
         });
-        // The error is read first, then the row's description.
+        // The error is read once, inside the row's description, with the guidance.
         const description = accessibleDescription(field);
 
-        expect(description.startsWith("Another action already uses this key combination")).toBe(true);
+        expect(description.split("Another action already uses this key combination")).toHaveLength(2);
         expect(description).toContain("Archive");
         expect(screen.getByRole("alert").textContent).toContain("Another action already uses this key combination");
     });
@@ -323,7 +323,8 @@ describe("KeyboardShortcutsSettings", () => {
         const field = screen.getByLabelText("Send and Open Next Thread");
         const text = accessibleDescription(field);
 
-        expect(text).toContain("Another action uses this key combination, so it does not run the command");
+        // Announced once: the hint sits inside the row's description, which the field points at alone.
+        expect(text.split("Another action uses this key combination, so it does not run the command")).toHaveLength(2);
         expect(text).not.toContain("current send mode");
     });
 

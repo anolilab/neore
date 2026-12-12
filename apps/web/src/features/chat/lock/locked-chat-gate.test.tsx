@@ -379,7 +379,17 @@ describe("a relocked chat whose read is pending or fails", () => {
             forgetUnlockProof("thread-1");
         });
 
-        expect(await screen.findByRole("alert")).toBeTruthy();
+        const alert = await screen.findByRole("alert");
+
+        // A handoff that opens this chat lands focus on the error: the gate is the place to look, and its message is marked and takes focus.
+        expect(Object.hasOwn(alert.dataset, "lockedGate")).toBe(true);
+
+        const message = screen.getByText("network down");
+
+        expect(Object.hasOwn(message.dataset, "focusFallback")).toBe(true);
+        message.focus();
+        // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+        expect(document.activeElement).toBe(message);
         expect(screen.getByText("network down")).toBeTruthy();
         expect(screen.queryByRole("heading", { name: "This chat is locked" })).toBeNull();
         expect(screen.queryByText("chat body")).toBeNull();

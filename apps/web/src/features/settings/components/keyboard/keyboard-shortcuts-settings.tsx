@@ -413,66 +413,53 @@ const KeyboardShortcutsSettings: FC = () => {
                             <SettingsRow
                                 control={
                                     <form.AppField name={key}>
-                                        {(field) => {
-                                            // The notice's id is named whenever this is the send-and-next field: the notice shows and hides with the form's
-                                            // edits, and an id with no element behind it adds nothing to the description.
-                                            const isInactive = key === "sendAndNextThread";
-                                            // The field's own error and inactive notice first, then the row's description: what the shortcut does.
-                                            const describedBy = [
-                                                isDuplicate(field.state.meta.errors) && `${key}-error`,
-                                                isInactive && `${key}-inactive`,
-                                                `${key}-description`,
-                                            ]
-                                                .filter(Boolean)
-                                                .join(" ");
-
-                                            return (
-                                                <div className="flex items-center gap-2">
-                                                    <Input
-                                                        // The field names its own error, so a person who comes back to it hears why it was refused.
-                                                        aria-describedby={describedBy || undefined}
-                                                        aria-invalid={isDuplicate(field.state.meta.errors) || undefined}
-                                                        className="w-32"
-                                                        id={key}
-                                                        placeholder={t`Not set`}
-                                                        readOnly
-                                                        value={
-                                                            isRecording === key
-                                                                ? formatShortcutForDisplay(pressedKeys.join("+")) || t`Press keys...`
-                                                                : formatShortcutForDisplay(field.state.value || "") || t`Not set`
+                                        {(field) => (
+                                            <div className="flex items-center gap-2">
+                                                <Input
+                                                    // The field names its own error, so a person who comes back to it hears why it was refused.
+                                                    // The row's description holds the guidance, the field's error and the inactive notice: one reference reads each once.
+                                                    aria-describedby={`${key}-description`}
+                                                    aria-invalid={isDuplicate(field.state.meta.errors) || undefined}
+                                                    className="w-32"
+                                                    id={key}
+                                                    placeholder={t`Not set`}
+                                                    readOnly
+                                                    value={
+                                                        isRecording === key
+                                                            ? formatShortcutForDisplay(pressedKeys.join("+")) || t`Press keys...`
+                                                            : formatShortcutForDisplay(field.state.value || "") || t`Not set`
+                                                    }
+                                                />
+                                                <Button
+                                                    aria-label={isRecording === key ? t`Stop ${shortcutLabels[key]}` : t`Record ${shortcutLabels[key]}`}
+                                                    disabled={isResetting}
+                                                    onClick={() => {
+                                                        if (isRecording === key) {
+                                                            stopRecording();
+                                                        } else {
+                                                            startRecording(key);
                                                         }
-                                                    />
-                                                    <Button
-                                                        aria-label={isRecording === key ? t`Stop ${shortcutLabels[key]}` : t`Record ${shortcutLabels[key]}`}
-                                                        disabled={isResetting}
-                                                        onClick={() => {
-                                                            if (isRecording === key) {
-                                                                stopRecording();
-                                                            } else {
-                                                                startRecording(key);
-                                                            }
-                                                        }}
-                                                        size="sm"
-                                                        type="button"
-                                                        variant={isRecording === key ? "destructive" : "outline"}
-                                                    >
-                                                        {isRecording === key ? t`Stop` : t`Record`}
-                                                    </Button>
-                                                    <Button
-                                                        aria-label={t`Clear ${shortcutLabels[key]}`}
-                                                        disabled={!field.state.value}
-                                                        onClick={() => {
-                                                            form.setFieldValue(key, "");
-                                                        }}
-                                                        size="sm"
-                                                        type="button"
-                                                        variant="ghost"
-                                                    >
-                                                        {t`Clear`}
-                                                    </Button>
-                                                </div>
-                                            );
-                                        }}
+                                                    }}
+                                                    size="sm"
+                                                    type="button"
+                                                    variant={isRecording === key ? "destructive" : "outline"}
+                                                >
+                                                    {isRecording === key ? t`Stop` : t`Record`}
+                                                </Button>
+                                                <Button
+                                                    aria-label={t`Clear ${shortcutLabels[key]}`}
+                                                    disabled={!field.state.value}
+                                                    onClick={() => {
+                                                        form.setFieldValue(key, "");
+                                                    }}
+                                                    size="sm"
+                                                    type="button"
+                                                    variant="ghost"
+                                                >
+                                                    {t`Clear`}
+                                                </Button>
+                                            </div>
+                                        )}
                                     </form.AppField>
                                 }
                                 description={

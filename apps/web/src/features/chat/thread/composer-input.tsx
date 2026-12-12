@@ -66,7 +66,7 @@ import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
 import { COMPOSER_INPUT, focusComposerWhenMounted } from "@/features/chat/split/focus-composer";
 import { paneFocusEpoch, restoreLiveComposerFor } from "@/features/chat/split/pane-state";
-import { showThreadInSplitView, useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
+import { showThreadInSplitView, undoShowThreadInSplitView } from "@/features/chat/split/split-layout-store";
 import type { NextThread } from "@/features/chat/thread-list/lib/next-thread";
 import { pickNextThread } from "@/features/chat/thread-list/lib/next-thread";
 import { useSidebarThreadOrderStore } from "@/features/chat/thread-list/stores/sidebar-thread-order-store";
@@ -609,11 +609,11 @@ const openNextThread = async (
 
     try {
         // With the split view on, the chat's pane is selected first: a route that already names the chat would leave focus in the sending pane.
-        let layoutBefore: Awaited<ReturnType<typeof showThreadInSplitView>>;
+        let shown: Awaited<ReturnType<typeof showThreadInSplitView>>;
 
         if (isSplit && next.type === "thread") {
             try {
-                layoutBefore = await showThreadInSplitView(next.threadId, isCurrent);
+                shown = await showThreadInSplitView(next.threadId, isCurrent);
                 // The pane the command selected is its own doing, not the person's.
                 watch.syncPaneEpoch();
             } catch {
@@ -628,12 +628,10 @@ const openNextThread = async (
         // A navigation the router refuses (a blocker, a guard) leaves the route where it was: the pane the command selected goes back too, so
         // a refused send-and-next does not change the split view.
         const putPanesBack = (): void => {
-            if (layoutBefore === undefined) {
-                return;
+            // Only while the layout is still the one the selection left: a change the person made since stays.
+            if (shown !== undefined && undoShowThreadInSplitView(shown)) {
+                watch.syncPaneEpoch();
             }
-
-            useSplitLayoutStore.setState({ layout: layoutBefore });
-            watch.syncPaneEpoch();
         };
 
         try {
