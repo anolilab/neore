@@ -341,7 +341,7 @@ describe("buildRunScript", () => {
             const definition = (script.split("\n").find((line) => line.startsWith("setup_tail()")) ?? "").replaceAll(SETUP_LOG_PATH, () => log);
             const output = execFileSync("/bin/bash", ["-c", `${definition}; setup_tail`]);
 
-            expect(() => new TextDecoder("utf-8", { fatal: true }).decode(output)).not.toThrow();
+            expect(() => new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(output)).not.toThrow();
         } finally {
             rmSync(directory, { force: true, recursive: true });
         }
