@@ -9,6 +9,7 @@ import { canClaimLaunchReopen } from "@/chat/launch-reopen";
 import type { ThreadAction } from "@/chat/thread-actions";
 import { applyThreadAction, describeResult, shouldDropFromList, snoozeUntil } from "@/chat/thread-actions";
 import { ThreadListRow } from "@/chat/thread-list-row";
+import { readPagesUntilListed } from "@/chat/thread-pages";
 import { isListed, markRemoved, splitRemoved } from "@/chat/thread-removals";
 import { keepListed, NO_SELECTION, selectAll, toggleSelected, without } from "@/chat/thread-selection";
 import type { BarAction } from "@/chat/thread-selection-bar";
@@ -252,6 +253,9 @@ const ThreadList = () => {
 
         const showPage = (read: ThreadPage) => {
             if (readNumber !== listRead.current) {
+                // Not shown or saved: the list was read again. A locked chat on it still goes from the saved copy.
+                persistThreadPage(cache, { ...read, rows: [] }, { isComplete: false, startedAt });
+
                 return;
             }
 
@@ -302,20 +306,13 @@ const ThreadList = () => {
         await withFinally(
             async () => {
                 await withCatch(async () => {
-                    let from = cursor;
-
-                    for (let pagesRead = 0; pagesRead < MAX_PAGES_PER_LOAD; pagesRead += 1) {
-                        // eslint-disable-next-line no-await-in-loop -- each page's cursor comes from the one before it
-                        const page = await fetchThreadPage(from, startedAt);
-
-                        showPage(page);
-
-                        if (readNumber !== listRead.current || page.isDone || page.rows.some((row) => isListed(row))) {
-                            return;
-                        }
-
-                        from = page.continueCursor;
-                    }
+                    await readPagesUntilListed({
+                        cursor,
+                        fetchPage: (from) => fetchThreadPage(from, startedAt),
+                        isCurrent: () => readNumber === listRead.current,
+                        maxPages: MAX_PAGES_PER_LOAD,
+                        show: showPage,
+                    });
                 }, showFailure);
             },
             () => {
