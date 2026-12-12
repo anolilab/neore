@@ -41377,6 +41377,10 @@ msgstr "your computer"
 msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 msgstr "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 
+#: src/features/chat/host/host-send-errors.ts
+msgid "Your computer did not accept the account guidance for this message. Check that sharing is on in the Neore app there, then send again."
+msgstr "Your computer did not accept the account guidance for this message. Check that sharing is on in the Neore app there, then send again."
+
 #: src/features/chat/host/host-clone.tsx
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."
 msgstr "Your computer is already cloning a repository. One clone at a time: try again when it is done."

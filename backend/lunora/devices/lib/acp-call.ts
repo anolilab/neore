@@ -8,13 +8,15 @@
  * Unlike the others, a cancel is not held back for an offline device: it waits for the claim window and then
  * expires like any unclaimed call, and a host that comes back within it stops the turn.
  */
-import type { Id } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
+import { HOST_CONTEXT_MAX_BYTES } from "../../acp/lib/constants";
 import { decryptKey } from "../../lib/encryption";
 import {
     ACP_CLAIM_WINDOW_MS,
     DEVICE_CALL_DEADLINE_MS,
+    MAX_ACP_SEND_INPUT_BYTES,
     MAX_DEVICE_INPUT_BYTES,
     MAX_OPEN_ACP_CALLS_PER_DEVICE,
     MAX_OPEN_ACP_CANCELS_PER_DEVICE,
@@ -22,13 +24,13 @@ import {
     MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE,
 } from "./constants";
 import { signDevicePayload, utf8Length } from "./signing";
-import { countOpenCalls, isAcpTool, isDeviceOnline, isDeviceOutdated } from "./state";
+import { countOpenCalls, isAcpTool, isContextCapable, isDeviceOnline, isDeviceOutdated } from "./state";
 import type { DeviceTaintSource } from "./taint";
 import { mergeTaint } from "./taint";
 
 export type AcpCallKind = "acp_cancel" | "acp_clone" | "acp_permission_answer" | "acp_send" | "acp_set_config" | "acp_start";
 
-export type AcpCallResult = { callId: string } | { error: "busy" | "ineligible" | "input_too_large" | "offline" | "outdated" };
+export type AcpCallResult = { callId: string } | { error: "busy" | "context_unsupported" | "ineligible" | "input_too_large" | "offline" | "outdated" };
 
 /** Slack past a window, so the check that enforces it runs after the window rather than a tick before. */
 const CHECK_SLACK_MS = 1000;
@@ -49,6 +51,51 @@ const openBudgetOf = (kind: AcpCallKind): number => {
             return MAX_OPEN_ACP_CALLS_PER_DEVICE;
         }
     }
+};
+
+/**
+ * A character the computer refuses in guidance: a control character other than tab, line feed and carriage return
+ * (`send_context` in `acp_call.rs`), or an unpaired surrogate, which the JSON the computer reads cannot carry. With the `u` flag a
+ * valid pair is one code point, so `\p{Cs}` matches only an unpaired half.
+ */
+const REFUSED_CHARACTER = /(?![\t\n\r])[\p{Cc}\p{Cs}]/u;
+
+/**
+ * Why a call's input is refused before anything is written, if it is. A send that names a `context` goes only to a computer
+ * that takes one ({@link isContextCapable}): an older build would accept it and drop the key silently, and a computer whose
+ * owner switched sharing off must never be handed the text, whatever its size. The context is held to its own cap and the rest of
+ * the input to the base cap, so the host never gets a part it refuses; the whole stays under {@link MAX_ACP_SEND_INPUT_BYTES}
+ * (escaping and the keys count). A context the computer would refuse for its content (a control character other than tab, line feed
+ * and carriage return, an unpaired surrogate) is `context_unsupported` too.
+ * Every other call keeps {@link MAX_DEVICE_INPUT_BYTES}.
+ */
+const inputRefusal = (
+    kind: AcpCallKind,
+    input: Record<string, boolean | string>,
+    json: string,
+    device: Doc<"devices">,
+): "context_unsupported" | "input_too_large" | undefined => {
+    if (kind !== "acp_send" || !Object.hasOwn(input, "context")) {
+        return utf8Length(json) > MAX_DEVICE_INPUT_BYTES ? "input_too_large" : undefined;
+    }
+
+    if (!isContextCapable(device)) {
+        return "context_unsupported";
+    }
+
+    const { context, ...rest } = input;
+
+    if (
+        typeof context !== "string" ||
+        utf8Length(context) > HOST_CONTEXT_MAX_BYTES ||
+        utf8Length(JSON.stringify(rest)) > MAX_DEVICE_INPUT_BYTES ||
+        utf8Length(json) > MAX_ACP_SEND_INPUT_BYTES
+    ) {
+        return "input_too_large";
+    }
+
+    // A context the computer would refuse for its content fails the whole turn there, the person's prompt with it: never signed.
+    return REFUSED_CHARACTER.test(context) ? "context_unsupported" : undefined;
 };
 
 export const createAcpCall = async (
@@ -86,8 +133,10 @@ export const createAcpCall = async (
 
     const input = JSON.stringify(args.input);
 
-    if (utf8Length(input) > MAX_DEVICE_INPUT_BYTES) {
-        return { error: "input_too_large" };
+    const refusal = inputRefusal(kind, args.input, input, device);
+
+    if (refusal) {
+        return { error: refusal };
     }
 
     // A pending call past its claim window can no longer be claimed (it expires on its own): it must not block a cancel. A clone whose lease

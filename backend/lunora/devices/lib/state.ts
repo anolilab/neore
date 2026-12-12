@@ -4,11 +4,32 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { ACP_CLAIM_WINDOW_MS, ACP_TOOLS, DEVICE_CLAIM_WINDOW_MS, DEVICE_ONLINE_WINDOW_MS, MIN_DEVICE_PROTOCOL } from "./constants";
+import { ACP_CLAIM_WINDOW_MS, ACP_TOOLS, DEVICE_CLAIM_WINDOW_MS, DEVICE_ONLINE_WINDOW_MS, MIN_CONTEXT_PROTOCOL, MIN_DEVICE_PROTOCOL } from "./constants";
 
 /** Whether the computer reported (in its signed manifest) a protocol older than the backend still serves. Unreported is not outdated. */
 export const isDeviceOutdated = (device: Pick<Doc<"devices">, "hostProtocol">): boolean =>
     device.hostProtocol !== undefined && device.hostProtocol < MIN_DEVICE_PROTOCOL;
+
+/**
+ * Whether the computer takes a `context` on `acp_send`: it reported a protocol that knows the key AND its owner switched the
+ * sharing on locally. Unreported is NOT capable (the opposite of {@link isDeviceOutdated}): an older build would accept the
+ * call and drop the key without a word.
+ */
+export const isContextCapable = (device: Pick<Doc<"devices">, "contextPush" | "hostProtocol">): boolean =>
+    device.hostProtocol !== undefined && device.hostProtocol >= MIN_CONTEXT_PROTOCOL && device.contextPush === true;
+
+/** Whether a queued call is an `acp_send` that names a `context`: the one call whose delivery needs the computer's consent as it stands then. */
+export const carriesContext = (call: Pick<Doc<"deviceCalls">, "input" | "toolName">): boolean => {
+    if (call.toolName !== "acp_send" || !call.input.includes('"context"')) {
+        return false;
+    }
+
+    try {
+        return Object.hasOwn(JSON.parse(call.input) as object, "context");
+    } catch {
+        return false;
+    }
+};
 
 export const isDeviceOnline = (device: Pick<Doc<"devices">, "lastSeenAt">, now: number): boolean =>
     device.lastSeenAt !== undefined && now - device.lastSeenAt <= DEVICE_ONLINE_WINDOW_MS;
