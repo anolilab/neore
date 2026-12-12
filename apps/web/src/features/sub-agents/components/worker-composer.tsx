@@ -143,7 +143,13 @@ const WorkerComposer: FC<WorkerComposerProps> = ({ archived, busy, className, fo
                 }}
             >
                 {notice && (
-                    <p className="text-muted-foreground mb-2 text-xs" role="status">
+                    // An archived worker's input is disabled: its notice is where focus lands when a handoff opens this chat.
+                    <p
+                        className="text-muted-foreground mb-2 text-xs"
+                        data-focus-fallback={archived ? "" : undefined}
+                        role="status"
+                        tabIndex={archived ? -1 : undefined}
+                    >
                         {notice}
                     </p>
                 )}

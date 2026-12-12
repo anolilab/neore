@@ -111,6 +111,26 @@ describe("the worker composer", () => {
         expect(document.activeElement).toBe(box);
     });
 
+    it("marks an archived worker's notice as the focus fallback, since its input is disabled and cannot take focus", () => {
+        render(<WorkerComposer archived busy={false} followUp="queue" workerId="w9" />);
+
+        const note = screen.getByRole("status");
+
+        expect((screen.getByLabelText("Message the worker") as HTMLTextAreaElement).disabled).toBe(true);
+        expect(note.textContent).toContain("archived");
+        expect(Object.hasOwn(note.dataset, "focusFallback")).toBe(true);
+        expect(note.tabIndex).toBe(-1);
+        note.focus();
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this asserts
+        expect(document.activeElement).toBe(note);
+    });
+
+    it("does not mark the busy notice, which is no place to land", () => {
+        render(<WorkerComposer archived={false} busy followUp="queue" workerId="w9" />);
+
+        expect(Object.hasOwn(screen.getByRole("status").dataset, "focusFallback")).toBe(false);
+    });
+
     it("shows the worker's live cloud browser, for the worker's own thread", () => {
         render(<WorkerComposer archived={false} busy={false} followUp="queue" workerId="w1" />);
 

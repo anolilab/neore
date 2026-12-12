@@ -1668,33 +1668,6 @@ describe("ComposerInput send and next thread", () => {
         expect(harness.router.listeners.size).toBe(0);
     });
 
-    it("keeps watching for the person's own navigation while the split layout is read, and does not undo their click", async () => {
-        const layout = {} as { promise: Promise<void>; reject: (error: Error) => void };
-
-        layout.promise = new Promise<void>((_resolve, reject) => {
-            layout.reject = reject;
-        });
-        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
-        harness.showThreadInSplitView.mockReturnValueOnce(layout.promise);
-        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
-        renderComposer();
-        press();
-        await settled();
-
-        expect(harness.showThreadInSplitView).toHaveBeenCalledWith("thread-c", expect.any(Function));
-        // The person opens another chat while the saved layout is still being read again.
-        startNavigation();
-        await act(async () => {
-            layout.reject(new Error("The saved split layout could not be read."));
-            await layout.promise.catch(() => undefined);
-            await Promise.resolve();
-        });
-
-        expect(harness.navigate).not.toHaveBeenCalled();
-        expect(harness.focusComposer).not.toHaveBeenCalled();
-        expect(harness.router.listeners.size).toBe(0);
-    });
-
     it("opens the next thread after the pane is shown when the layout read succeeds", async () => {
         useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
         harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
@@ -1767,6 +1740,7 @@ describe("ComposerInput send and next thread", () => {
         });
 
         expect(harness.navigate).not.toHaveBeenCalled();
+        expect(harness.focusComposer).not.toHaveBeenCalled();
         expect(harness.router.listeners.size).toBe(0);
     });
 
