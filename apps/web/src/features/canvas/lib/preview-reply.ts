@@ -4,6 +4,8 @@
  * down to plain characters, a few per frame, and only while the person has just acted on the page.
  */
 
+import { stripHiddenText } from "@neore/ai/utils";
+
 import { PREVIEW_MESSAGE_SOURCE } from "./preview-srcdoc";
 
 /** Longest reply text accepted; a longer one is refused whole, not cut. */
@@ -50,7 +52,8 @@ export const parsePreviewReply = (data: unknown): string | undefined => {
         return undefined;
     }
 
-    const text = stripControlCharacters(candidate.text);
+    // The composer drops hidden characters (zero-width ones among them): a reply of nothing else says nothing and costs no quota.
+    const { text } = stripHiddenText(stripControlCharacters(candidate.text));
 
     return text.trim() === "" ? undefined : text;
 };

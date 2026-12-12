@@ -37,6 +37,7 @@ describe(parsePreviewReply, () => {
         expect(parsePreviewReply(reply(""))).toBeUndefined();
         expect(parsePreviewReply(reply("  \n\t "))).toBeUndefined();
         expect(parsePreviewReply(reply("\u{0}\u{1}"))).toBeUndefined();
+        expect(parsePreviewReply(reply("\u{200B}\u{200B}"))).toBeUndefined();
     });
 });
 

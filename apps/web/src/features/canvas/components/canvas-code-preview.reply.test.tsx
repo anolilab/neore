@@ -5,7 +5,7 @@
  * shape and limit rules are tested with the parser (`preview-reply.test.ts`).
  */
 import { act, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { PREVIEW_MESSAGE_SOURCE } from "../lib/preview-srcdoc";
 
@@ -78,6 +78,19 @@ describe("a reply from the preview page", () => {
 
         deliver(globalThis as unknown as Window, reply("Option B"));
         deliver(null, reply("Option B"));
+
+        expect(prefillComposer).not.toHaveBeenCalled();
+    });
+
+    it("is ignored when the person has not just acted on the page", () => {
+        const { frameWindow } = mount();
+
+        Object.defineProperty(globalThis.navigator, "userActivation", { configurable: true, value: { isActive: false } });
+        onTestFinished(() => {
+            Reflect.deleteProperty(globalThis.navigator, "userActivation");
+        });
+
+        deliver(frameWindow, reply("Option B"));
 
         expect(prefillComposer).not.toHaveBeenCalled();
     });
