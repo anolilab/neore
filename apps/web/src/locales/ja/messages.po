@@ -898,14 +898,18 @@ msgstr "{action}: {displayTitle}"
 msgid "{activeCount, plural, one {You have # messenger connected} other {You have # messengers connected}}"
 msgstr "{activeCount, plural, other {# 件のメッセンジャーが接続されています}}"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "{activeCount} active"
+msgstr "{activeCount} 件アクティブ"
+
 #. placeholder {0}: enabledServers.length
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "{activeCount} of {0} MCP servers active"
 msgstr "{0} 個中 {activeCount} 個の MCP サーバーが有効"
 
 #: src/features/sub-agents/components/sub-agents-panel.tsx
-msgid "{activeCount} running"
-msgstr "{activeCount} 件実行中"
+#~ msgid "{activeCount} running"
+#~ msgstr "{activeCount} 件実行中"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{address}: {reason}"
@@ -24106,8 +24110,12 @@ msgid "None (top-level task)"
 msgstr "なし（最上位のタスク）"
 
 #: src/features/sub-agents/components/sub-agents-panel.tsx
-msgid "None running"
-msgstr "実行中なし"
+msgid "None active"
+msgstr "アクティブなし"
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+#~ msgid "None running"
+#~ msgstr "実行中なし"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Normal"

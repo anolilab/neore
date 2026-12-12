@@ -15,7 +15,7 @@ import SubAgentsPanel from "./sub-agents-panel";
 const PANEL_TOGGLE = /Sub-agents/u;
 
 const { harness } = vi.hoisted(() => {
-    return { harness: { cancel: vi.fn(), openChat: vi.fn(), runs: [] as unknown[] } };
+    return { harness: { cancel: vi.fn(), openChat: vi.fn(), reads: 0, runs: [] as unknown[] } };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -59,13 +59,20 @@ vi.mock("@/lib/lunora/crpc", () => {
                 sub_agents: {
                     functions: {
                         cancelRun: {
-                            mutationOptions: () => {
-                                return { mutationFn: (input: unknown) => harness.cancel(input) };
+                            mutationOptions: (options: object) => {
+                                return { ...options, mutationFn: (input: unknown) => harness.cancel(input) };
                             },
                         },
                         listThreadSubAgentRuns: {
                             queryOptions: () => {
-                                return { queryFn: () => harness.runs, queryKey: ["listThreadSubAgentRuns"] };
+                                return {
+                                    queryFn: () => {
+                                        harness.reads += 1;
+
+                                        return harness.runs;
+                                    },
+                                    queryKey: ["listThreadSubAgentRuns"],
+                                };
                             },
                         },
                     },
@@ -91,6 +98,7 @@ describe("sub-agents panel", () => {
         harness.cancel.mockReset();
         harness.cancel.mockResolvedValue({ cancelled: true });
         harness.openChat.mockReset();
+        harness.reads = 0;
     });
 
     it("renders nothing when the thread has no runs", async () => {
@@ -102,7 +110,7 @@ describe("sub-agents panel", () => {
         expect(container.textContent).toBe("");
     });
 
-    it("lists the runs with their state, the nested run under its parent, and the running count", async () => {
+    it("lists the runs with their state, the nested run under its parent, and the active count", async () => {
         mount([
             run({ childThreadId: "child-1", name: "Read the docs", runId: "r1" }),
             run({ createdAt: 2, depth: 2, name: "Check the API", parentThreadId: "child-1", runId: "r2", state: "awaiting" }),
@@ -114,8 +122,8 @@ describe("sub-agents panel", () => {
         expect(screen.getByText("Waiting for your approval")).toBeTruthy();
         expect(screen.getByText("Done")).toBeTruthy();
         // The visible count, and the same text in the status region assistive technology announces.
-        expect(screen.getAllByText("2 running")).toHaveLength(2);
-        expect(screen.getByRole("status").textContent).toBe("2 running");
+        expect(screen.getAllByText("2 active")).toHaveLength(2);
+        expect(screen.getByRole("status").textContent).toBe("2 active");
 
         // The nested run is in a list inside its parent's item, so assistive technology hears whose run it is.
         const parent = screen.getAllByRole("listitem")[0]!;
@@ -132,6 +140,31 @@ describe("sub-agents panel", () => {
 
         await vi.waitFor(() => expect(harness.cancel).toHaveBeenCalledWith({ runId: "live" }));
         expect(screen.queryByRole("button", { name: "Stop Finished" })).toBeNull();
+    });
+
+    it("reads the list again once a Stop settles, in case the live update does not arrive", async () => {
+        mount([run({ name: "Live", runId: "live" })]);
+
+        fireEvent.click(await screen.findByRole("button", { name: "Stop Live" }));
+
+        await vi.waitFor(() => expect(harness.reads).toBeGreaterThan(1));
+    });
+
+    it("keeps Stop focusable and ignores a second press while the stop is pending", async () => {
+        harness.cancel.mockReturnValue(new Promise(() => {}));
+        mount([run({ name: "Live", runId: "live" })]);
+
+        const stop = await screen.findByRole("button", { name: "Stop Live" });
+
+        stop.focus();
+        fireEvent.click(stop);
+        await vi.waitFor(() => expect(stop.getAttribute("aria-disabled")).toBe("true"));
+        fireEvent.click(stop);
+
+        expect(harness.cancel).toHaveBeenCalledTimes(1);
+        expect(stop).toHaveProperty("disabled", false);
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(stop);
     });
 
     it("opens a run's own thread from its name", async () => {

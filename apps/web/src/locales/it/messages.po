@@ -898,14 +898,18 @@ msgstr "{action}: {displayTitle}"
 msgid "{activeCount, plural, one {You have # messenger connected} other {You have # messengers connected}}"
 msgstr "{activeCount, plural, one {Hai # app di messaggistica collegata} other {Hai # app di messaggistica collegate}}"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "{activeCount} active"
+msgstr "{activeCount} attivi"
+
 #. placeholder {0}: enabledServers.length
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "{activeCount} of {0} MCP servers active"
 msgstr "{activeCount} di {0} server MCP attivi"
 
 #: src/features/sub-agents/components/sub-agents-panel.tsx
-msgid "{activeCount} running"
-msgstr "{activeCount} in esecuzione"
+#~ msgid "{activeCount} running"
+#~ msgstr "{activeCount} in esecuzione"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{address}: {reason}"
@@ -24106,8 +24110,12 @@ msgid "None (top-level task)"
 msgstr "Nessuno (attività di primo livello)"
 
 #: src/features/sub-agents/components/sub-agents-panel.tsx
-msgid "None running"
-msgstr "Nessuno in esecuzione"
+msgid "None active"
+msgstr "Nessuno attivo"
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+#~ msgid "None running"
+#~ msgstr "Nessuno in esecuzione"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Normal"

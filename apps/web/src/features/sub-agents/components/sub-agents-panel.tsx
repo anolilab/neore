@@ -24,18 +24,21 @@ import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
 interface RunLineProps {
+    onStopped: () => void;
     openChat: ReturnType<typeof useOpenChatClick>;
     rootThreadId: string;
     run: PanelRun;
     statusLabel: string;
 }
 
-const RunLine: FC<RunLineProps> = ({ openChat, rootThreadId, run, statusLabel }) => {
+const RunLine: FC<RunLineProps> = ({ onStopped, openChat, rootThreadId, run, statusLabel }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const stop = useMutation(
         crpc.sub_agents.functions.cancelRun.mutationOptions({
             onError: (error: unknown) => showError(error instanceof Error ? error : t`Could not stop the sub-agent.`),
+            // The list is live, but a subscription that fell back to a one-shot read would keep showing the run as going.
+            onSettled: onStopped,
         }),
     );
     const { childThreadId, name } = run;
@@ -76,9 +79,15 @@ const RunLine: FC<RunLineProps> = ({ openChat, rootThreadId, run, statusLabel })
             <Badge variant={run.state === "failed" ? "destructive" : "secondary"}>{statusLabel}</Badge>
             {isRunActive(run.state) && (
                 <Button
+                    aria-disabled={stop.isPending}
                     aria-label={t`Stop ${name}`}
-                    disabled={stop.isPending}
-                    onClick={() => stop.mutate({ runId: run.runId as Id<"subAgentRuns"> })}
+                    className="aria-disabled:opacity-50"
+                    onClick={() => {
+                        // Not `disabled`: a disabled button drops keyboard focus, which a failed Stop would then have lost.
+                        if (!stop.isPending) {
+                            stop.mutate({ runId: run.runId as Id<"subAgentRuns"> });
+                        }
+                    }}
                     size="icon-sm"
                     type="button"
                     variant="ghost"
@@ -91,6 +100,7 @@ const RunLine: FC<RunLineProps> = ({ openChat, rootThreadId, run, statusLabel })
 };
 
 interface PanelItemProps {
+    onStopped: () => void;
     openChat: ReturnType<typeof useOpenChatClick>;
     rootThreadId: string;
     row: PanelRow;
@@ -101,15 +111,15 @@ interface PanelItemProps {
  * A run and, in a list of its own, the runs its child thread started, so assistive technology hears which run they belong to.
  * A styled list loses its list semantics in some browsers, so both lists say their role out loud.
  */
-const PanelItem: FC<PanelItemProps> = ({ openChat, rootThreadId, row, statusLabels }) => (
+const PanelItem: FC<PanelItemProps> = ({ onStopped, openChat, rootThreadId, row, statusLabels }) => (
     <li>
-        <RunLine openChat={openChat} rootThreadId={rootThreadId} run={row.run} statusLabel={statusLabels[row.run.state]} />
+        <RunLine onStopped={onStopped} openChat={openChat} rootThreadId={rootThreadId} run={row.run} statusLabel={statusLabels[row.run.state]} />
         {row.nested.length > 0 && (
             // eslint-disable-next-line jsx-a11y/no-redundant-roles
             <ul className="mt-1 ml-6 flex flex-col gap-1" role="list">
                 {row.nested.map((nested) => (
                     <li key={nested.runId}>
-                        <RunLine openChat={openChat} rootThreadId={rootThreadId} run={nested} statusLabel={statusLabels[nested.state]} />
+                        <RunLine onStopped={onStopped} openChat={openChat} rootThreadId={rootThreadId} run={nested} statusLabel={statusLabels[nested.state]} />
                     </li>
                 ))}
             </ul>
@@ -124,10 +134,11 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
     const openChat = useOpenChatClick();
     const unlockProof = useUnlockProof(threadId ?? "");
     const listId = useId();
+    const statusId = useId();
     // Left unset until the person toggles it, or a run is seen going: the panel then stays open, so it does not close under a
     // keyboard user when the last run ends.
     const [expanded, setExpanded] = useState<boolean | undefined>(undefined);
-    const { data: runs } = useQuery(
+    const { data: runs, refetch } = useQuery(
         crpc.sub_agents.functions.listThreadSubAgentRuns.queryOptions(
             threadId && afterFirstPaint ? { threadId: threadId as Id<"threads">, unlockProof } : skipToken,
         ),
@@ -146,7 +157,7 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
     }
 
     const isOpen = expanded ?? activeCount > 0;
-    const runningLabel = activeCount > 0 ? t`${activeCount} running` : t`None running`;
+    const activeLabel = activeCount > 0 ? t`${activeCount} active` : t`None active`;
     const rows = buildPanelRows(runs, threadId);
     const statusLabels: Record<PanelRunState, string> = {
         // Waiting on an approval its owner answers in the sub-agent's own thread: the owner has to act.
@@ -171,17 +182,26 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
             >
                 {isOpen ? <ChevronDownIcon aria-hidden="true" className="size-3.5" /> : <ChevronRightIcon aria-hidden="true" className="size-3.5" />}
                 {t`Sub-agents`}
-                <span aria-hidden="true">{runningLabel}</span>
+                <span aria-hidden="true">{activeLabel}</span>
             </Button>
             {/* Outside the button, whose children assistive technology may flatten: the count is announced from here, once per change. */}
-            <span className="sr-only" role="status">
-                {runningLabel}
+            <span className="sr-only" id={statusId} role="status">
+                {activeLabel}
             </span>
             {isOpen && (
                 // eslint-disable-next-line jsx-a11y/no-redundant-roles
                 <ul className="flex flex-col gap-1" id={listId} role="list">
                     {rows.map((row) => (
-                        <PanelItem key={row.run.runId} openChat={openChat} rootThreadId={threadId} row={row} statusLabels={statusLabels} />
+                        <PanelItem
+                            key={row.run.runId}
+                            onStopped={() => {
+                                refetch();
+                            }}
+                            openChat={openChat}
+                            rootThreadId={threadId}
+                            row={row}
+                            statusLabels={statusLabels}
+                        />
                     ))}
                 </ul>
             )}

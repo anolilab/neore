@@ -898,14 +898,18 @@ msgstr "{action}：{displayTitle}"
 msgid "{activeCount, plural, one {You have # messenger connected} other {You have # messengers connected}}"
 msgstr "{activeCount, plural, other {你已连接 # 个即时通讯平台}}"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "{activeCount} active"
+msgstr "{activeCount} 个活跃"
+
 #. placeholder {0}: enabledServers.length
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "{activeCount} of {0} MCP servers active"
 msgstr "{activeCount}/{0} 个 MCP 服务器已启用"
 
 #: src/features/sub-agents/components/sub-agents-panel.tsx
-msgid "{activeCount} running"
-msgstr "{activeCount} 个运行中"
+#~ msgid "{activeCount} running"
+#~ msgstr "{activeCount} 个运行中"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{address}: {reason}"
@@ -24106,8 +24110,12 @@ msgid "None (top-level task)"
 msgstr "无（顶级任务）"
 
 #: src/features/sub-agents/components/sub-agents-panel.tsx
-msgid "None running"
-msgstr "没有运行中的"
+msgid "None active"
+msgstr "没有活跃的"
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+#~ msgid "None running"
+#~ msgstr "没有运行中的"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Normal"
