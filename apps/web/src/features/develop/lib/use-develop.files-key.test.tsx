@@ -1290,6 +1290,84 @@ describe("usePullRequestFiles", () => {
         expect(result.current.stuckOnOther).toBe(false);
     });
 
+    it("drops the cached host read of a client that only opened the setup checklist when another tab ends the grant", async () => {
+        const { createLunoraActionQueryOptions } = await import("@/lib/lunora/crpc");
+        const { useDevelopHost } = await import("./use-develop");
+
+        vi.mocked(createLunoraActionQueryOptions).mockReturnValue({
+            queryFn: async () => {
+                return { status: "not_connected" };
+            },
+        } as never);
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        client.setQueryData(["develop", "user", "host"], { status: "connected" });
+
+        const { result } = renderHook(() => useDevelopHost(), { wrapper });
+
+        expect(result.current.data).toMatchObject({ status: "connected" });
+
+        const other = new BroadcastChannel("neore-develop-grant");
+
+        act(() => {
+            other.postMessage({ from: "another-tab" });
+        });
+        await waitFor(() => expect(result.current.data).toMatchObject({ status: "not_connected" }));
+        other.close();
+        vi.mocked(createLunoraActionQueryOptions).mockReset();
+    });
+
+    it("does not ask for the pull request header again when an obsolete commits read, for a base commit the header has left, is answered with a host error", async () => {
+        const late = deferred<{ status: "host_error" }>();
+
+        getFiles.mockReset();
+        getFiles.mockReturnValueOnce(late.promise);
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+        // The base branch advanced with the head and the branch name unchanged: the header names another base commit.
+        client.setQueryData(["develop", "user", "pull", address], { detail: { baseBranch: "main", baseSha: "t", headSha: "a".repeat(40) }, status: "ok" });
+        await act(async () => {
+            late.resolve({ status: "host_error" });
+            await Promise.resolve();
+        });
+
+        expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
+    });
+
+    it("reads the files again from page one on Try again when page two is refused after page one was read at another comparison", async () => {
+        const other = { ...page("other.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "z".repeat(40) }, hasMore: true };
+        const own = { ...page("own.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) } };
+
+        getFiles.mockReset();
+        // Page one comes from another comparison; the host is back at the header's by page two and refuses the one page two is held to.
+        getFiles.mockResolvedValueOnce(other).mockResolvedValueOnce({ status: "host_error" }).mockResolvedValueOnce(own);
+
+        const { result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(result.current.failure).toBe("host_error"));
+
+        await act(async () => {
+            await result.current.retry();
+        });
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ headSha: "a".repeat(40) }));
+
+        expect(getFiles).toHaveBeenCalledTimes(3);
+        expect(getFiles.mock.calls[2]?.[0]).toMatchObject({ page: 1 });
+        expect(getFiles.mock.calls[2]?.[0]).not.toHaveProperty("expected");
+        expect(result.current.data?.pages).toHaveLength(1);
+    });
+
     it("shows the restored commits when access comes back in a response stamped with the very time of the one held at the denial", async () => {
         const now = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
         const first = {

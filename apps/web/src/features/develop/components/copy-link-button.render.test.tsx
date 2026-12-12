@@ -217,33 +217,6 @@ describe("useCopyLink", () => {
         });
     });
 
-    it("keeps only the latest copy made while a write is pending, and writes it once", async () => {
-        const first = deferred();
-        const writeText = vi
-            .fn<(text: string) => Promise<void>>()
-            .mockImplementationOnce(async () => {
-                await first.promise;
-            })
-            .mockResolvedValue(undefined);
-
-        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-        render(<Harness />);
-
-        await click("a");
-        await click("b");
-        await click("c");
-
-        expect(writeText).toHaveBeenCalledTimes(1);
-
-        await act(async () => {
-            first.resolve();
-        });
-        await passFrames();
-
-        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["line-a", "line-c"]);
-        expect(screen.getByRole("status").textContent).toBe("line-c");
-    });
-
     it("does not write a copy that a view left waiting behind another write when that view is gone", async () => {
         const first = deferred();
         const writeText = vi
@@ -339,6 +312,9 @@ describe("useCopyLink", () => {
         for (const name of ["one", "two", "three"]) {
             fireEvent.click(screen.getByRole("button", { name }));
         }
+
+        // Only the first write has started while it is pending.
+        expect(writeText).toHaveBeenCalledTimes(1);
 
         await act(async () => {
             first.resolve();

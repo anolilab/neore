@@ -499,6 +499,9 @@ const FilesTabContent = ({
     const patchSha = files.loadedHeadSha;
     const patchBase = files.loadedBaseBranch;
     const patchBaseSha = files.loadedBaseSha;
+    // Another revision only when both sides name a base commit and they differ: a host that omits it from either read says nothing
+    // about a change, and the head and the base branch decide (line actions still wait for a verified base commit).
+    const baseCommitDiffers = patchBaseSha !== undefined && patchBaseSha !== "" && baseSha !== undefined && baseSha !== "" && patchBaseSha !== baseSha;
     // The draft keeps the commit its comments were written at (not the page's head), and an edit on any other is refused.
     const draftCommitId = draft.data?.commitId ?? patchSha;
     // The commit a review is fixed at, only once it holds comments: a draft row with none does not hold a new comment to its commit.
@@ -639,6 +642,21 @@ const FilesTabContent = ({
             {t`Try again`}
         </Button>
     );
+    // The mismatch button goes as the read starts (a removed control drops focus to the document): the panel keeps it. The failure
+    // buttons stay on screen, disabled, and are left as they are.
+    const mismatchRetryButton = (
+        <Button
+            disabled={files.isFetching}
+            onClick={() => {
+                focusList();
+
+                return files.retry();
+            }}
+            variant="outline"
+        >
+            {t`Try again`}
+        </Button>
+    );
 
     // A later page that fails leaves the earlier ones on screen, with the failure below them.
     if (failure && listed.length === 0) {
@@ -674,7 +692,7 @@ const FilesTabContent = ({
                 )}
             </p>
             {/* A push moved the head: the list kept on screen is the earlier revision's, until the new one has loaded. */}
-            {(patchSha !== headSha || patchBase !== baseBranch || patchBaseSha !== baseSha) && (
+            {(patchSha !== headSha || patchBase !== baseBranch || baseCommitDiffers) && (
                 <p className="text-muted-foreground font-mono text-xs" role="note">
                     {files.isFetching || (hasNextPage && !failure)
                         ? t`An earlier revision is shown while the latest loads…`
@@ -682,7 +700,7 @@ const FilesTabContent = ({
                 </p>
             )}
             {/* The list stayed at another comparison than the pull request's after it was asked for again: it is read once more on request. */}
-            {files.stuckOnOther && !failure && !files.isFetching && retryButton}
+            {files.stuckOnOther && !failure && !files.isFetching && mismatchRetryButton}
             {leftOut > 0 && (
                 <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="note">
                     {t`The host lists at most ${plural(fileLimit, { one: "# file", other: "# files" })} for one change. ${plural(leftOut, { one: "# more is not shown here.", other: "# more are not shown here." })}`}

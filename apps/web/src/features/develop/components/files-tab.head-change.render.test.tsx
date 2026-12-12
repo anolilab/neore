@@ -590,6 +590,62 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
     });
 
+    it.each([
+        ["names no base commit", undefined],
+        ["names an empty base commit", ""],
+    ])("shows the patches with no earlier-revision note when the files response %s and the header has none", async (_name, reportedBaseSha) => {
+        asked.head = HEAD_A;
+        asked.base = "main";
+        getFiles.mockResolvedValueOnce({ ...read([file]), comparison: { baseBranch: "main", baseSha: reportedBaseSha, headSha: HEAD_A } });
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <FilesTab
+                    address={{ number: 7, repository: "octo/hello" }}
+                    baseBranch="main"
+                    capabilities={{ groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never}
+                    fileCount={1}
+                    fileLimit={3000}
+                    headSha={HEAD_A}
+                    hostLabel="GitHub"
+                    leftOut={0}
+                    pullUrl={PULL}
+                    showDiff
+                />
+            </QueryClientProvider>,
+        );
+
+        fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
+        await screen.findByText("+new", { exact: true });
+
+        expect(screen.queryByText("An earlier revision is shown; the latest could not be loaded.")).toBeNull();
+        expect(screen.queryByText(EARLIER_REVISION)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
+    });
+
+    it("keeps keyboard focus in the Files panel when Try again for a comparison mismatch is activated and its button goes", async () => {
+        const other = { ...read([file]), comparison: { baseBranch: "main", baseSha: "s", headSha: "z".repeat(40) } };
+
+        getFiles
+            .mockResolvedValueOnce(other)
+            .mockResolvedValueOnce(other)
+            .mockImplementationOnce(async () => await new Promise(() => {}));
+        render(<QueryClientProvider client={new QueryClient()}>{tab(HEAD_A, true)}</QueryClientProvider>);
+
+        const retry = await screen.findByRole("button", { name: "Try again" });
+
+        retry.focus();
+        fireEvent.click(retry);
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
+
+        // eslint-disable-next-line testing-library/no-node-access -- the panel is the list's own container
+        const panel = screen.getByRole("list").parentElement;
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(panel);
+        expect(panel?.getAttribute("tabindex")).toBe("-1");
+    });
+
     it("keeps the viewed mark off while the header refresh is running or paused", async () => {
         viewed.on = true;
         setViewed.mockResolvedValue({ status: "ok" });

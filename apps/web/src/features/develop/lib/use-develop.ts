@@ -39,6 +39,9 @@ export const useDevelopHost = () => {
     const client = useLunora();
     const userId = useDevelopUser();
 
+    // A grant another tab ends purges this client's host read too: a tab that only opened the setup checklist must not keep a connected result.
+    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declared below, hoisted
+    useWatchedClient(useQueryClient());
     // A grant that ends removes the account's cached reads; this render makes the mounted query look its key up again, so it holds
     // the empty entry that replaced them and not the result it was showing.
     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declared below, hoisted
@@ -144,9 +147,13 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
     const headerKey = [DEVELOP_QUERY_ROOT, userId, "pull", address];
     // Whether the cached header already names another comparison than this read's: this read is then an obsolete one.
     const supersededBy = (header: unknown): boolean => {
-        const detail = (header as { detail?: { baseBranch: string; headSha: string }; status?: string } | undefined)?.detail;
+        const detail = (header as { detail?: { baseBranch: string; baseSha?: string; headSha: string }; status?: string } | undefined)?.detail;
 
-        return detail !== undefined && (detail.headSha !== headSha || detail.baseBranch !== baseBranch);
+        // The base commit counts when both sides name one: the base branch can advance with the head and its name unchanged.
+        return (
+            detail !== undefined &&
+            (detail.headSha !== headSha || detail.baseBranch !== baseBranch || (detail.baseSha !== undefined && baseSha !== "" && detail.baseSha !== baseSha))
+        );
     };
     // eslint-disable-next-line @tanstack/query/exhaustive-deps -- the key is the one built above; the function reads its text for the read in progress
     const query = useInfiniteQuery({
@@ -789,6 +796,22 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
             // A throw with every loaded page ok that did not come from asking for a next page is a refresh of the whole list that failed
             // (whether or not the list was fully loaded): appending a next page to the old list would keep it, so it is read again from page one.
             if (query.isError && !query.isFetchNextPageError && query.data !== undefined && !query.isPlaceholderData && !hasFailedPage(query.data)) {
+                await queryClient.resetQueries({ queryKey });
+
+                return;
+            }
+
+            // A later page failed while the first one was read at another comparison than the key names (the host has since gone back to the
+            // key's, so it refuses the comparison page two is held to): resending that comparison would be refused again. The first page is
+            // the one to read again, so the list starts over at page one.
+            const first = query.data?.pages[0];
+            const firstOther =
+                first !== undefined &&
+                first.status === "ok" &&
+                "headSha" in first &&
+                (first.headSha !== headSha || first.baseBranch !== baseBranch || (baseSha !== "" && first.baseSha !== baseSha));
+
+            if (firstOther && (query.isError || (query.data !== undefined && hasFailedPage(query.data))) && !query.isPlaceholderData) {
                 await queryClient.resetQueries({ queryKey });
 
                 return;
