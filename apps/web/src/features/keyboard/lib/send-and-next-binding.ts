@@ -252,16 +252,33 @@ export const isSendAndNextKeyPress = (event: KeyboardEvent, offered: boolean | u
     return isSendAndNextChord(event, keyboardShortcuts.sendAndNextThread, preferences.sendBehavior);
 };
 
-/** Set while a send-and-next handoff is opening the next thread: the composer that mounts there must not take focus on its own. */
-const autofocus = { suppressed: false };
+/** How many send-and-next handoffs are opening a thread: while any is, the composer that mounts there must not take focus on its own. */
+const autofocus = { holds: 0 };
 
 /**
- * Makes the handoff's guarded focus request the only owner of focus: a composer mounting while this is set does not autofocus, so a person
- * who tabbed to another control while the route changed is not pulled back into the next thread's draft.
+ * Makes a handoff's guarded focus request the only owner of focus: a composer mounting while a hold is out does not autofocus, so a person
+ * who tabbed to another control while the route changed is not pulled back into the next thread's draft. Returns that handoff's release,
+ * which counts once however often it is called: with the split view, handoffs overlap, and autofocus comes back only when none is left.
  */
-export const setComposerAutofocusSuppressed = (suppressed: boolean): void => {
-    autofocus.suppressed = suppressed;
+export const holdComposerAutofocusOff = (): (() => void) => {
+    let released = false;
+
+    autofocus.holds += 1;
+
+    return () => {
+        if (released) {
+            return;
+        }
+
+        released = true;
+        autofocus.holds = Math.max(0, autofocus.holds - 1);
+    };
 };
 
-/** Whether a composer that mounts now must leave focus alone (see `setComposerAutofocusSuppressed`). */
-export const isComposerAutofocusSuppressed = (): boolean => autofocus.suppressed;
+/** Drops every hold (`true` takes one that is never released). For tests that need a known state. */
+export const setComposerAutofocusSuppressed = (suppressed: boolean): void => {
+    autofocus.holds = suppressed ? 1 : 0;
+};
+
+/** Whether a composer that mounts now must leave focus alone (see `holdComposerAutofocusOff`). */
+export const isComposerAutofocusSuppressed = (): boolean => autofocus.holds > 0;

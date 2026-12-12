@@ -4,11 +4,14 @@ import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/sto
 
 import {
     activeSendAndNextChord,
+    holdComposerAutofocusOff,
     holdSendAndNextKey,
     isAllowedSendAndNextChord,
+    isComposerAutofocusSuppressed,
     isSendAndNextChord,
     isSendAndNextKeyPress,
     releaseSendAndNextKey,
+    setComposerAutofocusSuppressed,
 } from "./send-and-next-binding";
 
 const key = (init: KeyboardEventInit) => new KeyboardEvent("keydown", init);
@@ -315,5 +318,24 @@ describe("a chord another action took after the command was stored", () => {
 
     it("is the command's again once nothing else uses the chord", () => {
         expect(activeSendAndNextChord("ctrl+enter", "enter")).toBe("ctrl+enter");
+    });
+});
+
+describe("autofocus holds of overlapping handoffs", () => {
+    afterEach(() => {
+        setComposerAutofocusSuppressed(false);
+    });
+
+    it("comes back only when every handoff has released its own hold, each counting once", () => {
+        const first = holdComposerAutofocusOff();
+        const second = holdComposerAutofocusOff();
+
+        expect(isComposerAutofocusSuppressed()).toBe(true);
+        first();
+        first();
+        // The second handoff is still pending: the first one's release (twice) must not lift its hold.
+        expect(isComposerAutofocusSuppressed()).toBe(true);
+        second();
+        expect(isComposerAutofocusSuppressed()).toBe(false);
     });
 });

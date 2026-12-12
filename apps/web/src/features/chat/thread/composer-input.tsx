@@ -73,7 +73,7 @@ import { useSidebarThreadOrderStore } from "@/features/chat/thread-list/stores/s
 import AutoReadReplies from "@/features/chat/voice-mode/auto-read-replies";
 import VoiceModeButton from "@/features/chat/voice-mode/voice-mode-button";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
-import { setComposerAutofocusSuppressed } from "@/features/keyboard/lib/send-and-next-binding";
+import { holdComposerAutofocusOff } from "@/features/keyboard/lib/send-and-next-binding";
 import { useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { trackEvent } from "@/lib/analytics";
@@ -550,7 +550,7 @@ const openNextThread = async (
     router: ReturnType<typeof useRouter>,
 ): Promise<void> => {
     // The composer that mounts in the next thread must not autofocus: the guarded request below is the only owner of focus for this handoff.
-    setComposerAutofocusSuppressed(true);
+    const releaseAutofocus = holdComposerAutofocusOff();
 
     let focusPending = false;
     const isSplit = next.type === "thread" && useUIStateStore.getState().preferences.splitViewEnabled === true;
@@ -599,7 +599,7 @@ const openNextThread = async (
             finished = true;
             unsubscribe();
             cancelRelease();
-            setComposerAutofocusSuppressed(false);
+            releaseAutofocus();
 
             // A composer that mounted after the focus request gave up takes focus now, unless the person moved it meanwhile.
             const current = document.activeElement;
@@ -626,7 +626,7 @@ const openNextThread = async (
         watch.stop();
 
         if (!focusPending) {
-            setComposerAutofocusSuppressed(false);
+            releaseAutofocus();
         }
     }
 };

@@ -327,6 +327,60 @@ describe("KeyboardShortcutsSettings", () => {
         expect(text).not.toContain("current send mode");
     });
 
+    it("refuses Ctrl+Shift+Enter for Send and Next while the model picker has Cmd+Shift+Enter: the editor reads them as one chord", async () => {
+        act(() => {
+            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, openModelPicker: "meta+shift+enter" } });
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+        });
+        renderSettings();
+
+        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Thread" }));
+        fireEvent.keyDown(document, { ctrlKey: true, key: "Enter", shiftKey: true });
+        fireEvent.keyUp(document, { ctrlKey: true, key: "Enter", shiftKey: true });
+
+        await waitFor(() => {
+            expect((screen.getByRole("button", { name: "Save Shortcuts" }) as HTMLButtonElement).disabled).toBe(true);
+        });
+    });
+
+    it("lets Cmd/Ctrl+Enter be recorded for an effort action while send-and-next is unbound in this send mode", async () => {
+        act(() => {
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "modEnter" });
+        });
+
+        try {
+            renderSettings();
+            recordShortcut("Increase Reasoning Effort", "Enter");
+
+            await waitFor(() => {
+                expect((screen.getByRole("button", { name: "Save Shortcuts" }) as HTMLButtonElement).disabled).toBe(false);
+            });
+            expect(screen.queryAllByRole("alert")).toHaveLength(0);
+        } finally {
+            act(() => {
+                useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+            });
+        }
+    });
+
+    it("shows the reason a stored send-and-next chord does not run as visible text", () => {
+        act(() => {
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "modEnter" });
+        });
+
+        try {
+            renderSettings();
+
+            const note = screen.getByText("This key does not run the command in the current send mode. Record another key to use it.");
+
+            expect(note.className).not.toContain("sr-only");
+        } finally {
+            act(() => {
+                useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+            });
+        }
+    });
+
     it("refuses a recorded Ctrl+Tab, which the browser takes before the page sees it", () => {
         renderSettings();
 

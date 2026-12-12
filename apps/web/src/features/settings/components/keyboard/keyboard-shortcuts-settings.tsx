@@ -17,7 +17,7 @@ import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { findEffortConflicts } from "@/features/keyboard/lib/recorded-shortcut-converter";
 import { activeSendAndNextChord, isAllowedSendAndNextChord } from "@/features/keyboard/lib/send-and-next-binding";
-import { shortcutIdentity } from "@/features/keyboard/lib/shortcut-identity";
+import { editorChordIdentity, shortcutIdentity } from "@/features/keyboard/lib/shortcut-identity";
 import { SHORTCUT_ENTRIES, TAB_SHORTCUT_CHORDS } from "@/features/keyboard/lib/shortcut-sheet";
 import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
 import type { KeyboardShortcuts } from "@/features/layout/stores/ui-state-store";
@@ -64,14 +64,13 @@ const keyboardShortcutSchema = z
     })
     .check((context) => {
         const owners = new Map<string, string[]>();
+        const { sendBehavior } = useUIStateStore.getState().preferences;
+        const sendValue = context.value.sendAndNextThread;
+        // A send-and-next chord the current send mode leaves unbound (the default Cmd/Ctrl+Enter, while Enter does not send) takes nothing.
+        const sendIsLive = Boolean(sendValue) && isValidShortcut(sendValue) && activeSendAndNextChord(sendValue, sendBehavior, {}) !== undefined;
 
         for (const [key, value] of Object.entries(context.value)) {
-            if (!(value && isValidShortcut(value))) {
-                continue;
-            }
-
-            // A send-and-next chord the current send mode leaves unbound (the default Cmd/Ctrl+Enter, while Enter does not send) takes nothing.
-            if (key === "sendAndNextThread" && activeSendAndNextChord(value, useUIStateStore.getState().preferences.sendBehavior, {}) === undefined) {
+            if (!(value && isValidShortcut(value)) || (key === "sendAndNextThread" && !sendIsLive)) {
                 continue;
             }
 
@@ -80,10 +79,29 @@ const keyboardShortcutSchema = z
             owners.set(identity, [...(owners.get(identity) ?? []), key]);
         }
 
+        // The editor reads Control and Command as one key when it looks for another owner of the send-and-next chord, so this does too.
+        const sendOwners = sendIsLive
+            ? Object.entries(context.value)
+                  .filter(([key, value]) => key !== "sendAndNextThread" && value && editorChordIdentity(value) === editorChordIdentity(sendValue))
+                  .map(([key]) => key)
+            : [];
+
         // A recorded Control chord also answers to Command on a Mac, so the effort commands are judged by what they register.
         // The fixed bindings (audio, list navigation) are not in the form but register at runtime, so they count too.
-        const effortConflicts = Object.keys(findEffortConflicts({ ...useUIStateStore.getState().keyboardShortcuts, ...context.value }));
-        const conflicting = new Set([...[...owners.values()].filter((keys) => keys.length > 1).flat(), ...effortConflicts]);
+        // An unbound send-and-next takes no chord from them either.
+        const registered: Record<string, string | undefined> = { ...useUIStateStore.getState().keyboardShortcuts, ...context.value };
+
+        if (!sendIsLive) {
+            delete registered.sendAndNextThread;
+        }
+
+        const effortConflicts = Object.keys(findEffortConflicts(registered));
+        const conflicting = new Set([
+            ...[...owners.values()].filter((keys) => keys.length > 1).flat(),
+            ...effortConflicts,
+            ...sendOwners,
+            ...(sendOwners.length > 0 ? ["sendAndNextThread"] : []),
+        ]);
 
         for (const key of conflicting) {
             context.issues.push({ code: "custom", input: context.value, message: DUPLICATE_SHORTCUT_MESSAGE, path: [key] });
@@ -219,6 +237,19 @@ const KeyboardShortcutsSettings: FC = () => {
     };
     const { keyboardShortcuts, resetKeyboardShortcuts, setKeyboardShortcuts } = useKeyboardShortcuts();
     const sendBehavior = useUIStateStore((state) => state.preferences.sendBehavior);
+    // Why a stored send-and-next chord does not run the command: another action's saved shortcut is on it, or the send mode leaves it unbound
+    // (the default, while Enter does not send). Nothing for an empty or refused chord.
+    const inactiveReason = (value: string): "conflict" | "mode" | undefined => {
+        if (value === "" || !isAllowedSendAndNextChord(value)) {
+            return undefined;
+        }
+
+        if (activeSendAndNextChord(value, sendBehavior, {}) === undefined) {
+            return "mode";
+        }
+
+        return activeSendAndNextChord(value, sendBehavior) === undefined ? "conflict" : undefined;
+    };
     const crpc = useCRPC();
 
     const { mutateAsync: updateUserSettings } = useMutation(crpc.auth.functions.updateUserSettings.mutationOptions());
@@ -365,27 +396,13 @@ const KeyboardShortcutsSettings: FC = () => {
                                 control={
                                     <form.AppField name={key}>
                                         {(field) => {
-                                            // The stored chord does not run the command: the send mode leaves it unbound (the default, while Enter does not
-                                            // send), or another action's saved shortcut is on it. The hint says which.
-                                            const isChecked =
-                                                key === "sendAndNextThread" && field.state.value !== "" && isAllowedSendAndNextChord(field.state.value);
-                                            const isModeInactive = isChecked && activeSendAndNextChord(field.state.value, sendBehavior, {}) === undefined;
-                                            const isConflict =
-                                                isChecked && !isModeInactive && activeSendAndNextChord(field.state.value, sendBehavior) === undefined;
-                                            const isInactive = isModeInactive || isConflict;
+                                            const isInactive = key === "sendAndNextThread" && inactiveReason(field.state.value) !== undefined;
                                             const describedBy = [isDuplicate(field.state.meta.errors) && `${key}-error`, isInactive && `${key}-inactive`]
                                                 .filter(Boolean)
                                                 .join(" ");
 
                                             return (
                                                 <div className="flex items-center gap-2">
-                                                    {isInactive && (
-                                                        <span className="sr-only" id={`${key}-inactive`}>
-                                                            {isConflict
-                                                                ? t`Another action uses this key combination, so it does not run the command. Record another key to use it.`
-                                                                : t`This key does not run the command in the current send mode. Record another key to use it.`}
-                                                        </span>
-                                                    )}
                                                     <Input
                                                         // The field names its own error, so a person who comes back to it hears why it was refused.
                                                         aria-describedby={describedBy || undefined}
@@ -445,6 +462,19 @@ const KeyboardShortcutsSettings: FC = () => {
                                                 )
                                             }
                                         </form.Subscribe>
+                                        {key === "sendAndNextThread" && (
+                                            <form.Subscribe selector={(state) => inactiveReason(state.values.sendAndNextThread)}>
+                                                {(reason) =>
+                                                    reason && (
+                                                        <span className="text-muted-foreground mt-1 block" id={`${key}-inactive`}>
+                                                            {reason === "conflict"
+                                                                ? t`Another action uses this key combination, so it does not run the command. Record another key to use it.`
+                                                                : t`This key does not run the command in the current send mode. Record another key to use it.`}
+                                                        </span>
+                                                    )
+                                                }
+                                            </form.Subscribe>
+                                        )}
                                     </>
                                 }
                                 htmlFor={key}
