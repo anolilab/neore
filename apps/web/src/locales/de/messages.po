@@ -1188,6 +1188,10 @@ msgstr "{hostLabel} ist nicht verbunden."
 msgid "{hostLabel} lists only part of this change; {0} files are not in the guide."
 msgstr "{hostLabel} listet nur einen Teil dieser Änderung auf; {0} Dateien fehlen im Leitfaden."
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "{hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved."
+msgstr "{hostLabel} kürzt diese Beschreibung jetzt, daher kann deine Beschreibung hier nicht gespeichert werden. Der Titel lässt sich weiterhin speichern."
+
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "{hostLabel} opens a new {requestNoun} that undoes the merged change. It is a separate change for you to review and merge."
 msgstr "{hostLabel} öffnet einen neuen {requestNoun}, der die gemergte Änderung rückgängig macht. Das ist eine eigene Änderung, die du prüfen und mergen kannst."
@@ -9224,6 +9228,11 @@ msgstr "Letzten Codeblock kopieren"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Copy Last Code Block"
 msgstr "Letzten Codeblock kopieren"
+
+#. placeholder {0}: check.name
+#: src/features/develop/components/checks-tab.tsx
+msgid "Copy link to {0}"
+msgstr "Link zu {0} kopieren"
 
 #. placeholder {0}: check.name
 #. placeholder {1}: check.id
@@ -31056,6 +31065,10 @@ msgstr "Auf {hostLabel} gespeichert."
 msgid "Saved procedures"
 msgstr "Gespeicherte Vorgehen"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Saved the title on {hostLabel}. The description was not saved."
+msgstr "Titel auf {hostLabel} gespeichert. Die Beschreibung wurde nicht gespeichert."
+
 #. placeholder {0}: chosen.name
 #: src/features/evals/components/save-eval-case-action.tsx
 msgid "Saved to \"{0}\""
@@ -37294,6 +37307,10 @@ msgstr "Diese Änderung ist zu groß, um dafür einen Leitfaden zu schreiben."
 #: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
 msgid "This change took effect in this tab, but this browser did not save it. It will be lost when you reload."
 msgstr "Die Änderung gilt in diesem Tab, wurde von diesem Browser aber nicht gespeichert. Sie geht beim Neuladen verloren."
+
+#: src/features/develop/components/review-panel.tsx
+msgid "This change was updated while your review was saving. Look over the new version, then submit again."
+msgstr "Diese Änderung wurde aktualisiert, während deine Review gespeichert wurde. Sieh dir die neue Version an und sende dann erneut."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change, or your instructions, are too large for that computer to take in one message."

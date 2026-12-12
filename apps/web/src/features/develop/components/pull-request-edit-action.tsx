@@ -65,11 +65,15 @@ const EditPullRequestAction = ({
     const bodyTypedIn = (current: Editing) => normalizeLineEndings(current.body) !== normalizeLineEndings(current.original.body);
     const titleConflicts = (current: Editing) =>
         titleTypedIn(current) && title.trim() !== current.original.title.trim() && current.title.trim() !== title.trim();
+    // A description the host now cuts short is one it refuses to write over, however the visible text compares: a description at the display
+    // limit that someone appended to still shows the same text, so the flag, not the text, tells that a typed description can no longer be sent.
     const bodyConflicts = (current: Editing) =>
         !current.truncated &&
         bodyTypedIn(current) &&
-        normalizeLineEndings(body) !== normalizeLineEndings(current.original.body) &&
-        normalizeLineEndings(current.body) !== normalizeLineEndings(body);
+        (bodyTruncated ||
+            (normalizeLineEndings(body) !== normalizeLineEndings(current.original.body) && normalizeLineEndings(current.body) !== normalizeLineEndings(body)));
+    // A typed description the dialog keeps on screen but does not send (the host cut the description short): the save says so.
+    const bodyKeptUnsent = (current: Editing) => current.truncated && bodyTypedIn(current);
     const changedOnHost = editing !== null && (titleConflicts(editing) || bodyConflicts(editing));
 
     const titleField = useRef<HTMLInputElement>(null);
@@ -131,7 +135,11 @@ const EditPullRequestAction = ({
         }
 
         const result = await attempt(actions.edit.mutateAsync(change));
-        const next = settled(result, { kind: "success", text: t`Saved on ${hostLabel}.` });
+        // The typed description is not part of this request when the host cut it short: the confirmation must not claim it was saved.
+        const next = settled(result, {
+            kind: "success",
+            text: bodyKeptUnsent(editing) ? t`Saved the title on ${hostLabel}. The description was not saved.` : t`Saved on ${hostLabel}.`,
+        });
 
         // A refusal changed nothing: the dialog stays open with its reason and the typed text. Anything else closes it.
         if (next.kind === "error" && !next.unconfirmed) {
@@ -221,7 +229,11 @@ const EditPullRequestAction = ({
                         <Alert className="mx-6" id={`${titleId}-changed`} role="alert" variant="destructive">
                             <AlertTitle>{t`Changed on ${hostLabel}`}</AlertTitle>
                             <AlertDescription>
-                                <p>{t`The title or description changed on ${hostLabel} while you were editing. Saving now would replace the newer text.`}</p>
+                                <p>
+                                    {editing !== null && bodyTruncated && bodyConflicts(editing) && !titleConflicts(editing)
+                                        ? t`${hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved.`
+                                        : t`The title or description changed on ${hostLabel} while you were editing. Saving now would replace the newer text.`}
+                                </p>
                                 <div className="mt-2 flex flex-wrap gap-2">
                                     <Button onClick={() => rebase(true)} size="sm" variant="outline">
                                         {t`Keep my text`}

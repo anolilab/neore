@@ -115,16 +115,42 @@ const PullRequestView = ({
         header.current?.focus();
     });
 
+    // Reads the header again in place: the tabs stay mounted, so what is being typed in them is kept. A refusal notice carries it too, since
+    // a denial replaces the page and nothing else is left to read the pull request again from (access can come back).
+    const retryButton = (
+        <Button
+            disabled={pull.isFetching}
+            focusableWhenDisabled
+            onBlur={() => {
+                retryFocused.current = false;
+            }}
+            onClick={() => pull.refetch()}
+            onFocus={() => {
+                retryFocused.current = true;
+            }}
+            size="sm"
+            variant="outline"
+        >
+            {t`Try again`}
+        </Button>
+    );
+    const noticeWithRetry = (status: ReadFailureStatus) => (
+        <div className="space-y-2">
+            <FailureNotice label={host.label} status={status} />
+            {retryButton}
+        </div>
+    );
+
     if (thrownDenial !== undefined || remembered !== undefined) {
         if (heldPage !== undefined) {
             setKept(undefined);
         }
 
-        return <FailureNotice label={host.label} status={thrownDenial ?? (remembered as "forbidden" | "signed_out")} />;
+        return noticeWithRetry(thrownDenial ?? (remembered as "forbidden" | "signed_out"));
     }
 
     if (foreign) {
-        return <FailureNotice label={host.label} status="host_error" />;
+        return noticeWithRetry("host_error");
     }
 
     if (pull.data?.status === "ok" && kept !== pull.data) {
@@ -133,11 +159,7 @@ const PullRequestView = ({
 
     // A failed refetch keeps the data it had: the page stays, so the outcome of a write made on it stays visible.
     if (pull.data === undefined) {
-        return pull.isError ? (
-            <FailureNotice label={host.label} status="host_error" />
-        ) : (
-            <Skeleton aria-label={t`Loading`} className="h-40 w-full rounded-xl" role="status" />
-        );
+        return pull.isError ? noticeWithRetry("host_error") : <Skeleton aria-label={t`Loading`} className="h-40 w-full rounded-xl" role="status" />;
     }
 
     // A refresh the host answered with a passing refusal (rate limited, a host error) leaves the page that was loaded: replacing it
@@ -151,7 +173,7 @@ const PullRequestView = ({
     const answer = pull.data.status === "ok" ? pull.data : passing;
 
     if (answer === undefined) {
-        return <FailureNotice label={host.label} status={pull.data.status as ReadFailureStatus} />;
+        return noticeWithRetry(pull.data.status as ReadFailureStatus);
     }
 
     const refreshRefused = pull.data.status !== "ok";
@@ -205,22 +227,7 @@ const PullRequestView = ({
                     <p className="text-muted-foreground text-xs" role="status">
                         {t`Could not refresh this ${requestNoun} from ${host.label}. What you see may be out of date.`}
                     </p>
-                    {/* Reads the header again in place: the tabs stay mounted, so what is being typed in them is kept. */}
-                    <Button
-                        disabled={pull.isFetching}
-                        focusableWhenDisabled
-                        onBlur={() => {
-                            retryFocused.current = false;
-                        }}
-                        onClick={() => pull.refetch()}
-                        onFocus={() => {
-                            retryFocused.current = true;
-                        }}
-                        size="sm"
-                        variant="outline"
-                    >
-                        {t`Try again`}
-                    </Button>
+                    {retryButton}
                 </div>
             )}
             <WorkOnPullRequest

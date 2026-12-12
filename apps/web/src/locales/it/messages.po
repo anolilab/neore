@@ -1188,6 +1188,10 @@ msgstr "{hostLabel} non è connesso."
 msgid "{hostLabel} lists only part of this change; {0} files are not in the guide."
 msgstr "{hostLabel} elenca solo una parte di questa modifica; {0} file non sono nella guida."
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "{hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved."
+msgstr "{hostLabel} ora accorcia questa descrizione, quindi la tua descrizione non può essere salvata qui. Il titolo può ancora essere salvato."
+
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "{hostLabel} opens a new {requestNoun} that undoes the merged change. It is a separate change for you to review and merge."
 msgstr "{hostLabel} apre una nuova {requestNoun} che annulla la modifica unita. È una modifica separata da rivedere e unire."
@@ -9224,6 +9228,11 @@ msgstr "Copia l’ultimo blocco di codice"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Copy Last Code Block"
 msgstr "Copia l’ultimo blocco di codice"
+
+#. placeholder {0}: check.name
+#: src/features/develop/components/checks-tab.tsx
+msgid "Copy link to {0}"
+msgstr "Copia il link a {0}"
 
 #. placeholder {0}: check.name
 #. placeholder {1}: check.id
@@ -31056,6 +31065,10 @@ msgstr "Salvato su {hostLabel}."
 msgid "Saved procedures"
 msgstr "Procedure salvate"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Saved the title on {hostLabel}. The description was not saved."
+msgstr "Titolo salvato su {hostLabel}. La descrizione non è stata salvata."
+
 #. placeholder {0}: chosen.name
 #: src/features/evals/components/save-eval-case-action.tsx
 msgid "Saved to \"{0}\""
@@ -37294,6 +37307,10 @@ msgstr "Questa modifica è troppo grande per scriverne una guida."
 #: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
 msgid "This change took effect in this tab, but this browser did not save it. It will be lost when you reload."
 msgstr "La modifica è attiva in questa scheda, ma il browser non l'ha salvata. Andrà persa al ricaricamento della pagina."
+
+#: src/features/develop/components/review-panel.tsx
+msgid "This change was updated while your review was saving. Look over the new version, then submit again."
+msgstr "Questa modifica è stata aggiornata mentre la tua revisione veniva salvata. Controlla la nuova versione, poi invia di nuovo."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change, or your instructions, are too large for that computer to take in one message."

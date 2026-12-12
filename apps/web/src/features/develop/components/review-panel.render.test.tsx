@@ -204,6 +204,46 @@ describe("ReviewPanel", () => {
         expect(submit).not.toHaveBeenCalled();
     });
 
+    it("posts nothing, and asks for a look at the new version, when the head moves on while the verdict just chosen is still saving", async () => {
+        let storeVerdict: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const stored = new Promise<{ status: string }>((resolve) => {
+            storeVerdict = resolve;
+        });
+
+        setReview.mockReset();
+        setReview.mockImplementation(async () => await stored);
+        submit.mockClear();
+
+        const panel = (headSha: string) => (
+            <ReviewPanel
+                address={{ number: 7, repository: "octo/hello" }}
+                capabilities={{ groups: [] } as never}
+                headSha={headSha}
+                hostLabel="GitHub"
+                requestNoun="pull request"
+            />
+        );
+        const { rerender } = render(panel(HEAD_SHA));
+
+        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(1);
+        });
+
+        // A push, and a header refresh that succeeded (so the page is not stale), finish while the save is pending.
+        rerender(panel("b".repeat(40)));
+
+        await act(async () => {
+            storeVerdict({ status: "ok" });
+            await stored;
+        });
+
+        expect(submit).not.toHaveBeenCalled();
+        expect(screen.getByText("This change was updated while your review was saving. Look over the new version, then submit again.")).toBeTruthy();
+    });
+
     it("posts nothing when the panel is removed while the verdict just chosen is still saving", async () => {
         let storeVerdict: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers

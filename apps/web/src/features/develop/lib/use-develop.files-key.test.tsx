@@ -12,7 +12,10 @@ const { getFiles, session } = vi.hoisted(() => {
 vi.mock("@neore/backend/api", () => {
     return {
         api: {
-            source_control: { functions: { getInbox: "getInbox", getPullRequestCommits: "getPullRequestCommits", getPullRequestFiles: "getPullRequestFiles" } },
+            source_control: {
+                functions: { getInbox: "getInbox", getPullRequestCommits: "getPullRequestCommits", getPullRequestFiles: "getPullRequestFiles" },
+                pr_status: { getPullRequestStatus: "getPullRequestStatus" },
+            },
         },
     };
 });
@@ -34,6 +37,7 @@ const {
     useInbox,
     usePullRequestCommits,
     usePullRequestFiles,
+    usePullRequestStatus,
 } = await import("./use-develop");
 
 const address = { number: 7, repository: "octo/hello" };
@@ -1378,56 +1382,54 @@ describe("usePullRequestFiles", () => {
         expect(result.current.data?.pages[1]).toMatchObject({ commits: [{ sha: "c2" }], page: 2, status: "ok" });
     });
 
-    it("asks for the pull request header again when a files read is refused for access, so merging and editing wait for it", async () => {
-        getFiles.mockReset();
-        getFiles.mockResolvedValueOnce({ status: "forbidden" });
-
+    /** Mounts the hook on a fresh client, and returns the spy on the client's invalidation: the pull request header is asked for under the same key whichever read was denied. */
+    const mountWatchingInvalidation = (mount: () => unknown) => {
         const client = new QueryClient();
         const invalidate = vi.spyOn(client, "invalidateQueries");
         const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
 
-        renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+        renderHook(mount, { wrapper });
 
-        await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] }));
+        return invalidate;
+    };
+    const headerRefresh = () => {
+        return { queryKey: ["develop", "user", "pull", address] };
+    };
+
+    it("asks for the pull request header again when a files read is refused for access, so merging and editing wait for it", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce({ status: "forbidden" });
+
+        const invalidate = mountWatchingInvalidation(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"));
+
+        await waitFor(() => expect(invalidate).toHaveBeenCalledWith(headerRefresh()));
     });
 
     it("asks for the pull request header again when a files read is rejected with a coded denial", async () => {
         getFiles.mockReset();
         getFiles.mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "FORBIDDEN" }));
 
-        const client = new QueryClient();
-        const invalidate = vi.spyOn(client, "invalidateQueries");
-        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const invalidate = mountWatchingInvalidation(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"));
 
-        renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
-
-        await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] }));
+        await waitFor(() => expect(invalidate).toHaveBeenCalledWith(headerRefresh()));
     });
 
     it("asks for the pull request header again when a commits read is refused for access", async () => {
         getFiles.mockReset();
         getFiles.mockResolvedValueOnce({ status: "forbidden" });
 
-        const client = new QueryClient();
-        const invalidate = vi.spyOn(client, "invalidateQueries");
-        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const invalidate = mountWatchingInvalidation(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"));
 
-        renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
-
-        await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] }));
+        await waitFor(() => expect(invalidate).toHaveBeenCalledWith(headerRefresh()));
     });
 
     it("asks for the pull request header again when a commits read is rejected with a coded denial", async () => {
         getFiles.mockReset();
         getFiles.mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "UNAUTHORIZED" }));
 
-        const client = new QueryClient();
-        const invalidate = vi.spyOn(client, "invalidateQueries");
-        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const invalidate = mountWatchingInvalidation(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"));
 
-        renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
-
-        await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] }));
+        await waitFor(() => expect(invalidate).toHaveBeenCalledWith(headerRefresh()));
     });
 
     describe("a denial and the cached pull request header", () => {
@@ -1786,6 +1788,35 @@ describe("usePullRequestFiles", () => {
             other.postMessage({ from: "another-tab" });
         });
         await waitFor(() => expect(result.current.data).toMatchObject({ status: "not_connected" }));
+        other.close();
+        vi.mocked(createLunoraActionQueryOptions).mockReset();
+    });
+
+    it("drops the cached pull request status of a chat that never opened Develop when another tab ends the grant", async () => {
+        const { createLunoraActionQueryOptions } = await import("@/lib/lunora/crpc");
+
+        vi.mocked(createLunoraActionQueryOptions).mockReturnValue({
+            queryFn: async () => {
+                return { status: "not_connected" };
+            },
+        } as never);
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        client.setQueryData(["develop", "user", "status", address, undefined], { failingChecks: ["private check"], status: "ok" });
+
+        const { result } = renderHook(() => usePullRequestStatus(address), { wrapper });
+
+        expect(result.current.data).toMatchObject({ failingChecks: ["private check"] });
+
+        const other = new BroadcastChannel("neore-develop-grant");
+
+        act(() => {
+            other.postMessage({ from: "another-tab" });
+        });
+        await waitFor(() => expect(result.current.data).toMatchObject({ status: "not_connected" }));
+        expect(result.current.data).not.toHaveProperty("failingChecks");
         other.close();
         vi.mocked(createLunoraActionQueryOptions).mockReset();
     });

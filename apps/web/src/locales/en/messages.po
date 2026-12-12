@@ -1187,6 +1187,10 @@ msgstr "{hostLabel} is not connected."
 msgid "{hostLabel} lists only part of this change; {0} files are not in the guide."
 msgstr "{hostLabel} lists only part of this change; {0} files are not in the guide."
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "{hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved."
+msgstr "{hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved."
+
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "{hostLabel} opens a new {requestNoun} that undoes the merged change. It is a separate change for you to review and merge."
 msgstr "{hostLabel} opens a new {requestNoun} that undoes the merged change. It is a separate change for you to review and merge."
@@ -9227,6 +9231,11 @@ msgstr "Copy last code block"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Copy Last Code Block"
 msgstr "Copy Last Code Block"
+
+#. placeholder {0}: check.name
+#: src/features/develop/components/checks-tab.tsx
+msgid "Copy link to {0}"
+msgstr "Copy link to {0}"
 
 #. placeholder {0}: check.name
 #. placeholder {1}: check.id
@@ -31059,6 +31068,10 @@ msgstr "Saved on {hostLabel}."
 msgid "Saved procedures"
 msgstr "Saved procedures"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Saved the title on {hostLabel}. The description was not saved."
+msgstr "Saved the title on {hostLabel}. The description was not saved."
+
 #. placeholder {0}: chosen.name
 #: src/features/evals/components/save-eval-case-action.tsx
 msgid "Saved to \"{0}\""
@@ -37297,6 +37310,10 @@ msgstr "This change is too large to write a guide for."
 #: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
 msgid "This change took effect in this tab, but this browser did not save it. It will be lost when you reload."
 msgstr "This change took effect in this tab, but this browser did not save it. It will be lost when you reload."
+
+#: src/features/develop/components/review-panel.tsx
+msgid "This change was updated while your review was saving. Look over the new version, then submit again."
+msgstr "This change was updated while your review was saving. Look over the new version, then submit again."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change, or your instructions, are too large for that computer to take in one message."

@@ -1113,6 +1113,11 @@ export const usePullRequestStatus = (address: PullRequestAddress | undefined, vi
     const args = address === undefined ? undefined : { ...address, ...(viewingThreadId !== undefined && { threadId: viewingThreadId }) };
     const options = createLunoraActionQueryOptions(client, api.source_control.pr_status.getPullRequestStatus, args as PullRequestAddress);
 
+    // As in `useDevelopHost`: a chat that shows a linked pull request's status without opening Develop holds private check names and
+    // reviewers, so a grant another tab ends purges this client's status read and the mounted query shows the empty entry, not the result.
+    useWatchedClient(useQueryClient());
+    useDevelopGrant(userId);
+
     return useQuery({
         ...READ,
         ...options,

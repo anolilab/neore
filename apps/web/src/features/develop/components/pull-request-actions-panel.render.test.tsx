@@ -82,6 +82,7 @@ const typeInto = (element: HTMLElement, value: string): void => {
 
 const ADDRESS = { number: 7, repository: "octo/hello" } as const;
 const CHANGED_ON_HOST = /changed on GitHub while you were editing/;
+const SHORTENED_NOTE = /now shortens this description/;
 
 const withTitle = (title: string) => (
     <PullRequestActionsPanel
@@ -239,6 +240,53 @@ describe("PullRequestActionsPanel edit dialog", () => {
 
         expect(description.value).toBe("My description");
         expect(description.readOnly).toBe(true);
+
+        edit.mockResolvedValueOnce({ status: "ok" });
+        pressButton(screen.getByRole("button", { name: "Save" }));
+
+        await waitFor(() => {
+            expect(edit).toHaveBeenCalledWith({ title: "New title" });
+        });
+    });
+
+    it("holds Save and never sends the description when text was appended to a description at the display limit under the open dialog", async () => {
+        const view = renderPanel();
+
+        await typeNewTitle();
+        typeInto(screen.getByLabelText("Description"), "My description");
+        // The text the host shows is the same cut-off text as before, but the host now flags it as cut short.
+        view.rerender(panel(true, "The description"));
+
+        expect(screen.getByText(SHORTENED_NOTE)).toBeTruthy();
+
+        const save = screen.getByRole("button", { name: "Save" });
+
+        expect(save.getAttribute("aria-disabled")).toBe("true");
+        pressButton(save);
+        expect(edit).not.toHaveBeenCalled();
+
+        // The title can still go alone; the typed description stays on screen, read-only, and is not sent, and the confirmation says so.
+        edit.mockResolvedValueOnce({ status: "ok" });
+        pressButton(screen.getByRole("button", { name: "Keep my text" }));
+
+        expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("My description");
+        pressButton(screen.getByRole("button", { name: "Save" }));
+
+        await waitFor(() => {
+            expect(edit).toHaveBeenCalledTimes(1);
+        });
+        expect(edit).toHaveBeenCalledWith({ title: "New title" });
+        expect(await screen.findByText("Saved the title on GitHub. The description was not saved.")).toBeTruthy();
+        expect(screen.queryByText("Saved on GitHub.")).toBeNull();
+    });
+
+    it("sends the title alone, with no conflict, when the description becomes cut short and only the title was edited", async () => {
+        const view = renderPanel();
+
+        await typeNewTitle();
+        view.rerender(panel(true, "The description"));
+
+        expect(screen.queryByText(SHORTENED_NOTE)).toBeNull();
 
         edit.mockResolvedValueOnce({ status: "ok" });
         pressButton(screen.getByRole("button", { name: "Save" }));

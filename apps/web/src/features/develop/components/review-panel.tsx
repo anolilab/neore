@@ -57,6 +57,8 @@ const ReviewPanel = ({
     const chosenVerdict = useRef<ReviewVerdict | null | undefined>(undefined);
     // What the page says now, for a submit that waited on saves: the `stale` it started with may be behind a refresh that began meanwhile.
     const staleNow = useRef(stale);
+    // The head the page names now: a push whose refresh finished while saves ran changes it, and the verdict was given on the old one.
+    const headNow = useRef(headSha);
 
     // The account and grant this panel is under, and whether it is still on screen: the server picks the draft by whichever account
     // authenticates the post, so a submit that waited on saves must not post once the panel, the account or the grant it started under is gone.
@@ -68,6 +70,10 @@ const ReviewPanel = ({
     useLayoutEffect(() => {
         staleNow.current = stale;
     }, [stale]);
+
+    useLayoutEffect(() => {
+        headNow.current = headSha;
+    }, [headSha]);
 
     useLayoutEffect(() => {
         underNow.current = { grant, userId };
@@ -222,6 +228,14 @@ const ReviewPanel = ({
             // A refresh may have started, paused or failed while those saves ran: the page now blocks submitting, so nothing is posted. The
             // review is kept, and the notice that submitting waits for the latest state is already on the panel.
             if (staleNow.current) {
+                return;
+            }
+
+            // The head moved on (a push, and a refresh that succeeded) while those saves ran: the verdict was given on the old commit, and
+            // the save may have stored it. Nothing is posted until the reviewer has looked at the new one.
+            if (headNow.current !== headSha) {
+                setFeedback({ kind: "info", text: t`This change was updated while your review was saving. Look over the new version, then submit again.` });
+
                 return;
             }
 

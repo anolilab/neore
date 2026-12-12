@@ -447,6 +447,60 @@ describe("PullRequestView refresh failure", () => {
         expect(screen.queryByText("Saved title")).toBeNull();
     });
 
+    it("offers Try again on the denial notice, so the header can be read again in place once access is back", () => {
+        const refetch = vi.fn();
+
+        // A thrown denial, a remembered one, and a refusal that left no page: each leaves only the notice, which carries the button.
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, error: { code: "UNAUTHORIZED" }, isError: true, isFetching: false, refetch };
+
+        const view = renderView();
+
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+        expect(refetch).toHaveBeenCalledTimes(1);
+
+        pull.current = { data: { status: "forbidden" }, isError: false, isFetching: false, refetch };
+        renderAgain(view);
+
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+        expect(refetch).toHaveBeenCalledTimes(2);
+
+        // While the read runs the button stays focusable (aria-disabled, not disabled) so focus is not dropped.
+        pull.current = { data: { status: "forbidden" }, isError: false, isFetching: true, refetch };
+        renderAgain(view);
+
+        const retry = screen.getByRole("button", { name: "Try again" });
+
+        retry.focus();
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(retry);
+        fireEvent.click(retry);
+
+        expect(refetch).toHaveBeenCalledTimes(2);
+
+        // The read brings the page back: the notice and its button go.
+        pull.current = { dataUpdatedAt: 2, data: { detail, leftOut: [], status: "ok" }, isError: false, isFetching: false, refetch };
+        renderAgain(view);
+
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+        expect(screen.getByText("Saved title")).toBeTruthy();
+    });
+
+    it("offers Try again on the notice of a refusal that left no page, as the cached header marked refused is, with no denial remembered before", () => {
+        const refetch = vi.fn();
+
+        pull.current = { data: { status: "forbidden" }, isError: false, isFetching: false, refetch };
+        renderView();
+
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+        expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
     it("does not show the page another account loaded when a passing refusal answers the new account's read", () => {
         account.current = "user";
         pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };

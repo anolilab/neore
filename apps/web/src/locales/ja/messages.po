@@ -1188,6 +1188,10 @@ msgstr "{hostLabel} に接続されていません。"
 msgid "{hostLabel} lists only part of this change; {0} files are not in the guide."
 msgstr "{hostLabel} はこの変更の一部しか一覧に表示していません。{0} 個のファイルはガイドに含まれていません。"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "{hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved."
+msgstr "{hostLabel} がこの説明を短縮するようになったため、入力した説明はここでは保存できません。タイトルは引き続き保存できます。"
+
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "{hostLabel} opens a new {requestNoun} that undoes the merged change. It is a separate change for you to review and merge."
 msgstr "{hostLabel} は、マージされた変更を元に戻す新しい{requestNoun}を作成します。これは別の変更なので、レビューしてマージしてください。"
@@ -9224,6 +9228,11 @@ msgstr "最後のコードブロックをコピー"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Copy Last Code Block"
 msgstr "最後のコードブロックをコピー"
+
+#. placeholder {0}: check.name
+#: src/features/develop/components/checks-tab.tsx
+msgid "Copy link to {0}"
+msgstr "{0} へのリンクをコピー"
 
 #. placeholder {0}: check.name
 #. placeholder {1}: check.id
@@ -31056,6 +31065,10 @@ msgstr "{hostLabel} に保存しました。"
 msgid "Saved procedures"
 msgstr "保存済みの手順"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Saved the title on {hostLabel}. The description was not saved."
+msgstr "{hostLabel} にタイトルを保存しました。説明は保存されていません。"
+
 #. placeholder {0}: chosen.name
 #: src/features/evals/components/save-eval-case-action.tsx
 msgid "Saved to \"{0}\""
@@ -37294,6 +37307,10 @@ msgstr "この変更は大きすぎて、ガイドを作成できません。"
 #: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
 msgid "This change took effect in this tab, but this browser did not save it. It will be lost when you reload."
 msgstr "変更はこのタブでは反映されていますが、ブラウザーに保存できませんでした。再読み込みすると失われます。"
+
+#: src/features/develop/components/review-panel.tsx
+msgid "This change was updated while your review was saving. Look over the new version, then submit again."
+msgstr "レビューの保存中にこの変更が更新されました。新しいバージョンを確認してから、もう一度送信してください。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change, or your instructions, are too large for that computer to take in one message."

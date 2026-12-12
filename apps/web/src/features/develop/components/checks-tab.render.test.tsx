@@ -63,6 +63,8 @@ vi.mock("../lib/use-review-messages", () => {
     };
 });
 
+const RUN_NULL = /null/;
+
 const renderTab = () =>
     render(<ChecksTab address={{ number: 7, repository: "octo/hello" }} capabilities={{} as never} headSha={"a".repeat(40)} hostLabel="GitHub" />);
 
@@ -143,5 +145,23 @@ describe("ChecksTab copy link", () => {
 
         expect(within(first as HTMLElement).getByRole("status").textContent).toBe("");
         expect(within(second as HTMLElement).getByRole("status").textContent).toBe("Link copied");
+    });
+
+    it('names the check alone, never "run null", when its run has no id but the host gave a link', async () => {
+        const writeText = vi.fn(async () => {});
+
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+        checks.current = { complete: true, list: [{ ...run("1", "build"), id: null, url: "https://github.com/octo/hello/runs/9" }] };
+
+        renderTab();
+
+        expect(screen.queryByRole("button", { name: RUN_NULL })).toBeNull();
+
+        fireEvent.click(screen.getByRole("button", { name: "Copy link to build" }));
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(writeText).toHaveBeenCalledWith("https://github.com/octo/hello/runs/9");
     });
 });

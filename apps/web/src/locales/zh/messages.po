@@ -1188,6 +1188,10 @@ msgstr "{hostLabel} 未连接。"
 msgid "{hostLabel} lists only part of this change; {0} files are not in the guide."
 msgstr "{hostLabel} 只列出了此变更的一部分；有 {0} 个文件不在指南中。"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "{hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved."
+msgstr "{hostLabel} 现在会截短这段描述，因此无法在此保存你的描述。标题仍可保存。"
+
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "{hostLabel} opens a new {requestNoun} that undoes the merged change. It is a separate change for you to review and merge."
 msgstr "{hostLabel} 会新建一个{requestNoun}来撤销已合并的变更。这是一项独立的变更，需要你审查并合并。"
@@ -9224,6 +9228,11 @@ msgstr "复制最后一个代码块"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Copy Last Code Block"
 msgstr "复制最后一个代码块"
+
+#. placeholder {0}: check.name
+#: src/features/develop/components/checks-tab.tsx
+msgid "Copy link to {0}"
+msgstr "复制 {0} 的链接"
 
 #. placeholder {0}: check.name
 #. placeholder {1}: check.id
@@ -31056,6 +31065,10 @@ msgstr "已在 {hostLabel} 上保存。"
 msgid "Saved procedures"
 msgstr "已保存的流程"
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Saved the title on {hostLabel}. The description was not saved."
+msgstr "已在 {hostLabel} 上保存标题。描述未保存。"
+
 #. placeholder {0}: chosen.name
 #: src/features/evals/components/save-eval-case-action.tsx
 msgid "Saved to \"{0}\""
@@ -37294,6 +37307,10 @@ msgstr "此变更过大，无法为其撰写指南。"
 #: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
 msgid "This change took effect in this tab, but this browser did not save it. It will be lost when you reload."
 msgstr "更改已在此标签页生效，但此浏览器未能保存。重新加载后将丢失。"
+
+#: src/features/develop/components/review-panel.tsx
+msgid "This change was updated while your review was saving. Look over the new version, then submit again."
+msgstr "你的审查保存期间，此更改已更新。请先查看新版本，然后再次提交。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "This change, or your instructions, are too large for that computer to take in one message."
