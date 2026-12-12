@@ -41,7 +41,14 @@ const readAtComparison = async <Page extends object>(
     expected: PullComparison | undefined,
     what: string,
 ): Promise<Page & { comparison: PullComparison }> => {
-    const before = expected ?? (await driver.readComparison(request, ref));
+    const before = await driver.readComparison(request, ref);
+
+    // A later page is held to the first page's comparison by a live read before it AND one after it, so a page read while the pull
+    // request was elsewhere is not taken for the first page's. A pull request that leaves and returns between the two reads cannot be told apart.
+    if (expected !== undefined && !sameComparison(expected, before)) {
+        throw new HostApiError(`The pull request changed while its ${what} were read`, 409);
+    }
+
     const page = await read();
     const after = await driver.readComparison(request, ref);
 
@@ -57,7 +64,7 @@ export const readFilesPage = async (
     request: HostRequest,
     ref: PullRequestRef,
     page: number,
-    /** The comparison the first page of this read was read at: a later page is held to it with one read after it, not two around it. */
+    /** The comparison the first page of this read was read at: a later page is held to it by a live read before the page and one after it. */
     expected?: PullComparison,
 ): Promise<FilePage & { comparison: PullComparison }> =>
     await readAtComparison(driver, request, ref, async () => await driver.listFiles(request, ref, page), expected, "files");

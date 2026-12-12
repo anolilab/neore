@@ -258,6 +258,8 @@ const PullRequestView = ({
             {detail.state === "open" && !detail.draft && (
                 <MergePanel
                     address={address}
+                    baseBranch={detail.baseBranch}
+                    baseSha={detail.baseSha ?? ""}
                     capabilities={host.capabilities}
                     headSha={detail.headSha}
                     hostLabel={host.label}
@@ -272,6 +274,8 @@ const PullRequestView = ({
             />
             <ReviewPanel
                 address={address}
+                baseBranch={detail.baseBranch}
+                baseSha={detail.baseSha ?? ""}
                 capabilities={host.capabilities}
                 headSha={detail.headSha}
                 hostLabel={host.label}

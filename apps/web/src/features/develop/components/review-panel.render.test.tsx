@@ -7,8 +7,9 @@ import ReviewPanel from "./review-panel";
 
 const HEAD_SHA = "a".repeat(40);
 
-const { setReview, submit } = vi.hoisted(() => {
+const { account, setReview, submit } = vi.hoisted(() => {
     return {
+        account: { userId: "user" },
         setReview: vi.fn(),
         submit: vi.fn(async () => {
             return { reviewUrl: "https://example.com/review/1", status: "ok" };
@@ -58,7 +59,7 @@ vi.mock("../lib/use-review", () => {
 });
 
 vi.mock("../lib/use-develop", () => {
-    return { useDevelopGrant: () => 0, useDevelopUser: () => "user" };
+    return { useDevelopGrant: () => 0, useDevelopUser: () => account.userId };
 });
 
 vi.mock("../lib/use-review-messages", () => {
@@ -84,6 +85,8 @@ describe("ReviewPanel", () => {
         render(
             <ReviewPanel
                 address={{ number: 7, repository: "octo/hello" }}
+                baseBranch="main"
+                baseSha="base1"
                 capabilities={{ groups: [] } as never}
                 headSha={HEAD_SHA}
                 hostLabel="GitHub"
@@ -117,6 +120,8 @@ describe("ReviewPanel", () => {
         render(
             <ReviewPanel
                 address={{ number: 7, repository: "octo/hello" }}
+                baseBranch="main"
+                baseSha="base1"
                 capabilities={{ groups: [] } as never}
                 headSha={HEAD_SHA}
                 hostLabel="GitHub"
@@ -142,6 +147,8 @@ describe("ReviewPanel", () => {
         render(
             <ReviewPanel
                 address={{ number: 7, repository: "octo/hello" }}
+                baseBranch="main"
+                baseSha="base1"
                 capabilities={{ groups: [] } as never}
                 headSha={HEAD_SHA}
                 hostLabel="GitHub"
@@ -176,6 +183,8 @@ describe("ReviewPanel", () => {
         const panel = (stale: boolean) => (
             <ReviewPanel
                 address={{ number: 7, repository: "octo/hello" }}
+                baseBranch="main"
+                baseSha="base1"
                 capabilities={{ groups: [] } as never}
                 headSha={HEAD_SHA}
                 hostLabel="GitHub"
@@ -218,6 +227,8 @@ describe("ReviewPanel", () => {
         const panel = (headSha: string) => (
             <ReviewPanel
                 address={{ number: 7, repository: "octo/hello" }}
+                baseBranch="main"
+                baseSha="base1"
                 capabilities={{ groups: [] } as never}
                 headSha={headSha}
                 hostLabel="GitHub"
@@ -258,6 +269,8 @@ describe("ReviewPanel", () => {
         const { unmount } = render(
             <ReviewPanel
                 address={{ number: 7, repository: "octo/hello" }}
+                baseBranch="main"
+                baseSha="base1"
                 capabilities={{ groups: [] } as never}
                 headSha={HEAD_SHA}
                 hostLabel="GitHub"
@@ -280,5 +293,99 @@ describe("ReviewPanel", () => {
         });
 
         expect(submit).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["the base branch", { baseBranch: "release", baseSha: "base1" }],
+        ["the base commit", { baseBranch: "main", baseSha: "base2" }],
+    ])("posts nothing, and asks for a look at the new version, when %s changes under the same head while the verdict is still saving", async (_name, moved) => {
+        let storeVerdict: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const stored = new Promise<{ status: string }>((resolve) => {
+            storeVerdict = resolve;
+        });
+
+        setReview.mockReset();
+        setReview.mockImplementation(async () => await stored);
+        submit.mockClear();
+
+        const panel = (base: { baseBranch: string; baseSha: string }) => (
+            <ReviewPanel
+                address={{ number: 7, repository: "octo/hello" }}
+                baseBranch={base.baseBranch}
+                baseSha={base.baseSha}
+                capabilities={{ groups: [] } as never}
+                headSha={HEAD_SHA}
+                hostLabel="GitHub"
+                requestNoun="pull request"
+            />
+        );
+        const { rerender } = render(panel({ baseBranch: "main", baseSha: "base1" }));
+
+        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(1);
+        });
+
+        // A retarget with the same head, and a header refresh that succeeded (so the page is not stale), finish while the save is pending.
+        rerender(panel(moved));
+
+        await act(async () => {
+            storeVerdict({ status: "ok" });
+            await stored;
+        });
+
+        expect(submit).not.toHaveBeenCalled();
+        expect(screen.getByText("This change was updated while your review was saving. Look over the new version, then submit again.")).toBeTruthy();
+    });
+
+    it("does not save the typed summary over another account's draft when the account changes while the first save is in flight", async () => {
+        let storeVerdict: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const stored = new Promise<{ status: string }>((resolve) => {
+            storeVerdict = resolve;
+        });
+
+        account.userId = "user";
+        setReview.mockReset();
+        setReview.mockImplementation(async () => await stored);
+        submit.mockClear();
+
+        const panel = () => (
+            <ReviewPanel
+                address={{ number: 7, repository: "octo/hello" }}
+                baseBranch="main"
+                baseSha="base1"
+                capabilities={{ groups: [] } as never}
+                headSha={HEAD_SHA}
+                hostLabel="GitHub"
+                requestNoun="pull request"
+            />
+        );
+        const { rerender } = render(panel());
+
+        // Typed text the box never lost focus on, then a verdict that starts the first save, then the submit that waits for it.
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed after the last save" } });
+        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(1);
+        });
+
+        // Another account takes over the session while that save is in flight.
+        account.userId = "other";
+        rerender(panel());
+
+        await act(async () => {
+            storeVerdict({ status: "ok" });
+            await stored;
+        });
+
+        // The resumed submit would call the save again with the old account's summary: it writes nothing, and posts nothing.
+        expect(setReview).toHaveBeenCalledTimes(1);
+        expect(submit).not.toHaveBeenCalled();
+
+        account.userId = "user";
     });
 });

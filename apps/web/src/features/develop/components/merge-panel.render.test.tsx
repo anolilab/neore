@@ -77,6 +77,8 @@ const ready = (overrides: { autoMergeEnabled?: boolean; methods?: string[] }) =>
 const panel = (stale: boolean) => (
     <MergePanel
         address={{ number: 7, repository: "octo/hello" }}
+        baseBranch="main"
+        baseSha="base1"
         capabilities={capabilities}
         headSha={"a".repeat(40)}
         hostLabel="GitHub"
@@ -169,6 +171,25 @@ describe("MergePanel with no merge method allowed", () => {
         fireEvent.click(screen.getByRole("button", { name: "confirm:Turn off" }));
 
         await vi.waitFor(() => expect(autoMerge.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ enabled: false })));
+    });
+
+    it("sends the base branch and base commit the reviewer confirmed with the write, so the host can refuse a retarget with the same head", async () => {
+        ready({ methods: ["squash"] });
+        autoMerge.mutateAsync.mockClear();
+
+        render(panel(false));
+
+        fireEvent.click(screen.getByRole("button", { name: "Merge when ready" }));
+        fireEvent.click(screen.getByRole("button", { name: "confirm:Merge when ready" }));
+
+        await vi.waitFor(() =>
+            expect(autoMerge.mutateAsync).toHaveBeenCalledWith({
+                enabled: true,
+                expected: { baseBranch: "main", baseSha: "base1", headSha: "a".repeat(40) },
+                headSha: "a".repeat(40),
+                method: "squash",
+            }),
+        );
     });
 
     it("says why merging is off whenever the page is stale, not only after a refresh failed", () => {

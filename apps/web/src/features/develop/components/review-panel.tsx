@@ -26,6 +26,8 @@ type Feedback = { kind: "error"; text: string; unconfirmed?: boolean } | { kind:
  */
 const ReviewPanel = ({
     address,
+    baseBranch,
+    baseSha,
     capabilities,
     headSha,
     hostLabel,
@@ -33,6 +35,9 @@ const ReviewPanel = ({
     stale = false,
 }: {
     address: PullRequestAddress;
+    /** The base branch and commit the page names: a retarget with the same head changes what the review is about, as a push does. */
+    baseBranch: string;
+    baseSha: string;
     capabilities: HostCapabilityReportInput;
     headSha: string;
     hostLabel: string;
@@ -59,6 +64,8 @@ const ReviewPanel = ({
     const staleNow = useRef(stale);
     // The head the page names now: a push whose refresh finished while saves ran changes it, and the verdict was given on the old one.
     const headNow = useRef(headSha);
+    // The base branch and commit the page names now: a retarget whose refresh finished while saves ran changes them with the head unchanged.
+    const baseNow = useRef({ baseBranch, baseSha });
 
     // The account and grant this panel is under, and whether it is still on screen: the server picks the draft by whichever account
     // authenticates the post, so a submit that waited on saves must not post once the panel, the account or the grant it started under is gone.
@@ -74,6 +81,10 @@ const ReviewPanel = ({
     useLayoutEffect(() => {
         headNow.current = headSha;
     }, [headSha]);
+
+    useLayoutEffect(() => {
+        baseNow.current = { baseBranch, baseSha };
+    }, [baseBranch, baseSha]);
 
     useLayoutEffect(() => {
         underNow.current = { grant, userId };
@@ -115,7 +126,14 @@ const ReviewPanel = ({
         }
 
         const verdict = next.verdict ?? chosenVerdict.current ?? stored?.verdict ?? null;
+        const calledUnder = { grant, userId };
         const run = async (): Promise<boolean> => {
+            // The save names only the pull request, so it lands in whichever account's draft authenticates it: one that waited in the queue
+            // while the account or its grant changed must not overwrite the new account's draft.
+            if (underNow.current.userId !== calledUnder.userId || underNow.current.grant !== calledUnder.grant) {
+                return false;
+            }
+
             const outcome = await mutations.setReview.mutateAsync({ ...address, body: next.body, commitId: headSha, verdict });
 
             if (outcome.status === "ok") {
@@ -220,7 +238,8 @@ const ReviewPanel = ({
                 return;
             }
 
-            // The summary typed last goes with the review even if the box never lost focus; if it is not stored, nothing is posted.
+            // The summary typed last goes with the review even if the box never lost focus; if it is not stored, nothing is posted. When the
+            // account or its grant changed while the earlier saves ran, `saveReview` does not write: it would overwrite the new account's draft.
             if (dirty && !(await saveReview({ body: summary }))) {
                 return;
             }
@@ -231,9 +250,9 @@ const ReviewPanel = ({
                 return;
             }
 
-            // The head moved on (a push, and a refresh that succeeded) while those saves ran: the verdict was given on the old commit, and
-            // the save may have stored it. Nothing is posted until the reviewer has looked at the new one.
-            if (headNow.current !== headSha) {
+            // The head moved on (a push) or the base did (a retarget), and a refresh that succeeded, while those saves ran: the verdict was
+            // given on the old comparison, and the save may have stored it. Nothing is posted until the reviewer has looked at the new one.
+            if (headNow.current !== headSha || baseNow.current.baseBranch !== baseBranch || baseNow.current.baseSha !== baseSha) {
                 setFeedback({ kind: "info", text: t`This change was updated while your review was saving. Look over the new version, then submit again.` });
 
                 return;

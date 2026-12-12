@@ -27,6 +27,8 @@ type Feedback = { kind: "error"; text: string } | { kind: "success"; text: strin
  */
 const MergePanel = ({
     address,
+    baseBranch,
+    baseSha,
     capabilities,
     headSha,
     hostLabel,
@@ -34,6 +36,9 @@ const MergePanel = ({
     stale = false,
 }: {
     address: PullRequestAddress;
+    /** The base branch and commit the page names: the merge is held to them, so a retarget with the same head is refused. */
+    baseBranch: string;
+    baseSha: string;
     capabilities: HostCapabilityReportInput;
     headSha: string;
     hostLabel: string;
@@ -120,8 +125,11 @@ const MergePanel = ({
             return;
         }
 
+        // The comparison this confirmation was given for: the host checks it when the write runs, which may be after a reconnect.
+        const expected = { baseBranch, baseSha, headSha };
+
         if (action === "merge") {
-            const outcome = await actions.merge.mutateAsync({ headSha, method }).catch(() => undefined);
+            const outcome = await actions.merge.mutateAsync({ expected, headSha, method }).catch(() => undefined);
 
             if (outcome === undefined) {
                 setFeedback({ kind: "error", text: t`Could not confirm that this was merged. Check on ${hostLabel} before you try again.` });
@@ -135,7 +143,7 @@ const MergePanel = ({
         }
 
         const enabled = action === "auto";
-        const outcome = await actions.autoMerge.mutateAsync({ enabled, headSha, method }).catch(() => undefined);
+        const outcome = await actions.autoMerge.mutateAsync({ enabled, expected, headSha, method }).catch(() => undefined);
 
         if (outcome === undefined) {
             setFeedback({ kind: "error", text: t`Could not confirm the change to auto-merge. Check on ${hostLabel} before you try again.` });

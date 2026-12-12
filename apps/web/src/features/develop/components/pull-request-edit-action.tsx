@@ -23,7 +23,8 @@ const normalizeLineEndings = (text: string): string => text.replaceAll("\r\n", "
 
 /**
  * The title and description edit: its button, and the dialog that holds the typed text until the host answers. A refusal keeps
- * the dialog open with its reason; an unconfirmed answer or a saved edit closes it.
+ * the dialog open with its reason; an unconfirmed answer or a saved edit closes it, unless a typed description the host will not
+ * take is still on screen: then the dialog stays, with a notice, until the editor closes it.
  */
 const EditPullRequestAction = ({
     actions,
@@ -94,7 +95,10 @@ const EditPullRequestAction = ({
             // refused, and a title in the same request with it. So the dialog takes the host's flag and locks the field whichever choice
             // is made, and Save sends the title alone. "Keep my text" keeps what was typed on screen (read-only, so it can be copied)
             // but never sends it.
-            const keepBody = bodyTypedIn(current) && (keepMine || (!bodyTruncated && !bodyConflicts(current)));
+            // A description conflict the editor already resolved by keeping their text (the host still cuts it short) is not asked again:
+            // a later choice about the title alone must not take the typed description away.
+            const bodyKept = current.truncated && bodyTruncated;
+            const keepBody = bodyTypedIn(current) && (keepMine || bodyKept || (!bodyTruncated && !bodyConflicts(current)));
 
             return {
                 ...current,
@@ -151,7 +155,8 @@ const EditPullRequestAction = ({
             text: keptUnsent ? t`Saved the title on ${hostLabel}. The description was not saved.` : t`Saved on ${hostLabel}.`,
         });
 
-        // A refusal changed nothing: the dialog stays open with its reason and the typed text. Anything else closes it.
+        // A refusal changed nothing: the dialog stays open with its reason and the typed text. Anything else closes it, except where a
+        // typed description was kept unsent (below).
         if (next.kind === "error" && !next.unconfirmed) {
             setEditProblem(next.text);
             // The dialog may have been closed while the write was pending: the refusal is shown on the panel too.
@@ -160,7 +165,16 @@ const EditPullRequestAction = ({
             return;
         }
 
-        if (keptUnsent && next.kind === "success") {
+        if (keptUnsent && next.kind === "error") {
+            // The answer to the title write is unknown (its reply was lost): the typed description was never in the request, so it stays on
+            // screen with the notice, and the editor closes the dialog once the title is known to be saved.
+            setDescriptionUnsent(true);
+            onFeedback(next);
+
+            return;
+        }
+
+        if (keptUnsent) {
             // The title went; the description did not. The dialog stays with the typed text (the title now counts as saved), until the editor closes it.
             const savedTitle = editing.title;
 

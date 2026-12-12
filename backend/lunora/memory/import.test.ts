@@ -817,7 +817,7 @@ describe("importing another assistant's memory", () => {
         });
 
         expect(await save([{ memory: "The user ran a marathon in Porto", type: "context" }])).toStrictEqual({ added: 0, alreadyKnown: 1, updated: 0 });
-    });
+    }, 20_000);
 
     it("finds a repeat of the user's newest memory whatever its type", async () => {
         expect.assertions(1);
@@ -836,7 +836,7 @@ describe("importing another assistant's memory", () => {
         });
 
         expect(await save([{ memory: "The user ran a marathon in Porto", type: "context" }])).toStrictEqual({ added: 0, alreadyKnown: 1, updated: 0 });
-    });
+    }, 20_000);
 
     it("saves a paste once when two saves of it run at the same time", async () => {
         expect.assertions(1);

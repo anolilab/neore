@@ -321,6 +321,50 @@ describe("PullRequestActionsPanel edit dialog", () => {
         });
     });
 
+    it.each([
+        ["the answer to the title write is unconfirmed", () => edit.mockResolvedValueOnce({ status: "unconfirmed" })],
+        ["the reply to the title write is lost", () => edit.mockRejectedValueOnce(new Error("network"))],
+    ])("keeps the dialog open with the typed description when %s, since the description was never in the request", async (_name, arrange) => {
+        const view = renderPanel();
+
+        await typeNewTitle();
+        typeInto(screen.getByLabelText("Description"), "My description");
+        view.rerender(panel(true, "Their cut preview"));
+        pressButton(screen.getByRole("button", { name: "Keep my text" }));
+        arrange();
+        pressButton(screen.getByRole("button", { name: "Save" }));
+
+        expect(await screen.findByText(UNSENT_NOTE)).toBeTruthy();
+        expect(edit).toHaveBeenCalledWith({ title: "New title" });
+        expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("My description");
+        expect(screen.getByText("Not confirmed")).toBeTruthy();
+    });
+
+    it("keeps the typed description when the editor takes the host's newer title after keeping the description of a cut-short one", async () => {
+        const cut = (title: string) => (
+            <PullRequestActionsPanel
+                host={{ capabilities: {} as never, label: "GitHub", maxReviewers: 15, noun: "pull request" }}
+                pull={{ address: ADDRESS as never, body: "Their cut preview", bodyTruncated: true, stale: false, state: "open", title }}
+            />
+        );
+        const view = render(withTitle("Old title"));
+
+        await typeNewTitle();
+        typeInto(screen.getByLabelText("Description"), "My description");
+        // The host cut the description short and changed the title: the editor keeps their own text for both.
+        view.rerender(cut("Their title"));
+        pressButton(screen.getByRole("button", { name: "Keep my text" }));
+
+        expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("My description");
+
+        // The title changes on the host again: the editor takes the host's title, and the description conflict is not asked again.
+        view.rerender(cut("Their newer title"));
+        pressButton(screen.getByRole("button", { name: "Use the latest text" }));
+
+        expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Their newer title");
+        expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("My description");
+    });
+
     it("sends the title alone, with no conflict, when the description becomes cut short and only the title was edited", async () => {
         const view = renderPanel();
 

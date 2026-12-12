@@ -116,6 +116,10 @@ export const ComposerForm = ({
         describedBy = hintId;
     }
 
+    // The hint is read at the text area's own focus stop (the composer opens focused there), not only on the button, next to any error.
+    const hintShown = body.trim() === "" && !pending;
+    const fieldDescribedBy = [hintShown && hintId, error !== null && errorId].filter((part): part is string => part !== false).join(" ") || undefined;
+
     return (
         <form
             className="space-y-2"
@@ -131,7 +135,7 @@ export const ComposerForm = ({
                 {label}
             </label>
             <Textarea
-                aria-describedby={error === null ? undefined : errorId}
+                aria-describedby={fieldDescribedBy}
                 aria-invalid={error === null ? undefined : true}
                 disabled={pending}
                 id={id}
@@ -140,7 +144,7 @@ export const ComposerForm = ({
                 }}
                 value={body}
             />
-            {body.trim() === "" && !pending && (
+            {hintShown && (
                 <p className="text-muted-foreground text-xs" id={hintId}>
                     {t`Write some text first: the button stays off while the box is empty.`}
                 </p>

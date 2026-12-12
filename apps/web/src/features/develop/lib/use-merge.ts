@@ -8,6 +8,13 @@ import { DEVELOP_QUERY_ROOT, READ, useDevelopUser } from "./use-develop";
 
 const MINUTE_MS = 60_000;
 
+/** The comparison the reviewer confirmed a merge against: the host refuses the merge when the pull request has left it, even with the same head. */
+export interface MergeComparison {
+    baseBranch: string;
+    baseSha: string;
+    headSha: string;
+}
+
 /** The methods, auto-merge setting and mergeability the host reports; read once the merge panel is on screen. */
 export const useMergeStatus = (address: PullRequestAddress | undefined, enabled: boolean) => {
     const client = useLunora();
@@ -35,12 +42,13 @@ export const useChecksAndMergeActions = (address: PullRequestAddress) => {
 
     return {
         autoMerge: useMutation({
-            mutationFn: async (input: { enabled: boolean; headSha: string; method: "merge" | "rebase" | "squash" }) =>
+            mutationFn: async (input: { enabled: boolean; expected: MergeComparison; headSha: string; method: "merge" | "rebase" | "squash" }) =>
                 await setAutoMerge({ ...address, ...input }),
             onSettled: async () => await refresh("merge"),
         }),
         merge: useMutation({
-            mutationFn: async (input: { headSha: string; method: "merge" | "rebase" | "squash" }) => await merge({ ...address, ...input }),
+            mutationFn: async (input: { expected: MergeComparison; headSha: string; method: "merge" | "rebase" | "squash" }) =>
+                await merge({ ...address, ...input }),
             // A merge the host may have taken is refreshed too: the page then shows what the host says.
             onSettled: async () => await refresh("pull", "merge", "checks"),
         }),

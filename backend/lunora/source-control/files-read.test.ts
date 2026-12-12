@@ -37,16 +37,26 @@ describe("readFilesPage", () => {
         await expect(readFilesPage(driverReading(before, after), request, REF, 1)).rejects.toMatchObject({ message: CHANGED, status: 409 });
     });
 
-    it("reads the comparison once, after the page, when the first page's comparison is given", async () => {
-        const driver = driverReading(at("h1"));
+    it("reads the comparison live before and after a later page, and holds both to the first page's comparison", async () => {
+        const driver = driverReading(at("h1"), at("h1"));
 
         await expect(readFilesPage(driver, request, REF, 2, at("h1"))).resolves.toEqual({ ...PAGE, comparison: at("h1") });
-        expect(driver.readComparison).toHaveBeenCalledTimes(1);
+        expect(driver.readComparison).toHaveBeenCalledTimes(2);
         expect(driver.listFiles).toHaveBeenCalledTimes(1);
     });
 
-    it("refuses a later page when the pull request is no longer at the first page's comparison", async () => {
-        await expect(readFilesPage(driverReading(at("h2")), request, REF, 2, at("h1"))).rejects.toMatchObject({ message: CHANGED, status: 409 });
+    it("refuses a later page when the pull request is no longer at the first page's comparison, and reads no page", async () => {
+        const driver = driverReading(at("h2"));
+
+        await expect(readFilesPage(driver, request, REF, 2, at("h1"))).rejects.toMatchObject({ message: CHANGED, status: 409 });
+        expect(driver.listFiles).not.toHaveBeenCalled();
+    });
+
+    it("refuses a later page read while the pull request was elsewhere, even when it is back at the first comparison afterwards", async () => {
+        // At B before the page is read, back at A for the one check after it: one check against the stored value would label B's page A's.
+        await expect(readFilesPage(driverReading(at("h2"), at("h1")), request, REF, 2, at("h1"))).rejects.toMatchObject({ status: 409 });
+        // At A before the page, at B after it.
+        await expect(readFilesPage(driverReading(at("h1"), at("h2")), request, REF, 2, at("h1"))).rejects.toMatchObject({ status: 409 });
     });
 
     it("labels a commits page with the comparison both reads agree on, and refuses it when a force-push came between them", async () => {
@@ -66,7 +76,8 @@ describe("readFilesPage", () => {
             message: expect.stringContaining("commits"),
             status: 409,
         });
-        await expect(readCommitsPage(driver(at("h2")), request, REF, 2, at("h1"))).rejects.toMatchObject({ status: 409 });
+        await expect(readCommitsPage(driver(at("h2"), at("h1")), request, REF, 2, at("h1"))).rejects.toMatchObject({ status: 409 });
+        await expect(readCommitsPage(driver(at("h1"), at("h2")), request, REF, 2, at("h1"))).rejects.toMatchObject({ status: 409 });
     });
 });
 

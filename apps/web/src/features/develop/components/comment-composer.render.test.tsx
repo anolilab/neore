@@ -125,4 +125,24 @@ describe("ComposerForm", () => {
 
         expect(screen.queryByText("Write some text first: the button stays off while the box is empty.")).toBeNull();
     });
+
+    it("describes the empty field by the hint, so it is read when the field takes focus, and by the error too when there is one", () => {
+        const hint = "Write some text first: the button stays off while the box is empty.";
+        const { rerender } = render(form({ body: "" }));
+
+        expect(screen.getByRole("textbox").getAttribute("aria-describedby")).toBe(screen.getByText(hint).id);
+
+        rerender(form({ body: "", error: "Could not save" }));
+
+        expect(screen.getByRole("textbox").getAttribute("aria-describedby")).toBe(`${screen.getByText(hint).id} ${screen.getByRole("alert").id}`);
+
+        // Once text is typed, or while a save is under way, the hint is gone and the field no longer points at it.
+        rerender(form({ body: "text" }));
+
+        expect(screen.getByRole("textbox").hasAttribute("aria-describedby")).toBe(false);
+
+        rerender(form({ body: "", pending: true }));
+
+        expect(screen.getByRole("textbox").hasAttribute("aria-describedby")).toBe(false);
+    });
 });
