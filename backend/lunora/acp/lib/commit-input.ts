@@ -104,7 +104,6 @@ export const COMMIT_REASONS: ReadonlySet<string> = new Set([
     "the repository has no commits yet",
     "the repository has no origin to push to",
     "the repository is on no branch; check out a branch first",
-    "the request was too close to its end to commit in time",
     "this branch has commits that are not on a remote yet, and only a commit from this chat is pushed here",
     "this is the default branch; start a branch for this work first",
     "this repository's own git settings are not ones this app will run git under",
