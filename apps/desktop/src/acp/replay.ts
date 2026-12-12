@@ -105,18 +105,16 @@ export class ReplayCollector {
         const { update } = params;
         const text = contentText(update.content);
 
-        if (update.sessionUpdate !== "user_message_chunk") {
-            this.settleHeld();
-        }
-
         switch (update.sessionUpdate) {
             case "agent_message_chunk": {
+                this.settleHeld();
                 this.current ??= this.begin(undefined);
                 this.current.spoke = true;
                 this.append("text", text);
                 break;
             }
             case "agent_thought_chunk": {
+                this.settleHeld();
                 this.current ??= this.begin(undefined);
                 this.current.spoke = true;
                 this.append("reasoning", text);
@@ -211,7 +209,10 @@ export class ReplayCollector {
         this.append("user", withoutFramedContext(held));
     }
 
-    /** The user message ended (the agent spoke, another began, or the history is over) with its start still held: it is kept as it came. */
+    /**
+     * The user message ended (the agent spoke, another began, or the history is over) with its start still held: it is kept as it
+     * came. An update that says nothing about the message (usage, a mode) is no end: the frame can still go on after it.
+     */
     private settleHeld(): void {
         const turn = this.current;
 

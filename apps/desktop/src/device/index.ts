@@ -667,6 +667,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // Sessions opened before pairing stayed on this computer; they open on the backend now.
         // A declined pairing keeps the existing one: nothing to open.
         if (paired) {
+            // A pairing resets the consent for account guidance: what was held under the last one is not handed over.
+            state.early?.withdrawContext(CONTEXT_SWITCHED_OFF);
             state.host?.paired();
         }
 
@@ -851,7 +853,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.settingsUpdate, async (update) => {
         const json = readSettingsUpdate(update);
-        const { acpContext, host, unpair } = JSON.parse(json) as { acpContext?: unknown; host?: { acpContext?: unknown; deviceId?: unknown }; unpair?: unknown };
+        const { unpair } = JSON.parse(json) as { unpair?: unknown };
 
         // Unpairing forgets every server and its secret: their sessions end first, while the end of each turn can be signed.
         if (unpair === true) {
@@ -861,14 +863,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // The core emits `changed` itself, so the site resends its manifest (this computer's and each server's, which reports `acpContext`).
         const view = requireTransport().settingsUpdate(json);
 
-        // Guidance switched off: a message still held for its session with guidance in it is removed and fails, rather than reaching the
-        // agent later. What was already handed to a session ran under the setting it was accepted with (`acp/commands.ts#outcomeOf`).
-        if (acpContext === false) {
+        // Guidance off for this computer or a server (switched off, or reset by an unpair): a message still held for its session with
+        // guidance in it is removed and fails, rather than reaching the agent later. Read from the settings the core now holds, not from
+        // what was asked. What was already handed to a session ran under the setting it was accepted with (`acp/commands.ts#outcomeOf`).
+        if (view.acpContext !== true) {
             state.early?.withdrawContext(CONTEXT_SWITCHED_OFF);
         }
 
-        if (host?.acpContext === false && typeof host.deviceId === "string") {
-            state.servers?.withdrawContext(host.deviceId, CONTEXT_SWITCHED_OFF);
+        for (const host of view.hosts) {
+            if (host.acpContext !== true) {
+                state.servers?.withdrawContext(host.deviceId, CONTEXT_SWITCHED_OFF);
+            }
         }
 
         // A server's shared folders may have shrunk, and the core dropped the approvals outside them: the agents that

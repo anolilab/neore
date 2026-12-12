@@ -14,7 +14,6 @@ const newToken = (): string => randomBytes(12).toString("hex");
 
 const FIRST_LINE = "The block below is guidance from the person's own account: their rule files and skills, kept in the Neore app.";
 const FENCE_OPEN = "\n\nBEGIN ";
-const ONE_BREAK = /^\n{1,2}/u;
 
 /** Names the block as the person's own account guidance. It is the same for every block; only the fence changes. */
 const preamble = (token: string): string =>
@@ -80,15 +79,11 @@ export const matchFrame = (text: string): { rest: string; state: "frame" } | { s
 
 /**
  * `text` without a frame at its start. An agent that kept the framed guidance in its own history replays it as something
- * the person said, and an import would save it as a message. A whole frame goes, with the one line break an agent may
- * have put between it and the next block; anything else stays as it is.
+ * the person said, and an import would save it as a message. A whole frame goes and what follows it stays exactly as it
+ * came, so the same text gives the same result however the agent cut it into pieces; anything else stays as it is.
  */
 export const withoutFramedContext = (text: string): string => {
     const match = matchFrame(text);
 
-    if (match.state !== "frame") {
-        return text;
-    }
-
-    return match.rest.replace(ONE_BREAK, "");
+    return match.state === "frame" ? match.rest : text;
 };

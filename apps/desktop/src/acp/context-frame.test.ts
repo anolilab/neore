@@ -103,11 +103,11 @@ describe("a frame an agent replays as the person's words", () => {
         expect(matchFrame(`${framed}\n\nfix`)).toEqual({ rest: "\n\nfix", state: "frame" });
     });
 
-    it("is taken out whole, leaving what was typed after it", () => {
+    it("is taken out whole, leaving what follows it exactly as it came", () => {
         const framed = frameContext("Use tabs.\nEND other", tokensOf("tok123"));
 
         expect(withoutFramedContext(framed)).toBe("");
-        expect(withoutFramedContext(`${framed}\n\nfix the bug`)).toBe("fix the bug");
+        expect(withoutFramedContext(`${framed}\n\nfix the bug`)).toBe("\n\nfix the bug");
         expect(withoutFramedContext(`${framed}fix the bug`)).toBe("fix the bug");
     });
 

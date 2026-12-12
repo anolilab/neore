@@ -32,6 +32,37 @@ describe("ReplayCollector", () => {
         }
     });
 
+    it("keeps a partial frame across updates that say nothing about the message, and ends it only at a real boundary", () => {
+        const framed = frameContext("Project rule: use tabs.", () => "0123456789abcdef01234567");
+        const collector = new ReplayCollector(ID);
+
+        say(collector, "user_message_chunk", text(framed.slice(0, 40)), { messageId: "m1" });
+        say(collector, "usage_update", { used: 12 });
+        say(collector, "current_mode_update", {}, { currentModeId: "plan" });
+        say(collector, "user_message_chunk", text(framed.slice(40)), { messageId: "m1" });
+        say(collector, "user_message_chunk", text("fix the bug"), { messageId: "m1" });
+        say(collector, "agent_message_chunk", text("Done."));
+
+        expect(collector.result().turns).toEqual([{ reasoning: "", text: "Done.", user: "fix the bug" }]);
+    });
+
+    it("gives the same text whether the words after a frame come with it or in a later chunk", () => {
+        const framed = frameContext("Project rule: use tabs.", () => "0123456789abcdef01234567");
+        const users = [[`${framed}\n\nfix`], [framed, "\n\nfix"], [framed.slice(0, 30), `${framed.slice(30)}\n\n`, "fix"]].map((chunks) => {
+            const collector = new ReplayCollector(ID);
+
+            for (const chunk of chunks) {
+                say(collector, "user_message_chunk", text(chunk), { messageId: "m1" });
+            }
+
+            say(collector, "agent_message_chunk", text("Done."));
+
+            return collector.result().turns[0]?.user;
+        });
+
+        expect(users).toEqual(["\n\nfix", "\n\nfix", "\n\nfix"]);
+    });
+
     it("keeps a message that only starts like the frame, whole, whether or not more of it comes", () => {
         const collector = new ReplayCollector(ID);
 

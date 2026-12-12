@@ -86,7 +86,7 @@ const resolutionOf = (params: Record<string, unknown>, outcome: PermissionOutcom
     return option?.kind.startsWith("allow") === true ? "allowed" : "declined";
 };
 
-/** What a prompt that carried account guidance fails with, whatever the agent's own error said. */
+/** What a prompt fails with once its session has been given account guidance, whatever the agent's own error said. */
 const GUIDED_PROMPT_FAILED = "the agent did not take the prompt";
 
 export type SendResult = { position: number; status: "queued" } | { status: "started" };
@@ -281,7 +281,7 @@ export class AgentSession {
 
     private cancelRequested = false;
 
-    /** A prompt of this session carried account guidance: what the agent printed since may quote it, so its stderr is not reported. */
+    /** A prompt of this session carried account guidance: what the agent says or prints from then on may quote it, so no failure of it is reported as the agent worded it. */
     private guidanceSent = false;
 
     private current: Turn | undefined;
@@ -1102,7 +1102,7 @@ export class AgentSession {
                 turn.end("failed");
                 this.current = undefined;
                 // An agent may echo part of what it was sent in its error, and the guidance is not the person's to have saved or shown.
-                const failure = context === undefined ? (error as Error).message : GUIDED_PROMPT_FAILED;
+                const failure = this.guidanceSent ? GUIDED_PROMPT_FAILED : (error as Error).message;
 
                 this.observeEnd(turn, this.options.process.scrub(failure));
                 await this.exitStatus();

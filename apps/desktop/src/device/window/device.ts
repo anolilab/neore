@@ -647,7 +647,7 @@ const hostCard = (host: HostView): HTMLElement => {
 
         await updateHost(host.deviceId, { acpContext: guidanceBox.checked });
     });
-    guidance.className = "check";
+    guidance.className = "check touch";
     guidance.append(guidanceBox, " Let Neore send my skills and project rules to coding agents on this server");
 
     const row = document.createElement("div");

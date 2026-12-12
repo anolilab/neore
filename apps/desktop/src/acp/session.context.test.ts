@@ -147,6 +147,28 @@ describe("a send with account guidance", () => {
         expect(plain.told.find(([name]) => name === "turnEnded")?.[3]).toContain("panic while reading");
     });
 
+    it("keeps the fixed reason for a later prompt without guidance once the session has been given some", async () => {
+        const { agent, session, told } = await setup();
+
+        session.send("first", "turn-1", undefined, undefined, undefined, undefined, GUIDANCE);
+
+        const first = agent.written.find((frame) => frame.method === "session/prompt");
+
+        agent.say({ id: first?.id as number, result: { stopReason: "end_turn" } });
+        await expect.poll(() => told.some(([name]) => name === "turnEnded")).toBe(true);
+
+        // The person switched guidance off since; the agent still holds what it was given, and quotes it.
+        session.send("second", "turn-2");
+
+        const second = agent.written.findLast((frame) => frame.method === "session/prompt");
+
+        agent.say({ error: { code: -32_603, message: `cannot read: ${GUIDANCE}` }, id: second?.id as number });
+        await expect.poll(() => told.filter(([name]) => name === "turnEnded").length).toBe(2);
+
+        expect(JSON.stringify(told)).not.toContain("tabs");
+        expect(told.findLast(([name]) => name === "turnEnded")).toEqual(["turnEnded", "turn-2", "failed", "the agent did not take the prompt"]);
+    });
+
     it("keeps the agent's own error for a prompt that carried no guidance", async () => {
         const { agent, session, told } = await setup();
 

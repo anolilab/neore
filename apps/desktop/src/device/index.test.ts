@@ -286,7 +286,7 @@ const makeCore = () => {
         promptSecret: vi.fn(),
         reapIdleServers: vi.fn(),
         settingsGet: vi.fn(() => JSON.stringify({ hosts: [], paired: false, roots: [] })),
-        settingsUpdate: vi.fn(() => JSON.stringify({ paired: false, roots: ["/x"] })),
+        settingsUpdate: vi.fn(() => JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: ["/x"] })),
         signTurn: vi.fn((payload: string) => `sig:${String(payload.length)}`),
         status: vi.fn(() => JSON.stringify({ accountLabel: null, deviceId: null, platform: "macos" })),
         stop: vi.fn(),
@@ -827,10 +827,13 @@ describe("coding agents on a server", () => {
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
             expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "accepted");
 
+            // What the core answers with is its settings after the change: the server's switch is on, then off.
+            core.settingsUpdate.mockReturnValue(switches(false, true));
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { acpContext: true, deviceId: "srv-1" } });
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { deviceId: "srv-other", roots: [] } });
             expect(turnEnds()).toEqual([]);
 
+            core.settingsUpdate.mockReturnValue(switches(false, false));
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { acpContext: false, deviceId: "srv-1" } });
             await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
         });
@@ -874,15 +877,40 @@ describe("coding agents on a server", () => {
             }
         });
 
+        it("is removed, and its turn fails, when the computer is unpaired, though the update never names the switch", async () => {
+            core.settingsGet.mockReturnValue(switches(true, false));
+            core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+            expect(turnEnds()).toEqual([]);
+
+            // The core resets the switch on an unpair and answers with the settings it holds.
+            core.settingsUpdate.mockReturnValue(JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] }));
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+        });
+
+        it("is removed, and its turn fails, when the computer is paired again", async () => {
+            core.settingsGet.mockReturnValue(switches(true, false));
+            core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+            expect(turnEnds()).toEqual([]);
+
+            core.pair.mockResolvedValue(true);
+            await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "desk-2", secret: "a".repeat(64) });
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+        });
+
         it("is removed, and its turn fails, when the switch for this computer goes off", async () => {
             core.settingsGet.mockReturnValue(switches(true, false));
             core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
             expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "accepted");
 
+            core.settingsUpdate.mockReturnValue(switches(true, false));
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: true, roots: ["/x"] });
             expect(turnEnds()).toEqual([]);
 
+            core.settingsUpdate.mockReturnValue(switches(false, false));
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false });
             await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
             // The change itself went to the core as the window sent it: the core saves it and reports it in the signed manifest.
