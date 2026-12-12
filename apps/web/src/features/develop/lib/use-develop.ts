@@ -109,6 +109,23 @@ const subscribeGrant = (listener: () => void) => {
 };
 const readGrant = (): number => grantState.epoch;
 
+/**
+ * Pull requests a read was refused for with a denial (by account, pull request and grant), and when the response the query held at the
+ * time was read. It outlives the view: a reopened view finds the query still holding that response, and must not show it.
+ */
+const deniedPulls = new Map<string, { at: number; status: "forbidden" | "signed_out" }>();
+
+export const rememberPullDenial = (owner: string, at: number, status: "forbidden" | "signed_out"): void => {
+    deniedPulls.set(owner, { at, status });
+};
+
+/** The denial recorded for this pull request, unless a read has brought a response since. */
+export const pullDenialOf = (owner: string, dataUpdatedAt: number): "forbidden" | "signed_out" | undefined => {
+    const denial = deniedPulls.get(owner);
+
+    return denial !== undefined && dataUpdatedAt <= denial.at ? denial.status : undefined;
+};
+
 /** The grant the Develop reads were made under: it changes when a connector that backs Develop is disconnected. */
 export const useDevelopGrant = (): number => useSyncExternalStore(subscribeGrant, readGrant, readGrant);
 
@@ -118,6 +135,7 @@ export const useDevelopGrant = (): number => useSyncExternalStore(subscribeGrant
  */
 export const endDevelopGrant = (): void => {
     grantState.epoch += 1;
+    deniedPulls.clear();
 
     for (const listener of grantListeners) {
         listener();

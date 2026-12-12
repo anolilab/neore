@@ -8,12 +8,12 @@ import { Badge } from "@neore/ui/components/badge";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
 import { ExternalLink } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { safeExternalUrl } from "../lib/format";
 import type { DevelopTab } from "../lib/search";
 import { DEVELOP_TABS } from "../lib/search";
-import { codedDenial, useDevelopGrant, useDevelopUser, usePullRequest } from "../lib/use-develop";
+import { codedDenial, pullDenialOf, rememberPullDenial, useDevelopGrant, useDevelopUser, usePullRequest } from "../lib/use-develop";
 import { useRequestNoun } from "../lib/use-request-noun";
 import ChecksTab from "./checks-tab";
 import CommitsTab from "./commits-tab";
@@ -69,26 +69,23 @@ const PullRequestView = ({
 
     // A read that threw because access is gone (the session ended, or the host refuses) leaves nothing of the page to show or to keep.
     const thrownDenial = pull.isError ? codedDenial(pull.error) : undefined;
-    // The response the query still holds from before the denial: it stays hidden until a read brings another one, whatever the next
-    // failure is (the query keeps its last good data through errors).
-    const [denied, setDenied] = useState<{ data: typeof pull.data; owner: string; status: "forbidden" | "signed_out" } | undefined>();
-    // eslint-disable-next-line unicorn/no-declarations-before-early-exit -- read by the early exit below it
-    const stillDenied = denied !== undefined && denied.owner === owner && denied.data === pull.data;
+    // The denial is remembered beyond this view (a reopened one finds the query still holding the response from before it), and holds
+    // until a read brings a response newer than the one held then, whatever the failures in between.
+    const heldAt = pull.dataUpdatedAt;
+    const remembered = pullDenialOf(owner, heldAt);
 
-    if (thrownDenial !== undefined) {
+    useEffect(() => {
+        if (thrownDenial !== undefined) {
+            rememberPullDenial(owner, heldAt, thrownDenial);
+        }
+    }, [heldAt, owner, thrownDenial]);
+
+    if (thrownDenial !== undefined || remembered !== undefined) {
         if (heldPage !== undefined) {
             setKept(undefined);
         }
 
-        if (denied === undefined || denied.data !== pull.data || denied.status !== thrownDenial || denied.owner !== owner) {
-            setDenied({ data: pull.data, owner, status: thrownDenial });
-        }
-
-        return <FailureNotice label={host.label} status={thrownDenial} />;
-    }
-
-    if (stillDenied && denied !== undefined) {
-        return <FailureNotice label={host.label} status={denied.status} />;
+        return <FailureNotice label={host.label} status={thrownDenial ?? (remembered as "forbidden" | "signed_out")} />;
     }
 
     // A response that names the account it was read under is shown only to that account: the session the page holds can have moved on.
