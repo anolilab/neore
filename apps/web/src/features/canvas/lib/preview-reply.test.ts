@@ -151,6 +151,16 @@ describe(guardHeldEnter, () => {
         expect(reaches({ key: "Enter", repeat: true })).toBe(true);
     });
 
+    it("keeps stopping Enter's repeats when another key is let go", () => {
+        vi.useFakeTimers();
+        guardHeldEnter();
+        document.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: "Shift" }));
+
+        expect(reaches({ key: "Enter", repeat: true })).toBe(false);
+
+        vi.advanceTimersByTime(HELD_ENTER_GUARD_MS);
+    });
+
     it("lets everything through after its time", () => {
         vi.useFakeTimers();
         guardHeldEnter();

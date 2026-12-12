@@ -130,6 +130,12 @@ export const guardHeldEnter = (): void => {
     const release = (): void => {
         guard.abort();
     };
+    // Letting go of another key (Shift, say) does not end the hold: the repeats of Enter go on.
+    const releaseOnEnter = (event: KeyboardEvent): void => {
+        if (event.key === "Enter") {
+            release();
+        }
+    };
     const stopRepeat = (event: KeyboardEvent): void => {
         if (!(event.key === "Enter" && event.repeat)) {
             return;
@@ -140,6 +146,6 @@ export const guardHeldEnter = (): void => {
     };
 
     globalThis.addEventListener("keydown", stopRepeat, { capture: true, signal: guard.signal });
-    globalThis.addEventListener("keyup", release, { capture: true, signal: guard.signal });
+    globalThis.addEventListener("keyup", releaseOnEnter, { capture: true, signal: guard.signal });
     setTimeout(release, HELD_ENTER_GUARD_MS);
 };
