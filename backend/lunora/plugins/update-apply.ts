@@ -35,7 +35,7 @@ import {
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
-import { patchRow, withoutUndefined } from "../lib/patch";
+import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
 import { groupRowHash, normalizeGroupTitle, skillRowHash, triggerRowHash } from "./entry-hash";
 import { skillVisibility } from "../skills/access";
@@ -47,7 +47,7 @@ import { heldInstall, heldInstallForShardWrite, patchInstallIf, STALE } from "./
 import { liveHashOf } from "./live-hash";
 import { recordMissingRevision } from "./pending-history";
 import { LEASE_MS, markerFor, parseMarker } from "./logic";
-import { refuseWhileErasing } from "./owner-shard";
+import { refuseWhileErasing, refuseWhileMerging, releaseWhileMerging } from "./owner-shard";
 import { detachSkill, hasRatings, setAsideSlug } from "./set-aside";
 import { groupUsing, restoreSetAsideBatch } from "./set-aside-settle";
 
@@ -56,6 +56,7 @@ export const beginUpdate = internalMutation
     .output(v.number())
     .mutation(async ({ args, ctx }) => {
         await refuseWhileErasing(ctx, args.userId);
+        await refuseWhileMerging(ctx, args.userId);
 
         const install = await ctx.db.pluginInstalls.findFirst({
             consistency: "primary",
@@ -92,6 +93,13 @@ export const beginUpdate = internalMutation
             "The plugin changed while this update was being prepared. Preview it again.",
             "installed",
         );
+
+        await releaseWhileMerging(ctx, args.userId, async () => {
+            await ctx.db.patchIf("pluginInstalls", args.installId as Id<"pluginInstalls">, {
+                patch: { leaseUntil: Date.now(), status: "installed", targetVersion: install.targetVersion ?? install.version, updatedAt: ctx.now },
+                where: { generation },
+            });
+        });
 
         return generation;
     });
@@ -212,21 +220,17 @@ export const updateSkillChild = internalMutation
             variables: args.variables,
             version: args.version,
         };
-        const { applied, doc } = await ctx.db.patchIf("skills", skill._id, { patch: withoutUndefined(changes), where: { updatedAt: current.updatedAt } });
 
-        if (!applied || !doc) {
+        // One write: the values and the removal of a field the new version leaves out (so the row matches the hash recorded below),
+        // refused by the store when the row's `updatedAt` is no longer the one just read.
+        try {
+            await patchRow(ctx.db, "skills", current, changes, (previous) => previous.updatedAt === current.updatedAt);
+        } catch (error) {
+            if (!(error instanceof Error) || !error.message.includes("denied by policy")) {
+                throw error;
+            }
+
             throw new LunoraError("CONFLICT", `The skill for "${args.entryKey}" changed while it was updated, so it is kept as it is`);
-        }
-
-        // A field the new version leaves out is removed, so the row matches the hash recorded below.
-        const dropped = Object.fromEntries(
-            Object.entries(changes)
-                .filter(([key, value]) => value === undefined && key in doc)
-                .map(([key]) => [key, undefined]),
-        );
-
-        if (Object.keys(dropped).length > 0) {
-            await patchRow(ctx.db, "skills", { ...doc, _id: current._id }, dropped);
         }
 
         await invalidateSkillsCache(ctx, skill.userId);

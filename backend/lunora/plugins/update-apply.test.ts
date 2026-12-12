@@ -20,7 +20,7 @@ vi.mock("../lib/patch", async (importOriginal) => {
 
     return {
         ...original,
-        patchRow: async (db: unknown, table: string, row: unknown, changes: object) => {
+        patchRow: async (db: unknown, table: string, row: unknown, changes: object, guard?: never) => {
             if (table === "skills") {
                 skillWrites.calls.push(Object.keys(changes));
 
@@ -31,7 +31,7 @@ vi.mock("../lib/patch", async (importOriginal) => {
                 }
             }
 
-            return await original.patchRow(db as never, table as never, row as never, changes);
+            return await original.patchRow(db as never, table as never, row as never, changes, guard);
         },
     };
 });
@@ -224,12 +224,12 @@ describe("applying an update", () => {
 
         // An edit from another shard that lands after the re-read: only `updatedAt` moves, so the hash checks still pass.
         interleaved.write = async (context) => {
-            const { patchIf } = context.db;
+            const { replace } = context.db;
 
-            context.db.patchIf = async (...arguments_: unknown[]) => {
+            context.db.replace = async (...arguments_: unknown[]) => {
                 await context.db.patch("skills", skillId, { updatedAt: Date.now() + 1000 });
 
-                return await patchIf.apply(context.db, arguments_);
+                return await replace.apply(context.db, arguments_);
             };
         };
 
@@ -254,6 +254,42 @@ describe("applying an update", () => {
         const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
 
         expect(skill).not.toMatchObject({ instructions: REVISED.instructions });
+    });
+
+    it("removes an optional field the new version leaves out, in the same write", async () => {
+        const { installId, skillId } = await installed();
+
+        // The installed version carried a category: the skill and its link hold it, as the file the install was made from defined it.
+        await run(async (context) => {
+            const { page } = await context.db.pluginItems.findMany({ where: { installId } });
+
+            await context.db.patch("skills", skillId, { category: "research" });
+            await context.db.patch("pluginItems", page[0]._id, { contentHash: await skillRowHash({ ...ANALYST, category: "research" }) });
+        });
+        const generation = await run(
+            async (context) => await context.runMutation(beginUpdate, { expectedGeneration: 1, installId, targetVersion: "1.1.0", userId: OWNER }),
+        );
+
+        await run(
+            async (context) =>
+                await context.runMutation(updateSkillChild, {
+                    contentHash: await skillRowHash(REVISED),
+                    description: REVISED.description,
+                    entryKey: "skill:analyst",
+                    generation,
+                    installId,
+                    instructions: REVISED.instructions,
+                    name: REVISED.name,
+                    pluginVersion: "1.1.0",
+                    slug: REVISED.slug,
+                    userId: OWNER,
+                }),
+        );
+
+        const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
+
+        expect(skill).toMatchObject({ instructions: REVISED.instructions });
+        expect(skill).not.toHaveProperty("category");
     });
 
     it("writes the version before it settles the link, so a failed version write leaves the link pending", async () => {

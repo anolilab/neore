@@ -7,6 +7,7 @@ import { deleteAllForThreadIdAsync } from "../agent/threads";
 import { createPluginGroupChat } from "../chat/group/functions";
 import schema from "../schema";
 import { createPluginSkill } from "../skills/create-skill";
+import { purgeSkillHistory } from "../skills/functions";
 import { skillRowHash } from "./entry-hash";
 import { createInstallRow, finishInstall, recordCreated, recordIntent } from "./install-steps";
 import { ROOT_SHARD_KEY, runInShard } from "../lib/shard-context";
@@ -99,10 +100,40 @@ describe("uninstall", () => {
         const { page: slots } = await run(async (context) => await context.db.pluginInstallSlots.findMany({}));
 
         expect(skill).toBeNull();
+        await run(async (context) => await context.runMutation(purgeSkillHistory, { skillId }));
         expect(await run(async (context) => await context.db.skillHistory.findFirst({ where: { skillId } }))).toBeNull();
         expect(links).toHaveLength(0);
         expect(install).toBeNull();
         expect(slots).toHaveLength(0);
+    });
+
+    it("reads no skill history in its finish call and leaves the revisions to the purge job", async () => {
+        const { skillId } = await installed();
+
+        const readTables = await run(async (context) => {
+            const begun = await uninstallRows(context, OWNER, SLUG);
+            const tables: string[] = [];
+            const { query } = context.db;
+
+            context.db.query = (table: string) => {
+                tables.push(table);
+
+                return query.call(context.db, table);
+            };
+
+            const finished = await finishUninstallRows(context, begun.installId, begun.generation, { pendingSkills: begun.pendingSkills });
+
+            context.db.query = query;
+            expect(finished.removed).toBe(1);
+
+            return tables;
+        });
+
+        expect(readTables).not.toContain("skillHistory");
+        expect(await run(async (context) => await context.db.skillHistory.findFirst({ where: { skillId } }))).not.toBeNull();
+
+        await run(async (context) => await context.runMutation(purgeSkillHistory, { skillId }));
+        expect(await run(async (context) => await context.db.skillHistory.findFirst({ where: { skillId } }))).toBeNull();
     });
 
     it("keeps an edited skill, detached so that no later sweep finds it", async () => {

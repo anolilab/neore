@@ -10,7 +10,7 @@ import type { Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 import { heldInstall, heldInstallForShardWrite, patchInstallIf } from "./held-install";
 import { bindInstallSlot, claimInstallSlot, releaseInstallSlot, releaseSlotById } from "./install-slots";
-import { refuseWhileErasing, requireOwnerShard } from "./owner-shard";
+import { refuseWhileErasing, refuseWhileMerging, releaseWhileMerging, requireOwnerShard } from "./owner-shard";
 import { LEASE_MS } from "./logic";
 import { vPluginItemKind } from "./validators";
 
@@ -25,6 +25,7 @@ export const createInstallRow = internalMutation
     .mutation(async ({ args, ctx }) => {
         requireOwnerShard(args.userId, "install");
         await refuseWhileErasing(ctx, args.userId);
+        await refuseWhileMerging(ctx, args.userId);
 
         const existing = await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { pluginSlug: args.pluginSlug, userId: args.userId } });
 
@@ -66,6 +67,11 @@ export const createInstallRow = internalMutation
 
             throw error;
         }
+
+        await releaseWhileMerging(ctx, args.userId, async () => {
+            await ctx.db.delete("pluginInstalls", installId as Id<"pluginInstalls">);
+            await releaseSlotById(ctx, slotId);
+        });
 
         return { generation: 1, installId };
     });

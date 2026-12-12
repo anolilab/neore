@@ -24,7 +24,7 @@ import { entryHash } from "./entry-hash";
 import { refuseUnderKillSwitch } from "./gate";
 import { heldInstall, heldInstallForShardWrite, patchInstallIf, STALE } from "./held-install";
 import { pluginSkillsByKey } from "./live-hash";
-import { refuseWhileErasing, requireOwnerShard } from "./owner-shard";
+import { refuseWhileErasing, refuseWhileMerging, releaseWhileMerging, requireOwnerShard } from "./owner-shard";
 import { childIdByMarker, detachDropped, repairableNow, repairRows } from "./repair";
 import { LEASE_MS, markerFor } from "./logic";
 import { vPluginItemKind } from "./validators";
@@ -102,6 +102,7 @@ export const beginRepairRows = async (
 }> => {
     requireOwnerShard(userId, "repair");
     await refuseWhileErasing(ctx, userId);
+    await refuseWhileMerging(ctx, userId);
 
     const install = await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { pluginSlug, userId } });
 
@@ -202,6 +203,13 @@ export const beginRepairRows = async (
         STALE,
         current.status,
     );
+
+    await releaseWhileMerging(ctx, userId, async () => {
+        await ctx.db.patchIf("pluginInstalls", install._id as Id<"pluginInstalls">, {
+            patch: { leaseUntil: Date.now(), status: current.status, updatedAt: ctx.now },
+            where: { generation },
+        });
+    });
 
     return {
         existing,

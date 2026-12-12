@@ -51,6 +51,20 @@ describe("deleting a skill with a long history", () => {
         expect(await historyOf(skillId)).toBe(REVISIONS - HISTORY_PAGE);
     });
 
+    it("deletes no revision itself when the history is deferred, and the job removes them all", async () => {
+        const skillId = await seed();
+
+        await harness.run(async (context: any) => await deleteSkillRows(context, skillId, OWNER, { deferHistory: true }));
+
+        expect(await historyOf(skillId)).toBe(REVISIONS);
+
+        for (let run = 0; run < 5 && (await historyOf(skillId)) > 0; run += 1) {
+            await harness.run(async (context: any) => await context.runMutation(purgeSkillHistory, { skillId }));
+        }
+
+        expect(await historyOf(skillId)).toBe(0);
+    });
+
     it("ends with no history left once the follow-up job has run until it is done", async () => {
         const skillId = await seed();
 

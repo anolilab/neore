@@ -1,7 +1,7 @@
 import { LunoraError } from "lunorash/server";
 
 import type { QueryCtx } from "../_generated/server";
-import { isErasing } from "../lib/account-moves";
+import { isAccountMerging, isErasing } from "../lib/account-moves";
 import { env } from "cloudflare:workers";
 
 import { currentShard, ROOT_SHARD_KEY, servesUser } from "../lib/shard-context";
@@ -31,4 +31,29 @@ export const refuseWhileErasing = async (ctx: Pick<QueryCtx, "db">, userId: stri
     if (await isErasing(ctx, userId)) {
         throw new LunoraError("CONFLICT", "This account is being deleted, so plugins can no longer be changed");
     }
+};
+
+const MERGING_MESSAGE = "This account is being merged into another one, so plugins can not be changed right now. Try again shortly.";
+
+/**
+ * Refuses a plugin claim (an install, an update, a repair or an uninstall taking the lease) while a guest merge is moving the account.
+ * The merge writes its marker and only then looks for a live install lease (`lib/account-merge.ts`), so a claim checks the marker before it
+ * writes its lease ({@link refuseWhileMerging}) and again right after ({@link releaseWhileMerging}): a claim that races the marker is
+ * refused by one check or seen by the merge's.
+ */
+export const refuseWhileMerging = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<void> => {
+    if (await isAccountMerging(ctx, userId, Date.now())) {
+        throw new LunoraError("CONFLICT", MERGING_MESSAGE);
+    }
+};
+
+/** The check after a claim wrote its lease: a marker now set takes the lease back (`undo` takes the claim back) and refuses. */
+export const releaseWhileMerging = async (ctx: Pick<QueryCtx, "db">, userId: string, undo: () => Promise<void>): Promise<void> => {
+    if (!(await isAccountMerging(ctx, userId, Date.now()))) {
+        return;
+    }
+
+    await undo();
+
+    throw new LunoraError("CONFLICT", MERGING_MESSAGE);
 };

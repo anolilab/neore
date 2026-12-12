@@ -21,7 +21,7 @@ import { THREADS_PER_STEP } from "../chat/group/skill-index-backfill";
 import { indexedGroupUsers } from "../chat/group/skill-index";
 import { skillVisibility } from "../skills/access";
 import { releaseInstallSlot } from "./install-slots";
-import { requireOwnerShard } from "./owner-shard";
+import { refuseWhileMerging, releaseWhileMerging, requireOwnerShard } from "./owner-shard";
 import { skillRowHash, triggerRowHash } from "./entry-hash";
 import { patchInstallIf, STALE } from "./held-install";
 import { LEASE_MS, parseMarker } from "./logic";
@@ -83,6 +83,7 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
     // The group chats, messages and skills scanned below live on the owner's shard. On another shard the scans would find
     // nothing, and the sweep would remove the global rows without the checks.
     requireOwnerShard(userId, "uninstall");
+    await refuseWhileMerging(ctx, userId);
 
     const install = await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { pluginSlug, userId } });
 
@@ -177,6 +178,13 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
         STALE,
         install.status,
     );
+
+    await releaseWhileMerging(ctx, userId, async () => {
+        await ctx.db.patchIf("pluginInstalls", install._id as Id<"pluginInstalls">, {
+            patch: { leaseUntil: Date.now(), status: install.status, updatedAt: ctx.now },
+            where: { generation },
+        });
+    });
 
     const kept: string[] = [];
     const pendingSkills: string[] = [];
@@ -359,18 +367,22 @@ export const finishUninstallRows = async (
     const allPending = options.pendingSkills ?? [];
     const pendingSkills = allPending.slice(0, SKILLS_PER_CALL);
 
-    for (const threadId of keptGroups) {
-        const group = await ctx.db.get("threads", threadId as Id<"threads">);
+    // The kept chats are read for their title (the first call reports them) and for the skills they name (the recheck of the skills
+    // deleted in this call). A later call with no skill left to delete needs neither, so it reads none of them.
+    if (options.settled !== true || pendingSkills.length > 0) {
+        for (const threadId of keptGroups) {
+            const group = await ctx.db.get("threads", threadId as Id<"threads">);
 
-        // A kept group chat is reported by its title, never by its id, and once: the calls that follow the first are `settled`.
-        if (group && options.settled !== true) {
-            result.kept.push(group.title?.trim() || DEFAULT_GROUP_TITLE);
-        }
+            // A kept group chat is reported by its title, never by its id, and once: the calls that follow the first are `settled`.
+            if (group && options.settled !== true) {
+                result.kept.push(group.title?.trim() || DEFAULT_GROUP_TITLE);
+            }
 
-        const participants = group?.groupChat?.participants ?? [];
+            const participants = group?.groupChat?.participants ?? [];
 
-        for (const participant of participants) {
-            usedByKept.add(participant.skillId);
+            for (const participant of participants) {
+                usedByKept.add(participant.skillId);
+            }
         }
     }
 
@@ -437,7 +449,8 @@ export const finishUninstallRows = async (
             continue;
         }
 
-        await deleteSkillRows(ctx, skill._id as Id<"skills">, install.userId);
+        // Up to `SKILLS_PER_CALL` skills a call: none reads its history here, the job removes it.
+        await deleteSkillRows(ctx, skill._id as Id<"skills">, install.userId, { deferHistory: true });
         result.removed += 1;
     }
 
