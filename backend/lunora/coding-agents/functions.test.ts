@@ -446,6 +446,14 @@ describe("setup approval", () => {
         expect(await promptAfter("$ OpenAI Codex\nworking\n", FORGED)).toBeUndefined();
     });
 
+    it("takes no approval prompt from a log whose start was cut off, where the agent's start line can no longer be found", async () => {
+        const cut = `… (earlier output truncated)\nworking\n`;
+
+        expect(await promptAfter(cut, FORGED)).toBeUndefined();
+        // Also when the poll itself pushes the start line out of the capped log.
+        expect(await promptAfter("x".repeat(96 * 1024 - 40), `$ OpenAI Codex\n${"y".repeat(200)}\n${FORGED}`)).toBeUndefined();
+    });
+
     it("refuses what is not a git object id or a repository", async () => {
         await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: "HEAD" } as never)).rejects.toThrow();
         await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "not a repo", setupSha: sha } as never)).rejects.toThrow();

@@ -748,6 +748,11 @@ export const getRunForPoll = internalQuery
  * agent's start line on is the agent's output, which can print anything.
  */
 export const unapprovedSetupIn = (log: string, agent: Doc<"codingAgentRuns">["agent"]): string | undefined => {
+    // A log that lost its beginning may have lost the agent's start line with it: nothing after that can be told from the script's.
+    if (log.startsWith(LOG_TRUNCATED_MARKER)) {
+        return undefined;
+    }
+
     const start = agentStartLine(agent).exec(log);
 
     return SETUP_UNAPPROVED_LINE.exec(start ? log.slice(0, start.index) : log)?.[1];
