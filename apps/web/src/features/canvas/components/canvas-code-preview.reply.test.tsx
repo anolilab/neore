@@ -70,6 +70,8 @@ const mount = (threadId: string | null = "thread-1") => {
 };
 
 afterEach(() => {
+    // A reply arms the held-Enter guard on the window; letting go of Enter ends it before the next test.
+    globalThis.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" }));
     prefillComposer.mockReset();
     vi.useRealTimers();
 });

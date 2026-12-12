@@ -137,7 +137,14 @@ export const guardHeldEnter = (): void => {
         }
     };
     const stopRepeat = (event: KeyboardEvent): void => {
-        if (!(event.key === "Enter" && event.repeat)) {
+        if (event.key !== "Enter") {
+            return;
+        }
+
+        if (!event.repeat) {
+            // A new press of Enter: the hold the guard was for is over, and the repeats of this one are the person's.
+            release();
+
             return;
         }
 

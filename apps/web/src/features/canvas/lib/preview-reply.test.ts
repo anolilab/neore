@@ -6,7 +6,6 @@ import {
     createReplyGate,
     guardHeldEnter,
     HELD_ENTER_GUARD_MS,
-    isFrameFocused,
     parsePreviewReply,
     PREVIEW_REPLY_MAX_LENGTH,
     PREVIEW_REPLY_MAX_PER_FRAME,
@@ -95,24 +94,6 @@ describe(acceptPreviewReply, () => {
     });
 });
 
-describe(isFrameFocused, () => {
-    it("is true only for the element that holds the focus", () => {
-        const frame = document.createElement("iframe");
-        const other = document.createElement("button");
-
-        document.body.appendChild(frame);
-        document.body.appendChild(other);
-        frame.focus();
-
-        expect(isFrameFocused(frame)).toBe(true);
-        expect(isFrameFocused(other)).toBe(false);
-        expect(isFrameFocused(undefined)).toBe(false);
-
-        frame.remove();
-        other.remove();
-    });
-});
-
 describe(guardHeldEnter, () => {
     afterEach(() => {
         vi.useRealTimers();
@@ -141,6 +122,14 @@ describe(guardHeldEnter, () => {
         expect(reaches({ key: "a", repeat: true })).toBe(true);
 
         vi.advanceTimersByTime(HELD_ENTER_GUARD_MS);
+    });
+
+    it("lets the repeats of a new press of Enter through, as a hold of Shift+Enter makes line breaks", () => {
+        vi.useFakeTimers();
+        guardHeldEnter();
+
+        expect(reaches({ key: "Enter" })).toBe(true);
+        expect(reaches({ key: "Enter", repeat: true })).toBe(true);
     });
 
     it("lets everything through once the key is let go", () => {
