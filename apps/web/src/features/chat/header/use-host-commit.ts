@@ -1,0 +1,179 @@
+"use client";
+
+import { api } from "@neore/backend/api";
+import type { Id } from "@neore/backend/dataModel";
+import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+
+import { useAction, useCRPC } from "@/lib/lunora/crpc";
+
+/** Why the backend did not send the commit (`acp.commit.commitAndPush`). */
+export type CommitRefusal = "busy" | "ended" | "invalid" | "locked" | "offline" | "outdated" | "rate_limited" | "running" | "unpaired";
+
+/** How often a running commit is asked about, and how long the page waits: the computer ends it before its call expires (five minutes). */
+export const COMMIT_POLL_MS = 2000;
+export const COMMIT_WAIT_MS = 5 * 60_000 + 15_000;
+
+export interface MadeCommit {
+    branch: string;
+    canOpenPullRequest: boolean;
+    repository: string;
+    sha: string;
+}
+
+export type HostCommitState =
+    | { kind: "idle" }
+    | { kind: "sending" }
+    | { kind: "refused"; reason?: CommitRefusal }
+    | { kind: "unreachable" }
+    | { callId: string; kind: "running" }
+    | { commit: MadeCommit; kind: "done" }
+    /** The computer's own phrase, as the backend reports it. */
+    | { kind: "failed"; reason?: string }
+    /** The computer never answered, or the backend no longer knows the call. */
+    | { kind: "unknown" };
+
+export type PullRequestState = { kind: "idle" } | { kind: "opening" } | { kind: "opened"; url: string } | { kind: "error"; message: string };
+
+/** What a mutation error says: a refusal the backend raised, which a retry will not change, or `undefined` for a failure with no answer. */
+const refusalOf = (error: unknown): { reason?: CommitRefusal } | undefined => {
+    const { code, data } = (typeof error === "object" && error !== null ? error : {}) as { code?: unknown; data?: { code?: unknown } };
+    const codes = [code, data?.code];
+
+    if (codes.includes("FORBIDDEN")) {
+        return { reason: "locked" };
+    }
+
+    if (codes.includes("TOO_MANY_REQUESTS")) {
+        return { reason: "rate_limited" };
+    }
+
+    return codes.some((candidate) => candidate === "BAD_REQUEST" || candidate === "NOT_FOUND") ? { reason: "invalid" } : undefined;
+};
+
+/**
+ * One commit-and-push of a host chat's files, and the pull request after it: the mutation that queues the commit, the status read (asked
+ * again only while it runs), a stop, and the action that opens the pull request. The computer's own answer says what was done; this never
+ * says a commit or push happened because a call was sent.
+ */
+const useHostCommit = (threadId: string) => {
+    const crpc = useCRPC();
+    const send = useMutation({ ...crpc.acp.commit.commitAndPush.mutationOptions(), networkMode: "always" });
+    const stop = useMutation({ ...crpc.acp.commit.cancelHostCommit.mutationOptions(), networkMode: "always" });
+    const openPullRequest = useAction(api.acp.commit.openCommitPullRequest);
+    const [callId, setCallId] = useState<string | undefined>(undefined);
+    const [refused, setRefused] = useState<{ reason?: CommitRefusal } | undefined>(undefined);
+    const [unreachable, setUnreachable] = useState(false);
+    const [timedOut, setTimedOut] = useState<string | undefined>(undefined);
+    const [pullRequest, setPullRequest] = useState<PullRequestState>({ kind: "idle" });
+
+    const { data: status, isError: statusFailed } = useQuery({
+        ...crpc.acp.commit.getHostCommit.queryOptions(callId === undefined ? skipToken : { callId, threadId: threadId as Id<"threads"> }, { live: false }),
+        refetchInterval: (query) => (query.state.data?.state === "running" && query.state.status !== "error" && timedOut !== callId ? COMMIT_POLL_MS : false),
+    });
+
+    const waiting = callId !== undefined && (status === undefined || status.state === "running");
+
+    useEffect(() => {
+        if (!waiting) {
+            return undefined;
+        }
+
+        const timer = setTimeout(setTimedOut, COMMIT_WAIT_MS, callId);
+
+        return () => clearTimeout(timer);
+    }, [waiting, callId]);
+
+    const start = (input: { message: string; paths: string[] }) => {
+        if (send.isPending) {
+            return;
+        }
+
+        setCallId(undefined);
+        setRefused(undefined);
+        setUnreachable(false);
+        setTimedOut(undefined);
+        setPullRequest({ kind: "idle" });
+        send.mutate(
+            { ...input, threadId: threadId as Id<"threads"> },
+            {
+                onError: (error) => {
+                    const refusal = refusalOf(error);
+
+                    if (refusal === undefined) {
+                        setUnreachable(true);
+                    } else {
+                        setRefused(refusal);
+                    }
+                },
+                onSuccess: (result) => {
+                    if (!result.sent || result.callId === undefined) {
+                        setRefused({ reason: result.reason });
+
+                        return;
+                    }
+
+                    setCallId(result.callId);
+                },
+            },
+        );
+    };
+
+    const cancel = () => {
+        if (callId !== undefined) {
+            stop.mutate({ callId, threadId: threadId as Id<"threads"> });
+        }
+    };
+
+    const reset = () => {
+        setCallId(undefined);
+        setRefused(undefined);
+        setUnreachable(false);
+        setTimedOut(undefined);
+        setPullRequest({ kind: "idle" });
+        send.reset();
+    };
+
+    const open = async (input: { body: string; title: string }) => {
+        if (callId === undefined || pullRequest.kind === "opening") {
+            return;
+        }
+
+        setPullRequest({ kind: "opening" });
+
+        try {
+            const result = await openPullRequest({ ...input, callId, threadId: threadId as Id<"threads"> });
+
+            setPullRequest("url" in result ? { kind: "opened", url: result.url } : { kind: "error", message: result.error });
+        } catch {
+            setPullRequest({ kind: "error", message: "" });
+        }
+    };
+
+    let state: HostCommitState = { kind: "idle" };
+
+    if (send.isPending) {
+        state = { kind: "sending" };
+    } else if (unreachable) {
+        state = { kind: "unreachable" };
+    } else if (refused !== undefined) {
+        state = { kind: "refused", ...(refused.reason !== undefined && { reason: refused.reason }) };
+    } else if (callId !== undefined) {
+        if (status?.state === "done" && status.branch !== undefined && status.sha !== undefined && status.repository !== undefined) {
+            state = {
+                commit: { branch: status.branch, canOpenPullRequest: status.canOpenPullRequest === true, repository: status.repository, sha: status.sha },
+                kind: "done",
+            };
+        } else if (status?.state === "failed") {
+            state = { kind: "failed", ...(status.reason !== undefined && { reason: status.reason }) };
+        } else if (status?.state === "unknown" || statusFailed || timedOut === callId) {
+            state = { kind: "unknown" };
+        } else {
+            state = { callId, kind: "running" };
+        }
+    }
+
+    return { cancel, open, pullRequest, reset, start, state };
+};
+
+export default useHostCommit;

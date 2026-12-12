@@ -1,0 +1,105 @@
+import type { I18n } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+
+/** The bounds the backend and the computer keep (`acp/lib/commit-input.ts`): a request over them is refused there. */
+export const COMMIT_MESSAGE_MAX = 4096;
+export const PULL_REQUEST_TITLE_MAX = 256;
+export const PULL_REQUEST_BODY_MAX = 20_000;
+export const COMMIT_PATHS_MAX = 200;
+
+export interface CommitDraft {
+    /** The pull request's description. */
+    body: string;
+    /** The commit message. */
+    commit: string;
+    /** The pull request's title. */
+    title: string;
+}
+
+interface DraftMessage {
+    hostChanges?: { files: ReadonlyArray<{ path: string }> };
+    parts?: ReadonlyArray<{ text?: string; type: string }>;
+    role: string;
+}
+
+/** The files the chat's turns changed, once each in the order they first appeared, at most the number one commit may name. */
+export const changedPathsOf = (messages: ReadonlyArray<DraftMessage>): string[] => {
+    const seen = new Set<string>();
+
+    for (const message of messages) {
+        if (message.role !== "assistant") {
+            continue;
+        }
+
+        const files = message.hostChanges?.files ?? [];
+
+        for (const file of files) {
+            seen.add(file.path);
+        }
+    }
+
+    return [...seen].slice(0, COMMIT_PATHS_MAX);
+};
+
+/**
+ * The prompt that asks the chat's agent for the TEXT of a commit and a pull request, and nothing else: it must not run git itself, since
+ * the app commits and pushes the files after the person has read the text. The reply is read back by {@link parseDraft}.
+ */
+export const buildDraftPrompt = (i18n: Pick<I18n, "_">): string =>
+    i18n._(
+        msg`Write the text for a commit and a pull request for the changes you made in this chat. Do not run git, do not commit and do not push: I will do that after I have read your text.
+Reply with ONE fenced json block and nothing after it, in exactly this shape:
+\`\`\`json
+{ "commit": "...", "title": "...", "body": "..." }
+\`\`\`
+"commit" is the commit message: a short subject in the imperative, a blank line, then why the change was made. "title" is a short pull request title. "body" is the pull request description in Markdown: what changed, why, and how it was tested. Describe only the changes this chat made.`,
+    );
+
+const textOf = (message: DraftMessage): string =>
+    (message.parts ?? [])
+        .filter((part) => part.type === "text" && typeof part.text === "string")
+        .map((part) => part.text)
+        .join("\n");
+
+const isPlain = (value: unknown, max: number): value is string => typeof value === "string" && value.trim() !== "" && value.length <= max;
+
+/** The commit and pull request text in an agent's reply: its last fenced json block of the exact shape, or `undefined`. */
+export const parseDraft = (text: string): CommitDraft | undefined => {
+    // Each part after an opening fence, up to the next fence.
+    const blocks = text
+        .split("```json")
+        .slice(1)
+        .map((part) => part.split("```", 1)[0] ?? "");
+
+    for (const block of blocks.toReversed()) {
+        try {
+            const value = JSON.parse(block) as Record<string, unknown>;
+
+            if (
+                isPlain(value.commit, COMMIT_MESSAGE_MAX) &&
+                isPlain(value.title, PULL_REQUEST_TITLE_MAX) &&
+                typeof value.body === "string" &&
+                value.body.length <= PULL_REQUEST_BODY_MAX
+            ) {
+                return { body: value.body.trim(), commit: value.commit.trimEnd(), title: value.title.trim() };
+            }
+        } catch {
+            // Not json: an earlier block may be.
+        }
+    }
+
+    return undefined;
+};
+
+/** The draft in the newest assistant reply that has one. */
+export const lastDraftOf = (messages: ReadonlyArray<DraftMessage>): CommitDraft | undefined => {
+    for (const message of messages.toReversed()) {
+        const draft = message.role === "assistant" ? parseDraft(textOf(message)) : undefined;
+
+        if (draft) {
+            return draft;
+        }
+    }
+
+    return undefined;
+};

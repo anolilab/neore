@@ -1,0 +1,95 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { buildDraftPrompt, changedPathsOf, COMMIT_PATHS_MAX, lastDraftOf, parseDraft } from "./commit-draft";
+
+// The unit-test transform does not compile Lingui macros: a message keeps its text as its id.
+vi.mock("@lingui/core/macro", () => {
+    return {
+        msg: (strings: TemplateStringsArray, ...values: unknown[]) => {
+            return { id: String.raw({ raw: strings }, ...values) };
+        },
+    };
+});
+
+const FENCE = "```";
+const reply = (json: string): string => `Here you go.\n${FENCE}json\n${json}\n${FENCE}`;
+const GOOD = JSON.stringify({ body: "What and why.", commit: "fix: a thing\n\nWhy.\n", title: " Fix a thing " });
+const GOOD_REPLY = reply(GOOD);
+const LONG_TITLE = JSON.stringify({ body: "", commit: "a", title: "t".repeat(257) });
+const LONG_COMMIT = JSON.stringify({ body: "", commit: "c".repeat(4097), title: "b" });
+
+const assistant = (text: string) => {
+    return { parts: [{ text, type: "text" }], role: "assistant" };
+};
+
+describe(changedPathsOf, () => {
+    it("lists the files of the assistant turns once each, in order, and leaves the person's messages out", () => {
+        expect(
+            changedPathsOf([
+                { hostChanges: { files: [{ path: "a.ts" }, { path: "b.ts" }] }, role: "assistant" },
+                { hostChanges: { files: [{ path: "nope.ts" }] }, role: "user" },
+                { hostChanges: { files: [{ path: "b.ts" }, { path: "c.ts" }] }, role: "assistant" },
+                { role: "assistant" },
+            ]),
+        ).toStrictEqual(["a.ts", "b.ts", "c.ts"]);
+    });
+
+    it("names at most the number of files one commit may carry", () => {
+        const files = Array.from({ length: COMMIT_PATHS_MAX + 20 }, (_, index) => {
+            return { path: `f${String(index)}.ts` };
+        });
+
+        expect(changedPathsOf([{ hostChanges: { files }, role: "assistant" }])).toHaveLength(COMMIT_PATHS_MAX);
+    });
+});
+
+describe(parseDraft, () => {
+    it("reads the commit message, title and description of a fenced json block, trimmed", () => {
+        expect(parseDraft(reply(GOOD))).toStrictEqual({ body: "What and why.", commit: "fix: a thing\n\nWhy.", title: "Fix a thing" });
+    });
+
+    it("reads the last block that is a draft, and skips one that is not", () => {
+        const first = reply(JSON.stringify({ body: "", commit: "first", title: "First" }));
+        const text = `${first}\n${reply("not json")}\n${reply(JSON.stringify({ other: 1 }))}`;
+
+        expect(parseDraft(text)).toMatchObject({ commit: "first" });
+    });
+
+    it.each([
+        ["no block", "just words"],
+        ["a block that is not json", reply("{ nope")],
+        ["a missing field", reply(JSON.stringify({ commit: "a", title: "b" }))],
+        ["a blank commit", reply(JSON.stringify({ body: "", commit: "  ", title: "b" }))],
+        ["a blank title", reply(JSON.stringify({ body: "", commit: "a", title: "" }))],
+        ["a field that is not text", reply(JSON.stringify({ body: 1, commit: "a", title: "b" }))],
+        ["a title over its bound", reply(LONG_TITLE)],
+        ["a commit over its bound", reply(LONG_COMMIT)],
+    ])("reads %s as nothing", (_name, text) => {
+        expect(parseDraft(text)).toBeUndefined();
+    });
+});
+
+describe(lastDraftOf, () => {
+    it("reads the newest assistant reply that holds a draft, and never a person's message", () => {
+        const older = reply(JSON.stringify({ body: "", commit: "older", title: "Older" }));
+        const thanks = assistant("thanks");
+
+        expect(lastDraftOf([assistant(older), assistant(GOOD_REPLY), thanks])).toMatchObject({ title: "Fix a thing" });
+        expect(lastDraftOf([{ parts: [{ text: GOOD_REPLY, type: "text" }], role: "user" }])).toBeUndefined();
+        expect(lastDraftOf([])).toBeUndefined();
+    });
+});
+
+describe(buildDraftPrompt, () => {
+    it("asks for text only: the agent is told not to run git, and for one json block of the shape that is read back", () => {
+        const prompt = buildDraftPrompt({ _: (value) => (typeof value === "string" ? value : (value as { id: string }).id) });
+
+        expect(prompt).toContain("Do not run git");
+        expect(prompt).toContain('{ "commit": "...", "title": "...", "body": "..." }');
+        expect(parseDraft(prompt.replace('"commit": "...", "title": "...", "body": "..."', '"commit": "c", "title": "t", "body": "b"'))).toStrictEqual({
+            body: "b",
+            commit: "c",
+            title: "t",
+        });
+    });
+});

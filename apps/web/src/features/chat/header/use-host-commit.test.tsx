@@ -1,0 +1,277 @@
+// @vitest-environment jsdom
+
+/**
+ * The commit hook: the mutation that queues the commit, then the status read (asked again only while it runs), a stop, and the action that
+ * opens the pull request after it.
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import useHostCommit, { COMMIT_POLL_MS } from "./use-host-commit";
+
+const backend = vi.hoisted(() => {
+    return {
+        cancels: [] as unknown[],
+        openPullRequest: undefined as ((args: unknown) => Promise<unknown>) | undefined,
+        opened: [] as unknown[],
+        reads: 0,
+        send: undefined as ((args: unknown) => Promise<unknown>) | undefined,
+        sent: [] as unknown[],
+        statuses: [] as Record<string, unknown>[],
+    };
+});
+
+vi.mock("@neore/backend/api", () => {
+    return { api: { acp: { commit: { openCommitPullRequest: "openCommitPullRequest" } } } };
+});
+
+vi.mock("@/lib/lunora/crpc", async () => {
+    const { skipToken } = await import("@tanstack/react-query");
+
+    return {
+        useAction: () => async (args: unknown) => {
+            backend.opened.push(args);
+
+            return await backend.openPullRequest?.(args);
+        },
+        useCRPC: () => {
+            return {
+                acp: {
+                    commit: {
+                        cancelHostCommit: {
+                            mutationOptions: () => {
+                                return {
+                                    mutationFn: async (args: unknown) => {
+                                        backend.cancels.push(args);
+
+                                        return { sent: true };
+                                    },
+                                };
+                            },
+                        },
+                        commitAndPush: {
+                            mutationOptions: () => {
+                                return {
+                                    mutationFn: async (args: unknown) => {
+                                        backend.sent.push(args);
+
+                                        return await backend.send?.(args);
+                                    },
+                                };
+                            },
+                        },
+                        getHostCommit: {
+                            queryOptions: (args: unknown) =>
+                                args === skipToken
+                                    ? { queryFn: skipToken, queryKey: ["getHostCommit"] }
+                                    : {
+                                          queryFn: async () => {
+                                              backend.reads += 1;
+
+                                              return backend.statuses[Math.min(backend.reads - 1, backend.statuses.length - 1)];
+                                          },
+                                          queryKey: ["getHostCommit", args],
+                                      },
+                        },
+                    },
+                },
+            };
+        },
+    };
+});
+
+const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
+);
+
+const mount = () => renderHook(() => useHostCommit("thread-1"), { wrapper });
+
+const DONE = { branch: "feature", canOpenPullRequest: true, repository: "https://github.com/a/b.git", sha: "a".repeat(40), state: "done" };
+const INPUT = { message: "fix: a", paths: ["a.ts"] };
+
+beforeEach(() => {
+    backend.cancels = [];
+    backend.opened = [];
+    backend.reads = 0;
+    backend.sent = [];
+    backend.statuses = [{ state: "running" }];
+    backend.send = async () => await { callId: "c1", sent: true };
+    backend.openPullRequest = async () => await { url: "https://github.com/a/b/pull/7" };
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+describe("useHostCommit", () => {
+    it("is idle until a commit is asked for, then sends the message and the paths for this thread", async () => {
+        const { result } = mount();
+
+        expect(result.current.state).toStrictEqual({ kind: "idle" });
+
+        act(() => {
+            result.current.start(INPUT);
+        });
+        await waitFor(() => expect(result.current.state).toStrictEqual({ callId: "c1", kind: "running" }));
+
+        expect(backend.sent).toStrictEqual([{ ...INPUT, threadId: "thread-1" }]);
+    });
+
+    it("reads again while it runs and shows the branch and commit the computer signed once it is done", async () => {
+        backend.statuses = [{ state: "running" }, DONE];
+
+        const { result } = mount();
+
+        act(() => {
+            result.current.start(INPUT);
+        });
+        await waitFor(() => expect(result.current.state.kind).toBe("running"));
+        await waitFor(() => expect(result.current.state.kind).toBe("done"), { timeout: COMMIT_POLL_MS * 3 });
+
+        expect(result.current.state).toStrictEqual({
+            commit: { branch: "feature", canOpenPullRequest: true, repository: "https://github.com/a/b.git", sha: "a".repeat(40) },
+            kind: "done",
+        });
+    });
+
+    it("shows the computer's phrase when the commit failed", async () => {
+        backend.statuses = [{ reason: "This is the default branch; start a branch for this work first.", state: "failed" }];
+
+        const { result } = mount();
+
+        act(() => {
+            result.current.start(INPUT);
+        });
+        await waitFor(() => expect(result.current.state.kind).toBe("failed"));
+
+        expect(result.current.state).toStrictEqual({ kind: "failed", reason: "This is the default branch; start a branch for this work first." });
+    });
+
+    it.each([
+        [
+            { reason: "running", sent: false },
+            { kind: "refused", reason: "running" },
+        ],
+        [
+            { reason: "outdated", sent: false },
+            { kind: "refused", reason: "outdated" },
+        ],
+        [{ sent: true }, { kind: "refused" }],
+    ])("shows a refusal the backend gave: %j", async (answer, expected) => {
+        backend.send = async () => await answer;
+
+        const { result } = mount();
+
+        act(() => {
+            result.current.start(INPUT);
+        });
+        await waitFor(() => expect(result.current.state.kind).toBe("refused"));
+
+        expect(result.current.state).toStrictEqual(expected);
+        expect(backend.reads).toBe(0);
+    });
+
+    it.each([
+        ["FORBIDDEN", "locked"],
+        ["TOO_MANY_REQUESTS", "rate_limited"],
+        ["BAD_REQUEST", "invalid"],
+    ])("reads a %s answer as the refusal %s, and a dropped connection as unreachable", async (code, reason) => {
+        backend.send = async () => {
+            throw Object.assign(new Error("x"), { code });
+        };
+
+        const { result: refusedResult } = mount();
+
+        act(() => {
+            refusedResult.current.start(INPUT);
+        });
+        await waitFor(() => expect(refusedResult.current.state).toStrictEqual({ kind: "refused", reason }));
+
+        backend.send = async () => {
+            throw new Error("network");
+        };
+
+        const { result: droppedResult } = mount();
+
+        act(() => {
+            droppedResult.current.start(INPUT);
+        });
+        await waitFor(() => expect(droppedResult.current.state).toStrictEqual({ kind: "unreachable" }));
+    });
+
+    it("asks the computer to stop the commit by its call id", async () => {
+        const { result } = mount();
+
+        act(() => {
+            result.current.start(INPUT);
+        });
+        await waitFor(() => expect(result.current.state.kind).toBe("running"));
+        act(() => {
+            result.current.cancel();
+        });
+        await waitFor(() => expect(backend.cancels).toStrictEqual([{ callId: "c1", threadId: "thread-1" }]));
+    });
+
+    it("opens the pull request with the person's title and text once the commit is made, and gives its link", async () => {
+        backend.statuses = [DONE];
+
+        const { result } = mount();
+
+        act(() => {
+            result.current.start(INPUT);
+        });
+        await waitFor(() => expect(result.current.state.kind).toBe("done"));
+        await act(async () => {
+            await result.current.open({ body: "Why.", title: "Fix a thing" });
+        });
+
+        expect(backend.opened).toStrictEqual([{ body: "Why.", callId: "c1", threadId: "thread-1", title: "Fix a thing" }]);
+        expect(result.current.pullRequest).toStrictEqual({ kind: "opened", url: "https://github.com/a/b/pull/7" });
+    });
+
+    it("tells why the pull request could not be opened, with the backend's words, or none when the call itself failed", async () => {
+        backend.statuses = [DONE];
+        backend.openPullRequest = async () => await { error: "Connect GitHub in Settings to open the pull request. The branch is pushed." };
+
+        const { result } = mount();
+
+        act(() => {
+            result.current.start(INPUT);
+        });
+        await waitFor(() => expect(result.current.state.kind).toBe("done"));
+        await act(async () => {
+            await result.current.open({ body: "", title: "t" });
+        });
+        expect(result.current.pullRequest).toStrictEqual({
+            kind: "error",
+            message: "Connect GitHub in Settings to open the pull request. The branch is pushed.",
+        });
+
+        backend.openPullRequest = async () => {
+            throw new Error("network");
+        };
+        await act(async () => {
+            await result.current.open({ body: "", title: "t" });
+        });
+        expect(result.current.pullRequest).toStrictEqual({ kind: "error", message: "" });
+    });
+
+    it("forgets the commit and the pull request on reset", async () => {
+        backend.statuses = [DONE];
+
+        const { result } = mount();
+
+        act(() => {
+            result.current.start(INPUT);
+        });
+        await waitFor(() => expect(result.current.state.kind).toBe("done"));
+        act(() => {
+            result.current.reset();
+        });
+
+        expect(result.current.state).toStrictEqual({ kind: "idle" });
+        expect(result.current.pullRequest).toStrictEqual({ kind: "idle" });
+    });
+});
