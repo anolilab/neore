@@ -1,6 +1,7 @@
 /** The force-stop route stops the run its id names through `stopRun`, on the thread owner's shard, and leaves a host-run thread to the app. */
 import { describe, expect, it, vi } from "vitest";
 
+import { THREAD_LOCKED_CODE } from "../lib/thread-lock";
 import { ROUTES } from "./routes";
 
 const stopRoute = ROUTES.find((candidate) => candidate.operationId === "stopRun");
@@ -64,6 +65,14 @@ describe("POST /threads/{threadId}/runs/{streamId}/stop", () => {
         const { input: request } = input({ _id: "t1", status: "running", userId: "owner" });
 
         request.ctx.runMutation.mockRejectedValueOnce(Object.assign(new Error("Shard access forbidden"), { code: "FORBIDDEN_SHARD" }));
+
+        await expect(stopRoute?.handler(request as never)).rejects.toMatchObject({ code: "not_found" });
+    });
+
+    it("answers a lock that lands after the read as not found", async () => {
+        const { input: request } = input({ _id: "t1", status: "running", userId: "owner" });
+
+        request.ctx.runMutation.mockRejectedValueOnce(Object.assign(new Error("This chat is locked."), { data: { code: THREAD_LOCKED_CODE } }));
 
         await expect(stopRoute?.handler(request as never)).rejects.toMatchObject({ code: "not_found" });
     });

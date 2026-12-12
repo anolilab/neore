@@ -758,7 +758,8 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
                 throw new PublicApiError("host_thread_read_only", "This thread runs on a paired computer. Stop it from the app.");
             }
 
-            const { stopped } = await notFoundIfShardRefused(() => ctx.runMutation(api.chat.functions.stopRun, { streamId, threadId }));
+            // A lock that lands after the read above is refused by the procedure: not found too, as a locked thread is.
+            const { stopped } = await notFoundIfShardRefused(() => notFoundIfLocked(() => ctx.runMutation(api.chat.functions.stopRun, { streamId, threadId })));
 
             return { data: { stopped, streamId } };
         },

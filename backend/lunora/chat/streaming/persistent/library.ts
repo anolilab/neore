@@ -432,16 +432,15 @@ export const stopActiveForThread = internalMutation
 
         // The person is stopping a reply that paused on a request (its stream is already closed), whether or not another reply
         // is live: it is abandoned here, and the secret it kept through the pause goes with it. A reply that was live keeps its
-        // own (a stopped run drops them when it ends; one still running needs them). A stop by run id leaves the other replies alone.
+        // own (a stopped run drops them when it ends; one still running needs them). A stop by run id cleans up as a stop of its
+        // prompt does: it is the thread's only live run, and the other prompts' replies are left alone.
         const threadId = args.threadId as Id<"threads">;
+        const settling = live.filter((stream) => stream.runClaimedAt !== undefined);
+        const keep = new Set(await Promise.all(settling.map(async (stream) => await replyKeyOfStream(ctx, { streamId: stream._id, threadId }))));
+        // A stale id that fell back to the whole thread must not narrow the cleanup to some older reply.
+        const cleanupMessageId = namedRun?.messageId ?? (stoppedWholeThread ? undefined : args.messageId);
 
-        if (!byRun) {
-            const settling = live.filter((stream) => stream.runClaimedAt !== undefined);
-            const keep = new Set(await Promise.all(settling.map(async (stream) => await replyKeyOfStream(ctx, { streamId: stream._id, threadId }))));
-
-            // A stale id that fell back to the whole thread must not narrow the cleanup to some older reply.
-            await discardPausedThreadSecrets(ctx, { keep, messageId: stoppedWholeThread ? undefined : args.messageId, threadId });
-        }
+        await discardPausedThreadSecrets(ctx, { keep, messageId: cleanupMessageId, threadId });
 
         // A goal ends with the stop, whether or not a reply is live: between its rounds there is none to stop. A stop of one
         // named stream (`onlyNamed`, a sub-agent's continuation ended by its run, or a stop by run id) ends only that stream's goal, if any.
