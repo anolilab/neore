@@ -1,0 +1,566 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { createElement } from "react";
+import { describe, expect, it, vi } from "vitest";
+
+const { getFiles } = vi.hoisted(() => {
+    return { getFiles: vi.fn() };
+});
+
+vi.mock("@neore/backend/api", () => {
+    return { api: { source_control: { functions: { getPullRequestCommits: "getPullRequestCommits", getPullRequestFiles: "getPullRequestFiles" } } } };
+});
+vi.mock("@/features/auth/hooks/use-auth-session", () => {
+    return {
+        useAuthSession: () => {
+            return { data: { user: { id: "user" } } };
+        },
+    };
+});
+vi.mock("@/lib/lunora/crpc", () => {
+    return { createLunoraActionQueryOptions: vi.fn(), useAction: () => getFiles, useCRPC: vi.fn(), useLunora: vi.fn() };
+});
+
+const { endDevelopGrant, usePullRequestCommits, usePullRequestFiles } = await import("./use-develop");
+
+const address = { number: 7, repository: "octo/hello" };
+
+const deferred = <Value,>() => {
+    let finish: (value: Value) => void = () => {};
+    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+    const promise = new Promise<Value>((resolve) => {
+        finish = resolve;
+    });
+
+    return { promise, resolve: finish };
+};
+
+const page = (path: string) => {
+    return { files: [{ path }], hasMore: false, page: 1, status: "ok" };
+};
+
+describe("usePullRequestFiles", () => {
+    it("reads the files again when the head changes, keeps the old list until they are in, then lists the new head's files", async () => {
+        const first = deferred<ReturnType<typeof page>>();
+        const second = deferred<ReturnType<typeof page>>();
+
+        getFiles.mockReset();
+        getFiles.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { rerender, result } = renderHook(({ headSha }: { headSha: string }) => usePullRequestFiles(address, headSha, "main", true), {
+            initialProps: { headSha: "a".repeat(40) },
+            wrapper,
+        });
+
+        await act(async () => {
+            first.resolve(page("old.ts"));
+        });
+
+        expect(result.current.loadedHeadSha).toBe("a".repeat(40));
+
+        // Same head: the cached read answers, nothing is fetched again.
+        rerender({ headSha: "a".repeat(40) });
+
+        expect(getFiles).toHaveBeenCalledTimes(1);
+
+        // A push landed: the files are read again, and the list of the old head stays until the new one is in.
+        rerender({ headSha: "b".repeat(40) });
+
+        expect(getFiles).toHaveBeenCalledTimes(2);
+        expect(result.current.loadedHeadSha).toBe("a".repeat(40));
+        expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "old.ts" }] });
+
+        await act(async () => {
+            second.resolve(page("new.ts"));
+        });
+
+        expect(result.current.loadedHeadSha).toBe("b".repeat(40));
+        expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "new.ts" }] });
+    });
+
+    it("keeps the earlier head's list, and reports the failure, when the new head's first page is answered as rate limited", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce(page("old.ts")).mockResolvedValueOnce({ status: "rate_limited" });
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { rerender, result } = renderHook(({ headSha }: { headSha: string }) => usePullRequestFiles(address, headSha, "main", true), {
+            initialProps: { headSha: "a".repeat(40) },
+            wrapper,
+        });
+
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "old.ts" }] }));
+        rerender({ headSha: "b".repeat(40) });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(result.current.isFetching).toBe(false));
+
+        // The list a reviewer is commenting in is not swapped for the notice; the failure is reported beside it.
+        expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "old.ts" }] });
+        expect(result.current.loadedHeadSha).toBe("a".repeat(40));
+        expect(result.current.failure).toBe("rate_limited");
+    });
+
+    it("lists the pages the current head loaded when a later page fails, not the earlier head's list", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce(page("old.ts"))
+            .mockResolvedValueOnce({ ...page("new.ts"), hasMore: true })
+            .mockRejectedValueOnce(new Error("page 2 failed"));
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { rerender, result } = renderHook(({ headSha }: { headSha: string }) => usePullRequestFiles(address, headSha, "main", true), {
+            initialProps: { headSha: "a".repeat(40) },
+            wrapper,
+        });
+
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "old.ts" }] }));
+        rerender({ headSha: "b".repeat(40) });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(result.current.isFetching).toBe(false));
+
+        // The new head's first page is in but its list is not finished: the earlier list still stands.
+        expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "old.ts" }] });
+
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+
+        await waitFor(() => expect(result.current.isError).toBe(true));
+        expect(result.current.loadedHeadSha).toBe("b".repeat(40));
+        expect(result.current.data?.pages).toHaveLength(1);
+        expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "new.ts" }] });
+    });
+
+    /** Head A's list is settled with a refused second page, so what it retains carries a failure of its own. */
+    const settleHeadAWithRefusedSecondPage = async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce({ ...page("old.ts"), hasMore: true }).mockResolvedValueOnce({ status: "rate_limited" });
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const view = renderHook(({ headSha }: { headSha: string }) => usePullRequestFiles(address, headSha, "main", true), {
+            initialProps: { headSha: "a".repeat(40) },
+            wrapper,
+        });
+
+        await waitFor(() => expect(view.result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await view.result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(view.result.current.failure).toBe("rate_limited"));
+
+        return view;
+    };
+
+    it("reports the new head's own refusal, not the rate limit of a page the earlier head's list retains, and shows no earlier page", async () => {
+        const { rerender, result } = await settleHeadAWithRefusedSecondPage();
+
+        getFiles.mockResolvedValueOnce({ status: "needs_reconnect" });
+        rerender({ headSha: "b".repeat(40) });
+        await waitFor(() => expect(result.current.failure).toBe("needs_reconnect"));
+
+        // Access is gone: the earlier head's pages are not shown beside the notice.
+        expect(result.current.data).toBeUndefined();
+    });
+
+    it("reports a thrown first page of the new head as a host failure, not the earlier head's refusal", async () => {
+        const { rerender, result } = await settleHeadAWithRefusedSecondPage();
+
+        getFiles.mockRejectedValueOnce(new Error("offline"));
+        rerender({ headSha: "b".repeat(40) });
+        await waitFor(() => expect(result.current.failure).toBe("host_error"));
+
+        expect(result.current.data?.pages).toHaveLength(2);
+    });
+
+    it("does not let a failed page of the earlier head's list stop the new head from loading its next page", async () => {
+        const { rerender, result } = await settleHeadAWithRefusedSecondPage();
+
+        getFiles.mockResolvedValueOnce({ ...page("new.ts"), hasMore: true }).mockResolvedValueOnce({ ...page("newer.ts"), page: 2 });
+        rerender({ headSha: "b".repeat(40) });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(3));
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+
+        expect(result.current.failure).toBeUndefined();
+
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+
+        expect(getFiles).toHaveBeenLastCalledWith({ ...address, page: 2 });
+        await waitFor(() => expect(result.current.loadedHeadSha).toBe("b".repeat(40)));
+    });
+
+    const mountOnHeadA = (client: QueryClient) => {
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        return renderHook(({ baseBranch, headSha }: { baseBranch: string; headSha: string }) => usePullRequestFiles(address, headSha, baseBranch, true), {
+            initialProps: { baseBranch: "main", headSha: "a".repeat(40) },
+            wrapper,
+        });
+    };
+
+    it("stops showing the list kept on screen at once when the connection is ended, while the replacement read is pending", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce(page("old.ts")).mockImplementationOnce(async () => await new Promise(() => {}));
+
+        const client = new QueryClient();
+        const { rerender, result } = mountOnHeadA(client);
+
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "old.ts" }] }));
+        rerender({ baseBranch: "main", headSha: "b".repeat(40) });
+
+        expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "old.ts" }] });
+
+        // What disconnecting a connector does: end the grant, then purge the cache.
+        act(() => {
+            endDevelopGrant();
+            client.removeQueries({ queryKey: ["develop"] });
+        });
+
+        expect(result.current.data).toBeUndefined();
+    });
+
+    it("drops the earlier list and reports no access when the new head's read is rejected with a coded FORBIDDEN", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce(page("old.ts")).mockRejectedValueOnce(Object.assign(new Error("forbidden"), { code: "FORBIDDEN" }));
+
+        const { rerender, result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "old.ts" }] }));
+        rerender({ baseBranch: "main", headSha: "b".repeat(40) });
+        await waitFor(() => expect(result.current.failure).toBe("forbidden"));
+
+        expect(result.current.data).toBeUndefined();
+    });
+
+    const denial = () => Object.assign(new Error("forbidden"), { code: "FORBIDDEN" });
+
+    it("does not bring the earlier list back while Try again reads after a coded FORBIDDEN", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce(page("old.ts"))
+            .mockRejectedValueOnce(denial())
+            .mockImplementationOnce(async () => await new Promise(() => {}));
+
+        const { rerender, result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "old.ts" }] }));
+        rerender({ baseBranch: "main", headSha: "b".repeat(40) });
+        await waitFor(() => expect(result.current.failure).toBe("forbidden"));
+
+        act(() => {
+            void result.current.retry();
+        });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(3));
+
+        expect(result.current.data).toBeUndefined();
+    });
+
+    it("does not stand the earlier list in for the next head's read after a coded FORBIDDEN", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce(page("old.ts"))
+            .mockRejectedValueOnce(denial())
+            .mockImplementationOnce(async () => await new Promise(() => {}));
+
+        const { rerender, result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "old.ts" }] }));
+        rerender({ baseBranch: "main", headSha: "b".repeat(40) });
+        await waitFor(() => expect(result.current.failure).toBe("forbidden"));
+        rerender({ baseBranch: "main", headSha: "c".repeat(40) });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(3));
+
+        expect(result.current.data).toBeUndefined();
+    });
+
+    it("keeps the earlier list when the new head's read throws something that is not a denial", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce(page("old.ts")).mockRejectedValueOnce(Object.assign(new Error("slow"), { code: "INTERNAL_SERVER_ERROR" }));
+
+        const { rerender, result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "old.ts" }] }));
+        rerender({ baseBranch: "main", headSha: "b".repeat(40) });
+        await waitFor(() => expect(result.current.failure).toBe("host_error"));
+
+        expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "old.ts" }] });
+    });
+
+    it("reads again when only the base branch changes, and keeps the earlier comparison's list, named by its base, while it loads", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce(page("old.ts")).mockImplementationOnce(async () => await new Promise(() => {}));
+
+        const { rerender, result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.loadedBaseBranch).toBe("main"));
+        await waitFor(() => expect(result.current.isFetching).toBe(false));
+        rerender({ baseBranch: "release", headSha: "a".repeat(40) });
+
+        expect(getFiles).toHaveBeenCalledTimes(2);
+        expect(result.current.loadedHeadSha).toBe("a".repeat(40));
+        expect(result.current.loadedBaseBranch).toBe("main");
+    });
+
+    it("hides every page, and restarts at page one on Try again, when a later page is refused as forbidden after an earlier one was listed", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ ...page("old.ts"), hasMore: true })
+            .mockResolvedValueOnce({ status: "forbidden" })
+            .mockImplementationOnce(async () => await new Promise(() => {}));
+
+        const { result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(result.current.failure).toBe("forbidden"));
+
+        expect(result.current.data).toBeUndefined();
+
+        act(() => {
+            void result.current.retry();
+        });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(3));
+
+        expect(getFiles).toHaveBeenLastCalledWith({ ...address, page: 1 });
+        expect(result.current.data).toBeUndefined();
+    });
+
+    it("hides the earlier head's pages when the replacement read is answered as needing a new sign-in, though no page of it succeeded before", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce(page("old.ts")).mockResolvedValueOnce({ status: "needs_reconnect" });
+
+        const { rerender, result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "old.ts" }] }));
+        rerender({ baseBranch: "main", headSha: "b".repeat(40) });
+        await waitFor(() => expect(result.current.failure).toBe("needs_reconnect"));
+
+        expect(result.current.data).toBeUndefined();
+    });
+
+    it("does not bring a cached comparison's patches back when the pull request is retargeted back to it after a denial", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce(page("old.ts"))
+            .mockResolvedValueOnce({ status: "forbidden" })
+            // The read after the retarget back never answers.
+            .mockImplementationOnce(async () => await new Promise(() => {}));
+
+        const { rerender, result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "old.ts" }] }));
+        rerender({ baseBranch: "release", headSha: "a".repeat(40) });
+        await waitFor(() => expect(result.current.failure).toBe("forbidden"));
+        rerender({ baseBranch: "main", headSha: "a".repeat(40) });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(3));
+
+        expect(result.current.data).toBeUndefined();
+    });
+
+    it("does not show the pages read before a coded FORBIDDEN on a later page when the tab is mounted again and its read fails some other way", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ ...page("old.ts"), hasMore: true })
+            .mockRejectedValueOnce(denial())
+            .mockRejectedValueOnce(new Error("offline"));
+
+        const client = new QueryClient();
+        const { result: firstResult, unmount } = mountOnHeadA(client);
+
+        await waitFor(() => expect(firstResult.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await firstResult.current.fetchNextPage();
+        });
+        await waitFor(() => expect(firstResult.current.failure).toBe("forbidden"));
+        unmount();
+
+        const { result: secondResult } = mountOnHeadA(client);
+
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(3));
+        await waitFor(() => expect(secondResult.current.failure).toBe("host_error"));
+
+        expect(secondResult.current.data).toBeUndefined();
+    });
+
+    it("reports the latest retry's own answer, not the denial's notice, when Try again turns a reconnect refusal into a rate limit", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce({ status: "needs_reconnect" }).mockResolvedValueOnce({ status: "rate_limited" });
+
+        const { result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.failure).toBe("needs_reconnect"));
+        act(() => {
+            void result.current.retry();
+        });
+        await waitFor(() => expect(result.current.failure).toBe("rate_limited"));
+    });
+
+    it("pauses the read again, and keeps the latest notice, when Try again is refused with another coded denial", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockRejectedValueOnce(Object.assign(new Error("forbidden"), { code: "FORBIDDEN" }))
+            .mockRejectedValueOnce(Object.assign(new Error("unauthorized"), { code: "UNAUTHORIZED" }))
+            .mockImplementation(async () => await new Promise(() => {}));
+
+        const { rerender, result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.failure).toBe("forbidden"));
+        act(() => {
+            void result.current.retry();
+        });
+        await waitFor(() => expect(result.current.failure).toBe("signed_out"));
+
+        // Nothing here asks the host again: only Try again does, and the notice stays the latest one.
+        rerender({ baseBranch: "main", headSha: "a".repeat(40) });
+
+        expect(getFiles).toHaveBeenCalledTimes(2);
+        expect(result.current.failure).toBe("signed_out");
+    });
+
+    it("reports a coded UNAUTHORIZED as the session having ended, not as the host refusing access", async () => {
+        getFiles.mockReset();
+        getFiles.mockRejectedValueOnce(Object.assign(new Error("unauthorized"), { code: "UNAUTHORIZED" }));
+
+        const { result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.failure).toBe("signed_out"));
+
+        expect(result.current.data).toBeUndefined();
+    });
+
+    it("reads the commit list again for another head, and shows nothing of the earlier head's list while it loads", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ commits: [{ sha: "c1" }], hasMore: false, page: 1, status: "ok" })
+            .mockImplementationOnce(async () => await new Promise(() => {}));
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { rerender, result } = renderHook(
+            ({ baseBranch, headSha }: { baseBranch: string; headSha: string }) => usePullRequestCommits(address, headSha, baseBranch, true),
+            { initialProps: { baseBranch: "main", headSha: "a".repeat(40) }, wrapper },
+        );
+
+        await waitFor(() => expect(result.current.data?.pages).toHaveLength(1));
+        rerender({ baseBranch: "main", headSha: "b".repeat(40) });
+
+        expect(getFiles).toHaveBeenCalledTimes(2);
+        expect(result.current.data).toBeUndefined();
+    });
+
+    it("reads the commit list again when only the base branch changes, so a retarget never offers a commit it left out", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ commits: [{ sha: "c1" }], hasMore: false, page: 1, status: "ok" })
+            .mockImplementationOnce(async () => await new Promise(() => {}));
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { rerender, result } = renderHook(({ baseBranch }: { baseBranch: string }) => usePullRequestCommits(address, "a".repeat(40), baseBranch, true), {
+            initialProps: { baseBranch: "main" },
+            wrapper,
+        });
+
+        await waitFor(() => expect(result.current.data?.pages).toHaveLength(1));
+        rerender({ baseBranch: "release" });
+
+        expect(getFiles).toHaveBeenCalledTimes(2);
+        expect(result.current.data).toBeUndefined();
+    });
+
+    it("lists a page under the comparison the host says it read, not the one asked for, so it is not taken for the current patch", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce({ ...page("old.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "z".repeat(40) } });
+
+        const { result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.data?.pages).toHaveLength(1));
+
+        expect(result.current.loadedHeadSha).toBe("z".repeat(40));
+        expect(result.current.loadedHeadSha).not.toBe("a".repeat(40));
+    });
+
+    it("does not combine pages read at different comparisons: it starts over at page one", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ ...page("one.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) }, hasMore: true })
+            .mockResolvedValueOnce({ ...page("two.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "y".repeat(40) }, page: 2 })
+            .mockImplementation(async () => await new Promise(() => {}));
+
+        const { result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(3));
+
+        expect(getFiles).toHaveBeenLastCalledWith({ ...address, page: 1 });
+    });
+
+    it("starts over at page one when only the base commit changes between pages", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ ...page("one.ts"), comparison: { baseBranch: "main", baseSha: "s1", headSha: "a".repeat(40) }, hasMore: true })
+            .mockResolvedValueOnce({ ...page("two.ts"), comparison: { baseBranch: "main", baseSha: "s2", headSha: "a".repeat(40) }, page: 2 })
+            .mockImplementation(async () => await new Promise(() => {}));
+
+        const { result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(3));
+
+        expect(getFiles).toHaveBeenLastCalledWith({ ...address, page: 1 });
+    });
+
+    it("reports the refusal, and returns no patches, when page one was read at another revision and page two is forbidden", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ ...page("one.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "z".repeat(40) }, hasMore: true })
+            .mockResolvedValueOnce({ status: "forbidden" })
+            .mockImplementation(async () => await new Promise(() => {}));
+
+        const { result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(result.current.failure).toBe("forbidden"));
+
+        expect(result.current.data).toBeUndefined();
+        expect(getFiles).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads the commit list again when only the base commit changes", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ commits: [{ sha: "c1" }], hasMore: false, page: 1, status: "ok" })
+            .mockImplementationOnce(async () => await new Promise(() => {}));
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { rerender, result } = renderHook(({ baseSha }: { baseSha: string }) => usePullRequestCommits(address, "a".repeat(40), "main", true, baseSha), {
+            initialProps: { baseSha: "s1" },
+            wrapper,
+        });
+
+        await waitFor(() => expect(result.current.data?.pages).toHaveLength(1));
+        rerender({ baseSha: "s2" });
+
+        expect(getFiles).toHaveBeenCalledTimes(2);
+        expect(result.current.data).toBeUndefined();
+    });
+});

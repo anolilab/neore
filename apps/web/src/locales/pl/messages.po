@@ -3966,6 +3966,14 @@ msgstr "Zarchiwizowany czat nie może rozpocząć czatu bocznego."
 msgid "An attached image was not accepted. Remove it or attach a PNG, JPEG, WebP or GIF image."
 msgstr "Załączony obraz nie został zaakceptowany. Usuń go lub dołącz obraz PNG, JPEG, WebP lub GIF."
 
+#: src/features/develop/components/files-tab.tsx
+msgid "An earlier revision is shown; the latest could not be loaded."
+msgstr "Wyświetlana jest wcześniejsza rewizja; nie udało się załadować najnowszej."
+
+#: src/features/develop/components/files-tab.tsx
+msgid "An earlier revision is shown while the latest loads…"
+msgstr "Wyświetlana jest wcześniejsza wersja, dopóki nie załaduje się najnowsza…"
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "An Encrypt Key is required: Feishu only signs events when one is set, and unsigned events are refused."
 msgstr "Wymagany jest Encrypt Key: Feishu podpisuje zdarzenia tylko wtedy, gdy jest ustawiony, a niepodpisane zdarzenia są odrzucane."
@@ -7806,6 +7814,10 @@ msgstr "Komentarz do pliku"
 msgid "Comment on line {0}"
 msgstr "Komentarz do wiersza {0}"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Comment on line {line} of {path}"
+msgstr "Komentarz do wiersza {line} w pliku {path}"
+
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on lines {rangeLabel}"
 msgstr "Komentarz do wierszy {rangeLabel}"
@@ -7824,6 +7836,10 @@ msgstr "Komentarze"
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "Comments for the agent"
 msgstr "Komentarze dla agenta"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Comments whose original comparison could not be verified"
+msgstr "Komentarze, których pierwotnego porównania nie udało się zweryfikować"
 
 #: src/features/marketing/data/models-data.ts
 msgid "commercial"
@@ -8978,6 +8994,24 @@ msgstr "Kopiuj ostatni blok kodu"
 msgid "Copy Last Code Block"
 msgstr "Kopiuj ostatni blok kodu"
 
+#. placeholder {0}: check.name
+#: src/features/develop/components/checks-tab.tsx
+msgid "Copy link to {0}"
+msgstr "Kopiuj link do {0}"
+
+#. placeholder {0}: shortSha(commit.sha)
+#: src/features/develop/components/commits-tab.tsx
+msgid "Copy link to commit {0}"
+msgstr "Kopiuj link do commitu {0}"
+
+#: src/features/develop/components/copy-link-button.tsx
+msgid "Copy link to the new file, line {line}"
+msgstr "Kopiuj link do nowego pliku, wiersz {line}"
+
+#: src/features/develop/components/copy-link-button.tsx
+msgid "Copy link to the old file, line {line}"
+msgstr "Kopiuj link do starego pliku, wiersz {line}"
+
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 msgid "Copy message"
 msgstr "Kopiuj wiadomość"
@@ -9256,6 +9290,10 @@ msgstr "Nie udało się skopiować automatycznie. Link zaproszenia: {inviteLink}
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Could not copy automatically. Public link: {publicLink}"
 msgstr "Nie udało się skopiować automatycznie. Link publiczny: {publicLink}"
+
+#: src/features/develop/components/copy-link-button.tsx
+msgid "Could not copy the link"
+msgstr "Nie udało się skopiować linku"
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Could not copy the prompt"
@@ -20030,6 +20068,7 @@ msgstr "Link aktywny do {expiresAt}"
 msgid "Link at most {MAX_PULL_REQUESTS_PER_ATTACH} pull requests at a time."
 msgstr "Łącz co najwyżej {MAX_PULL_REQUESTS_PER_ATTACH} pull requestów naraz."
 
+#: src/features/develop/components/copy-link-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Link copied"
 msgstr "Skopiowano link"
@@ -36397,6 +36436,14 @@ msgstr "Myślenie..."
 msgid "Thinking…"
 msgstr "Myślenie…"
 
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This comment is on a line of the old file under another base branch, so it cannot be added here. Copy its text and comment again on the current diff."
+msgstr "Ten komentarz dotyczy wiersza starego pliku w innej gałęzi bazowej, więc nie można go tu dodać. Skopiuj jego tekst i skomentuj ponownie w bieżącym diffie."
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This comment was written on an earlier revision, and your review is on another one. Copy its text and comment again on the current diff."
+msgstr "Ten komentarz powstał we wcześniejszej rewizji, a Twoja recenzja dotyczy innej. Skopiuj jego tekst i skomentuj ponownie w bieżącym diffie."
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is still a draft."
 msgstr "Ten {requestNoun} jest nadal wersją roboczą."
@@ -38612,6 +38659,10 @@ msgstr "Nieprzeczytane"
 #: src/features/canvas/canvas-panel.tsx
 msgid "Unsaved changes"
 msgstr "Niezapisane zmiany"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Unsaved comments on files this list shows no diff for"
+msgstr "Niezapisane komentarze do plików, dla których ta lista nie pokazuje różnic"
 
 #: src/features/chat/split/pane-tab-strip.tsx
 msgid "Unsent draft"
@@ -41223,6 +41274,10 @@ msgstr "Osiągnięto limit żądań. Spróbuj ponownie za {minutes, plural, one 
 msgid "You've successfully joined the thread. Redirecting..."
 msgstr "Dołączono do wątku. Przekierowywanie..."
 
+#: src/features/develop/components/review-diff.tsx
+msgid "Your comments on lines of the old file: the comparison they were written against could not be verified, so they are not placed on a line"
+msgstr "Twoje komentarze do wierszy starego pliku: nie udało się zweryfikować porównania, względem którego powstały, więc nie są umieszczone przy wierszu"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "Your {hostLabel} sign-in has expired. Connect it again."
 msgstr "Logowanie do {hostLabel} wygasło. Połącz je ponownie."
@@ -41321,6 +41376,14 @@ msgstr "Twoje czaty i wybrane boty"
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Your clicks, typing and scrolling in the view go to the browser. The agent waits until you hand it back."
 msgstr "Twoje kliknięcia, wpisywanie i przewijanie w podglądzie trafiają do przeglądarki. Agent czeka, aż ją oddasz."
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your comments from an earlier revision ({earlierCommit}); their line numbers refer to that revision, not to this diff"
+msgstr "Twoje komentarze z wcześniejszej rewizji ({earlierCommit}); ich numery wierszy odnoszą się do tej rewizji, a nie do tego diffa"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your comments on lines of the old file were written against another base branch; their line numbers refer to that comparison, not to this diff"
+msgstr "Twoje komentarze do wierszy starego pliku powstały względem innej gałęzi bazowej; ich numery wierszy odnoszą się do tamtego porównania, a nie do tego diffu"
 
 #: src/features/develop/components/review-diff.tsx
 msgid "Your comments on lines this diff does not show"
@@ -41672,6 +41735,14 @@ msgstr "Twoja strefa czasowa (identyfikator strefy IANA)."
 #: src/features/auth/components/settings/account/update-username-card.tsx
 msgid "Your unique username for your account"
 msgstr "Twoja unikalna nazwa użytkownika"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Your unsaved comment on line {line} of {path} was written on an earlier revision ({commit}); this change shows no diff for that file now"
+msgstr "Twój niezapisany komentarz do wiersza {line} w pliku {path} powstał we wcześniejszej rewizji ({commit}); ta zmiana nie pokazuje już różnic dla tego pliku"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your unsaved comment on line {strandedLine} was written on an earlier revision ({strandedCommit}); this diff no longer shows that line"
+msgstr "Twój niezapisany komentarz do wiersza {strandedLine} powstał we wcześniejszej rewizji ({strandedCommit}); ten diff nie pokazuje już tego wiersza"
 
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Your unsaved version"

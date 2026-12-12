@@ -10,18 +10,21 @@ import { Checkbox } from "@neore/ui/components/checkbox";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
 import { ChevronRight } from "lucide-react";
-import type { Dispatch, SetStateAction } from "react";
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import type { ComponentProps, Dispatch, SetStateAction } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { countViewed, viewedStatesOf } from "../lib/review";
 import type { PullRequestAddress } from "../lib/use-develop";
-import { usePullRequestFiles } from "../lib/use-develop";
+import { useDevelopUser, usePullRequestFiles } from "../lib/use-develop";
 import { useReviewActions, useReviewDraft, useReviewThreads, useViewedFiles } from "../lib/use-review";
 import type { WriteResult } from "../lib/use-review-messages";
 import { useReviewMessages } from "../lib/use-review-messages";
 import DiffView from "./diff-view";
+import { createDraftEditStore, DraftEditsContext } from "./draft-edits";
 import type { ReadFailureStatus } from "./failure-notice";
 import FailureNotice from "./failure-notice";
+import NewCommentCard, { useNewComments } from "./new-comment-card";
+import { createNewCommentStore, NewCommentsContext } from "./new-comment-session";
 import type { DraftCommentEntry } from "./review-diff";
 import ReviewDiff, { DraftComment } from "./review-diff";
 import ReviewThreadCard from "./review-thread";
@@ -38,9 +41,27 @@ interface FileEntry {
 
 interface ReviewContext {
     address: PullRequestAddress;
+    /** The pull request's current base branch, which a line link on the host's page is only right for while the patch was compared with it. */
+    baseBranch: string;
+    /** The base branch's current commit, when the pull request detail names it. */
+    baseSha: string | undefined;
     capabilities: HostCapabilityReportInput;
+    /** The commit a pending comment is edited against: the draft's own, which the host refuses to change once it holds comments. */
+    draftCommitId: string;
+    /** Hands keyboard focus to the files list itself, which outlasts any one file's row. */
+    focusList: () => void;
+    /** The pull request's current head, which can be ahead of `patchSha` while a push loads. */
     headSha: string;
     hostLabel: string;
+    /** The base branch the listed patches were compared with. */
+    patchBase: string;
+    /** The base commit the listed patches were verified at, `undefined` when they were not verified. */
+    patchBaseSha: string | undefined;
+    /** The head commit the listed patches were requested for: a new comment is made against it, which can trail `headSha` while a push loads. */
+    patchSha: string;
+    pullUrl: string;
+    /** The commit the review is fixed at once it holds comments, `undefined` before. */
+    reviewCommitId: string | undefined;
 }
 
 /** Everything the review adds to one file's row. Each is stable while its own data is, so a row is drawn again only when it changed. */
@@ -52,6 +73,10 @@ interface FileReview {
     viewed: ViewedState | undefined;
     viewedPending: boolean;
 }
+
+/** The comment, with the base branch its old-side line number belongs to when that is known. */
+const withBase = (comment: DraftCommentEntry, saved: { base: string; baseSha: string | undefined } | undefined): DraftCommentEntry =>
+    saved === undefined ? comment : { ...comment, base: saved.base, baseSha: saved.baseSha };
 
 /** A row's identity in the list: a rename is its own row. */
 const fileKeyOf = (file: FileEntry): string => `${file.previousPath ?? ""}→${file.path}`;
@@ -190,6 +215,42 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
     const panelId = useId();
     const row = useRef<HTMLLIElement>(null);
     const toggle = useRef<HTMLButtonElement>(null);
+    // A line's copy control that held focus goes when the patch stops being the current revision's: focus goes to this row's own button,
+    // and the browser scrolls it into view when it is off screen, so the reviewer can see where focus went.
+    // When the whole row goes (a refresh removed the file) its button goes too: the list container is what survives.
+    const going = useRef(false);
+
+    const { focusList } = context;
+    const latestFocusList = useRef(focusList);
+
+    useLayoutEffect(() => {
+        latestFocusList.current = focusList;
+    });
+
+    useLayoutEffect(() => {
+        going.current = false;
+
+        const button = toggle.current;
+
+        return () => {
+            going.current = true;
+
+            // The row's own button holds focus as the row goes: the list is what is left.
+            if (button !== null && document.activeElement === button) {
+                latestFocusList.current();
+            }
+        };
+    }, []);
+
+    const focusToggle = useCallback(() => {
+        if (going.current) {
+            focusList();
+
+            return;
+        }
+
+        toggle.current?.focus();
+    }, [focusList]);
 
     useEffect(() => {
         if (!wanted) {
@@ -221,6 +282,9 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
     const viewedEnabled = isHostCapabilityAvailable(context.capabilities, "review.viewedMarks");
     const checkboxId = useId();
     const reviewable = isHostCapabilityAvailable(context.capabilities, "review.lineComments");
+    // The viewed mark is about the diff this row shows: while it is an earlier head's or another base branch's, a mark could name changes
+    // the reviewer has not seen. The state already known stays readable.
+    const comparisonCurrent = context.patchSha === context.headSha && context.patchBase === context.baseBranch && context.patchBaseSha === context.baseSha;
 
     return (
         <li className="border-border/50 border-b last:border-b-0" ref={row}>
@@ -256,9 +320,13 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                     <div className="border-border/50 flex shrink-0 items-center gap-2 self-stretch border-l px-4">
                         <Checkbox
                             checked={review.viewed === "viewed"}
-                            disabled={review.viewedPending}
+                            disabled={review.viewedPending || !comparisonCurrent}
                             id={checkboxId}
-                            onCheckedChange={(checked) => review.onToggleViewed(file.path, checked)}
+                            onCheckedChange={(checked) => {
+                                if (comparisonCurrent) {
+                                    review.onToggleViewed(file.path, checked);
+                                }
+                            }}
                         />
                         <label className="text-xs" htmlFor={checkboxId}>
                             {review.viewed === "changed" ? t`Viewed (changed since)` : t`Viewed`}
@@ -270,17 +338,39 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                 {open && showDiff && file.patch !== null && reviewable && (
                     <ReviewDiff
                         address={context.address}
+                        baseBranch={context.baseBranch}
+                        baseSha={context.baseSha}
                         capabilities={context.capabilities}
                         draftComments={review.draftComments}
+                        draftCommitId={context.draftCommitId}
                         headSha={context.headSha}
                         hostLabel={context.hostLabel}
                         locked={review.locked}
+                        onLinkFocusLost={focusToggle}
                         patch={file.patch}
+                        patchBase={context.patchBase}
+                        patchBaseSha={context.patchBaseSha}
+                        patchSha={context.patchSha}
                         path={file.path}
+                        pullUrl={context.pullUrl}
+                        reviewCommitId={context.reviewCommitId}
                         threads={review.threads}
                     />
                 )}
-                {open && showDiff && file.patch !== null && !reviewable && <DiffView patch={file.patch} />}
+                {open && showDiff && file.patch !== null && !reviewable && (
+                    <DiffView
+                        baseBranch={context.baseBranch}
+                        baseSha={context.baseSha}
+                        headSha={context.headSha}
+                        onLinkFocusLost={focusToggle}
+                        patch={file.patch}
+                        patchBase={context.patchBase}
+                        patchBaseSha={context.patchBaseSha}
+                        patchSha={context.patchSha}
+                        path={file.path}
+                        pullUrl={context.pullUrl}
+                    />
+                )}
                 {open &&
                     !(showDiff && file.patch !== null && reviewable) &&
                     review.threads.map((thread) => (
@@ -298,7 +388,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         <DraftComment
                             address={context.address}
                             comment={comment}
-                            headSha={context.headSha}
+                            commitId={context.draftCommitId}
                             hostLabel={context.hostLabel}
                             key={comment.id}
                             locked={review.locked}
@@ -315,8 +405,10 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
 const FileRow = memo(FileRowView, sameRowProps);
 
 /** Every file the host will list, page by page, and how many it will not. */
-const FilesTab = ({
+const FilesTabContent = ({
     address,
+    baseBranch,
+    baseSha,
     capabilities,
     fileCount,
     fileLimit,
@@ -324,9 +416,16 @@ const FilesTab = ({
     headSha,
     hostLabel,
     leftOut,
+    newCommentStore,
+    pullUrl,
     showDiff,
 }: {
     address: PullRequestAddress;
+    /** The branch the pull request merges into: the patches are read, and a line link is valid, per head and base. */
+    baseBranch: string;
+    /** The base branch's current commit, when the pull request detail names it. */
+    // eslint-disable-next-line sonarjs/no-redundant-optional -- callers hand over a value that may be undefined
+    baseSha?: string | undefined;
     capabilities: HostCapabilityReportInput;
     fileCount: number;
     fileLimit: number;
@@ -334,11 +433,15 @@ const FilesTab = ({
     headSha: string;
     hostLabel: string;
     leftOut: number;
+    /** The new comments being written, which outlive the diffs that show them. */
+    newCommentStore: ReturnType<typeof createNewCommentStore>;
+    /** The pull request's own page on the host, which a diff line's link is built from. */
+    pullUrl: string;
     showDiff: boolean;
 }) => {
     const { t } = useLingui();
     const messages = useReviewMessages(hostLabel);
-    const files = usePullRequestFiles(address, true);
+    const files = usePullRequestFiles(address, headSha, baseBranch, true, baseSha ?? "");
     const reviewable = isHostCapabilityAvailable(capabilities, "review.lineComments");
     const viewedEnabled = isHostCapabilityAvailable(capabilities, "review.viewedMarks");
     const draft = useReviewDraft(reviewable ? address : undefined);
@@ -350,7 +453,11 @@ const FilesTab = ({
     const [viewedPending, setViewedPending] = useState<ReadonlySet<string>>(new Set());
     const viewedStates = useMemo(() => viewedStatesOf(viewed.data?.pages ?? []), [viewed.data]);
     const loadedThreads = useMemo(() => (threads.data?.pages ?? []).flatMap((page) => (page.status === "ok" ? page.threads : [])), [threads.data]);
-    const draftComments = draft.data?.comments ?? NONE;
+    const loadedDraftComments = draft.data?.comments ?? NONE;
+    const listRoot = useRef<HTMLDivElement>(null);
+    const focusList = useCallback(() => {
+        listRoot.current?.focus();
+    }, []);
 
     // The host's pages are bounded by its own ceilings, so reading them to the end is bounded too.
     // A page that failed stays failed: asking again at once would only spend the read budget.
@@ -364,7 +471,6 @@ const FilesTab = ({
         }
     }, [threads, viewed]);
     const { fetchNextPage, hasNextPage, isFetchingNextPage } = files;
-    const pages = files.data?.pages ?? NONE;
     // Pages are read one after another, so a push in between can move a file onto a second page: keep its first place.
     const listed = useMemo(
         () => [
@@ -373,10 +479,42 @@ const FilesTab = ({
         [files.data],
     );
     const threadGroups = useMemo(() => groupByFile(listed, loadedThreads), [listed, loadedThreads]);
+    const patchSha = files.loadedHeadSha;
+    const patchBase = files.loadedBaseBranch;
+    const patchBaseSha = files.loadedBaseSha;
+    // The draft keeps the commit its comments were written at (not the page's head), and an edit on any other is refused.
+    const draftCommitId = draft.data?.commitId ?? patchSha;
+    // The commit a review is fixed at, only once it holds comments: a draft row with none does not hold a new comment to its commit.
+    const reviewCommitId = draft.data && draft.data.comments.length > 0 ? draft.data.commitId : undefined;
+    // The base branch an old-side comment's line number belongs to is known only for a comment saved from this view, by the id the host
+    // gave it (it can arrive after the draft shows the comment). The host keeps no base for a draft, so any other old-side comment has
+    // none known and is listed apart, never placed by guessing from the diff on screen.
+    const savedBases = useSyncExternalStore(newCommentStore.subscribe, newCommentStore.getSavedBases, newCommentStore.getSavedBases);
+    const draftComments = useMemo(
+        // Only an old-side line number depends on the base branch: the other comments stay the very objects the draft holds, so a new
+        // comment on one file does not draw the others again.
+        () => loadedDraftComments.map((comment) => (comment.side === "old" ? withBase(comment, savedBases.get(comment.id)) : comment)),
+        [loadedDraftComments, savedBases],
+    );
     const draftGroups = useMemo(() => groupByFile(listed, draftComments), [listed, draftComments]);
+
     const context = useMemo(() => {
-        return { address, capabilities, headSha, hostLabel };
-    }, [address, capabilities, headSha, hostLabel]);
+        return {
+            address,
+            baseBranch,
+            baseSha,
+            capabilities,
+            draftCommitId,
+            focusList,
+            headSha,
+            hostLabel,
+            patchBase,
+            patchBaseSha,
+            patchSha,
+            pullUrl,
+            reviewCommitId,
+        };
+    }, [address, baseBranch, baseSha, capabilities, draftCommitId, focusList, headSha, hostLabel, patchBase, patchBaseSha, patchSha, pullUrl, reviewCommitId]);
     const { mutateAsync: setViewedMark } = actions.setViewed;
     const onToggleViewed = useCallback(
         (path: string, next: boolean) => {
@@ -384,7 +522,8 @@ const FilesTab = ({
         },
         [messages, setViewedMark],
     );
-    const failure = failureOf(pages, files.isError);
+    const { failure } = files;
+    const newComments = useNewComments(newCommentStore);
     const reviewFailure = failureOf(threads.data?.pages ?? [], threads.isError) ?? failureOf(viewed.data?.pages ?? [], viewed.isError);
 
     // Keep loading until the host has nothing more to list: the pages are bounded by the host's own ceiling.
@@ -394,7 +533,65 @@ const FilesTab = ({
         }
     }, [failure, fetchNextPage, hasNextPage, isFetchingNextPage]);
 
-    if (files.isPending) {
+    const loading = !failure && (hasNextPage || isFetchingNextPage);
+    // A new comment whose file this list shows no diff for (it left the changed files, or came back without a patch) is not lost: it is
+    // kept apart, with the revision it was written on, until it is saved or discarded. Not judged while the pages are still arriving.
+    const hostsDiff = new Set(listed.flatMap((file) => (showDiff && reviewable && file.patch !== null ? [file.path] : [])));
+    // A listing that stopped on a failed page is no proof that a file has no diff: it is judged only when every page is in.
+    const incomplete = failure !== undefined || hasNextPage || isFetchingNextPage;
+    const unhosted = incomplete ? NONE : newComments.filter((comment) => !hostsDiff.has(comment.path));
+    // Only while pages are still arriving is the judgement held back: once the listing has stopped (even on a failed page) a comment
+    // whose file it does not show is offered apart, though it is not detached for good until the listing is complete.
+    const shownApart = loading ? NONE : newComments.filter((comment) => !hostsDiff.has(comment.path));
+    const unhostedPaths = unhosted.map((comment) => comment.path).join("\u{0}");
+
+    // Shown apart once, apart for good: the file may come back with unrelated code at the same line.
+    useEffect(() => {
+        const paths = unhostedPaths === "" ? [] : unhostedPaths.split("\u{0}");
+
+        for (const path of paths) {
+            newCommentStore.detach(path);
+        }
+    }, [newCommentStore, unhostedPaths]);
+
+    // A comment shown apart is edited, saved or cancelled from here whatever the listing is doing, even when it stopped on a failed page.
+    const apartSection =
+        shownApart.length > 0 ? (
+            <section aria-label={t`Unsaved comments on files this list shows no diff for`} className="space-y-2">
+                {shownApart.map(({ base, baseSha: openedBaseSha, line, path, sha }) => {
+                    const commit = sha.slice(0, 7);
+
+                    return (
+                        <div key={path}>
+                            <p className="text-muted-foreground font-mono text-xs">
+                                {t`Your unsaved comment on line ${line} of ${path} was written on an earlier revision (${commit}); this change shows no diff for that file now`}
+                            </p>
+                            <div className="surface-raised text-foreground mt-1 max-w-3xl rounded-xl p-3 text-sm">
+                                <NewCommentCard
+                                    address={address}
+                                    base={base}
+                                    baseSha={openedBaseSha}
+                                    commitId={sha}
+                                    currentBase={baseBranch}
+                                    currentBaseSha={baseSha}
+                                    currentHead={headSha}
+                                    draftCommitId={reviewCommitId}
+                                    hostLabel={hostLabel}
+                                    label={t`Comment on line ${line} of ${path}`}
+                                    onDismiss={() => listRoot.current?.focus()}
+                                    path={path}
+                                    store={newCommentStore}
+                                    submitLabel={t`Add to review`}
+                                />
+                            </div>
+                        </div>
+                    );
+                })}
+            </section>
+        ) : null;
+
+    // A read started again (Try again) leaves the list on screen: only a tab with nothing to show waits behind a placeholder.
+    if (files.isPending && files.data === undefined) {
         return <Skeleton aria-label={t`Loading files`} className="h-24 w-full rounded-xl" role="status" />;
     }
 
@@ -407,14 +604,14 @@ const FilesTab = ({
     // A later page that fails leaves the earlier ones on screen, with the failure below them.
     if (failure && listed.length === 0) {
         return (
-            <div className="space-y-3">
+            <div className="space-y-3" ref={listRoot} tabIndex={-1}>
+                {apartSection}
                 <FailureNotice label={hostLabel} status={failure} />
                 {retryButton}
             </div>
         );
     }
 
-    const loading = !failure && (hasNextPage || isFetchingNextPage);
     const strayThreads = threadGroups.stray;
     const strayDrafts = draftGroups.stray;
     const viewedCount = countViewed(
@@ -423,7 +620,7 @@ const FilesTab = ({
     );
 
     return (
-        <div className="space-y-3">
+        <div className="space-y-3" ref={listRoot} tabIndex={-1}>
             {/* Screen readers hear the start and the final count only; the running count below is for the eye. */}
             <p className="sr-only" role="status">
                 {loading ? t`Loading files…` : <Plural one="# file" other="# files" value={listed.length} />}
@@ -437,6 +634,14 @@ const FilesTab = ({
                     <Plural one="# file" other="# files" value={listed.length} />
                 )}
             </p>
+            {/* A push moved the head: the list kept on screen is the earlier revision's, until the new one has loaded. */}
+            {(patchSha !== headSha || patchBase !== baseBranch || patchBaseSha !== baseSha) && (
+                <p className="text-muted-foreground font-mono text-xs" role="note">
+                    {files.isFetching || hasNextPage
+                        ? t`An earlier revision is shown while the latest loads…`
+                        : t`An earlier revision is shown; the latest could not be loaded.`}
+                </p>
+            )}
             {leftOut > 0 && (
                 <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="note">
                     {t`The host lists at most ${plural(fileLimit, { one: "# file", other: "# files" })} for one change. ${plural(leftOut, { one: "# more is not shown here.", other: "# more are not shown here." })}`}
@@ -479,7 +684,7 @@ const FilesTab = ({
                         <DraftComment
                             address={address}
                             comment={comment}
-                            headSha={headSha}
+                            commitId={draftCommitId}
                             hostLabel={hostLabel}
                             key={comment.id}
                             locked={draft.data?.submitting === true}
@@ -487,6 +692,7 @@ const FilesTab = ({
                     ))}
                 </section>
             )}
+            {apartSection}
             {failure && (
                 <>
                     <FailureNotice label={hostLabel} status={failure} />
@@ -501,6 +707,31 @@ const FilesTab = ({
             )}
         </div>
     );
+};
+
+/**
+ * The pending comments being edited and the new comments being written are kept above the list: a push can move a card to another
+ * place in it (under its line, or apart as an earlier revision's), or drop the file's diff, which mounts the card again or removes it: the
+ * text in progress (and a save under way and its result) is read from here. They belong to one account and pull request, so another
+ * one starts with none.
+ */
+const FilesTabScope = (props: Omit<ComponentProps<typeof FilesTabContent>, "newCommentStore">) => {
+    const [draftEdits] = useState(createDraftEditStore);
+    const [newComments] = useState(createNewCommentStore);
+
+    return (
+        <DraftEditsContext value={draftEdits}>
+            <NewCommentsContext value={newComments}>
+                <FilesTabContent {...props} newCommentStore={newComments} />
+            </NewCommentsContext>
+        </DraftEditsContext>
+    );
+};
+
+const FilesTab = ({ address, ...props }: Omit<ComponentProps<typeof FilesTabContent>, "newCommentStore">) => {
+    const userId = useDevelopUser();
+
+    return <FilesTabScope address={address} key={JSON.stringify([userId, address])} {...props} />;
 };
 
 export default FilesTab;

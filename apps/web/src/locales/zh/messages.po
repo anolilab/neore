@@ -3966,6 +3966,14 @@ msgstr "已归档的聊天无法开启侧边聊天。"
 msgid "An attached image was not accepted. Remove it or attach a PNG, JPEG, WebP or GIF image."
 msgstr "附加的图片未被接受。请移除它，或附加 PNG、JPEG、WebP 或 GIF 图片。"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "An earlier revision is shown; the latest could not be loaded."
+msgstr "显示的是较早的修订;无法加载最新的修订。"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "An earlier revision is shown while the latest loads…"
+msgstr "最新修订加载期间，显示的是较早的修订…"
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "An Encrypt Key is required: Feishu only signs events when one is set, and unsigned events are refused."
 msgstr "需要 Encrypt Key：只有设置了它，Feishu 才会对事件签名，未签名的事件会被拒绝。"
@@ -7806,6 +7814,10 @@ msgstr "评论文件"
 msgid "Comment on line {0}"
 msgstr "评论第 {0} 行"
 
+#: src/features/develop/components/files-tab.tsx
+msgid "Comment on line {line} of {path}"
+msgstr "对 {path} 第 {line} 行的评论"
+
 #: src/features/chat/thread/host-diff-viewer.tsx
 msgid "Comment on lines {rangeLabel}"
 msgstr "评论第 {rangeLabel} 行"
@@ -7824,6 +7836,10 @@ msgstr "评论"
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "Comments for the agent"
 msgstr "给智能体的评论"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Comments whose original comparison could not be verified"
+msgstr "无法验证原始比较的评论"
 
 #: src/features/marketing/data/models-data.ts
 msgid "commercial"
@@ -8978,6 +8994,24 @@ msgstr "复制最后一个代码块"
 msgid "Copy Last Code Block"
 msgstr "复制最后一个代码块"
 
+#. placeholder {0}: check.name
+#: src/features/develop/components/checks-tab.tsx
+msgid "Copy link to {0}"
+msgstr "复制 {0} 的链接"
+
+#. placeholder {0}: shortSha(commit.sha)
+#: src/features/develop/components/commits-tab.tsx
+msgid "Copy link to commit {0}"
+msgstr "复制提交 {0} 的链接"
+
+#: src/features/develop/components/copy-link-button.tsx
+msgid "Copy link to the new file, line {line}"
+msgstr "复制指向新文件第 {line} 行的链接"
+
+#: src/features/develop/components/copy-link-button.tsx
+msgid "Copy link to the old file, line {line}"
+msgstr "复制指向旧文件第 {line} 行的链接"
+
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 msgid "Copy message"
 msgstr "复制消息"
@@ -9256,6 +9290,10 @@ msgstr "无法自动复制。邀请链接：{inviteLink}"
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Could not copy automatically. Public link: {publicLink}"
 msgstr "无法自动复制。公开链接：{publicLink}"
+
+#: src/features/develop/components/copy-link-button.tsx
+msgid "Could not copy the link"
+msgstr "无法复制链接"
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Could not copy the prompt"
@@ -20030,6 +20068,7 @@ msgstr "链接有效期至 {expiresAt}"
 msgid "Link at most {MAX_PULL_REQUESTS_PER_ATTACH} pull requests at a time."
 msgstr "一次最多关联 {MAX_PULL_REQUESTS_PER_ATTACH} 个拉取请求。"
 
+#: src/features/develop/components/copy-link-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Link copied"
 msgstr "链接已复制"
@@ -36397,6 +36436,14 @@ msgstr "正在思考..."
 msgid "Thinking…"
 msgstr "正在思考…"
 
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This comment is on a line of the old file under another base branch, so it cannot be added here. Copy its text and comment again on the current diff."
+msgstr "此评论针对的是另一个基础分支下旧文件中的某一行,因此无法在此添加。请复制其文本,并在当前差异中重新评论。"
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This comment was written on an earlier revision, and your review is on another one. Copy its text and comment again on the current diff."
+msgstr "此评论写于较早的修订,而你的评审在另一个修订上。请复制其文本,并在当前差异中重新评论。"
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is still a draft."
 msgstr "此{requestNoun}仍是草稿。"
@@ -38612,6 +38659,10 @@ msgstr "未读"
 #: src/features/canvas/canvas-panel.tsx
 msgid "Unsaved changes"
 msgstr "未保存的更改"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Unsaved comments on files this list shows no diff for"
+msgstr "针对此列表不显示差异的文件的未保存评论"
 
 #: src/features/chat/split/pane-tab-strip.tsx
 msgid "Unsent draft"
@@ -41223,6 +41274,10 @@ msgstr "你已达到速率限制。请在 {minutes, plural, other {# 分钟}}后
 msgid "You've successfully joined the thread. Redirecting..."
 msgstr "你已成功加入对话，正在跳转..."
 
+#: src/features/develop/components/review-diff.tsx
+msgid "Your comments on lines of the old file: the comparison they were written against could not be verified, so they are not placed on a line"
+msgstr "你对旧文件中某些行的评论:无法验证它们所针对的比较,因此不会放在某一行上"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "Your {hostLabel} sign-in has expired. Connect it again."
 msgstr "你的 {hostLabel} 登录已过期。请重新连接。"
@@ -41321,6 +41376,14 @@ msgstr "你的聊天和你选择的机器人"
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Your clicks, typing and scrolling in the view go to the browser. The agent waits until you hand it back."
 msgstr "你在画面中的点击、输入和滚动都会发送到浏览器。在你交还之前，智能体会等待。"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your comments from an earlier revision ({earlierCommit}); their line numbers refer to that revision, not to this diff"
+msgstr "来自较早修订（{earlierCommit}）的评论；其行号对应该修订，而不是此差异"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your comments on lines of the old file were written against another base branch; their line numbers refer to that comparison, not to this diff"
+msgstr "你对旧文件中某些行的评论是针对另一个基础分支写的;其行号属于那次比较,而不是此差异"
 
 #: src/features/develop/components/review-diff.tsx
 msgid "Your comments on lines this diff does not show"
@@ -41672,6 +41735,14 @@ msgstr "你的时区（IANA 时区标识符）。"
 #: src/features/auth/components/settings/account/update-username-card.tsx
 msgid "Your unique username for your account"
 msgstr "你账号的唯一用户名"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "Your unsaved comment on line {line} of {path} was written on an earlier revision ({commit}); this change shows no diff for that file now"
+msgstr "你在 {path} 第 {line} 行的未保存评论写于较早的修订 ({commit});此更改不再显示该文件的差异"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your unsaved comment on line {strandedLine} was written on an earlier revision ({strandedCommit}); this diff no longer shows that line"
+msgstr "你在第 {strandedLine} 行的未保存评论写于较早的修订 ({strandedCommit});此差异不再显示该行"
 
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Your unsaved version"

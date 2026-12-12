@@ -1,3 +1,5 @@
+import type { DiffSide } from "@neore/backend/source-control/types";
+
 export type DiffLineKind = "add" | "context" | "hunk" | "meta" | "remove";
 
 export interface DiffLine {
@@ -77,4 +79,13 @@ export const numberDiffLines = (patch: string): NumberedDiffLine[] => {
 
         return numbered;
     });
+};
+
+/** Where a link or a new comment on this line goes: a removed line is on the old side, everything else on the new. */
+export const diffLineTarget = (line: NumberedDiffLine): { line: number; side: DiffSide } | null => {
+    if (line.kind === "remove" && line.oldLine !== null) {
+        return { line: line.oldLine, side: "old" };
+    }
+
+    return line.newLine === null ? null : { line: line.newLine, side: "new" };
 };

@@ -67,6 +67,7 @@ export const developFixtures = (options: { connected?: boolean; items?: InboxIte
             additions: 214,
             authorLogin: "ada",
             baseBranch: "main",
+            baseSha: "5a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
             body: "Thread titles were read once per row. This reads them once per owner and shares the result across the list.\n\n- adds a per-owner cache\n- drops the duplicate query in the header",
             bodyTruncated: false,
             changedFiles: 9,

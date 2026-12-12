@@ -117,4 +117,45 @@ describe("PullRequestView refresh failure", () => {
 
         expect(screen.getByText("Failure notice")).toBeTruthy();
     });
+
+    it("keeps the page, and so what is typed in its tabs, when a refresh is answered as rate limited", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+
+        const view = renderView();
+
+        pull.current = { data: { status: "rate_limited" }, isError: false };
+        view.rerender(
+            <PullRequestView
+                host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+                number={7}
+                onTabChange={() => {}}
+                repository="octo/hello"
+                tab={undefined}
+            />,
+        );
+
+        expect(screen.getByText("Saved title")).toBeTruthy();
+        expect(screen.queryByText("Failure notice")).toBeNull();
+        expect(screen.getByRole("status").textContent).toContain("out of date");
+    });
+
+    it("replaces the page when a refresh says access is gone", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+
+        const view = renderView();
+
+        pull.current = { data: { status: "forbidden" }, isError: false };
+        view.rerender(
+            <PullRequestView
+                host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+                number={7}
+                onTabChange={() => {}}
+                repository="octo/hello"
+                tab={undefined}
+            />,
+        );
+
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+        expect(screen.queryByText("Saved title")).toBeNull();
+    });
 });

@@ -1,0 +1,874 @@
+/**
+ * A push moves the head the page is on while a reviewer is typing: the files of the new head are read in the background, the
+ * list on screen stays (with the comment being typed), and no diff link is offered for it until the new head's patch is in.
+ * The real `usePullRequestFiles` runs here; only the host read is stubbed.
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import FilesTab from "./files-tab";
+
+const { draft, getFiles, saveComment, setViewed, viewed } = vi.hoisted(() => {
+    return { draft: { data: undefined as unknown }, getFiles: vi.fn(), saveComment: vi.fn(), setViewed: vi.fn(), viewed: { on: false } };
+});
+
+// The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
+vi.mock("@lingui/react/macro", () => {
+    const text = (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values);
+
+    return {
+        Plural: ({ value }: { value: number }) => <>{value}</>,
+        Trans: ({ children }: { children: unknown }) => <>{children as never}</>,
+        useLingui: () => {
+            return { i18n: { _: (descriptor: { id: string }) => descriptor.id, locale: "en" }, t: text };
+        },
+    };
+});
+
+vi.mock("@lingui/core/macro", () => {
+    return { plural: String };
+});
+
+vi.mock("@/components/settings/settings-link", () => {
+    return { default: ({ children }: { children: unknown }) => <a href="#connectors">{children as never}</a> };
+});
+
+vi.mock("@neore/backend/api", () => {
+    return { api: { source_control: { functions: { getPullRequestFiles: "getPullRequestFiles" } } } };
+});
+
+vi.mock("@/features/auth/hooks/use-auth-session", () => {
+    return {
+        useAuthSession: () => {
+            return { data: { user: { id: "user" } } };
+        },
+    };
+});
+
+vi.mock("@/lib/lunora/crpc", () => {
+    return { createLunoraActionQueryOptions: vi.fn(), useAction: () => getFiles, useCRPC: vi.fn(), useLunora: vi.fn() };
+});
+
+const idle = { data: undefined, fetchNextPage: vi.fn(), hasNextPage: false, isError: false, isFetchingNextPage: false, isPending: false };
+
+vi.mock("../lib/use-review", () => {
+    return {
+        useReviewActions: () => {
+            return { setViewed: { isPending: false, mutateAsync: setViewed, variables: undefined } };
+        },
+        useDraftMutations: () => {
+            return { deleteComment: { mutateAsync: vi.fn() }, saveComment: { mutateAsync: saveComment } };
+        },
+        useReviewDraft: () => draft,
+        useReviewThreads: () => idle,
+        useViewedFiles: () => idle,
+    };
+});
+
+vi.mock("../lib/use-review-messages", () => {
+    return {
+        useReviewMessages: () => {
+            return { edit: String, write: String };
+        },
+    };
+});
+
+const HEAD_A = "a".repeat(40);
+const HEAD_B = "b".repeat(40);
+const PULL = "https://github.com/octo/hello/pull/7";
+const file = { additions: 1, deletions: 0, patch: "@@ -1,1 +1,1 @@\n+new\n", patchState: "full", path: "src/a.ts", previousPath: null, status: "modified" };
+
+/** What the tab last asked for: a page the host answers is stamped with the comparison at the time it is read. */
+const asked = { base: "main", head: "" };
+
+const read = (files: unknown[], more = false, page = 1) => {
+    return {
+        comparison: {
+            get baseBranch() {
+                return asked.base;
+            },
+            baseSha: "s",
+            get headSha() {
+                return asked.head;
+            },
+        },
+        files,
+        hasMore: more,
+        page,
+        status: "ok",
+    };
+};
+
+const FILE_ROW = /src\/a\.ts/;
+const FILE_B = /src\/b\.ts/;
+const NO_LONGER_SHOWN = /this diff no longer shows that line/;
+const OTHER_BASE = /another base branch/;
+const UNVERIFIED = /could not be verified/;
+const FALLBACK_NOTE = /Your unsaved comment on line 1 of src\/a\.ts was written on an earlier revision \(aaaaaaa\)/;
+const EARLIER_REVISION_LIST = /from an earlier revision/;
+const EARLIER_REVISION = "An earlier revision is shown while the latest loads…";
+/** The host's anchor for `src/a.ts`: `diff-` and the SHA-256 of the path. */
+const FILE_ANCHOR = "diff-072fc23b941d05af2383888f292b78e406e0e82a4a3f8ee698113dd9bcc79e5f";
+
+const TabUnderTest = ({ baseBranch, headSha, reviewable }: { baseBranch: string; headSha: string; reviewable: boolean }) => (
+    <FilesTab
+        address={{ number: 7, repository: "octo/hello" }}
+        baseBranch={baseBranch}
+        baseSha="s"
+        capabilities={
+            (reviewable
+                ? {
+                      groups: {
+                          review: {
+                              lineComments: { degradation: "none", supported: true },
+                              ...(viewed.on && { viewedMarks: { degradation: "none", supported: true } }),
+                          },
+                      },
+                  }
+                : {}) as never
+        }
+        fileCount={1}
+        fileLimit={3000}
+        headSha={headSha}
+        hostLabel="GitHub"
+        leftOut={0}
+        pullUrl={PULL}
+        showDiff
+    />
+);
+
+const tab = (headSha: string, reviewable: boolean, baseBranch = "main") => {
+    asked.head = headSha;
+    asked.base = baseBranch;
+
+    return <TabUnderTest baseBranch={baseBranch} headSha={headSha} reviewable={reviewable} />;
+};
+
+/** Renders the tab on head A, with A's files read, the row open, and the first line's composer open. */
+const openOnHeadA = async (reviewable = true) => {
+    const client = new QueryClient();
+    const wrapper = (headSha: string, baseBranch: string) => <QueryClientProvider client={client}>{tab(headSha, reviewable, baseBranch)}</QueryClientProvider>;
+    const view = render(wrapper(HEAD_A, "main"));
+
+    fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
+
+    return { rerenderAt: (headSha: string, baseBranch = "main") => view.rerender(wrapper(headSha, baseBranch)) };
+};
+
+describe("FilesTab: the head changes while the list is on screen", () => {
+    beforeEach(() => {
+        getFiles.mockReset();
+        saveComment.mockReset();
+        draft.data = undefined;
+        setViewed.mockReset();
+        viewed.on = false;
+    });
+
+    it("keeps the loaded list, and a comment being typed, while the new head's files load", async () => {
+        const second: { asked?: () => void; resolve?: (value: unknown) => void } = {};
+        const secondAsked = new Promise<void>((resolve) => {
+            second.asked = resolve;
+        });
+        const newer = { ...file, patch: "@@ -1,1 +1,1 @@\n+newer\n" };
+
+        getFiles
+            .mockResolvedValueOnce(read([file]))
+            // The new head's first page arrives at once, and its second one is still being read.
+            .mockResolvedValueOnce(read([newer], true, 1))
+            .mockImplementationOnce(
+                async () =>
+                    await new Promise((resolve) => {
+                        second.resolve = resolve;
+                        second.asked?.();
+                    }),
+            );
+
+        const { rerenderAt } = await openOnHeadA();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Comment on line 1" }));
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "half a thought" } });
+
+        expect(screen.queryByText(EARLIER_REVISION)).toBeNull();
+
+        // A push lands: the new head's files are being read, and the list is not swapped for a loading state.
+        rerenderAt(HEAD_B);
+        // The first page of the new head arrives, and its render asks for the second one.
+        await act(async () => {
+            await secondAsked;
+        });
+
+        expect(getFiles).toHaveBeenCalledTimes(3);
+        expect(screen.queryByRole("status", { name: "Loading files" })).toBeNull();
+        expect(screen.queryByText("+newer", { exact: false })).toBeNull();
+        // The list on screen is marked as the earlier revision's while the new one loads.
+        expect(screen.getByText(EARLIER_REVISION)).toBeTruthy();
+        expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("half a thought");
+
+        // The new head's files are all in: the list refreshes to them and the text is still there.
+        await act(async () => {
+            second.resolve?.(read([], false, 2));
+        });
+
+        expect(await screen.findByText("+newer", { exact: false })).toBeTruthy();
+        expect(screen.queryByText(EARLIER_REVISION)).toBeNull();
+        expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("half a thought");
+    });
+
+    it("says the latest could not be loaded, not that it loads, when the new revision's read failed and the earlier list stays", async () => {
+        getFiles.mockResolvedValueOnce(read([file])).mockResolvedValueOnce({ status: "rate_limited" });
+
+        const { rerenderAt } = await openOnHeadA();
+
+        rerenderAt(HEAD_B);
+        await screen.findByRole("button", { name: "Try again" });
+
+        expect(screen.queryByText(EARLIER_REVISION)).toBeNull();
+        expect(screen.getByText("An earlier revision is shown; the latest could not be loaded.")).toBeTruthy();
+    });
+
+    it("keeps a comment being typed when the new head's files are answered as rate limited, also while the retry runs", async () => {
+        getFiles
+            .mockResolvedValueOnce(read([file]))
+            .mockResolvedValueOnce({ status: "rate_limited" })
+            // The retry never answers.
+            .mockImplementationOnce(async () => await new Promise(() => {}));
+
+        const { rerenderAt } = await openOnHeadA();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Comment on line 1" }));
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "half a thought" } });
+        rerenderAt(HEAD_B);
+
+        const retry = await screen.findByRole("button", { name: "Try again" });
+
+        expect(screen.getByRole("alert").textContent).toContain("Rate limited");
+        expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("half a thought");
+
+        fireEvent.click(retry);
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(3));
+
+        expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("half a thought");
+    });
+
+    it("reads the new head's second page although a page of the earlier head's list was refused", async () => {
+        getFiles
+            .mockResolvedValueOnce(read([file], true, 1))
+            .mockResolvedValueOnce({ status: "rate_limited" })
+            .mockResolvedValueOnce(read([{ ...file, patch: "@@ -1,1 +1,1 @@\n+newer\n" }], true, 1))
+            // The new head's second page never answers.
+            .mockImplementationOnce(async () => await new Promise(() => {}));
+
+        const { rerenderAt } = await openOnHeadA();
+
+        await screen.findByRole("alert");
+        rerenderAt(HEAD_B);
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(4));
+
+        expect(getFiles).toHaveBeenLastCalledWith({ number: 7, page: 2, repository: "octo/hello" });
+    });
+
+    it.each([true, false])(
+        "offers no line link for the earlier head's patch still on screen, and links to the files page once the new head's patch is in (reviewable: %s)",
+        async (reviewable) => {
+            const writeText = vi.fn(async () => {});
+            const second: { resolve?: (value: unknown) => void } = {};
+
+            Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+            getFiles.mockResolvedValueOnce(read([file])).mockImplementationOnce(
+                async () =>
+                    await new Promise((resolve) => {
+                        second.resolve = resolve;
+                    }),
+            );
+
+            const { rerenderAt } = await openOnHeadA(reviewable);
+            const copy = { name: "Copy link to the new file, line 1" };
+
+            await screen.findByRole("button", copy);
+            rerenderAt(HEAD_B);
+
+            expect(getFiles).toHaveBeenCalledTimes(2);
+
+            // The patch on screen is head A's: its line numbers can name other lines on the host's page for the newest head.
+            expect(screen.getByText("+new", { exact: true })).toBeTruthy();
+            expect(screen.queryByRole("button", copy)).toBeNull();
+
+            await act(async () => {
+                second.resolve?.(read([{ ...file, patch: "@@ -1,1 +1,1 @@\n+newer\n" }]));
+            });
+
+            // The write starts inside the click.
+            fireEvent.click(await screen.findByRole("button", copy));
+
+            expect(writeText).toHaveBeenCalledTimes(1);
+            expect(writeText).toHaveBeenCalledWith(`${PULL}/files#${FILE_ANCHOR}R1`);
+        },
+    );
+
+    it("shows the loading state, not an earlier revision with no files, when the first head was only refused and the next head is still loading", async () => {
+        getFiles
+            .mockResolvedValueOnce({ status: "rate_limited" })
+            // The next head's first page never answers.
+            .mockImplementationOnce(async () => await new Promise(() => {}));
+
+        const client = new QueryClient();
+        const wrapper = (headSha: string) => <QueryClientProvider client={client}>{tab(headSha, true)}</QueryClientProvider>;
+        const view = render(wrapper(HEAD_A));
+
+        await screen.findByRole("button", { name: "Try again" });
+
+        view.rerender(wrapper(HEAD_B));
+
+        expect(await screen.findByRole("status", { name: "Loading files" })).toBeTruthy();
+        expect(screen.queryByText(EARLIER_REVISION)).toBeNull();
+        expect(screen.queryByText("Loaded 0 of", { exact: false })).toBeNull();
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("offers a kept-apart comment to cancel, and hands focus to the list, when the files read failed and left no file rows", async () => {
+        getFiles.mockResolvedValueOnce(read([file]));
+
+        const { rerenderAt } = await openOnHeadA();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Comment on line 1" }));
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "half a thought" } });
+        getFiles.mockResolvedValueOnce({ status: "forbidden" });
+        rerenderAt(HEAD_B);
+        await screen.findByRole("button", { name: "Try again" });
+
+        const cancel = screen.getByRole("button", { name: "Cancel" });
+
+        cancel.focus();
+        fireEvent.click(cancel);
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).not.toBe(document.body);
+    });
+
+    it("keeps the viewed mark off, and unwritten, while the patch on screen was compared with another base branch, and on again once the new one is in", async () => {
+        const second: { resolve?: (value: unknown) => void } = {};
+
+        viewed.on = true;
+        setViewed.mockResolvedValue({ status: "ok" });
+        getFiles.mockResolvedValueOnce(read([file])).mockImplementationOnce(
+            async () =>
+                await new Promise((resolve) => {
+                    second.resolve = resolve;
+                }),
+        );
+
+        const { rerenderAt } = await openOnHeadA();
+        const checkbox = { name: "Viewed" };
+
+        const first = await screen.findByRole("checkbox", checkbox);
+
+        expect(first.getAttribute("aria-disabled")).not.toBe("true");
+
+        rerenderAt(HEAD_A, "release");
+
+        fireEvent.click(screen.getByRole("checkbox", checkbox));
+
+        expect(screen.getByRole("checkbox", checkbox).getAttribute("aria-disabled")).toBe("true");
+        expect(setViewed).not.toHaveBeenCalled();
+
+        await act(async () => {
+            second.resolve?.(read([file]));
+        });
+        await waitFor(() => expect(screen.getByRole("checkbox", checkbox).getAttribute("aria-disabled")).not.toBe("true"));
+        fireEvent.click(screen.getByRole("checkbox", checkbox));
+
+        expect(setViewed).toHaveBeenCalledTimes(1);
+    });
+
+    it("lists an old-side pending comment apart, as not verifiable, when this view did not save it, and does not guess its base from the diff on screen", async () => {
+        const withRemoval = { ...file, patch: "@@ -1,1 +1,1 @@\n-gone\n+new\n" };
+
+        draft.data = {
+            comments: [{ body: "old note", id: "c1", line: 1, path: "src/a.ts", side: "old", startLine: null }],
+            commitId: HEAD_A,
+            submitting: false,
+        };
+        getFiles.mockResolvedValue(read([withRemoval]));
+
+        await openOnHeadA();
+
+        const section = await screen.findByRole("region", { name: UNVERIFIED });
+
+        expect(section.textContent).toContain("old note");
+        expect(screen.getAllByText("old note")).toHaveLength(1);
+    });
+
+    it("lists an old-side comment saved from the base it was written on apart when a retarget lands before the saved comment arrives", async () => {
+        const withRemoval = { ...file, patch: "@@ -1,1 +1,1 @@\n-gone\n+new\n" };
+
+        saveComment.mockResolvedValue({ commentId: "c1", status: "ok" });
+        draft.data = { comments: [], commitId: HEAD_A, submitting: false };
+        getFiles.mockResolvedValue(read([withRemoval]));
+
+        const { rerenderAt } = await openOnHeadA();
+        // The removed line is first: the comment is on the old side, against base `main`.
+        const [oldSide] = await screen.findAllByRole("button", { name: "Comment on line 1" });
+
+        fireEvent.click(oldSide as HTMLElement);
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "old note" } });
+        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+        await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
+
+        // A retarget replaces the patch before the saved comment reaches this view.
+        rerenderAt(HEAD_A, "release");
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(screen.queryByRole("status", { name: "Loading files" })).toBeNull());
+        draft.data = {
+            comments: [{ body: "old note", id: "c1", line: 1, path: "src/a.ts", side: "old", startLine: null }],
+            commitId: HEAD_A,
+            submitting: false,
+        };
+        rerenderAt(HEAD_A, "release");
+
+        const section = await screen.findByRole("region", { name: OTHER_BASE });
+
+        expect(section.textContent).toContain("old note");
+    });
+
+    it("tells the reviewer to sign in again, not that the host refused, when the read is rejected as UNAUTHORIZED", async () => {
+        getFiles.mockResolvedValueOnce(read([file])).mockRejectedValueOnce(Object.assign(new Error("unauthorized"), { code: "UNAUTHORIZED" }));
+
+        const { rerenderAt } = await openOnHeadA();
+
+        rerenderAt(HEAD_B);
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toContain("Your session has expired");
+        expect(screen.queryByText("+new", { exact: true })).toBeNull();
+    });
+
+    it("gives a comment the base of the save that made it, not of a later save at the same line", async () => {
+        const withRemoval = { ...file, patch: "@@ -1,1 +1,1 @@\n-gone\n+new\n" };
+        const comment = (id: string) => {
+            return { body: "old note", id, line: 1, path: "src/a.ts", side: "old", startLine: null };
+        };
+        const addOnOldSide = async (text: string) => {
+            const [oldSide] = await screen.findAllByRole("button", { name: "Comment on line 1" });
+
+            fireEvent.click(oldSide as HTMLElement);
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: text } });
+            fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+        };
+
+        saveComment.mockResolvedValueOnce({ commentId: "c1", status: "ok" }).mockResolvedValueOnce({ commentId: "c2", status: "ok" });
+        draft.data = { comments: [], commitId: HEAD_A, submitting: false };
+        getFiles.mockResolvedValue(read([withRemoval]));
+
+        const { rerenderAt } = await openOnHeadA();
+
+        await addOnOldSide("first");
+        await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
+        rerenderAt(HEAD_A, "release");
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(screen.queryByRole("status", { name: "Loading files" })).toBeNull());
+        await addOnOldSide("second");
+        await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(2));
+
+        draft.data = { comments: [comment("c1"), comment("c2")], commitId: HEAD_A, submitting: false };
+        rerenderAt(HEAD_A, "release");
+
+        // The first was written on `main`, the second on `release`: only the second sits under the line.
+        const section = await screen.findByRole("region", { name: OTHER_BASE });
+
+        expect(section.textContent).toContain("old note");
+        expect(screen.getAllByText("old note")).toHaveLength(2);
+    });
+
+    it("keeps an edit of a pending comment in progress when the head changes, and saves it against the draft's own commit", async () => {
+        saveComment.mockResolvedValue({ status: "ok" });
+        draft.data = { comments: [{ body: "old", id: "c1", line: 1, path: "src/a.ts", side: "new", startLine: null }], commitId: HEAD_A, submitting: false };
+        getFiles.mockResolvedValueOnce(read([file])).mockResolvedValueOnce(read([{ ...file, patch: "@@ -1,1 +1,1 @@\n+newer\n" }]));
+
+        const { rerenderAt } = await openOnHeadA();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+        fireEvent.change(screen.getByLabelText("Edit comment"), { target: { value: "half an edit" } });
+
+        // The new head's files arrive: the draft's line numbers no longer fit the patch, so its card moves to the earlier-revision list.
+        rerenderAt(HEAD_B);
+        await screen.findByRole("region", { name: EARLIER_REVISION_LIST });
+
+        expect((screen.getByLabelText("Edit comment") as HTMLTextAreaElement).value).toBe("half an edit");
+
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await screen.findByRole("button", { name: "Edit" });
+
+        expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ body: "half an edit", commentId: "c1", commitId: HEAD_A }));
+    });
+
+    describe("a pending comment's editor, when a push moves its card", () => {
+        const newer = { ...file, patch: "@@ -1,1 +1,1 @@\n+newer\n" };
+        /** A save that stays pending until the test settles it with `release`. */
+        const hold = () => {
+            let release: (value: unknown) => void = () => {};
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+            const promise = new Promise((resolve) => {
+                release = resolve;
+            });
+
+            return { promise, release };
+        };
+
+        /** Opens the edit on head A and types, then lets head B's files in so the card moves to the earlier-revision list. */
+        const editThenMove = async (save: () => Promise<unknown>) => {
+            saveComment.mockImplementation(save);
+            draft.data = {
+                comments: [{ body: "old", id: "c1", line: 1, path: "src/a.ts", side: "new", startLine: null }],
+                commitId: HEAD_A,
+                submitting: false,
+            };
+            getFiles.mockResolvedValueOnce(read([file])).mockResolvedValueOnce(read([newer]));
+
+            const { rerenderAt } = await openOnHeadA();
+
+            fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+            fireEvent.change(screen.getByLabelText("Edit comment"), { target: { value: "half an edit" } });
+
+            return { rerenderAt };
+        };
+
+        it("keeps the editor disabled while the save the earlier card started is running, then shows its refusal with the text kept", async () => {
+            const held = hold();
+            const { rerenderAt } = await editThenMove(async () => await held.promise);
+
+            fireEvent.click(screen.getByRole("button", { name: "Save" }));
+            rerenderAt(HEAD_B);
+            await screen.findByRole("region", { name: EARLIER_REVISION_LIST });
+
+            expect((screen.getByLabelText("Edit comment") as HTMLTextAreaElement).disabled).toBe(true);
+            expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+            expect(saveComment).toHaveBeenCalledTimes(1);
+
+            await act(async () => {
+                held.release({ status: "rate_limited" });
+            });
+
+            expect(screen.getByRole("alert").textContent).toContain("rate_limited");
+            expect((screen.getByLabelText("Edit comment") as HTMLTextAreaElement).value).toBe("half an edit");
+            expect((screen.getByLabelText("Edit comment") as HTMLTextAreaElement).disabled).toBe(false);
+        });
+
+        it("closes the moved editor when the save the earlier card started succeeds", async () => {
+            const held = hold();
+            const { rerenderAt } = await editThenMove(async () => await held.promise);
+
+            fireEvent.click(screen.getByRole("button", { name: "Save" }));
+            rerenderAt(HEAD_B);
+            await screen.findByRole("region", { name: EARLIER_REVISION_LIST });
+            await act(async () => {
+                held.release({ status: "ok" });
+            });
+
+            expect(screen.queryByLabelText("Edit comment")).toBeNull();
+            expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
+        });
+
+        it("restores the text and leaves focus where the reviewer put it when the editor did not hold focus", async () => {
+            const { rerenderAt } = await editThenMove(async () => {
+                return { status: "ok" };
+            });
+            const toggle = screen.getByRole("button", { name: FILE_ROW });
+
+            toggle.focus();
+            rerenderAt(HEAD_B);
+            await screen.findByRole("region", { name: EARLIER_REVISION_LIST });
+
+            expect((screen.getByLabelText("Edit comment") as HTMLTextAreaElement).value).toBe("half an edit");
+            // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+            expect(document.activeElement).toBe(screen.getByRole("button", { name: FILE_ROW }));
+        });
+
+        it.each(["Save", "Cancel"])("gives the replacing editor's %s button focus when the one it replaces had it", async (name) => {
+            const { rerenderAt } = await editThenMove(async () => {
+                return { status: "ok" };
+            });
+
+            screen.getByRole("button", { name }).focus();
+            rerenderAt(HEAD_B);
+            await screen.findByRole("region", { name: EARLIER_REVISION_LIST });
+
+            // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+            expect(document.activeElement).toBe(screen.getByRole("button", { name }));
+        });
+
+        it("gives the replacing editor focus when the one it replaces held it", async () => {
+            const { rerenderAt } = await editThenMove(async () => {
+                return { status: "ok" };
+            });
+
+            // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+            expect(document.activeElement).toBe(screen.getByLabelText("Edit comment"));
+
+            rerenderAt(HEAD_B);
+            await screen.findByRole("region", { name: EARLIER_REVISION_LIST });
+
+            // eslint-disable-next-line testing-library/no-node-access -- see above
+            expect(document.activeElement).toBe(screen.getByLabelText("Edit comment"));
+        });
+    });
+
+    it.each([true, false])(
+        "moves keyboard focus to the file's own button when the line copy control that held it goes with a head change (reviewable: %s)",
+        async (reviewable) => {
+            getFiles.mockResolvedValueOnce(read([file])).mockImplementationOnce(async () => await new Promise(() => {}));
+
+            const { rerenderAt } = await openOnHeadA(reviewable);
+            const copy = await screen.findByRole("button", { name: "Copy link to the new file, line 1" });
+
+            copy.focus();
+
+            // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+            expect(document.activeElement).toBe(copy);
+
+            rerenderAt(HEAD_B);
+
+            expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
+            // eslint-disable-next-line testing-library/no-node-access -- see above
+            expect(document.activeElement).toBe(screen.getByRole("button", { name: FILE_ROW }));
+        },
+    );
+
+    it("lets the browser scroll the file's button into view when focus moves to it, so focus never lands off screen", async () => {
+        getFiles.mockResolvedValueOnce(read([file])).mockImplementationOnce(async () => await new Promise(() => {}));
+
+        const { rerenderAt } = await openOnHeadA(true);
+        const copy = await screen.findByRole("button", { name: "Copy link to the new file, line 1" });
+        const toggle = screen.getByRole("button", { name: FILE_ROW });
+        const focus = vi.spyOn(toggle, "focus");
+
+        copy.focus();
+        rerenderAt(HEAD_B);
+
+        expect(focus).toHaveBeenCalledTimes(1);
+        expect(focus).toHaveBeenCalledWith();
+    });
+
+    it("hands focus to the list when the file itself is removed by a refresh while a line copy control in it held focus", async () => {
+        getFiles.mockResolvedValueOnce(read([file]));
+
+        const { rerenderAt } = await openOnHeadA(true);
+        const copy = await screen.findByRole("button", { name: "Copy link to the new file, line 1" });
+
+        copy.focus();
+        getFiles.mockResolvedValueOnce(read([{ ...file, path: "src/b.ts" }]));
+        rerenderAt(HEAD_B);
+        await screen.findByRole("button", { name: FILE_B });
+
+        expect(screen.queryByRole("button", { name: FILE_ROW })).toBeNull();
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).not.toBe(document.body);
+    });
+
+    it("leaves focus where it is when no line copy control held it at a head change", async () => {
+        getFiles.mockResolvedValueOnce(read([file])).mockImplementationOnce(async () => await new Promise(() => {}));
+
+        const { rerenderAt } = await openOnHeadA(true);
+        const toggle = screen.getByRole("button", { name: FILE_ROW });
+
+        await screen.findByRole("button", { name: "Comment on line 1" });
+        toggle.focus();
+        rerenderAt(HEAD_B);
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(toggle);
+    });
+
+    it.each([true, false])(
+        "offers no line link for a patch compared with another base branch, with the same head, until the new comparison's patch is in (reviewable: %s)",
+        async (reviewable) => {
+            const second: { resolve?: (value: unknown) => void } = {};
+
+            getFiles.mockResolvedValueOnce(read([file])).mockImplementationOnce(
+                async () =>
+                    await new Promise((resolve) => {
+                        second.resolve = resolve;
+                    }),
+            );
+
+            const { rerenderAt } = await openOnHeadA(reviewable);
+            const copy = { name: "Copy link to the new file, line 1" };
+
+            await screen.findByRole("button", copy);
+            // The pull request is retargeted: same head, another base.
+            rerenderAt(HEAD_A, "release");
+
+            expect(getFiles).toHaveBeenCalledTimes(2);
+            expect(screen.queryByRole("button", copy)).toBeNull();
+
+            await act(async () => {
+                second.resolve?.(read([{ ...file, patch: "@@ -1,1 +1,1 @@\n+newer\n" }]));
+            });
+
+            expect(await screen.findByRole("button", copy)).toBeTruthy();
+        },
+    );
+
+    describe("a new comment being typed when the head changes", () => {
+        const typeOnHeadA = async () => {
+            getFiles.mockResolvedValueOnce(read([file]));
+            // The review already holds a comment (on another file) at head A: its commit is the one a new comment is saved at.
+            draft.data = {
+                comments: [{ body: "kept", id: "z1", line: 1, path: "src/z.ts", side: "new", startLine: null }],
+                commitId: HEAD_A,
+                submitting: false,
+            };
+
+            const opened = await openOnHeadA();
+
+            fireEvent.click(await screen.findByRole("button", { name: "Comment on line 1" }));
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: "half a thought" } });
+
+            return opened;
+        };
+
+        it.each([
+            ["the changed files no longer list the file", [] as unknown[]],
+            ["the file comes back without a patch", [{ ...file, patch: null, patchState: "host_omitted" }]],
+        ])("keeps it, apart from the file rows, where it can be saved or discarded, when %s", async (_name, files) => {
+            saveComment.mockResolvedValue({ status: "ok" });
+            const { rerenderAt } = await typeOnHeadA();
+
+            getFiles.mockResolvedValueOnce(read(files));
+            rerenderAt(HEAD_B);
+
+            expect(await screen.findByText(FALLBACK_NOTE)).toBeTruthy();
+            expect((screen.getByRole("textbox", { name: "Comment on line 1 of src/a.ts" }) as HTMLTextAreaElement).value).toBe("half a thought");
+
+            // It saves for the line and revision it was opened on, not another one.
+            fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+
+            await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
+            expect(saveComment).toHaveBeenCalledWith(
+                expect.objectContaining({ body: "half a thought", commitId: HEAD_A, line: 1, path: "src/a.ts", side: "new" }),
+            );
+        });
+
+        it("stays apart, not under a line, when the file comes back in a later revision", async () => {
+            const { rerenderAt } = await typeOnHeadA();
+
+            getFiles.mockResolvedValueOnce(read([])).mockResolvedValueOnce(read([{ ...file, patch: "@@ -1,1 +1,1 @@\n+unrelated\n" }]));
+            rerenderAt(HEAD_B);
+            await screen.findByText(FALLBACK_NOTE);
+            rerenderAt("c".repeat(40));
+            // The row came back closed.
+            fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
+            await screen.findByText("+unrelated", { exact: false });
+
+            // Still the comment written on A, shown inside the file below its diff, not on the new line 1.
+            expect(screen.getByText(NO_LONGER_SHOWN)).toBeTruthy();
+            expect((screen.getByRole("textbox", { name: "Comment on line 1" }) as HTMLTextAreaElement).value).toBe("half a thought");
+        });
+
+        it("is offered apart, to edit, save or cancel, when the new revision's listing stopped on a failed page without the file", async () => {
+            const { rerenderAt } = await typeOnHeadA();
+
+            getFiles.mockResolvedValueOnce(read([{ ...file, path: "src/b.ts" }], true, 1)).mockRejectedValueOnce(new Error("page 2 failed"));
+            rerenderAt(HEAD_B);
+            await screen.findByRole("button", { name: "Try again" });
+
+            expect(screen.getByText(FALLBACK_NOTE)).toBeTruthy();
+            expect((screen.getByRole("textbox", { name: "Comment on line 1 of src/a.ts" }) as HTMLTextAreaElement).value).toBe("half a thought");
+
+            fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+            expect(screen.queryByRole("textbox")).toBeNull();
+        });
+
+        it("hands keyboard focus to the list when the kept-apart comment is saved and its editor, which held focus, goes", async () => {
+            saveComment.mockResolvedValue({ commentId: "n1", status: "ok" });
+
+            const { rerenderAt } = await typeOnHeadA();
+
+            getFiles.mockResolvedValueOnce(read([]));
+            rerenderAt(HEAD_A);
+            rerenderAt(HEAD_B);
+            await screen.findByText(FALLBACK_NOTE);
+            screen.getByRole("textbox").focus();
+            fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            expect(screen.queryByRole("textbox")).toBeNull();
+            // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+            expect(document.activeElement).not.toBe(document.body);
+        });
+
+        it("does not move focus when the editor goes after a save while focus was somewhere else", async () => {
+            saveComment.mockResolvedValue({ commentId: "n1", status: "ok" });
+
+            const { rerenderAt } = await typeOnHeadA();
+
+            getFiles.mockResolvedValueOnce(read([]));
+            rerenderAt(HEAD_B);
+            await screen.findByText(FALLBACK_NOTE);
+            screen.getByRole("textbox").focus();
+            fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+            // The reviewer clicks on plain content while the save runs: focus goes to the page.
+            screen.getByRole("textbox").blur();
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            expect(screen.queryByRole("textbox")).toBeNull();
+            // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+            expect(document.activeElement).toBe(document.body);
+        });
+
+        it("does not let a review row with no comments in it fix the review to the earlier revision", async () => {
+            saveComment.mockClear();
+            getFiles.mockResolvedValueOnce(read([file]));
+            // A draft row exists at head A, but holds no comment: it does not hold a new comment to head A.
+            draft.data = { comments: [], commitId: HEAD_A, submitting: false };
+
+            const { rerenderAt } = await openOnHeadA();
+
+            fireEvent.click(await screen.findByRole("button", { name: "Comment on line 1" }));
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: "half a thought" } });
+            getFiles.mockResolvedValueOnce(read([]));
+            rerenderAt(HEAD_B);
+            await screen.findByText(FALLBACK_NOTE);
+            fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+
+            const alert = await screen.findByRole("alert");
+
+            expect(alert.textContent).toContain("earlier revision");
+            expect(saveComment).not.toHaveBeenCalled();
+        });
+
+        it("hands keyboard focus to the list when the kept-apart comment that held it is cancelled", async () => {
+            const { rerenderAt } = await typeOnHeadA();
+
+            getFiles.mockResolvedValueOnce(read([]));
+            rerenderAt(HEAD_B);
+            await screen.findByText(FALLBACK_NOTE);
+
+            const cancel = screen.getByRole("button", { name: "Cancel" });
+
+            cancel.focus();
+            fireEvent.click(cancel);
+
+            // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+            expect(document.activeElement).not.toBe(document.body);
+        });
+
+        it("can be discarded from the place it was kept in", async () => {
+            const { rerenderAt } = await typeOnHeadA();
+
+            getFiles.mockResolvedValueOnce(read([]));
+            rerenderAt(HEAD_B);
+            await screen.findByText(FALLBACK_NOTE);
+            fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+            expect(screen.queryByRole("textbox")).toBeNull();
+            expect(screen.queryByText(FALLBACK_NOTE)).toBeNull();
+        });
+    });
+});
