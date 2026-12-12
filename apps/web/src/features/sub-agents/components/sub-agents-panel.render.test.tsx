@@ -113,7 +113,9 @@ describe("sub-agents panel", () => {
         expect(screen.getByText("Check the API")).toBeTruthy();
         expect(screen.getByText("Waiting for your approval")).toBeTruthy();
         expect(screen.getByText("Done")).toBeTruthy();
-        expect(screen.getByText("2 running")).toBeTruthy();
+        // The visible count, and the same text in the status region assistive technology announces.
+        expect(screen.getAllByText("2 running")).toHaveLength(2);
+        expect(screen.getByRole("status").textContent).toBe("2 running");
 
         const names = screen.getAllByRole("listitem").map((item) => item.textContent ?? "");
 

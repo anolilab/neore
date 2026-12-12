@@ -3248,11 +3248,18 @@ const vThreadRunView = v.object({
     state: vSubAgentRunStatus,
 });
 
-/** Runs of one parent read per status, and how many parents are read for the second level. */
-const THREAD_RUNS_PER_STATUS = 10;
+/**
+ * Rows read per status for the thread itself, where a worker's runs share the index with the one-shot runs and are
+ * dropped after the read, and for a child, which rarely has workers. Then how many runs each level shows and how many
+ * children are read for the second level.
+ */
+const THREAD_RUNS_PER_STATUS = 40;
+const THREAD_RUNS_NESTED_PER_STATUS = 10;
 const THREAD_RUNS_FIRST_LEVEL_MAX = 20;
 const THREAD_RUNS_NESTED_PARENTS_MAX = 8;
 const THREAD_RUNS_NESTED_MAX = 10;
+
+const LIVE_RUN_STATUSES: ReadonlySet<string> = new Set(["awaiting", "queued", "running"]);
 
 /**
  * The one-shot sub-agent runs a thread started, and the runs those children started in turn (depth 2 is the cap), for the
@@ -3267,22 +3274,23 @@ export const listThreadSubAgentRuns = authQuery
             return [];
         }
 
-        const readRuns = async (parentThreadId: string, max: number): Promise<RunDoc[]> => {
-            const found: RunDoc[] = [];
-
-            for (const status of ALL_STATUSES) {
-                found.push(
-                    ...(await ctx.db
-                        .query("subAgentRuns")
-                        .withIndex("by_parentThreadId_and_status", (q) => q.eq("parentThreadId", parentThreadId).eq("status", status))
-                        .order("desc")
-                        .take(THREAD_RUNS_PER_STATUS)),
-                );
-            }
+        // A run still going or waiting comes first, so the cut never drops the one the owner may have to answer.
+        const readRuns = async (parentThreadId: string, perStatus: number, max: number): Promise<RunDoc[]> => {
+            const found = await Promise.all(
+                ALL_STATUSES.map(
+                    async (status) =>
+                        await ctx.db
+                            .query("subAgentRuns")
+                            .withIndex("by_parentThreadId_and_status", (q) => q.eq("parentThreadId", parentThreadId).eq("status", status))
+                            .order("desc")
+                            .take(perStatus),
+                ),
+            );
 
             return found
+                .flat()
                 .filter((run) => run.mode !== "worker" && run.userId === ctx.user.userId)
-                .toSorted((a, b) => b.createdAt - a.createdAt)
+                .toSorted((a, b) => Number(LIVE_RUN_STATUSES.has(b.status)) - Number(LIVE_RUN_STATUSES.has(a.status)) || b.createdAt - a.createdAt)
                 .slice(0, max);
         };
 
@@ -3296,29 +3304,23 @@ export const listThreadSubAgentRuns = authQuery
             return thread && !thread.deleted && thread.userId === ctx.user.userId ? thread : null;
         };
 
-        const withThread = async (runs: RunDoc[]): Promise<{ run: RunDoc; thread: Doc<"threads"> | null }[]> => {
-            const entries: { run: RunDoc; thread: Doc<"threads"> | null }[] = [];
+        const withThread = async (runs: RunDoc[]): Promise<{ run: RunDoc; thread: Doc<"threads"> | null }[]> =>
+            await Promise.all(
+                runs.map(async (run) => {
+                    return { run, thread: await threadOf(run) };
+                }),
+            );
 
-            for (const run of runs) {
-                entries.push({ run, thread: await threadOf(run) });
-            }
-
-            return entries;
-        };
-
-        const entries = await withThread(await readRuns(args.threadId, THREAD_RUNS_FIRST_LEVEL_MAX));
-        // The runs the children started: a locked or missing child is not read, and only the first few children are.
+        const entries = await withThread(await readRuns(args.threadId, THREAD_RUNS_PER_STATUS, THREAD_RUNS_FIRST_LEVEL_MAX));
+        // The runs the children started: a locked or missing child is not read, and only the first few children (live runs first) are.
         const openChildren = entries
             .flatMap(({ thread }) => (thread !== null && !isThreadLocked(thread) ? [thread] : []))
             .slice(0, THREAD_RUNS_NESTED_PARENTS_MAX);
+        const nested = await Promise.all(
+            openChildren.map(async (child) => await withThread(await readRuns(child._id, THREAD_RUNS_NESTED_PER_STATUS, THREAD_RUNS_NESTED_MAX))),
+        );
 
-        for (const child of openChildren) {
-            const childRuns = await readRuns(child._id, THREAD_RUNS_NESTED_MAX);
-
-            entries.push(...(await withThread(childRuns)));
-        }
-
-        return entries.map(({ run, thread }) => {
+        return [...entries, ...nested.flat()].map(({ run, thread }) => {
             return {
                 childThreadId: thread === null ? null : thread._id,
                 createdAt: run.createdAt,

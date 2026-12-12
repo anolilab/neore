@@ -173,7 +173,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
     // to learn whether it has workers to list.
     const { data: paneState, isError: paneReadFailed } = useThreadPaneState(threadId, { enabled: isMultiChatThread || (!isNewThread && afterFirstPaint) });
     const childThreads = paneState?.childThreads;
-    const hasWorkers = childThreads?.some((child) => child.branchType === "subagent") === true;
+    const hasSubAgents = childThreads?.some((child) => child.branchType === "subagent") === true;
 
     // A comparison parent is flagged on its own thread document.
     const isComparisonThread = isMultiChatThread;
@@ -353,8 +353,8 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                                         viewer with a cached suggestion (the owner's setting decides that), so the room does not depend on the viewer's setting. */}
                                     <MessageList className={isStreaming ? "pb-6" : "pb-[190px]"} editComposerComponent={EditComposer} maxWidth={maxWidth} />
                                     <div className="flex-1" />
-                                    {hasWorkers && <SubAgentsPanel className="mb-2 w-full" threadId={threadId} />}
-                                    {hasWorkers && <WorkerList className="mb-4 w-full" threadId={threadId} />}
+                                    {hasSubAgents && <SubAgentsPanel className="mb-2 w-full" threadId={threadId} />}
+                                    {hasSubAgents && <WorkerList className="mb-4 w-full" threadId={threadId} />}
                                 </div>
                                 {/* Sticky within the scroll viewport, so it stays in view while the thread scrolls. */}
                                 <ThreadMinimap className="sticky top-4 hidden self-start md:block" />

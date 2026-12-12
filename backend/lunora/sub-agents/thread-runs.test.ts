@@ -118,6 +118,30 @@ describe("listThreadSubAgentRuns", () => {
         ]);
     });
 
+    it("keeps an older run that is still waiting ahead of newer finished ones when the list is cut", async () => {
+        const waiting = await addRun(leadId, { createdAt: 1, status: "awaiting" });
+
+        for (let at = 10; at < 35; at += 1) {
+            await addRun(leadId, { createdAt: at, status: "succeeded" });
+        }
+
+        const runs = await list();
+
+        expect(runs).toHaveLength(20);
+        expect(runs[0]).toMatchObject({ runId: waiting, state: "awaiting" });
+    });
+
+    it("still lists a finished one-shot run when a worker has many newer runs under the same thread", async () => {
+        const worker = await newThread(OWNER, { title: "Worker" });
+        const oneShot = await addRun(leadId, { createdAt: 1, status: "succeeded" });
+
+        for (let at = 10; at < 22; at += 1) {
+            await addRun(leadId, { childThreadId: worker, createdAt: at, mode: "worker", status: "succeeded" });
+        }
+
+        expect(await list()).toMatchObject([{ runId: oneShot }]);
+    });
+
     it("shows nothing to a stranger, and none of another user's rows to the owner", async () => {
         await addRun(leadId);
         await addRun(leadId, { userId: STRANGER });

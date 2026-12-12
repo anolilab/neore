@@ -111,6 +111,7 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
 
     const activeCount = countActiveRuns(runs);
     const isOpen = expanded ?? activeCount > 0;
+    const runningLabel = activeCount > 0 ? t`${activeCount} running` : t`None running`;
     const rows = buildPanelRows(runs, threadId);
     const statusLabels: Record<PanelRunState, string> = {
         // Waiting on an approval its owner answers in the sub-agent's own thread: the owner has to act.
@@ -127,10 +128,12 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
             <Button aria-expanded={isOpen} className="mb-1 h-7 gap-1 px-2 text-xs" onClick={() => setExpanded(!isOpen)} size="sm" type="button" variant="ghost">
                 {isOpen ? <ChevronDownIcon aria-hidden="true" className="size-3.5" /> : <ChevronRightIcon aria-hidden="true" className="size-3.5" />}
                 {t`Sub-agents`}
-                <span aria-live="polite" role="status">
-                    {activeCount > 0 ? t`${activeCount} running` : t`None running`}
-                </span>
+                <span aria-hidden="true">{runningLabel}</span>
             </Button>
+            {/* Outside the button, whose children assistive technology may flatten: the count is announced from here, once per change. */}
+            <span className="sr-only" role="status">
+                {runningLabel}
+            </span>
             {isOpen && (
                 <ul className="flex flex-col gap-1">
                     {rows.map((row) => (
