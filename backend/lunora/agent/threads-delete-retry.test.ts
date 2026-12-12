@@ -3,7 +3,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
-import { deleteAllForThreadIdAsync } from "./threads";
+import { deleteAllForThreadIdAsync, markThreadDeleting } from "./threads";
 import { isThreadPurged } from "./grant-revision";
 import { CLEANUP_RETRY } from "./thread-search-triggers";
 
@@ -34,14 +34,19 @@ describe("deleteAllForThreadIdAsync's scheduled continuation", () => {
             const runAfter = vi.spyOn(ctx.scheduler, "runAfter");
             const page = await ctx.runMutation(deleteAllForThreadIdAsync, { limit: 1, threadId });
 
-            return { call: runAfter.mock.calls[0], isDone: page.isDone };
+            // The continuation, not the job that writes the purge mark.
+            const call = runAfter.mock.calls.find(
+                (args: unknown[]) => !String((args[1] as { __lunoraRef?: string })?.__lunoraRef ?? "").includes("markThreadDeleting"),
+            );
+
+            return { call, isDone: page.isDone };
         });
 
         expect(options.isDone).toBe(false);
         expect(options.call?.[3]).toStrictEqual({ retry: CLEANUP_RETRY });
     });
 
-    it("writes the chat's purge mark with the first page, so a grant written while the pages run is refused", async () => {
+    it("schedules the chat's purge mark with the first page, and the job writes it once the delete committed", async () => {
         const marked = await harness.run(async (ctx: any) => {
             const threadId = await ctx.db.insert("threads", { title: "T", userId: OWNER });
 
@@ -50,10 +55,26 @@ describe("deleteAllForThreadIdAsync's scheduled continuation", () => {
             }
 
             await ctx.runMutation(deleteAllForThreadIdAsync, { limit: 1, threadId });
+            // Nothing is marked by the page itself: a page that throws must leave the chat unmarked.
+            const before = await isThreadPurged(ctx, threadId);
+
+            await ctx.runMutation(markThreadDeleting, { threadId });
+
+            return { after: await isThreadPurged(ctx, threadId), before };
+        });
+
+        expect(marked).toStrictEqual({ after: true, before: false });
+    });
+
+    it("does not mark a chat that is live again", async () => {
+        const marked = await harness.run(async (ctx: any) => {
+            const threadId = await ctx.db.insert("threads", { title: "T", userId: OWNER });
+
+            await ctx.runMutation(markThreadDeleting, { threadId });
 
             return await isThreadPurged(ctx, threadId);
         });
 
-        expect(marked).toBe(true);
+        expect(marked).toBe(false);
     });
 });

@@ -489,6 +489,23 @@ const deleteThreadReturns = {
 
 type DeleteThreadReturns = InferArgs<typeof deleteThreadReturns>;
 
+/** Writes a chat's purge mark once its deletion has begun (scheduled by the first delete page, so only a committed delete marks it). */
+export const markThreadDeleting = internalMutation
+    .input({ threadId: v.id("threads") })
+    .output(v.null())
+    .mutation(async ({ args, ctx: context }) => {
+        const thread = await context.db.get("threads", args.threadId);
+
+        // A chat that is live again (no deletion state) is not marked; one already gone is marked, as the purge would.
+        if (thread && thread.deletingAt === undefined) {
+            return null;
+        }
+
+        await markThreadPurged(context, args.threadId);
+
+        return null;
+    });
+
 export const _deletePageForThreadId = internalMutation
     .input(deleteThreadArgs)
     .output(v.from(v.object(deleteThreadReturns)))
@@ -713,8 +730,9 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
             // The thread is going from here on, whatever page the delete is on: no sub-agent's result posts into it.
             await context.db.patch("threads", args.threadId, { deletingAt: context.now });
             // The purge mark goes down with the first page, not the last: an invite redeemed on the invitee's shard cannot read this
-            // thread's `deletingAt`, so the global mark is what refuses a grant written while the pages run.
-            await markThreadPurged(context, args.threadId);
+            // thread's `deletingAt`, so the global mark is what refuses a grant written while the pages run. It is written by a job
+            // this page schedules, which runs only if the page commits: a page that throws leaves the chat live and unmarked.
+            await runAfterWithRetry(context.scheduler, 0, internal.agent.threads.markThreadDeleting, { threadId: args.threadId }, CLEANUP_RETRY);
             await endHostThread(context, host, context.now);
 
             // A sub-agent waiting on this thread's request, or one this thread delegated, ends with it. Loaded lazily, as
