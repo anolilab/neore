@@ -1143,6 +1143,10 @@ msgstr "{fps} i/s"
 msgid "{full} credits"
 msgstr "{full} crédits"
 
+#: src/features/chat/thread/thread-minimap.tsx
+msgid "{gap} after the previous prompt"
+msgstr "{gap} après le prompt précédent"
+
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 msgid "{handoff} credits"
 msgstr "{handoff} crédits"

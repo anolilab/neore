@@ -2,13 +2,13 @@
 
 /**
  * Outline rail beside the message list: one button per user prompt in the active
- * branch. Clicking one goes through `scrollToMessage`, so a prompt not loaded yet
+ * branch, drawn as a short line that grows under the pointer and opens a preview card. Clicking one goes through `scrollToMessage`, so a prompt not loaded yet
  * is still reached by the list's own jump logic.
  */
 
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@neore/ui/components/tooltip";
+import { ChatMinimap, ChatMinimapItem } from "@neore/ui/components/chat-minimap";
 import cn from "@neore/ui/utils/cn";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -60,68 +60,49 @@ const MinimapRail: FC<MinimapRailProps> = ({ className, items, threadId }) => {
 
     // A long chat can put the current prompt's tick below the rail's visible area, so keep it in view as the reader moves.
     useEffect(() => {
-        navRef.current?.querySelector<HTMLElement>('button[data-active="true"]')?.scrollIntoView({ block: "nearest" });
+        navRef.current?.querySelector<HTMLElement>("[data-active]")?.scrollIntoView({ block: "nearest" });
     }, [activeId]);
 
     return (
         // not-prose: the rail sits inside the `prose` message column, whose list typography would otherwise apply.
-        <nav aria-label={t`Prompts in this conversation`} className={cn("not-prose max-h-[60vh] w-14 shrink-0 overflow-y-auto", className)} ref={navRef}>
-            <TooltipProvider>
-                <ol className="m-0 flex list-none flex-col items-center gap-1 py-1">
-                    {items.map((item, index) => {
-                        const promptNumber = index + 1;
-                        const preview = item.preview || t`Attachment only`;
-                        // Labels the time since the previous prompt, so a long pause between sends is visible on the rail.
-                        const gap = minimapGapLabel(items[index - 1]?.createdAt, item.createdAt, (value, unit) => formatters[unit].format(value));
-                        const isActive = item.id === activeId;
+        // The ticks are direct children of the rail: the hover falloff reads their siblings.
+        <ChatMinimap
+            aria-label={t`Prompts in this conversation`}
+            className={cn("not-prose max-h-[60vh] w-14 shrink-0 overflow-y-auto", className)}
+            ref={navRef}
+            side="left"
+        >
+            {items.map((item, index) => {
+                const promptNumber = index + 1;
+                const preview = item.preview || t`Attachment only`;
+                // Labels the time since the previous prompt, so a long pause between sends is visible on the rail.
+                const gap = minimapGapLabel(items[index - 1]?.createdAt, item.createdAt, (value, unit) => formatters[unit].format(value));
+                const time = item.createdAt === undefined ? undefined : formatMessageTime(item.createdAt, i18n.locale);
 
-                        return (
-                            <li className="flex w-full items-center justify-end gap-0.5" key={item.id}>
-                                {gap && (
-                                    <span
-                                        aria-hidden="true"
-                                        className="text-muted-foreground pointer-events-none shrink-0 text-[10px] whitespace-nowrap tabular-nums"
-                                    >
-                                        {gap}
-                                    </span>
-                                )}
-                                <Tooltip>
-                                    <TooltipTrigger
-                                        render={
-                                            <button
-                                                aria-current={isActive ? "location" : undefined}
-                                                aria-label={
-                                                    gap
-                                                        ? t`Jump to prompt ${promptNumber}, ${gap} after the previous prompt: ${preview}`
-                                                        : t`Jump to prompt ${promptNumber}: ${preview}`
-                                                }
-                                                className="group focus-visible:ring-ring flex h-4 w-6 shrink-0 items-center justify-center rounded-sm outline-none focus-visible:ring-2"
-                                                data-active={isActive}
-                                                onClick={() => scrollToMessage(item.id, { threadId })}
-                                                type="button"
-                                            >
-                                                <span aria-hidden="true" className="relative h-0.5 w-4 rounded-full">
-                                                    <span className="bg-muted-foreground/40 group-hover:bg-foreground absolute inset-0 rounded-full motion-safe:transition-colors" />
-                                                    <span className="bg-foreground absolute inset-0 rounded-full opacity-0 group-data-[active=true]:opacity-100 motion-safe:transition-opacity motion-safe:duration-150" />
-                                                </span>
-                                            </button>
-                                        }
-                                    />
-                                    <TooltipContent className="max-w-xs" side="left">
-                                        {item.createdAt !== undefined && (
-                                            <time className="block text-[10px] tabular-nums" dateTime={new Date(item.createdAt).toISOString()}>
-                                                {formatMessageTime(item.createdAt, i18n.locale)}
-                                            </time>
-                                        )}
-                                        <p className="break-words">{preview}</p>
-                                    </TooltipContent>
-                                </Tooltip>
-                            </li>
-                        );
-                    })}
-                </ol>
-            </TooltipProvider>
-        </nav>
+                return (
+                    <ChatMinimapItem
+                        active={item.id === activeId}
+                        aria-label={
+                            gap
+                                ? t`Jump to prompt ${promptNumber}, ${gap} after the previous prompt: ${preview}`
+                                : t`Jump to prompt ${promptNumber}: ${preview}`
+                        }
+                        description={
+                            time && (
+                                <>
+                                    <time dateTime={new Date(item.createdAt ?? 0).toISOString()}>{time}</time>
+                                    {gap && <span className="block">{t`${gap} after the previous prompt`}</span>}
+                                </>
+                            )
+                        }
+                        key={item.id}
+                        onClick={() => scrollToMessage(item.id, { threadId })}
+                        title={preview}
+                        type="button"
+                    />
+                );
+            })}
+        </ChatMinimap>
     );
 };
 

@@ -243,10 +243,10 @@ describe("ThreadMinimap", () => {
                         y: top,
                     } as DOMRect;
                 };
-                list.append(row);
+                list.appendChild(row);
             }
 
-            document.body.append(list);
+            document.body.appendChild(list);
 
             return renderRail();
         };
