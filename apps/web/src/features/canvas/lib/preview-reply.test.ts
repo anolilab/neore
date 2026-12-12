@@ -149,10 +149,14 @@ describe(guardHeldEnter, () => {
         expect(reaches({ key: "Enter", repeat: true })).toBe(true);
     });
 
-    it("lets everything through after its time", () => {
+    it("holds until its time is up, then lets everything through", () => {
         vi.useFakeTimers();
         guardHeldEnter();
-        vi.advanceTimersByTime(HELD_ENTER_GUARD_MS);
+        vi.advanceTimersByTime(HELD_ENTER_GUARD_MS - 1);
+
+        expect(reaches({ key: "Enter", repeat: true })).toBe(false);
+
+        vi.advanceTimersByTime(1);
 
         expect(reaches({ key: "Enter", repeat: true })).toBe(true);
     });
