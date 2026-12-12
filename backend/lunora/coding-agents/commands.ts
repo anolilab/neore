@@ -468,9 +468,8 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
     ].join(" && ");
     // The process check must be usable before setup runs, not only after: it answers 42 (none) or 43 (some) for root.
     const scannerWorks = `{ timeout 10 sudo -n bash -c ${shellQuote(PGREP_NONE_SCRIPT)} _ root; [ "$?" -eq ${String(PGREP_SOME_EXIT)} ]; }`;
-    const limit = `${String(SETUP_TIMEOUT_S / 60)}-minute`;
-    /** Appends a note to the agent's prompt; `%s` in `text` takes the exit code. */
-    const note = (text: string): string => `printf ${shellQuote(String.raw`\n\n${text}\n`)} "$setup_exit" >> ${PROMPT_PATH}`;
+    /** Appends a note to the agent's prompt; each `%s` in `text` takes one of `args` (the exit code by default). */
+    const note = (text: string, args = '"$setup_exit"'): string => `printf ${shellQuote(String.raw`\n\n${text}\n`)} ${args} >> ${PROMPT_PATH}`;
     /** What `tr` keeps when `iconv` is missing: tab, newline and printable ASCII. */
     const asciiOnly = String.raw`'\11\12\40-\176'`;
     const takeBack = (reason: string): string => `setup_stop ${shellQuote(reason)}`;
@@ -487,29 +486,42 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         `  setup_s=$((${String(budgetSeconds)} - SECONDS - ${String(SETUP_RESERVE_S)}))`,
         `  [ "$setup_s" -gt ${String(SETUP_TIMEOUT_S)} ] && setup_s=${String(SETUP_TIMEOUT_S)}`,
         `  : > ${CODEX_LAST_MESSAGE_PATH}`,
-        `  if [ -n "$git_id" ] && [ "$setup_s" -ge ${String(MIN_SETUP_S)} ] && sudo -n true 2>/dev/null && command -v pkill >/dev/null && command -v pgrep >/dev/null && ${scannerWorks} && { id -u ${SETUP_USER} >/dev/null 2>&1 || sudo -n useradd -m -s /bin/bash ${SETUP_USER}; } && chmod o+x /home/user && ${distinctIdentity}; then`,
+        // Why setup does not run, in the words of the log and of the agent's note.
+        "  skip_reason=",
+        `  if [ -z "$git_id" ]; then skip_reason='the .git directory could not be read'`,
+        `  elif [ "$setup_s" -lt ${String(MIN_SETUP_S)} ]; then skip_reason='not enough time was left in the run'`,
+        `  elif ! { sudo -n true && command -v pkill && command -v pgrep && ${scannerWorks} && { id -u ${SETUP_USER} || sudo -n useradd -m -s /bin/bash ${SETUP_USER}; } && chmod o+x /home/user && ${distinctIdentity}; } >/dev/null 2>&1; then skip_reason='this sandbox cannot run it as a separate user'`,
+        // A process the account already has could change the tree while it is handed over.
+        `  elif ! { timeout ${String(SCAN_TIMEOUT_S)} sudo -n bash -c ${shellQuote(PGREP_NONE_SCRIPT)} _ ${SETUP_USER}; [ "$?" -eq ${String(PGREP_NONE_EXIT)} ]; }; then skip_reason='a process of the setup account was already running'`,
+        "  fi",
+        '  if [ -z "$skip_reason" ]; then',
         `    sudo -n -u ${SETUP_USER} env HOME=/home/${SETUP_USER} git config --global --add safe.directory ${REPO_DIR} >/dev/null 2>&1`,
         // Setup's output goes through a collector that keeps its last SETUP_LOG_MAX_BYTES: a noisy script cannot fill the disk.
-        `    collector=; rm -f ${SETUP_FIFO_PATH}; mkfifo -m 600 ${SETUP_FIFO_PATH} && { tail -c ${String(SETUP_LOG_MAX_BYTES)} ${SETUP_FIFO_PATH} > ${SETUP_LOG_PATH} & collector=$!; }`,
-        `    if timeout ${String(CHOWN_TIMEOUT_S)} sudo -n chown -R ${SETUP_USER}: ${REPO_DIR} && timeout ${String(CHOWN_TIMEOUT_S)} sudo -n chown -R ${owner} ${REPO_DIR}/.git; then`,
+        // The log is opened first and the pipe is held open read-write on fd 8 (not by the collector itself, or it never sees EOF), and the reader is opened here too (fd 9), so no write can come before it, so nothing here can block on a missing reader;
+        // setup itself runs under `timeout`, whatever the collector does.
+        `    collector=; collector_ok=0; rm -f ${SETUP_FIFO_PATH}; { : > ${SETUP_LOG_PATH}; } 2>/dev/null && mkfifo -m 600 ${SETUP_FIFO_PATH} && exec 8<>${SETUP_FIFO_PATH} 9<${SETUP_FIFO_PATH} && { tail -c ${String(SETUP_LOG_MAX_BYTES)} <&9 9<&- 8>&- > ${SETUP_LOG_PATH} & collector=$!; exec 9<&-; } && collector_ok=1`,
+        '    if [ "$collector_ok" -ne 1 ]; then',
+        "      setup_exit=skipped; skip_reason='its output log could not be set up'",
+        // The tree goes to the setup user without `.git`: setup never owns, or can write, any of the repository's git data.
+        `    elif timeout ${String(CHOWN_TIMEOUT_S)} sudo -n find ${REPO_DIR} -path ${REPO_DIR}/.git -prune -o -exec chown -h ${SETUP_USER}: {} +; then`,
         // The hand-over above took time of its own: what setup gets is what is left after it, less the reserve.
         `      setup_s=$((${String(budgetSeconds)} - SECONDS - ${String(SETUP_RESERVE_S)}))`,
         `      [ "$setup_s" -gt ${String(SETUP_TIMEOUT_S)} ] && setup_s=${String(SETUP_TIMEOUT_S)}`,
         `      if [ "$setup_s" -ge ${String(MIN_SETUP_S)} ]; then`,
-        `        timeout -k 10 "$setup_s" sudo -n -u ${SETUP_USER} -- ${env} bash -c ${shellQuote(run)} > ${SETUP_FIFO_PATH} 2>&1 < /dev/null`,
+        `        timeout -k 10 "$setup_s" sudo -n -u ${SETUP_USER} -- ${env} bash -c ${shellQuote(run)} >&8 2>&1 < /dev/null`,
         "        setup_exit=$?",
         "      else",
-        `        setup_exit=1; echo 'no time left to run the repository setup' > ${SETUP_FIFO_PATH}`,
+        "        setup_exit=skipped; skip_reason='not enough time was left in the run'",
         "      fi",
         "    else",
-        `      setup_exit=1; echo 'could not hand the working tree to the setup user' > ${SETUP_FIFO_PATH}`,
+        "      setup_exit=1; echo 'could not hand the working tree to the setup user' >&8",
         "    fi",
         // `sudo` itself exits 1 on a denial, as pgrep does for "no match", so the check answers with an exit code of its own:
         // a failure, a denial, a surviving process or a timeout is never "no processes left".
         "    setup_gone=0",
         `    for _ in 1 2 3 4 5; do timeout ${String(SCAN_TIMEOUT_S)} sudo -n pkill -KILL -u ${SETUP_USER}; sleep 1; timeout ${String(SCAN_TIMEOUT_S)} sudo -n bash -c ${shellQuote(PGREP_NONE_SCRIPT)} _ ${SETUP_USER}; [ "$?" -eq ${String(PGREP_NONE_EXIT)} ] && { setup_gone=1; break; }; done`,
         `    [ "$setup_gone" -eq 1 ] || ${takeBack("could not confirm that its processes ended")}`,
-        `    [ -z "$collector" ] || wait "$collector"`,
+        '    exec 8>&-; [ -z "$collector" ] || wait "$collector"',
         `    timeout ${String(CHOWN_TIMEOUT_S)} sudo -n chown -R ${owner} ${REPO_DIR} || ${takeBack("could not take the working tree back")}`,
         "    git_after=$(stat -c %i:%u .git 2>/dev/null)",
         `    [ -n "$git_after" ] && [ "$git_after" = "$git_id" ] || ${takeBack("the .git directory changed or could not be checked")}`,
@@ -519,16 +531,19 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         `        ${note(`The repository's setup script (${REPO_SETUP_FILE}) ran before you started (exit code %s); its output is in ${SETUP_LOG_PATH}.`)} ;;`,
         "      124 | 137)",
         "        setup_tail",
-        `        echo 'repository setup hit its ${limit} limit; the agent starts anyway'`,
-        `        ${note(`Note: the repository's setup script (${REPO_SETUP_FILE}) was stopped at its ${limit} limit (exit code %s). Its output is in ${SETUP_LOG_PATH}. Dependencies may be missing or only partly installed.`)} ;;`,
+        `        echo "repository setup hit its $setup_s-second limit; the agent starts anyway"`,
+        `        ${note(`Note: the repository's setup script (${REPO_SETUP_FILE}) was stopped at its %s-second limit (exit code %s). Its output is in ${SETUP_LOG_PATH}. Dependencies may be missing or only partly installed.`, '"$setup_s" "$setup_exit"')} ;;`,
+        "      skipped)",
+        '        echo "repository setup skipped: $skip_reason"',
+        `        ${note(`Note: the repository's setup script (${REPO_SETUP_FILE}) was not run (%s); dependencies are not installed.`, '"$skip_reason"')} ;;`,
         "      *)",
         "        setup_tail",
         '        echo "repository setup exited with $setup_exit; the agent starts anyway"',
         `        ${note(`Note: the repository's setup script (${REPO_SETUP_FILE}) failed (exit code %s). Its output is in ${SETUP_LOG_PATH}. Dependencies may be missing or only partly installed.`)} ;;`,
         "    esac",
         "  else",
-        `    echo 'repository setup skipped: this sandbox cannot run it as a separate user'`,
-        `    setup_exit=skipped; ${note(`Note: the repository's setup script (${REPO_SETUP_FILE}) was not run (%s); dependencies are not installed.`)}`,
+        '    echo "repository setup skipped: $skip_reason"',
+        `    setup_exit=skipped; ${note(`Note: the repository's setup script (${REPO_SETUP_FILE}) was not run (%s); dependencies are not installed.`, '"$skip_reason"')}`,
         "  fi",
         "fi",
     ];
@@ -581,7 +596,7 @@ export const buildRunScript = (input: {
         ...(input.skipRepoSetup ? [`echo ${shellQuote(`repository setup (${REPO_SETUP_FILE}) skipped for this run`)}`] : repoSetupLines(budgetSeconds)),
         `[ "$((${String(budgetSeconds)} - SECONDS))" -lt ${String(MIN_AGENT_S + KEY_WAIT_S)} ] && finish agent:${String(TIMEOUT_EXIT_CODE)}`,
         `touch ${KEY_WANTED_PATH}`,
-        `waited=0; while [ ! -s ${AGENT_KEY_PATH} ]; do [ "$waited" -ge ${String(KEY_WAIT_S)} ] && { ( flock 9; rm -f ${KEY_WANTED_PATH} ${AGENT_KEY_STAGE_PATH} ${AGENT_KEY_PATH} ) 9> ${KEY_LOCK_PATH}; finish setup-failed:agent-key; }; sleep 1; waited=$((waited + 1)); done`,
+        `waited=0; while [ ! -s ${AGENT_KEY_PATH} ]; do [ "$waited" -ge ${String(KEY_WAIT_S)} ] && { ( flock 9; if [ -e ${AGENT_KEY_STAGE_PATH} ]; then echo 'the provider key was staged but could not be published'; else echo 'no provider key arrived in ${String(KEY_WAIT_S)} s'; fi; rm -f ${KEY_WANTED_PATH} ${AGENT_KEY_STAGE_PATH} ${AGENT_KEY_PATH} ) 9> ${KEY_LOCK_PATH}; finish setup-failed:agent-key; }; sleep 1; waited=$((waited + 1)); done`,
         `rm -f ${KEY_WANTED_PATH}; agent_key=$(cat ${AGENT_KEY_PATH}); rm -f ${AGENT_KEY_PATH}`,
         `agent_s=$((${String(budgetSeconds)} - SECONDS)); [ "$agent_s" -lt ${String(MIN_AGENT_S)} ] && finish agent:${String(TIMEOUT_EXIT_CODE)}`,
         `echo ${shellQuote(`$ ${label}`)}`,

@@ -256,10 +256,16 @@ export const pollRun = async (
     const [statusLine, afterStatus] = splitLine(result.stdout);
     const [keyLine, chunk] = splitLine(afterStatus);
     const status = parseRunStatus(statusLine);
+    let keyFailure = "";
 
     if (!status && keyLine.trim() === KEY_WANTED_MARK && input.providerKey) {
         await sandbox.writeFile(AGENT_KEY_STAGE_PATH, input.providerKey);
-        await sandbox.run(buildKeyPublishCommand(), { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS });
+        const published = await sandbox.run(buildKeyPublishCommand(), { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS });
+
+        // The next poll tries again; the person sees that and why, without any of the key.
+        if (published.exitCode !== 0) {
+            keyFailure = `agent key hand-over failed (exit ${String(published.exitCode)}); trying again\n`;
+        }
     }
 
     const lastNewline = chunk.lastIndexOf("\n");
@@ -274,7 +280,7 @@ export const pollRun = async (
     const redacted = redactSecrets(consumed, input.secrets);
     const rendered = input.agent === "claude_code" ? formatClaudeChunk(redacted) : { text: redacted };
 
-    return { offset: input.offset + utf8Length(consumed), ...(status && { status }), ...rendered };
+    return { offset: input.offset + utf8Length(consumed), ...(status && { status }), ...rendered, text: `${rendered.text}${keyFailure}` };
 };
 
 /** Bytes read from the end of the run log for "Fix setup": far more than the stored tail, so its last lines are whole. */

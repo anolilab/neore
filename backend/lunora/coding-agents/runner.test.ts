@@ -272,6 +272,16 @@ describe("pollRun", () => {
         expect(ended.files.has(AGENT_KEY_STAGE_PATH)).toBe(false);
     });
 
+    it("says when the key hand-over failed, without the key, and tries again next poll", async () => {
+        const sandbox = fakeSandbox((command) =>
+            command === buildKeyPublishCommand() ? { exitCode: 1, stderr: PROVIDER_KEY, stdout: "" } : pollOutput("", "setup done\n", true),
+        );
+        const result = await pollRun(sandbox, { agent: "codex", offset: 0, providerKey: PROVIDER_KEY, secrets });
+
+        expect(result.text).toContain("agent key hand-over failed (exit 1)");
+        expect(result.text).not.toContain(PROVIDER_KEY);
+    });
+
     it("reports the status and takes the unterminated tail once the script ended", async () => {
         const result = await pollRun(
             fakeSandbox(() => pollOutput("agent:0", "last words")),

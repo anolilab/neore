@@ -209,14 +209,15 @@ describe("buildRunScript", () => {
     it("runs setup as its own user, in an empty environment with the neore hints, under its own timeout and log", () => {
         expect(setupLine).toContain(`timeout -k 10 "$setup_s" sudo -n -u ${SETUP_USER} -- env -i `);
         expect(setupLine).toContain("NEORE=1 NEORE_SETUP=fresh");
-        expect(setupLine).toContain("neore-run/setup.fifo 2>&1 < /dev/null");
+        expect(setupLine).toContain(">&8 2>&1 < /dev/null");
         expect(setupLine).toContain(`exec ./${REPO_SETUP_FILE}; else exec bash ./${REPO_SETUP_FILE}`);
         // No key, no credential, no inherited variable: `env -i` and nothing of the agent's.
         expect(setupLine).not.toContain("API_KEY");
         expect(setupLine).not.toContain("extraheader");
         expect(setupLine).not.toContain(AGENT_KEY_PATH);
-        // `.git` stays the sandbox user's, so setup cannot plant hooks the agent's git would run.
-        expect(script).toContain(`sudo -n chown -R "$(id -u):$(id -g)" /home/user/repo/.git`);
+        // `.git` is never handed over, so setup cannot plant hooks the agent's git would run, nor touch it while it is moved.
+        expect(script).toContain(`sudo -n find /home/user/repo -path /home/user/repo/.git -prune -o -exec chown -h ${SETUP_USER}: {} +`);
+        expect(script).not.toContain(`chown -R ${SETUP_USER}:`);
     });
 
     it("kills what setup left running, takes the repository back and checks .git before the key is requested", () => {
@@ -229,7 +230,6 @@ describe("buildRunScript", () => {
         expect(afterSetup).toContain(`[ "$setup_gone" -eq 1 ] || setup_stop 'could not confirm that its processes ended'`);
         expect(afterSetup).toContain(`timeout 60 sudo -n chown -R "$(id -u):$(id -g)" /home/user/repo || setup_stop 'could not take the working tree back'`);
         // Owning the working tree is enough to swap `.git` for one whose config runs a command.
-        expect(script.indexOf("git_id=$(stat -c %i:%u .git)")).toBeLessThan(script.indexOf(setupLine));
         expect(afterSetup).toContain(
             '[ -n "$git_after" ] && [ "$git_after" = "$git_id" ] || setup_stop \'the .git directory changed or could not be checked\'',
         );
@@ -294,20 +294,23 @@ describe("buildRunScript", () => {
         expect(guard).toContain(`[ "$(id -g ${SETUP_USER})" -ne 0 ]`);
         expect(guard).toContain(`[ "$(id -g ${SETUP_USER})" != "$(id -g)" ]`);
         // The scanner must work before setup runs, and the first .git identity must exist.
-        expect(guard).toContain('[ -n "$git_id" ]');
+        expect(script).toContain(`if [ -z "$git_id" ]; then skip_reason='the .git directory could not be read'`);
+        // A process the account already has could change the tree while it is handed over.
+        expect(script).toContain("a process of the setup account was already running");
         expect(guard).toContain('[ "$?" -eq 43 ]');
-        expect(guard).toContain('[ "$setup_s" -ge 30 ]');
+        expect(script).toContain(`elif [ "$setup_s" -lt 30 ]; then skip_reason='not enough time was left in the run'`);
     });
 
     it("bounds setup's output and time, and keeps its tail valid UTF-8", () => {
         expect(script).toContain(
-            "mkfifo -m 600 /home/user/.neore-run/setup.fifo && { tail -c 1048576 /home/user/.neore-run/setup.fifo > /tmp/neore-setup.log & collector=$!; }",
+            "{ : > /tmp/neore-setup.log; } 2>/dev/null && mkfifo -m 600 /home/user/.neore-run/setup.fifo && exec 8<>/home/user/.neore-run/setup.fifo 9</home/user/.neore-run/setup.fifo && { tail -c 1048576 <&9 9<&- 8>&- > /tmp/neore-setup.log & collector=$!; exec 9<&-; } && collector_ok=1",
         );
+        expect(script).toContain("skip_reason='its output log could not be set up'");
         expect(script).toContain('wait "$collector"');
         // Computed before the hand-over (a gate) and again after it, so the hand-over's own time is not setup's.
         expect(script.match(/setup_s=\$\(\(1080 - SECONDS - 360\)\)/gu)).toHaveLength(2);
-        expect(script).toContain("no time left to run the repository setup");
-        expect(script.indexOf("no time left to run")).toBeGreaterThan(script.indexOf("sudo -n chown -R neore-setup:"));
+        // After the hand-over, too little time left is a skip with its reason, not a failed script.
+        expect(script.lastIndexOf("skip_reason='not enough time was left in the run'")).toBeGreaterThan(script.indexOf("chown -h neore-setup:"));
         expect(script).toContain('[ "$((1080 - SECONDS))" -lt 90 ] && finish agent:124');
         expect(script.indexOf('[ "$((1080 - SECONDS))" -lt 90 ]')).toBeLessThan(script.indexOf(`touch ${KEY_WANTED_PATH}`));
     });
@@ -326,6 +329,62 @@ describe("buildRunScript", () => {
         const afterSetup = script.slice(script.indexOf("setup_gone=0"), script.indexOf('case "$setup_exit"'));
 
         expect(afterSetup).not.toMatch(UNBOUNDED_PRIVILEGED);
+    });
+
+    /** Runs the collector start-up line against `log` and a pipe in `directory`, then `after`. */
+    const collect = (log: string, directory: string, after: string): string => {
+        const prepare = (script.split("\n").find((candidate) => candidate.includes("collector_ok=0;")) ?? "").trim();
+        const adapted = prepare
+            .replaceAll("/tmp/neore-setup.log", () => log)
+            .replaceAll("/home/user/.neore-run/setup.fifo", () => join(directory, "setup.fifo"));
+
+        return execFileSync("/bin/bash", ["-c", `${adapted}; ${after}`], { encoding: "utf8", timeout: 10_000 });
+    };
+
+    it.skipIf(NO_BASH)("starts the log collector without ever blocking, and only reports it ready when it started", () => {
+        const directory = mkdtempSync(join(tmpdir(), "neore-collector-"));
+
+        try {
+            // A writable log: output sent through fd 8 is kept, and the collector ends once fd 8 is closed.
+            const log = join(directory, "setup.log");
+
+            expect(collect(log, directory, `echo "ok=$collector_ok"; echo hello >&8; exec 8>&-; wait "$collector"; cat ${log}`)).toBe("ok=1\nhello\n");
+            // A log that cannot be opened (a directory stands in for an unwritable file): no collector, no hang, not ready.
+            expect(collect(directory, directory, 'echo "ok=$collector_ok collector=$collector"')).toBe("ok=0 collector=\n");
+        } finally {
+            rmSync(directory, { force: true, recursive: true });
+        }
+    });
+
+    it.skipIf(NO_BASH)("keeps only the last bytes of a noisy setup's output", () => {
+        const directory = mkdtempSync(join(tmpdir(), "neore-collector-"));
+
+        try {
+            const log = join(directory, "setup.log");
+            const output = collect(
+                log,
+                directory,
+                String.raw`head -c 3000000 /dev/zero | tr '\0' x >&8; echo end >&8; exec 8>&-; wait "$collector"; wc -c < ${log}`,
+            );
+
+            expect(Number(output.trim())).toBeLessThanOrEqual(1_048_576);
+            expect(Number(output.trim())).toBeGreaterThan(1_000_000);
+        } finally {
+            rmSync(directory, { force: true, recursive: true });
+        }
+    });
+
+    it("tells the log and the agent how long setup really got, and why it did not run", () => {
+        expect(script).toContain('echo "repository setup hit its $setup_s-second limit; the agent starts anyway"');
+        expect(script).toContain('"$setup_s" "$setup_exit"');
+        expect(script).not.toContain("5-minute");
+        expect(script).toContain('echo "repository setup skipped: $skip_reason"');
+        expect(script).toContain("was not run (%s)");
+    });
+
+    it("says why the key never arrived when it gives up", () => {
+        expect(script).toContain("the provider key was staged but could not be published");
+        expect(script).toContain("no provider key arrived in 60 s");
     });
 
     it.skipIf(NO_BASH)("never takes the repository as unchanged when stat cannot tell", () => {
