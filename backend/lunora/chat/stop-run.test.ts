@@ -9,7 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
 import { takeThreadRunSeq } from "../agent/table-writes";
-import { addChunk, insertPersistentStream } from "./streaming/persistent/library";
+import { addChunk, insertPersistentStream, takeMediaReplyRunSeq } from "./streaming/persistent/library";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -258,12 +258,40 @@ describe("stopRun", () => {
         await expect(stopAs(OWNER, { streamId: paused, threadId })).resolves.toStrictEqual({ outcome: "finished", status: "done", stopped: false });
     });
 
+    it("takes no new number for a continuation whose reply key names no stream, so an earlier run stays the latest", async () => {
+        const threadId = await runningThread();
+        const ended = await insertStream(threadId, "done");
+
+        // A headless reply's own key, or a reply whose first stream was purged while its approval waited.
+        await run(async (context) => {
+            await insertPersistentStream(context, {
+                continuesStreamId: "headless:reply",
+                messageId: "approval-2",
+                streamingConfig: { contentType: "text", model: "m" },
+                threadId,
+                userId: OWNER,
+            });
+        });
+
+        await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "finished", status: "done", stopped: false });
+    });
+
     it("answers superseded once an app edit has started a newer reply", async () => {
         const threadId = await runningThread();
         const ended = await insertStream(threadId, "done");
 
         // What `saveEditedSibling` does when an edit is saved: its reply streams through another table, with no stream row.
         await run(async (context) => await takeThreadRunSeq(context.db, threadId as never));
+
+        await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
+    });
+
+    it("answers superseded once a media reply has started in the chat", async () => {
+        const threadId = await runningThread();
+        const ended = await insertStream(threadId, "done");
+
+        // What a media job does before it saves its pending reply (`savePendingMediaMessage`): it has no stream row either.
+        await run(async (context) => await context.runMutation(takeMediaReplyRunSeq, { threadId }));
 
         await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
     });

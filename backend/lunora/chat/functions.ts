@@ -5910,6 +5910,9 @@ const savePendingMediaMessage = async (
         return await agent.saveMessage(context, args);
     }
 
+    // A new reply of the chat, as a text send is: taken before the save, so a stop never reads an earlier run as the latest beside it.
+    await context.runMutation(internal.chat.streaming.persistent.library.takeMediaReplyRunSeq, { threadId: args.threadId });
+
     const { messages } = await agent.saveMessages(context, {
         failPendingSteps: true,
         messages: [args.message],

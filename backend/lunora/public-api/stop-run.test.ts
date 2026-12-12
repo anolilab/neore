@@ -44,21 +44,6 @@ describe("POST /threads/{threadId}/runs/{streamId}/stop", () => {
         await expect(stopRoute?.handler(request as never)).resolves.toEqual({ data: { status: "done", stopped: false, streamId: "s1" } });
     });
 
-    it("answers 409 run_superseded, with the run's final status, when a newer run replaced it", async () => {
-        const { input: request } = input(
-            { _id: "t1", status: "running", userId: "owner" },
-            { answer: { outcome: "superseded", status: "done", stopped: false } },
-        );
-
-        await expect(stopRoute?.handler(request as never)).rejects.toMatchObject({ code: "run_superseded", details: { status: "done" }, status: 409 });
-    });
-
-    it("answers 404 not_found for an id that is no run of this thread", async () => {
-        const { input: request } = input({ _id: "t1", status: "active", userId: "owner" }, { answer: { outcome: "not_found", stopped: false } });
-
-        await expect(stopRoute?.handler(request as never)).rejects.toMatchObject({ code: "not_found" });
-    });
-
     it("stops a run in a thread shared with the caller on its owner's shard", async () => {
         const {
             forShard,

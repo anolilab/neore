@@ -56,7 +56,11 @@ export const insertPersistentStream = async (
         threadId,
         userId,
     }: {
-        /** The paused run this stream continues (a tool-approval continuation): one run to a stop by id, so it keeps that run's number. */
+        /**
+         * The reply this stream continues (a tool-approval continuation): one run to a stop by id, so it keeps that run's number.
+         * A key that names no stream (the reply's first stream was purged, or a headless reply's own key) takes no new number: the
+         * continuation reads the thread's current one, so it never marks an earlier run replaced.
+         */
         continuesStreamId?: string;
         messageId: string;
         streamingConfig: Omit<Doc<"persistentStreams">["streamingConfig"], "researchDepth"> & { researchDepth?: string };
@@ -68,7 +72,8 @@ export const insertPersistentStream = async (
         continuesStreamId === undefined
             ? null
             : await ctx.db.persistentStreams.findFirst({ where: { _id: continuesStreamId as Id<"persistentStreams">, threadId } });
-    const runSeq = continued?.runSeq ?? (await takeThreadRunSeq(ctx.db, threadId as Id<"threads">));
+    const thread = continuesStreamId === undefined || continued?.runSeq !== undefined ? null : await ctx.db.get("threads", threadId as Id<"threads">);
+    const runSeq = continuesStreamId === undefined ? await takeThreadRunSeq(ctx.db, threadId as Id<"threads">) : (continued?.runSeq ?? thread?.runSeq ?? 0);
     const streamId = (await ctx.db.insert("persistentStreams", {
         expiresAt: ctx.now + STREAM_TTL_MS,
         messageId,
@@ -127,6 +132,12 @@ export const createStream = internalMutation
         userId: v.string(),
     })
     .mutation(async ({ args, ctx }) => await insertPersistentStream(ctx, args));
+
+/** A chat media reply (image, audio, video) has no stream row; it takes the thread's next run number so a stop reads earlier runs as replaced. */
+export const takeMediaReplyRunSeq = internalMutation
+    .input({ threadId: v.string().max(MAX_LENGTH.id) })
+    .output(v.number())
+    .mutation(async ({ args, ctx }) => await takeThreadRunSeq(ctx.db, args.threadId as Id<"threads">));
 
 /**
  * Whether a run may start writing `stream`: only once, and only while nothing
