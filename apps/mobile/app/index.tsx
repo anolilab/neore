@@ -44,7 +44,8 @@ const fetchThreadPage = async (cursor: string | null, startedAt: number): Promis
             // eslint-disable-next-line no-underscore-dangle -- `_id` is the Lunora document id, not a private field
             data.threads.page.filter((thread) => thread.lockedAt !== undefined && thread.lockedAt !== null).map((thread) => thread._id as string),
         ),
-        rows: data.threads.page.map((thread): ThreadRow => {
+        // A chat whose delete has started is still on the server until its purge ends: it is gone for the person already.
+        rows: data.threads.page.filter((thread) => thread.deletingAt === undefined || thread.deletingAt === null).map((thread): ThreadRow => {
             /* eslint-disable no-underscore-dangle -- `_id` and `_creationTime` are the Lunora document fields, not private ones */
             return {
                 id: thread._id,
@@ -394,7 +395,7 @@ const ThreadList = () => {
         if (action.kind === "delete") {
             const label = selection.size === 1 ? "this chat" : `these ${String(selection.size)} chats`;
 
-            Alert.alert(`Delete ${label}?`, "They are deleted from your account.", [
+            Alert.alert(`Delete ${label}?`, "They are deleted from your account for good, with their messages and files. This cannot be undone.", [
                 { style: "cancel", text: "Cancel" },
                 { onPress: () => runAction({ kind: "delete" }), style: "destructive", text: "Delete" },
             ]);
