@@ -158,10 +158,11 @@ describe("useEffectiveSetting", () => {
         harness.answeredFor = null;
         harness.refetchOrganization.mockClear();
 
-        renderHook(() => useEffectiveSetting(), { wrapper: wrapper() });
+        const { result } = renderHook(() => useEffectiveSetting(), { wrapper: wrapper() });
 
+        // The matching answer is rendered (its lock applies), and the lookup was not asked to refresh.
         await waitFor(() => {
-            expect(harness.read).toHaveBeenCalledTimes(2);
+            expect(result.current.locked("memoryEnabled")).toBe(true);
         });
         expect(harness.refetchOrganization).not.toHaveBeenCalled();
     });

@@ -206,6 +206,8 @@ const HISTORY = [
     {
         content: [
             {
+                // A stored result repeats the input of its call.
+                input: { query: "allergies" },
                 output: { type: "json", value: { memories: [{ memory: "The user is allergic to peanuts" }] } },
                 toolCallId: "call-search",
                 toolName: "searchMemory",
@@ -244,6 +246,7 @@ describe("the memory tool results of a resumed approval", () => {
         {
             content: [
                 {
+                    input: { query: "" },
                     output: { type: "json", value: { memories: [], unavailable: "not_private" } },
                     toolCallId: "call-search",
                     toolName: "searchMemory",
@@ -272,6 +275,7 @@ describe("the memory tool results of a resumed approval", () => {
 
         expect(firstStep).toStrictEqual({ messages: withheld });
         expect(JSON.stringify(firstStep)).not.toMatch(MEMORY_TEXT);
+        expect(JSON.stringify(firstStep)).not.toContain("allergies");
     });
 
     it("keeps a refusal the tool itself gave, which holds no memory text", async () => {
@@ -329,6 +333,7 @@ const FOLLOW_UP = [
     {
         content: [
             {
+                input: { instructions: "Ping Dana about the invoice on Friday", kind: "reminder", title: "Invoice for Dana" },
                 output: { type: "json", value: { id: "trigger-1", status: "created" } },
                 toolCallId: "call-follow-up",
                 toolName: "scheduleFollowUp",
@@ -345,7 +350,7 @@ describe("a follow-up the paused run proposed, on a resumed approval", () => {
             content: [{ ...FOLLOW_UP[0]!.content[0]!, input: { instructions: "", kind: "reminder", title: "" } }],
             role: "assistant",
         },
-        FOLLOW_UP[1],
+        { content: [{ ...FOLLOW_UP[1]!.content[0]!, input: { instructions: "", kind: "reminder", title: "" } }], role: "tool" },
     ];
 
     it("keeps no title or instructions when the chat was shared during the pause, and its result stays with its call", async () => {

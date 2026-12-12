@@ -216,9 +216,10 @@ export const withholdPrivateReplay = (messages: ReadonlyArray<unknown>, readable
                           return part;
                       }
 
+                      // A stored result repeats its call's input: it is cut alike, when it carries one.
                       return saved.type === "tool-call"
                           ? { ...saved, input: rule.input(saved.input) }
-                          : { ...saved, output: withheldOutput(saved, rule, "not_private") };
+                          : { ...saved, ...("input" in saved && { input: rule.input(saved.input) }), output: withheldOutput(saved, rule, "not_private") };
                   }),
               }
             : message,

@@ -33,28 +33,26 @@ const never = async (): Promise<never> =>
         // intentionally never settles
     });
 
-const sleep = async (ms: number) => {
-    await new Promise<void>((resolve) => {
-        setTimeout(resolve, ms);
-    });
-};
-
-const flush = async () => {
-    for (let index = 0; index < 20; index += 1) {
-        await sleep(0);
-    }
-};
-
 const MARK = "guarded";
 
 describe("the retry of a call that overflowed the context", () => {
     it("compresses the messages after the run's guard has seen them", async () => {
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-        const overflowSeen = async () => {
-            while (warn.mock.calls.every(([message]) => !String(message).includes("Context exceeded detected"))) {
-                await sleep(0);
+        // Settled by the run itself: the overflow read as one, and the retry's call to the model starting.
+        let overflowRead = () => {};
+        let retryStarted = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` needs Node >= 22.11; the configured range starts at 22.0
+        const overflow = new Promise<void>((resolve) => {
+            overflowRead = resolve;
+        });
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` needs Node >= 22.11; the configured range starts at 22.0
+        const retrying = new Promise<void>((resolve) => {
+            retryStarted = resolve;
+        });
+        const warn = vi.spyOn(console, "warn").mockImplementation((message: unknown) => {
+            if (String(message).includes("Context exceeded detected")) {
+                overflowRead();
             }
-        };
+        });
         let creates = 0;
         const runMutation = vi.fn(async (ref: unknown) => {
             if (ref === internal.agent.messages.addMessages) {
@@ -65,7 +63,7 @@ describe("the retry of a call that overflowed the context", () => {
                 creates += 1;
 
                 if (creates === 1) {
-                    await overflowSeen();
+                    await overflow;
 
                     throw new Error("the stream could not be created");
                 }
@@ -97,6 +95,8 @@ describe("the retry of a call that overflowed the context", () => {
                     throw new Error("prompt is too long: the context length was exceeded");
                 }
 
+                retryStarted();
+
                 return await never();
             },
         });
@@ -112,9 +112,7 @@ describe("the retry of a call that overflowed the context", () => {
             { agentName: "agent", saveStreamDeltas: true, threadId: "thread-1", userId: "user-1" } as never,
         );
 
-        while (calls < 2) {
-            await flush();
-        }
+        await retrying;
 
         controller.abort("stopped");
         await running;
