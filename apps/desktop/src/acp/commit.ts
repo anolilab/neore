@@ -500,7 +500,7 @@ const stageAndCommit = async (run: Run, folder: string, request: CommitRequest, 
     let before: GitResult;
 
     try {
-        if (changes.toAdd.length > 0 && (await exitOf(run, ["add", "--", ...changes.toAdd])) !== 0) {
+        if (changes.toAdd.length > 0 && (await exitOf(run, ["add", "--", ...changes.toAdd], { untilDeadline: true })) !== 0) {
             throw new Error(STAGE_FAILED);
         }
 

@@ -129,13 +129,22 @@ const useHostCommit = (threadId: string) => {
             return;
         }
 
+        const mine = generation.current;
+
+        // An answer for a stop asked on an earlier commit says nothing about this one.
+        const report = (failed: boolean) => {
+            if (generation.current === mine) {
+                setStopFailed(failed);
+            }
+        };
+
         setStopFailed(false);
         stop.mutate(
             { callId, threadId: threadId as Id<"threads"> },
             {
-                onError: () => setStopFailed(true),
+                onError: () => report(true),
                 // A resolved refusal queued no stop: "done" means the commit is over and the status read says so.
-                onSuccess: (result) => setStopFailed(!result.sent && result.reason !== "done"),
+                onSuccess: (result) => report(!result.sent && result.reason !== "done"),
             },
         );
     };

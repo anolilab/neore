@@ -225,7 +225,12 @@ export const cancelHostCommit = authMutation
     .input({ callId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
     .output(v.object({ reason: v.optional(v.union(v.literal("busy"), v.literal("done"), v.literal("unpaired"))), sent: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
-        const { userId } = ctx.user;
+        const { impersonatedBy, userId } = ctx.user;
+
+        if (impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", "A commit cannot be stopped while impersonating");
+        }
+
         const thread = await ownHostThread(ctx, args.threadId, userId);
 
         if (!thread) {

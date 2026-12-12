@@ -230,6 +230,19 @@ describe("commitAndPush", () => {
         expect(await commitCalls()).toHaveLength(0);
     });
 
+    it("refuses to stop a commit from a session an admin is impersonating", async () => {
+        const { threadId } = await readySession();
+        const { callId } = (await start(threadId)) as { callId: string };
+
+        impersonation.by = "admin-1";
+
+        try {
+            await expect(cancel(threadId, callId)).rejects.toThrow("A commit cannot be stopped while impersonating");
+        } finally {
+            impersonation.by = null;
+        }
+    });
+
     it("refuses no paths, too many paths and a message over the bound at the input", async () => {
         const { threadId } = await readySession();
 
