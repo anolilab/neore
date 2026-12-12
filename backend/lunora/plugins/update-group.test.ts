@@ -387,7 +387,7 @@ describe("plugin update with group chats", () => {
         expect(planned.replaces.map((step) => step.entryKey)).toStrictEqual(expect.arrayContaining(["group:panel", "skill:analyst"]));
     });
 
-    it("a downgrade that drops a skill another group chat names still lists it as kept", async () => {
+    it("a downgrade that drops a skill another group chat names is described as removed unless a chat uses it, and lists it", async () => {
         await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
 
         const analyst = await skillIdOf("analyst");
@@ -414,7 +414,40 @@ describe("plugin update with group chats", () => {
             replaces: { entryKey: string }[];
         };
 
-        expect(planned.replaces.map((step) => step.entryKey)).not.toContain("skill:analyst");
+        expect(planned.replaces.map((step) => step.entryKey)).toContain("skill:analyst");
+        expect((planned.plan as { entryKey: string; reason?: string }[]).find((step) => step.entryKey === "skill:analyst")?.reason).toContain(
+            "unless a group chat still uses it",
+        );
+    });
+
+    it("a downgrade that rewrites the group to drop a skill lists the skill, since the rewrite releases it before the removal", async () => {
+        await install(["analyst", "critic", "writer"], { participants: ["analyst", "critic"], title: "Panel" });
+
+        const older = await fileOf(["critic", "writer"], { participants: ["critic", "writer"], title: "Panel" }, "0.9.0");
+        const planned = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: older.markdown } as never)) as PreviewResult & {
+            replaces: { entryKey: string }[];
+        };
+
+        expect(planned.plan).toContainEqual(expect.objectContaining({ action: "update", entryKey: "group:panel" }));
+        expect(planned.replaces.map((step) => step.entryKey)).toStrictEqual(expect.arrayContaining(["group:panel", "skill:analyst"]));
+    });
+
+    it("a downgrade lists a dropped skill no chat uses when the owner's group-chat index is unfinished", async () => {
+        await install(["analyst", "critic"]);
+        await run(async (context) => {
+            const { page } = await context.db.groupChatSkillIndex.findMany({ where: { userId: OWNER } });
+
+            for (const row of page) {
+                await context.db.delete("groupChatSkillIndex", row._id);
+            }
+        });
+
+        const older = await fileOf(["critic"], undefined, "0.9.0");
+        const planned = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: older.markdown } as never)) as PreviewResult & {
+            replaces: { entryKey: string }[];
+        };
+
+        expect(planned.replaces.map((step) => step.entryKey)).toContain("skill:analyst");
     });
 
     it("keeps and detaches a dropped group that has a message, and its skills stay in the plugin when the file keeps them", async () => {

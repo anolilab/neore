@@ -4,7 +4,7 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { indexedGroupNames, ownerIndexComplete, ROWS_PER_SKILL } from "../chat/group/skill-index";
+import { indexedGroupNames } from "../chat/group/skill-index";
 import { THREADS_PER_STEP } from "../chat/group/skill-index-backfill";
 import { patchRow } from "../lib/patch";
 import { skillVisibility } from "../skills/access";
@@ -66,65 +66,6 @@ export const groupUsing = async (ctx: Pick<QueryCtx, "db">, skillId: string, use
         threads.some(
             (thread) =>
                 thread.groupChat?.synthesizerSkillId === skillId || thread.groupChat?.participants.some((participant) => participant.skillId === skillId),
-        )
-    );
-};
-
-/**
- * `groupUsing`, leaving out the chats of `exceptThreadIds`: whether a group chat of the owner other than those names the skill. A
- * skill with more index rows than {@link ROWS_PER_SKILL}, or an owner with a full scan page, counts as used.
- */
-export const groupUsingExcept = async (
-    ctx: Pick<QueryCtx, "db">,
-    skillId: string,
-    userId: string,
-    exceptThreadIds: ReadonlySet<string>,
-    scanned?: { threads?: Doc<"threads">[] },
-): Promise<boolean> => {
-    if (await ownerIndexComplete(ctx, userId)) {
-        let cursor: string | null = null;
-        let read = 0;
-
-        while (read < ROWS_PER_SKILL) {
-            const result: { continueCursor: string | null; isDone: boolean; page: Doc<"groupChatSkills">[] } = await ctx.db.groupChatSkills.findMany({
-                cursor,
-                limit: 100,
-                where: { skillId, userId },
-            });
-
-            if (result.page.some((row) => !exceptThreadIds.has(row.threadId))) {
-                return true;
-            }
-
-            read += result.page.length;
-
-            if (result.isDone || !result.continueCursor) {
-                return false;
-            }
-
-            cursor = result.continueCursor;
-        }
-
-        return true;
-    }
-
-    const threads =
-        scanned?.threads ??
-        (await ctx.db
-            .query("threads")
-            .withIndex("by_user_and_updatedAt", (q) => q.eq("userId", userId))
-            .take(GROUP_SCAN_LIMIT));
-
-    if (scanned) {
-        scanned.threads = threads;
-    }
-
-    return (
-        threads.length >= GROUP_SCAN_LIMIT ||
-        threads.some(
-            (thread) =>
-                !exceptThreadIds.has(thread._id as string) &&
-                (thread.groupChat?.synthesizerSkillId === skillId || thread.groupChat?.participants.some((participant) => participant.skillId === skillId)),
         )
     );
 };

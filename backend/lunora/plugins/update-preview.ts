@@ -14,13 +14,9 @@ export interface PreviewChild {
     entryKey: string;
     /** A group chat that has a message or a pin: an update that drops it keeps it. */
     hasMessages: boolean;
-    /** A skill kept for a reason other than this install's own group chats: it is rated, or a chat outside the install names it. */
-    keptApartFromGroups: boolean;
-    /** A skill that removal keeps (rated, or named by a group chat): an update that drops it detaches it instead of deleting it. */
+    /** A rated skill: removal always keeps it, so an update that drops it detaches it instead of deleting it. A group chat that uses it is not counted: the apply decides that. */
     keptOnRemoval: boolean;
     kind: ChildKind;
-    /** The entry keys of this install's group chats that name the skill. An update that deletes them no longer holds the skill. */
-    namedByGroups: string[];
     timezone: string;
     title: string;
     triggerType: string;
@@ -79,7 +75,9 @@ const describeStep = (
             if (child?.kind === "group" && child.hasMessages) {
                 reasons.push("Kept and taken out of the plugin: it has messages or pins.");
             } else if (child?.kind === "skill" && child.keptOnRemoval) {
-                reasons.push("Kept as yours and taken out of the plugin: it has ratings or a group chat uses it.");
+                reasons.push("Kept as yours and taken out of the plugin: it has ratings.");
+            } else if (child?.kind === "skill" && !replaced) {
+                reasons.push("Removed, unless a group chat still uses it then.");
             } else if (replaced) {
                 reasons.push(`Removed: the new version has a ${entry.kind} under this key.`);
             } else if (child?.kind === "group") {
@@ -155,30 +153,6 @@ const describeStep = (
     return result;
 };
 
-/**
- * Whether removal keeps each skill child once the plan has run: a group chat of the install that the plan deletes (it has no messages
- * or pins) no longer names its skills, because the group is retired before the skill is removed.
- */
-const withPlannedRemovals = (plan: ReadonlyArray<{ action: UpdateAction; entryKey: string }>, children: ReadonlyArray<PreviewChild>): PreviewChild[] => {
-    const deletedGroups = new Set(
-        plan
-            .filter((step) => step.action === "delete")
-            .map((step) => children.find((child) => child.entryKey === step.entryKey))
-            .filter((child) => child?.kind === "group" && !child.hasMessages)
-            .map((child) => child!.entryKey),
-    );
-
-    return children.map((child) =>
-        child.kind === "skill" &&
-        child.keptOnRemoval &&
-        !child.keptApartFromGroups &&
-        child.namedByGroups.length > 0 &&
-        child.namedByGroups.every((key) => deletedGroups.has(key))
-            ? { ...child, keptOnRemoval: false }
-            : child,
-    );
-};
-
 /** The preview of each step of `plan`, and, for a downgrade, the children it replaces or removes. */
 export const describeUpdate = (
     plan: ReadonlyArray<{ action: UpdateAction; entryKey: string }>,
@@ -186,11 +160,10 @@ export const describeUpdate = (
     installed: ReadonlyArray<PreviewChild>,
     downgrade: boolean,
 ): { plan: PreviewStep[]; replaces: PreviewStep[] } => {
-    const children = withPlannedRemovals(plan, installed);
-    const steps = plan.map((step) => describeStep(step, entries, children));
-    // A group with messages or pins, or a skill that is rated or used by a group chat, is kept by a delete step, so a downgrade does not replace it.
+    const steps = plan.map((step) => describeStep(step, entries, installed));
+    // A group with messages or pins, or a rated skill, is kept by a delete step, so a downgrade does not replace it.
     const kept = (step: PreviewStep): boolean =>
-        children.some(
+        installed.some(
             (child) => child.entryKey === step.entryKey && (child.kind === "group" ? child.hasMessages : child.kind === "skill" && child.keptOnRemoval),
         );
 
