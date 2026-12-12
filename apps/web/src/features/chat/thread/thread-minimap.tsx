@@ -2,8 +2,9 @@
 
 /**
  * Outline rail beside the message list: one button per user prompt in the active
- * branch, drawn as a short line that grows under the pointer and opens a preview card. Clicking one goes through `scrollToMessage`, so a prompt not loaded yet
- * is still reached by the list's own jump logic.
+ * branch, drawn as a short line that grows under the pointer and opens a preview card.
+ * Clicking one goes through `scrollToMessage`, so a prompt not loaded yet is still
+ * reached by the list's own jump logic.
  */
 
 import { useLingui } from "@lingui/react/macro";
@@ -77,7 +78,6 @@ const MinimapRail: FC<MinimapRailProps> = ({ className, items, threadId }) => {
                 const preview = item.preview || t`Attachment only`;
                 // The time since the previous prompt, so a long pause between sends is visible: in the card and in the tick's name.
                 const gap = minimapGapLabel(items[index - 1]?.createdAt, item.createdAt, (value, unit) => formatters[unit].format(value));
-                const time = item.createdAt === undefined ? undefined : formatMessageTime(item.createdAt, i18n.locale);
 
                 return (
                     <ChatMinimapItem
@@ -88,9 +88,9 @@ const MinimapRail: FC<MinimapRailProps> = ({ className, items, threadId }) => {
                                 : t`Jump to prompt ${promptNumber}: ${preview}`
                         }
                         description={
-                            time && (
+                            item.createdAt !== undefined && (
                                 <>
-                                    <time dateTime={new Date(item.createdAt ?? 0).toISOString()}>{time}</time>
+                                    <time dateTime={new Date(item.createdAt).toISOString()}>{formatMessageTime(item.createdAt, i18n.locale)}</time>
                                     {gap && <span className="block">{t`${gap} after the previous prompt`}</span>}
                                 </>
                             )
