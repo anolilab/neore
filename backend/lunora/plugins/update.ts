@@ -688,7 +688,8 @@ export const updatePlugin = authAction
                     }
 
                     // A message that landed after the check keeps the group (the delete detaches it, as at uninstall): reported, not applied.
-                    groupDeletedLinked = !kept;
+                    // Deleted, detached or already gone, the chat no longer matches its link, so a failed link drop leaves the install for repair.
+                    groupDeletedLinked = true;
                     await ctx.runMutation(internal.plugins.update_apply.dropGroupLink, { entryKey: step.entryKey, generation, installId: installed.installId });
                     groupDeletedLinked = false;
 
