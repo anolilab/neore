@@ -80,6 +80,9 @@ interface FileReview {
 const withBase = (comment: DraftCommentEntry, saved: { base: string; baseSha: string | undefined } | undefined): DraftCommentEntry =>
     saved === undefined ? comment : { ...comment, base: saved.base, baseSha: saved.baseSha };
 
+/** Failures of a files read that say the account may not read them. */
+const DENIED_FAILURES: ReadonlySet<string> = new Set(["forbidden", "needs_reconnect", "not_connected", "not_found", "signed_out"]);
+
 /** A row's identity in the list: a rename is its own row. */
 const fileKeyOf = (file: FileEntry): string => `${file.previousPath ?? ""}→${file.path}`;
 
@@ -547,6 +550,8 @@ const FilesTabContent = ({
         [messages, setViewedMark],
     );
     const { failure } = files;
+    // A read refused for access is no page to save a comment from either: a kept-apart composer saves nothing while it lasts.
+    const deniedRead = failure !== undefined && DENIED_FAILURES.has(failure);
     const newComments = useNewComments(newCommentStore);
     const reviewFailure = failureOf(threads.data?.pages ?? [], threads.isError) ?? failureOf(viewed.data?.pages ?? [], viewed.isError);
 
@@ -604,7 +609,7 @@ const FilesTabContent = ({
                                     label={t`Comment on line ${line} of ${path}`}
                                     onDismiss={() => listRoot.current?.focus()}
                                     path={path}
-                                    stale={stale}
+                                    stale={stale || deniedRead}
                                     store={newCommentStore}
                                     submitLabel={t`Add to review`}
                                 />
