@@ -26,6 +26,7 @@ import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import { DEVELOP_DRIVER } from "../source-control/develop-driver";
 import { createBoundRequester } from "../source-control/origin-fetch";
+import { recordOpenedPullRequestWithRetry } from "../source-control/pr-link-retry";
 import { readJson } from "../source-control/response";
 import { openPullRequestForCommit } from "./lib/commit-pr";
 import { commitReasonOf, checkCommitInput, COMMIT_PATHS_MAX, COMMIT_PATH_MAX_BYTES, parseCommitDetail } from "./lib/commit-input";
@@ -336,6 +337,11 @@ export const openCommitPullRequest = authAction
         );
 
         ctx.log.event("acp.open_commit_pull_request", { opened: "url" in result });
+
+        if ("url" in result) {
+            // The pull request exists on the host by now: the link to this chat is retried and never fails the answer.
+            await recordOpenedPullRequestWithRetry(ctx, { prUrl: result.url, threadId: args.threadId, userId });
+        }
 
         return result;
     });

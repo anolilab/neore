@@ -12,6 +12,7 @@ import {
     commitAndPush,
     CommitRuns,
     DEFAULT_BRANCH,
+    DEFAULT_UNKNOWN,
     DETACHED,
     detailOf,
     LOCAL_COMMITS,
@@ -31,6 +32,7 @@ import {
 const REMOTE = "https://github.com/acme/app.git";
 // Not a literal: a lint autofix would turn a plain-http address into https, and these are the ones that must be refused.
 const PLAIN_HTTP = "http";
+const RENAME = /^R\d*\ta\.txt\trenamed\.txt$/u;
 const FORCE_OR_TAGS = /--force|-f |\+HEAD|--tags/u;
 const folders: string[] = [];
 
@@ -49,7 +51,7 @@ const git = (cwd: string, ...args: string[]): string =>
  * A repository on branch `feature` whose only commit is also on a remote branch, with origin set to a github address, one tracked
  * file and a folder of another.
  */
-const makeRepo = async (options: { branch?: string; origin?: string } = {}): Promise<string> => {
+const makeRepo = async (options: { branch?: string; defaultKnown?: boolean; origin?: string } = {}): Promise<string> => {
     const made = await mkdtemp(path.join(tmpdir(), "commit-"));
     const folder = await realpath(made);
 
@@ -69,6 +71,12 @@ const makeRepo = async (options: { branch?: string; origin?: string } = {}): Pro
     }
 
     git(folder, "update-ref", "refs/remotes/origin/main", "HEAD");
+
+    // As a clone leaves it: the repository names its own default branch.
+    if (options.defaultKnown !== false) {
+        git(folder, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+    }
+
     const branch = options.branch ?? "feature";
 
     if (branch !== "main") {
@@ -159,6 +167,16 @@ describe(commitAndPush, () => {
         await expect(commitAndPush(request(folder), withPush({ calls: [] }))).rejects.toThrow(DEFAULT_BRANCH);
     });
 
+    it("is refused when the repository does not say which branch is its default, whatever the branch is called", async () => {
+        const folder = await makeRepo({ branch: "release-candidate", defaultKnown: false });
+        const pushes: Pushes = { calls: [] };
+
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(DEFAULT_UNKNOWN);
+        expect(pushes.calls).toHaveLength(0);
+    });
+
     it("is refused with no branch checked out", async () => {
         const folder = await makeRepo();
 
@@ -195,6 +213,7 @@ describe(commitAndPush, () => {
     it("is refused when the repository's own settings can run a program or move the push", async () => {
         for (const [key, value] of [
             ["core.hooksPath", "/opt/hooks"],
+            ["extensions.worktreeConfig", "true"],
             ["core.fsmonitor", "/opt/monitor"],
             ["core.sshCommand", "/opt/ssh"],
             ["credential.helper", "!/opt/helper"],
@@ -288,6 +307,81 @@ describe(commitAndPush, () => {
         const late = request(folder, { expiresAt: Date.now() + 1000 });
 
         await expect(commitAndPush(late, withPush({ calls: [] }))).rejects.toThrow(TIMED_OUT);
+    });
+});
+
+describe("what a commit stages and pushes", () => {
+    it("leaves out a file the chat named that did not change, one that never existed and one that is ignored, and still commits the rest", async () => {
+        const folder = await makeRepo();
+
+        await writeFile(path.join(folder, ".gitignore"), "ignored.log\n");
+        git(folder, "add", ".gitignore");
+        git(folder, "commit", "-q", "-m", "ignore");
+        git(folder, "update-ref", "refs/remotes/origin/feature", "HEAD");
+        await writeFile(path.join(folder, "ignored.log"), "noise\n");
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await commitAndPush(request(folder, { paths: ["a.txt", "src/b.txt", "gone.txt", "ignored.log"] }), withPush({ calls: [] }));
+
+        expect(git(folder, "show", "--name-only", "--format=", "HEAD")).toBe("a.txt\n");
+    });
+
+    it("is refused when none of the named files changed, however many were named", async () => {
+        const folder = await makeRepo();
+
+        await expect(commitAndPush(request(folder, { paths: ["src/b.txt", "gone.txt"] }), withPush({ calls: [] }))).rejects.toThrow(NOTHING_TO_COMMIT);
+    });
+
+    it("commits a file moved in the repository by its new and its old path", async () => {
+        const folder = await makeRepo();
+
+        git(folder, "mv", "a.txt", "renamed.txt");
+
+        await commitAndPush(request(folder, { paths: ["renamed.txt", "a.txt"] }), withPush({ calls: [] }));
+
+        expect(git(folder, "show", "--name-status", "--format=", "-M", "HEAD").trim()).toMatch(RENAME);
+    });
+
+    it("records the pushed commit as on the remote, so a second commit on the same branch is not refused", async () => {
+        // The origin is spelled without `.git`, the push goes to the normalised address: git does not tie the two, so the tracking ref is not moved by the push.
+        const folder = await makeRepo({ origin: "https://github.com/acme/app" });
+        const pushes: Pushes = { calls: [] };
+
+        await writeFile(path.join(folder, "a.txt"), "first\n");
+
+        const first = await commitAndPush(request(folder), withPush(pushes));
+
+        expect(git(folder, "rev-parse", "refs/remotes/origin/feature").trim()).toBe(first.sha);
+
+        await writeFile(path.join(folder, "a.txt"), "second\n");
+
+        const second = await commitAndPush(request(folder, { message: "fix: second" }), withPush(pushes));
+
+        expect(second.sha).not.toBe(first.sha);
+        expect(pushes.calls).toHaveLength(2);
+    });
+
+    it("gives the commit and the push all the time left, and a quick step only a part of it", async () => {
+        const folder = await makeRepo();
+        const timeouts = new Map<string, number>();
+
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        const spy: Git = async (args, options) => {
+            const step = args.find((argument) => ["commit", "push", "status"].includes(argument));
+
+            if (step !== undefined) {
+                timeouts.set(step, options.timeoutMs);
+            }
+
+            return await withPush({ calls: [] })(args, options);
+        };
+
+        await commitAndPush(request(folder, { expiresAt: Date.now() + 200_000 }), spy);
+
+        expect(timeouts.get("status")).toBeLessThanOrEqual(90_000);
+        expect(timeouts.get("commit")).toBeGreaterThan(90_000);
+        expect(timeouts.get("push")).toBeGreaterThan(90_000);
     });
 });
 

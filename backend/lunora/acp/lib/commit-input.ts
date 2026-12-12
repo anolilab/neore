@@ -100,6 +100,7 @@ export const COMMIT_REASONS: ReadonlySet<string> = new Set([
     "the app restarted before the commit finished, so the commit or the push may or may not have been made",
     "the commit was cancelled",
     "the commit was made here, but the push was refused or failed, and nothing was forced",
+    "the repository does not say which branch is its default, so this app cannot tell",
     "the repository's origin is not an https address this app will push to",
     "the repository has no commits yet",
     "the repository has no origin to push to",

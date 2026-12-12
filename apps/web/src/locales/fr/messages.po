@@ -24576,6 +24576,10 @@ msgstr "Plus anciennes"
 msgid "Older messages are condensed for the model. Your chat is unchanged."
 msgstr "Les anciens messages sont condensés pour le modèle. Votre chat est inchangé."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Older messages are not loaded, so the files their turns changed are not listed."
+msgstr "Les anciens messages ne sont pas chargés, donc les fichiers que leurs tours ont modifiés ne sont pas listés."
+
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "Older messages were summarised"
 msgstr "Les anciens messages ont été résumés"

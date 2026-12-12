@@ -24576,6 +24576,10 @@ msgstr "更早"
 msgid "Older messages are condensed for the model. Your chat is unchanged."
 msgstr "较早的消息已为模型精简。聊天内容未改动。"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Older messages are not loaded, so the files their turns changed are not listed."
+msgstr "较早的消息尚未加载，因此它们的回合所更改的文件未列出。"
+
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "Older messages were summarised"
 msgstr "较早的消息已被总结"

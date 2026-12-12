@@ -13,6 +13,7 @@ import { useId, useMemo, useState } from "react";
 import { useChatMessages } from "@/features/chat/core/context/chat-context";
 import useHostSendErrorMessages from "@/features/chat/host/host-send-errors";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
+import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 
 import type { CommitDraft } from "./commit-draft";
 import { buildDraftPrompt, changedPathsOf, COMMIT_MESSAGE_MAX, lastDraftOf, PULL_REQUEST_BODY_MAX, PULL_REQUEST_TITLE_MAX } from "./commit-draft";
@@ -21,6 +22,9 @@ import useHostCommit from "./use-host-commit";
 
 /** The states in which the person can start again. */
 const RETRYABLE: ReadonlySet<HostCommitState["kind"]> = new Set(["failed", "refused", "unknown", "unreachable"]);
+
+/** The PostHog flag that shows the direct action. Off unless it is turned on. */
+export const DIRECT_COMMIT_FLAG = "direct-commit-pr";
 
 const EMPTY: CommitDraft = { body: "", commit: "", title: "" };
 
@@ -80,6 +84,7 @@ const statusOf = (
 };
 
 interface DirectCommitDialogProps {
+    commit: ReturnType<typeof useHostCommit>;
     draft: CommitDraft;
     onClose: () => void;
     onDraft: (draft: CommitDraft) => void;
@@ -87,10 +92,12 @@ interface DirectCommitDialogProps {
 }
 
 /** The dialog's body: read only while it is open, since it reads the chat's messages. */
-const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ draft, onClose, onDraft, threadId }) => {
+const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClose, onDraft, threadId }) => {
     const { i18n, t } = useLingui();
-    const { messages } = useChatMessages();
-    const { cancel, open, pullRequest, reset, start, state } = useHostCommit(threadId);
+    const { messages, messagesStatus } = useChatMessages();
+    const { cancel, open, pullRequest, reset, start, state } = commit;
+    // The older messages load as the chat is scrolled: the files their turns changed are not listed until they are.
+    const olderUnloaded = messagesStatus === "CanLoadMore" || messagesStatus === "LoadingMore";
     const refusals = useRefusalTexts();
     const paths = useMemo(() => changedPathsOf(messages), [messages]);
     const agentDraft = useMemo(() => lastDraftOf(messages), [messages]);
@@ -119,6 +126,11 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ draft, onClose, onDra
                 <p className="text-sm font-medium">
                     {paths.length === 0 ? t`No file was changed in this chat.` : t`Files changed in this chat: ${paths.length}`}
                 </p>
+                {olderUnloaded && (
+                    <p className="text-muted-foreground text-xs">
+                        <Trans>Older messages are not loaded, so the files their turns changed are not listed.</Trans>
+                    </p>
+                )}
                 {paths.length > 0 && (
                     <ul className="text-muted-foreground max-h-24 overflow-auto font-mono text-xs">
                         {paths.map((path) => (
@@ -245,9 +257,17 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ draft, onClose, onDra
  */
 const DirectCommit: FC<{ threadId: string }> = ({ threadId }) => {
     const { t } = useLingui();
+    // Off until the flag is on: the prompt route beside it is the way until then.
+    const isEnabled = useFeatureFlagEnabled(DIRECT_COMMIT_FLAG) === true;
     const [isOpen, setIsOpen] = useState(false);
+    // Here, not in the dialog: the commit made and its pull request step outlive the dialog being closed.
+    const commit = useHostCommit(threadId);
     // Kept here, not in the dialog: it survives the dialog being closed to send the agent's request.
     const [draft, setDraft] = useState<CommitDraft>(EMPTY);
+
+    if (!isEnabled) {
+        return null;
+    }
 
     return (
         <>
@@ -262,7 +282,7 @@ const DirectCommit: FC<{ threadId: string }> = ({ threadId }) => {
             </Button>
             <Dialog onOpenChange={setIsOpen} open={isOpen}>
                 <DialogContent>
-                    {isOpen && <DirectCommitDialog draft={draft} onClose={() => setIsOpen(false)} onDraft={setDraft} threadId={threadId} />}
+                    {isOpen && <DirectCommitDialog commit={commit} draft={draft} onClose={() => setIsOpen(false)} onDraft={setDraft} threadId={threadId} />}
                 </DialogContent>
             </Dialog>
         </>

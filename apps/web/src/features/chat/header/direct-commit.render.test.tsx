@@ -48,13 +48,13 @@ vi.mock("@/features/chat/host/host-send-errors", () => {
 
 const FENCE = "```";
 const messages = vi.hoisted(() => {
-    return { current: [] as unknown[] };
+    return { current: [] as unknown[], status: "Exhausted" };
 });
 
 vi.mock("@/features/chat/core/context/chat-context", () => {
     return {
         useChatMessages: () => {
-            return { messages: messages.current };
+            return { messages: messages.current, messagesStatus: messages.status };
         },
     };
 });
@@ -63,6 +63,14 @@ const prefill = vi.hoisted(() => vi.fn());
 
 vi.mock("@/features/chat/thread/composer-prefill", () => {
     return { prefillComposer: prefill };
+});
+
+const flag = vi.hoisted(() => {
+    return { value: true as boolean | undefined };
+});
+
+vi.mock("@/lib/analytics/posthog-client", () => {
+    return { useFeatureFlagEnabled: () => flag.value };
 });
 
 const hook = vi.hoisted(() => {
@@ -116,11 +124,42 @@ beforeEach(() => {
     );
     Element.prototype.getAnimations = () => [];
     messages.current = CHANGED;
+    messages.status = "Exhausted";
+    flag.value = true;
     setState({ kind: "idle" });
 });
 
 afterEach(() => {
     vi.clearAllMocks();
+});
+
+describe("the direct commit control", () => {
+    it.each([false, undefined])("is not on the page while the flag is %s", (value) => {
+        flag.value = value;
+        render(<DirectCommit threadId="thread-1" />);
+
+        expect(screen.queryByRole("button", { name: "Commit and open a pull request directly" })).toBeNull();
+    });
+
+    it("keeps the commit made when the dialog is closed and opened again", () => {
+        setState({
+            commit: { branch: "feature", canOpenPullRequest: true, repository: "https://github.com/a/b.git", sha: "0123456789abcdef0123456789abcdef01234567" },
+            kind: "done",
+        });
+        openDialog();
+        // The dialog has its own corner close beside the footer's: the footer's is the last.
+        fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1) as HTMLElement);
+        fireEvent.click(screen.getByRole("button", { name: "Commit and open a pull request directly" }));
+
+        expect(screen.getByText("Pushed feature as 01234567.")).toBeTruthy();
+    });
+
+    it("says older messages are not loaded when more can be read, since the files their turns changed are not listed", () => {
+        messages.status = "CanLoadMore";
+        openDialog();
+
+        expect(screen.getByText("Older messages are not loaded, so the files their turns changed are not listed.")).toBeTruthy();
+    });
 });
 
 describe("the direct commit dialog", () => {

@@ -32,6 +32,7 @@ export const NO_HISTORY = "the repository has no commits yet";
 export const SETTINGS_REFUSED = "this repository's own git settings are not ones this app will run git under";
 export const DETACHED = "the repository is on no branch; check out a branch first";
 export const DEFAULT_BRANCH = "this is the default branch; start a branch for this work first";
+export const DEFAULT_UNKNOWN = "the repository does not say which branch is its default, so this app cannot tell";
 export const NO_REMOTE = "the repository has no origin to push to";
 export const REMOTE_REFUSED = "the repository's origin is not an https address this app will push to";
 export const LOCAL_COMMITS = "this branch has commits that are not on a remote yet, and only a commit from this chat is pushed here";
@@ -182,7 +183,7 @@ const PLAIN_KEYS: ReadonlyArray<RegExp> = [
     /^branch\..+\.(?:description|merge|rebase|remote|vscode-merge-base)$/u,
     /^remote\..+\.(?:fetch|partialclonefilter|promisor|pushurl|tagopt|url)$/u,
     /^submodule\..+\.(?:active|url)$/u,
-    /^extensions\.(?:objectformat|worktreeconfig)$/u,
+    /^extensions\.objectformat$/u,
     /^(?:commit|tag)\.gpgsign$/u,
     /^user\.(?:email|name|signingkey)$/u,
     /^(?:fetch\.prune|init\.defaultbranch|lfs\.repositoryformatversion|pull\.(?:ff|rebase)|push\.default|rebase\.autostash)$/u,
@@ -214,11 +215,12 @@ export const settingsArePlain = (listing: string): boolean =>
         .filter((entry) => entry !== "")
         .every((entry) => isPlainSetting(entry));
 
-type Run = (args: ReadonlyArray<string>) => Promise<GitResult>;
+/** `untilDeadline`: a step that runs hooks or sends data gets all the time left, since cutting it off can leave a lock or a half push. */
+type Run = (args: ReadonlyArray<string>, options?: { untilDeadline?: boolean }) => Promise<GitResult>;
 
 /** The exit code of one git step. */
-const exitOf = async (run: Run, args: ReadonlyArray<string>): Promise<number> => {
-    const result = await run(args);
+const exitOf = async (run: Run, args: ReadonlyArray<string>, options?: { untilDeadline?: boolean }): Promise<number> => {
+    const result = await run(args, options);
 
     return result.code;
 };
@@ -261,7 +263,13 @@ const requireBranch = async (run: Run): Promise<string> => {
     }
 
     const named = await run(["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"]);
-    const defaultBranch = named.code === 0 ? named.stdout.trim().replace(ORIGIN_PREFIX, "") : undefined;
+    const defaultBranch = named.code === 0 ? named.stdout.trim().replace(ORIGIN_PREFIX, "") : "";
+
+    // A repository that does not name its default branch (`git remote set-head origin -a`) is refused: a commit and push to a default branch
+    // this app cannot recognise would go straight to it.
+    if (defaultBranch === "") {
+        throw new Error(DEFAULT_UNKNOWN);
+    }
 
     if (branch === defaultBranch || DEFAULT_BRANCH_NAMES.has(branch)) {
         throw new Error(DEFAULT_BRANCH);
@@ -307,19 +315,64 @@ const requireOnlyThisChat = async (run: Run, paths: ReadonlyArray<string>): Prom
     }
 };
 
-/** Stages the chat's files and commits them, as the person's own git setup has hooks and signing; returns the new commit's id. */
-const stageAndCommit = async (run: Run, request: CommitRequest): Promise<string> => {
-    if ((await exitOf(run, ["add", "--", ...request.paths])) !== 0) {
-        throw new Error(STAGE_FAILED);
+interface Changes {
+    /** Every path the commit takes: a rename names both its new and its old path. */
+    all: string[];
+    /** The paths whose working copy differs from the index: the only ones `add` has anything to do for. */
+    toAdd: string[];
+}
+
+/**
+ * The chat's files that git sees a change in: modified, added, deleted, renamed or untracked. A file that was made and removed again, one
+ * that is ignored and one that did not change are left out, so they do not fail the whole `add`.
+ */
+const changedAmong = async (run: Run, paths: ReadonlyArray<string>): Promise<Changes> => {
+    const status = await run(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ...paths]);
+    const changes: Changes = { all: [], toAdd: [] };
+
+    if (status.code !== 0) {
+        return changes;
     }
 
-    // Exit 0 means no difference: none of the chat's files changed anything.
-    if ((await exitOf(run, ["diff", "--cached", "--quiet", "--", ...request.paths])) === 0) {
+    const entries = status.stdout.split("\0").filter((entry) => entry !== "");
+
+    for (let index = 0; index < entries.length; index += 1) {
+        const entry = entries[index] ?? "";
+        const name = entry.slice(3);
+
+        changes.all.push(name);
+
+        // `Y` is the working copy against the index: a blank means everything is already staged.
+        if (entry[1] !== " ") {
+            changes.toAdd.push(name);
+        }
+
+        // A rename or copy is followed by the path it came from, which is committed but has nothing to add.
+        if (entry[0] === "R" || entry[0] === "C") {
+            index += 1;
+            changes.all.push(entries[index] ?? "");
+        }
+    }
+
+    changes.all = changes.all.filter((name) => name !== "");
+
+    return changes;
+};
+
+/** Stages the chat's files that changed and commits them, as the person's own git setup has hooks and signing; returns the new commit's id. */
+const stageAndCommit = async (run: Run, request: CommitRequest): Promise<string> => {
+    const changes = await changedAmong(run, request.paths);
+
+    if (changes.all.length === 0) {
         throw new Error(NOTHING_TO_COMMIT);
     }
 
+    if (changes.toAdd.length > 0 && (await exitOf(run, ["add", "--", ...changes.toAdd])) !== 0) {
+        throw new Error(STAGE_FAILED);
+    }
+
     // `--only` commits these paths and leaves any other staged change; nothing is skipped (`--no-verify` is never passed).
-    if ((await exitOf(run, ["commit", "--only", "-m", request.message, "--", ...request.paths])) !== 0) {
+    if ((await exitOf(run, ["commit", "--only", "-m", request.message, "--", ...changes.all], { untilDeadline: true })) !== 0) {
         throw new Error(COMMIT_FAILED);
     }
 
@@ -338,7 +391,7 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
         throw new Error(NOT_A_REPOSITORY);
     }
 
-    const run: Run = async (args) => {
+    const run: Run = async (args, { untilDeadline = false } = {}) => {
         const remaining = deadline - now();
 
         if (remaining <= 0) {
@@ -349,7 +402,7 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
             throw new Error(CANCELLED);
         }
 
-        return await git([...SAFE_FLAGS, ...args], { cwd: folder, env, signal: request.signal, timeoutMs: Math.min(STEP_TIMEOUT_MS, remaining) });
+        return await git([...SAFE_FLAGS, ...args], { cwd: folder, env, signal: request.signal, timeoutMs: untilDeadline ? remaining : Math.min(STEP_TIMEOUT_MS, remaining) });
     };
 
     await requireRepo(run, folder);
@@ -362,11 +415,15 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
     const sha = await stageAndCommit(run, request);
 
     // To the address that was checked, as a literal, and not to the name `origin`: a plain push of this branch, no force, no tags.
-    const pushed = await run(["push", "--no-follow-tags", "--", remote, `HEAD:refs/heads/${branch}`]);
+    const pushed = await run(["push", "--no-follow-tags", "--", remote, `HEAD:refs/heads/${branch}`], { untilDeadline: true });
 
     if (pushed.code !== 0) {
         throw new Error(PUSH_FAILED);
     }
+
+    // A push to an address records the branch on the remote only when the address is the one the remote is named by, spelled the same. This
+    // one was normalised, so it is recorded here: the next commit on the branch must not see this one as a commit that is on no remote.
+    await run(["update-ref", `refs/remotes/origin/${branch}`, sha]);
 
     return { branch, remote, sha };
 };
