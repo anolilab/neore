@@ -70,7 +70,10 @@ const anchorAt = (rows: ReadonlyArray<HistoryRow>, anchorId: string): number => 
         return rows.length;
     }
 
-    return Math.max(0, rows.findIndex((row) => row.id === anchorId));
+    return Math.max(
+        0,
+        rows.findIndex((row) => row.id === anchorId),
+    );
 };
 
 /** A row the server holds: rows made on this screen (sending, or sent and not read back yet) are not. */

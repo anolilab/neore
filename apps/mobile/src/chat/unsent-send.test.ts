@@ -69,7 +69,9 @@ describe(failedSendMessage, () => {
     });
 
     it("does not call a send still being saved a failure", () => {
-        expect(failedSendMessage(new ChatError("This message is still being sent.", { code: "chat_start_in_progress" }), "requested")).toBe(STILL_SENDING_MESSAGE);
+        expect(failedSendMessage(new ChatError("This message is still being sent.", { code: "chat_start_in_progress" }), "requested")).toBe(
+            STILL_SENDING_MESSAGE,
+        );
     });
 });
 

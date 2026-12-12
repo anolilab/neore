@@ -74,7 +74,9 @@ describe("startChat", () => {
         const fetch: Fetch = async () =>
             Response.json({ contentType: "text", duplicate: true, messageId: "m1", streamId: "s1", streaming: true, streamToken: "t", threadId: "t1" });
 
-        await expect(startChat({ body: { clientMessageId: "send-1", model: "m", prompt: "p" }, fetch, gatewayUrl: "https://gw", jwt: "j" })).resolves.toMatchObject({
+        await expect(
+            startChat({ body: { clientMessageId: "send-1", model: "m", prompt: "p" }, fetch, gatewayUrl: "https://gw", jwt: "j" }),
+        ).resolves.toMatchObject({
             duplicate: true,
             messageId: "m1",
             threadId: "t1",
@@ -100,7 +102,11 @@ describe("startChat", () => {
         const fetch: Fetch = async () => Response.json(body, { status: 422 });
         const failure = await failureOf(startChat({ body: { clientMessageId: "send-1", model: "m", prompt: "p" }, fetch, gatewayUrl: "https://gw", jwt: "j" }));
 
-        expect(failure).toMatchObject({ code: "client_message_id_reused", isRefusal: true, message: "This message id was already used for a different message." });
+        expect(failure).toMatchObject({
+            code: "client_message_id_reused",
+            isRefusal: true,
+            message: "This message id was already used for a different message.",
+        });
         expect(isClientMessageIdReused(failure)).toBe(true);
     });
 });

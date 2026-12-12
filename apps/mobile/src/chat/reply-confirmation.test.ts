@@ -44,16 +44,15 @@ describe("readReplyState", () => {
     });
 
     it("finds a send on the newest page in one short request", async () => {
-        const fetchPage = vi.fn(
-            async (): Promise<ConfirmPage> =>
-                page(
-                    [
-                        ["earlier", "assistant"],
-                        ["sent", "user"],
-                        ["ours", "assistant", "pending"],
-                    ],
-                    { continueCursor: "older", isDone: false },
-                ),
+        const fetchPage = vi.fn(async (): Promise<ConfirmPage> =>
+            page(
+                [
+                    ["earlier", "assistant"],
+                    ["sent", "user"],
+                    ["ours", "assistant", "pending"],
+                ],
+                { continueCursor: "older", isDone: false },
+            ),
         );
 
         expect(await readReplyState(fetchPage, "t1", "sent", 0, () => true)).toBe("pending");
@@ -96,7 +95,9 @@ describe("readReplyState", () => {
 
 describe("readAllReplyStates", () => {
     it("requests each page once for all the confirmations of a round", async () => {
-        const fetchPage = vi.fn(async (_threadId: string, _cursor: string | null): Promise<ConfirmPage> => page([["other", "user"]], { continueCursor: "older", isDone: false }));
+        const fetchPage = vi.fn(async (_threadId: string, _cursor: string | null): Promise<ConfirmPage> =>
+            page([["other", "user"]], { continueCursor: "older", isDone: false }),
+        );
 
         const outcomes = await readAllReplyStates(fetchPage, "t1", [confirmation("a"), confirmation("b")], () => true);
 

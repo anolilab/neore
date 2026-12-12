@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { AccessibilityInfo, Platform, Pressable, Text, View } from "react-native";
 
 import type { SnoozeChoice } from "./thread-actions";
 
@@ -35,14 +35,29 @@ const BarButton = ({ disabled, label, onPress }: { disabled: boolean; label: str
     </Pressable>
 );
 
+const countLabel = (count: number): string => {
+    if (count === 1) {
+        return "1 chat selected";
+    }
+
+    return `${String(count)} chats selected`;
+};
+
 /** The actions for the chats picked in the list. */
 export const ThreadSelectionBar = ({ count, disabled, onAction, onCancel, onSelectAll, reason }: ThreadSelectionBarProps) => {
     const [isChoosingSnooze, setIsChoosingSnooze] = useState(false);
 
+    // Android reads the live region below; iOS has no such prop, so VoiceOver is told each new count.
+    useEffect(() => {
+        if (Platform.OS === "ios") {
+            AccessibilityInfo.announceForAccessibility(countLabel(count));
+        }
+    }, [count]);
+
     return (
         <View accessibilityRole="toolbar" style={{ padding: 8 }}>
             <Text accessibilityLiveRegion="polite" style={{ fontWeight: "600", padding: 8 }}>
-                {count === 1 ? "1 chat selected" : `${String(count)} chats selected`}
+                {countLabel(count)}
             </Text>
             {reason ? <Text style={{ fontSize: 12, paddingHorizontal: 8 }}>{reason}</Text> : null}
             <View style={{ flexDirection: "row", flexWrap: "wrap" }}>

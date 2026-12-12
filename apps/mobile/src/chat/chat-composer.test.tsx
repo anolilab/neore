@@ -11,18 +11,22 @@ import { createDraftStore } from "./draft-store";
 
 // The native primitives as plain DOM elements: what is measured here is which components render, not how they look.
 // eslint-disable-next-line no-restricted-syntax -- react-native's primitives cannot load in Node; there is nothing to inject
-vi.mock(import("react-native"), () => ({
-    Pressable: ({ children, disabled, onPress }: { children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
-            <button disabled={disabled} onClick={onPress} type="button">
-                {children}
-            </button>
-    ),
-    Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
-    TextInput: ({ accessibilityLabel, onChangeText, value }: { accessibilityLabel: string; onChangeText: (text: string) => void; value: string }) => (
-            <textarea aria-label={accessibilityLabel} onChange={(event) => onChangeText(event.target.value)} value={value} />
-    ),
-    View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-}) as never);
+vi.mock(
+    import("react-native"),
+    () =>
+        ({
+            Pressable: ({ children, disabled, onPress }: { children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
+                <button disabled={disabled} onClick={onPress} type="button">
+                    {children}
+                </button>
+            ),
+            Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+            TextInput: ({ accessibilityLabel, onChangeText, value }: { accessibilityLabel: string; onChangeText: (text: string) => void; value: string }) => (
+                <textarea aria-label={accessibilityLabel} onChange={(event) => onChangeText(event.target.value)} value={value} />
+            ),
+            View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+        }) as never,
+);
 
 const dictation = vi.hoisted(() => {
     return { onText: undefined as ((text: string) => void) | undefined };
@@ -73,7 +77,14 @@ const ChatScreen = ({ onSend }: { onSend: () => void }) => {
             <Profiler id="message-list" onRender={countListRender}>
                 <MessageList />
             </Profiler>
-            <ChatComposer control={{ disabled: false, reason: undefined }} draft={draft} isSendBlocked={false} onSend={onSend} safeBottom={0} sendReason={undefined} />
+            <ChatComposer
+                control={{ disabled: false, reason: undefined }}
+                draft={draft}
+                isSendBlocked={false}
+                onSend={onSend}
+                safeBottom={0}
+                sendReason={undefined}
+            />
         </>
     );
 };

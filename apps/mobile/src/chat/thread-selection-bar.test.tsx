@@ -7,17 +7,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ThreadSelectionBar } from "./thread-selection-bar";
 
+const { announceForAccessibility } = vi.hoisted(() => {
+    return { announceForAccessibility: vi.fn() };
+});
+
 // The native primitives as plain DOM elements; react-native's own cannot load in Node.
 // eslint-disable-next-line no-restricted-syntax -- there is nothing to inject: the component imports the primitives itself
-vi.mock(import("react-native"), () => ({
-    Pressable: ({ children, disabled, onPress }: { children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
-        <button disabled={disabled} onClick={onPress} type="button">
-            {children}
-        </button>
-    ),
-    Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
-    View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-} as never));
+vi.mock(
+    import("react-native"),
+    () =>
+        ({
+            AccessibilityInfo: { announceForAccessibility },
+            Platform: { OS: "ios" },
+            Pressable: ({ children, disabled, onPress }: { children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
+                <button disabled={disabled} onClick={onPress} type="button">
+                    {children}
+                </button>
+            ),
+            Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+            View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+        }) as never,
+);
 
 const mounted: Root[] = [];
 
@@ -62,6 +72,23 @@ describe(ThreadSelectionBar, () => {
     it("says how many chats are picked", () => {
         expect(mount({ count: 1 }).container.textContent).toContain("1 chat selected");
         expect(mount({ count: 3 }).container.textContent).toContain("3 chats selected");
+    });
+
+    it("tells VoiceOver each new count once, and not again on an unrelated render", () => {
+        announceForAccessibility.mockClear();
+
+        const { container } = mount({ count: 1 });
+        const root = mounted.at(-1);
+
+        act(() => {
+            root?.render(<ThreadSelectionBar count={1} disabled onAction={vi.fn()} onCancel={vi.fn()} onSelectAll={vi.fn()} reason="Offline" />);
+        });
+        act(() => {
+            root?.render(<ThreadSelectionBar count={4} disabled onAction={vi.fn()} onCancel={vi.fn()} onSelectAll={vi.fn()} reason="Offline" />);
+        });
+
+        expect(announceForAccessibility.mock.calls).toStrictEqual([["1 chat selected"], ["4 chats selected"]]);
+        expect(container.textContent).toContain("4 chats selected");
     });
 
     it("asks for the action that was pressed", () => {

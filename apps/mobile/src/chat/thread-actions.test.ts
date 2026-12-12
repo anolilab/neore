@@ -6,7 +6,10 @@ import { applyThreadAction, describeResult, shouldDropFromList, snoozeUntil } fr
 type Handler = (_function: unknown, args: never, options?: unknown) => unknown;
 
 /** A handler that answers every call with the same value. */
-const answers = (value: unknown): Handler => async () => value;
+const answers
+    = (value: unknown): Handler =>
+        async () =>
+            value;
 
 const fakeClient = (overrides: { action?: Handler; mutation?: Handler } = {}) => {
     const mutation = vi.fn<Handler>(overrides.mutation);
@@ -21,7 +24,7 @@ describe(applyThreadAction, () => {
 
         const result = await applyThreadAction(client, { kind: "pin" }, ["a", "b"]);
 
-        expect(result).toStrictEqual({ done: ["a", "b"], failed: [] });
+        expect(result).toStrictEqual({ done: ["a", "b"], failed: [], skipped: [] });
         expect(mutation).toHaveBeenCalledTimes(2);
 
         for (const call of mutation.mock.calls) {
@@ -42,15 +45,53 @@ describe(applyThreadAction, () => {
 
         const result = await applyThreadAction(client, { kind: "snooze", until: 5 }, ["a", "b", "c"]);
 
-        expect(result).toStrictEqual({ done: ["a", "c"], failed: ["b"] });
+        expect(result).toStrictEqual({ done: ["a", "c"], failed: ["b"], skipped: [] });
     });
 
-    it("sends the snooze time with each thread", async () => {
+    it("sends the snooze time and one choice time with every thread, so the server orders them by the choice", async () => {
         const { client, mutation } = fakeClient({ mutation: answers({ applied: true }) });
 
-        await applyThreadAction(client, { kind: "snooze", until: 1234 }, ["a"]);
+        await applyThreadAction(client, { kind: "snooze", until: 1234 }, ["a", "b"], 99);
 
-        expect(mutation.mock.calls[0]?.[1]).toStrictEqual({ threadId: "a", until: 1234 });
+        expect(mutation.mock.calls.map((call) => call[1])).toStrictEqual([
+            { chosenAt: 99, threadId: "a", until: 1234 },
+            { chosenAt: 99, threadId: "b", until: 1234 },
+        ]);
+    });
+
+    it("sends the choice time with a wake too", async () => {
+        const { client, mutation } = fakeClient({ mutation: answers({ applied: true }) });
+
+        await applyThreadAction(client, { kind: "unsnooze" }, ["a"], 99);
+
+        expect(mutation.mock.calls[0]?.[1]).toStrictEqual({ chosenAt: 99, threadId: "a" });
+    });
+
+    it("keeps a snooze the server dropped for a newer choice out of the done threads", async () => {
+        const { client } = fakeClient({
+            mutation: async (_function: unknown, args: { threadId: string }) => { return { applied: args.threadId !== "b" }; },
+        });
+
+        const result = await applyThreadAction(client, { kind: "snooze", until: 5 }, ["a", "b"]);
+
+        expect(result).toStrictEqual({ done: ["a"], failed: [], skipped: ["b"] });
+    });
+
+    it("stops at the request limit and leaves the chats it never reached as failed", async () => {
+        const { client, mutation } = fakeClient({
+            mutation: async (_function: unknown, args: { threadId: string }) => {
+                if (args.threadId === "b") {
+                    throw Object.assign(new Error("Slow down"), { data: { code: "TOO_MANY_REQUESTS" } });
+                }
+
+                return {};
+            },
+        });
+
+        const result = await applyThreadAction(client, { kind: "pin" }, ["a", "b", "c", "d"]);
+
+        expect(result).toStrictEqual({ done: ["a"], failed: ["b", "c", "d"], isLimited: true, skipped: [] });
+        expect(mutation).toHaveBeenCalledTimes(2);
     });
 
     it("archives through the update action, which is never queued", async () => {
@@ -68,9 +109,20 @@ describe(applyThreadAction, () => {
 
         const result = await applyThreadAction(client, { kind: "delete" }, ["a", "b"]);
 
-        expect(result).toStrictEqual({ done: ["a", "b"], failed: [] });
+        expect(result).toStrictEqual({ done: ["a", "b"], failed: [], skipped: [] });
         expect(mutation).toHaveBeenCalledTimes(1);
         expect(mutation.mock.calls[0]?.[1]).toStrictEqual({ threadIds: ["a", "b"] });
+    });
+
+    it("confirms none of them when the server deleted fewer than it was asked to, as it does not say which", async () => {
+        const { client } = fakeClient({ mutation: answers({ deletedCount: 1, success: true }) });
+
+        expect(await applyThreadAction(client, { kind: "delete" }, ["a", "b"])).toStrictEqual({
+            deletedCount: 1,
+            done: [],
+            failed: ["a", "b"],
+            skipped: [],
+        });
     });
 
     it("counts every thread as not deleted when the delete request fails", async () => {
@@ -80,22 +132,44 @@ describe(applyThreadAction, () => {
             },
         });
 
-        expect(await applyThreadAction(client, { kind: "delete" }, ["a", "b"])).toStrictEqual({ done: [], failed: ["a", "b"] });
+        expect(await applyThreadAction(client, { kind: "delete" }, ["a", "b"])).toStrictEqual({ done: [], failed: ["a", "b"], skipped: [] });
     });
 });
 
 describe(describeResult, () => {
     it("says what was done when every thread was", () => {
-        expect(describeResult({ kind: "pin" }, { done: ["a", "b", "c"], failed: [] })).toBe("Pinned 3 chats.");
-        expect(describeResult({ kind: "delete" }, { done: ["a"], failed: [] })).toBe("Deleted 1 chat.");
+        expect(describeResult({ kind: "pin" }, { done: ["a", "b", "c"], failed: [], skipped: [] })).toBe("Pinned 3 chats.");
+        expect(describeResult({ kind: "delete" }, { done: ["a"], failed: [], skipped: [] })).toBe("Deleted 1 chat.");
     });
 
     it("says how many were done when only some were", () => {
-        expect(describeResult({ kind: "archive" }, { done: ["a", "b"], failed: ["c"] })).toBe("Archived 2 of 3 chats. 1 could not be changed.");
+        expect(describeResult({ kind: "archive" }, { done: ["a", "b"], failed: ["c"], skipped: [] })).toBe("Archived 2 of 3 chats. 1 could not be changed.");
     });
 
     it("says so when none could be changed", () => {
-        expect(describeResult({ kind: "unpin" }, { done: [], failed: ["a", "b"] })).toBe("Could not change 2 chats.");
+        expect(describeResult({ kind: "unpin" }, { done: [], failed: ["a", "b"], skipped: [] })).toBe("Could not change 2 chats.");
+    });
+
+    it("says that choices were dropped for a newer one made elsewhere", () => {
+        expect(describeResult({ kind: "snooze", until: 1 }, { done: ["a"], failed: [], skipped: ["b"] })).toBe(
+            "Snoozed 1 of 2 chats. 1 already changed on another device.",
+        );
+        expect(describeResult({ kind: "unsnooze" }, { done: [], failed: [], skipped: ["a"] })).toBe("1 already changed on another device.");
+    });
+
+    it("says that the request limit stopped the batch, and how many were not sent", () => {
+        expect(describeResult({ kind: "pin" }, { done: ["a"], failed: ["b", "c"], isLimited: true, skipped: [] })).toBe(
+            "Pinned 1 of 3 chats. Too many changes at once: 2 not sent. Try again in a minute.",
+        );
+        expect(describeResult({ kind: "pin" }, { done: [], failed: ["a"], isLimited: true, skipped: [] })).toBe(
+            "Too many changes at once: 1 not sent. Try again in a minute.",
+        );
+    });
+
+    it("says how many a delete removed when it removed fewer than asked", () => {
+        expect(describeResult({ kind: "delete" }, { deletedCount: 1, done: [], failed: ["a", "b"], skipped: [] })).toBe(
+            "Deleted 1 of 2 chats. The list is being read again to show which remain.",
+        );
     });
 });
 

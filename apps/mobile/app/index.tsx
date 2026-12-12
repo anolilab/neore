@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, FlatList, Pressable, Text } from "react-native";
 
 import { useAuth } from "@/auth/auth-state";
-import { lastChatToReopen } from "@/chat/last-thread-store";
+import { forgetLastThread, lastChatToReopen } from "@/chat/last-thread-store";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
 import type { ThreadAction } from "@/chat/thread-actions";
 import { applyThreadAction, describeResult, shouldDropFromList, snoozeUntil } from "@/chat/thread-actions";
@@ -28,6 +28,19 @@ import { useHostStatuses } from "@/offline/use-host-statuses";
 /** Threads per request. The list asks for the next page when its end comes into view. */
 const PAGE_SIZE = 100;
 
+/** The list holds the active chats: the server sends archived ones too, and a copy saved by an older build may hold some. */
+const isListed = (thread: ThreadRow): boolean => thread.status !== "archived";
+
+const loadListedThreads = async (cache: Parameters<typeof loadCachedThreads>[0]): Promise<ThreadRow[]> => {
+    const rows = await loadCachedThreads(cache);
+
+    return rows.filter((row) => isListed(row));
+};
+
+/** The rows a read may show: a chat removed after the read started is left out, since the read saw it before it went. */
+const withoutRemoved = (rows: ThreadRow[], removedAt: ReadonlyMap<string, number>): ThreadRow[] =>
+    rows.filter((row) => (removedAt.get(row.id) ?? 0) <= row.syncedAt);
+
 const fetchThreadPage = async (cursor: string | null, startedAt: number): Promise<ThreadPage> => {
     const data = await getClient().query(api.chat.composite.getThreadListData, { paginationOpts: { cursor, numItems: PAGE_SIZE } });
 
@@ -39,18 +52,21 @@ const fetchThreadPage = async (cursor: string | null, startedAt: number): Promis
             // eslint-disable-next-line no-underscore-dangle -- `_id` is the Lunora document id, not a private field
             data.threads.page.filter((thread) => thread.lockedAt !== undefined && thread.lockedAt !== null).map((thread) => thread._id as string),
         ),
-        rows: data.threads.page.map((thread): ThreadRow => {
-            /* eslint-disable no-underscore-dangle -- `_id` and `_creationTime` are the Lunora document fields, not private ones */
-            return {
-                id: thread._id,
-                status: thread.status,
-                syncedAt: startedAt,
-                title: thread.title || "Untitled",
-                updatedAt: thread.updatedAt ?? thread._creationTime,
-                ...thread.runner === "host" && { runner: "host" as const },
-            };
-            /* eslint-enable no-underscore-dangle */
-        }),
+        // The cursor below is the server's, whatever is left out here.
+        rows: data.threads.page
+            .filter((thread) => thread.status !== "archived")
+            .map((thread): ThreadRow => {
+                /* eslint-disable no-underscore-dangle -- `_id` and `_creationTime` are the Lunora document fields, not private ones */
+                return {
+                    id: thread._id,
+                    status: thread.status,
+                    syncedAt: startedAt,
+                    title: thread.title || "Untitled",
+                    updatedAt: thread.updatedAt ?? thread._creationTime,
+                    ...thread.runner === "host" && { runner: "host" as const },
+                };
+                /* eslint-enable no-underscore-dangle */
+            }),
     };
 };
 
@@ -98,6 +114,12 @@ const ThreadList = () => {
     const [picked, setPicked] = useState(NO_SELECTION);
     const [isActing, setIsActing] = useState(false);
     const [actionNotice, setActionNotice] = useState<string | undefined>();
+    // Read the list again: after a delete that removed fewer chats than it was asked to, none is known to be gone.
+    const [rereadTick, setRereadTick] = useState(0);
+    // When each chat was removed here, so a read that started before then does not bring it back.
+    const removedAt = useRef(new Map<string, number>());
+    // Set once the person picks a row: the launch reopen must not push a chat over a selection begun meanwhile.
+    const hasPicked = useRef(false);
 
     useEffect(() => {
         if (status !== "signed-in") {
@@ -108,7 +130,7 @@ const ThreadList = () => {
 
         // The saved list paints first. Live rows replace it when they arrive, and a cached row never replaces a newer live one.
         const showCached = async () => {
-            const cached = await loadCachedThreads(cache);
+            const cached = await loadListedThreads(cache);
 
             if (!isCancelled) {
                 if (!hasLiveData.current && cached.length > 0) {
@@ -147,15 +169,35 @@ const ThreadList = () => {
                 case "page": {
                     // A complete list is the whole truth (the cache was just pruned to it). A partial first page is only
                     // the newest 100: the saved rows beyond it stay until later pages replace them.
-                    const shown = result.page.isDone ? result.page.rows : combineFirstPage(result.page.rows, await loadCachedThreads(cache));
+                    const read = result.page.isDone ? result.page.rows : combineFirstPage(result.page.rows, await loadListedThreads(cache));
 
                     if (isCancelled) {
                         return;
                     }
 
+                    const shown = withoutRemoved(read, removedAt.current);
+                    const returned = read.filter((row) => !shown.includes(row)).map((row) => row.id);
+
+                    if (returned.length > 0) {
+                        // The read was saved before the removal: take the removed chats out of the saved copy again.
+                        await withCatch(
+                            async () => {
+                                await cache?.forgetThreads(returned);
+                            },
+                            () => undefined,
+                        );
+                    }
+
                     hasLiveData.current = true;
                     setIsLive(true);
                     setThreads(shown);
+                    // A chat the list no longer holds is not picked, so it is not picked again when a later page brings it back.
+                    setPicked((current) =>
+                        keepListed(
+                            current,
+                            shown.map((thread) => thread.id),
+                        ),
+                    );
                     setCursor(result.page.continueCursor);
                     setIsDone(result.page.isDone);
                     reportRead("succeeded");
@@ -179,7 +221,7 @@ const ThreadList = () => {
         return () => {
             isCancelled = true;
         };
-    }, [cache, hasToken, refreshTick, reportRead, status]);
+    }, [cache, hasToken, refreshTick, reportRead, rereadTick, status]);
 
     // The list is in front on launch, so this is where the last chat reopens: once per launch. A chat opened from a link
     // claims the launch first (see the chat screen), so the list does not reopen one after it.
@@ -195,7 +237,7 @@ const ThreadList = () => {
                 const threadId = await lastChatToReopen(userId);
 
                 // Leaving the list, or switching account, while the saved chat loads must not open it over what the user chose.
-                if (threadId !== undefined && isActive) {
+                if (threadId !== undefined && isActive && !hasPicked.current) {
                     router.push(`/chat/${threadId}`);
                 }
             };
@@ -217,7 +259,9 @@ const ThreadList = () => {
 
         const startedAt = Date.now();
 
-        const showPage = (page: ThreadPage) => {
+        const showPage = (read: ThreadPage) => {
+            const page = { ...read, rows: withoutRemoved(read.rows, removedAt.current) };
+
             setThreads((current) => {
                 const known = new Set(current.map((thread) => thread.id));
 
@@ -251,7 +295,10 @@ const ThreadList = () => {
     };
 
     // A refresh that removes a chat must not leave it picked: only the chats the list still holds count.
-    const selection = keepListed(picked, threads.map((thread) => thread.id));
+    const selection = keepListed(
+        picked,
+        threads.map((thread) => thread.id),
+    );
 
     const runAction = async (action: ThreadAction) => {
         if (isActing) {
@@ -266,11 +313,27 @@ const ThreadList = () => {
         if (shouldDropFromList(action) && result.done.length > 0) {
             const gone = new Set(result.done);
 
+            for (const id of gone) {
+                removedAt.current.set(id, Date.now());
+            }
+
             setThreads((current) => current.filter((thread) => !gone.has(thread.id)));
             // A cache that cannot forget is pruned by the next complete list read.
-            await withCatch(async () => {
-                await cache?.forgetThreads(result.done);
-            }, () => undefined);
+            await withCatch(
+                async () => {
+                    await cache?.forgetThreads(result.done);
+
+                    // A deleted chat is not the one to reopen on the next launch (an archived one still opens).
+                    if (userId && action.kind === "delete") {
+                        await Promise.all(result.done.map((threadId) => forgetLastThread({ threadId, userId })));
+                    }
+                },
+                () => undefined,
+            );
+        }
+
+        if (result.deletedCount !== undefined) {
+            setRereadTick((tick) => tick + 1);
         }
 
         setPicked((current) => without(current, result.done));
@@ -368,7 +431,10 @@ const ThreadList = () => {
                     href={`/chat/${item.id}`}
                     isSelected={selection.has(item.id)}
                     isSelecting={isSelecting}
-                    onToggle={() => setPicked((current) => toggleSelected(current, item.id))}
+                    onToggle={() => {
+                        hasPicked.current = true;
+                        setPicked((current) => toggleSelected(current, item.id));
+                    }}
                     title={item.title}
                 >
                     {statusLine(item, statuses.get(item.id), isOffline, isLive)}

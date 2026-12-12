@@ -28,7 +28,9 @@ const harness = vi.hoisted(() => {
         /** Holds a read of the newest page until it resolves, when a test sets it. */
         newestPageGate: undefined as (() => Promise<void>) | undefined,
         /** Answers a read of an older page; each test that has older history sets it. */
-        olderPage: async (_cursor: string): Promise<unknown> => { throw new Error("This test has no older page."); },
+        olderPage: async (_cursor: string): Promise<unknown> => {
+            throw new Error("This test has no older page.");
+        },
         /** The delta handler the screen gave the stream. */
         onDelta: undefined as ((delta: { reasoning: string; text: string }) => void) | undefined,
         /** Settles a held start, as the gateway would. */
@@ -74,62 +76,70 @@ const stable = vi.hoisted(() => {
 
 // The native primitives as plain DOM elements: `Text` records what it rendered.
 // eslint-disable-next-line no-restricted-syntax -- react-native cannot load in Node; the screen imports it directly
-vi.mock(import("react-native"), () => ({
-    AccessibilityInfo: { announceForAccessibility: () => {} },
-    // The app is in the front (`useIsAppActive`).
-    AppState: {
-        addEventListener: () => {
-            return { remove: () => {} };
-        },
-        currentState: "active",
-    },
-    Keyboard: {
-        addListener: () => {
-            return { remove: () => {} };
-        },
-    },
-    KeyboardAvoidingView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-    Pressable: ({ children, disabled, onPress }: { children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
-            <button disabled={disabled} onClick={onPress} type="button">
-                {children}
-            </button>
-    ),
-    Share: { share: async () => {} },
-    Text: ({ children }: { children: ReactNode }) => {
-        harness.textRenders.push(String(children));
+vi.mock(
+    import("react-native"),
+    () =>
+        ({
+            AccessibilityInfo: { announceForAccessibility: () => {} },
+            // The app is in the front (`useIsAppActive`).
+            AppState: {
+                addEventListener: () => {
+                    return { remove: () => {} };
+                },
+                currentState: "active",
+            },
+            Keyboard: {
+                addListener: () => {
+                    return { remove: () => {} };
+                },
+            },
+            KeyboardAvoidingView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+            Pressable: ({ children, disabled, onPress }: { children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
+                <button disabled={disabled} onClick={onPress} type="button">
+                    {children}
+                </button>
+            ),
+            Share: { share: async () => {} },
+            Text: ({ children }: { children: ReactNode }) => {
+                harness.textRenders.push(String(children));
 
-        return <span>{children}</span>;
-    },
-    TextInput: ({ accessibilityLabel, onChangeText, value }: { accessibilityLabel: string; onChangeText: (text: string) => void; value: string }) => (
-            <textarea aria-label={accessibilityLabel} onChange={(event) => onChangeText(event.target.value)} value={value} />
-    ),
-    View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-} as never));
+                return <span>{children}</span>;
+            },
+            TextInput: ({ accessibilityLabel, onChangeText, value }: { accessibilityLabel: string; onChangeText: (text: string) => void; value: string }) => (
+                <textarea aria-label={accessibilityLabel} onChange={(event) => onChangeText(event.target.value)} value={value} />
+            ),
+            View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+        }) as never,
+);
 
 // The list renders every row through the screen's own `renderItem`, as the real one does for the rows on screen.
 // eslint-disable-next-line no-restricted-syntax -- the native list cannot load in Node
-vi.mock(import("@legendapp/list/react-native"), () => ({
-    LegendList: ({
-        data,
-        keyExtractor,
-        ListHeaderComponent,
-        renderItem,
-    }: {
-        data: unknown[];
-        keyExtractor: (item: unknown) => string;
-        ListHeaderComponent?: ReactNode;
-        renderItem: (info: { item: unknown }) => ReactNode;
-    }) => {
-        harness.listRenders.push(1);
+vi.mock(
+    import("@legendapp/list/react-native"),
+    () =>
+        ({
+            LegendList: ({
+                data,
+                keyExtractor,
+                ListHeaderComponent,
+                renderItem,
+            }: {
+                data: unknown[];
+                keyExtractor: (item: unknown) => string;
+                ListHeaderComponent?: ReactNode;
+                renderItem: (info: { item: unknown }) => ReactNode;
+            }) => {
+                harness.listRenders.push(1);
 
-        return (
-                <div>
-                    {ListHeaderComponent}
-                    {data.map((item) => createElement(Fragment, { key: keyExtractor(item) }, renderItem({ item })))}
-                </div>
-        );
-    },
-} as never));
+                return (
+                    <div>
+                        {ListHeaderComponent}
+                        {data.map((item) => createElement(Fragment, { key: keyExtractor(item) }, renderItem({ item })))}
+                    </div>
+                );
+            },
+        }) as never,
+);
 
 // eslint-disable-next-line no-restricted-syntax -- navigation needs a native navigator; the route is fixed here
 vi.mock(import("expo-router"), async () => {
@@ -149,22 +159,22 @@ vi.mock(import("expo-router"), async () => {
 });
 
 // eslint-disable-next-line no-restricted-syntax -- native module
-vi.mock(import("expo-crypto"), () => ({ randomUUID: () => "client-message-id" } as never));
+vi.mock(import("expo-crypto"), () => ({ randomUUID: () => "client-message-id" }) as never);
 
 // eslint-disable-next-line no-restricted-syntax -- native module
-vi.mock(import("react-native-safe-area-context"), () => ({ useSafeAreaInsets: () => stable.insets } as never));
+vi.mock(import("react-native-safe-area-context"), () => ({ useSafeAreaInsets: () => stable.insets }) as never);
 
 // eslint-disable-next-line no-restricted-syntax -- the signed-in session comes from the app's provider, absent here
-vi.mock(import("@/auth/auth-state"), () => ({ useAuth: () => stable.session } as never));
+vi.mock(import("@/auth/auth-state"), () => ({ useAuth: () => stable.session }) as never);
 
 // eslint-disable-next-line no-restricted-syntax -- the token mint is a network call
-vi.mock(import("@/auth/grant"), () => ({ fetchAccessToken: async () => "jwt" } as never));
+vi.mock(import("@/auth/grant"), () => ({ fetchAccessToken: async () => "jwt" }) as never);
 
 // eslint-disable-next-line no-restricted-syntax -- secure storage is a native module
-vi.mock(import("@/auth/secure-store"), () => ({ secureGrantStore: {} } as never));
+vi.mock(import("@/auth/secure-store"), () => ({ secureGrantStore: {} }) as never);
 
 // eslint-disable-next-line no-restricted-syntax -- secure storage is a native module
-vi.mock(import("@/chat/last-thread-store"), () => ({ forgetLastThread: async () => {}, rememberLastThread: async () => {} } as never));
+vi.mock(import("@/chat/last-thread-store"), () => ({ forgetLastThread: async () => {}, rememberLastThread: async () => {} }) as never);
 
 // The start answers with a reply stream, or waits until the test settles it; everything else of the chat API is real.
 // eslint-disable-next-line no-restricted-syntax -- the start is a network call
@@ -188,16 +198,20 @@ vi.mock(import("@/chat/chat-api"), async (importOriginal) => {
 
 // The stream hands its delta handler to the test, which plays the reply, and ends when the test says so.
 // eslint-disable-next-line no-restricted-syntax -- the reply stream is a network call
-vi.mock(import("@/chat/stream"), async (importOriginal) => ({
-    ...await importOriginal<typeof import("@/chat/stream")>(),
-    relayReply: async ({ onDelta }: { onDelta: (delta: { reasoning: string; text: string }) => void }) => {
-        harness.onDelta = onDelta;
+vi.mock(
+    import("@/chat/stream"),
+    async (importOriginal) =>
+        ({
+            ...await importOriginal<typeof import("@/chat/stream")>(),
+            relayReply: async ({ onDelta }: { onDelta: (delta: { reasoning: string; text: string }) => void }) => {
+                harness.onDelta = onDelta;
 
-        return await new Promise((resolve) => {
-            harness.finishReply = resolve;
-        });
-    },
-} as never));
+                return await new Promise((resolve) => {
+                    harness.finishReply = resolve;
+                });
+            },
+        }) as never,
+);
 
 // eslint-disable-next-line no-restricted-syntax -- the build config is read from Expo's native constants
 vi.mock(import("@/lib/config"), () => {
@@ -207,25 +221,25 @@ vi.mock(import("@/lib/config"), () => {
 });
 
 // eslint-disable-next-line no-restricted-syntax -- the client opens a socket on import
-vi.mock(import("@/lib/lunora"), () => ({ getClient: () => stable.client } as never));
+vi.mock(import("@/lib/lunora"), () => ({ getClient: () => stable.client }) as never);
 
 // eslint-disable-next-line no-restricted-syntax -- a native streaming fetch
-vi.mock(import("@/lib/streaming-fetch"), () => ({ streamingFetch: async () => new Response() } as never));
+vi.mock(import("@/lib/streaming-fetch"), () => ({ streamingFetch: async () => new Response() }) as never);
 
 // eslint-disable-next-line no-restricted-syntax -- notifications are a native module
-vi.mock(import("@/notifications/use-phone-push"), () => ({ offerPhonePush: () => {} } as never));
+vi.mock(import("@/notifications/use-phone-push"), () => ({ offerPhonePush: () => {} }) as never);
 
 // eslint-disable-next-line no-restricted-syntax -- the banner reads the app's offline provider, absent here
-vi.mock(import("@/offline/offline-banner"), () => ({ OfflineBanner: () => null } as never));
+vi.mock(import("@/offline/offline-banner"), () => ({ OfflineBanner: () => null }) as never);
 
 // eslint-disable-next-line no-restricted-syntax -- the offline state comes from the app's provider, absent here
-vi.mock(import("@/offline/offline-context"), () => ({ useOffline: () => stable.offline, useWriteControl: () => stable.writeControl } as never));
+vi.mock(import("@/offline/offline-context"), () => ({ useOffline: () => stable.offline, useWriteControl: () => stable.writeControl }) as never);
 
 // eslint-disable-next-line no-restricted-syntax -- the recorder and the speech recognizer are native modules
-vi.mock(import("@/voice/use-dictation"), () => ({ useDictation: () => stable.voice } as never));
+vi.mock(import("@/voice/use-dictation"), () => ({ useDictation: () => stable.voice }) as never);
 
 // eslint-disable-next-line no-restricted-syntax -- see above
-vi.mock(import("@/voice/voice-button"), () => ({ VoiceButton: () => null, VoiceStatus: () => null } as never));
+vi.mock(import("@/voice/voice-button"), () => ({ VoiceButton: () => null, VoiceStatus: () => null }) as never);
 
 const rendered = (text: string): number => harness.textRenders.filter((entry) => entry === text).length;
 

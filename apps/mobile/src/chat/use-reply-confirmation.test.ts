@@ -9,18 +9,16 @@ import { CONFIRM_READ_INTERVAL_MS } from "./reply-confirmation";
 import { useReplyConfirmation } from "./use-reply-confirmation";
 
 // The send is on the newest page and its reply is still being written, so every check reads one page and goes on.
-const fetchPage = vi.fn(
-    async (): Promise<ConfirmPage> => {
-        return {
-            continueCursor: "older",
-            isDone: false,
-            page: [
-                { id: "sent", role: "user", status: "success" },
-                { id: "reply", role: "assistant", status: "pending" },
-            ],
-        };
-    },
-);
+const fetchPage = vi.fn(async (): Promise<ConfirmPage> => {
+    return {
+        continueCursor: "older",
+        isDone: false,
+        page: [
+            { id: "sent", role: "user", status: "success" },
+            { id: "reply", role: "assistant", status: "pending" },
+        ],
+    };
+});
 const onEnded = () => {};
 const onRefused = () => {};
 const pending: Confirmation = { holdsSend: false, messageId: "sent", steers: 0, threadId: "t1" };

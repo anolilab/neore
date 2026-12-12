@@ -52,7 +52,12 @@ describe("replyStateAfter", () => {
     });
 
     it("judges a steered reply's newest step across its steer message, but only for that steered send", () => {
-        const newestFirst = [message("continuation", "assistant", "pending"), message("steer", "user"), message("step", "assistant", "success"), message("sent", "user")];
+        const newestFirst = [
+            message("continuation", "assistant", "pending"),
+            message("steer", "user"),
+            message("step", "assistant", "success"),
+            message("sent", "user"),
+        ];
 
         expect(replyStateAfter(newestFirst, "sent", { steers: 1 })).toBe("pending");
         expect(replyStateAfter(newestFirst, "sent")).toBe("settled");
@@ -72,8 +77,18 @@ describe("replyStateAfter", () => {
     });
 
     it("reads this send's reply when another session's turn sits above it", () => {
-        const pending = [message("otherReply", "assistant", "success"), message("otherUser", "user"), message("ours", "assistant", "pending"), message("sent", "user")];
-        const settled = [message("otherReply", "assistant", "success"), message("otherUser", "user"), message("ours", "assistant", "success"), message("sent", "user")];
+        const pending = [
+            message("otherReply", "assistant", "success"),
+            message("otherUser", "user"),
+            message("ours", "assistant", "pending"),
+            message("sent", "user"),
+        ];
+        const settled = [
+            message("otherReply", "assistant", "success"),
+            message("otherUser", "user"),
+            message("ours", "assistant", "success"),
+            message("sent", "user"),
+        ];
 
         expect(replyStateAfter(pending, "sent")).toBe("pending");
         expect(replyStateAfter(settled, "sent")).toBe("settled");

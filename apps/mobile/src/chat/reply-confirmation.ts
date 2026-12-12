@@ -143,7 +143,11 @@ export const readAllReplyStates = async (
     return await Promise.all(
         confirmations.map(async (confirmation) => {
             try {
-                return { confirmation, isChatRefused: false, state: await readReplyState(sharedFetch, threadId, confirmation.messageId, confirmation.steers, isCurrent) };
+                return {
+                    confirmation,
+                    isChatRefused: false,
+                    state: await readReplyState(sharedFetch, threadId, confirmation.messageId, confirmation.steers, isCurrent),
+                };
             } catch (error) {
                 // A chat the reader can no longer open ends the checks; any other failure is tried again on the next tick.
                 return { confirmation, isChatRefused: isThreadRefusal(error), state: "unknown" as ReplyState };

@@ -18,7 +18,9 @@ describe("the chat screen's send", () => {
     });
 
     it("moves no route for a send stopped before its start answered", () => {
-        expect(screen).toContain("const shouldMoveRoute = (routeThreadId: string, signal: AbortSignal): boolean => routeThreadId === NEW_THREAD && !signal.aborted;");
+        expect(screen).toContain(
+            "const shouldMoveRoute = (routeThreadId: string, signal: AbortSignal): boolean => routeThreadId === NEW_THREAD && !signal.aborted;",
+        );
         expect(screen).toMatch(MOVES_ROUTE_ONLY_UNSTOPPED);
     });
 
