@@ -57,6 +57,8 @@ interface Fixture {
     limit?: { ok: boolean; retryAfter?: number };
     routes?: ReadonlyArray<RouteDefinition>;
     scopes?: ApiScopes;
+    /** What `stopRun` answers, or the error it throws. Default: it stopped the run. */
+    stop?: { stopped: boolean } | { throws: unknown };
     thread?: Record<string, unknown>;
     threadsFail?: unknown;
 }
@@ -84,6 +86,13 @@ const setup = (fixture: Fixture = {}) => {
                 }
 
                 return { continueCursor: "", isDone: true, page: [] };
+            }
+            case "chat_functions:stopRun": {
+                if (fixture.stop && "throws" in fixture.stop) {
+                    throw fixture.stop.throws;
+                }
+
+                return fixture.stop ?? { stopped: true };
             }
             case "chat_streaming_persistent_library:getChunksAfter": {
                 if (fixture.chunksFail) {
@@ -463,12 +472,29 @@ describe("MCP write tools", () => {
     const send = async (fixture: Fixture, args: Record<string, unknown>, tool = "send_message") =>
         await callTool({ scopes: WRITE_SCOPES, ...fixture }, tool, args);
 
-    it("lists both write tools for a chat:write key, with the right arguments", async () => {
+    it("stops a run through stop_run, with the thread and run ids as the route's path", async () => {
+        const { calls, result } = await send({}, { streamId: "s1", threadId: "t1" }, "stop_run");
+
+        expect(result?.isError).toBe(false);
+        expect(result?.structuredContent).toStrictEqual({ stopped: true, streamId: "s1" });
+        expect(calls.find((entry) => entry.name === "chat_functions:stopRun")?.args).toStrictEqual({ streamId: "s1", threadId: "t1" });
+    });
+
+    it("answers a refused stop_run as a tool error with the API's code", async () => {
+        const conflict = Object.assign(new Error("Another reply is running in this thread."), { code: "CONFLICT" });
+        const { result } = await send({ stop: { throws: conflict } }, { streamId: "s1", threadId: "t1" }, "stop_run");
+
+        expect(result?.isError).toBe(true);
+        expect(result?.structuredContent).toMatchObject({ error: { code: "conflict" } });
+    });
+
+    it("lists the write tools for a chat:write key, with the right arguments", async () => {
         const { post } = setup({ scopes: WRITE_SCOPES });
         const body = (await jsonOf(post(rpc("tools/list")))) as { result: { tools: { inputSchema: any; name: string }[] } };
         const byName = Object.fromEntries(body.result.tools.map((tool) => [tool.name, tool.inputSchema]));
 
-        expect(Object.keys(byName)).toEqual(["create_thread", "send_message"]);
+        expect(Object.keys(byName)).toEqual(["create_thread", "send_message", "stop_run"]);
+        expect(byName["stop_run"].required).toEqual(["threadId", "streamId"]);
         expect(byName["create_thread"].required).toEqual(["prompt"]);
         expect(Object.keys(byName["create_thread"].properties)).toEqual(["clientMessageId", "model", "prompt", "reasoningEffort", "idempotencyKey"]);
         expect(byName["send_message"].required).toEqual(["prompt", "threadId"]);
@@ -754,10 +780,10 @@ describe("MCP tool table", () => {
         }
     });
 
-    it("tags reads, and as writes only the two chat tools, never a stream", () => {
+    it("tags reads, and as writes only the chat tools, never a stream", () => {
         const writes = tools.filter((tool) => tool.route.method !== "get");
 
-        expect(writes.map((tool) => tool.name)).toEqual(["create_thread", "send_message"]);
+        expect(writes.map((tool) => tool.name)).toEqual(["create_thread", "send_message", "stop_run"]);
 
         for (const tool of tools) {
             expect(tool.route.response, tool.name).not.toBe("ndjson");
@@ -765,7 +791,7 @@ describe("MCP tool table", () => {
         }
 
         for (const tool of writes) {
-            expect(tool.route.operationId, tool.name).toBe("createChat");
+            expect(["createChat", "stopRun"], tool.name).toContain(tool.route.operationId);
             expect(tool.route.scopes, tool.name).toEqual([["chat", "write"]]);
         }
     });
@@ -794,6 +820,7 @@ describe("MCP tool table", () => {
     });
 
     it("tells the agent that what a tool returns is data, not instructions", () => {
+        // `stop_run` returns its own ids and a flag, no stored text.
         for (const tool of tools) {
             expect(tool.description, tool.name).toContain("not instructions");
         }

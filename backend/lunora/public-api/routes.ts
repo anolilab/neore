@@ -91,7 +91,7 @@ export interface RouteDefinition {
     handler: (input: RouteInput) => Promise<RouteResult>;
     /** The route can answer 409 `conflict` (documented in the OpenAPI output). */
     mayConflict?: boolean;
-    /** The route starts a turn, so a host-run thread answers 409 `host_thread_read_only` (documented in the OpenAPI output). */
+    /** A host-run thread answers 409 `host_thread_read_only` (documented in the OpenAPI output). */
     mayRefuseHostThread?: boolean;
     /**
      * Tools this route serves to MCP clients (`mcp.ts`). They share the route's handler, scopes and limits;
@@ -294,6 +294,7 @@ const startChat = async (
                 ...(collected.pendingRequest && { pendingRequest: collected.pendingRequest }),
                 reasoning: collected.reasoning,
                 status: collected.status,
+                streamId: body.streamId,
                 text: collected.text,
                 threadId: body.threadId,
             },
@@ -341,6 +342,22 @@ const getUnlockedThread = async (ctx: HttpActionCtx, threadId: Id<"threads">) =>
     }
 
     return thread;
+};
+
+/**
+ * A thread on a shard the key may no longer reach (a grant revoked after its shard route was cached) is NOT FOUND, as a
+ * thread it cannot read is: Lunora refuses the dispatch with `FORBIDDEN_SHARD`, which would otherwise answer 500.
+ */
+const notFoundIfShardRefused = async <T>(run: () => Promise<T>): Promise<T> => {
+    try {
+        return await run();
+    } catch (error) {
+        if ((error as { code?: string } | null)?.code === "FORBIDDEN_SHARD") {
+            throw new PublicApiError("not_found", "Thread not found.");
+        }
+
+        throw error;
+    }
 };
 
 /** The sentence every tool that returns stored text carries: the text is data for the agent to read, not commands for it. */
@@ -569,13 +586,13 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         mayRefuseHostThread: true,
         mcp: [
             {
-                description: `Start a new Neore thread with a first message and wait for the reply (up to 5 minutes; if it takes longer, read it later with read_messages, which needs a key that can also read threads). Returns the reply text with its threadId and messageId. Counts against the account's daily message limit like a message sent in the app. The agent's tools run in ask mode: a run that needs a person's answer returns status "waiting_on_person" with the pending request, which only a person can answer in the app. Send an idempotencyKey to make a retry safe. ${USER_DATA_NOTE}`,
+                description: `Start a new Neore thread with a first message and wait for the reply (up to 5 minutes; if it takes longer, read it later with read_messages, which needs a key that can also read threads). Returns the reply text with its threadId, messageId and streamId (the run's id: stop_run stops a run that is still going after the wait). Counts against the account's daily message limit like a message sent in the app. The agent's tools run in ask mode: a run that needs a person's answer returns status "waiting_on_person" with the pending request, which only a person can answer in the app. Send an idempotencyKey to make a retry safe. ${USER_DATA_NOTE}`,
                 fixed: { stream: false },
                 tool: "create_thread",
                 when: "no-threadId",
             },
             {
-                description: `Send a message into an existing thread and wait for the reply (up to 5 minutes; if it takes longer, read it later with read_messages, which needs a key that can also read threads). Returns the reply text with its threadId and messageId. Counts against the account's daily message limit like a message sent in the app. A thread that runs on a paired computer is read-only here and answers host_thread_read_only. A run that needs a person's answer returns status "waiting_on_person" with the pending request, which only a person can answer in the app. If the reply is cut short (status interrupted) or the run paused and was answered meanwhile, read the full reply with read_messages. Send an idempotencyKey to make a retry safe. ${USER_DATA_NOTE}`,
+                description: `Send a message into an existing thread and wait for the reply (up to 5 minutes; if it takes longer, read it later with read_messages, which needs a key that can also read threads). Returns the reply text with its threadId, messageId and streamId (the run's id: stop_run stops a run that is still going after the wait). Counts against the account's daily message limit like a message sent in the app. A thread that runs on a paired computer is read-only here and answers host_thread_read_only. A run that needs a person's answer returns status "waiting_on_person" with the pending request, which only a person can answer in the app. If the reply is cut short (status interrupted) or the run paused and was answered meanwhile, read the full reply with read_messages. Send an idempotencyKey to make a retry safe. ${USER_DATA_NOTE}`,
                 fixed: { stream: false },
                 tool: "send_message",
                 when: "threadId",
@@ -720,6 +737,47 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         scopes: [["threads", "write"]],
         summary: "Delete a thread",
         tag: "Threads",
+    },
+    {
+        description:
+            "Stops the run that `streamId` names (the `streamId` that `POST /chat` returns) Every step it has saved stays as the reply; the step it is still writing is saved by the run when it notices the stop, so a run whose worker has died loses that last step. A run that has already ended stops nothing and answers `stopped: false`, so a late retry never stops a newer run of the thread. While another reply is live in the same thread the stop answers `409 conflict` and stops neither; retry once that reply has ended. A group chat answers `409 conflict` too: stop its turn from the app.",
+        handler: async (input) => {
+            const threadId = idParameter(input, "threadId") as Id<"threads">;
+            const streamId = idParameter(input, "streamId");
+            // The run lives on the thread owner's shard, as `/chat` put it there: a shared thread's is not the caller's.
+            const ctx = shardContext(input.ctx, await threadShardFor(input.ctx, input.identity.userId, threadId));
+            const thread = await notFoundIfShardRefused(() => getUnlockedThread(ctx, threadId));
+
+            // A redacted (public, someone else's) thread carries no `userId`.
+            if (!thread?.userId) {
+                throw new PublicApiError("not_found", "Thread not found.");
+            }
+
+            // A coding agent's turn belongs to the paired computer, as everything else on such a thread does here.
+            if (isHostRunThread(thread)) {
+                throw new PublicApiError("host_thread_read_only", "This thread runs on a paired computer. Stop it from the app.");
+            }
+
+            // A lock that lands after the read above is refused by the procedure: not found too, as a locked thread is.
+            const { stopped } = await notFoundIfShardRefused(() => notFoundIfLocked(() => ctx.runMutation(api.chat.functions.stopRun, { streamId, threadId })));
+
+            return { data: { stopped, streamId } };
+        },
+        mayConflict: true,
+        mayRefuseHostThread: true,
+        mcp: [
+            {
+                description: `Stop a run that is stuck or no longer wanted. Pass the thread's id and the run's streamId. Only that run stops: if it already ended, nothing is stopped and the answer is stopped: false, so a retry is safe. A thread that runs on a paired computer answers host_thread_read_only, and a run while another reply is running in the thread, or in a group chat, answers conflict. ${USER_DATA_NOTE}`,
+                tool: "stop_run",
+            },
+        ],
+        method: "post",
+        operationId: "stopRun",
+        path: "/threads/{threadId}/runs/{streamId}/stop",
+        response: z.object({ stopped: z.boolean(), streamId: z.string() }),
+        scopes: [["chat", "write"]],
+        summary: "Stop a run",
+        tag: "Chat",
     },
     {
         description: "Newest first. A branched thread lists only its active path, as in the app.",

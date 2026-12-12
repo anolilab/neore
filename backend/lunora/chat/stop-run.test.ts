@@ -1,0 +1,211 @@
+/**
+ * A stop keyed by run id ends that run only: a stuck run stops, a run that has
+ * already ended stops nothing (so a late retry never reaches a newer run), and
+ * another live run of the thread keeps going.
+ */
+import { lunoraTest } from "@lunora/testing";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { registeredApi, registerModule } from "../../test/registered-api";
+import schema from "../schema";
+import { addChunk } from "./streaming/persistent/library";
+
+const registry = vi.hoisted(() => new Map<string, unknown>());
+
+vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
+vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
+
+const { sessionFrom } = vi.hoisted(() => {
+    return {
+        sessionFrom: async (context: { auth: { userId?: string | null } }) => {
+            const { userId } = context.auth;
+
+            return userId ? { activeOrganization: null, email: `${userId}@example.com`, id: userId, isAdmin: false, name: userId, userId } : null;
+        },
+    };
+});
+
+vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/crpc-auth-helpers")>()),
+        getSessionUser: sessionFrom,
+        getSessionUserForQuery: sessionFrom,
+        getSessionUserForQueryLite: sessionFrom,
+        getSessionUserWithAnonymous: sessionFrom,
+    };
+});
+
+vi.mock("../auth", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../auth")>()),
+        getAuthUserIdentity: async (context: { auth: { userId?: string | null } }) =>
+            context.auth.userId ? { subject: context.auth.userId, userId: context.auth.userId } : null,
+    };
+});
+
+vi.mock("../lib/rate-limiter", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/rate-limiter")>()),
+        rateLimitGuard: async () => undefined,
+    };
+});
+
+beforeAll(async () => {
+    registerModule(registry, "chat_functions", await import("./functions"));
+    registerModule(registry, "agent_streams", await import("../agent/streams"));
+    registerModule(registry, "chat_streaming_persistent_library", await import("./streaming/persistent/library"));
+}, 60_000);
+
+const OWNER = "user-owner";
+const STRANGER = "user-stranger";
+const CONFLICT = /streaming/u;
+
+let harness: ReturnType<typeof lunoraTest>;
+
+const run = async <T>(body: (context: any) => Promise<T>): Promise<T> => await harness.run(body);
+const stopRun = (): never => registry.get("chat_functions:stopRun") as never;
+const stopAs = async (userId: string, args: { streamId: string; threadId: string }) =>
+    await harness.withIdentity({ userId } as never).mutation(stopRun(), args as never);
+
+const fieldOf = async (id: string, key: string): Promise<unknown> => {
+    const row = await run(async (context) => (await context.db.get("persistentStreams", id as never)) ?? (await context.db.get("threads", id as never)));
+
+    return (row as Record<string, unknown> | null)?.[key];
+};
+
+const runningThread = async (): Promise<string> =>
+    await run(async (context) => await context.db.insert("threads", { model: "m", status: "running", title: "t", userId: OWNER }));
+
+const insertStream = async (threadId: string, status: "done" | "streaming", extra: Record<string, unknown> = {}) =>
+    await run(
+        async (context) =>
+            await context.db.insert("persistentStreams", {
+                expiresAt: Date.now() + 60_000,
+                messageId: "m1",
+                status,
+                streamingConfig: { contentType: "text", model: "m" },
+                threadId,
+                userId: OWNER,
+                ...extra,
+            }),
+    );
+
+describe("stopRun", () => {
+    beforeEach(() => {
+        harness = lunoraTest(schema as never);
+    });
+
+    afterEach(() => {
+        harness.close();
+    });
+
+    it("stops a stuck run whose worker went quiet, and the thread leaves running", async () => {
+        const threadId = await runningThread();
+        // Claimed by a run that has not written for ten minutes: the case the force-stop is for.
+        const streamId = await insertStream(threadId, "streaming", { runClaimedAt: Date.now() - 10 * 60_000 });
+
+        await expect(stopAs(OWNER, { streamId, threadId })).resolves.toStrictEqual({ stopped: true });
+        expect(await fieldOf(streamId, "status")).toBe("done");
+        expect(await fieldOf(streamId, "stoppedAt")).toEqual(expect.any(Number));
+        expect(await fieldOf(threadId, "status")).toBe("abort");
+
+        // Should the run wake up, its next chunk is refused.
+        await expect(run(async (context) => await context.runMutation(addChunk, { final: false, streamId, text: "more" }))).rejects.toThrow(CONFLICT);
+    });
+
+    it("stops nothing for a run that already ended, even with a newer run going in the same thread", async () => {
+        const threadId = await runningThread();
+        const oldRun = await insertStream(threadId, "done");
+        const newRun = await insertStream(threadId, "streaming", { messageId: "m2" });
+
+        await expect(stopAs(OWNER, { streamId: oldRun, threadId })).resolves.toStrictEqual({ stopped: false });
+        expect(await fieldOf(newRun, "status")).toBe("streaming");
+        expect(await fieldOf(threadId, "status")).toBe("running");
+    });
+
+    // Settling a stop finds the pending row by turn order, which a steered run can share with a run on another message.
+    it.each([
+        ["the same message", "m1"],
+        ["another message", "m2"],
+    ])("refuses a run while another reply on %s is live in the thread, and stops neither", async (_label, otherMessageId) => {
+        const threadId = await runningThread();
+        const named = await insertStream(threadId, "streaming");
+        const other = await insertStream(threadId, "streaming", { messageId: otherMessageId });
+
+        await expect(stopAs(OWNER, { streamId: named, threadId })).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await fieldOf(named, "status")).toBe("streaming");
+        expect(await fieldOf(other, "status")).toBe("streaming");
+        expect(await fieldOf(threadId, "status")).toBe("running");
+    });
+
+    const groupThread = async (participants: unknown[]): Promise<string> =>
+        await run(
+            async (context) =>
+                await context.db.insert("threads", {
+                    groupChat: { mode: "round-robin", participants },
+                    model: "m",
+                    status: "running",
+                    title: "t",
+                    userId: OWNER,
+                }),
+        );
+
+    it("refuses a run in a group chat and stops nothing, since the turn would start its next speaker", async () => {
+        const participants = [{ addedAt: 1, skillId: "skill-1" }];
+        const threadId = await groupThread(participants);
+        const streamId = await insertStream(threadId, "streaming");
+
+        await expect(stopAs(OWNER, { streamId, threadId })).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await fieldOf(streamId, "status")).toBe("streaming");
+        expect(await fieldOf(threadId, "groupChat")).toStrictEqual({ mode: "round-robin", participants });
+    });
+
+    it("stops a run in a chat whose group participants are all gone, which runs as an ordinary chat", async () => {
+        const threadId = await groupThread([]);
+        const streamId = await insertStream(threadId, "streaming");
+
+        await expect(stopAs(OWNER, { streamId, threadId })).resolves.toStrictEqual({ stopped: true });
+    });
+
+    it("answers a late retry in a group chat with stopped: false, not a conflict", async () => {
+        const threadId = await groupThread([{ addedAt: 1, skillId: "skill-1" }]);
+        const ended = await insertStream(threadId, "done");
+
+        await expect(stopAs(OWNER, { streamId: ended, threadId })).resolves.toStrictEqual({ stopped: false });
+    });
+
+    it("refuses a run while an app edit is generating in the thread", async () => {
+        const threadId = await runningThread();
+        const streamId = await insertStream(threadId, "streaming");
+
+        await run(async (context) => {
+            await context.db.insert("streamingMessages", {
+                order: 1,
+                state: { kind: "streaming", lastHeartbeat: Date.now() },
+                stateKind: "streaming",
+                stepOrder: 0,
+                threadId,
+            });
+        });
+
+        await expect(stopAs(OWNER, { streamId, threadId })).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await fieldOf(streamId, "status")).toBe("streaming");
+    });
+
+    it("stops nothing for an id that is not a run of this thread", async () => {
+        const threadId = await runningThread();
+        const otherThread = await runningThread();
+        const elsewhere = await insertStream(otherThread, "streaming");
+
+        await expect(stopAs(OWNER, { streamId: elsewhere, threadId })).resolves.toStrictEqual({ stopped: false });
+        expect(await fieldOf(elsewhere, "status")).toBe("streaming");
+    });
+
+    it("answers a caller who cannot write the thread as not found", async () => {
+        const threadId = await runningThread();
+        const streamId = await insertStream(threadId, "streaming");
+
+        await expect(stopAs(STRANGER, { streamId, threadId })).rejects.toMatchObject({ code: "NOT_FOUND" });
+        expect(await fieldOf(streamId, "status")).toBe("streaming");
+    });
+});

@@ -95,6 +95,7 @@ import { chatLogger, streamLogger } from "../lib/logger";
 import type { RateLimitContext } from "../lib/rate-limiter";
 import { checkRateLimit, createRatelimit, getRateLimitKey, getUserTier } from "../lib/rate-limiter";
 import { mediaJobStamp } from "./media-abandon";
+import { hasLiveStream } from "./streaming/persistent/library";
 import type { FalAudioResponse } from "./lib/fal-media-parsing";
 import { extractFalAudioUrl, resolveFalVideoUrl } from "./lib/fal-media-parsing";
 import { canRunPaidModel, INTERNAL_PREFIX_RE, readRunPlan } from "./lib/agent-run";
@@ -5814,6 +5815,31 @@ export const abortThreadStream = authMutation
         context.log.event("chat.abort_thread_stream", { aborted, legacy, persistent, subAgents });
 
         return { aborted };
+    });
+
+/**
+ * Stop one run, named by its stream id: the public API's force-stop for a run that is stuck. A stop whose run has
+ * already ended stops nothing, so a late retry never reaches a newer run of the same thread. The runs the thread
+ * delegated stop only when no other reply is left running there, since they may be that reply's.
+ */
+export const stopRun = authMutation
+    .use(rateLimit("chat/update"))
+    .input({ streamId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
+    .output(v.object({ stopped: v.boolean() }))
+    .mutation(async ({ args: { streamId, threadId }, ctx: context }) => {
+        const { userId } = context.user;
+
+        // No message: a thread the caller cannot write is not found, as a missing one is. From the primary, so a revoked grant
+        // that a replica still holds cannot stop a run.
+        throwUnlessGranted(await threadGateOutcome(context, { level: "write", primary: true, threadId, userId }));
+
+        const stopped = await context.runMutation(internal.chat.streaming.persistent.library.stopActiveForThread, { streamId, threadId });
+
+        const subAgents = stopped && !(await hasLiveStream(context, threadId)) ? await cancelSubAgentRunsForStop(context, threadId, userId) : 0;
+
+        context.log.event("chat.stop_run", { stopped, subAgents });
+
+        return { stopped };
     });
 
 /**
