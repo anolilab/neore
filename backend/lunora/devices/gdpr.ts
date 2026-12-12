@@ -30,10 +30,11 @@ export const collectDevicesForExport = internalQuery
             calls: calls.page.map(({ completedAt, createdAt, decision, deviceName, error, exitCode, input, output, status, taintedBy, threadId, toolName }) => {
                 return { completedAt, createdAt, decision, deviceName, error, exitCode, input, output, status, taintedBy, threadId, toolName };
             }),
-            devices: devices.page.map(({ acpOffers, appVersion, createdAt, lastSeenAt, manifest, name, platform, projectIds, transport }) => {
+            devices: devices.page.map(({ acpOffers, appVersion, contextPush, createdAt, lastSeenAt, manifest, name, platform, projectIds, transport }) => {
                 return {
                     acpOffers,
                     appVersion,
+                    contextPush,
                     createdAt,
                     lastSeenAt,
                     name,

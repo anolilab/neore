@@ -24,7 +24,6 @@ const {
     MIN_CONTEXT_PROTOCOL,
 } = await import("./constants");
 const { HOST_CONTEXT_MAX_BYTES } = await import("../../acp/lib/constants");
-const { utf8Length } = await import("./signing");
 
 const OWNER = "owner";
 const NOW = 1_000_000_000;
@@ -269,20 +268,23 @@ describe("createAcpCall taint", () => {
 });
 
 describe("createAcpCall input cap", () => {
-    // The JSON of `{ sessionId, text, turnId }` around the text: counted in so each case lands exactly on a cap.
-    const sized = (input: Record<string, string>, bytes: number, key: "context" | "text"): Record<string, string> => {
-        const base = utf8Length(JSON.stringify({ ...input, [key]: "" }));
+    // Fills `text` so the whole JSON input is exactly `bytes` long, measured with Node's own counter, not the signer's.
+    const padded = (input: Record<string, string>, bytes: number): Record<string, string> => {
+        const base = Buffer.byteLength(JSON.stringify({ ...input, text: "" }));
 
-        return { ...input, [key]: "x".repeat(bytes - base) };
+        return { ...input, text: "x".repeat(bytes - base) };
     };
     const reporting = async (fields: Record<string, unknown>) =>
         await harness.run(async (ctx: any) => await ctx.db.patch("devices", deviceId, { lastSeenAt: NOW, ...fields }));
-    const call = async (kind: "acp_cancel" | "acp_send" | "acp_start", input: Record<string, string>) =>
+    const call = async (kind: "acp_cancel" | "acp_send" | "acp_start", input: Record<string, boolean | string>) =>
         await harness.run(
             async (ctx: any) => await createAcpCall(ctx, { deviceId: deviceId as never, input, kind, threadId: threadId as never, userId: OWNER }, NOW),
         );
+    const callCount = async () =>
+        ((await harness.run(async (ctx: any) => await ctx.db.deviceCalls.findMany({ where: {} }))) as { page: unknown[] }).page.length;
     const prompt = { sessionId: "s", text: "hi", turnId: "t" };
-    const full = { ...prompt, context: "c".repeat(HOST_CONTEXT_MAX_BYTES) };
+    // Two bytes a character: a count of characters is not a count of bytes.
+    const fullContext = "\u{E9}".repeat(HOST_CONTEXT_MAX_BYTES / 2);
 
     describe("for a computer that takes a context", () => {
         beforeEach(async () => {
@@ -290,23 +292,33 @@ describe("createAcpCall input cap", () => {
         });
 
         it("takes a send without a context up to the base cap and refuses it above", async () => {
-            expect(await call("acp_send", sized(prompt, MAX_DEVICE_INPUT_BYTES, "text"))).toHaveProperty("callId");
-            expect(await call("acp_send", sized(prompt, MAX_DEVICE_INPUT_BYTES + 1, "text"))).toEqual({ error: "input_too_large" });
-        });
-
-        it("refuses a long prompt the base cap refuses even when no context rides with it", async () => {
-            expect(await call("acp_send", sized(prompt, MAX_ACP_SEND_INPUT_BYTES, "text"))).toEqual({ error: "input_too_large" });
+            expect(await call("acp_send", padded(prompt, MAX_DEVICE_INPUT_BYTES))).toHaveProperty("callId");
+            expect(await call("acp_send", padded(prompt, MAX_DEVICE_INPUT_BYTES + 1))).toEqual({ error: "input_too_large" });
         });
 
         it("signs a short prompt with a full-size context", async () => {
-            expect(await call("acp_send", full)).toHaveProperty("callId");
+            expect(Buffer.byteLength(fullContext)).toBe(HOST_CONTEXT_MAX_BYTES);
+            expect(await call("acp_send", { ...prompt, context: fullContext })).toHaveProperty("callId");
         });
 
-        it("takes a send with a context up to the extended cap and refuses it above", async () => {
-            const withContext = { ...prompt, context: "" };
+        it("takes a full-size multibyte context and a prompt filling the rest of the extended cap, and refuses one byte more", async () => {
+            const withContext = { ...prompt, context: fullContext };
+            const atCap = padded(withContext, MAX_ACP_SEND_INPUT_BYTES);
 
-            expect(await call("acp_send", sized(withContext, MAX_ACP_SEND_INPUT_BYTES, "context"))).toHaveProperty("callId");
-            expect(await call("acp_send", sized(withContext, MAX_ACP_SEND_INPUT_BYTES + 1, "context"))).toEqual({ error: "input_too_large" });
+            expect(Buffer.byteLength(JSON.stringify(atCap))).toBe(96 * 1024);
+            expect(Buffer.byteLength(JSON.stringify({ ...atCap, context: undefined }))).toBeLessThanOrEqual(MAX_DEVICE_INPUT_BYTES);
+            expect(await call("acp_send", atCap)).toHaveProperty("callId");
+            expect(await call("acp_send", { ...atCap, text: `${atCap.text}x` })).toEqual({ error: "input_too_large" });
+        });
+
+        it("holds each part to its own limit, not just the total", async () => {
+            // A context over its cap, with the whole well inside the extended cap.
+            expect(await call("acp_send", { ...prompt, context: "c".repeat(HOST_CONTEXT_MAX_BYTES + 1) })).toEqual({ error: "input_too_large" });
+            expect(await call("acp_send", { ...prompt, context: `${"\u{E9}".repeat(HOST_CONTEXT_MAX_BYTES / 2)}c` })).toEqual({ error: "input_too_large" });
+            // A prompt over the base cap, with a context that leaves the total inside the extended cap.
+            expect(await call("acp_send", { ...padded(prompt, MAX_DEVICE_INPUT_BYTES + 1), context: "c".repeat(1024) })).toEqual({ error: "input_too_large" });
+            // The host refuses a context that is not a string.
+            expect(await call("acp_send", { ...prompt, context: true })).toEqual({ error: "input_too_large" });
         });
 
         it("gives the extra room to an acp_send alone: any other kind that names a context stays at the base cap", async () => {
@@ -323,11 +335,24 @@ describe("createAcpCall input cap", () => {
             ["reported no protocol", { contextPush: true }],
             ["has the switch off", { contextPush: false, hostProtocol: MIN_CONTEXT_PROTOCOL }],
             ["never reported the switch", { hostProtocol: MIN_CONTEXT_PROTOCOL }],
-        ])("keeps the base cap for a send with a context when it %s", async (_name, fields) => {
+        ])("refuses a send that names a context, of any size, and writes nothing, when it %s", async (_name, fields) => {
             await reporting(fields);
 
-            expect(await call("acp_send", full)).toEqual({ error: "input_too_large" });
-            expect(await call("acp_send", { ...prompt, context: "c" })).toHaveProperty("callId");
+            expect(await call("acp_send", { ...prompt, context: "c" })).toEqual({ error: "context_unsupported" });
+            expect(await call("acp_send", { ...prompt, context: "" })).toEqual({ error: "context_unsupported" });
+            expect(await call("acp_send", { ...prompt, context: fullContext })).toEqual({ error: "context_unsupported" });
+            expect(await callCount()).toBe(0);
+        });
+
+        it.each([
+            ["reported protocol 3", { contextPush: true, hostProtocol: MIN_CONTEXT_PROTOCOL - 1 }],
+            ["reported no protocol", {}],
+            ["has the switch off", { contextPush: false, hostProtocol: MIN_CONTEXT_PROTOCOL }],
+        ])("still takes a send with no context, up to the base cap, when it %s", async (_name, fields) => {
+            await reporting(fields);
+
+            expect(await call("acp_send", padded(prompt, MAX_DEVICE_INPUT_BYTES))).toHaveProperty("callId");
+            expect(await call("acp_send", padded(prompt, MAX_DEVICE_INPUT_BYTES + 1))).toEqual({ error: "input_too_large" });
         });
     });
 });

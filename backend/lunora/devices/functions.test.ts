@@ -672,6 +672,27 @@ describe("a device's project scope in the GDPR export", () => {
 
         expect(exported.devices.map((device) => device.acpOffers)).toEqual([[offer]]);
     });
+
+    it("carries the computer's sharing switch, off included, and leaves it out when never reported", async () => {
+        const first = await register(ownerId);
+        const second = await register(ownerId);
+
+        await register(ownerId);
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("devices", first.deviceId, { contextPush: true });
+            await ctx.db.patch("devices", second.deviceId, { contextPush: false });
+        });
+
+        const exported = (await harness.run(async (ctx: any) => await ctx.runQuery(gdpr.collectDevicesForExport, { userId: ownerId }))) as {
+            devices: { contextPush?: boolean }[];
+        };
+        const switches = exported.devices.map((device) => device.contextPush);
+
+        expect(switches.filter((value) => value === true)).toHaveLength(1);
+        expect(switches.filter((value) => value === false)).toHaveLength(1);
+        expect(switches.filter((value) => value === undefined)).toHaveLength(1);
+    });
 });
 
 describe("a device's project scope", () => {

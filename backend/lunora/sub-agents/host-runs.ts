@@ -34,6 +34,7 @@ const promptOf = (run: Pick<RunDoc, "clientId" | "role" | "task">): string => {
 
 const REFUSALS = {
     busy: "That computer is busy. Try again in a moment.",
+    context_unsupported: "That computer does not share account guidance with its agents.",
     ineligible: "That computer is no longer paired.",
     input_too_large: "The message is too long to send to the agent.",
     offline: "The host did not answer: that computer is offline.",

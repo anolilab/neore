@@ -70,9 +70,9 @@ export const MAX_DEVICE_OUTPUT_BYTES = 64 * 1024;
 export const MAX_DEVICE_INPUT_BYTES = 32 * 1024;
 
 /**
- * An `acp_send` that carries a `context` (the account's guidance for the agent) to a computer that takes one may be this large:
- * the person's prompt and handoff keep the base cap's room, the context adds its own. Any other call, a send without a
- * context and a send to a computer that does not take one stay at {@link MAX_DEVICE_INPUT_BYTES}.
+ * The whole JSON input of an `acp_send` that carries a `context` (the account's guidance for the agent): the person's
+ * prompt and handoff keep the base cap's room, the context adds its own. Any other call and a send without a context stay at
+ * {@link MAX_DEVICE_INPUT_BYTES}; a send with a context to a computer that cannot take one is refused outright.
  */
 export const MAX_ACP_SEND_INPUT_BYTES = MAX_DEVICE_INPUT_BYTES + HOST_CONTEXT_MAX_BYTES;
 

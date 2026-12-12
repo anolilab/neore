@@ -73,7 +73,14 @@ export const reopenFailedFork = async (
             await ctx.db.delete("acpSessions", opened._id);
         }
 
-        const outcomes = { busy: "busy", ineligible: "session_ended", input_too_large: "session_ended", offline: "offline", outdated: "outdated" } as const;
+        const outcomes = {
+            busy: "busy",
+            context_unsupported: "outdated",
+            ineligible: "session_ended",
+            input_too_large: "session_ended",
+            offline: "offline",
+            outdated: "outdated",
+        } as const;
 
         return { outcome: outcomes[call.error] };
     }

@@ -11,6 +11,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
+import { HOST_CONTEXT_MAX_BYTES } from "../../acp/lib/constants";
 import { decryptKey } from "../../lib/encryption";
 import {
     ACP_CLAIM_WINDOW_MS,
@@ -29,7 +30,7 @@ import { mergeTaint } from "./taint";
 
 export type AcpCallKind = "acp_cancel" | "acp_clone" | "acp_permission_answer" | "acp_send" | "acp_set_config" | "acp_start";
 
-export type AcpCallResult = { callId: string } | { error: "busy" | "ineligible" | "input_too_large" | "offline" | "outdated" };
+export type AcpCallResult = { callId: string } | { error: "busy" | "context_unsupported" | "ineligible" | "input_too_large" | "offline" | "outdated" };
 
 /** Slack past a window, so the check that enforces it runs after the window rather than a tick before. */
 const CHECK_SLACK_MS = 1000;
@@ -53,12 +54,35 @@ const openBudgetOf = (kind: AcpCallKind): number => {
 };
 
 /**
- * The most JSON input a call may carry: only an `acp_send` that names a `context` to a computer that takes one
- * ({@link isContextCapable}) gets the room for it. A computer that reported protocol 3, or none, or has the switch off keeps
- * {@link MAX_DEVICE_INPUT_BYTES}, as does every send without a context.
+ * Why a call's input is refused before anything is written, if it is. A send that names a `context` goes only to a computer
+ * that takes one ({@link isContextCapable}): an older build would accept it and drop the key silently, and a computer whose
+ * owner switched sharing off must never be handed the text, whatever its size. The context is held to its own cap and the rest of
+ * the input to the base cap, so the host never gets a part it refuses; the whole stays under {@link MAX_ACP_SEND_INPUT_BYTES}
+ * (escaping and the keys count). Every other call keeps {@link MAX_DEVICE_INPUT_BYTES}.
  */
-const inputCapOf = (kind: AcpCallKind, input: Record<string, boolean | string>, device: Doc<"devices">): number =>
-    kind === "acp_send" && Object.hasOwn(input, "context") && isContextCapable(device) ? MAX_ACP_SEND_INPUT_BYTES : MAX_DEVICE_INPUT_BYTES;
+const inputRefusal = (
+    kind: AcpCallKind,
+    input: Record<string, boolean | string>,
+    json: string,
+    device: Doc<"devices">,
+): "context_unsupported" | "input_too_large" | undefined => {
+    if (kind !== "acp_send" || !Object.hasOwn(input, "context")) {
+        return utf8Length(json) > MAX_DEVICE_INPUT_BYTES ? "input_too_large" : undefined;
+    }
+
+    if (!isContextCapable(device)) {
+        return "context_unsupported";
+    }
+
+    const { context, ...rest } = input;
+    const fits =
+        typeof context === "string" &&
+        utf8Length(context) <= HOST_CONTEXT_MAX_BYTES &&
+        utf8Length(JSON.stringify(rest)) <= MAX_DEVICE_INPUT_BYTES &&
+        utf8Length(json) <= MAX_ACP_SEND_INPUT_BYTES;
+
+    return fits ? undefined : "input_too_large";
+};
 
 export const createAcpCall = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
@@ -95,8 +119,10 @@ export const createAcpCall = async (
 
     const input = JSON.stringify(args.input);
 
-    if (utf8Length(input) > inputCapOf(kind, args.input, device)) {
-        return { error: "input_too_large" };
+    const refusal = inputRefusal(kind, args.input, input, device);
+
+    if (refusal) {
+        return { error: refusal };
     }
 
     // A pending call past its claim window can no longer be claimed (it expires on its own): it must not block a cancel. A clone whose lease

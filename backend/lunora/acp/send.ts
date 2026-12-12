@@ -228,7 +228,14 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     const queued = await queueHostTurn(ctx, { appWritten: args.appWritten, handoff, session, taintedBy: args.taintedBy, text, threadId, userId }, now);
 
     if ("error" in queued) {
-        const outcomes = { busy: "busy", ineligible: "session_ended", input_too_large: "too_large", offline: "offline", outdated: "outdated" } as const;
+        const outcomes = {
+            busy: "busy",
+            context_unsupported: "outdated",
+            ineligible: "session_ended",
+            input_too_large: "too_large",
+            offline: "offline",
+            outdated: "outdated",
+        } as const;
 
         return { outcome: outcomes[queued.error] };
     }
