@@ -226,32 +226,49 @@ describe("PullRequestActionsPanel edit dialog", () => {
         });
     });
 
-    it.each(["Keep my text", "Use the latest text"])(
-        "locks the description and sends no body when it outgrew the host's limit under the open dialog and the editor chooses: %s",
-        async (choice) => {
-            const view = renderPanel();
+    it("keeps the typed description, editable, and saves it when it outgrew the host's limit under the open dialog and the editor keeps their text", async () => {
+        const view = renderPanel();
 
-            await typeNewTitle();
-            typeInto(screen.getByLabelText("Description"), "My description");
-            // The description grew past the host's limit while the dialog was open: the host now sends a cut preview.
-            view.rerender(panel(true, "Their cut preview"));
-            pressButton(screen.getByRole("button", { name: choice }));
+        await typeNewTitle();
+        typeInto(screen.getByLabelText("Description"), "My description");
+        // The description grew past the host's limit while the dialog was open: the host now sends a cut preview.
+        view.rerender(panel(true, "Their cut preview"));
+        pressButton(screen.getByRole("button", { name: "Keep my text" }));
 
-            const description = screen.getByLabelText("Description") as HTMLTextAreaElement;
+        const description = screen.getByLabelText("Description") as HTMLTextAreaElement;
 
-            // A preview is not the text: it cannot be edited, and what was typed over it could not be saved.
-            expect(description.readOnly).toBe(true);
-            expect(description.value).toBe("Their cut preview");
-            expect(screen.getByText("GitHub shortened this description, so it cannot be edited here. The title can still change.")).toBeTruthy();
+        // Keeping the text keeps it: the preview does not replace it, and the text is the editor's own, not a preview.
+        expect(description.value).toBe("My description");
+        expect(description.readOnly).toBe(false);
 
-            edit.mockResolvedValueOnce({ status: "ok" });
-            pressButton(screen.getByRole("button", { name: "Save" }));
+        edit.mockResolvedValueOnce({ status: "ok" });
+        pressButton(screen.getByRole("button", { name: "Save" }));
 
-            await waitFor(() => {
-                expect(edit).toHaveBeenCalledWith({ title: "New title" });
-            });
-        },
-    );
+        await waitFor(() => {
+            expect(edit).toHaveBeenCalledWith({ body: "My description", title: "New title" });
+        });
+    });
+
+    it("shows the host's preview, locked and unsent, when the description outgrew the host's limit and the editor takes the latest text", async () => {
+        const view = renderPanel();
+
+        await typeNewTitle();
+        typeInto(screen.getByLabelText("Description"), "My description");
+        view.rerender(panel(true, "Their cut preview"));
+        pressButton(screen.getByRole("button", { name: "Use the latest text" }));
+
+        const description = screen.getByLabelText("Description") as HTMLTextAreaElement;
+
+        expect(description.readOnly).toBe(true);
+        expect(description.value).toBe("Their cut preview");
+
+        edit.mockResolvedValueOnce({ status: "ok" });
+        pressButton(screen.getByRole("button", { name: "Save" }));
+
+        await waitFor(() => {
+            expect(edit).toHaveBeenCalledWith({ title: "New title" });
+        });
+    });
 
     it.each(["Keep my text", "Use the latest text"])("moves focus to the title, which stays, when the editor activates %s", async (choice) => {
         const view = render(withTitle("Old title"));

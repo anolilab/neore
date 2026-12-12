@@ -646,12 +646,30 @@ const FilesTabContent = ({
         ) : null;
 
     // A read started again (Try again) leaves the list on screen: only a tab with nothing to show waits behind a placeholder.
+    // The placeholder sits in the panel's own element: a Try again that was pressed on the panel's notice moved focus to that element, and it
+    // stays where it is while the read runs (a placeholder of its own would remove it, and focus would fall to the document).
     if (files.isPending && files.data === undefined) {
-        return <Skeleton aria-label={t`Loading files`} className="h-24 w-full rounded-xl" role="status" />;
+        return (
+            <div className="space-y-3" ref={listRoot} tabIndex={-1}>
+                <Skeleton aria-label={t`Loading files`} className="h-24 w-full rounded-xl" role="status" />
+            </div>
+        );
     }
 
     const retryButton = (
-        <Button disabled={files.isFetching} onClick={() => files.retry()} variant="outline">
+        <Button
+            disabled={files.isFetching}
+            onClick={() => {
+                // Only after a denial does the retry replace the panel's contents (the notice and this button go): the panel keeps focus.
+                // A failed later page leaves the list and the button on screen, and focus stays on the button.
+                if (deniedRead) {
+                    focusList();
+                }
+
+                return files.retry();
+            }}
+            variant="outline"
+        >
             {t`Try again`}
         </Button>
     );

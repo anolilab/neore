@@ -100,7 +100,7 @@ vi.mock("./review-panel", () => {
 });
 
 vi.mock("./work-on-pull-request", () => {
-    return { default: () => null };
+    return { default: ({ stale }: { stale?: boolean }) => <p>{stale ? "Start disabled" : "Start enabled"}</p> };
 });
 
 const detail = {
@@ -621,5 +621,18 @@ describe("PullRequestView refresh failure", () => {
         renderAgain(view);
 
         expect(screen.getByText("Edit disabled")).toBeTruthy();
+    });
+
+    it("holds starting a thread back while the page on screen is the last confirmed one and a refresh was refused, since it may name an old base branch", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false, isFetching: false };
+
+        const view = renderView();
+
+        expect(screen.getByText("Start enabled")).toBeTruthy();
+
+        pull.current = { data: { status: "rate_limited" }, isError: false };
+        renderAgain(view);
+
+        expect(screen.getByText("Start disabled")).toBeTruthy();
     });
 });

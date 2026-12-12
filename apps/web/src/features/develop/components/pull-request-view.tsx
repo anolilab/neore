@@ -229,6 +229,8 @@ const PullRequestView = ({
                 canStart={detail.state === "open"}
                 headBranch={detail.headBranch}
                 requestNoun={requestNoun}
+                // The branches it records come from this page: they wait for a header the host has just confirmed, as a merge does.
+                stale={headerStale}
             />
             {detail.state === "open" && !detail.draft && (
                 <MergePanel

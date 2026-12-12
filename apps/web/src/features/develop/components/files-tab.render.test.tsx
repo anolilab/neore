@@ -129,6 +129,44 @@ describe("FilesTab: a page that failed", () => {
         expect((screen.getByRole("button", { name: "Try again" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
+    it("keeps keyboard focus in the Files panel, through the placeholder, when Try again is pressed after an access denial", () => {
+        files.current = { ...idle, data: undefined, denied: true, failure: "forbidden", isFetching: false, retry };
+
+        const view = renderTab();
+        const button = screen.getByRole("button", { name: "Try again" });
+
+        button.focus();
+        fireEvent.click(button);
+
+        // The read starts over from nothing: the notice and its button are replaced by the placeholder.
+        files.current = { ...idle, data: undefined, denied: false, failure: undefined, isFetching: true, isPending: true, retry };
+        view.rerender(
+            <FilesTab
+                address={{ number: 7, repository: "octo/hello" }}
+                baseBranch="main"
+                capabilities={{}}
+                fileCount={3}
+                fileLimit={3000}
+                headSha={"a".repeat(40)}
+                hostLabel="GitHub"
+                leftOut={0}
+                pullUrl="https://github.com/octo/hello/pull/7"
+                showDiff={false}
+            />,
+        );
+
+        const placeholder = screen.getByRole("status", { name: "Loading files" });
+
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+        // eslint-disable-next-line testing-library/no-node-access -- where focus is, is what is asserted
+        const focused = document.activeElement;
+
+        expect(focused).not.toBe(document.body);
+        expect(focused?.getAttribute("tabindex")).toBe("-1");
+        expect(focused?.contains(placeholder)).toBe(true);
+        expect(retry).toHaveBeenCalledTimes(1);
+    });
+
     it("offers nothing when every page was read", () => {
         files.current = { ...idle, data: { pages: [{ files: [file], hasMore: false, page: 1, status: "ok" }] }, isFetching: false, retry };
 

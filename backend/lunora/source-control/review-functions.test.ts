@@ -104,18 +104,6 @@ describe("a viewed mark made against the comparison the reviewer saw", () => {
         vi.restoreAllMocks();
     });
 
-    it("is applied while the pull request is still at that comparison", async () => {
-        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
-
-        // Like the driver: the check runs when the driver calls it, between the lookup and the mutation.
-        const setViewed = vi.spyOn(DEVELOP_DRIVER, "setViewed").mockImplementation(async (_request, _ref, _path, _viewed, beforeWrite) => {
-            await beforeWrite?.();
-        });
-
-        expect(await mark(seen)).toMatchObject({ status: "ok" });
-        expect(setViewed).toHaveBeenCalledTimes(1);
-    });
-
     it("is refused, and not applied, once the pull request has moved on from it", async () => {
         vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue({ ...seen, headSha: "head2" });
 
@@ -141,7 +129,7 @@ describe("a viewed mark made against the comparison the reviewer saw", () => {
         expect(setViewed).not.toHaveBeenCalled();
     });
 
-    it("is checked after the pull request's node is looked up and right before the mutation, not before the lookup", async () => {
+    it("is applied once while the pull request is still at that comparison, checked after its node is looked up and right before the mutation", async () => {
         const order: string[] = [];
 
         vi.spyOn(DEVELOP_DRIVER, "readComparison").mockImplementation(async () => {
@@ -149,13 +137,14 @@ describe("a viewed mark made against the comparison the reviewer saw", () => {
 
             return seen;
         });
-        vi.spyOn(DEVELOP_DRIVER, "setViewed").mockImplementation(async (_request, _ref, _path, _viewed, beforeWrite) => {
+        const setViewed = vi.spyOn(DEVELOP_DRIVER, "setViewed").mockImplementation(async (_request, _ref, _path, _viewed, beforeWrite) => {
             order.push("lookup");
             await beforeWrite?.();
             order.push("mutation");
         });
 
         expect(await mark(seen)).toMatchObject({ status: "ok" });
+        expect(setViewed).toHaveBeenCalledTimes(1);
         expect(order).toEqual(["lookup", "check", "mutation"]);
     });
 

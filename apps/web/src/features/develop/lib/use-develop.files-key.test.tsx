@@ -919,6 +919,78 @@ describe("usePullRequestFiles", () => {
         expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
     });
 
+    it("does not ask for the pull request header again when an obsolete files read, for a comparison the header has left, is answered with a host error", async () => {
+        const late = deferred<{ status: "host_error" }>();
+
+        getFiles.mockReset();
+        getFiles.mockReturnValueOnce(late.promise);
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+        // The reviewer moved on: the header now names another head.
+        client.setQueryData(["develop", "user", "pull", address], { detail: { baseBranch: "main", headSha: "b".repeat(40) }, status: "ok" });
+        await act(async () => {
+            late.resolve({ status: "host_error" });
+            await Promise.resolve();
+        });
+
+        expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
+    });
+
+    it("does not ask for the pull request header again when an obsolete files page names another comparison than the one the header has moved to", async () => {
+        const late = deferred<ReturnType<typeof page>>();
+
+        getFiles.mockReset();
+        getFiles.mockReturnValueOnce(late.promise);
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+        client.setQueryData(["develop", "user", "pull", address], { detail: { baseBranch: "main", baseSha: "s", headSha: "b".repeat(40) }, status: "ok" });
+        await act(async () => {
+            late.resolve({ ...page("old.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "c".repeat(40) } } as ReturnType<typeof page>);
+            await Promise.resolve();
+        });
+
+        expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
+    });
+
+    it("drops the patches a mounted Files view retained when an earlier comparison's read is denied after the reviewer moved on", async () => {
+        const early = deferred<{ status: "forbidden" }>();
+
+        getFiles.mockReset();
+        getFiles
+            .mockReturnValueOnce(early.promise)
+            .mockResolvedValueOnce(page("current.ts"))
+            .mockReturnValue(new Promise(() => {}));
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { rerender, result } = renderHook(({ headSha }: { headSha: string }) => usePullRequestFiles(address, headSha, "main", true, "s"), {
+            initialProps: { headSha: "a".repeat(40) },
+            wrapper,
+        });
+
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+        rerender({ headSha: "b".repeat(40) });
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "current.ts" }] }));
+        // The header refresh that the denial starts is not answered in time: nothing else tells the view that access is gone.
+        await act(async () => {
+            early.resolve({ status: "forbidden" });
+            await Promise.resolve();
+        });
+
+        await waitFor(() => expect(result.current.denied).toBe(true));
+        expect(result.current.data).toBeUndefined();
+    });
+
     it("still asks for the pull request header again when the commits tab was left on the same comparison and its read is answered with a host error", async () => {
         const late = deferred<{ status: "host_error" }>();
 

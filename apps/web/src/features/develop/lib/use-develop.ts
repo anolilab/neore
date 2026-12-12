@@ -133,6 +133,22 @@ const supersededError = (): Error => new Error("The commits were read at another
  */
 const supersededCommits = new Map<string, { count: number; query: WeakRef<object> | undefined }>();
 
+/**
+ * Whether the cached header already names another comparison than a read's: that read is then an obsolete one, and what it found says
+ * nothing about the page now shown. The base commit counts when both sides name one: the base branch can advance with the head and
+ * its name unchanged.
+ */
+const headerMovedOn = (header: unknown, read: { baseBranch: string; baseSha: string; headSha: string }): boolean => {
+    const detail = (header as { detail?: { baseBranch: string; baseSha?: string; headSha: string }; status?: string } | undefined)?.detail;
+
+    return (
+        detail !== undefined &&
+        (detail.headSha !== read.headSha ||
+            detail.baseBranch !== read.baseBranch ||
+            (detail.baseSha !== undefined && read.baseSha !== "" && detail.baseSha !== read.baseSha))
+    );
+};
+
 /** The key of one comparison's commit list: a push, a force-push or a retarget reads the list again instead of answering from the earlier one. */
 export const commitsQueryKey = (userId: string | undefined, address: PullRequestAddress | undefined, headSha: string, baseBranch: string, baseSha = "") => [
     DEVELOP_QUERY_ROOT,
@@ -156,15 +172,7 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
         left.baseBranch === right.baseBranch && left.baseSha === right.baseSha && left.headSha === right.headSha;
     const headerKey = [DEVELOP_QUERY_ROOT, userId, "pull", address];
     // Whether the cached header already names another comparison than this read's: this read is then an obsolete one.
-    const supersededBy = (header: unknown): boolean => {
-        const detail = (header as { detail?: { baseBranch: string; baseSha?: string; headSha: string }; status?: string } | undefined)?.detail;
-
-        // The base commit counts when both sides name one: the base branch can advance with the head and its name unchanged.
-        return (
-            detail !== undefined &&
-            (detail.headSha !== headSha || detail.baseBranch !== baseBranch || (detail.baseSha !== undefined && baseSha !== "" && detail.baseSha !== baseSha))
-        );
-    };
+    const supersededBy = (header: unknown): boolean => headerMovedOn(header, { baseBranch, baseSha, headSha });
     // eslint-disable-next-line @tanstack/query/exhaustive-deps -- the key is the one built above; the function reads its text for the read in progress
     const query = useInfiniteQuery({
         ...READ,
@@ -184,10 +192,12 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
             const page = await getCommits({ ...(address as PullRequestAddress), ...(baseline !== undefined && { expected: baseline }), page: pageParam }).catch(
                 (error: unknown) => {
                     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
-                    if (codedDenial(error) !== undefined && !grantEnded()) {
+                    const thrown = codedDenial(error);
+
+                    if (thrown !== undefined && !grantEnded()) {
                         void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
                         // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
-                        evictDeniedReads(queryClient, userId, address, keyText);
+                        evictDeniedReads(queryClient, userId, address, keyText, thrown);
                     }
 
                     throw error;
@@ -198,7 +208,7 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
             if (ACCESS_REFUSALS.has(page.status) && !grantEnded()) {
                 void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
                 // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
-                evictDeniedReads(queryClient, userId, address, keyText);
+                evictDeniedReads(queryClient, userId, address, keyText, page.status as FilesFailure);
             }
 
             // A page read under another account than the session's is nothing to cache under this account.
@@ -384,13 +394,24 @@ const responseOf = (queryClient: QueryClient, queryKey: ReadonlyArray<unknown>):
  * runs in the query function, so it does not wait for a view that may be gone by the time the denial arrives. Only the read that was
  * just denied stays (`keepKeyText`), to carry the notice.
  */
-const evictDeniedReads = (queryClient: QueryClient, userId: string | undefined, address: PullRequestAddress | undefined, keepKeyText: string): void => {
+const evictDeniedReads = (
+    queryClient: QueryClient,
+    userId: string | undefined,
+    address: PullRequestAddress | undefined,
+    keepKeyText: string,
+    failure: FilesFailure,
+): void => {
     for (const kind of ["files", "commits"]) {
         queryClient.removeQueries({
             predicate: (cached) => JSON.stringify(cached.queryKey) !== keepKeyText,
             queryKey: [DEVELOP_QUERY_ROOT, userId, kind, address],
         });
     }
+
+    // A mounted Files view may be showing a comparison this just removed, and keeps what it retained in state: it is told, so it drops
+    // those patches and reads its own comparison again, even when the header refresh that follows is refused.
+    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
+    noteFilesDenial({ failure, key: keepKeyText, owner: sameAccountAndPullRequestKey(userId, address, readGrantOf(userId)), thrown: false });
 };
 
 /**
@@ -401,6 +422,26 @@ const deniedPulls = new Map<string, { at: number; query: WeakRef<object> | undef
 
 /** The unresolved file denials by account, pull request and grant (the owner is that triple as JSON). A grant that ends for an account forgets that account's. */
 const deniedFiles = new Map<string, FilesDenial>();
+
+/** Counts the file denials noted from outside a view's own read, so a mounted Files view finds out about one. */
+const filesDenialClock = { listeners: new Set<() => void>(), seen: 0 };
+const subscribeFilesDenials = (listener: () => void) => {
+    filesDenialClock.listeners.add(listener);
+
+    return () => {
+        filesDenialClock.listeners.delete(listener);
+    };
+};
+const filesDenialsSeen = () => filesDenialClock.seen;
+
+function noteFilesDenial(denial: FilesDenial): void {
+    deniedFiles.set(denial.owner, denial);
+    filesDenialClock.seen += 1;
+
+    for (const listener of filesDenialClock.listeners) {
+        listener();
+    }
+}
 
 export const rememberPullDenial = (owner: string, at: number, status: "forbidden" | "signed_out", query?: object): void => {
     deniedPulls.set(owner, { at, query: query === undefined ? undefined : new WeakRef(query), status });
@@ -634,6 +675,21 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
 
         setDeniedState(value);
     };
+    // A denial another read of this pull request met (an earlier comparison's, or the commits') is no news to this state, but it is to
+    // what the state retains: the patches kept for the comparison on screen go, and its own read is made again.
+    const noted = useSyncExternalStore(subscribeFilesDenials, filesDenialsSeen, filesDenialsSeen);
+    const [notedSeen, setNotedSeen] = useState(noted);
+
+    if (notedSeen !== noted) {
+        setNotedSeen(noted);
+
+        const fresh = deniedFiles.get(owner);
+
+        if (fresh !== undefined && denied?.owner !== owner) {
+            setDeniedState({ ...fresh, thrown: false });
+        }
+    }
+
     const deniedHere = denied?.owner === owner;
     // A coded denial leaves the read with nothing a later read could mistake for a listing, and it is not asked again until Try again.
     const keyText = JSON.stringify(queryKey);
@@ -675,9 +731,11 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
                 ...(first?.baseSha !== undefined && { expected: { baseBranch: first.baseBranch, baseSha: first.baseSha, headSha: first.headSha } }),
                 page: pageParam,
             }).catch((error: unknown) => {
-                if (codedDenial(error) !== undefined && !grantEnded()) {
+                const thrown = codedDenial(error);
+
+                if (thrown !== undefined && !grantEnded()) {
                     void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
-                    evictDeniedReads(queryClient, userId, address, keyText);
+                    evictDeniedReads(queryClient, userId, address, keyText, thrown);
                 }
 
                 throw error;
@@ -685,7 +743,7 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
 
             if (ACCESS_REFUSALS.has(page.status) && !grantEnded()) {
                 void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
-                evictDeniedReads(queryClient, userId, address, keyText);
+                evictDeniedReads(queryClient, userId, address, keyText, page.status as FilesFailure);
             }
 
             // Patches read under another account than the session's are nothing to cache under this account: the session the page holds
@@ -695,7 +753,11 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
             }
 
             // A page the host refused (it also answers a comparison that changed that way, on the first page too) means the header may be behind: read it again.
-            if (page.status === "host_error") {
+            // Not when the header on screen has since moved to another comparison than this read's: its answer is no news about the page
+            // now shown, and the refresh would disable the review actions there for nothing.
+            const obsolete = headerMovedOn(queryClient.getQueryData([DEVELOP_QUERY_ROOT, userId, "pull", address]), { baseBranch, baseSha, headSha });
+
+            if (page.status === "host_error" && !obsolete) {
                 void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
             }
 
@@ -706,7 +768,11 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
             // A page with no comparison is stamped with the one asked for, but with no base commit: it is not a verified patch.
             const stamped = { ...page, baseBranch: read?.baseBranch ?? baseBranch, baseSha: read?.baseSha, headSha: read?.headSha ?? headSha };
 
-            if (read !== undefined && (read.headSha !== headSha || read.baseBranch !== baseBranch || (baseSha !== "" && read.baseSha !== baseSha))) {
+            if (
+                read !== undefined &&
+                (read.headSha !== headSha || read.baseBranch !== baseBranch || (baseSha !== "" && read.baseSha !== baseSha)) &&
+                !obsolete
+            ) {
                 void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
             }
 

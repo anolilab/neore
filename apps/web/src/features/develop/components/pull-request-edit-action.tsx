@@ -84,14 +84,17 @@ const EditPullRequestAction = ({
                 return current;
             }
 
-            // A description the host has since cut short is a preview, not the text: it takes the host's flag, not the dialog's first one,
-            // and replaces what was typed (that text could not be saved over a preview), so the field is locked and no body is written.
+            // A description the host has since cut short is a preview, not the text: the dialog takes the host's flag, so a preview shown
+            // in the field is locked and never written. "Keep my text" keeps what was typed and only confirms it, as it does for the title:
+            // that text is the editor's own, not a preview, so it stays editable and Save writes it.
+            const keepBody = bodyTypedIn(current) && (keepMine || (!bodyTruncated && !bodyConflicts(current)));
+
             return {
                 ...current,
-                body: !bodyTruncated && bodyTypedIn(current) && (keepMine || !bodyConflicts(current)) ? current.body : body,
+                body: keepBody ? current.body : body,
                 original: { body, title },
                 title: titleTypedIn(current) && (keepMine || !titleConflicts(current)) ? current.title : title,
-                truncated: bodyTruncated,
+                truncated: keepBody ? false : bodyTruncated,
             };
         });
         // Both choices go from the dialog: the button that held focus is removed, so focus moves to the title, which stays.

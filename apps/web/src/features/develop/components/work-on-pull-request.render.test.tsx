@@ -1,6 +1,6 @@
 /** A thread list that is still loading or failed is not "no thread has worked on this yet". */
 
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import WorkOnPullRequest from "./work-on-pull-request";
@@ -26,21 +26,27 @@ vi.mock("@tanstack/react-router", () => {
     };
 });
 
+const { startThread } = vi.hoisted(() => {
+    return { startThread: vi.fn() };
+});
+
 vi.mock("../lib/use-develop", () => {
     return {
         usePullRequestThreads: () => threads.current,
         useStartWorkOnPullRequest: () => {
-            return { isPending: false, mutateAsync: vi.fn() };
+            return { isPending: false, mutateAsync: startThread };
         },
     };
 });
 
 const NONE = /No thread has worked/u;
+const STARTING_WAITS = /Starting work waits/u;
 const address = { number: 1, repository: "o/r" } as never;
 
 describe("WorkOnPullRequest thread list", () => {
     beforeEach(() => {
         threads.current = {};
+        startThread.mockReset();
     });
 
     it("says it is loading, not that nothing worked on it", () => {
@@ -72,5 +78,26 @@ describe("WorkOnPullRequest thread list", () => {
 
         expect(screen.getByText("Work on o/r#1")).toBeTruthy();
         expect(screen.queryByRole("button")).toBeNull();
+    });
+
+    it("holds starting a thread back, and says why, while the page its branches come from is not confirmed current", () => {
+        threads.current = { data: [], isError: false, isPending: false };
+        render(<WorkOnPullRequest address={address} baseBranch="main" canStart headBranch="feature" requestNoun="pull request" stale />);
+
+        const button = screen.getByRole("button", { name: "Work on this pull request" });
+        const line = screen.getByText("Starting work waits for the latest state of this pull request.");
+
+        expect(button.getAttribute("aria-disabled")).toBe("true");
+        expect(button.getAttribute("aria-describedby")).toBe(line.id);
+        fireEvent.click(button);
+        expect(startThread).not.toHaveBeenCalled();
+    });
+
+    it("offers starting a thread, with no waiting line, once the page is confirmed current", () => {
+        threads.current = { data: [], isError: false, isPending: false };
+        render(<WorkOnPullRequest address={address} baseBranch="main" canStart headBranch="feature" requestNoun="pull request" />);
+
+        expect(screen.getByRole("button", { name: "Work on this pull request" }).getAttribute("aria-disabled")).not.toBe("true");
+        expect(screen.queryByText(STARTING_WAITS)).toBeNull();
     });
 });

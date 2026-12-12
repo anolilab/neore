@@ -34010,6 +34010,10 @@ msgstr "Iniciando el agente de programación…"
 msgid "Starting voice input…"
 msgstr "Iniciando la entrada de voz…"
 
+#: src/features/develop/components/work-on-pull-request.tsx
+msgid "Starting work waits for the latest state of this {requestNoun}."
+msgstr "Iniciar el trabajo espera al estado más reciente de este {requestNoun}."
+
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "Starting…"
 msgstr "Iniciando…"

@@ -21,12 +21,15 @@ const WorkOnPullRequest = ({
     canStart,
     headBranch,
     requestNoun,
+    stale = false,
 }: {
     address: PullRequestAddress;
     baseBranch: string;
     canStart: boolean;
     headBranch: string;
     requestNoun: string;
+    /** The page the branches come from is not confirmed current (a refresh was refused, failed or is under way): a thread started now could record the wrong base. */
+    stale?: boolean;
 }) => {
     const { t } = useLingui();
     const navigate = useNavigate();
@@ -38,6 +41,10 @@ const WorkOnPullRequest = ({
     const rows = threads.data ?? [];
 
     const run = async () => {
+        if (stale || start.isPending) {
+            return;
+        }
+
         setError(null);
 
         const result = await start.mutateAsync({ baseBranch, headBranch, number: address.number, repository: address.repository }).catch(() => undefined);
@@ -58,12 +65,24 @@ const WorkOnPullRequest = ({
                     {t`Threads working on this ${requestNoun}`}
                 </h3>
                 {canStart && (
-                    <Button disabled={start.isPending} onClick={run} size="sm" variant="outline">
+                    <Button
+                        aria-describedby={stale ? `${titleId}-stale` : undefined}
+                        disabled={start.isPending || stale}
+                        focusableWhenDisabled
+                        onClick={run}
+                        size="sm"
+                        variant="outline"
+                    >
                         <GitPullRequestArrow aria-hidden className="size-4" />
                         {start.isPending ? t`Opening a thread…` : t`Work on this ${requestNoun}`}
                     </Button>
                 )}
             </div>
+            {canStart && stale && (
+                <p className="text-muted-foreground text-xs" id={`${titleId}-stale`} role="status">
+                    {t`Starting work waits for the latest state of this ${requestNoun}.`}
+                </p>
+            )}
             <div aria-live="polite" role="status">
                 {error !== null && <p className="text-destructive text-sm">{error}</p>}
             </div>
