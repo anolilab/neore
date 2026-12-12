@@ -20058,6 +20058,10 @@ msgstr "Collegata manualmente"
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "Pull request collegate: {linkedPullRequests}"
 
+#: src/components/command-palette.tsx
+msgid "Linked to the pull request"
+msgstr "Collegati alla pull request"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Linked to this thread."
 msgstr "Collegata a questo thread."
@@ -26910,6 +26914,14 @@ msgstr "Potente modello generico di Z.AI"
 #: src/lib/model-descriptions.ts
 msgid "Powerful multimodal model from MiniMax"
 msgstr "Potente modello multimodale di MiniMax"
+
+#: src/components/command-palette.tsx
+msgid "PR {repository}#{number}"
+msgstr "PR {repository}#{number}"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "PR #{pullRequestNumber}"
+msgstr "PR #{pullRequestNumber}"
 
 #: src/features/marketing/data/models-data.ts
 msgid "precise control"

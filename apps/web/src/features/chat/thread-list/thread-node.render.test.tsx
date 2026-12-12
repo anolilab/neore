@@ -394,6 +394,20 @@ describe("ThreadNode", () => {
         linkedPullRequests.count = 0;
     });
 
+    it("says which pull request a search named when the thread is linked to it", () => {
+        const { unmount } = render(<ThreadNode {...baseProps} node={{ ...baseProps.node, linkedPullRequest: { number: 4127, repository: "octo/hello" } }} />);
+
+        // The repository is the badge's title and, for a screen reader, part of the title link's description.
+        expect(screen.getByTitle("octo/hello").textContent).toBe("PR #4127 octo/hello");
+        expect(screen.getByRole("link", { name: "Quarterly plan" }).getAttribute("aria-describedby")).toBe(screen.getByTitle("octo/hello").id);
+        expect(screen.queryByLabelText("Reorder: Quarterly plan")).toBeNull();
+        unmount();
+
+        render(<ThreadNode {...baseProps} />);
+
+        expect(screen.queryByTitle("octo/hello")).toBeNull();
+    });
+
     it.each(["Expand branches", "Pin thread", "Archive thread"])("names the %s button after its thread", (action) => {
         render(<ThreadNode {...baseProps} />);
 

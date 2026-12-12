@@ -94,6 +94,7 @@ import { storedRetentionHours } from "../lib/temporary-retention";
 import { chatLogger, streamLogger } from "../lib/logger";
 import type { RateLimitContext } from "../lib/rate-limiter";
 import { checkRateLimit, createRatelimit, getRateLimitKey, getUserTier } from "../lib/rate-limiter";
+import { threadsLinkedToReference } from "../source-control/pr-threads";
 import { mediaJobStamp } from "./media-abandon";
 import { hasLiveStream } from "./streaming/persistent/library";
 import type { FalAudioResponse } from "./lib/fal-media-parsing";
@@ -3219,9 +3220,19 @@ export const updateThreadVisibility = authMutation
         return { success: true };
     });
 
+/** A search result: a thread, and the pull request it is linked to when the query named that pull request. */
+const vSearchedThread = v.object({
+    ...vThreadDocumentFields,
+    linkedPullRequest: v.optional(v.object({ number: v.number(), repository: v.string() })),
+});
+
+type SearchPage = PaginationResult<ThreadDoc & { linkedPullRequest?: { number: number; repository: string } }>;
+
 export const searchThreads = liteAuthQuery
     .input({
         excludeTemporary: v.optional(v.boolean()),
+        /** List the threads linked to a pull request the query names first (the sidebar's search). Off for a picker that wants title matches. */
+        includeLinkedPullRequests: v.optional(v.boolean()),
         organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         paginationOpts: v.object({
             cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()),
@@ -3231,8 +3242,9 @@ export const searchThreads = liteAuthQuery
         }),
         searchQuery: v.string().max(MAX_LENGTH.long),
     })
-    .output(paginatedOf(vThreadDoc))
-    .query(async ({ args: { excludeTemporary = true, organizationId, paginationOpts, searchQuery }, ctx: context }): Promise<PaginationResult<ThreadDoc>> => {
+    .output(paginatedOf(vSearchedThread))
+    .query(async ({ args, ctx: context }): Promise<SearchPage> => {
+        const { excludeTemporary = true, includeLinkedPullRequests = false, organizationId, paginationOpts, searchQuery } = args;
         const { userId } = context.user;
 
         try {
@@ -3245,6 +3257,19 @@ export const searchThreads = liteAuthQuery
                     userId,
                 })) as PaginationResult<ThreadDoc>;
             }
+
+            // A query that names a pull request (`4127`, `owner/repo#12`, its link) lists the threads linked to it first, on the first
+            // page; no later page lists them again.
+            const linked = includeLinkedPullRequests ? await threadsLinkedToReference(context, userId, searchQuery, organizationId) : [];
+            const linkedIds = new Set<string>(linked.map(({ thread }) => thread._id));
+            const withLinked = (page: ThreadDoc[]) => [
+                ...(paginationOpts.cursor === null
+                    ? linked.map(({ number, repository, thread }) => {
+                          return { ...publicThread(thread), linkedPullRequest: { number, repository } };
+                      })
+                    : []),
+                ...page.filter((thread) => !linkedIds.has(thread._id)),
+            ];
 
             // Short queries (<3 chars) can't use search indexes — fall back to list+filter
             if (searchQuery.trim().length < 3) {
@@ -3274,7 +3299,7 @@ export const searchThreads = liteAuthQuery
                 return {
                     continueCursor: filteredThreads[endIndex - 1]?._id ?? null,
                     isDone: endIndex >= filteredThreads.length,
-                    page: filteredThreads.slice(startIndex, endIndex),
+                    page: withLinked(filteredThreads.slice(startIndex, endIndex)),
                 };
             }
 
@@ -3295,7 +3320,7 @@ export const searchThreads = liteAuthQuery
             return {
                 continueCursor: page[page.length - 1]?._id ?? null,
                 isDone: endIndex >= searchResults.length,
-                page,
+                page: withLinked(page),
             };
         } catch (error: any) {
             if (error.message?.includes("does not export")) {

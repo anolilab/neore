@@ -26442,6 +26442,13 @@
         }
       },
       "indexes": {
+        "by_user_and_number": {
+          "fields": [
+            "userId",
+            "number"
+          ],
+          "unique": false
+        },
         "by_user_and_repository_number": {
           "fields": [
             "userId",
