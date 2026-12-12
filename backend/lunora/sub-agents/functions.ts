@@ -3327,17 +3327,24 @@ export const listThreadSubAgentRuns = authQuery
             openChildren.map(async (child) => await withThread(await readRuns(child._id, THREAD_RUNS_NESTED_PER_STATUS, THREAD_RUNS_NESTED_MAX))),
         );
 
-        return [...entries, ...nested.flat()].map(({ run, thread }) => {
-            return {
-                childThreadId: thread === null ? null : thread._id,
-                createdAt: run.createdAt,
-                depth: run.depth,
-                name: thread === null ? run.task.split("\n", 1)[0]!.slice(0, WORKER_NAME_MAX) : workerName(thread, run),
-                parentThreadId: run.parentThreadId,
-                runId: run._id,
-                state: run.status,
-            };
-        });
+        // A run whose child thread is gone (trashed, or not the caller's) is left out: its task is that chat's content, and a locked chat is not shown by it.
+        return [...entries, ...nested.flat()]
+            .filter(({ run, thread }) => run.childThreadId === undefined || thread !== null)
+            .map(({ run, thread }) => {
+                return {
+                    childThreadId: thread === null ? null : thread._id,
+                    createdAt: run.createdAt,
+                    depth: run.depth,
+                    // A title saved blank names nothing a link or a Stop button could be read by, so the task's first line stands in, as for a run with no thread yet.
+                    name:
+                        thread === null || (!isThreadLocked(thread) && !thread.title?.trim())
+                            ? run.task.split("\n", 1)[0]!.slice(0, WORKER_NAME_MAX)
+                            : workerName(thread, run),
+                    parentThreadId: run.parentThreadId,
+                    runId: run._id,
+                    state: run.status,
+                };
+            });
     });
 
 export { isWorkerThread } from "./worker-thread";

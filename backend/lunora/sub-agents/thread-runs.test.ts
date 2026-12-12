@@ -157,6 +157,25 @@ describe("listThreadSubAgentRuns", () => {
         expect(await list()).toStrictEqual([]);
     });
 
+    it("names a run by its task when the child thread's title was saved blank", async () => {
+        const child = await newThread(OWNER, { title: " ".repeat(3) });
+
+        await addRun(leadId, { childThreadId: child, task: "Check the build\nthen report" });
+
+        expect(await list()).toMatchObject([{ childThreadId: child, name: "Check the build" }]);
+    });
+
+    it("leaves out a run whose child chat is in the trash, so a locked chat's task is not shown", async () => {
+        const locked = await newThread(OWNER, { deleted: true, lockedAt: Date.now(), title: "Secret" });
+        const open = await newThread(OWNER, { deleted: true, title: "Gone" });
+        const kept = await addRun(leadId, { createdAt: 1, status: "queued", task: "No thread yet" });
+
+        await addRun(leadId, { childThreadId: locked, task: "Private task text" });
+        await addRun(leadId, { childThreadId: open, task: "Other task" });
+
+        expect(await list()).toMatchObject([{ childThreadId: null, name: "No thread yet", runId: kept }]);
+    });
+
     it("shows nothing for a chat in the trash", async () => {
         await addRun(leadId);
         await run(async (context) => await context.db.patch("threads", leadId, { deleted: true }));
