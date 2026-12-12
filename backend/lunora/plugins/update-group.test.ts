@@ -374,6 +374,49 @@ describe("plugin update with group chats", () => {
         await expectAllSame(next);
     });
 
+    it("a downgrade that drops an empty group and the only skill it names lists the skill as deleted", async () => {
+        await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
+
+        const older = await fileOf(["critic"], undefined, "0.9.0");
+        const planned = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: older.markdown } as never)) as PreviewResult & {
+            downgrade: boolean;
+            replaces: { entryKey: string }[];
+        };
+
+        expect(planned.downgrade).toBe(true);
+        expect(planned.replaces.map((step) => step.entryKey)).toStrictEqual(expect.arrayContaining(["group:panel", "skill:analyst"]));
+    });
+
+    it("a downgrade that drops a skill another group chat names still lists it as kept", async () => {
+        await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
+
+        const analyst = await skillIdOf("analyst");
+        const critic = await skillIdOf("critic");
+
+        await run(async (context) => {
+            await context.db.insert("threads", {
+                groupChat: {
+                    debateRounds: 1,
+                    mode: "round-robin",
+                    participants: [
+                        { addedAt: 1, skillId: analyst },
+                        { addedAt: 1, skillId: critic },
+                    ],
+                },
+                model: MODEL,
+                title: "Mine",
+                userId: OWNER,
+            });
+        });
+
+        const older = await fileOf(["critic"], undefined, "0.9.0");
+        const planned = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: older.markdown } as never)) as PreviewResult & {
+            replaces: { entryKey: string }[];
+        };
+
+        expect(planned.replaces.map((step) => step.entryKey)).not.toContain("skill:analyst");
+    });
+
     it("keeps and detaches a dropped group that has a message, and its skills stay in the plugin when the file keeps them", async () => {
         await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
 
@@ -432,6 +475,26 @@ describe("plugin update with group chats", () => {
 
             expect(page).toMatchObject({ isDone: true, kept: true });
             expect(await firstGroup()).toMatchObject({ _id: group._id, pluginInstallId: "", pluginMarker: "", title: "My own title" });
+        });
+
+        it("keeps a group the owner published after retire decided to delete it", async () => {
+            await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
+
+            const group = await firstGroup();
+            const row = await installRow();
+            const judged = groupFingerprint(group);
+
+            await run(async (context) => await context.db.patch("threads", group._id, { isPublic: true }));
+
+            const page = await deletePage({
+                expectedGroupFingerprint: judged,
+                pluginGeneration: row.generation,
+                pluginInstallId: row._id,
+                threadId: group._id,
+            });
+
+            expect(page).toMatchObject({ isDone: true, kept: true });
+            expect(await firstGroup()).toMatchObject({ _id: group._id, isPublic: true, pluginInstallId: "", pluginMarker: "" });
         });
 
         it("keeps a group when another action took the install over", async () => {

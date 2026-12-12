@@ -705,6 +705,16 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
         );
 
         await drain(
+            "delete-user-skill-history",
+            async (round) =>
+                await context.run(
+                    internal.gdpr.steps.deletion_steps.deleteUserSkillHistory,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "delete-user-skill-history", round) },
+                ),
+        );
+
+        await drain(
             "delete-user-plugins",
             async (round) =>
                 await context.run(
@@ -979,6 +989,15 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                     internal.gdpr.steps.deletion_steps.deleteUserSkills,
                     { userId: args.userId },
                     { dedupId: stepDedupId(scope, "delete-user-skills-final") },
+                ),
+        );
+        await drain(
+            "delete-user-skill-history-final",
+            async (round) =>
+                await context.run(
+                    internal.gdpr.steps.deletion_steps.deleteUserSkillHistory,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "delete-user-skill-history-final", round) },
                 ),
         );
         await drain(

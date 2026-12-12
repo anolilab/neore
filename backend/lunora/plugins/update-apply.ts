@@ -663,12 +663,9 @@ export const removeChild = internalMutation
                     return false;
                 }
 
-                // The link goes inside, just before the skill row: that row is the mutation's last global write.
-                await deleteSkillRows(ctx, skill._id as Id<"skills">, args.userId, {
-                    beforeSkillDelete: async () => {
-                        await ctx.db.delete("pluginItems", link._id as Id<"pluginItems">);
-                    },
-                });
+                // The skill row is the mutation's last global write, so the link stays: if that delete fails, a retry still finds the
+                // link and the skill. The caller drops the link next (`dropSkillLink`); a retry that finds the skill gone drops it below.
+                await deleteSkillRows(ctx, skill._id as Id<"skills">, args.userId);
 
                 return true;
             }
@@ -692,6 +689,28 @@ export const removeChild = internalMutation
         await ctx.db.delete("pluginItems", link._id as Id<"pluginItems">);
 
         return true;
+    });
+
+/** The second half of removing a skill: its row is gone, so its link goes. A skill row that still exists keeps its link. */
+export const dropSkillLink = internalMutation
+    .input({ entryKey: v.string().max(256), generation: v.number(), installId: v.string().max(128) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        await heldInstallForShardWrite(ctx, args.installId as Id<"pluginInstalls">, args.generation);
+
+        const link = await linkFor(ctx, args.installId, args.entryKey);
+
+        if (!link || link.kind !== "skill") {
+            return null;
+        }
+
+        const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { pluginMarker: markerFor(args.installId, args.entryKey) } });
+
+        if (!skill) {
+            await ctx.db.delete("pluginItems", link._id as Id<"pluginItems">);
+        }
+
+        return null;
     });
 
 /**

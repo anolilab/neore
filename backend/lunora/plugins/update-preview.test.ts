@@ -10,8 +10,10 @@ const child = (extra: Partial<PreviewChild>): PreviewChild => {
         currentHash: "h",
         entryKey: "group:panel",
         hasMessages: false,
+        keptApartFromGroups: false,
         keptOnRemoval: false,
         kind: "group",
+        namedByGroups: [],
         timezone: "",
         title: "Panel",
         triggerType: "",
@@ -54,5 +56,28 @@ describe("describeUpdate: a dropped skill that removal keeps", () => {
         const { replaces } = describeUpdate([{ action: "delete", entryKey: "skill:a" }], [], [{ ...skill, keptOnRemoval: false }], true);
 
         expect(replaces).toHaveLength(1);
+    });
+});
+
+describe("describeUpdate: a skill only a deleted group names", () => {
+    const skill = child({ entryKey: "skill:a", keptOnRemoval: true, kind: "skill", namedByGroups: ["group:panel"] });
+    const plan = [
+        { action: "delete", entryKey: "group:panel" },
+        { action: "delete", entryKey: "skill:a" },
+    ] as const;
+
+    it("lists the skill as deleted when its only group is deleted too", () => {
+        const { plan: steps, replaces } = describeUpdate(plan, [], [child({}), skill], true);
+
+        expect(steps[1]?.reason).toBeUndefined();
+        expect(replaces.map((step) => step.entryKey)).toStrictEqual(["group:panel", "skill:a"]);
+    });
+
+    it("keeps it when the group has messages, is not deleted, or another chat or a rating holds the skill", () => {
+        expect(describeUpdate(plan, [], [child({ hasMessages: true }), skill], true).replaces.map((step) => step.entryKey)).toStrictEqual([]);
+        expect(describeUpdate([plan[1]], [], [child({}), skill], true).replaces).toStrictEqual([]);
+        expect(describeUpdate(plan, [], [child({}), { ...skill, keptApartFromGroups: true }], true).replaces.map((step) => step.entryKey)).toStrictEqual([
+            "group:panel",
+        ]);
     });
 });

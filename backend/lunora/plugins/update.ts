@@ -15,7 +15,7 @@ import { authAction, rateLimit } from "../lib/crpc";
 import { requirePluginFeature } from "./gate";
 import { requireOwnerShard } from "./owner-shard";
 import { hasRatings } from "./set-aside";
-import { groupUsing } from "./set-aside-settle";
+import { groupUsing, groupUsingExcept } from "./set-aside-settle";
 import { rethrowUnlessGone } from "./uninstall-action";
 import { childOps, importFailure } from "./install-ops";
 import { assertSelectionImportable, BundleImportError, runBundleImport } from "../skills/bundle-plan";
@@ -25,7 +25,7 @@ import { planFor } from "../skills/bundle";
 import { assertNoToolConfig, checkPluginFile } from "./install-action";
 import { entryHash, skillContent, skillRowHash } from "./entry-hash";
 import { skillVisibility } from "../skills/access";
-import { indexedGroupNames } from "../chat/group/skill-index";
+import { groupSkillIds, indexedGroupNames } from "../chat/group/skill-index";
 import { fileEntryKeys, planWithNeededRemovals } from "./early-removal";
 import type { SureSkill } from "./early-removal";
 import { liveHashOf, pluginSkillsByKey } from "./live-hash";
@@ -72,9 +72,13 @@ export const loadInstalledForUpdate = internalQuery
                         entryKey: v.string(),
                         /** A group chat child with a message or a pin: an update that drops it keeps it. */
                         hasMessages: v.boolean(),
+                        /** A skill kept for a reason other than the install's own group chats: rated, or named by a chat outside the install. */
+                        keptApartFromGroups: v.boolean(),
                         /** A skill that removal keeps, detached: it has ratings or a group chat uses it. */
                         keptOnRemoval: v.boolean(),
                         kind: vPluginItemKind,
+                        /** The entry keys of the install's group chats that name the skill. */
+                        namedByGroups: v.array(v.string()),
                         timezone: v.string(),
                         /** The child's name as it is now (empty for a missing row), for the preview. */
                         title: v.string(),
@@ -118,6 +122,7 @@ export const loadInstalledForUpdate = internalQuery
         const skills = await pluginSkillsByKey(ctx, installId);
         // The group-chat scan behind `keptOnRemoval`, read once for every skill.
         const scanned: { threads?: Doc<"threads">[] } = {};
+        const groupThreads = new Map<string, Doc<"threads">>();
 
         // Every skill of the install is known before the first group chat is hashed, so a group's participants never read a skill.
         for (const [entryKey, skill] of skills) {
@@ -194,6 +199,8 @@ export const loadInstalledForUpdate = internalQuery
                 title = thread?.title ?? "";
 
                 if (thread) {
+                    groupThreads.set(link.entryKey, thread);
+
                     const threadId = thread._id as Id<"threads">;
                     const message = await ctx.db
                         .query("messages")
@@ -215,13 +222,31 @@ export const loadInstalledForUpdate = internalQuery
                 currentHash,
                 entryKey: link.entryKey,
                 hasMessages,
+                keptApartFromGroups: false,
                 keptOnRemoval,
                 kind: link.kind,
+                namedByGroups: [],
                 timezone,
                 title,
                 triggerType,
                 webhookScheme,
             });
+        }
+
+        // What keeps a skill besides the install's own groups, which an update may delete: the preview weighs them against the plan.
+        const ownThreadIds = new Set([...groupThreads.values()].map((thread) => thread._id as string));
+
+        for (const child of children) {
+            const skill = child.kind === "skill" ? skills.get(child.entryKey) : undefined;
+
+            if (!skill || !child.keptOnRemoval) {
+                continue;
+            }
+
+            const skillId = skill._id as string;
+
+            child.namedByGroups = [...groupThreads].filter(([, thread]) => groupSkillIds(thread.groupChat).includes(skillId)).map(([entryKey]) => entryKey);
+            child.keptApartFromGroups = (await hasRatings(ctx, skill._id)) || (await groupUsingExcept(ctx, skillId, args.userId, ownThreadIds, scanned));
         }
 
         return { children, generation: install.generation, installId, ownSlugs, skillIds, status: install.status, sureToGo, version: install.version };
@@ -707,6 +732,11 @@ export const updatePlugin = authAction
                 if (step.action === "delete" && !(await ctx.runMutation(internal.plugins.update_apply.removeChild, ids))) {
                     skipped.push(step);
                     continue;
+                }
+
+                // A deleted skill's link goes in its own mutation, after the row.
+                if (step.action === "delete" && step.entryKey.startsWith("skill:")) {
+                    await ctx.runMutation(internal.plugins.update_apply.dropSkillLink, { entryKey: step.entryKey, generation, installId: installed.installId });
                 }
 
                 if (step.action === "detach") {

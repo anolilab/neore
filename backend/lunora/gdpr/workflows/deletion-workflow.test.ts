@@ -234,6 +234,11 @@ describe("account deletion workflow: order", () => {
         before("delete-user-plugins", "delete-user-plugins-final");
         before("delete-auth-records", "delete-user-skills-final");
         before("delete-user-skills-final", "purge-user-document-history");
+        // The by-author revisions go in their own step after each skills sweep, before the audited deletes' history is purged.
+        before("delete-user-skills", "delete-user-skill-history");
+        before("delete-user-skill-history", "delete-user-skills-final");
+        before("delete-user-skills-final", "delete-user-skill-history-final");
+        before("delete-user-skill-history-final", "purge-user-document-history");
         before("delete-user-plugins-final", "purge-user-document-history");
         before("delete-user-plugins-final", "end-account-erasure");
     });
@@ -252,6 +257,21 @@ describe("account deletion workflow: order", () => {
         // Every batch of both sweeps has its own dispatch id.
         expect(new Set(plugins.map((entry) => entry.dedupId)).size).toBe(plugins.length);
         expect(plugins.length).toBeGreaterThanOrEqual(3);
+    });
+
+    it("repeats the by-author skill history step until no page is left", async () => {
+        const ref = "gdpr_steps_deletion_steps:deleteUserSkillHistory";
+
+        answer = (reference, round) => {
+            return { cursor: null, hasMore: reference === ref && round < 4 };
+        };
+        await execute();
+
+        const pages = runs().filter((entry) => entry.ref === ref);
+
+        // Four rounds in the first sweep, then one in the final sweep.
+        expect(pages.length).toBeGreaterThanOrEqual(5);
+        expect(new Set(pages.map((entry) => entry.dedupId)).size).toBe(pages.length);
     });
 
     it("walks the memory cleanup records again from the start in the last sweep, after the first walk finished", async () => {

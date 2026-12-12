@@ -6,7 +6,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import schema from "../schema";
-import { eraseSkillsForUser } from "./gdpr";
+import { deleteUserHistoryPage, eraseSkillsForUser } from "./gdpr";
 import { deleteSkillRows, HISTORY_PAGE, purgeSkillHistory } from "./functions";
 
 const OWNER = "owner-a";
@@ -184,6 +184,37 @@ describe("deleting a skill with a long history", () => {
 
         await harness.run(async (context: any) => await eraseSkillsForUser(context, OWNER));
 
+        // The by-author page is its own erasure step, not part of the skills sweep.
+        expect(await historyOf(stranded)).toBe(1);
+
+        await harness.run(async (context: any) => await deleteUserHistoryPage(context, OWNER));
+
+        expect(await historyOf(stranded)).toBe(0);
+    });
+
+    it("pages the by-author revisions: a full page reports more, the last one reports none", async () => {
+        const stranded = await harness.run(async (context: any) => {
+            const id = await context.db.insert("skills", { description: "d", instructions: "i", name: "Gone", slug: "gone", userId: OWNER });
+
+            for (let version = 1; version <= 12; version += 1) {
+                await context.db.insert("skillHistory", {
+                    changeType: "edit",
+                    createdAt: version,
+                    instructions: "secret",
+                    skillId: id,
+                    userId: OWNER,
+                    version,
+                });
+            }
+
+            await context.db.delete("skills", id);
+
+            return id;
+        });
+
+        expect(await harness.run(async (context: any) => await deleteUserHistoryPage(context, OWNER))).toBe(true);
+        expect(await historyOf(stranded)).toBe(2);
+        expect(await harness.run(async (context: any) => await deleteUserHistoryPage(context, OWNER))).toBe(false);
         expect(await historyOf(stranded)).toBe(0);
     });
 });

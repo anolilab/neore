@@ -134,6 +134,8 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
     }
 
     let scanFull = false;
+    // A retry keeps a skill another chat took up since the first step: the finish step keeps and detaches it, so only a first call refuses.
+    const retry = install.status === "uninstalling";
 
     // A returning owner's index may be unfinished: the action walks a few pages before this call (`advanceIndex`), so this one schedules nothing.
     const indexedUsers = skillIds.size > 0 ? await indexedGroupUsers(ctx, userId, [...skillIds], installId, new Set(groups)) : undefined;
@@ -144,7 +146,7 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
 
         const [user] = indexedUsers.users;
 
-        if (user) {
+        if (user && !retry) {
             throw blockedBy(`"${user.title ?? "A group chat"}" uses a skill of this plugin. Change that group chat first.`, user._id as string, "uses-skill");
         }
     } else if (skillIds.size > 0) {
@@ -161,7 +163,7 @@ export const uninstallRows = async (ctx: MutationCtx, userId: string, pluginSlug
             (thread) => thread.pluginInstallId !== installId && thread.groupChat?.participants.some((participant) => skillIds.has(participant.skillId)),
         );
 
-        if (user) {
+        if (user && !retry) {
             throw blockedBy(`"${user.title ?? "A group chat"}" uses a skill of this plugin. Change that group chat first.`, user._id as string, "uses-skill");
         }
     }

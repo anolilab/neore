@@ -25,7 +25,7 @@ import { eraseVaultForUser } from "../../vault/gdpr";
 import { erasePromptsForUser } from "../../prompts/gdpr";
 import { eraseMemoriesForUser } from "../../memory/gdpr";
 import { eraseImportJobsForUser } from "../../chat-import/gdpr";
-import { eraseSkillsForUser } from "../../skills/gdpr";
+import { deleteUserHistoryPage, eraseSkillsForUser } from "../../skills/gdpr";
 import { erasePluginsForUser } from "../../plugins/gdpr";
 import { eraseBrowserDataForUser } from "../../browser/gdpr";
 import { BATCH } from "../batch";
@@ -216,6 +216,14 @@ export const deleteUserSkills = internalMutation
         await eraseSkillsForUser(context, userId);
 
         return null;
+    });
+
+/** One page of the revisions the user wrote that no skill reaches (`skills/gdpr.ts`); the workflow repeats it until none remain. */
+export const deleteUserSkillHistory = internalMutation
+    .input({ userId: v.string() })
+    .output(vBatchResult)
+    .mutation(async ({ args: { userId }, ctx: context }) => {
+        return { hasMore: await deleteUserHistoryPage(context, userId) };
     });
 
 /** The user's plugin installs and their child links (`plugins/gdpr.ts`). The children are erased by their own steps. */

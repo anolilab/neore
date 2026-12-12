@@ -412,6 +412,26 @@ describe("uninstall", () => {
         expect((refusal as LunoraError).data).toMatchObject({ code: UNINSTALL_BLOCKED_CODE, reason: "uses-skill", threadId: otherThreadId });
     });
 
+    it("lets a retry go on when another group chat took up a skill of the plugin after the first step", async () => {
+        const { installId, skillId } = await installed();
+
+        await run(async (context) => await uninstallRows(context, OWNER, SLUG));
+        await run(async (context) => {
+            await context.db.insert("threads", {
+                groupChat: { mode: "round-robin", participants: [{ addedAt: Date.now(), skillId }] },
+                status: "active",
+                title: "Someone else's panel",
+                userId: OWNER,
+            });
+            // The first action died: its lease lapsed.
+            await context.db.patch("pluginInstalls", installId, { leaseUntil: 1 });
+        });
+
+        const retry = await run(async (context) => await uninstallRows(context, OWNER, SLUG));
+
+        expect(retry.installId).toBe(installId);
+    });
+
     it("keeps a group that got a message after the begin check, and detaches it rather than deleting it", async () => {
         const { installId, skillId } = await installed();
         const secondSkillId = await run(

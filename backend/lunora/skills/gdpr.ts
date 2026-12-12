@@ -7,8 +7,6 @@ import { LunoraError, v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
-import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
-import { runAfterWithRetry } from "../lib/shard-scheduler";
 import type { MutationCtx } from "../_generated/server";
 import { internalAction, internalQuery } from "../_generated/server";
 import { browserExportUserPrefix } from "../browser/export-pages";
@@ -23,7 +21,8 @@ const USER_HISTORY_PAGE = 10;
 
 /**
  * Deletes a page of the revisions the user wrote, through no skill, and returns whether more remain. A revision whose skill went
- * without it (a failed removal) is reached by no skill, so erasure finds it by its author.
+ * without it (a failed removal) is reached by no skill, so erasure finds it by its author, in its own step
+ * (`gdpr/steps/deletion-steps.ts#deleteUserSkillHistory`) so a page never shares a mutation with the owned skills' history scan.
  */
 export const deleteUserHistoryPage = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<boolean> => {
     const { page } = await ctx.db.skillHistory.findMany({ limit: USER_HISTORY_PAGE + 1, where: { userId } });
@@ -101,11 +100,6 @@ export const eraseSkillsForUser = async (ctx: MutationCtx, userId: string): Prom
         ...allStats.flat().map((s) => ctx.db.delete("skillStats", s._id)),
         ...flatFiles.map((f) => ctx.db.delete("skillFiles", f._id)),
     ]);
-
-    // Revisions no skill reaches any more go by their author; a long run of them is left to a job that reschedules itself.
-    if (await deleteUserHistoryPage(ctx, userId)) {
-        await runAfterWithRetry(ctx.scheduler, 0, internal.skills.functions.purgeUserSkillHistory, { userId }, CLEANUP_RETRY);
-    }
 
     await Promise.all([
         ...skills.map((s) => ctx.db.delete("skills", s._id)),
