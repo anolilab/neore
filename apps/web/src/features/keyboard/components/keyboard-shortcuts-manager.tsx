@@ -3,11 +3,13 @@ import { HotkeysProvider, useHotkeys } from "react-hotkeys-hook";
 
 import { useKeyboardShortcuts as useUIKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
 import type { KeyboardShortcuts } from "@/features/layout/stores/ui-state-store";
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import { useFocusAreaHotkeys } from "../hooks/use-focus-area-hotkeys";
 import { hasAsideFindTarget } from "../lib/aside-find-target";
 import { hasFindInThreadTarget } from "../lib/find-in-thread-target";
 import { convertRecordedShortcutToHotkeysHook, effortCommandsToRegister } from "../lib/recorded-shortcut-converter";
+import { activeSendAndNextChord } from "../lib/send-and-next-binding";
 import convertShortcutToHotkeysHook from "../lib/shortcut-converter";
 import { hasThreadSearchTarget } from "../lib/thread-search-target";
 import KeyboardShortcutsSheet from "./keyboard-shortcuts-sheet";
@@ -118,7 +120,12 @@ const KeyboardShortcutsHandler: React.FC<{
     ]);
 
     // Saved bindings can reach us from elsewhere than the settings form: a chord shared by two commands would run both on one press.
-    const effortRegistered = useMemo(() => effortCommandsToRegister(shortcuts), [shortcuts]);
+    // A send-and-next chord that does not run (the send mode leaves it off, or another action, effort included, owns it) keeps nothing from them.
+    const sendBehavior = useUIStateStore((state) => state.preferences.sendBehavior);
+    const effortRegistered = useMemo(
+        () => effortCommandsToRegister({ ...shortcuts, sendAndNextThread: activeSendAndNextChord(shortcuts.sendAndNextThread, sendBehavior, shortcuts) }),
+        [sendBehavior, shortcuts],
+    );
 
     // Memoize each callback individually to prevent infinite re-renders
     const handleAudioRecord = useCallback(
