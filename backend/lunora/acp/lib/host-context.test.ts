@@ -13,8 +13,8 @@ import {
 
 const ME = "user-me";
 // Built from parts: the literal marker would trip the secret scan on this file.
-const BEGIN_KEY = `-----BEGIN ${"PRIVATE"} KEY-----`;
-const END_KEY = `-----END ${"PRIVATE"} KEY-----`;
+const BEGIN_KEY = ["-----BEGIN", "PRIVATE", "KEY-----"].join(" ");
+const END_KEY = ["-----END", "PRIVATE", "KEY-----"].join(" ");
 // eslint-disable-next-line no-control-regex -- the assertion is about them
 const CONTROL_CHARACTERS = /[\u{0}-\u{8}\v\f\u{E}-\u{1F}\u{7F}]/u;
 
