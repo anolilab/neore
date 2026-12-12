@@ -385,8 +385,13 @@ const useThreadGroups = (
     // --- Stage 3: Sort callback for search results (stable reference) ---
     const sortThreadsByPriority = useCallback(
         (a: BranchNode, b: BranchNode): number => {
-            // A thread linked to the pull request the query names comes first (`searchThreads`).
-            if ((a.linkedPullRequest === undefined) !== (b.linkedPullRequest === undefined)) {
+            // A thread linked to the pull request the query names comes first, and those keep the order the search gave them:
+            // newest link first (`searchThreads`). The sort is stable, so equal keeps it.
+            if (a.linkedPullRequest !== undefined || b.linkedPullRequest !== undefined) {
+                if (a.linkedPullRequest !== undefined && b.linkedPullRequest !== undefined) {
+                    return 0;
+                }
+
                 return a.linkedPullRequest ? -1 : 1;
             }
 

@@ -928,6 +928,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                 {node.linkedPullRequest && (
                                     <span className="text-muted-foreground shrink-0 text-xs" title={node.linkedPullRequest.repository}>
                                         {t`PR #${pullRequestNumber}`}
+                                        <span className="sr-only">{` ${node.linkedPullRequest.repository}`}</span>
                                     </span>
                                 )}
                                 {isOpenInSplit && (

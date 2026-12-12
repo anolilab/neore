@@ -666,7 +666,8 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                         icon: <GitPullRequest aria-hidden="true" className="size-4" />,
                         isCurrent: currentThreadId === hit.threadId,
                         isLinkedHit: true,
-                        label: hit.title ?? t`Untitled Thread`,
+                        // The loaded row's title first, as the other rows show it (a rename still saving), else the lookup's.
+                        label: allThreads.find((candidate) => candidate.id === hit.threadId)?.title ?? hit.title ?? t`Untitled Thread`,
                         onClick: () => handleSwitchThread(hit.threadId),
                         status: hit.archived ? ("archived" as const) : ("active" as const),
                         threadId: hit.threadId,

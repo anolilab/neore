@@ -115,9 +115,18 @@ export const selectThreadIdsByDate = (
         .map((thread) => thread.threadId);
 };
 
+/** Whether `id` is a search hit linked to the pull request the query names: those rows keep the order the search gave them. */
+const isLinkedHit = (groups: ThreadGroup[], id: unknown): boolean =>
+    groups.some((group) => group.threads.some((thread) => thread.threadId === id && thread.linkedPullRequest !== undefined));
+
 /**
  * Whether a drag must be ignored: nothing is reordered or moved while the list is the stored placeholder rather than live data,
- * and nothing is dragged from or onto a stand-in group even then.
+ * and nothing is dragged from or onto a stand-in group even then. Nor from or onto a linked search hit: the search lists those
+ * first whatever their saved order, so the order a drop would save could not be shown.
  */
 export const isDragBlocked = (groups: ThreadGroup[], isPlaceholderData: boolean, activeId: unknown, overId: unknown): boolean =>
-    isPlaceholderData || isInPlaceholderGroup(groups, activeId) || isInPlaceholderGroup(groups, overId);
+    isPlaceholderData ||
+    isInPlaceholderGroup(groups, activeId) ||
+    isInPlaceholderGroup(groups, overId) ||
+    isLinkedHit(groups, activeId) ||
+    isLinkedHit(groups, overId);

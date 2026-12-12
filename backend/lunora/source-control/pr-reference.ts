@@ -11,18 +11,17 @@ export interface PullRequestReference {
     repository?: string;
 }
 
-/** Above any real pull request number, and inside a safe integer. */
-const MAX_NUMBER = 1_000_000_000;
-const NUMBER = /^(?:pr\s*)?#?(\d{1,10})$/iu;
-const REPOSITORY_NUMBER = /^([\w.-]+\/[\w.-]+)#(\d{1,10})$/u;
+const NUMBER = /^(?:pr\s*)?#?(\d{1,16})$/iu;
+const REPOSITORY_NUMBER = /^([\w.-]+\/[\w.-]+)#(\d{1,16})$/u;
 const WHITESPACE = /\s/u;
-const LINK_PATH = /^\/([\w.-]+\/[\w.-]+)\/pull\/(\d{1,10})(?:\/[\w-]*)?\/?$/u;
+const LINK_PATH = /^\/([\w.-]+\/[\w.-]+)\/pull\/(\d{1,16})(?:\/[\w-]*)?\/?$/u;
 
 const toReference = (digits: string, repo?: string): PullRequestReference | null => {
     const number = Number(digits);
 
     // The repository rules the links were saved under (`requireAddress`), so a query can only name what could be linked.
-    if (number < 1 || number > MAX_NUMBER || (repo !== undefined && !splitGithubRepo(repo))) {
+    // Any number a link can be saved with (`requireAddress`: a positive safe integer).
+    if (!Number.isSafeInteger(number) || number < 1 || (repo !== undefined && !splitGithubRepo(repo))) {
         return null;
     }
 

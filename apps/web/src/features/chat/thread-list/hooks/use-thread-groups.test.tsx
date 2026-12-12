@@ -572,3 +572,25 @@ describe("search hits linked to a pull request", () => {
         expect(group?.threads[1]).toMatchObject({ children: [] });
     });
 });
+
+describe("the order of linked search hits", () => {
+    it("keeps the order the search gave them, newest link first, over the threads' own ages", () => {
+        const linked = { number: 7, repository: "octo/hello" };
+        const searchResults = {
+            page: [
+                {
+                    _creationTime: NOW - 60_000,
+                    _id: "older-thread",
+                    createdAt: NOW - 60_000,
+                    linkedPullRequest: linked,
+                    status: "active",
+                    title: "Linked last week",
+                },
+                { _creationTime: NOW, _id: "newer-thread", createdAt: NOW, linkedPullRequest: linked, status: "active", title: "Linked long ago" },
+            ],
+        };
+        const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "7", "threads", undefined, [], searchResults, undefined));
+
+        expect(result.current.threadGroups[0]?.threads.map((thread) => thread.threadId)).toStrictEqual(["older-thread", "newer-thread"]);
+    });
+});

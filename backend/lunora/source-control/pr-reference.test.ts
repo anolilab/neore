@@ -9,6 +9,7 @@ describe("parsePullRequestReference", () => {
         ["pr 4127", { number: 4127 }],
         ["PR #4127", { number: 4127 }],
         ["  12  ", { number: 12 }],
+        ["99999999999", { number: 99_999_999_999 }],
         ["Octo/Hello#12", { number: 12, repository: "octo/hello" }],
         ["https://github.com/octo/hello/pull/12", { number: 12, repository: "octo/hello" }],
         ["https://github.com/octo/hello/pull/12/files", { number: 12, repository: "octo/hello" }],
@@ -33,7 +34,7 @@ describe("parsePullRequestReference", () => {
         "https://github.com/octo/hello/pull/12/files/extra",
         // eslint-disable-next-line unicorn/prefer-https -- the plain-HTTP link is the case under test
         "http://github.com/octo/hello/pull/12",
-        "99999999999",
+        "99999999999999999",
         "https://github.com/octo/hello/pull/12#discussion please check",
         "https://github.com/octo/hello/pull/12?w=1 and more",
     ])("ignores %j", (query) => {

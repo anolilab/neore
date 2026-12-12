@@ -120,6 +120,8 @@ export const linksFor = async (ctx: QueryCtx | MutationCtx, userId: string, repo
 
 /** Threads a search lists first for one pull request reference. */
 const MAX_REFERENCE_THREADS = 10;
+/** Threads read to find them: each is a whole row, so a run of ineligible ones (other workspaces, locked) stops the read early. */
+const MAX_REFERENCE_THREAD_READS = 3 * MAX_REFERENCE_THREADS;
 
 /**
  * The caller's threads linked to the pull request `query` names (`parsePullRequestReference`), newest link first, each once.
@@ -159,7 +161,7 @@ export const threadsLinkedToReference = async (
     const seen = new Set<string>();
 
     for (const row of newestFirst) {
-        if (found.length >= MAX_REFERENCE_THREADS) {
+        if (found.length >= MAX_REFERENCE_THREADS || seen.size >= MAX_REFERENCE_THREAD_READS) {
             break;
         }
 
