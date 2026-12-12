@@ -38,6 +38,7 @@ const host: HostView = {
     connected: false,
     deviceId: "dev_123",
     forwardAgent: false,
+    guidanceEpoch: 0,
     identityFile: "/Users/ada/.ssh/id_ed25519",
     multiplexed: true,
     name: "Build box",

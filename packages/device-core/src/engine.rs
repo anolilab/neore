@@ -477,10 +477,20 @@ impl DeviceState {
         let guard = self.save_lock.lock().unwrap();
         let settings = self.settings();
         let pairing_epoch = self.pairing_epoch.load(Ordering::SeqCst);
+        let host_epochs: HashMap<String, u64> = settings
+            .hosts
+            .iter()
+            .map(|host| {
+                (
+                    host.device_id.clone(),
+                    self.guidance_epoch(Some(&host.device_id)),
+                )
+            })
+            .collect();
 
         drop(guard);
 
-        let hosts = self.host_views(&settings);
+        let hosts = self.host_views(&settings, &host_epochs);
 
         SettingsView {
             account_label: settings
@@ -605,6 +615,20 @@ impl DeviceState {
                     "the pairing changed while you were confirming, so guidance stays off; confirm again"
                         .into(),
                 );
+            }
+
+            // The same for a server: what was confirmed for one server is not applied to the server that replaced it, nor after its own
+            // consent changed. The epoch is the pairing's and that server's own, which pairing the server (again) moves.
+            if let Some(host) = update.host.as_ref().filter(|host| host.acp_context == Some(true)) {
+                if host
+                    .expect_epoch
+                    .is_some_and(|expected| expected != self.guidance_epoch(Some(&host.device_id)))
+                {
+                    return Err(
+                        "the server changed while you were confirming, so guidance stays off; confirm again"
+                            .into(),
+                    );
+                }
             }
 
             let consent_before = consent_of(settings);

@@ -137,6 +137,8 @@ export interface HostView {
     connected: boolean;
     deviceId: string;
     forwardAgent: boolean;
+    /** Moves when this server's guidance switch changes or the server is paired again: what a confirmation for it is given under. */
+    guidanceEpoch: number;
     identityFile: string | null;
     /** False where Neore does not share one connection between sessions (Windows): the server has an ssh process of its own. */
     multiplexed: boolean;

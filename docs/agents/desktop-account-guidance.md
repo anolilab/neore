@@ -18,7 +18,8 @@ can close the frame. The same shape is what an import accepts.
 - Two counters in the core: `pairingEpoch` (moves with every pairing, a re-pair of the same device included, and every unpair) is what a
   confirmation in the window is given under, so it is never applied under another pairing; `guidanceEpoch` (the pairing's, plus a count of
   the call's own target: this computer or that server) is what a prepared call carries, so a call whose receipt write stalled across an off and on again, a pairing or an
-  unpair is dropped at dispatch with `context_off`.
+  unpair is dropped at dispatch with `context_off`. A server's own counter also moves when the server is paired again, and the window
+  sends the epoch it read (`expectEpoch`) with the switch: a server that replaced the one the person confirmed is not given its consent.
 - Pairing and unpair go through one chain (`exclusive` in `device/index.ts`): an unpair that started draining cannot clear the pairing
   that lands meanwhile, and a switch that is being turned on waits for both. While an unpair runs, `contextAllowed` refuses every guided
   dispatch and release (`unpairing`), so nothing new can be held that could not be failed once the credentials are gone.
@@ -30,6 +31,9 @@ answers with. A revocation is pending from before its write to the command log s
 and written again by the next settings update, guidance is not switched on while one is pending, and an unpair does not clear the pairing
 until it is. The settings are saved either way, so the servers' approvals are reviewed whether or not the log could be written. What was
 already handed to a session, or is queued behind a running turn, keeps the guidance it was accepted with (the first outcome stands).
+Removing a server does the same for its held sends (`ServerAgents.drop`): they are withdrawn and the log settled before the runtime is
+discarded, and a log that cannot be written keeps the server. A restart's refusal of a held send is pending the same way. The settings
+update answers with the settings read after this cleanup, so a switch the cleanup reset is not drawn as on.
 
 ## Diagnostics
 

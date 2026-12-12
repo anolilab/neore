@@ -23,6 +23,8 @@ import type { SessionStatus } from "./types";
 export const NEVER_OPENED = "the agent did not open its session in time, so the message was not sent";
 export const NOT_OPEN_HERE = "this session is not open on this computer, so the message was not sent";
 /** What a held message with account guidance fails with when the person switches guidance off for its computer or server. */
+/** Why a message held with account guidance fails when its server is removed. */
+export const SERVER_REMOVED = "the server was removed, so the message was not sent; send it again";
 export const CONTEXT_SWITCHED_OFF = "account guidance was switched off, so the message was not sent; send it again";
 
 /** How long a message waits for a session this computer has not heard of: the start it follows is claimed within moments, or never comes. */

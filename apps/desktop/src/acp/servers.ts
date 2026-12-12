@@ -12,7 +12,7 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 
-import { EarlySends } from "./early-sends";
+import { EarlySends, SERVER_REMOVED } from "./early-sends";
 import type { RunningTurn } from "./ingest";
 import { HostPoster } from "./ingest";
 import type { SleepLock } from "./keep-awake";
@@ -45,6 +45,8 @@ export interface ServerAgentsOptions {
     remote: RemoteAgents;
     /** The paired servers. */
     servers: () => ServerRecord[];
+    /** Resolves once every withdrawn send's receipt is out of the command log, and rejects while one still is not (`commands.ts`). */
+    settleRevocations?: () => Promise<void>;
     /** The one sleep lock the computer's managers share (`keep-awake.ts`): a server's turn keeps the computer awake too. */
     sleepLock?: SleepLock;
     /** Where the posters keep the turns that are running. */
@@ -264,6 +266,10 @@ export class ServerAgents {
         this.removing.add(deviceId);
 
         try {
+            // A held send's signed envelope carries the guidance: it leaves the command log (and its turn fails once) before the
+            // runtime is dropped, and a log that cannot be written keeps the server, so nothing is left on disk for a server that is gone.
+            await runtime.early.withdrawContext(SERVER_REMOVED);
+            await this.options.settleRevocations?.();
             await runtime.acp.closeUnapproved({ agents: [], consents: [] });
 
             const deadline = Date.now() + REMOVAL_FLUSH_MS;

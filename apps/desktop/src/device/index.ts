@@ -449,6 +449,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 (JSON.parse(core.settingsGet()) as SettingsView).hosts.map((host) => {
                     return { acpAgents: host.acpAgents, acpConsents: host.acpConsents, deviceId: host.deviceId, name: host.name };
                 }),
+            settleRevocations: async () => await state.commands?.settleRevocations(),
             sleepLock,
             userData: app.getPath("userData"),
         });
@@ -945,7 +946,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     await state.servers?.reviewApprovals();
                 }
 
-                return view;
+                // The answer is read again: the one the update returned is from before the cleanup above, which can have taken long
+                // enough for a pairing or another update to change a switch, and the window draws what this says.
+                return requireTransport().settingsGet();
             } finally {
                 if (unpair === true) {
                     unpairing = false;

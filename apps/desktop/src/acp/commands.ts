@@ -218,6 +218,13 @@ const startedSessionOf = (envelope: string): string => {
     return tool === "acp_start" && isRecord(input) && typeof input.sessionId === "string" ? input.sessionId : "";
 };
 
+/** Whether a stored envelope is a command that carries account guidance (a `send` with a `context`). */
+const carriesGuidance = (envelope: string): boolean => {
+    const { input } = parsedEnvelope(envelope);
+
+    return isRecord(input) && input.context !== undefined && input.context !== null;
+};
+
 /** A held `send`'s ids, from its stored envelope. */
 const sendOf = (envelope: string): LapsedSend | undefined => {
     const { deviceId, input, threadId, tool } = parsedEnvelope(envelope);
@@ -285,19 +292,17 @@ export class HostCommands {
             return;
         }
 
-        delete receipt.held;
-
-        // Pending before the write starts, so a check made while it is under way does not see nothing to wait for.
-        if (strict) {
+        // Pending before the write starts, so a check made while it is under way does not see nothing to wait for. A guided envelope is
+        // pending however it leaves (delivered, withdrawn, refused on a replay): until the file no longer holds it, guidance is not switched on.
+        if (strict || carriesGuidance(receipt.held.envelope)) {
             this.revoking.add(callId);
         }
 
+        delete receipt.held;
+
         try {
             await this.persist();
-
-            if (strict) {
-                this.revoking.delete(callId);
-            }
+            this.revoking.delete(callId);
         } catch (error) {
             if (strict) {
                 throw error;
@@ -423,6 +428,10 @@ export class HostCommands {
             return ACCEPTED;
         }
 
+        if (receipt.held !== undefined && carriesGuidance(receipt.held.envelope)) {
+            this.revoking.add(call.callId);
+        }
+
         delete receipt.held;
 
         if (outcome === ACCEPTED) {
@@ -433,6 +442,7 @@ export class HostCommands {
 
         try {
             await this.persist();
+            this.revoking.delete(call.callId);
         } catch {
             // The outcome is still signed. Without it on disk, a redelivery after a restart reads as carried out
             // (or, for a command acted on, runs again from its envelope: see the header on the window).
@@ -538,11 +548,17 @@ export class HostCommands {
 
             const receipt = this.receipts.get(callId) as Receipt;
 
+            // Pending first, like a withdrawal: a guided envelope the file may still hold keeps guidance from being switched on.
+            if (receipt.held !== undefined && carriesGuidance(receipt.held.envelope)) {
+                this.revoking.add(callId);
+            }
+
             delete receipt.held;
             receipt.refusal = reason;
 
             try {
                 await this.persist();
+                this.revoking.delete(callId);
             } catch {
                 // The next write carries it.
             }

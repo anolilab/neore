@@ -839,6 +839,38 @@ describe("a send with account guidance", () => {
         expect(refused).toEqual([{ reason: "context_off", send: { sessionId: "s1", threadId: "t1", turnId: "u1" } }]);
         expect(open()).not.toContain("GUIDANCE-TEXT");
     });
+
+    it("keeps the refusal of a held send after a restart pending when the log cannot be written, so switching guidance on waits for it", async () => {
+        await make([], { apply: () => HELD }).execute(heldEnvelope("start", START), "sig");
+        await make([], { apply: () => HELD }).execute(heldEnvelope("send", GUIDED), "sig");
+
+        const restarted = new HostCommands({
+            apply: () => "accepted",
+            core: {
+                acpPrepare: (envelope: string): string => {
+                    const { callId } = JSON.parse(envelope) as { callId: string };
+
+                    return callId === "send" ? fakeCore({ command: null, refusal: "context_off" }).acpPrepare(envelope) : fakeCore({}).acpPrepare(envelope);
+                },
+                acpSign: fakeCore({}).acpSign,
+            },
+            log: () => undefined,
+            receiptFile,
+            refused: () => undefined,
+        });
+
+        // The log cannot be written while the restart refuses the send: the replay goes on, and the envelope is still on disk.
+        mkdirSync(`${receiptFile}.tmp`);
+        await restarted.recover();
+        expect(open()).toContain("GUIDANCE-TEXT");
+        expect(restarted.revocationsPending).toBe(true);
+        await expect(restarted.settleRevocations()).rejects.toThrow();
+
+        rmSync(`${receiptFile}.tmp`, { recursive: true });
+        await restarted.settleRevocations();
+        expect(restarted.revocationsPending).toBe(false);
+        expect(open()).not.toContain("GUIDANCE-TEXT");
+    });
 });
 
 describe("an option change", () => {

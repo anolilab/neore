@@ -377,10 +377,13 @@ const removeRule = (rule: string): Promise<void> =>
     });
 
 /** The change to one server's folders or shell policy. */
-const updateHost = (deviceId: string, change: Record<string, unknown>, confirmedUnder?: number): Promise<void> =>
+const updateHost = (deviceId: string, change: Record<string, unknown>, confirmedUnder?: { pairing?: number; server?: number }): Promise<void> =>
     update(
         () => {
-            return { host: { deviceId, ...change }, ...confirmedUnder !== undefined && { expectPairingEpoch: confirmedUnder } };
+            return {
+                host: { deviceId, ...change, ...confirmedUnder?.server !== undefined && { expectEpoch: confirmedUnder.server } },
+                ...confirmedUnder?.pairing !== undefined && { expectPairingEpoch: confirmedUnder.pairing },
+            };
         },
         "acpContext" in change ? deviceId : undefined,
     );
@@ -654,9 +657,9 @@ const hostCard = (host: HostView): HTMLElement => {
     guidanceBox.id = `host-guidance-${host.deviceId}`;
     guidanceBox.checked = host.acpContext;
     guidanceBox.addEventListener("change", async () => {
-        // Read before the person is asked: the core refuses the switch if the pairing changed while the dialog was open.
-        // eslint-disable-next-line unicorn/no-declarations-before-early-exit -- the dialog is the early exit, and this is read before it opens
+        // Read before the person is asked: the core refuses the switch if the pairing changed, or this server was paired again, while the dialog was open.
         const pairing = state.settings?.pairingEpoch;
+        const server = state.settings?.hosts.find((other) => other.deviceId === host.deviceId)?.guidanceEpoch ?? host.guidanceEpoch;
 
         if (guidanceBox.checked && !await globalThis.neoreDevice.confirm(guidanceConfirmation(host.name))) {
             guidanceBox.checked = false;
@@ -664,7 +667,7 @@ const hostCard = (host: HostView): HTMLElement => {
             return;
         }
 
-        await updateHost(host.deviceId, { acpContext: guidanceBox.checked }, guidanceBox.checked ? pairing : undefined);
+        await updateHost(host.deviceId, { acpContext: guidanceBox.checked }, guidanceBox.checked ? { pairing, server } : undefined);
     });
     guidance.className = "check touch";
     guidance.append(guidanceBox, " Let Neore send my skills and project rules to coding agents on this server");

@@ -551,6 +551,7 @@ describe("copy diagnostics", () => {
                 connected: true,
                 deviceId: "srv-1",
                 forwardAgent: false,
+                guidanceEpoch: 0,
                 identityFile: null,
                 multiplexed: true,
                 name: "build-box",
@@ -843,6 +844,16 @@ describe("coding agents on a server", () => {
             core.settingsUpdate.mockReturnValue(switches(false, false));
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { acpContext: false, deviceId: "srv-1" } });
             await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+        });
+
+        it("answers a settings update with the settings as they are after the cleanup, not the snapshot taken when the core saved", async () => {
+            // The update's own answer says this computer's switch is on; by the time the cleanup is over a pairing has reset it.
+            core.settingsUpdate.mockReturnValue(switches(true, true));
+            core.settingsGet.mockReturnValue(switches(false, false));
+
+            const answer = await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { roots: ["/x"] });
+
+            expect(answer).toMatchObject({ acpContext: false, hosts: [{ acpContext: false, deviceId: "srv-1" }] });
         });
 
         it("is refused when the switch went off between the core's check and the dispatch, for this computer and for a server, and nothing is held", async () => {
