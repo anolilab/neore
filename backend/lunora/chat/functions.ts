@@ -5910,9 +5910,6 @@ const savePendingMediaMessage = async (
         return await agent.saveMessage(context, args);
     }
 
-    // A new reply of the chat, as a text send is: taken before the save, so a stop never reads an earlier run as the latest beside it.
-    await context.runMutation(internal.chat.streaming.persistent.library.takeMediaReplyRunSeq, { threadId: args.threadId });
-
     const { messages } = await agent.saveMessages(context, {
         failPendingSteps: true,
         messages: [args.message],
@@ -5924,6 +5921,14 @@ const savePendingMediaMessage = async (
 
     if (!saved) {
         throw new LunoraError("INTERNAL_SERVER_ERROR", "Failed to save the pending media message");
+    }
+
+    // A new reply of the chat, as a text send is, so a stop reads earlier runs as replaced. Taken after the save: a refused save
+    // takes no number, and a failed take only leaves an earlier run reading as the latest, so it never fails the generation.
+    try {
+        await context.runMutation(internal.chat.streaming.persistent.library.takeMediaReplyRunSeq, { threadId: args.threadId });
+    } catch (error) {
+        chatLogger.warn("[savePendingMediaMessage] could not take the thread's run number", { error: error instanceof Error ? error.message : String(error) });
     }
 
     return { messageId: saved._id };
