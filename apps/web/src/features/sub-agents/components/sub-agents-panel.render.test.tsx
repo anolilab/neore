@@ -1,0 +1,153 @@
+/**
+ * The sub-agents panel: it lists the runs a thread started, nested runs under their parent, opens a run's thread, and stops
+ * only a run that is still going. It stays out of the way when the thread has no runs.
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { createElement } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { PanelRun } from "@/features/sub-agents/lib/panel-rows";
+
+import SubAgentsPanel from "./sub-agents-panel";
+
+const PANEL_TOGGLE = /Sub-agents/u;
+
+const { harness } = vi.hoisted(() => {
+    return { harness: { cancel: vi.fn(), openChat: vi.fn(), runs: [] as unknown[] } };
+});
+
+vi.mock("@lingui/react/macro", () => {
+    const t = (strings: TemplateStringsArray | string, ...values: unknown[]) =>
+        typeof strings === "string" ? strings : String.raw({ raw: strings }, ...values);
+
+    return {
+        useLingui: () => {
+            return { t };
+        },
+    };
+});
+
+vi.mock("@neore/client-runtime", () => {
+    return { useUnlockProof: () => undefined };
+});
+
+vi.mock("@tanstack/react-router", () => {
+    return {
+        Link: ({ children, onClick }: { children: ReactNode; onClick?: (event: unknown) => void }) =>
+            createElement("a", { href: "#", onClick: (event: unknown) => onClick?.(event) }, children),
+    };
+});
+
+vi.mock("@/features/chat/split/use-open-chat", () => {
+    return { useOpenChatClick: () => harness.openChat };
+});
+
+vi.mock("@/hooks/use-after-first-paint", () => {
+    return { default: () => true };
+});
+
+vi.mock("@/lib/toast", () => {
+    return { showError: vi.fn() };
+});
+
+vi.mock("@/lib/lunora/crpc", () => {
+    return {
+        useCRPC: () => {
+            return {
+                sub_agents: {
+                    functions: {
+                        cancelRun: {
+                            mutationOptions: () => {
+                                return { mutationFn: (input: unknown) => harness.cancel(input) };
+                            },
+                        },
+                        listThreadSubAgentRuns: {
+                            queryOptions: () => {
+                                return { queryFn: () => harness.runs, queryKey: ["listThreadSubAgentRuns"] };
+                            },
+                        },
+                    },
+                },
+            };
+        },
+    };
+});
+
+const run = (overrides: Partial<PanelRun> & { runId: string }): PanelRun => {
+    return { childThreadId: null, createdAt: 1, depth: 1, name: overrides.runId, parentThreadId: "lead-1", state: "running", ...overrides };
+};
+
+const mount = (runs: PanelRun[]) => {
+    harness.runs = runs;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    return { queryClient, ...render(createElement(QueryClientProvider, { client: queryClient }, createElement(SubAgentsPanel, { threadId: "lead-1" }))) };
+};
+
+describe("sub-agents panel", () => {
+    beforeEach(() => {
+        harness.cancel.mockReset();
+        harness.cancel.mockResolvedValue({ cancelled: true });
+        harness.openChat.mockReset();
+    });
+
+    it("renders nothing when the thread has no runs", async () => {
+        const { container, queryClient } = mount([]);
+
+        // The list has been read, so an empty page is the answer and not a read still in flight.
+        await vi.waitFor(() => expect(queryClient.getQueryState(["listThreadSubAgentRuns"])?.status).toBe("success"));
+
+        expect(container.textContent).toBe("");
+    });
+
+    it("lists the runs with their state, the nested run under its parent, and the running count", async () => {
+        mount([
+            run({ childThreadId: "child-1", name: "Read the docs", runId: "r1" }),
+            run({ createdAt: 2, depth: 2, name: "Check the API", parentThreadId: "child-1", runId: "r2", state: "awaiting" }),
+            run({ createdAt: 0, name: "Old job", runId: "r3", state: "succeeded" }),
+        ]);
+
+        expect(await screen.findByText("Read the docs")).toBeTruthy();
+        expect(screen.getByText("Check the API")).toBeTruthy();
+        expect(screen.getByText("Waiting for your approval")).toBeTruthy();
+        expect(screen.getByText("Done")).toBeTruthy();
+        expect(screen.getByText("2 running")).toBeTruthy();
+
+        const names = screen.getAllByRole("listitem").map((item) => item.textContent ?? "");
+
+        expect(names[0]).toContain("Read the docs");
+        expect(names[1]).toContain("Check the API");
+    });
+
+    it("stops a live run, and offers no Stop on a finished one", async () => {
+        mount([run({ name: "Live", runId: "live" }), run({ createdAt: 0, name: "Finished", runId: "done", state: "failed" })]);
+
+        fireEvent.click(await screen.findByRole("button", { name: "Stop Live" }));
+
+        await vi.waitFor(() => expect(harness.cancel).toHaveBeenCalledWith({ runId: "live" }));
+        expect(screen.queryByRole("button", { name: "Stop Finished" })).toBeNull();
+    });
+
+    it("opens a run's own thread from its name", async () => {
+        mount([run({ childThreadId: "child-1", name: "Read the docs", runId: "r1" })]);
+
+        fireEvent.click(await screen.findByText("Read the docs"));
+
+        expect(harness.openChat).toHaveBeenCalledWith("child-1", expect.anything(), "lead-1");
+    });
+
+    it("starts closed when nothing is running, and opens on request", async () => {
+        mount([run({ name: "Old job", runId: "r1", state: "succeeded" })]);
+
+        const toggle = await screen.findByRole("button", { name: PANEL_TOGGLE });
+
+        expect(toggle.getAttribute("aria-expanded")).toBe("false");
+        expect(screen.queryByText("Old job")).toBeNull();
+
+        fireEvent.click(toggle);
+
+        expect(screen.getByText("Old job")).toBeTruthy();
+    });
+});

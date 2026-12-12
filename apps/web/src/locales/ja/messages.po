@@ -903,6 +903,10 @@ msgstr "{activeCount, plural, other {# 件のメッセンジャーが接続さ�
 msgid "{activeCount} of {0} MCP servers active"
 msgstr "{0} 個中 {activeCount} 個の MCP サーバーが有効"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "{activeCount} running"
+msgstr "{activeCount} 件実行中"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{address}: {reason}"
 msgstr "{address}: {reason}"
@@ -9702,6 +9706,7 @@ msgid "Could not stop the reply. Your message is queued; send it next when you a
 msgstr "返信を停止できませんでした。メッセージはキューに入っています。準備ができたら次に送信してください。"
 
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Could not stop the sub-agent."
 msgstr "サブエージェントを停止できませんでした。"
 
@@ -11847,6 +11852,7 @@ msgstr "このプロジェクトでは既定の指示を使わない"
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
 msgid "Done"
@@ -14133,6 +14139,7 @@ msgstr "不合格"
 #: src/features/evals/components/run-status.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
 #: src/features/workflow/components/canvas/execution-history-panel.tsx
@@ -24098,6 +24105,10 @@ msgstr "なし — 回答のみ表示"
 msgid "None (top-level task)"
 msgstr "なし（最上位のタスク）"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "None running"
+msgstr "実行中なし"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Normal"
 msgstr "標準"
@@ -27999,6 +28010,7 @@ msgstr "メッセージを待機列に追加 — 現在の返信が終わると�
 
 #: src/features/home/components/home-page.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
@@ -33484,6 +33496,7 @@ msgstr "株式"
 msgid "Stop"
 msgstr "停止"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Stop {name}"
 msgstr "{name} を停止"
@@ -33540,6 +33553,7 @@ msgstr "{0} の監視を停止"
 
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 msgid "Stopped"
 msgstr "停止しました"
@@ -33983,6 +33997,10 @@ msgstr "サブエージェントのロール"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Sub-agent was not approved."
 msgstr "サブエージェントは承認されませんでした。"
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "Sub-agents"
+msgstr "サブエージェント"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Subheading"
@@ -40059,6 +40077,7 @@ msgstr "{0} であなたの回答を待っています"
 #: src/features/home/components/home-page.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Waiting for your approval"
 msgstr "あなたの承認を待っています"
 
@@ -40707,6 +40726,7 @@ msgstr "ワークフロー"
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/section-bar.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 msgid "Working"

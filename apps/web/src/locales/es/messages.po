@@ -903,6 +903,10 @@ msgstr "{activeCount, plural, one {Tienes # mensajería conectada} other {Tienes
 msgid "{activeCount} of {0} MCP servers active"
 msgstr "{activeCount} de {0} servidores MCP activos"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "{activeCount} running"
+msgstr "{activeCount} en ejecución"
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{address}: {reason}"
 msgstr "{address}: {reason}"
@@ -9702,6 +9706,7 @@ msgid "Could not stop the reply. Your message is queued; send it next when you a
 msgstr "No se pudo detener la respuesta. Tu mensaje está en la cola; envíalo después, cuando estés listo."
 
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Could not stop the sub-agent."
 msgstr "No se pudo detener el subagente."
 
@@ -11847,6 +11852,7 @@ msgstr "No usar tus instrucciones predeterminadas en este proyecto"
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
 msgid "Done"
@@ -14133,6 +14139,7 @@ msgstr "fallido"
 #: src/features/evals/components/run-status.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
 #: src/features/workflow/components/canvas/execution-history-panel.tsx
@@ -24098,6 +24105,10 @@ msgstr "Ninguno — mostrar solo las respuestas"
 msgid "None (top-level task)"
 msgstr "Ninguna (tarea de nivel superior)"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "None running"
+msgstr "Ninguno en ejecución"
+
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Normal"
 msgstr "Normal"
@@ -27999,6 +28010,7 @@ msgstr "Poner mensaje en cola: se envía cuando termine la respuesta actual"
 
 #: src/features/home/components/home-page.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 #: src/features/tasks/components/task-status.tsx
@@ -33484,6 +33496,7 @@ msgstr "Bolsa"
 msgid "Stop"
 msgstr "Detener"
 
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Stop {name}"
 msgstr "Detener {name}"
@@ -33540,6 +33553,7 @@ msgstr "Dejar de vigilar {0}"
 
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 msgid "Stopped"
 msgstr "Detenido"
@@ -33983,6 +33997,10 @@ msgstr "Roles de subagentes"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Sub-agent was not approved."
 msgstr "El subagente no fue aprobado."
+
+#: src/features/sub-agents/components/sub-agents-panel.tsx
+msgid "Sub-agents"
+msgstr "Subagentes"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx
 msgid "Subheading"
@@ -40059,6 +40077,7 @@ msgstr "Esperando tu respuesta en {0}"
 #: src/features/home/components/home-page.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 msgid "Waiting for your approval"
 msgstr "Esperando tu aprobación"
 
@@ -40707,6 +40726,7 @@ msgstr "Flujos de trabajo"
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/chat/thread-list/section-bar.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
+#: src/features/sub-agents/components/sub-agents-panel.tsx
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-run-log.tsx
 msgid "Working"

@@ -3237,4 +3237,98 @@ export const listActiveWorkerRuns = authQuery
         return views;
     });
 
+const vThreadRunView = v.object({
+    // Null until the run's child thread is created (a queued run has none yet).
+    childThreadId: v.union(v.string(), v.null()),
+    createdAt: v.number(),
+    depth: v.number(),
+    name: v.string(),
+    parentThreadId: v.string(),
+    runId: v.id("subAgentRuns"),
+    state: vSubAgentRunStatus,
+});
+
+/** Runs of one parent read per status, and how many parents are read for the second level. */
+const THREAD_RUNS_PER_STATUS = 10;
+const THREAD_RUNS_FIRST_LEVEL_MAX = 20;
+const THREAD_RUNS_NESTED_PARENTS_MAX = 8;
+const THREAD_RUNS_NESTED_MAX = 10;
+
+/**
+ * The one-shot sub-agent runs a thread started, and the runs those children started in turn (depth 2 is the cap), for the
+ * panel in the thread. Workers are left out: their own list shows them. A locked thread shows nothing, and a locked
+ * child's own runs are not read.
+ */
+export const listThreadSubAgentRuns = authQuery
+    .input({ threadId: v.id("threads"), unlockProof: v.optional(v.string().max(MAX_LENGTH.short)) })
+    .output(v.array(vThreadRunView))
+    .query(async ({ args, ctx }) => {
+        if ((await threadGateOutcome(ctx, { level: "read", threadId: args.threadId, unlockProof: args.unlockProof, userId: ctx.user.userId })) !== "ok") {
+            return [];
+        }
+
+        const readRuns = async (parentThreadId: string, max: number): Promise<RunDoc[]> => {
+            const found: RunDoc[] = [];
+
+            for (const status of ALL_STATUSES) {
+                found.push(
+                    ...(await ctx.db
+                        .query("subAgentRuns")
+                        .withIndex("by_parentThreadId_and_status", (q) => q.eq("parentThreadId", parentThreadId).eq("status", status))
+                        .order("desc")
+                        .take(THREAD_RUNS_PER_STATUS)),
+                );
+            }
+
+            return found
+                .filter((run) => run.mode !== "worker" && run.userId === ctx.user.userId)
+                .toSorted((a, b) => b.createdAt - a.createdAt)
+                .slice(0, max);
+        };
+
+        const threadOf = async (run: RunDoc): Promise<Doc<"threads"> | null> => {
+            if (run.childThreadId === undefined) {
+                return null;
+            }
+
+            const thread = await ctx.db.get("threads", run.childThreadId as Id<"threads">);
+
+            return thread && !thread.deleted && thread.userId === ctx.user.userId ? thread : null;
+        };
+
+        const withThread = async (runs: RunDoc[]): Promise<{ run: RunDoc; thread: Doc<"threads"> | null }[]> => {
+            const entries: { run: RunDoc; thread: Doc<"threads"> | null }[] = [];
+
+            for (const run of runs) {
+                entries.push({ run, thread: await threadOf(run) });
+            }
+
+            return entries;
+        };
+
+        const entries = await withThread(await readRuns(args.threadId, THREAD_RUNS_FIRST_LEVEL_MAX));
+        // The runs the children started: a locked or missing child is not read, and only the first few children are.
+        const openChildren = entries
+            .flatMap(({ thread }) => (thread !== null && !isThreadLocked(thread) ? [thread] : []))
+            .slice(0, THREAD_RUNS_NESTED_PARENTS_MAX);
+
+        for (const child of openChildren) {
+            const childRuns = await readRuns(child._id, THREAD_RUNS_NESTED_MAX);
+
+            entries.push(...(await withThread(childRuns)));
+        }
+
+        return entries.map(({ run, thread }) => {
+            return {
+                childThreadId: thread === null ? null : thread._id,
+                createdAt: run.createdAt,
+                depth: run.depth,
+                name: thread === null ? run.task.split("\n", 1)[0]!.slice(0, WORKER_NAME_MAX) : workerName(thread, run),
+                parentThreadId: run.parentThreadId,
+                runId: run._id,
+                state: run.status,
+            };
+        });
+    });
+
 export { isWorkerThread } from "./worker-thread";
