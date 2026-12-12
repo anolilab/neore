@@ -6,6 +6,7 @@ import { removeImportedItem } from "../skills/bundle";
 import { createPluginSkill } from "../skills/create-skill";
 import { createInstallRow, markNeedsRepair, recordCreated, recordIntent } from "./install-steps";
 import { ROOT_SHARD_KEY, runInShard } from "../lib/shard-context";
+import { skillRowHash } from "./entry-hash";
 import { LEASE_MS, markerFor } from "./logic";
 import { beginRepairRows } from "./repair-resume";
 
@@ -423,5 +424,107 @@ describe("repair: taking over a stopped install", () => {
 
         expect(outcome).toEqual({ kept: true, leaseLost: true });
         expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }))).toBeTruthy();
+    });
+
+    it("claims the lease before it writes any link, so a marker that lands in between refuses and leaves the pending hash for a later repair", async () => {
+        const first = await run(
+            async (context) => await context.runMutation(createInstallRow, { contentHash: HASH, pluginSlug: SLUG, userId: OWNER, version: "1.0.0" }),
+        );
+        const { installId } = first;
+        const intentId = await run(
+            async (context) =>
+                await context.runMutation(recordIntent, {
+                    contentHash: HASH,
+                    entryKey: "skill:analyst",
+                    generation: first.generation,
+                    installId,
+                    kind: "skill",
+                    userId: OWNER,
+                }),
+        );
+        const revised = { description: "Analyst", instructions: "Analyse in detail.", name: "Analyst", slug: "analyst" };
+        const skillId = await run(
+            async (context) =>
+                await context.runMutation(createPluginSkill, {
+                    ...revised,
+                    isPremium: true,
+                    plan: "premium",
+                    pluginInstallId: installId,
+                    pluginMarker: markerFor(installId, "skill:analyst"),
+                    source: { type: "plugin" as const, version: "1.0.0" },
+                    userId: OWNER,
+                }),
+        );
+
+        await run(async (context) => await context.runMutation(recordCreated, { generation: first.generation, installId, intentId, itemId: skillId }));
+        // A stopped update that rewrote the skill: the live content is the pending hash's.
+        await run(
+            async (context) => await context.db.patch("pluginItems", intentId, { contentHash: "a".repeat(64), pendingHash: await skillRowHash(revised) }),
+        );
+        await run(async (context) => await context.runMutation(markNeedsRepair, { generation: first.generation, installId }));
+
+        const linkWrites: string[] = [];
+        let claimed = false;
+
+        await expect(
+            run(async (context) => {
+                const { delete: remove, insert, patch, patchIf } = context.db;
+                const spy =
+                    (name: string, function_: (...arguments_: any[]) => Promise<any>) =>
+                    async (table: string, ...rest: any[]) => {
+                        if (table === "pluginItems" && !claimed) {
+                            linkWrites.push(name);
+                        }
+
+                        return await function_.call(context.db, table, ...rest);
+                    };
+
+                context.db.delete = spy("delete", remove);
+                context.db.insert = spy("insert", insert);
+                context.db.patch = spy("patch", patch);
+                // The merge's marker lands right after the claim wrote its lease.
+                context.db.patchIf = async (table: string, id: string, options: any) => {
+                    const outcome = await patchIf.call(context.db, table, id, options);
+
+                    if (table === "pluginInstalls" && options.patch.status === "installing") {
+                        claimed = true;
+                        await insert.call(context.db, "accountMoves", { createdAt: Date.now(), kind: "merging", userId: OWNER });
+                    }
+
+                    return outcome;
+                };
+
+                try {
+                    return await beginRepairRows(context, OWNER, SLUG, HASH);
+                } finally {
+                    Object.assign(context.db, { delete: remove, insert, patch, patchIf });
+                }
+            }),
+        ).rejects.toThrow("being merged");
+
+        expect(linkWrites).toEqual([]);
+
+        const link = await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: intentId } }));
+        const install = await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }));
+
+        expect(link).toMatchObject({ contentHash: "a".repeat(64), pendingHash: await skillRowHash(revised) });
+        expect(install).toMatchObject({ status: "needs-repair" });
+
+        // The merge is over: a later repair recovers the revision.
+        await run(async (context) => {
+            const { page } = await context.db.accountMoves.findMany({});
+
+            for (const row of page) {
+                await context.db.delete("accountMoves", row._id);
+            }
+        });
+
+        const later = await run(async (context) => await beginRepairRows(context, OWNER, SLUG, HASH));
+
+        expect(later.status).toBe("installed");
+        expect(await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: intentId } }))).toMatchObject({
+            contentHash: await skillRowHash(revised),
+            pendingHash: "",
+        });
     });
 });

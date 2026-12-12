@@ -139,11 +139,7 @@ const resolvePending = async (ctx: MutationCtx, installId: string, links: Link[]
  * step of the target file ran is not recorded, so the update is run again to finish, and it skips what is already done.
  * Repair never runs while the update's lease is live.
  */
-const repairStoppedUpdate = async (ctx: MutationCtx, install: Doc<"pluginInstalls">): Promise<RepairResult> => {
-    if (install.leaseUntil === undefined || install.leaseUntil > ctx.now) {
-        throw new LunoraError("CONFLICT", "An update of this plugin is still running");
-    }
-
+const repairStoppedUpdate = async (ctx: MutationCtx, install: Doc<"pluginInstalls">, held: boolean): Promise<RepairResult> => {
     const installId = install._id as string;
 
     // A skill the stopped update set aside goes back, a few a call: the new file is unknown here, so whether its entry is gone is not.
@@ -199,6 +195,7 @@ const repairStoppedUpdate = async (ctx: MutationCtx, install: Doc<"pluginInstall
             generation: install.generation + 1,
             // Some child may hold the target's content while the version stays the old one: export must not call the install complete.
             partial: true,
+            ...(held && { leaseUntil: Date.now() }),
             status,
             ...(install.targetVersion !== undefined && { targetVersion: install.version }),
             updatedAt: ctx.now,
@@ -213,6 +210,24 @@ const repairStoppedUpdate = async (ctx: MutationCtx, install: Doc<"pluginInstall
 /** Whether repair may start on this install now. An `installing` install is repairable only after its lease expired. */
 export const repairableNow = (install: { leaseUntil?: number; status: string }, now: number): boolean =>
     install.status === "needs-repair" || (install.status === "installing" && (install.leaseUntil === undefined || install.leaseUntil <= now));
+
+/** Refuses a repair of an install that is not repairable now: a live update or install, or one that needs none. */
+export const refuseUnrepairable = (install: { leaseUntil?: number; status: string }, pluginSlug: string, now: number): void => {
+    if (install.status === "updating") {
+        if (install.leaseUntil === undefined || install.leaseUntil > now) {
+            throw new LunoraError("CONFLICT", "An update of this plugin is still running");
+        }
+
+        return;
+    }
+
+    if (!repairableNow(install, now)) {
+        throw new LunoraError(
+            "CONFLICT",
+            install.status === "installing" ? `The plugin "${pluginSlug}" is still being installed` : `The plugin "${pluginSlug}" does not need repair`,
+        );
+    }
+};
 
 /**
  * Dropped children handled per call. Each costs about three global statements (the skill read, its patch, the link delete), and
@@ -336,6 +351,12 @@ export const repairRows = async (
     pluginSlug: string,
     fileKeys?: ReadonlySet<string>,
     entryHashes?: ReadonlyMap<string, string>,
+    /**
+     * The generation of a lease the caller already claimed (`beginRepairRows`). The step then skips the repairability check, and the
+     * steps that end the repair also release the lease. A step that would leave the install to a takeover writes nothing to the row:
+     * the caller settles or keeps the claim.
+     */
+    held?: number,
 ): Promise<RepairResult> => {
     // Triggers and group chats live on the owner's shard; anywhere else every child would read as gone and be created again.
     requireOwnerShard(userId, "repair");
@@ -346,15 +367,14 @@ export const repairRows = async (
         throw new LunoraError("NOT_FOUND", `The plugin "${pluginSlug}" is not installed`);
     }
 
-    if (install.status === "updating") {
-        return await repairStoppedUpdate(ctx, install);
+    if (held === undefined) {
+        refuseUnrepairable(install, pluginSlug, ctx.now);
+    } else if (install.generation !== held) {
+        throw new LunoraError("CONFLICT", STALE);
     }
 
-    if (!repairableNow(install, ctx.now)) {
-        throw new LunoraError(
-            "CONFLICT",
-            install.status === "installing" ? `The plugin "${pluginSlug}" is still being installed` : `The plugin "${pluginSlug}" does not need repair`,
-        );
+    if (install.status === "updating") {
+        return await repairStoppedUpdate(ctx, install, held !== undefined);
     }
 
     const installId = install._id as string;
@@ -445,7 +465,7 @@ export const repairRows = async (
     const remapOwed = linkedRows.some((row) => row.kind === "skill" && row.state === "created" && !!row.replacedItemId && row.replacedItemId !== row.itemId);
 
     if (remapOwed) {
-        if (install.status === "installing") {
+        if (install.status === "installing" && held === undefined) {
             await patchInstallIf(
                 ctx,
                 install._id as Id<"pluginInstalls">,
@@ -476,6 +496,7 @@ export const repairRows = async (
                 // The missing ones are made and the dropped ones detached; a child still holding other content than the file's keeps the
                 // install partial, until the update that rewrites it runs.
                 partial: outdated,
+                ...(held !== undefined && { leaseUntil: Date.now() }),
                 status: "installed",
                 ...(install.targetVersion !== undefined && { targetVersion: version }),
                 updatedAt: ctx.now,
@@ -488,7 +509,7 @@ export const repairRows = async (
         return { kept, linked, missing, moreDropped: false, outdated, status: "installed" };
     }
 
-    if (install.status === "installing") {
+    if (install.status === "installing" && held === undefined) {
         await patchInstallIf(
             ctx,
             install._id as Id<"pluginInstalls">,

@@ -9,7 +9,7 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
 import { patchThread } from "../agent/table-writes";
@@ -25,10 +25,12 @@ import { refuseUnderKillSwitch } from "./gate";
 import { heldInstall, heldInstallForShardWrite, patchInstallIf, STALE } from "./held-install";
 import { pluginSkillsByKey } from "./live-hash";
 import { refuseWhileErasing, refuseWhileMerging, releaseWhileMerging, requireOwnerShard } from "./owner-shard";
-import { childIdByMarker, detachDropped, repairableNow, repairRows } from "./repair";
+import { childIdByMarker, detachDropped, refuseUnrepairable, repairRows } from "./repair";
 import { LEASE_MS, markerFor } from "./logic";
 import { vPluginItemKind } from "./validators";
 import { countKinds } from "./update-preview";
+
+type EntryKind = "group" | "skill" | "trigger";
 
 const vEntry = v.object({ contentHash: v.string().max(128), entryKey: v.string().max(256), kind: vPluginItemKind });
 
@@ -77,7 +79,7 @@ export const beginRepairRows = async (
     pluginSlug: string,
     contentHash: string,
     /** Every entry the file would create. One with no row yet (an install stopped before it was reached) gets an intent row. */
-    entries: { contentHash: string; entryKey: string; kind: "group" | "skill" | "trigger" }[] = [],
+    entries: { contentHash: string; entryKey: string; kind: EntryKind }[] = [],
     /** Every key the file holds. With it, an install kept from an update detaches the children the file dropped. */
     fileKeys?: ReadonlySet<string>,
     /** The file header's version, which must be the one the install finishes at: recreated children are stamped with it. */
@@ -89,7 +91,7 @@ export const beginRepairRows = async (
     /** Children the update dropped, detached and kept as the person's own. */
     kept: string[];
     linked: number;
-    missing: { entryKey: string; intentId: string; kind: "group" | "skill" | "trigger" }[];
+    missing: { entryKey: string; intentId: string; kind: EntryKind }[];
     /** More dropped children remain: call again before creating anything or finishing. */
     moreDropped: boolean;
     /** A linked child holds other content than the file's entry: the finished install is partial until an update rewrites it. */
@@ -119,11 +121,68 @@ export const beginRepairRows = async (
         throw new LunoraError("CONFLICT", "This is not the file the plugin was installed from. Preview it again to repair it.");
     }
 
+    refuseUnrepairable(install, pluginSlug, ctx.now);
+
     const installId = install._id as string;
 
+    // The claim comes first: the generation and a live lease, then the marker again. Every write below (intents, links, a settled
+    // pending hash) is made under it, so a merge that starts later sees the lease, and one that started earlier refuses here before
+    // anything was written. A stopped update keeps its status: its repair settles it.
+    const claimed = install.generation + 1;
+    const priorStatus = install.status;
+    const release = async (status: string): Promise<void> => {
+        await ctx.db.patchIf("pluginInstalls", install._id as Id<"pluginInstalls">, {
+            patch: { leaseUntil: Date.now(), status, updatedAt: ctx.now },
+            where: { generation: claimed },
+        });
+    };
+
+    await patchInstallIf(
+        ctx,
+        install._id as Id<"pluginInstalls">,
+        install.generation,
+        { generation: claimed, leaseUntil: Date.now() + LEASE_MS, ...(priorStatus !== "updating" && { status: "installing" }), updatedAt: ctx.now },
+        STALE,
+        priorStatus,
+    );
+
+    try {
+        await releaseWhileMerging(ctx, userId, async () => await release(priorStatus));
+
+        return await repairClaimed(ctx, { claimed, entries, fileKeys, install, installId, pluginSlug, release, userId });
+    } catch (error) {
+        // A step that failed after the claim must not hold the install for the whole lease; a miss (another claim) writes nothing.
+        await release(priorStatus === "installing" ? "needs-repair" : priorStatus);
+
+        throw error;
+    }
+};
+
+const repairClaimed = async (
+    ctx: MutationCtx,
+    {
+        claimed,
+        entries,
+        fileKeys,
+        install,
+        installId,
+        pluginSlug,
+        release,
+        userId,
+    }: {
+        claimed: number;
+        entries: { contentHash: string; entryKey: string; kind: EntryKind }[];
+        fileKeys?: ReadonlySet<string>;
+        install: Doc<"pluginInstalls">;
+        installId: string;
+        pluginSlug: string;
+        release: (status: string) => Promise<void>;
+        userId: string;
+    },
+): Promise<Awaited<ReturnType<typeof beginRepairRows>>> => {
     // An install stopped by a rate limit has rows only for the entries it reached; the rest get theirs now, so none is skipped.
     // Not for a stopped update: its file was not checked above, so it may not add children.
-    if (install.status !== "updating" && repairableNow(install, ctx.now)) {
+    if (install.status !== "updating") {
         const { page: existingRows } = await ctx.db.pluginItems.findMany({ consistency: "primary", where: { installId } });
         const known = new Set(existingRows.map((row) => row.entryKey));
 
@@ -150,6 +209,7 @@ export const beginRepairRows = async (
         pluginSlug,
         fileKeys,
         fileKeys === undefined ? undefined : new Map(entries.map((entry) => [entry.entryKey, entry.contentHash] as const)),
+        claimed,
     );
     const { page } = await ctx.db.pluginItems.findMany({ consistency: "primary", where: { installId } });
     const existing = page.flatMap((row) =>
@@ -162,20 +222,24 @@ export const beginRepairRows = async (
         });
 
     const unresolved = result.missing.filter((key) => missing.every((row) => row.entryKey !== key));
-    // `repairRows` may have moved the generation and status on (an expired install it marked for repair), so the claim below
-    // and the generation returned are read again here, in this same mutation.
+
+    // A call that settles a stopped update creates nothing: its file was not checked against the install, so it may hold other
+    // content than the stored hash. A child it turned back into an intent is made by the next call, with the install's own file.
+    const settledUpdate = install.status === "updating";
+    // With nothing missing but a remap owed, the call goes on to the takeover: the action's remap runs under its lease.
+    const takeover = !(result.status === "installed" || (missing.length === 0 && !result.remapOwed) || result.moreDropped || settledUpdate);
+    // `repairRows` ends the repair itself (next generation, lease released) when it finished or settled the install; otherwise the claim is still held.
     const current = await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { _id: install._id } });
 
     if (!current) {
         throw new LunoraError("NOT_FOUND", `The plugin "${pluginSlug}" is not installed`);
     }
 
-    // A call that settles a stopped update creates nothing: its file was not checked against the install, so it may hold other
-    // content than the stored hash. A child it turned back into an intent is made by the next call, with the install's own file.
-    const settledUpdate = install.status === "updating";
+    if (!takeover) {
+        if (current.generation === claimed) {
+            await release(install.status === "installing" ? "needs-repair" : install.status);
+        }
 
-    // With nothing missing but a remap owed, the call goes on to the takeover: the action's remap runs under its lease.
-    if (result.status === "installed" || (missing.length === 0 && !result.remapOwed) || result.moreDropped || settledUpdate) {
         return {
             existing,
             generation: current.generation,
@@ -191,29 +255,11 @@ export const beginRepairRows = async (
         };
     }
 
-    // Takeover: the next generation and a fresh lease, so an action started before this one writes nothing more and no other
-    // repair or uninstall starts while this one creates children. The action ends it with `finishInstall` or `markNeedsRepair`.
-    const generation = current.generation + 1;
-
-    await patchInstallIf(
-        ctx,
-        install._id as Id<"pluginInstalls">,
-        current.generation,
-        { generation, leaseUntil: Date.now() + LEASE_MS, status: "installing", updatedAt: ctx.now },
-        STALE,
-        current.status,
-    );
-
-    await releaseWhileMerging(ctx, userId, async () => {
-        await ctx.db.patchIf("pluginInstalls", install._id as Id<"pluginInstalls">, {
-            patch: { leaseUntil: Date.now(), status: current.status, updatedAt: ctx.now },
-            where: { generation },
-        });
-    });
-
+    // Takeover: the claim made above carries over, so an action started before this one writes nothing more and no other repair or
+    // uninstall starts while this one creates children. The action ends it with `finishInstall` or `markNeedsRepair`.
     return {
         existing,
-        generation,
+        generation: claimed,
         installId,
         kept: result.kept,
         linked: result.linked,
