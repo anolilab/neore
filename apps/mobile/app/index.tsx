@@ -1,7 +1,7 @@
 import { api } from "@neore/backend/api";
 import { Link, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, FlatList, Pressable, Text } from "react-native";
+import { AccessibilityInfo, Alert, FlatList, Platform, Pressable, Text, View } from "react-native";
 
 import { useAuth } from "@/auth/auth-state";
 import { forgetLastThread, lastChatToReopen } from "@/chat/last-thread-store";
@@ -9,6 +9,7 @@ import { canClaimLaunchReopen } from "@/chat/launch-reopen";
 import type { ThreadAction } from "@/chat/thread-actions";
 import { applyThreadAction, describeResult, shouldDropFromList, snoozeUntil } from "@/chat/thread-actions";
 import { ThreadListRow } from "@/chat/thread-list-row";
+import { isListed, markRemoved, splitRemoved } from "@/chat/thread-removals";
 import { keepListed, NO_SELECTION, selectAll, toggleSelected, without } from "@/chat/thread-selection";
 import type { BarAction } from "@/chat/thread-selection-bar";
 import { ThreadSelectionBar } from "@/chat/thread-selection-bar";
@@ -28,18 +29,8 @@ import { useHostStatuses } from "@/offline/use-host-statuses";
 /** Threads per request. The list asks for the next page when its end comes into view. */
 const PAGE_SIZE = 100;
 
-/** The list holds the active chats: the server sends archived ones too, and a copy saved by an older build may hold some. */
-const isListed = (thread: ThreadRow): boolean => thread.status !== "archived";
-
-const loadListedThreads = async (cache: Parameters<typeof loadCachedThreads>[0]): Promise<ThreadRow[]> => {
-    const rows = await loadCachedThreads(cache);
-
-    return rows.filter((row) => isListed(row));
-};
-
-/** The rows a read may show: a chat removed after the read started is left out, since the read saw it before it went. */
-const withoutRemoved = (rows: ThreadRow[], removedAt: ReadonlyMap<string, number>): ThreadRow[] =>
-    rows.filter((row) => (removedAt.get(row.id) ?? 0) <= row.syncedAt);
+/** Pages read at once when archived chats fill them: such a page adds no row to scroll to the end of, so the list would stall. */
+const MAX_PAGES_PER_LOAD = 5;
 
 const fetchThreadPage = async (cursor: string | null, startedAt: number): Promise<ThreadPage> => {
     const data = await getClient().query(api.chat.composite.getThreadListData, { paginationOpts: { cursor, numItems: PAGE_SIZE } });
@@ -52,21 +43,18 @@ const fetchThreadPage = async (cursor: string | null, startedAt: number): Promis
             // eslint-disable-next-line no-underscore-dangle -- `_id` is the Lunora document id, not a private field
             data.threads.page.filter((thread) => thread.lockedAt !== undefined && thread.lockedAt !== null).map((thread) => thread._id as string),
         ),
-        // The cursor below is the server's, whatever is left out here.
-        rows: data.threads.page
-            .filter((thread) => thread.status !== "archived")
-            .map((thread): ThreadRow => {
-                /* eslint-disable no-underscore-dangle -- `_id` and `_creationTime` are the Lunora document fields, not private ones */
-                return {
-                    id: thread._id,
-                    status: thread.status,
-                    syncedAt: startedAt,
-                    title: thread.title || "Untitled",
-                    updatedAt: thread.updatedAt ?? thread._creationTime,
-                    ...thread.runner === "host" && { runner: "host" as const },
-                };
-                /* eslint-enable no-underscore-dangle */
-            }),
+        rows: data.threads.page.map((thread): ThreadRow => {
+            /* eslint-disable no-underscore-dangle -- `_id` and `_creationTime` are the Lunora document fields, not private ones */
+            return {
+                id: thread._id,
+                status: thread.status,
+                syncedAt: startedAt,
+                title: thread.title || "Untitled",
+                updatedAt: thread.updatedAt ?? thread._creationTime,
+                ...thread.runner === "host" && { runner: "host" as const },
+            };
+            /* eslint-enable no-underscore-dangle */
+        }),
     };
 };
 
@@ -130,7 +118,7 @@ const ThreadList = () => {
 
         // The saved list paints first. Live rows replace it when they arrive, and a cached row never replaces a newer live one.
         const showCached = async () => {
-            const cached = await loadListedThreads(cache);
+            const cached = await loadCachedThreads(cache);
 
             if (!isCancelled) {
                 if (!hasLiveData.current && cached.length > 0) {
@@ -169,20 +157,19 @@ const ThreadList = () => {
                 case "page": {
                     // A complete list is the whole truth (the cache was just pruned to it). A partial first page is only
                     // the newest 100: the saved rows beyond it stay until later pages replace them.
-                    const read = result.page.isDone ? result.page.rows : combineFirstPage(result.page.rows, await loadListedThreads(cache));
+                    const read = result.page.isDone ? result.page.rows : combineFirstPage(result.page.rows, await loadCachedThreads(cache));
 
                     if (isCancelled) {
                         return;
                     }
 
-                    const shown = withoutRemoved(read, removedAt.current);
-                    const returned = read.filter((row) => !shown.includes(row)).map((row) => row.id);
+                    const { removed, shown } = splitRemoved(read, removedAt.current);
 
-                    if (returned.length > 0) {
+                    if (removed.length > 0) {
                         // The read was saved before the removal: take the removed chats out of the saved copy again.
                         await withCatch(
                             async () => {
-                                await cache?.forgetThreads(returned);
+                                await cache?.forgetThreads(removed);
                             },
                             () => undefined,
                         );
@@ -260,7 +247,7 @@ const ThreadList = () => {
         const startedAt = Date.now();
 
         const showPage = (read: ThreadPage) => {
-            const page = { ...read, rows: withoutRemoved(read.rows, removedAt.current) };
+            const page = { ...read, rows: splitRemoved(read.rows, removedAt.current).shown };
 
             setThreads((current) => {
                 const known = new Set(current.map((thread) => thread.id));
@@ -285,7 +272,20 @@ const ThreadList = () => {
         await withFinally(
             async () => {
                 await withCatch(async () => {
-                    showPage(await fetchThreadPage(cursor, startedAt));
+                    let from = cursor;
+
+                    for (let pagesRead = 0; pagesRead < MAX_PAGES_PER_LOAD; pagesRead += 1) {
+                        // eslint-disable-next-line no-await-in-loop -- each page's cursor comes from the one before it
+                        const page = await fetchThreadPage(from, startedAt);
+
+                        showPage(page);
+
+                        if (page.isDone || page.rows.some((row) => isListed(row))) {
+                            return;
+                        }
+
+                        from = page.continueCursor;
+                    }
                 }, showFailure);
             },
             () => {
@@ -294,10 +294,11 @@ const ThreadList = () => {
         );
     };
 
+    const listed = threads.filter((thread) => isListed(thread));
     // A refresh that removes a chat must not leave it picked: only the chats the list still holds count.
     const selection = keepListed(
         picked,
-        threads.map((thread) => thread.id),
+        listed.map((thread) => thread.id),
     );
 
     const runAction = async (action: ThreadAction) => {
@@ -313,31 +314,42 @@ const ThreadList = () => {
         if (shouldDropFromList(action) && result.done.length > 0) {
             const gone = new Set(result.done);
 
-            for (const id of gone) {
-                removedAt.current.set(id, Date.now());
-            }
+            markRemoved(removedAt.current, gone);
 
             setThreads((current) => current.filter((thread) => !gone.has(thread.id)));
             // A cache that cannot forget is pruned by the next complete list read.
             await withCatch(
                 async () => {
                     await cache?.forgetThreads(result.done);
-
-                    // A deleted chat is not the one to reopen on the next launch (an archived one still opens).
-                    if (userId && action.kind === "delete") {
-                        await Promise.all(result.done.map((threadId) => forgetLastThread({ threadId, userId })));
-                    }
                 },
                 () => undefined,
             );
+
+            // A deleted chat is not the one to reopen on the next launch (an archived one still opens).
+            if (userId && action.kind === "delete") {
+                await withCatch(
+                    async () => {
+                        await Promise.all(result.done.map((threadId) => forgetLastThread({ threadId, userId })));
+                    },
+                    () => undefined,
+                );
+            }
         }
 
         if (result.deletedCount !== undefined) {
             setRereadTick((tick) => tick + 1);
         }
 
+        const message = describeResult(action, result);
+
         setPicked((current) => without(current, result.done));
-        setActionNotice(describeResult(action, result));
+        setActionNotice(message);
+
+        if (Platform.OS === "ios") {
+            // Queued, so the new selected count read out after it does not cut the result short.
+            AccessibilityInfo.announceForAccessibilityWithOptions(message, { queue: true });
+        }
+
         setIsActing(false);
     };
 
@@ -363,36 +375,37 @@ const ThreadList = () => {
     };
 
     const isSelecting = selection.size > 0;
-    const syncedAt = threads.length === 0 ? undefined : Math.max(...threads.map((thread) => thread.syncedAt));
-    const notice = listNotice({ cacheChecked, isOffline, loadError, rowCount: threads.length });
+    const syncedAt = listed.length === 0 ? undefined : Math.max(...listed.map((thread) => thread.syncedAt));
+    const notice = listNotice({ cacheChecked, isOffline, loadError, rowCount: listed.length });
 
     return (
+        <View style={{ flex: 1 }}>
+            {actionNotice
+                ? (
+                <Text accessibilityRole="alert" style={{ padding: 16 }}>
+                    {actionNotice}
+                </Text>
+                )
+                : null}
+            {isSelecting
+                ? (
+                <ThreadSelectionBar
+                    count={selection.size}
+                    disabled={manageChats.disabled || isActing}
+                    onAction={onBarAction}
+                    onCancel={() => setPicked(NO_SELECTION)}
+                    onSelectAll={() => setPicked(selectAll(listed.map((thread) => thread.id)))}
+                    reason={manageChats.reason}
+                />
+                )
+                : null}
         <FlatList
-            data={threads}
+            data={listed}
             extraData={selection}
             keyExtractor={(thread) => thread.id}
             ListHeaderComponent={(
                 <>
                     <OfflineBanner syncedAt={syncedAt} />
-                    {actionNotice
-                        ? (
-                        <Text accessibilityRole="alert" style={{ padding: 16 }}>
-                            {actionNotice}
-                        </Text>
-                        )
-                        : null}
-                    {isSelecting
-                        ? (
-                        <ThreadSelectionBar
-                            count={selection.size}
-                            disabled={manageChats.disabled || isActing}
-                            onAction={onBarAction}
-                            onCancel={() => setPicked(NO_SELECTION)}
-                            onSelectAll={() => setPicked(selectAll(threads.map((thread) => thread.id)))}
-                            reason={manageChats.reason}
-                        />
-                        )
-                        : null}
                     {notice
                         ? (
                         <Text accessibilityRole="alert" style={{ padding: 16 }}>
@@ -441,6 +454,7 @@ const ThreadList = () => {
                 </ThreadListRow>
             )}
         />
+        </View>
     );
 };
 

@@ -24,7 +24,7 @@ describe(applyThreadAction, () => {
 
         const result = await applyThreadAction(client, { kind: "pin" }, ["a", "b"]);
 
-        expect(result).toStrictEqual({ done: ["a", "b"], failed: [], skipped: [] });
+        expect(result).toStrictEqual({ done: ["a", "b"], failed: [], skipped: [], unsent: [] });
         expect(mutation).toHaveBeenCalledTimes(2);
 
         for (const call of mutation.mock.calls) {
@@ -45,7 +45,7 @@ describe(applyThreadAction, () => {
 
         const result = await applyThreadAction(client, { kind: "snooze", until: 5 }, ["a", "b", "c"]);
 
-        expect(result).toStrictEqual({ done: ["a", "c"], failed: ["b"], skipped: [] });
+        expect(result).toStrictEqual({ done: ["a", "c"], failed: ["b"], skipped: [], unsent: [] });
     });
 
     it("sends the snooze time and one choice time with every thread, so the server orders them by the choice", async () => {
@@ -74,13 +74,17 @@ describe(applyThreadAction, () => {
 
         const result = await applyThreadAction(client, { kind: "snooze", until: 5 }, ["a", "b"]);
 
-        expect(result).toStrictEqual({ done: ["a"], failed: [], skipped: ["b"] });
+        expect(result).toStrictEqual({ done: ["a"], failed: [], skipped: ["b"], unsent: [] });
     });
 
-    it("stops at the request limit and leaves the chats it never reached as failed", async () => {
+    it("stops at the request limit: the chat that hit it failed, the ones after it were never sent, an earlier refusal stays failed", async () => {
         const { client, mutation } = fakeClient({
             mutation: async (_function: unknown, args: { threadId: string }) => {
-                if (args.threadId === "b") {
+                if (args.threadId === "a") {
+                    throw new Error("locked");
+                }
+
+                if (args.threadId === "c") {
                     throw Object.assign(new Error("Slow down"), { data: { code: "TOO_MANY_REQUESTS" } });
                 }
 
@@ -88,10 +92,10 @@ describe(applyThreadAction, () => {
             },
         });
 
-        const result = await applyThreadAction(client, { kind: "pin" }, ["a", "b", "c", "d"]);
+        const result = await applyThreadAction(client, { kind: "pin" }, ["a", "b", "c", "d", "e"]);
 
-        expect(result).toStrictEqual({ done: ["a"], failed: ["b", "c", "d"], isLimited: true, skipped: [] });
-        expect(mutation).toHaveBeenCalledTimes(2);
+        expect(result).toStrictEqual({ done: ["b"], failed: ["a", "c"], isLimited: true, skipped: [], unsent: ["d", "e"] });
+        expect(mutation).toHaveBeenCalledTimes(3);
     });
 
     it("archives through the update action, which is never queued", async () => {
@@ -109,7 +113,7 @@ describe(applyThreadAction, () => {
 
         const result = await applyThreadAction(client, { kind: "delete" }, ["a", "b"]);
 
-        expect(result).toStrictEqual({ done: ["a", "b"], failed: [], skipped: [] });
+        expect(result).toStrictEqual({ done: ["a", "b"], failed: [], skipped: [], unsent: [] });
         expect(mutation).toHaveBeenCalledTimes(1);
         expect(mutation.mock.calls[0]?.[1]).toStrictEqual({ threadIds: ["a", "b"] });
     });
@@ -122,6 +126,7 @@ describe(applyThreadAction, () => {
             done: [],
             failed: ["a", "b"],
             skipped: [],
+            unsent: [],
         });
     });
 
@@ -132,42 +137,42 @@ describe(applyThreadAction, () => {
             },
         });
 
-        expect(await applyThreadAction(client, { kind: "delete" }, ["a", "b"])).toStrictEqual({ done: [], failed: ["a", "b"], skipped: [] });
+        expect(await applyThreadAction(client, { kind: "delete" }, ["a", "b"])).toStrictEqual({ done: [], failed: ["a", "b"], skipped: [], unsent: [] });
     });
 });
 
 describe(describeResult, () => {
     it("says what was done when every thread was", () => {
-        expect(describeResult({ kind: "pin" }, { done: ["a", "b", "c"], failed: [], skipped: [] })).toBe("Pinned 3 chats.");
-        expect(describeResult({ kind: "delete" }, { done: ["a"], failed: [], skipped: [] })).toBe("Deleted 1 chat.");
+        expect(describeResult({ kind: "pin" }, { done: ["a", "b", "c"], failed: [], skipped: [], unsent: [] })).toBe("Pinned 3 chats.");
+        expect(describeResult({ kind: "delete" }, { done: ["a"], failed: [], skipped: [], unsent: [] })).toBe("Deleted 1 chat.");
     });
 
     it("says how many were done when only some were", () => {
-        expect(describeResult({ kind: "archive" }, { done: ["a", "b"], failed: ["c"], skipped: [] })).toBe("Archived 2 of 3 chats. 1 could not be changed.");
+        expect(describeResult({ kind: "archive" }, { done: ["a", "b"], failed: ["c"], skipped: [], unsent: [] })).toBe("Archived 2 of 3 chats. 1 could not be changed.");
     });
 
     it("says so when none could be changed", () => {
-        expect(describeResult({ kind: "unpin" }, { done: [], failed: ["a", "b"], skipped: [] })).toBe("Could not change 2 chats.");
+        expect(describeResult({ kind: "unpin" }, { done: [], failed: ["a", "b"], skipped: [], unsent: [] })).toBe("Could not change 2 chats.");
     });
 
     it("says that choices were dropped for a newer one made elsewhere", () => {
-        expect(describeResult({ kind: "snooze", until: 1 }, { done: ["a"], failed: [], skipped: ["b"] })).toBe(
+        expect(describeResult({ kind: "snooze", until: 1 }, { done: ["a"], failed: [], skipped: ["b"], unsent: [] })).toBe(
             "Snoozed 1 of 2 chats. 1 already changed on another device.",
         );
-        expect(describeResult({ kind: "unsnooze" }, { done: [], failed: [], skipped: ["a"] })).toBe("1 already changed on another device.");
+        expect(describeResult({ kind: "unsnooze" }, { done: [], failed: [], skipped: ["a"], unsent: [] })).toBe("1 already changed on another device.");
     });
 
     it("says that the request limit stopped the batch, and how many were not sent", () => {
-        expect(describeResult({ kind: "pin" }, { done: ["a"], failed: ["b", "c"], isLimited: true, skipped: [] })).toBe(
-            "Pinned 1 of 3 chats. Too many changes at once: 2 not sent. Try again in a minute.",
+        expect(describeResult({ kind: "pin" }, { done: ["a"], failed: ["b"], isLimited: true, skipped: [], unsent: ["c", "d"] })).toBe(
+            "Pinned 1 of 4 chats. 1 could not be changed. Too many changes at once: 2 not sent. Try again in a minute.",
         );
-        expect(describeResult({ kind: "pin" }, { done: [], failed: ["a"], isLimited: true, skipped: [] })).toBe(
-            "Too many changes at once: 1 not sent. Try again in a minute.",
+        expect(describeResult({ kind: "pin" }, { done: [], failed: ["a"], isLimited: true, skipped: [], unsent: [] })).toBe(
+            "1 could not be changed. Too many changes at once. Try again in a minute.",
         );
     });
 
     it("says how many a delete removed when it removed fewer than asked", () => {
-        expect(describeResult({ kind: "delete" }, { deletedCount: 1, done: [], failed: ["a", "b"], skipped: [] })).toBe(
+        expect(describeResult({ kind: "delete" }, { deletedCount: 1, done: [], failed: ["a", "b"], skipped: [], unsent: [] })).toBe(
             "Deleted 1 of 2 chats. The list is being read again to show which remain.",
         );
     });

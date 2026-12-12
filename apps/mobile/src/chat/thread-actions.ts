@@ -19,8 +19,8 @@ export type ThreadAction
 
 /**
  * The threads an action finished with, and the ones it did not. `skipped` are snooze or wake choices the server dropped because a
- * newer one (made on another device) was already stored. `isLimited` says the server's request limit stopped the batch: the chats
- * it never reached are in `failed`. `deletedCount` is set when a delete answered with fewer chats than were asked for: which ones
+ * newer one (made on another device) was already stored. `isLimited` says the server's request limit stopped the batch: the chat
+ * that hit it is in `failed`, and the chats after it, never sent, are in `unsent`. `deletedCount` is set when a delete answered with fewer chats than were asked for: which ones
  * remain is not known, so none is in `done` and the list should be read again.
  */
 export interface ActionResult {
@@ -29,6 +29,7 @@ export interface ActionResult {
     failed: string[];
     isLimited?: boolean;
     skipped: string[];
+    unsent: string[];
 }
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -106,7 +107,7 @@ const applyToOne = async (
 /**
  * Applies one action to the picked threads, one at a time, so one refusal (a locked chat, a chat gone since the list was read)
  * leaves the others done. The server's request limit stops the batch instead: the rest would be refused the same way, so they are
- * left unsent and come back as failed. Delete is one request for all of them: the server says how many it deleted, not which.
+ * left unsent. Delete is one request for all of them: the server says how many it deleted, not which.
  */
 export const applyThreadAction = async (
     client: ThreadActionClient,
@@ -119,20 +120,20 @@ export const applyThreadAction = async (
             const answer = await client.mutation(api.chat.functions.deleteThreads, { threadIds: [...threadIds] }, { onlineOnly: true });
 
             if (!answer.success) {
-                return { done: [], failed: [...threadIds], skipped: [] };
+                return { done: [], failed: [...threadIds], skipped: [], unsent: [] };
             }
 
             if (answer.deletedCount < threadIds.length) {
-                return { deletedCount: answer.deletedCount, done: [], failed: [...threadIds], skipped: [] };
+                return { deletedCount: answer.deletedCount, done: [], failed: [...threadIds], skipped: [], unsent: [] };
             }
 
-            return { done: [...threadIds], failed: [], skipped: [] };
+            return { done: [...threadIds], failed: [], skipped: [], unsent: [] };
         } catch {
-            return { done: [], failed: [...threadIds], skipped: [] };
+            return { done: [], failed: [...threadIds], skipped: [], unsent: [] };
         }
     }
 
-    const result: ActionResult = { done: [], failed: [], skipped: [] };
+    const result: ActionResult = { done: [], failed: [], skipped: [], unsent: [] };
 
     for (const [index, threadId] of threadIds.entries()) {
         try {
@@ -143,7 +144,8 @@ export const applyThreadAction = async (
         } catch (error) {
             if (isRateLimited(error)) {
                 result.isLimited = true;
-                result.failed.push(...threadIds.slice(index));
+                result.failed.push(threadId);
+                result.unsent.push(...threadIds.slice(index + 1));
 
                 break;
             }
@@ -168,36 +170,35 @@ const chats = (count: number): string => `${String(count)} ${count === 1 ? "chat
 
 /** What to tell the person once an action ran, such as that 2 of 3 chats were pinned and 1 was not. */
 export const describeResult = (action: ThreadAction, result: ActionResult): string => {
-    const total = result.done.length + result.failed.length + result.skipped.length;
+    const total = result.done.length + result.failed.length + result.skipped.length + result.unsent.length;
 
     if (result.deletedCount !== undefined) {
         return `Deleted ${String(result.deletedCount)} of ${chats(total)}. The list is being read again to show which remain.`;
     }
 
-    const notes: string[] = [];
-
-    if (result.skipped.length > 0) {
-        notes.push(`${String(result.skipped.length)} already changed on another device.`);
-    }
-
-    if (result.isLimited) {
-        notes.push(`Too many changes at once: ${String(result.failed.length)} not sent. Try again in a minute.`);
-    } else if (result.failed.length > 0 && result.done.length > 0) {
-        notes.push(`${String(result.failed.length)} could not be changed.`);
-    }
-
-    if (result.done.length === 0 && !result.isLimited && result.skipped.length === 0) {
+    if (result.done.length === 0 && result.skipped.length === 0 && !result.isLimited) {
         return `Could not change ${chats(total)}.`;
     }
 
-    if (result.done.length === 0) {
-        return notes.join(" ");
+    const parts: string[] = [];
+
+    if (result.done.length > 0) {
+        parts.push(result.done.length === total ? `${PAST[action.kind]} ${chats(total)}.` : `${PAST[action.kind]} ${String(result.done.length)} of ${chats(total)}.`);
     }
 
-    const head
-        = result.done.length === total ? `${PAST[action.kind]} ${chats(total)}.` : `${PAST[action.kind]} ${String(result.done.length)} of ${chats(total)}.`;
+    if (result.skipped.length > 0) {
+        parts.push(`${String(result.skipped.length)} already changed on another device.`);
+    }
 
-    return [head, ...notes].join(" ");
+    if (result.failed.length > 0) {
+        parts.push(`${String(result.failed.length)} could not be changed.`);
+    }
+
+    if (result.isLimited) {
+        parts.push(`Too many changes at once${result.unsent.length > 0 ? `: ${String(result.unsent.length)} not sent` : ""}. Try again in a minute.`);
+    }
+
+    return parts.join(" ");
 };
 
 /** Whether the action takes the thread out of the list, so the screen and the saved copy drop it. */
