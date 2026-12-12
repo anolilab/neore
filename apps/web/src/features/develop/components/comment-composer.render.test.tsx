@@ -30,22 +30,24 @@ const form = (overrides: Partial<Parameters<typeof ComposerForm>[0]> = {}) => (
 );
 
 describe("ComposerForm", () => {
-    it("keeps focus in the editor when the control it would give focus to is disabled by a save under way", () => {
+    it("keeps focus on Save, which stays focusable, when a save disables the control it would give focus to", () => {
         render(form({ pending: true, takeFocus: () => "save" }));
 
-        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
-        expect(document.activeElement).not.toBe(document.body);
+        const save = screen.getByRole("button", { name: "Save" });
 
-        expect(document.activeElement?.tagName).toBe("FORM");
+        expect(save.getAttribute("aria-disabled")).toBe("true");
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(save);
     });
 
-    it("hands focus to the replacement when the form itself held it as the form goes", () => {
-        const onRelease = vi.fn();
-        const { unmount } = render(form({ onRelease, pending: true, takeFocus: () => "save" }));
+    it("moves focus from the text area to Save when a save starts", () => {
+        const { rerender } = render(form());
 
-        unmount();
+        screen.getByRole("textbox").focus();
+        rerender(form({ pending: true }));
 
-        expect(onRelease).toHaveBeenCalledWith("textarea");
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Save" }));
     });
 
     it("links a save error to the field, so it is read with the field", () => {
