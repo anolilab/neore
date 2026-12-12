@@ -138,7 +138,7 @@ describe("stopRun", () => {
         expect(await fieldOf(threadId, "status")).toBe("running");
     });
 
-    it("asks a group chat's turn to start no further speaker", async () => {
+    it("refuses a run in a group chat and stops nothing, since the turn would start its next speaker", async () => {
         const threadId = await run(
             async (context) =>
                 await context.db.insert("threads", {
@@ -151,11 +151,27 @@ describe("stopRun", () => {
         );
         const streamId = await insertStream(threadId, "streaming");
 
-        await expect(stopAs(OWNER, { streamId, threadId })).resolves.toStrictEqual({ stopped: true });
+        await expect(stopAs(OWNER, { streamId, threadId })).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await fieldOf(streamId, "status")).toBe("streaming");
+        expect(await fieldOf(threadId, "groupChat")).toStrictEqual({ mode: "round-robin", participants: [] });
+    });
 
-        const groupChat = await fieldOf(threadId, "groupChat");
+    it("refuses a run while an app edit is generating in the thread", async () => {
+        const threadId = await runningThread();
+        const streamId = await insertStream(threadId, "streaming");
 
-        expect(groupChat).toMatchObject({ stopRequestedAt: expect.any(Number) });
+        await run(async (context) => {
+            await context.db.insert("streamingMessages", {
+                order: 1,
+                state: { kind: "streaming", lastHeartbeat: Date.now() },
+                stateKind: "streaming",
+                stepOrder: 0,
+                threadId,
+            });
+        });
+
+        await expect(stopAs(OWNER, { streamId, threadId })).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await fieldOf(streamId, "status")).toBe("streaming");
     });
 
     it("stops nothing for an id that is not a run of this thread", async () => {

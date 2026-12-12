@@ -740,7 +740,7 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
     },
     {
         description:
-            "Stops the run that `streamId` names (the `streamId` that `POST /chat` returns) and keeps the text it wrote so far as the reply. A run that has already ended stops nothing and answers `stopped: false`, so a late retry never stops a newer run of the thread. While another reply is live in the same thread the stop answers `409 conflict` and stops neither; retry once that reply has ended. In a group chat no further speaker starts after it.",
+            "Stops the run that `streamId` names (the `streamId` that `POST /chat` returns) and keeps the text it wrote so far as the reply. A run that has already ended stops nothing and answers `stopped: false`, so a late retry never stops a newer run of the thread. While another reply is live in the same thread the stop answers `409 conflict` and stops neither; retry once that reply has ended. A group chat answers `409 conflict` too: stop its turn from the app.",
         handler: async (input) => {
             const threadId = idParameter(input, "threadId") as Id<"threads">;
             const streamId = idParameter(input, "streamId");
@@ -767,7 +767,7 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         mayRefuseHostThread: true,
         mcp: [
             {
-                description: `Stop a run that is stuck or no longer wanted. Pass the thread's id and the run's streamId. Only that run stops: if it already ended, nothing is stopped and the answer is stopped: false, so a retry is safe. A thread that runs on a paired computer answers host_thread_read_only, and a run while another reply is running in the thread answers conflict. ${USER_DATA_NOTE}`,
+                description: `Stop a run that is stuck or no longer wanted. Pass the thread's id and the run's streamId. Only that run stops: if it already ended, nothing is stopped and the answer is stopped: false, so a retry is safe. A thread that runs on a paired computer answers host_thread_read_only, and a run while another reply is running in the thread, or in a group chat, answers conflict. ${USER_DATA_NOTE}`,
                 tool: "stop_run",
             },
         ],

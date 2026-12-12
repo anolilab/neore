@@ -346,7 +346,8 @@ export const stopActiveForThread = internalMutation
         // Settling a stopped run finds its pending row by turn order (`finishStoppedReply`), and a steered run moves to another
         // message's order: with a second live run it could take that run's row, so a stop by run id is refused while one is.
         // Checked here, in the stop's own transaction.
-        if (namedRun !== undefined && live.some((stream) => stream._id !== namedRun._id)) {
+        // An app edit generates through `streamingMessages` at its prompt's order, so it counts as another reply too.
+        if (namedRun !== undefined && (live.some((stream) => stream._id !== namedRun._id) || (await hasLiveEdit(ctx, args.threadId as Id<"threads">)))) {
             throw new LunoraError("CONFLICT", "Another reply is running in this thread. Stop them from the app.");
         }
 
