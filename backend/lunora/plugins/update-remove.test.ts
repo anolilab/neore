@@ -142,4 +142,31 @@ describe("an update that removes a child", () => {
         });
         expect(await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: intentId } }))).toBeNull();
     });
+
+    it("deletes the link before the skill row, so a failed link delete leaves the skill and its history", async () => {
+        const { generation, installId, skillId } = await installed();
+
+        await run(
+            async (context) =>
+                await context.db.insert("skillHistory", { changeType: "edit", createdAt: 1, instructions: "i", skillId, userId: OWNER, version: 1 }),
+        );
+
+        await expect(
+            run(async (context) => {
+                const remove = context.db.delete.bind(context.db);
+
+                context.db.delete = async (table: string, id: string) => {
+                    if (table === "pluginItems") {
+                        throw new Error("link delete failed");
+                    }
+
+                    return await remove(table, id);
+                };
+
+                return await context.runMutation(removeChild, { entryKey: "skill:analyst", generation, installId, userId: OWNER });
+            }),
+        ).rejects.toThrow("link delete failed");
+
+        expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }))).not.toBeNull();
+    });
 });

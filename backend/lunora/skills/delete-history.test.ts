@@ -6,6 +6,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import schema from "../schema";
+import { eraseSkillsForUser } from "./gdpr";
 import { deleteSkillRows, HISTORY_PAGE, purgeSkillHistory } from "./functions";
 
 const OWNER = "owner-a";
@@ -129,5 +130,60 @@ describe("deleting a skill with a long history", () => {
         await harness.run(async (context: any) => await deleteSkillRows(context, skillId, OWNER));
 
         expect(await historyOf(skillId)).toBe(0);
+    });
+
+    it("deletes the skill row last, after the caller's own global write", async () => {
+        const skillId = await seed();
+        const order: string[] = [];
+
+        await harness.run(async (context: any) => {
+            const remove = context.db.delete.bind(context.db);
+
+            context.db.delete = async (table: string, id: string) => {
+                order.push(table);
+
+                return await remove(table, id);
+            };
+
+            await deleteSkillRows(context, skillId, OWNER, {
+                beforeSkillDelete: async () => {
+                    order.push("caller");
+                },
+            });
+        });
+
+        expect(order.slice(-2)).toStrictEqual(["caller", "skills"]);
+    });
+
+    it("keeps the skill and its revisions deleted together when the caller's write throws", async () => {
+        const skillId = await seed();
+
+        await expect(
+            harness.run(async (context: any) => {
+                await deleteSkillRows(context, skillId, OWNER, {
+                    beforeSkillDelete: async () => {
+                        throw new Error("link delete failed");
+                    },
+                });
+            }),
+        ).rejects.toThrow("link delete failed");
+
+        expect(await harness.run(async (context: any) => await context.db.skills.findFirst({ where: { _id: skillId } }))).not.toBeNull();
+        expect(await historyOf(skillId)).toBe(REVISIONS);
+    });
+
+    it("erases a revision of the user whose skill is gone, by its author", async () => {
+        const stranded = await harness.run(async (context: any) => {
+            const id = await context.db.insert("skills", { description: "d", instructions: "i", name: "Gone", slug: "gone", userId: OWNER });
+
+            await context.db.insert("skillHistory", { changeType: "edit", createdAt: 1, instructions: "secret", skillId: id, userId: OWNER, version: 1 });
+            await context.db.delete("skills", id);
+
+            return id;
+        });
+
+        await harness.run(async (context: any) => await eraseSkillsForUser(context, OWNER));
+
+        expect(await historyOf(stranded)).toBe(0);
     });
 });

@@ -47,9 +47,22 @@ export const refuseWhileMerging = async (ctx: Pick<QueryCtx, "db">, userId: stri
     }
 };
 
-/** The check after a claim wrote its lease: a marker now set takes the lease back (`undo` takes the claim back) and refuses. */
+/**
+ * The check after a claim wrote its lease: a marker now set takes the lease back (`undo` takes the claim back) and refuses. A check that
+ * throws takes the claim back too, so a failed read never leaves the install held by work that never started.
+ */
 export const releaseWhileMerging = async (ctx: Pick<QueryCtx, "db">, userId: string, undo: () => Promise<void>): Promise<void> => {
-    if (!(await isAccountMerging(ctx, userId, Date.now()))) {
+    let merging: boolean;
+
+    try {
+        merging = await isAccountMerging(ctx, userId, Date.now());
+    } catch (error) {
+        await undo();
+
+        throw error;
+    }
+
+    if (!merging) {
         return;
     }
 

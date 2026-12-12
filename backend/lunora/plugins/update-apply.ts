@@ -663,7 +663,14 @@ export const removeChild = internalMutation
                     return false;
                 }
 
-                await deleteSkillRows(ctx, skill._id as Id<"skills">, args.userId);
+                // The link goes inside, just before the skill row: that row is the mutation's last global write.
+                await deleteSkillRows(ctx, skill._id as Id<"skills">, args.userId, {
+                    beforeSkillDelete: async () => {
+                        await ctx.db.delete("pluginItems", link._id as Id<"pluginItems">);
+                    },
+                });
+
+                return true;
             }
         } else if (link.kind === "trigger") {
             const trigger = await ctx.db
@@ -781,8 +788,9 @@ const groupThreadHash = async (thread: Doc<"threads">, keyById: ReadonlyMap<stri
     );
 
 /** Whether the owner changed a group chat since the plugin made it: its hashed fields, or a custom system prompt (a plugin group never sets one). */
+/** A custom system prompt or a published chat (a shared link that must keep working) is the owner's change, whatever the hash says. */
 const groupThreadEdited = async (thread: Doc<"threads">, link: Doc<"pluginItems">, keyById: ReadonlyMap<string, string>): Promise<boolean> =>
-    thread.customSystemPrompt !== undefined || (await groupThreadHash(thread, keyById)) !== link.contentHash;
+    thread.customSystemPrompt !== undefined || thread.isPublic === true || (await groupThreadHash(thread, keyById)) !== link.contentHash;
 
 /** The group thread a marker names, if it is the owner's. */
 const groupThreadFor = async (ctx: Pick<MutationCtx, "db">, installId: string, entryKey: string, userId: string) => {

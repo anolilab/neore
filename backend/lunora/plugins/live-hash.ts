@@ -84,9 +84,9 @@ export const liveHashOf = async (
         return "missing";
     }
 
-    // A plugin group never sets a custom system prompt, so one is the owner's edit; no stored hash equals this, which is how the
-    // update and repair paths already treat it.
-    if (thread.customSystemPrompt !== undefined) {
+    // A plugin group never sets a custom system prompt or publishes itself, so either is the owner's change; no stored hash equals this,
+    // which is how the update and repair paths already treat it.
+    if (thread.customSystemPrompt !== undefined || thread.isPublic === true) {
         return "edited";
     }
 

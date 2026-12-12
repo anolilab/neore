@@ -14,6 +14,8 @@ export interface PreviewChild {
     entryKey: string;
     /** A group chat that has a message or a pin: an update that drops it keeps it. */
     hasMessages: boolean;
+    /** A skill that removal keeps (rated, or named by a group chat): an update that drops it detaches it instead of deleting it. */
+    keptOnRemoval: boolean;
     kind: ChildKind;
     timezone: string;
     title: string;
@@ -72,6 +74,8 @@ const describeStep = (
         case "delete": {
             if (child?.kind === "group" && child.hasMessages) {
                 reasons.push("Kept and taken out of the plugin: it has messages or pins.");
+            } else if (child?.kind === "skill" && child.keptOnRemoval) {
+                reasons.push("Kept as yours and taken out of the plugin: it has ratings or a group chat uses it.");
             } else if (replaced) {
                 reasons.push(`Removed: the new version has a ${entry.kind} under this key.`);
             } else if (child?.kind === "group") {
@@ -155,8 +159,11 @@ export const describeUpdate = (
     downgrade: boolean,
 ): { plan: PreviewStep[]; replaces: PreviewStep[] } => {
     const steps = plan.map((step) => describeStep(step, entries, children));
-    // A group that has messages or pins is kept by a delete step, so a downgrade does not replace it.
-    const kept = (step: PreviewStep): boolean => children.some((child) => child.entryKey === step.entryKey && child.kind === "group" && child.hasMessages);
+    // A group with messages or pins, or a skill that is rated or used by a group chat, is kept by a delete step, so a downgrade does not replace it.
+    const kept = (step: PreviewStep): boolean =>
+        children.some(
+            (child) => child.entryKey === step.entryKey && (child.kind === "group" ? child.hasMessages : child.kind === "skill" && child.keptOnRemoval),
+        );
 
     return {
         plan: steps,

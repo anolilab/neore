@@ -10,6 +10,7 @@ const child = (extra: Partial<PreviewChild>): PreviewChild => {
         currentHash: "h",
         entryKey: "group:panel",
         hasMessages: false,
+        keptOnRemoval: false,
         kind: "group",
         timezone: "",
         title: "Panel",
@@ -35,6 +36,23 @@ describe("describeUpdate: a delete of a group whose key now holds another kind",
         const { plan, replaces } = describeUpdate([{ action: "delete", entryKey: "group:panel" }], skillAtGroupKey, [child({})], true);
 
         expect(plan[0]?.reason).toContain("Removed");
+        expect(replaces).toHaveLength(1);
+    });
+});
+
+describe("describeUpdate: a dropped skill that removal keeps", () => {
+    const skill = child({ entryKey: "skill:a", keptOnRemoval: true, kind: "skill" });
+
+    it("says kept and does not list it as replaced on a downgrade", () => {
+        const { plan, replaces } = describeUpdate([{ action: "delete", entryKey: "skill:a" }], [], [skill], true);
+
+        expect(plan[0]?.reason).toContain("Kept as yours");
+        expect(replaces).toStrictEqual([]);
+    });
+
+    it("still lists a skill that removal deletes", () => {
+        const { replaces } = describeUpdate([{ action: "delete", entryKey: "skill:a" }], [], [{ ...skill, keptOnRemoval: false }], true);
+
         expect(replaces).toHaveLength(1);
     });
 });

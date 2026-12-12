@@ -7,7 +7,7 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { internalQuery } from "../_generated/server";
 import { walkIndexSteps } from "../chat/group/skill-index-backfill";
@@ -15,6 +15,7 @@ import { authAction, rateLimit } from "../lib/crpc";
 import { requirePluginFeature } from "./gate";
 import { requireOwnerShard } from "./owner-shard";
 import { hasRatings } from "./set-aside";
+import { groupUsing } from "./set-aside-settle";
 import { rethrowUnlessGone } from "./uninstall-action";
 import { childOps, importFailure } from "./install-ops";
 import { assertSelectionImportable, BundleImportError, runBundleImport } from "../skills/bundle-plan";
@@ -71,6 +72,8 @@ export const loadInstalledForUpdate = internalQuery
                         entryKey: v.string(),
                         /** A group chat child with a message or a pin: an update that drops it keeps it. */
                         hasMessages: v.boolean(),
+                        /** A skill that removal keeps, detached: it has ratings or a group chat uses it. */
+                        keptOnRemoval: v.boolean(),
                         kind: vPluginItemKind,
                         timezone: v.string(),
                         /** The child's name as it is now (empty for a missing row), for the preview. */
@@ -113,6 +116,8 @@ export const loadInstalledForUpdate = internalQuery
 
         const skillKeys: SkillKeyCache = new Map();
         const skills = await pluginSkillsByKey(ctx, installId);
+        // The group-chat scan behind `keptOnRemoval`, read once for every skill.
+        const scanned: { threads?: Doc<"threads">[] } = {};
 
         // Every skill of the install is known before the first group chat is hashed, so a group's participants never read a skill.
         for (const [entryKey, skill] of skills) {
@@ -160,6 +165,14 @@ export const loadInstalledForUpdate = internalQuery
             let title = link.kind === "skill" ? (skills.get(link.entryKey)?.name ?? "") : "";
             let webhookScheme = "";
             let hasMessages = false;
+            let keptOnRemoval = false;
+
+            // The predicates `removeChild` keeps a skill on.
+            const linkedSkill = link.kind === "skill" ? skills.get(link.entryKey) : undefined;
+
+            if (linkedSkill) {
+                keptOnRemoval = (await groupUsing(ctx, linkedSkill._id as string, args.userId, scanned)) || (await hasRatings(ctx, linkedSkill._id));
+            }
 
             if (link.kind === "trigger") {
                 const trigger = await ctx.db
@@ -202,6 +215,7 @@ export const loadInstalledForUpdate = internalQuery
                 currentHash,
                 entryKey: link.entryKey,
                 hasMessages,
+                keptOnRemoval,
                 kind: link.kind,
                 timezone,
                 title,

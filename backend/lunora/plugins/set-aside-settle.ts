@@ -3,7 +3,7 @@
  * `set-aside.ts` (which every detach path imports, `lib/account-merge.ts` among them) because they pull in the skills module and the entry hash.
  */
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { indexedGroupNames } from "../chat/group/skill-index";
 import { THREADS_PER_STEP } from "../chat/group/skill-index-backfill";
 import { patchRow } from "../lib/patch";
@@ -41,18 +41,25 @@ export const restoreSetAsideSkill = async (ctx: Context, skill: Doc<"skills">, l
 };
 
 /** A group chat of the owner that names the skill as a participant or synthesizer, if any. Too many conversations to scan counts as a user. */
-export const groupUsing = async (ctx: Context, skillId: string, userId: string): Promise<boolean> => {
-    // An owner whose group-chat index is complete is answered from it, however many chats they have; otherwise the bounded scan.
+export const groupUsing = async (ctx: Pick<QueryCtx, "db">, skillId: string, userId: string, scanned?: { threads?: Doc<"threads">[] }): Promise<boolean> => {
+    // An owner whose group-chat index is complete is answered from it, however many chats they have; otherwise the bounded scan. A
+    // caller checking several skills passes `scanned`, so the scan's chats are read once for all of them.
     const indexed = await indexedGroupNames(ctx, userId, skillId);
 
     if (indexed !== undefined) {
         return indexed;
     }
 
-    const threads = await ctx.db
-        .query("threads")
-        .withIndex("by_user_and_updatedAt", (q) => q.eq("userId", userId))
-        .take(GROUP_SCAN_LIMIT);
+    const threads =
+        scanned?.threads ??
+        (await ctx.db
+            .query("threads")
+            .withIndex("by_user_and_updatedAt", (q) => q.eq("userId", userId))
+            .take(GROUP_SCAN_LIMIT));
+
+    if (scanned) {
+        scanned.threads = threads;
+    }
 
     return (
         threads.length >= GROUP_SCAN_LIMIT ||

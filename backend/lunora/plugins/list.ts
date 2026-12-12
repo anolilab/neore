@@ -8,6 +8,7 @@
 import { LunoraError, v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
+import type { QueryCtx } from "../_generated/server";
 import { authQuery } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { vPluginInstallStatus, vPluginItemKind, vPluginItemState } from "./validators";
@@ -15,8 +16,8 @@ import { vPluginInstallStatus, vPluginItemKind, vPluginItemState } from "./valid
 /** Installs a page returns at most. Each one costs a read of its links, so the page stays inside one invocation's D1 budget. */
 const MAX_PAGE = 25;
 const DEFAULT_PAGE = 20;
-/** Links an install is read up to. A file holds a handful of items, so this is a ceiling, not a page size. */
-const LINK_LIMIT = 100;
+/** Links a read takes a page. An install's links are all read, a page at a time: repeated updates can leave more than a file holds. */
+const LINK_PAGE = 100;
 
 const vCounts = v.object({
     /** Links the install gave up on after an update or removal kept the child: not counted in the kinds. */
@@ -74,6 +75,26 @@ const countsOf = (links: ReadonlyArray<LinkRow>) => {
     return counts;
 };
 
+const readLinks = async (ctx: { db: QueryCtx["db"] }, installId: string, cursor: string | null) =>
+    await ctx.db.pluginItems.findMany({ consistency: "primary", cursor, limit: LINK_PAGE, where: { installId } });
+
+const allLinks = async (ctx: { db: QueryCtx["db"] }, installId: string) => {
+    const links = [];
+    let cursor: string | null = null;
+
+    for (;;) {
+        const result: Awaited<ReturnType<typeof readLinks>> = await readLinks(ctx, installId, cursor);
+
+        links.push(...result.page);
+
+        if (result.isDone || !result.continueCursor) {
+            return links;
+        }
+
+        cursor = result.continueCursor;
+    }
+};
+
 const summary = (install: InstallRow, links: ReadonlyArray<LinkRow>) => {
     return {
         counts: countsOf(links),
@@ -102,11 +123,7 @@ export const listPlugins = authQuery
         const installs = [];
 
         for (const install of result.page) {
-            const { page: links } = await ctx.db.pluginItems.findMany({
-                consistency: "primary",
-                limit: LINK_LIMIT,
-                where: { installId: install._id as string },
-            });
+            const links = await allLinks(ctx, install._id as string);
 
             // As `getPlugin`: a link the merge has not moved yet still names the other account and is not counted.
             installs.push(
@@ -153,11 +170,7 @@ export const getPlugin = authQuery
             throw new LunoraError("NOT_FOUND", "Plugin not found");
         }
 
-        const { page: links } = await ctx.db.pluginItems.findMany({
-            consistency: "primary",
-            limit: LINK_LIMIT,
-            where: { installId: install._id as string },
-        });
+        const links = await allLinks(ctx, install._id as string);
 
         const own = links.filter((link) => link.userId === userId);
 

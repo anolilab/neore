@@ -973,7 +973,7 @@ describe("uninstall", () => {
         let remaining = begun.pendingSkills;
         let removed = 0;
 
-        for (let call = 0; call < 10; call += 1) {
+        for (let call = 0; call < 20; call += 1) {
             const finished = await run(
                 async (context) => await finishUninstallRows(context, begun.installId, begun.generation, { pendingSkills: remaining, settled: call > 0 }),
             );
@@ -989,8 +989,10 @@ describe("uninstall", () => {
             expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }))).not.toBeNull();
         }
 
-        // Three calls of three skills, one for the links, then one for the slot and the install.
-        expect(answers).toEqual([true, true, true, true, false]);
+        // A call a skill (the skill row is the last global write of each), one for the links, then one for the slot and the install.
+        expect(answers).toHaveLength(11);
+        expect(answers.slice(0, 10).every(Boolean)).toBe(true);
+        expect(answers[10]).toBe(false);
         expect(removed).toBe(9);
 
         for (const skillId of skillIds) {

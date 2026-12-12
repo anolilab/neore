@@ -123,24 +123,27 @@ describe("install steps", () => {
     });
 
     it("sets the lease from the clock, not from the start time the composed mutation inherited", async () => {
-        const row = await run(async (context) => {
-            // The action prepared for a while before it claimed the lease.
-            const later = Date.now() + 120_000;
+        const startedAt = 1_800_000_000_000;
+        const later = startedAt + 120_000;
 
-            vi.useFakeTimers({ now: later, toFake: ["Date"] });
+        vi.useFakeTimers({ now: startedAt, toFake: ["Date"] });
 
-            try {
-                const created = await context.runMutation(createInstallRow, start);
+        let created: { installId: string };
 
-                return { created, later, startedAt: context.now as number };
-            } finally {
-                vi.useRealTimers();
-            }
-        });
-        const install = await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: row.created.installId } }));
+        try {
+            created = await run(async (context) => {
+                // The action prepared for a while before it claimed the lease.
+                vi.setSystemTime(later);
 
-        expect(row.later).toBeGreaterThan(row.startedAt + 100_000);
-        expect(install.leaseUntil).toBe(row.later + LEASE_MS);
+                return await context.runMutation(createInstallRow, start);
+            });
+        } finally {
+            vi.useRealTimers();
+        }
+
+        const install = await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: created.installId } }));
+
+        expect(install.leaseUntil).toBe(later + LEASE_MS);
     });
 
     it("deletes the slot with the install on a rollback", async () => {

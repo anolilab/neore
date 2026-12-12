@@ -153,4 +153,19 @@ describe("listPlugins and getPlugin", () => {
         await expect(as(OWNER).query(get, { pluginSlug: "theirs" } as never)).rejects.toThrow("not found");
         await expect(as(OWNER).query(get, {} as never)).rejects.toThrow("not both");
     });
+
+    it("reads every link of an install past one page, for the single read and the counts", async () => {
+        const mine = await insertInstall(OWNER, "daily-brief");
+
+        for (let index = 0; index < 130; index += 1) {
+            await link(OWNER, mine, `group:g${index}`, "group", "created");
+        }
+
+        const single = (await as(OWNER).query(get, { installId: mine } as never)) as { children: unknown[]; install: { counts: { groups: number } } };
+        const listed = (await as(OWNER).query(list, {} as never)) as { installs: { counts: { groups: number } }[] };
+
+        expect(single.children).toHaveLength(130);
+        expect(single.install.counts.groups).toBe(130);
+        expect(listed.installs[0]?.counts.groups).toBe(130);
+    });
 });

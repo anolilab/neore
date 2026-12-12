@@ -2,6 +2,8 @@ import { v } from "lunorash/server";
 import { LunoraError } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
+import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
+import { runAfterWithRetry } from "../lib/shard-scheduler";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx as MutationContext } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
@@ -15,6 +17,7 @@ import { getEnabledSkillsForSystemPrompt } from "./executor";
 import { getToolRegistry } from "./jit-tool-loader";
 import type { ListedSkill } from "./listing";
 import { idGroups, readSkillPages, SKILLS_PAGE } from "./listing";
+import { deleteUserHistoryPage } from "./gdpr";
 import { deleteSkillRatings } from "./rating-cascade";
 import { ensureSlugUnique, validateSlug, vSkillConfigInput } from "./validators";
 import { insertSkill, skillCreateFields } from "./create-skill";
@@ -476,7 +479,19 @@ export const purgeSkillHistory = internalMutation
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         if (await deleteHistoryPage(ctx, args.skillId)) {
-            await ctx.scheduler.runAfter(0, internal.skills.functions.purgeSkillHistory, { skillId: args.skillId });
+            await runAfterWithRetry(ctx.scheduler, 0, internal.skills.functions.purgeSkillHistory, { skillId: args.skillId }, CLEANUP_RETRY);
+        }
+
+        return null;
+    });
+
+/** Revisions of the user's own edits that no skill reaches any more, a page a run, scheduling itself while rows remain. */
+export const purgeUserSkillHistory = internalMutation
+    .input({ userId: v.string() })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        if (await deleteUserHistoryPage(ctx, args.userId)) {
+            await runAfterWithRetry(ctx.scheduler, 0, internal.skills.functions.purgeUserSkillHistory, { userId: args.userId }, CLEANUP_RETRY);
         }
 
         return null;
@@ -493,13 +508,17 @@ export const deleteSkillRows = async (
     skillId: Id<"skills">,
     userId: string,
     /** `deferHistory`: read no revision here and always leave them to {@link purgeSkillHistory}, for a call that deletes several skills. */
-    options: { deferHistory?: boolean } = {},
+    options: {
+        /** Runs after every other write, right before the skill row goes: a caller's own global write (its link) goes through here, so the row is the mutation's last. */
+        beforeSkillDelete?: () => Promise<void>;
+        deferHistory?: boolean;
+    } = {},
 ): Promise<number> => {
     // Revisions are shard rows (no D1 statements) and keep the instructions and the author, so they go with the skill. A long history
     // goes a page at a time: the rest is left to a follow-up job, so one mutation never reads more than a page of them. This comes
     // first: a history read that fails must not leave a skill that stays without its attachments and ratings (global rows a rollback keeps).
     if (options.deferHistory === true || (await deleteHistoryPage(context, skillId))) {
-        await context.scheduler.runAfter(0, internal.skills.functions.purgeSkillHistory, { skillId });
+        await runAfterWithRetry(context.scheduler, 0, internal.skills.functions.purgeSkillHistory, { skillId }, CLEANUP_RETRY);
     }
 
     // Nothing cascades. Stats and the caller's own installation are removed
@@ -534,10 +553,14 @@ export const deleteSkillRows = async (
         await context.db.delete("userSkills", userSkill._id);
     }
 
-    await context.db.delete("skills", skillId);
-
     // Invalidate cache
     await invalidateSkillsCache(context, userId);
+
+    await options.beforeSkillDelete?.();
+
+    // The global row goes last. A write after it that throws would roll back the revision deletes and the purge job (shard rows) but not
+    // this delete, and the revisions left would be found through no skill.
+    await context.db.delete("skills", skillId);
 
     return files.length;
 };

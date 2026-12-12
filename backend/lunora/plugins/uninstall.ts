@@ -294,9 +294,10 @@ export interface UninstallFinished {
 
 /**
  * Skills one finish call deletes. A delete reads the skill's stats, ratings and files and deletes them and the row (about eight D1
- * statements), plus the call's own reads for each skill: three stay well under an invocation's 50.
+ * statements). It is one: the global skill row commits even when a later step of the mutation throws, and the shard's revision
+ * deletes and purge job do not, so a second skill's failure would strand the first one's revisions.
  */
-export const SKILLS_PER_CALL = 3;
+export const SKILLS_PER_CALL = 1;
 
 /**
  * Triggers one finish call handles. A delete reads one batch of the trigger's runs (each can hold a webhook payload of about 1 MiB)
@@ -449,7 +450,7 @@ export const finishUninstallRows = async (
             continue;
         }
 
-        // Up to `SKILLS_PER_CALL` skills a call: none reads its history here, the job removes it.
+        // None reads its history here, the job removes it.
         await deleteSkillRows(ctx, skill._id as Id<"skills">, install.userId, { deferHistory: true });
         result.removed += 1;
     }

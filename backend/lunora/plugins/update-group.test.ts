@@ -343,6 +343,19 @@ describe("plugin update with group chats", () => {
         expect(await firstGroup()).toMatchObject({ _id: before._id, customSystemPrompt: "Answer in French.", pluginInstallId: "", pluginMarker: "" });
     });
 
+    it("keeps and detaches a dropped group whose owner published it, with no message sent", async () => {
+        await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
+
+        const [before] = await groups();
+
+        await run(async (context) => await context.db.patch("threads", before._id, { isPublic: true }));
+
+        const result = await update(await fileOf(["analyst", "critic"], undefined, "1.1.0"));
+
+        expect(result.version).toBe("1.1.0");
+        expect(await firstGroup()).toMatchObject({ _id: before._id, isPublic: true, pluginInstallId: "", pluginMarker: "" });
+    });
+
     it("deletes a dropped group with no messages, with its link, and leaves the skills linked", async () => {
         await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
 
