@@ -40,6 +40,8 @@ export interface ServerAgentsOptions {
     /** A command's receipt can leave the log (`commands.ts`); `strict` throws a failed write. */
     finished: (callId: string, strict?: boolean) => Promise<void> | void;
     gate: PermissionGate;
+    /** The epoch of the consent for account guidance of a server, as it stands now (what a held message is judged against as its session opens). */
+    guidanceEpoch?: (deviceId: string) => number;
     log?: (message: string) => void;
     onChange: () => void;
     remote: RemoteAgents;
@@ -348,9 +350,11 @@ export class ServerAgents {
             sleepLock: options.sleepLock,
             spawn: options.remote.spawner(deviceId),
         });
+        const { guidanceEpoch } = options;
         const early = new EarlySends({
             contextAllowed: () => options.contextAllowed(deviceId),
             finished: options.finished,
+            ...guidanceEpoch !== undefined && { guidanceEpoch: () => guidanceEpoch(deviceId) },
             log: options.log,
             observer: poster,
             send: (sessionId, text, turnId, context) => {

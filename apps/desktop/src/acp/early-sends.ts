@@ -22,10 +22,12 @@ import type { SessionStatus } from "./types";
 
 export const NEVER_OPENED = "the agent did not open its session in time, so the message was not sent";
 export const NOT_OPEN_HERE = "this session is not open on this computer, so the message was not sent";
-/** What a held message with account guidance fails with when the person switches guidance off for its computer or server. */
 /** Why a message held with account guidance fails when its server is removed. */
 export const SERVER_REMOVED = "the server was removed, so the message was not sent; send it again";
+/** What a held message with account guidance fails with when the person switches guidance off for its computer or server. */
 export const CONTEXT_SWITCHED_OFF = "account guidance was switched off, so the message was not sent; send it again";
+/** What it fails with when the consent it was accepted under has gone (a pairing, an unpair, or an off and on again) though the switch is on. */
+export const CONTEXT_CHANGED = "the consent for account guidance changed, so the message was not sent; send it again";
 
 /** How long a message waits for a session this computer has not heard of: the start it follows is claimed within moments, or never comes. */
 export const UNKNOWN_SESSION_WAIT_MS = 30_000;
@@ -38,6 +40,8 @@ interface HeldSend {
     /** The account guidance that came with the message, kept in memory beside it for the hold and handed over with it. */
     context?: string;
     expiresAt: number;
+    /** The consent epoch of its target the call was accepted under (`AppliedCall.guidanceEpoch`). */
+    guidanceEpoch?: number;
     sessionId: string;
     text: string;
     timer: ReturnType<typeof setTimeout>;
@@ -49,6 +53,8 @@ export interface EarlySendsOptions {
     contextAllowed?: () => boolean;
     /** The command's receipt can leave the log: the message was sent, or ended with an error. `strict`: a failed write is thrown, not left to the next one. */
     finished: (callId: string, strict?: boolean) => Promise<void> | void;
+    /** The epoch of the consent for account guidance of the computer or server these messages are for, as it stands now. */
+    guidanceEpoch?: () => number;
     log?: (message: string) => void;
     now?: () => number;
     observer: Pick<SessionObserver, "turnEnded"> & { turnHeld?: (sessionId: string, turnId: string, user: string, threadId: string) => void };
@@ -96,6 +102,7 @@ export class EarlySends {
             callId: call.callId,
             ...context !== undefined && { context },
             expiresAt: call.expiresAt,
+            ...call.guidanceEpoch !== undefined && { guidanceEpoch: call.guidanceEpoch },
             sessionId,
             text,
             // A session nobody has heard of is waited for briefly; one that is starting, until the envelope expires.
@@ -126,9 +133,16 @@ export class EarlySends {
                 continue;
             }
 
-            // Judged again as it is released: a pairing or a switch that changed meanwhile must stop guidance held under the old one.
+            // Judged again as it is released: a pairing or a switch that changed meanwhile must stop guidance held under the old one,
+            // also when the switch is on again by now (a re-paired server is not the one that was asked).
             if (entry.context !== undefined && this.options.contextAllowed?.() === false) {
                 this.end(entry, CONTEXT_SWITCHED_OFF);
+
+                continue;
+            }
+
+            if (entry.context !== undefined && entry.guidanceEpoch !== undefined && this.options.guidanceEpoch?.() !== entry.guidanceEpoch) {
+                this.end(entry, CONTEXT_CHANGED);
 
                 continue;
             }

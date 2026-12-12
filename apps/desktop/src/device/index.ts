@@ -419,6 +419,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         state.early ??= new EarlySends({
             contextAllowed: () => contextAllowed(undefined),
             finished: async (callId, strict) => await state.commands?.finished(callId, strict),
+            guidanceEpoch: () => core.guidanceEpoch(undefined),
             log: (message) => console.error(message),
             observer: requireHost(core),
             send: (sessionId, text, turnId, context) => {
@@ -442,6 +443,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             core,
             finished: async (callId, strict) => await state.commands?.finished(callId, strict),
             gate: coreGate(core),
+            guidanceEpoch: (deviceId) => core.guidanceEpoch(deviceId),
             log: (message) => console.error(message),
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
             remote: state.remote,
