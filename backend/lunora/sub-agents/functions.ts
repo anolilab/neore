@@ -3237,4 +3237,123 @@ export const listActiveWorkerRuns = authQuery
         return views;
     });
 
+const vThreadRunView = v.object({
+    // Null until the run's child thread is created (a queued run has none yet).
+    childThreadId: v.union(v.string(), v.null()),
+    createdAt: v.number(),
+    depth: v.number(),
+    name: v.string(),
+    parentThreadId: v.string(),
+    runId: v.id("subAgentRuns"),
+    state: vSubAgentRunStatus,
+});
+
+/**
+ * Rows read per status for the thread itself, where a worker's runs share the index with the one-shot runs and are
+ * dropped after the read, and for a child, which rarely has workers. Then how many runs each level shows and how many
+ * children are read for the second level.
+ */
+const THREAD_RUNS_PER_STATUS = 40;
+const THREAD_RUNS_NESTED_PER_STATUS = 10;
+const THREAD_RUNS_FIRST_LEVEL_MAX = 20;
+const THREAD_RUNS_NESTED_PARENTS_MAX = 8;
+const THREAD_RUNS_NESTED_MAX = 10;
+
+const LIVE_RUN_STATUSES: ReadonlySet<string> = new Set(["awaiting", "queued", "running"]);
+
+/**
+ * The one-shot sub-agent runs a thread started, and the runs those children started in turn (depth 2 is the cap), for the
+ * panel in the thread. Workers are left out: their own list shows them. A locked thread shows nothing, and a locked
+ * child's own runs are not read.
+ */
+export const listThreadSubAgentRuns = authQuery
+    .input({ threadId: v.id("threads"), unlockProof: v.optional(v.string().max(MAX_LENGTH.short)) })
+    .output(v.array(vThreadRunView))
+    .query(async ({ args, ctx }) => {
+        if ((await threadGateOutcome(ctx, { level: "read", threadId: args.threadId, unlockProof: args.unlockProof, userId: ctx.user.userId })) !== "ok") {
+            return [];
+        }
+
+        // A chat in the trash shows nothing, as its own read does: the gate lets its owner through.
+        const lead = await ctx.db.get("threads", args.threadId);
+
+        if (!lead || lead.deleted) {
+            return [];
+        }
+
+        // A run still going or waiting comes first, so the cut never drops the one the owner may have to answer.
+        const readRuns = async (parentThreadId: string, perStatus: number, max: number): Promise<RunDoc[]> => {
+            const found = await Promise.all(
+                ALL_STATUSES.map(
+                    async (status) =>
+                        await ctx.db
+                            .query("subAgentRuns")
+                            .withIndex("by_parentThreadId_and_status", (q) => q.eq("parentThreadId", parentThreadId).eq("status", status))
+                            .order("desc")
+                            .take(perStatus),
+                ),
+            );
+
+            return found
+                .flat()
+                .filter((run) => run.mode !== "worker" && run.userId === ctx.user.userId)
+                .toSorted((a, b) => Number(LIVE_RUN_STATUSES.has(b.status)) - Number(LIVE_RUN_STATUSES.has(a.status)) || b.createdAt - a.createdAt)
+                .slice(0, max);
+        };
+
+        const threadOf = async (run: RunDoc): Promise<Doc<"threads"> | null> => {
+            if (run.childThreadId === undefined) {
+                return null;
+            }
+
+            const thread = await ctx.db.get("threads", run.childThreadId as Id<"threads">);
+
+            return thread && !thread.deleted && thread.userId === ctx.user.userId ? thread : null;
+        };
+
+        const withThread = async (runs: RunDoc[]): Promise<{ run: RunDoc; thread: Doc<"threads"> | null }[]> =>
+            await Promise.all(
+                runs.map(async (run) => {
+                    return { run, thread: await threadOf(run) };
+                }),
+            );
+
+        const entries = await withThread(await readRuns(args.threadId, THREAD_RUNS_PER_STATUS, THREAD_RUNS_FIRST_LEVEL_MAX));
+        // The runs the children started: a locked or missing child is not read, and only the first few children (live runs first) are.
+        const openChildren = entries
+            .flatMap(({ thread }) => (thread !== null && !isThreadLocked(thread) ? [thread] : []))
+            .slice(0, THREAD_RUNS_NESTED_PARENTS_MAX);
+        const nested = await Promise.all(
+            openChildren.map(async (child) => await withThread(await readRuns(child._id, THREAD_RUNS_NESTED_PER_STATUS, THREAD_RUNS_NESTED_MAX))),
+        );
+
+        // The first line with text in it: a task that opens with a blank line would otherwise come out nameless, which the panel reads as a gone chat.
+        const headline = (run: RunDoc): string => run.task.trim().split("\n", 1)[0]!.trim().slice(0, WORKER_NAME_MAX);
+
+        const nameOf = (run: RunDoc, thread: Doc<"threads"> | null): string => {
+            if (thread === null) {
+                // A run that never had a child yet is named by its task; one whose child is gone shows no name, as that task is the gone chat's content.
+                return run.childThreadId === undefined ? headline(run) : "";
+            }
+
+            // A title saved blank names nothing a link or a Stop button could be read by, so the task's first line stands in.
+            return !isThreadLocked(thread) && !thread.title?.trim() ? headline(run) : workerName(thread, run);
+        };
+
+        // A run still going whose child is gone stays listed, nameless and without a link, so it can still be stopped; a finished one is left out.
+        return [...entries, ...nested.flat()]
+            .filter(({ run, thread }) => run.childThreadId === undefined || thread !== null || LIVE_RUN_STATUSES.has(run.status))
+            .map(({ run, thread }) => {
+                return {
+                    childThreadId: thread === null ? null : thread._id,
+                    createdAt: run.createdAt,
+                    depth: run.depth,
+                    name: nameOf(run, thread),
+                    parentThreadId: run.parentThreadId,
+                    runId: run._id,
+                    state: run.status,
+                };
+            });
+    });
+
 export { isWorkerThread } from "./worker-thread";

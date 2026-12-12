@@ -119,3 +119,9 @@ export const FORK_CHILD_RECORD_EXPIRES_AT = Number.MAX_SAFE_INTEGER;
  * live hand-off (the question's own deadline is a few seconds), short enough that a dead computer holds up a fork for no more than half a minute.
  */
 export const FORK_RESERVATION_TTL_MS = 30_000;
+
+/**
+ * The longest block of account guidance an `acp_send` carries beside the person's prompt, in UTF-8 bytes. The computer refuses one over this
+ * (`HOST_CONTEXT_MAX_BYTES` in `packages/device-core/src/acp_call.rs`), so the two must stay equal.
+ */
+export const HOST_CONTEXT_MAX_BYTES = 64 * 1024;

@@ -130,6 +130,7 @@ pub struct HostView {
     /// The coding agents registered for this server and the folders each is approved for.
     pub acp_agents: Vec<crate::acp::AcpAgentView>,
     pub acp_consents: Vec<crate::acp::AcpConsent>,
+    pub acp_context: bool,
     pub address: String,
     /// Whether the host software on the server runs coding agents; unknown (`None`) while not connected.
     pub agents_supported: Option<bool>,
@@ -155,6 +156,8 @@ pub struct HostView {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HostUpdate {
+    /// Lets the backend hand this server's agents a block of account guidance with a prompt.
+    pub acp_context: Option<bool>,
     pub allow_shell_network: Option<bool>,
     pub device_id: String,
     /// Lets the server's session use this computer's SSH agent. Takes effect on the next connection.
@@ -208,6 +211,10 @@ pub(super) fn apply_update(settings: &mut Settings, update: &HostUpdate) -> Resu
         // An approval is for a folder the server shares. One that no longer is must not start an agent there.
         host.acp_consents
             .retain(|consent| approved_folder(&consent.folder_path, &host.roots).is_ok());
+    }
+
+    if let Some(allowed) = update.acp_context {
+        host.acp_context = allowed;
     }
 
     if let Some(required) = update.require_shell_sandbox {
@@ -507,6 +514,7 @@ impl DeviceState {
                 HostView {
                     acp_agents: super::host_agents::host_agent_views(host),
                     acp_consents: host.acp_consents.clone(),
+                    acp_context: host.acp_context,
                     address: host.address.clone(),
                     agents_supported: link.as_ref().map(|link| link.hello().agents),
                     allow_shell_network: host.allow_shell_network,
@@ -961,6 +969,7 @@ impl DeviceState {
             settings.hosts.push(Host {
                 acp_agents: Vec::new(),
                 acp_consents: Vec::new(),
+                acp_context: false,
                 address: target.address.clone(),
                 allow_shell_network: false,
                 allow_unsandboxed_shell: false,
@@ -1569,6 +1578,8 @@ impl DeviceState {
                 "protocol": crate::envelope::BACKEND_PROTOCOL_VERSION,
                 // The pairs approved for this server, so the web and the phone can start an agent on it.
                 "acpOffers": super::host_agents::host_offers(host),
+                // Whether the person lets the backend send this server's agents account guidance with a prompt.
+                "acpContext": host.acp_context,
             }),
         ))
     }
@@ -1872,6 +1883,7 @@ mod tests {
         Host {
             acp_agents: Vec::new(),
             acp_consents: Vec::new(),
+            acp_context: false,
             address: "build.example.com".into(),
             allow_shell_network: false,
             allow_unsandboxed_shell: false,
