@@ -91,8 +91,8 @@ const PLACEHOLDER_ONLY_QUOTED = /(["'`])(?:\s|\{\{[a-z_][\w.]*\}\})*\1/gi;
 
 const WHITESPACE = /\s+/g;
 
-/** Format characters inside a glob pattern are kept as the saved pattern spells them, as JSON escapes. */
-const FORMAT_CHARACTERS = /[\u{AD}\u{200B}-\u{200F}\u{202A}-\u{202E}\u{2060}-\u{2064}\u{FEFF}]/gu;
+/** DEL, the C1 controls and format characters inside a glob pattern are kept as the saved pattern spells them, as JSON escapes (JSON itself escapes only the C0 controls; the computer refuses the rest raw). */
+const FORMAT_CHARACTERS = /[\u{7F}-\u{9F}\u{AD}\u{200B}-\u{200F}\u{202A}-\u{202E}\u{2060}-\u{2064}\u{FEFF}]/gu;
 
 /** A skill's `{{NAME}}` placeholder (the shape `skills/constants.ts#VARIABLE_REGEX` matches). */
 const PLACEHOLDER = /\{\{[a-z_][\w.]*\}\}/gi;

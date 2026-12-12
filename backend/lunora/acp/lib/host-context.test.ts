@@ -183,6 +183,13 @@ describe("which skills are sent", () => {
         expect(result.text).toContain(String.raw`["a\u200db/*.ts"]`);
     });
 
+    it("writes DEL and C1 control characters in a glob pattern as escapes, so the finished text holds none the computer refuses", async () => {
+        const result = await compose({ ruleFiles: [rule({ globs: ["a\u{7F}b/*.ts", "c\u{85}d"], id: "g", mode: "glob" })] });
+
+        expect(result.text).not.toMatch(CONTROL_CHARACTERS);
+        expect(result.text).toContain(String.raw`["a\u007fb/*.ts","c\u0085d"]`);
+    });
+
     it("names a skill by its redacted slug in the entries it reports", async () => {
         const token = `ghp_${"a1B2c3D4e5".repeat(3)}`;
         const result = await compose({ skills: [skill({ slug: token })] });
