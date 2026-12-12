@@ -1,6 +1,17 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
-import { checkCommitInput, COMMIT_MESSAGE_MAX_BYTES, COMMIT_PATH_MAX_BYTES, COMMIT_PATHS_MAX, commitReasonOf, parseCommitDetail } from "./commit-input";
+import {
+    checkCommitInput,
+    COMMIT_MESSAGE_MAX_BYTES,
+    COMMIT_REASONS,
+    COMMIT_PATH_MAX_BYTES,
+    COMMIT_PATHS_MAX,
+    commitReasonOf,
+    parseCommitDetail,
+} from "./commit-input";
 
 describe(checkCommitInput, () => {
     it("keeps a plain message without its trailing blanks, and each path once", () => {
@@ -59,6 +70,10 @@ describe(parseCommitDetail, () => {
         expect(parseCommitDetail(`feature\t${"b".repeat(64)}\thttps://gitlab.com/g/app.git`)).toMatchObject({ canOpenPullRequest: false });
     });
 
+    it.each(["fix/#12", "feat/über", "user@topic", "a,b"])("reads the branch %s, which git accepts, as a branch", (branch) => {
+        expect(parseCommitDetail(`${branch}\t${SHA}\thttps://github.com/a/b`)).toMatchObject({ branch });
+    });
+
     it.each([undefined, "", "a\tb", `a\t${SHA}`, `a\t${SHA}\thttps://github.com/a/b\textra`])("reads %j as nothing", (output) => {
         expect(parseCommitDetail(output)).toBeUndefined();
     });
@@ -87,5 +102,40 @@ describe(commitReasonOf, () => {
         expect(commitReasonOf({ error: "fatal: not a git repository: /home/me/secret", status: "failed" })).toBe("The computer could not commit and push.");
         expect(commitReasonOf({ error: undefined, status: "failed" })).toBe("The computer could not commit and push.");
         expect(commitReasonOf({ error: undefined, status: "expired" })).toBe("The computer did not answer.");
+    });
+});
+
+describe("the phrases a failed commit can show", () => {
+    const read = (relative: string): string => readFileSync(join(import.meta.dirname, "../../../../", relative), "utf8");
+    const PHRASE_CONSTANT = /export const [A-Z_]+ = "([^"]+)";/gu;
+    const INTERRUPTED = /export const COMMIT_INTERRUPTED = "([^"]+)";/gu;
+    const RUST_PHRASE = /(?:Err|refusal)\(\s*"([^"]+)"/gu;
+
+    it("list every phrase the desktop and the core sign, so none is shown as the generic one", () => {
+        const desktop = [
+            ...read("apps/desktop/src/acp/commit.ts").matchAll(PHRASE_CONSTANT),
+            ...read("apps/desktop/src/acp/commands.ts").matchAll(INTERRUPTED),
+        ].map((match) => match[1] as string);
+        // `detail`'s own refusal is thrown to the desktop's signing step, never signed back as a result.
+        const rust = [...read("packages/device-core/src/acp_commit.rs").matchAll(RUST_PHRASE)]
+            .map((match) => match[1] as string)
+            .filter((phrase) => !phrase.startsWith("a commit's detail"));
+        const signed = [...desktop, ...rust, "not approved on this computer", "a commit runs on this computer, not on a server", "a commit names a folder"];
+
+        // The constants that are not phrases (a timeout number is not a string; the helper's own words are in the list too).
+        expect(signed.length).toBeGreaterThan(20);
+
+        for (const phrase of signed) {
+            expect(COMMIT_REASONS.has(phrase), phrase).toBe(true);
+        }
+    });
+
+    it("hold nothing the computer cannot sign", () => {
+        const desktop = read("apps/desktop/src/acp/commit.ts") + read("apps/desktop/src/acp/commands.ts");
+        const rust = read("packages/device-core/src/acp_commit.rs") + read("packages/device-core/src/acp_call.rs");
+
+        for (const phrase of COMMIT_REASONS) {
+            expect(desktop.includes(`"${phrase}"`) || rust.includes(`"${phrase}"`), phrase).toBe(true);
+        }
     });
 });

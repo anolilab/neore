@@ -7,10 +7,10 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { CommitRequest, Git, GitResult } from "./commit";
 import {
+    BRANCH_TOO_LONG,
     CANCELLED,
     COMMIT_FAILED,
     commitAndPush,
-    CommitRuns,
     DEFAULT_BRANCH,
     DEFAULT_UNKNOWN,
     DETACHED,
@@ -310,6 +310,49 @@ describe(commitAndPush, () => {
     });
 });
 
+describe("after the push", () => {
+    it("does not turn a push that went through into a failure when the person stops it, or the time runs out, as it finishes", async () => {
+        const folder = await makeRepo();
+        const controller = new AbortController();
+
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        // The stop arrives while the push is finishing: the step after it must not read it.
+        const stopDuringPush: Git = async (args, options) => {
+            if (args.includes("push")) {
+                controller.abort();
+
+                return { code: 0, stdout: "" };
+            }
+
+            return await runGitCommand(args, options);
+        };
+
+        await expect(commitAndPush(request(folder, { signal: controller.signal }), stopDuringPush)).resolves.toMatchObject({ branch: "feature" });
+    });
+});
+
+describe("branch names", () => {
+    it.each(["fix/#12", "feat/über", "user@topic", "a,b"])("commits and pushes a branch that git accepts but a plain word does not: %s", async (branch) => {
+        const folder = await makeRepo({ branch });
+
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(folder), withPush({ calls: [] }))).resolves.toMatchObject({ branch });
+    });
+
+    it("is refused, before anything is made, when the branch name is too long for the signed detail", async () => {
+        const folder = await makeRepo({ branch: `feature/${"x".repeat(200)}` });
+        const pushes: Pushes = { calls: [] };
+
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(BRANCH_TOO_LONG);
+        expect(git(folder, "log", "--oneline")).not.toContain("fix: change a");
+        expect(pushes.calls).toHaveLength(0);
+    });
+});
+
 describe("what a commit stages and pushes", () => {
     it("leaves out a file the chat named that did not change, one that never existed and one that is ignored, and still commits the rest", async () => {
         const folder = await makeRepo();
@@ -441,6 +484,7 @@ describe(settingsArePlain, () => {
                     "filter.lfs.process\ngit-lfs filter-process",
                     "filter.lfs.required\ntrue",
                     "lfs.repositoryformatversion\n0",
+                    "lfs.https://github.com/a/b.git/info/lfs.access\nbasic",
                 ),
             ),
         ).toBe(true);
@@ -462,24 +506,9 @@ describe(settingsArePlain, () => {
             "alias.st\n!x",
             "http.proxy\nhttp://x",
             "lfs.url\nhttps://elsewhere/",
+            "lfs.https://github.com/a/b.git/info/lfs.access\n!/opt/program",
         ]) {
             expect(settingsArePlain(listing(entry)), entry).toBe(false);
         }
-    });
-});
-
-describe(CommitRuns, () => {
-    it("stops the commit named by its call id, and only that one", () => {
-        const runs = new CommitRuns();
-        const first = runs.begin("call-1");
-        const second = runs.begin("call-2");
-
-        runs.cancel("call-1");
-
-        expect(first.aborted).toBe(true);
-        expect(second.aborted).toBe(false);
-
-        runs.end("call-1");
-        runs.cancel("call-1");
     });
 });

@@ -21,6 +21,8 @@ import { gitEnvironment, SIGN_MARGIN_MS } from "./clone";
 
 /** The longest a commit and push may take, whatever the call allows. */
 export const COMMIT_TIMEOUT_MS = 4 * 60_000;
+/** The most the bookkeeping after a push may take. */
+const RECORD_TIMEOUT_MS = 10_000;
 /** The longest one git step may take. */
 const STEP_TIMEOUT_MS = 90_000;
 /** The most output read from one git step: a list of staged paths. */
@@ -32,6 +34,7 @@ export const NO_HISTORY = "the repository has no commits yet";
 export const SETTINGS_REFUSED = "this repository's own git settings are not ones this app will run git under";
 export const DETACHED = "the repository is on no branch; check out a branch first";
 export const DEFAULT_BRANCH = "this is the default branch; start a branch for this work first";
+export const BRANCH_TOO_LONG = "the branch name is too long for this app to report";
 export const DEFAULT_UNKNOWN = "the repository does not say which branch is its default, so this app cannot tell";
 export const NO_REMOTE = "the repository has no origin to push to";
 export const REMOTE_REFUSED = "the repository's origin is not an https address this app will push to";
@@ -43,7 +46,6 @@ export const COMMIT_FAILED = "git could not make the commit (a hook or signing m
 export const PUSH_FAILED = "the commit was made here, but the push was refused or failed, and nothing was forced";
 export const TIMED_OUT = "git did not finish in time";
 export const CANCELLED = "the commit was cancelled";
-export const COMMIT_INTERRUPTED = "the app restarted before the commit finished, so the commit or the push may or may not have been made";
 
 /** Branches never committed to from here, besides the one the repository itself names as its default. */
 const DEFAULT_BRANCH_NAMES = new Set(["dev", "develop", "development", "main", "master", "production", "release", "trunk"]);
@@ -52,6 +54,8 @@ const DEFAULT_BRANCH_NAMES = new Set(["dev", "develop", "development", "main", "
 const REMOTE_HOSTS = new Set(["bitbucket.org", "codeberg.org", "github.com", "gitlab.com"]);
 const SEGMENT = /^[\w.-]{1,100}$/u;
 const ORIGIN_PREFIX = /^origin\//u;
+/** The longest branch name, in bytes: the signed detail (branch, commit id, address) must fit `acp_commit.rs#DETAIL_MAX`. */
+const BRANCH_MAX_BYTES = 200;
 
 export interface GitResult {
     code: number;
@@ -189,6 +193,9 @@ const PLAIN_KEYS: ReadonlyArray<RegExp> = [
     /^(?:fetch\.prune|init\.defaultbranch|lfs\.repositoryformatversion|pull\.(?:ff|rebase)|push\.default|rebase\.autostash)$/u,
 ];
 /** The values git-lfs itself writes for its filter: any other program there is the repository's own. */
+/** The only values git-lfs writes for how it signs in to a host; it saves them in the repository's own config after a push. */
+const LFS_ACCESS = /^lfs\..+\.access$/u;
+const LFS_ACCESS_VALUES = new Set(["basic", "negotiate", "none"]);
 const LFS_FILTER = new Map([
     ["filter.lfs.clean", "git-lfs clean -- %f"],
     ["filter.lfs.process", "git-lfs filter-process"],
@@ -200,6 +207,10 @@ const isPlainSetting = (entry: string): boolean => {
     const [key = "", ...value] = entry.split("\n");
     const lowered = key.toLowerCase();
     const lfs = LFS_FILTER.get(lowered);
+
+    if (LFS_ACCESS.test(lowered)) {
+        return LFS_ACCESS_VALUES.has(value.join("\n"));
+    }
 
     return lfs === undefined ? PLAIN_KEYS.some((pattern) => pattern.test(lowered)) : value.join("\n") === lfs;
 };
@@ -260,6 +271,11 @@ const requireBranch = async (run: Run): Promise<string> => {
 
     if ((await exitOf(run, ["check-ref-format", "--branch", branch])) !== 0) {
         throw new Error(DETACHED);
+    }
+
+    // The detail the computer signs back names the branch, and that line is held to a size: a branch too long for it is refused before anything is made.
+    if (new TextEncoder().encode(branch).length > BRANCH_MAX_BYTES) {
+        throw new Error(BRANCH_TOO_LONG);
     }
 
     const named = await run(["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"]);
@@ -381,6 +397,15 @@ const stageAndCommit = async (run: Run, request: CommitRequest): Promise<string>
     return head.stdout.trim();
 };
 
+/** Records the pushed commit as the branch on the remote. After the push: no deadline and no cancel is read, and a failure changes nothing that was signed. */
+const recordPushed = async (git: Git, record: { branch: string; cwd: string; env: NodeJS.ProcessEnv; sha: string }): Promise<void> => {
+    try {
+        await git([...SAFE_FLAGS, "update-ref", `refs/remotes/origin/${record.branch}`, record.sha], { cwd: record.cwd, env: record.env, timeoutMs: RECORD_TIMEOUT_MS });
+    } catch {
+        // The next commit on the branch is refused as one that is on no remote; the person asks the agent.
+    }
+};
+
 /** Commits and pushes the chat's files. Resolves the branch, the commit and the address; rejects with a fixed phrase. */
 export const commitAndPush = async (request: CommitRequest, git: Git = runGitCommand, now: () => number = Date.now): Promise<CommitResult> => {
     const deadline = Math.min(request.expiresAt - SIGN_MARGIN_MS, now() + COMMIT_TIMEOUT_MS);
@@ -423,31 +448,10 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
 
     // A push to an address records the branch on the remote only when the address is the one the remote is named by, spelled the same. This
     // one was normalised, so it is recorded here: the next commit on the branch must not see this one as a commit that is on no remote.
-    await run(["update-ref", `refs/remotes/origin/${branch}`, sha]);
+    await recordPushed(git, { branch, cwd: folder, env, sha });
 
     return { branch, remote, sha };
 };
 
 /** The one line the computer signs back: branch, commit id and address, tab separated (`acp_commit.rs#detail`). */
 export const detailOf = (result: CommitResult): string => `${result.branch}\t${result.sha}\t${result.remote}`;
-
-/** The registry of commits running, so a cancel by call id can stop one (as `CloneRuns` does for a clone). */
-export class CommitRuns {
-    private readonly running = new Map<string, AbortController>();
-
-    public begin(callId: string): AbortSignal {
-        const controller = new AbortController();
-
-        this.running.set(callId, controller);
-
-        return controller.signal;
-    }
-
-    public end(callId: string): void {
-        this.running.delete(callId);
-    }
-
-    public cancel(callId: string): void {
-        this.running.get(callId)?.abort();
-    }
-}

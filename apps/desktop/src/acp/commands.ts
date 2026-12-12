@@ -30,7 +30,6 @@ import { mkdir, open, readFile, rename } from "node:fs/promises";
 import path from "node:path";
 
 import type { Signed } from "../device/types";
-import { COMMIT_INTERRUPTED } from "./commit";
 
 /** Receipts outlive their envelope by this much, so clock skew cannot reopen a call. */
 const KEEP_AFTER_EXPIRY_MS = 10 * 60_000;
@@ -136,6 +135,9 @@ export const CONTEXT_OFF = "context_off";
 const INTERRUPTED = "the app restarted before the agent answered, so the change may or may not have been made";
 /** What a redelivered clone is refused with when the app went down before the clone ended: the new folder may be there, whole or not. */
 const CLONE_INTERRUPTED = "the app restarted before the clone finished, so the folder may or may not be there";
+
+/** What a redelivered commit is refused with when the app went down before it ended: the commit or the push may or may not have been made. */
+export const COMMIT_INTERRUPTED = "the app restarted before the commit finished, so the commit or the push may or may not have been made";
 
 /**
  * A carried-out commit's outcome: `accepted`, a tab, and the one line it made (branch, commit id, address). The receipt keeps this

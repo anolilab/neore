@@ -11,8 +11,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AcpCommand, AppliedCall, Held } from "./commands";
-import { acceptedWith, HELD, HostCommands, isAcpEnvelope } from "./commands";
-import { COMMIT_INTERRUPTED } from "./commit";
+import { acceptedWith, COMMIT_INTERRUPTED, HELD, HostCommands, isAcpEnvelope } from "./commands";
 
 const SEND: AcpCommand = { kind: "send", sessionId: "s1", text: "fix it", turnId: "u1" };
 

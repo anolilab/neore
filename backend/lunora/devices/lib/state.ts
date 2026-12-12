@@ -19,13 +19,17 @@ export const isDeviceOutdated = (device: Pick<Doc<"devices">, "hostProtocol">): 
     device.hostProtocol !== undefined && device.hostProtocol < MIN_DEVICE_PROTOCOL;
 
 /**
- * Whether the computer takes a `context` on `acp_send`: it reported a protocol that knows the key AND its owner switched the
- * sharing on locally. Unreported is NOT capable (the opposite of {@link isDeviceOutdated}): an older build would accept the
- * call and drop the key without a word.
+ * Whether the computer knows `acp_commit`: it reported a protocol that does. Unreported is NOT capable (the opposite of
+ * {@link isDeviceOutdated}): an older build refuses an unknown `acp_*` call without signing a result, so the call would run to its deadline.
  */
 export const isCommitCapable = (device: Pick<Doc<"devices">, "hostProtocol">): boolean =>
     device.hostProtocol !== undefined && device.hostProtocol >= MIN_COMMIT_PROTOCOL;
 
+/**
+ * Whether the computer takes a `context` on `acp_send`: it reported a protocol that knows the key AND its owner switched the
+ * sharing on locally. Unreported is NOT capable (the opposite of {@link isDeviceOutdated}): an older build would accept the
+ * call and drop the key without a word.
+ */
 export const isContextCapable = (device: Pick<Doc<"devices">, "contextPush" | "hostProtocol">): boolean =>
     device.hostProtocol !== undefined && device.hostProtocol >= MIN_CONTEXT_PROTOCOL && device.contextPush === true;
 

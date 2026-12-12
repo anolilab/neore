@@ -4,6 +4,7 @@
  * answer as untrusted text.
  */
 import type { Doc } from "../../_generated/dataModel";
+import { utf8Length } from "../../devices/lib/signing";
 import { REFUSAL_PREFIX } from "./calls";
 import { parseCloneRepo } from "./clone-repo";
 
@@ -12,9 +13,6 @@ export const COMMIT_MESSAGE_MAX_BYTES = 4096;
 export const COMMIT_PATHS_MAX = 200;
 export const COMMIT_PATH_MAX_BYTES = 512;
 
-const encoder = new TextEncoder();
-const byteLength = (text: string): number => encoder.encode(text).length;
-
 /** A control character other than tab, line feed and carriage return: refused in a message. */
 const CONTROL_IN_MESSAGE = /(?![\t\n\r])[\p{Cc}\p{Cs}]/u;
 const CONTROL_ANYWHERE = /[\p{Cc}\p{Cs}\\:]/u;
@@ -22,7 +20,7 @@ const CONTROL_ANYWHERE = /[\p{Cc}\p{Cs}\\:]/u;
 /** A relative path of the repository: no escape, no `.git` segment, no pathspec syntax (`acp_commit.rs#paths`). */
 const isPlainPath = (path: string): boolean =>
     path !== "" &&
-    byteLength(path) <= COMMIT_PATH_MAX_BYTES &&
+    utf8Length(path) <= COMMIT_PATH_MAX_BYTES &&
     !path.startsWith("/") &&
     !path.startsWith("-") &&
     !CONTROL_ANYWHERE.test(path) &&
@@ -34,7 +32,7 @@ export const checkCommitInput = (input: { message: string; paths: ReadonlyArray<
 
     if (
         message.trim() === "" ||
-        byteLength(input.message) > COMMIT_MESSAGE_MAX_BYTES ||
+        utf8Length(input.message) > COMMIT_MESSAGE_MAX_BYTES ||
         CONTROL_IN_MESSAGE.test(input.message) ||
         input.paths.length === 0 ||
         input.paths.length > COMMIT_PATHS_MAX ||
@@ -46,7 +44,14 @@ export const checkCommitInput = (input: { message: string; paths: ReadonlyArray<
     return { message, paths: [...new Set(input.paths)] };
 };
 
-const BRANCH = /^[\w./+-]{1,200}$/u;
+/** The characters git refuses in a branch name, besides control characters and spaces. */
+const BRANCH_REFUSED = new Set(["*", ":", "?", "[", "\\", "^", "~"]);
+
+/** Any name git itself accepts for a branch, up to the 200 bytes the computer allows: no control character, space or one of `~^:?*[\\`. */
+const isBranchName = (name: string): boolean =>
+    name !== "" &&
+    name.length <= 200 &&
+    [...name].every((character) => (character.codePointAt(0) ?? 0) > 0x20 && character !== "\u{7F}" && !BRANCH_REFUSED.has(character));
 const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 
 export interface CommitDetail {
@@ -69,7 +74,7 @@ export const parseCommitDetail = (output: string | undefined): CommitDetail | un
     const [branch = "", sha = "", address = ""] = parts;
     const repo = parseCloneRepo(address);
 
-    if (!BRANCH.test(branch) || branch.startsWith("-") || branch.includes("..") || !COMMIT_ID.test(sha) || !repo) {
+    if (!isBranchName(branch) || branch.startsWith("-") || branch.includes("..") || branch.includes("@{") || !COMMIT_ID.test(sha) || !repo) {
         return undefined;
     }
 
@@ -98,10 +103,11 @@ export const COMMIT_REASONS: ReadonlySet<string> = new Set([
     "that commit message is too long",
     "that folder is not the top of a git repository",
     "the app restarted before the commit finished, so the commit or the push may or may not have been made",
+    "the branch name is too long for this app to report",
     "the commit was cancelled",
     "the commit was made here, but the push was refused or failed, and nothing was forced",
-    "the repository does not say which branch is its default, so this app cannot tell",
     "the repository's origin is not an https address this app will push to",
+    "the repository does not say which branch is its default, so this app cannot tell",
     "the repository has no commits yet",
     "the repository has no origin to push to",
     "the repository is on no branch; check out a branch first",
