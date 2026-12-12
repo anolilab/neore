@@ -509,11 +509,11 @@ const AUTOFOCUS_RELEASE_MS = 30_000;
  * moved focus while the route changed must not have it taken by an editor that mounts after the guarded request gave up. `onReleased` gets
  * the editor that mounted, or null when the wait ran out. The caller ends the wait early when a later navigation replaces the handoff's.
  */
-const releaseAutofocusWhenMounted = (onReleased: (editor: HTMLElement | null) => void): (() => void) => {
+const releaseAutofocusWhenMounted = (area: { current: HTMLElement | null }, onReleased: (editor: HTMLElement | null) => void): (() => void) => {
     const deadline = Date.now() + AUTOFOCUS_RELEASE_MS;
     let frame = 0;
     const tick = (): void => {
-        const editor = threadFocusArea.current?.querySelector<HTMLElement>(COMPOSER_INPUT) ?? null;
+        const editor = area.current?.querySelector<HTMLElement>(COMPOSER_INPUT) ?? null;
 
         if (editor || Date.now() >= deadline) {
             onReleased(editor);
@@ -550,10 +550,21 @@ const openNextThread = async (
     setComposerAutofocusSuppressed(true);
 
     let focusPending = false;
+    const isSplit = next.type === "thread" && useUIStateStore.getState().preferences.splitViewEnabled === true;
+    // In the split view the sending pane stays mounted until the layout commits, with its own (possibly hidden) editor: only the
+    // destination chat's pane counts as the next composer. Elsewhere the thread area holds a single composer.
+    const area =
+        isSplit && next.type === "thread"
+            ? {
+                  get current(): HTMLElement | null {
+                      return document.querySelector<HTMLElement>(`[data-pane-thread-id="${CSS.escape(next.threadId)}"]`);
+                  },
+              }
+            : threadFocusArea;
 
     try {
         // With the split view on, the chat's pane is selected first: a route that already names the chat would leave focus in the sending pane.
-        if (next.type === "thread" && useUIStateStore.getState().preferences.splitViewEnabled === true) {
+        if (isSplit && next.type === "thread") {
             try {
                 await showThreadInSplitView(next.threadId, isCurrent);
             } catch {
@@ -587,9 +598,9 @@ const openNextThread = async (
             }
         };
         const cancelFocus = focusComposerWhenMounted(
-            threadFocusArea,
+            area,
             () => {
-                cancelRelease = releaseAutofocusWhenMounted(finish);
+                cancelRelease = releaseAutofocusWhenMounted(area, finish);
             },
             focusedAtPress,
         );

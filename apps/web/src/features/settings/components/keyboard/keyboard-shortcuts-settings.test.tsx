@@ -287,6 +287,27 @@ describe("KeyboardShortcutsSettings", () => {
         }
     });
 
+    it("lets Cmd/Ctrl+Enter be recorded for another action while send-and-next is unbound in this send mode", async () => {
+        act(() => {
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "modEnter" });
+        });
+
+        try {
+            renderSettings();
+            recordShortcut("Archive Open Thread", "Enter");
+
+            // The stored default of send-and-next is not active here, so it is not a second owner of the chord.
+            await waitFor(() => {
+                expect((screen.getByRole("button", { name: "Save Shortcuts" }) as HTMLButtonElement).disabled).toBe(false);
+            });
+            expect(screen.queryAllByRole("alert")).toHaveLength(0);
+        } finally {
+            act(() => {
+                useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+            });
+        }
+    });
+
     it("refuses a recorded Ctrl+Tab, which the browser takes before the page sees it", () => {
         renderSettings();
 

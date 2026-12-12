@@ -991,6 +991,8 @@ describe("ComposerInput send and next thread", () => {
         baseline.focus();
         press();
         await settled();
+        // The route has not changed yet: the handoff has not started, and the old composer's element is not asked to take focus.
+        expect(harness.focusComposer).not.toHaveBeenCalled();
         // The person tabs to another control while the navigation is still pending.
         moved.focus();
         await act(async () => {
@@ -1000,6 +1002,9 @@ describe("ComposerInput send and next thread", () => {
 
         expect(harness.focusComposer).toHaveBeenCalledOnce();
         expect(harness.focusComposer.mock.calls[0]?.[2]).toBe(baseline);
+        // The person's own move stands: nothing in the handoff took focus from the control they tabbed to.
+        // eslint-disable-next-line testing-library/no-node-access -- where focus is is what is under test
+        expect(document.activeElement).toBe(moved);
         baseline.remove();
         moved.remove();
     });
@@ -1137,6 +1142,57 @@ describe("ComposerInput send and next thread", () => {
             expect(isComposerAutofocusSuppressed()).toBe(false);
             expect(harness.router.listeners.size).toBe(0);
         } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("in the split view, a hidden editor in the sending pane is not the next composer and does not release autofocus", async () => {
+        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        const pane = (threadId: string) => {
+            const element = document.createElement("section");
+            const textbox = document.createElement("textarea");
+
+            element.dataset.paneThreadId = threadId;
+            textbox.setAttribute("role", "textbox");
+            element.appendChild(textbox);
+            document.body.appendChild(element);
+
+            return { element, textbox };
+        };
+        const sending = pane("thread-b");
+
+        vi.useFakeTimers();
+
+        let destination: ReturnType<typeof pane> | undefined;
+
+        try {
+            // The retry looks for the destination's own pane: the sending pane's editor is not it.
+            const area = harness.focusComposer.mock.calls[0]?.[0] as { current: HTMLElement | null };
+
+            expect(area.current).toBeNull();
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            act(() => {
+                vi.advanceTimersByTime(16 * 20);
+            });
+
+            expect(isComposerAutofocusSuppressed()).toBe(true);
+
+            destination = pane("thread-c");
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            expect(isComposerAutofocusSuppressed()).toBe(false);
+        } finally {
+            sending.element.remove();
+            destination?.element.remove();
             vi.useRealTimers();
         }
     });
@@ -1399,7 +1455,7 @@ describe("ComposerInput send and next thread", () => {
         const area = document.createElement("div");
         const textbox = document.createElement("div");
 
-        area.dataset.focusArea = "thread";
+        area.dataset.paneThreadId = "thread-c";
         textbox.setAttribute("role", "textbox");
         area.appendChild(textbox);
         document.body.appendChild(area);

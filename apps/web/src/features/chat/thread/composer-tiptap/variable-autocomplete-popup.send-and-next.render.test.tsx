@@ -1,7 +1,7 @@
 /**
  * The variable list is open with items: it takes Enter and Tab on `window` in the capture phase, ahead of the editor, but leaves the
- * editor's `sendAndNextThread` chord to the editor, so the chord is not spent committing the highlighted variable. Where the editor does
- * not offer the command, or the key press is not its active chord, the list keeps its own Enter.
+ * editor's `sendAndNextThread` chord to the editor, so the chord is not spent committing the highlighted variable. The editor-level cases (who
+ * handles the key with and without the command) live in `composer-tiptap-editor.send-and-next.render.test.tsx`.
  */
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -113,19 +113,6 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
             />,
         );
 
-    it("in a composer without the command, Ctrl+Enter commits the highlighted variable and never reaches the editor", () => {
-        const onReplace = vi.fn();
-
-        globalThis.addEventListener("keydown", reachedEditor);
-        renderOpen(onReplace, false);
-
-        const event = press();
-
-        expect(onReplace).toHaveBeenCalledOnce();
-        expect(event.defaultPrevented).toBe(true);
-        expect(reachedEditor).not.toHaveBeenCalled();
-    });
-
     it("with the command unbound, or rebound to another chord, Ctrl+Enter commits the highlighted variable", () => {
         const onReplace = vi.fn();
 
@@ -153,17 +140,6 @@ describe("VariableAutocompletePopup and the send-and-next chord", () => {
 
         expect(onReplace).toHaveBeenCalledTimes(2);
         expect(reachedEditor).not.toHaveBeenCalled();
-    });
-
-    it("a closed list leaves Ctrl+Enter to the editor", () => {
-        const onReplace = vi.fn();
-
-        globalThis.addEventListener("keydown", reachedEditor);
-        render(<VariableAutocompletePopup editorRect={new DOMRect()} match={null} onDismiss={() => undefined} onReplace={onReplace} />);
-        press();
-
-        expect(onReplace).not.toHaveBeenCalled();
-        expect(reachedEditor).toHaveBeenCalledOnce();
     });
 
     it("leaves the repeat of the held trigger key to the editor, even after Ctrl was released or where the command is not offered", () => {
