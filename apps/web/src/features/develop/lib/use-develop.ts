@@ -141,8 +141,8 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
                 throw new Error("The commits were read under another account than the session's");
             }
 
-            // A later page the host refused (it also answers a comparison that changed that way) means the header may be behind: read it again.
-            if (pageParam > 1 && page.status === "host_error") {
+            // A page the host refused (it also answers a comparison that changed that way, on the first page too) means the header may be behind: read it again.
+            if (page.status === "host_error") {
                 void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
             }
 
@@ -175,20 +175,32 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
         staleTime: MINUTE_MS,
     });
     const restart = query.isError && query.error instanceof ComparisonChangedError;
+    const { dataUpdatedAt, errorUpdatedAt, isFetching } = query;
     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module constant, read when the effect runs
-    const refused = query.data?.pages.some((read) => ACCESS_REFUSALS.has(read.status)) === true || (query.isError && codedDenial(query.error) !== undefined);
+    const refusedNow = query.data?.pages.flatMap((read) => (ACCESS_REFUSALS.has(read.status) ? [read.status] : []))[0] as FilesFailure | undefined;
+    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
+    const deniedNow = (query.isError ? codedDenial(query.error) : undefined) ?? refusedNow;
+    // The refusal stands until a read brings a response: a retry that then fails another way does not bring the commits back.
+    const [remembered, setRemembered] = useState<{ at: number; key: string; status: FilesFailure } | undefined>();
+    const refused = deniedNow !== undefined;
+    const denial = deniedNow ?? (remembered?.key === keyText && query.dataUpdatedAt <= remembered.at ? remembered.status : undefined);
+
+    useEffect(() => {
+        if (deniedNow !== undefined && (remembered?.key !== keyText || remembered.status !== deniedNow)) {
+            setRemembered({ at: dataUpdatedAt, key: keyText, status: deniedNow });
+        }
+    }, [dataUpdatedAt, deniedNow, keyText, remembered]);
 
     // An account that may not read the commits is shown none of them: what was cached for this pull request under other comparisons goes
     // too, so a pull request that returns to one of them does not bring a denied commit back.
     useEffect(() => {
-        if (refused) {
+        if (refused || denial !== undefined) {
             queryClient.removeQueries({
                 predicate: (cached) => JSON.stringify(cached.queryKey) !== keyText,
                 queryKey: [DEVELOP_QUERY_ROOT, userId, "commits", address],
             });
         }
-    }, [address, keyText, queryClient, refused, userId]);
-    const { dataUpdatedAt, errorUpdatedAt, isFetching } = query;
+    }, [address, denial, keyText, queryClient, refused, userId]);
 
     useEffect(() => {
         if (!isFetching) {
@@ -202,7 +214,7 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
         }
     }, [keyText, queryClient, restart]);
 
-    return query;
+    return { ...query, denial };
 };
 
 /** Which grant of the host's access the cached reads were made under; a disconnect starts a new one. */
@@ -415,8 +427,8 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
                 page: pageParam,
             });
 
-            // A later page the host refused (it also answers a comparison that changed that way) means the header may be behind: read it again.
-            if (pageParam > 1 && page.status === "host_error") {
+            // A page the host refused (it also answers a comparison that changed that way, on the first page too) means the header may be behind: read it again.
+            if (page.status === "host_error") {
                 void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
             }
 

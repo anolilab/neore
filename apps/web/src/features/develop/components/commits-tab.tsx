@@ -10,7 +10,7 @@ import { useLayoutEffect, useRef } from "react";
 import { commitUrl } from "../lib/deep-links";
 import { commitSubject, shortSha } from "../lib/format";
 import type { PullRequestAddress } from "../lib/use-develop";
-import { codedDenial, usePullRequestCommits } from "../lib/use-develop";
+import { usePullRequestCommits } from "../lib/use-develop";
 import CopyLinkButton from "./copy-link-button";
 import FailureNotice from "./failure-notice";
 
@@ -48,13 +48,14 @@ const CommitsTab = ({
     // starts loading: focus then moves to the panel instead of falling back to the document.
     const panel = useRef<HTMLDivElement>(null);
     const focusInside = useRef(false);
-    const { isPending } = commits;
 
+    // After every render, since a retry takes the focused Try again button away when it succeeds, not only when the list is loading:
+    // focus that was in the panel and fell to the document goes back to the panel.
     useLayoutEffect(() => {
-        if (isPending && focusInside.current && (document.activeElement === null || document.activeElement === document.body)) {
+        if (focusInside.current && (document.activeElement === null || document.activeElement === document.body)) {
             panel.current?.focus();
         }
-    }, [isPending]);
+    });
 
     const inPanel = (content: ReactNode) => (
         <div
@@ -72,12 +73,12 @@ const CommitsTab = ({
         </div>
     );
 
-    if (isPending) {
+    if (commits.isPending) {
         return inPanel(<Skeleton aria-label={t`Loading commits`} className="h-24 w-full rounded-xl" role="status" />);
     }
 
     const pages = commits.data?.pages ?? [];
-    const failure = pages.find((page) => page.status !== "ok")?.status ?? (commits.isError ? (codedDenial(commits.error) ?? "host_error") : undefined);
+    const failure = commits.denial ?? pages.find((page) => page.status !== "ok")?.status ?? (commits.isError ? "host_error" : undefined);
     // A refusal that says access is gone leaves no commit on screen to act on, whichever page it came on.
     const denied = failure !== undefined && DENIED.has(failure);
     const listed = denied ? [] : pages.flatMap((page) => (page.status === "ok" ? page.commits : []));

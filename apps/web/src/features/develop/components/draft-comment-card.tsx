@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
-import { use, useCallback, useState, useSyncExternalStore } from "react";
+import { use, useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { ComposerForm, useSaveFailedMessage } from "./comment-composer";
 import { createDraftEditStore, DraftEditsContext } from "./draft-edits";
@@ -33,6 +33,19 @@ const DraftCommentCard = ({
     const read = useCallback(() => edits.get(editKey), [edits, editKey]);
     const edit = useSyncExternalStore(subscribe, read, read);
     const [error, setError] = useState<string | null>(null);
+    const editButton = useRef<HTMLButtonElement>(null);
+    // Cancelling ends the edit before the editor can hand its focus on, so the comment's own Edit button takes it once it is shown again.
+    const refocusEdit = useRef(false);
+    const editing = edit !== undefined;
+
+    useLayoutEffect(() => {
+        if (editing || !refocusEdit.current) {
+            return;
+        }
+
+        refocusEdit.current = false;
+        editButton.current?.focus();
+    }, [editing]);
 
     return (
         <div className="bg-surface-panel text-foreground border-border sticky left-0 mx-3 my-2 max-w-3xl space-y-2 rounded-xl border border-dashed p-3 font-sans text-sm whitespace-normal">
@@ -46,6 +59,7 @@ const DraftCommentCard = ({
                                 onClick={() => {
                                     edits.open(editKey, body);
                                 }}
+                                ref={editButton}
                                 size="sm"
                                 variant="outline"
                             >
@@ -72,6 +86,7 @@ const DraftCommentCard = ({
                         edits.change(editKey, next);
                     }}
                     onCancel={() => {
+                        refocusEdit.current = true;
                         edits.close(editKey);
                     }}
                     onRelease={(control) => {

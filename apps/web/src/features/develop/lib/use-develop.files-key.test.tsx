@@ -875,6 +875,61 @@ describe("usePullRequestFiles", () => {
         await waitFor(() => expect(client.getQueryData(other)).toBeUndefined());
     });
 
+    it("asks for the pull request header again when the first files page is refused, since the comparison may have moved", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce({ status: "host_error" });
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] }));
+    });
+
+    it("asks for the pull request header again when the first commits page is refused, since the comparison may have moved", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce({ status: "host_error" });
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] }));
+    });
+
+    it("keeps reporting the denial when Try again then fails another way, so the commits read before it stay hidden", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({
+                commits: [{ sha: "c1" }],
+                comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) },
+                hasMore: true,
+                page: 1,
+                status: "ok",
+            })
+            .mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "UNAUTHORIZED" }))
+            .mockRejectedValueOnce(new Error("network"));
+
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: new QueryClient() }, children);
+        const { result } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(result.current.denial).toBe("signed_out"));
+        await act(async () => {
+            await result.current.refetch();
+        });
+        await waitFor(() => expect(result.current.error?.message).toBe("network"));
+
+        expect(result.current.denial).toBe("signed_out");
+    });
+
     it("drops what this tab keeps of the grant when another tab ends it", async () => {
         const { useDevelopGrant } = await import("./use-develop");
         const { result } = renderHook(() => useDevelopGrant());

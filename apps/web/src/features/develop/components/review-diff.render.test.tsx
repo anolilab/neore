@@ -570,6 +570,22 @@ describe("ReviewDiff: new comments on a retained diff", () => {
         expect((screen.getByRole("textbox", { name: "Comment on line 1" }) as HTMLTextAreaElement).value).toBe("about gone");
     });
 
+    it("does not send a new-side comment written against another base branch either, since its line may not be in the new comparison's diff", async () => {
+        saveComment.mockClear();
+
+        const { rerender } = render(<ReviewDiff {...props} headSha={"a".repeat(40)} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 1" }), { target: { value: "about one" } });
+        rerender(<ReviewDiff {...props} baseBranch="release" headSha={"a".repeat(40)} patchBase="release" />);
+        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toContain("another base branch");
+        expect(saveComment).not.toHaveBeenCalled();
+    });
+
     it("hands keyboard focus to a control that stays when a kept-apart comment is cancelled", () => {
         const onLinkFocusLost = vi.fn();
         const { rerender } = render(<ReviewDiff {...props} headSha={"a".repeat(40)} onLinkFocusLost={onLinkFocusLost} />);

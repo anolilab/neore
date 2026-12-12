@@ -26,20 +26,19 @@ vi.mock("@lingui/core/macro", () => {
 });
 
 const { read } = vi.hoisted(() => {
-    return { read: { error: undefined as unknown, pending: false, pages: undefined as unknown[] | undefined } };
+    return { read: { denial: undefined as string | undefined, pending: false, pages: undefined as unknown[] | undefined } };
 });
 
 vi.mock("../lib/use-develop", () => {
     return {
-        codedDenial: (thrown: unknown) => ((thrown as { code?: string } | undefined)?.code === "UNAUTHORIZED" ? "signed_out" : undefined),
         usePullRequestCommits: () => {
             return {
                 data: {
                     pages: read.pages ?? [{ commits: [{ authorName: "Ada", committedAt: 0, message: "Fix it\n\nBody", sha: SHA }], status: "ok" }],
                 },
-                error: read.error,
+                denial: read.denial,
                 hasNextPage: false,
-                isError: read.error !== undefined,
+                isError: false,
                 isFetching: false,
                 isPending: read.pending,
                 refetch: vi.fn(),
@@ -140,7 +139,7 @@ describe("CommitsTab copy link", () => {
     });
 
     it("shows the sign-in notice, and no commit row or copy action, when a later page threw that the session expired", () => {
-        read.error = { code: "UNAUTHORIZED" };
+        read.denial = "signed_out";
 
         try {
             renderTab();
@@ -149,7 +148,7 @@ describe("CommitsTab copy link", () => {
             expect(screen.queryByRole("button", COPY_COMMIT)).toBeNull();
             expect(screen.queryByText("Fix it")).toBeNull();
         } finally {
-            read.error = undefined;
+            read.denial = undefined;
         }
     });
 
@@ -182,6 +181,34 @@ describe("CommitsTab copy link", () => {
             /* eslint-enable testing-library/no-node-access */
         } finally {
             read.pending = false;
+        }
+    });
+
+    it("moves focus to the panel when a retry that succeeds takes the focused Try again button away", () => {
+        read.pages = [{ status: "host_error" }];
+
+        try {
+            const { rerender } = renderTab();
+
+            screen.getByRole("button", { name: "Try again" }).focus();
+
+            read.pages = [{ commits: [{ authorName: "Ada", committedAt: 0, message: "Fix it", sha: SHA }], status: "ok" }];
+            rerender(
+                <CommitsTab
+                    address={{ number: 7, repository: "octo/hello" }}
+                    baseBranch="main"
+                    commitLimit={250}
+                    headSha={"a".repeat(40)}
+                    hostLabel="GitHub"
+                    leftOut={0}
+                    pullUrl="https://github.com/octo/hello/pull/7"
+                />,
+            );
+
+            // eslint-disable-next-line testing-library/no-node-access -- where focus is, is what is asserted
+            expect(document.activeElement).not.toBe(document.body);
+        } finally {
+            read.pages = undefined;
         }
     });
 });

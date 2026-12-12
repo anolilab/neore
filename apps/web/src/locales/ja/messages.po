@@ -37173,8 +37173,8 @@ msgid "Thinking…"
 msgstr "考え中…"
 
 #: src/features/develop/components/new-comment-card.tsx
-msgid "This comment is on a line of the old file under another base branch, so it cannot be added here. Copy its text and comment again on the current diff."
-msgstr "このコメントは別のベースブランチにある古いファイルの行に対するものなので、ここには追加できません。テキストをコピーして、現在の差分で改めてコメントしてください。"
+msgid "This comment was written against another base branch, so its line may not be in the current diff and it cannot be added here. Copy its text and comment again on the current diff."
+msgstr "このコメントは別のベースブランチに対して書かれたもので、その行は現在の差分にない可能性があり、ここには追加できません。テキストをコピーして、現在の差分で改めてコメントしてください。"
 
 #: src/features/develop/components/new-comment-card.tsx
 msgid "This comment was written on an earlier revision, and your review is on another one. Copy its text and comment again on the current diff."

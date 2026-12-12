@@ -141,9 +141,9 @@ const NewCommentCard = ({
                                 return t`This comment was written on an earlier revision, and your review is on another one. Copy its text and comment again on the current diff.`;
                             }
 
-                            // The host takes a line number and a commit, not a base branch: after a retarget an old-side number could land on other code.
-                            if (side === "old" && (base !== currentBase || baseSha !== currentBaseSha)) {
-                                return t`This comment is on a line of the old file under another base branch, so it cannot be added here. Copy its text and comment again on the current diff.`;
+                            // The host takes a line number and a commit, not a base branch: after a retarget a line number could land on other code, or in no hunk.
+                            if (base !== currentBase || baseSha !== currentBaseSha) {
+                                return t`This comment was written against another base branch, so its line may not be in the current diff and it cannot be added here. Copy its text and comment again on the current diff.`;
                             }
 
                             const outcome = await saveComment({ ...address, body, commitId, line, path, side, startLine: null });
