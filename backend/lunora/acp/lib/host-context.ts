@@ -94,7 +94,7 @@ const WHITESPACE = /\s+/g;
 /** Format characters inside a glob pattern are kept as the saved pattern spells them, as JSON escapes. */
 const FORMAT_CHARACTERS = /[\u{AD}\u{200B}-\u{200F}\u{202A}-\u{202E}\u{2060}-\u{2064}\u{FEFF}]/gu;
 
-/** A skill's `{{NAME}}` placeholder (the shape `skills/constants.ts#VARIABLE_REGEX` matches), kept as its own piece when split. */
+/** A skill's `{{NAME}}` placeholder (the shape `skills/constants.ts#VARIABLE_REGEX` matches). */
 const PLACEHOLDER = /\{\{[a-z_][\w.]*\}\}/giu;
 
 /** Blank lines before a rule's text (not the indentation of its first line). */
