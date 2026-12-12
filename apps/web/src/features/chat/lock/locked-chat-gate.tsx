@@ -118,7 +118,7 @@ export const LockedChatGate = ({ children, lockedExtras, threadId }: { children:
     return (
         <>
             {lockedExtras}
-            <section aria-labelledby={headingId} className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+            <section aria-labelledby={headingId} className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center" data-locked-gate="">
                 <h2 className="text-lg font-medium" id={headingId}>
                     {t`This chat is locked`}
                 </h2>

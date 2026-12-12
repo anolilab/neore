@@ -487,7 +487,8 @@ AttachmentItem.displayName = "AttachmentItem";
 /** The page's thread area (the single view's chat, or the split view's panes): where the composer of the thread just opened mounts. */
 const threadFocusArea = {
     get current(): HTMLElement | null {
-        return document.querySelector<HTMLElement>('[data-focus-area="thread"]');
+        // A locked chat's gate replaces the thread area at the route, so it stands in for it.
+        return document.querySelector<HTMLElement>('[data-focus-area="thread"]') ?? document.querySelector<HTMLElement>("[data-locked-gate]");
     },
 };
 
@@ -515,8 +516,15 @@ const releaseAutofocusWhenMounted = (area: { current: HTMLElement | null }, onRe
     const deadline = Date.now() + AUTOFOCUS_RELEASE_MS;
     let frame = 0;
     const tick = (): void => {
-        // A destination that cannot show a composer (a locked chat) marks the control to start from, such as its Unlock button.
-        const editor = area.current?.querySelector<HTMLElement>(`${COMPOSER_INPUT}, [data-focus-fallback]`) ?? null;
+        // A destination that cannot show a composer (a locked chat, an ended session) marks the element to start from, such as its Unlock
+        // button. A composer that is disabled cannot take focus, so it is not the target.
+        const editor =
+            [...(area.current?.querySelectorAll<HTMLElement>(`${COMPOSER_INPUT}, [data-focus-fallback]`) ?? [])].find(
+                (element) =>
+                    !(element instanceof HTMLTextAreaElement && element.disabled) &&
+                    element.getAttribute("aria-disabled") !== "true" &&
+                    element.getAttribute("contenteditable") !== "false",
+            ) ?? null;
 
         if (editor || Date.now() >= deadline) {
             onReleased(editor);
@@ -551,7 +559,24 @@ const openNextThread = async (
     router: ReturnType<typeof useRouter>,
 ): Promise<void> => {
     // The composer that mounts in the next thread must not autofocus: the guarded request below is the only owner of focus for this handoff.
-    const releaseAutofocus = holdComposerAutofocusOff();
+    const releaseHold = holdComposerAutofocusOff();
+    // Whether the person pressed a key or a pointer button since the handoff began: focus on the pane's button after that is theirs. A held
+    // key's repeats are the press that ran the command, not a new one.
+    let interacted = false;
+    const markInteraction = (event: Event): void => {
+        if (!(event instanceof KeyboardEvent && event.repeat)) {
+            interacted = true;
+        }
+    };
+
+    globalThis.addEventListener("keydown", markInteraction, { capture: true });
+    globalThis.addEventListener("pointerdown", markInteraction, { capture: true });
+
+    const releaseAutofocus = (): void => {
+        globalThis.removeEventListener("keydown", markInteraction, true);
+        globalThis.removeEventListener("pointerdown", markInteraction, true);
+        releaseHold();
+    };
 
     let focusPending = false;
     const isSplit = next.type === "thread" && useUIStateStore.getState().preferences.splitViewEnabled === true;
@@ -605,8 +630,8 @@ const openNextThread = async (
             // A composer that mounted after the focus request gave up takes focus now, unless the person moved it meanwhile.
             const current = document.activeElement;
             // The split view parks focus on the destination pane's focus button when its own short wait for the composer runs out: that is
-            // where the view put it, not where the person chose to go.
-            const parked = area.current?.querySelector("[data-pane-focus]") ?? null;
+            // where the view put it, unless the person has pressed a key or button since (then they chose it).
+            const parked = interacted ? null : (area.current?.querySelector("[data-pane-focus]") ?? null);
 
             if (editor && [document.body, focusedAtPress, null, parked].includes(current)) {
                 editor.focus();

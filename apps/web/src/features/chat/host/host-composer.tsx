@@ -998,7 +998,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 </p>
             )}
             {blocked && (
-                <p className="text-muted-foreground text-sm" role="status">
+                // Focusable by script: where focus lands when a handoff opens this chat, whose input is disabled.
+                <p className="text-muted-foreground text-sm" data-focus-fallback="" role="status" tabIndex={-1}>
                     {t`This session has ended. Start a new one from the desktop app.`}
                 </p>
             )}

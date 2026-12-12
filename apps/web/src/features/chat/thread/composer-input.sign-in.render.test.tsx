@@ -1163,6 +1163,50 @@ describe("ComposerInput send and next thread", () => {
         }
     });
 
+    it("in the split view, leaves focus on the pane's focus button when the person tabbed onto it while the composer loaded", async () => {
+        useUIStateStore.getState().setUserPreferences({ splitViewEnabled: true });
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        vi.useFakeTimers();
+
+        const pane = document.createElement("section");
+        const button = document.createElement("button");
+        const textbox = document.createElement("textarea");
+
+        pane.dataset.paneThreadId = "thread-c";
+        button.dataset.paneFocus = "";
+        textbox.setAttribute("role", "textbox");
+        pane.appendChild(button);
+        document.body.appendChild(pane);
+
+        try {
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            // The person presses Tab and lands on the button.
+            act(() => {
+                document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Tab" }));
+                button.focus();
+            });
+            act(() => {
+                vi.advanceTimersByTime(16 * 200);
+            });
+            pane.appendChild(textbox);
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).toBe(button);
+        } finally {
+            pane.remove();
+            vi.useRealTimers();
+        }
+    });
+
     it("moves focus to the Unlock button when the destination is a locked chat, which has no composer", async () => {
         harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
         renderComposer();
@@ -1191,6 +1235,75 @@ describe("ComposerInput send and next thread", () => {
             // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
             expect(document.activeElement).toBe(unlock);
             expect(isComposerAutofocusSuppressed()).toBe(false);
+        } finally {
+            area.remove();
+            vi.useRealTimers();
+        }
+    });
+
+    it("moves focus to the Unlock button of a route-level locked gate, which replaces the thread area", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        vi.useFakeTimers();
+
+        const gate = document.createElement("section");
+        const unlock = document.createElement("button");
+
+        gate.dataset.lockedGate = "";
+        unlock.dataset.focusFallback = "";
+        gate.appendChild(unlock);
+        document.body.appendChild(gate);
+
+        try {
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).toBe(unlock);
+        } finally {
+            gate.remove();
+            vi.useRealTimers();
+        }
+    });
+
+    it("moves focus to the fallback of an ended chat, whose composer is disabled and cannot take it", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        vi.useFakeTimers();
+
+        const area = document.createElement("div");
+        const disabledBox = document.createElement("textarea");
+        const note = document.createElement("p");
+
+        area.dataset.focusArea = "thread";
+        disabledBox.setAttribute("role", "textbox");
+        disabledBox.disabled = true;
+        note.dataset.focusFallback = "";
+        note.tabIndex = -1;
+        area.appendChild(disabledBox);
+        area.appendChild(note);
+        document.body.appendChild(area);
+
+        try {
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).toBe(note);
         } finally {
             area.remove();
             vi.useRealTimers();

@@ -81,6 +81,14 @@ const keyboardShortcutSchema = z
             sendOwners.length > 0 &&
             sendValue === saved.sendAndNextThread &&
             sendOwners.every((owner) => context.value[owner as keyof typeof context.value] === saved[owner]);
+        // Saved bindings this form does not edit (audio recording, list navigation) are owners too: the editor looks at the whole saved map.
+        const formKeys = new Set(Object.keys(context.value));
+        const savedOwners = sendIsAllowed
+            ? Object.entries(saved).filter(
+                  ([key, value]) => key !== "sendAndNextThread" && !formKeys.has(key) && value && editorChordIdentity(value) === editorChordIdentity(sendValue),
+              )
+            : [];
+        const savedOwned = savedOwners.length > 0 && sendValue !== saved.sendAndNextThread;
         const sendIsLive = sendIsAllowed && !sharedAlready;
 
         for (const [key, value] of Object.entries(context.value)) {
@@ -107,7 +115,7 @@ const keyboardShortcutSchema = z
             ...[...owners.values()].filter((keys) => keys.length > 1).flat(),
             ...effortConflicts,
             ...(sendIsLive ? sendOwners : []),
-            ...(sendIsLive && sendOwners.length > 0 ? ["sendAndNextThread"] : []),
+            ...((sendIsLive && sendOwners.length > 0) || savedOwned ? ["sendAndNextThread"] : []),
         ]);
 
         for (const key of conflicting) {

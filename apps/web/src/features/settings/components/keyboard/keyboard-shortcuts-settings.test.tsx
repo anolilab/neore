@@ -60,6 +60,15 @@ const recordShortcut = (rowLabel: string, key: string) => {
     fireEvent.keyUp(document, { ctrlKey: true, key });
 };
 
+/** The field's accessible description: the text of every element its `aria-describedby` names, in order, so a removed target shows. */
+const accessibleDescription = (element: HTMLElement): string =>
+    (element.getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .filter(Boolean)
+        // eslint-disable-next-line testing-library/no-node-access -- the description is found by the ids the field names
+        .map((id) => document.querySelector(`#${CSS.escape(id)}`)?.textContent ?? "")
+        .join(" ");
+
 describe("KeyboardShortcutsSettings", () => {
     beforeEach(() => {
         updateUserSettings.mockClear();
@@ -203,9 +212,12 @@ describe("KeyboardShortcutsSettings", () => {
         await waitFor(() => {
             expect(field.getAttribute("aria-invalid")).toBe("true");
         });
-        // The error comes first, then the row's description.
-        expect(field.getAttribute("aria-describedby")).toBe("archiveThread-error archiveThread-description");
-        expect(screen.getByRole("alert").id).toBe("archiveThread-error");
+        // The error is read first, then the row's description.
+        const description = accessibleDescription(field);
+
+        expect(description.startsWith("Another action already uses this key combination")).toBe(true);
+        expect(description).toContain("Archive");
+        expect(screen.getByRole("alert").textContent).toContain("Another action already uses this key combination");
     });
 
     it("refuses Save when an archive chord is Cmd+A on a Mac, which the list's select-all answers to as it does Ctrl+A", async () => {
@@ -251,22 +263,14 @@ describe("KeyboardShortcutsSettings", () => {
             renderSettings();
 
             const field = screen.getByLabelText("Send and Open Next Thread");
-            // The accessible description is the text of every element the field names, in order.
-            const describedBy = (element: HTMLElement) =>
-                (element.getAttribute("aria-describedby") ?? "")
-                    .split(" ")
-                    .filter(Boolean)
-                    // eslint-disable-next-line testing-library/no-node-access -- the description is found by the ids the field names
-                    .map((id) => document.querySelector(`#${CSS.escape(id)}`)?.textContent ?? "")
-                    .join(" ");
 
-            expect(describedBy(field)).toContain("does not run the command in the current send mode");
+            expect(accessibleDescription(field)).toContain("does not run the command in the current send mode");
 
             act(() => {
                 useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
             });
 
-            expect(describedBy(field)).not.toContain("current send mode");
+            expect(accessibleDescription(field)).not.toContain("current send mode");
         } finally {
             act(() => {
                 useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
@@ -317,12 +321,7 @@ describe("KeyboardShortcutsSettings", () => {
         renderSettings();
 
         const field = screen.getByLabelText("Send and Open Next Thread");
-        const text = (field.getAttribute("aria-describedby") ?? "")
-            .split(" ")
-            .filter(Boolean)
-            // eslint-disable-next-line testing-library/no-node-access -- the description is found by the ids the field names
-            .map((id) => document.querySelector(`#${CSS.escape(id)}`)?.textContent ?? "")
-            .join(" ");
+        const text = accessibleDescription(field);
 
         expect(text).toContain("Another action uses this key combination, so it does not run the command");
         expect(text).not.toContain("current send mode");
@@ -387,7 +386,8 @@ describe("KeyboardShortcutsSettings", () => {
 
         const field = screen.getByLabelText("Archive Open Thread");
 
-        expect(field.getAttribute("aria-describedby")).toBe("archiveThread-description");
+        // The description names what the shortcut does: a removed target would leave the field with no guidance.
+        expect(accessibleDescription(field)).toContain("Archive");
     });
 
     it("lets the stored send-and-next chord stay under another action when the send mode goes back to Enter, and other changes save", async () => {
@@ -405,6 +405,22 @@ describe("KeyboardShortcutsSettings", () => {
             expect((screen.getByRole("button", { name: "Save Shortcuts" }) as HTMLButtonElement).disabled).toBe(false);
         });
         expect(screen.queryAllByRole("alert")).toHaveLength(0);
+    });
+
+    it("refuses a send-and-next chord a saved audio-recording binding owns, which the editor would leave to that binding", async () => {
+        act(() => {
+            useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, audioRecord: "ctrl+shift+j" } });
+            useUIStateStore.getState().setUserPreferences({ sendBehavior: "enter" });
+        });
+        renderSettings();
+
+        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Thread" }));
+        fireEvent.keyDown(document, { ctrlKey: true, key: "J", shiftKey: true });
+        fireEvent.keyUp(document, { ctrlKey: true, key: "J", shiftKey: true });
+
+        await waitFor(() => {
+            expect((screen.getByRole("button", { name: "Save Shortcuts" }) as HTMLButtonElement).disabled).toBe(true);
+        });
     });
 
     it("refuses a recorded Ctrl+Tab, which the browser takes before the page sees it", () => {
