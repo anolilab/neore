@@ -76,6 +76,11 @@ const PullRequestView = ({
 
     // A refresh the host answered with a passing refusal (rate limited, a host error) leaves the page that was loaded: replacing it
     // would unmount the tabs and discard what is being typed in them. A refusal that says access is gone replaces it.
+    // A refusal that says access is gone also clears the page kept for the passing ones: a later passing refusal must not bring it back.
+    if (pull.data.status !== "ok" && !TRANSIENT.has(pull.data.status) && kept !== undefined) {
+        setKept(undefined);
+    }
+
     const passing = pull.data.status !== "ok" && TRANSIENT.has(pull.data.status) ? kept : undefined;
     const answer = pull.data.status === "ok" ? pull.data : passing;
 
@@ -145,7 +150,7 @@ const PullRequestView = ({
                     headSha={detail.headSha}
                     hostLabel={host.label}
                     requestNoun={requestNoun}
-                    stale={refreshRefused}
+                    stale={refreshRefused || pull.isError}
                 />
             )}
             <PullRequestActionsPanel

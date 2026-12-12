@@ -72,16 +72,18 @@ const ready = (overrides: { autoMergeEnabled?: boolean }) => {
     };
 };
 
-const renderPanel = () =>
-    render(
-        <MergePanel
-            address={{ number: 7, repository: "octo/hello" }}
-            capabilities={capabilities}
-            headSha={"a".repeat(40)}
-            hostLabel="GitHub"
-            requestNoun="pull request"
-        />,
-    );
+const panel = (stale: boolean) => (
+    <MergePanel
+        address={{ number: 7, repository: "octo/hello" }}
+        capabilities={capabilities}
+        headSha={"a".repeat(40)}
+        hostLabel="GitHub"
+        requestNoun="pull request"
+        stale={stale}
+    />
+);
+
+const renderPanel = () => render(panel(false));
 
 describe("MergePanel with no merge method allowed", () => {
     beforeEach(() => {
@@ -108,5 +110,20 @@ describe("MergePanel with no merge method allowed", () => {
         fireEvent.click(screen.getByRole("button", { name: "confirm:Turn off" }));
 
         await vi.waitFor(() => expect(autoMerge.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ enabled: false })));
+    });
+
+    it("refuses to act when the page went stale after the confirmation dialog opened", () => {
+        ready({ autoMergeEnabled: true });
+        autoMerge.mutateAsync.mockClear();
+
+        const view = render(panel(false));
+
+        fireEvent.click(screen.getByRole("button", { name: "Turn off auto-merge" }));
+        // A refresh was refused while the dialog was open.
+        view.rerender(panel(true));
+        fireEvent.click(screen.getByRole("button", { name: "confirm:Turn off" }));
+
+        expect(autoMerge.mutateAsync).not.toHaveBeenCalled();
+        expect(screen.getByText(/may be out of date, so nothing was merged/u)).toBeTruthy();
     });
 });

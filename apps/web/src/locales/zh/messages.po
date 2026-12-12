@@ -36445,6 +36445,10 @@ msgid "This comment was written on an earlier revision, and your review is on an
 msgstr "此评论写于较早的修订,而你的评审在另一个修订上。请复制其文本,并在当前差异中重新评论。"
 
 #: src/features/develop/components/merge-panel.tsx
+msgid "This page may be out of date, so nothing was merged. Reload it and try again."
+msgstr "此页面可能已过期,因此未合并任何内容。请重新加载后再试。"
+
+#: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is still a draft."
 msgstr "此{requestNoun}仍是草稿。"
 

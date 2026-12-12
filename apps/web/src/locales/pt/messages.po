@@ -36445,6 +36445,10 @@ msgid "This comment was written on an earlier revision, and your review is on an
 msgstr "Este comentário foi escrito numa revisão anterior e a sua revisão está noutra. Copie o texto e comente de novo no diff atual."
 
 #: src/features/develop/components/merge-panel.tsx
+msgid "This page may be out of date, so nothing was merged. Reload it and try again."
+msgstr "Esta página pode estar desatualizada, por isso nada foi integrado. Volte a carregá-la e tente de novo."
+
+#: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is still a draft."
 msgstr "Este {requestNoun} ainda é um rascunho."
 

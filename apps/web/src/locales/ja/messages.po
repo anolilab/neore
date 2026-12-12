@@ -36445,6 +36445,10 @@ msgid "This comment was written on an earlier revision, and your review is on an
 msgstr "このコメントは以前のリビジョンで書かれたもので、レビューは別のリビジョンにあります。テキストをコピーして、現在の差分で改めてコメントしてください。"
 
 #: src/features/develop/components/merge-panel.tsx
+msgid "This page may be out of date, so nothing was merged. Reload it and try again."
+msgstr "このページは古い可能性があるため、何もマージされませんでした。再読み込みしてもう一度お試しください。"
+
+#: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is still a draft."
 msgstr "この{requestNoun}はまだドラフトです。"
 

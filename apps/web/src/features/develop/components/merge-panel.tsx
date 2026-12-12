@@ -93,6 +93,13 @@ const MergePanel = ({
         setPending(null);
         setFeedback(null);
 
+        // The page may have gone stale after the dialog opened (a refresh was refused): what it would merge is not confirmed.
+        if (stale) {
+            setFeedback({ kind: "error", text: t`This page may be out of date, so nothing was merged. Reload it and try again.` });
+
+            return;
+        }
+
         if (action === "merge") {
             const outcome = await actions.merge.mutateAsync({ headSha, method }).catch(() => undefined);
 
