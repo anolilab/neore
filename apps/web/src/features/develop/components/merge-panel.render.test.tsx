@@ -133,6 +133,27 @@ describe("MergePanel with no merge method allowed", () => {
         expect(autoMerge.mutateAsync).not.toHaveBeenCalled();
     });
 
+    it("does not reopen a confirmation that was open when the page went stale, even if the status read failed meanwhile", () => {
+        ready({ methods: ["squash"] });
+        autoMerge.mutateAsync.mockClear();
+
+        const view = render(panel(false));
+
+        fireEvent.click(screen.getByRole("button", { name: "Merge when ready" }));
+        expect(screen.getByRole("button", { name: "confirm:Merge when ready" })).toBeTruthy();
+
+        // The refresh was refused, and the status read failed too, so the panel returns before its controls.
+        status.current = { isError: true };
+        view.rerender(panel(true));
+
+        // Both reads recover on a fresh page.
+        ready({ methods: ["squash"] });
+        view.rerender(panel(false));
+
+        expect(screen.queryByRole("button", { name: "confirm:Merge when ready" })).toBeNull();
+        expect(autoMerge.mutateAsync).not.toHaveBeenCalled();
+    });
+
     it("still turns auto-merge off while the page is stale, since that only stops a merge", async () => {
         ready({ autoMergeEnabled: true });
         autoMerge.mutateAsync.mockClear();

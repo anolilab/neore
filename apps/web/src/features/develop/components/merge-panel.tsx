@@ -64,6 +64,12 @@ const MergePanel = ({
         hadConfirmation.current = pending !== null && pending !== "autoOff";
     }, [pending, stale]);
 
+    // A confirmation that was open when the page went stale is closed, and is not opened again by a later refresh: it is asked for anew.
+    // This runs before the early returns below, so a refused or pending status read cannot leave it open for a later refresh.
+    if (stale && pending !== null && pending !== "autoOff") {
+        setPending(null);
+    }
+
     if ((!canMerge && !canAutoMerge) || status.isPending) {
         return null;
     }
@@ -99,11 +105,6 @@ const MergePanel = ({
     };
     const working = actions.merge.isPending || actions.autoMerge.isPending;
     const busy = working || stale;
-
-    // A confirmation that was open when the page went stale is closed, and is not opened again by a later refresh: it is asked for anew.
-    if (stale && pending !== null && pending !== "autoOff") {
-        setPending(null);
-    }
 
     const run = async () => {
         const action = pending;
