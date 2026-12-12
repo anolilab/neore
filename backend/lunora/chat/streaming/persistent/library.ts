@@ -343,10 +343,11 @@ export const stopActiveForThread = internalMutation
             return false;
         }
 
-        // Settling a stopped run finds its pending row by its prompt's order (`finishStoppedReply`): with a second live run on
-        // the same prompt it could take that run's row, so such a stop is refused. Checked here, in the stop's own transaction.
-        if (namedRun !== undefined && live.some((stream) => stream._id !== namedRun._id && stream.messageId === namedRun.messageId)) {
-            throw new LunoraError("CONFLICT", "Another reply to the same message is running. Stop them from the app.");
+        // Settling a stopped run finds its pending row by turn order (`finishStoppedReply`), and a steered run moves to another
+        // message's order: with a second live run it could take that run's row, so a stop by run id is refused while one is.
+        // Checked here, in the stop's own transaction.
+        if (namedRun !== undefined && live.some((stream) => stream._id !== namedRun._id)) {
+            throw new LunoraError("CONFLICT", "Another reply is running in this thread. Stop them from the app.");
         }
 
         if (args.onlyNamed === true && live.every((stream) => stream.messageId !== args.messageId)) {

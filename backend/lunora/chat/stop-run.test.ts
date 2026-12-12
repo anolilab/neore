@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
-import { addChunk, finishStoppedReply } from "./streaming/persistent/library";
+import { addChunk } from "./streaming/persistent/library";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -123,41 +123,20 @@ describe("stopRun", () => {
         expect(await fieldOf(threadId, "status")).toBe("running");
     });
 
-    it("stops the named run only, and the thread keeps running for the other", async () => {
+    it("refuses a run while another reply is live in the thread, on any message, and stops neither", async () => {
         const threadId = await runningThread();
+        // Settling a stop finds the pending row by turn order, which a steered run can share with a run on another message.
         const first = await insertStream(threadId, "streaming");
-        const second = await insertStream(threadId, "streaming", { messageId: "m2" });
-
-        await expect(stopAs(OWNER, { streamId: first, threadId })).resolves.toStrictEqual({ stopped: true });
-        expect(await fieldOf(first, "status")).toBe("done");
-        expect(await fieldOf(second, "status")).toBe("streaming");
-        expect(await fieldOf(threadId, "status")).toBe("running");
-
-        // The stopped run settling leaves the thread running for the other.
-        await run(
-            async (context) =>
-                await context.runMutation(finishStoppedReply, {
-                    continuation: false,
-                    order: 1,
-                    pendingReasoning: "",
-                    pendingText: "",
-                    promptMessageId: "m1",
-                    streamId: first,
-                }),
-        );
-
-        expect(await fieldOf(threadId, "status")).toBe("running");
-    });
-
-    it("refuses a run that shares its prompt with another live run, and stops neither", async () => {
-        const threadId = await runningThread();
-        // Settling a stop finds the pending row by the prompt's order, which both runs share.
-        const first = await insertStream(threadId, "streaming");
-        const second = await insertStream(threadId, "streaming");
+        const sameMessage = await insertStream(threadId, "streaming");
+        const otherMessage = await insertStream(threadId, "streaming", { messageId: "m2" });
 
         await expect(stopAs(OWNER, { streamId: first, threadId })).rejects.toMatchObject({ code: "CONFLICT" });
-        expect(await fieldOf(first, "status")).toBe("streaming");
-        expect(await fieldOf(second, "status")).toBe("streaming");
+
+        for (const id of [first, sameMessage, otherMessage]) {
+            expect(await fieldOf(id, "status")).toBe("streaming");
+        }
+
+        expect(await fieldOf(threadId, "status")).toBe("running");
     });
 
     it("stops nothing for an id that is not a run of this thread", async () => {

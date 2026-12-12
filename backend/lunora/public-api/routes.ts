@@ -766,7 +766,7 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         mayRefuseHostThread: true,
         mcp: [
             {
-                description: `Stop a run that is stuck or no longer wanted. Pass the thread's id and the run's streamId. Only that run stops: if it already ended, nothing is stopped and the answer is stopped: false, so a retry is safe. A thread that runs on a paired computer answers host_thread_read_only, and a run while another reply to the same message is running answers conflict. ${USER_DATA_NOTE}`,
+                description: `Stop a run that is stuck or no longer wanted. Pass the thread's id and the run's streamId. Only that run stops: if it already ended, nothing is stopped and the answer is stopped: false, so a retry is safe. A thread that runs on a paired computer answers host_thread_read_only, and a run while another reply is running in the thread answers conflict. ${USER_DATA_NOTE}`,
                 tool: "stop_run",
             },
         ],
