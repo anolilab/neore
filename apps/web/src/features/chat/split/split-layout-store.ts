@@ -9,11 +9,12 @@ import type { StateStorage } from "zustand/middleware";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import type { ParkedModelState } from "@/features/chat/core/stores/model-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
-import { onSessionSwitchClear } from "./composer-drafts";
+import { onSessionSwitchClear, peekParkedModelState, saveParkedModelState } from "./composer-drafts";
 import type { SplitAction, SplitLayout } from "./split-layout";
-import { activeThreadIds, findTab, focusedThreadIdOf, initialSplitLayout, openThreadIds, parseSplitLayout, splitLayoutReducer } from "./split-layout";
+import { activeThreadIds, findTab, initialSplitLayout, openThreadIds, parseSplitLayout, splitLayoutReducer } from "./split-layout";
 import type { TabInfo } from "./tab-info";
 
 export type TabThread = { awaitingInput?: "approval" | "question"; lockedAt?: number; status?: string; title?: string };
@@ -424,10 +425,17 @@ export interface ShownThread {
     before: SplitLayout;
     /** The open document and PDF preview as they were before the show: the pane switch can close or reassign them. */
     canvas: CanvasSnapshot;
+    /** The chat the switch handed the open document to (set while the layout was published), when it did. */
+    canvasHandedTo: string | undefined;
+    /** Whether the panel closed in the moments right after the switch (its chat's panel unmounting), as opposed to the person closing it later. */
+    closedBySwitch: { value: boolean };
     evicted: ReadonlyArray<string>;
-    /** The chat the show left focused, where an orphaned document is handed (`watchPaneFocus`). */
-    focusedAfter: string | undefined;
+    /** The parked model choices of the chats that were open before the show, since the layout change prunes those of a chat that left. */
+    parkedModels: ReadonlyMap<string, ParkedModelState>;
 }
+
+/** How long after a switch a closing panel counts as closed by it. */
+const SWITCH_SETTLE_MS = 200;
 
 const canvasSnapshot = () => {
     const { activeDocumentId, canvasDirty, canvasEditMode, canvasHistoryVersions, canvasThreadId, canvasViewMode, isCanvasOpen, previewFile } =
@@ -452,6 +460,25 @@ export const showThreadInSplitView = async (threadId: string, isCurrent: () => b
 
     const { layout: before } = useSplitLayoutStore.getState();
     const canvas = canvasSnapshot();
+    const parkedModels = new Map<string, ParkedModelState>();
+
+    for (const id of openThreadIds(before)) {
+        const parked = peekParkedModelState(id);
+
+        if (parked !== undefined) {
+            parkedModels.set(id, parked);
+        }
+    }
+
+    // A panel that closes while the switch settles was closed by it; one the person closes later was not.
+    const closedBySwitch = { value: false };
+    const stopWatchingCanvas = useChatUIStore.subscribe((state, previous) => {
+        if (previous.isCanvasOpen && !state.isCanvasOpen) {
+            closedBySwitch.value = true;
+        }
+    });
+
+    setTimeout(stopWatchingCanvas, SWITCH_SETTLE_MS);
 
     try {
         useSplitLayoutStore.getState().dispatch({ threadId, type: "show" });
@@ -459,9 +486,13 @@ export const showThreadInSplitView = async (threadId: string, isCurrent: () => b
         // The layout is published before it is saved: a save that fails (a full storage quota) still left the selection in place, and the
         // caller needs the record of it. A failure before the layout changed is the caller's to handle.
         if (useSplitLayoutStore.getState().layout === before) {
+            stopWatchingCanvas();
+
             throw error;
         }
     }
+
+    const handedTo = useChatUIStore.getState().canvasThreadId === canvas.canvasThreadId ? undefined : (useChatUIStore.getState().canvasThreadId ?? undefined);
 
     const { layout: after } = useSplitLayoutStore.getState();
 
@@ -471,7 +502,7 @@ export const showThreadInSplitView = async (threadId: string, isCurrent: () => b
 
     const stillOpen = new Set(openThreadIds(after));
 
-    return { after, before, canvas, evicted: openThreadIds(before).filter((id) => !stillOpen.has(id)), focusedAfter: focusedThreadIdOf(after) };
+    return { after, before, canvas, canvasHandedTo: handedTo, closedBySwitch, evicted: openThreadIds(before).filter((id) => !stillOpen.has(id)), parkedModels };
 };
 
 /**
@@ -495,13 +526,23 @@ export const undoShowThreadInSplitView = (shown: ShownThread): boolean => {
     }
 
     // The pane switch closes the sending chat's PDF preview (its panel unmounts) or hands its document to the focused pane. Put either back,
-    // but only while the canvas is still as the switch left it: a document or preview the person opened since is theirs.
+    // but only while the canvas is still as the switch left it: a panel the person closed later, or a document opened since, is theirs.
     const now = canvasSnapshot();
-    const closedBySwitch = shown.canvas.isCanvasOpen && !now.isCanvasOpen && now.previewFile === null;
-    const handedOver = shown.canvas.canvasThreadId !== null && now.canvasThreadId !== shown.canvas.canvasThreadId && now.canvasThreadId === shown.focusedAfter;
+    const closedBySwitch = shown.closedBySwitch.value && shown.canvas.isCanvasOpen && !now.isCanvasOpen && now.previewFile === null;
 
-    if (closedBySwitch || handedOver) {
+    if (closedBySwitch) {
         useChatUIStore.setState(shown.canvas);
+    } else if (shown.canvasHandedTo !== undefined && now.canvasThreadId === shown.canvasHandedTo) {
+        useChatUIStore.setState({ canvasThreadId: shown.canvas.canvasThreadId });
+    }
+
+    // The layout change pruned the model choices of a chat that left; a chat that is back has them again.
+    for (const id of shown.evicted) {
+        const parked = shown.parkedModels.get(id);
+
+        if (parked !== undefined && peekParkedModelState(id) === undefined) {
+            saveParkedModelState(id, parked);
+        }
     }
 
     for (const id of shown.evicted) {

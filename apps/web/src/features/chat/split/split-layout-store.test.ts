@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
-import { clearComposerDrafts, clearDraftsForSessionSwitch } from "./composer-drafts";
+import { clearComposerDrafts, clearDraftsForSessionSwitch, peekParkedModelState, saveParkedModelState } from "./composer-drafts";
+import { watchPaneFocus } from "./pane-state";
 import { activeThreadIds } from "./split-layout";
 import {
     evictedBusyThreads,
@@ -343,7 +344,7 @@ describe("a busy tab dropped at the cap", () => {
         }
     });
 
-    it("puts back the sending chat's PDF preview that the pane switch closed, and a document it handed over, but not one the person opened since", async () => {
+    it("puts back the sending chat's PDF preview that the pane switch closed, but not one the person closed or opened later", async () => {
         await hydrateSplitLayout();
         fill();
 
@@ -354,25 +355,65 @@ describe("a busy tab dropped at the cap", () => {
 
         const shown = await showThreadInSplitView("new");
 
-        // Its panel unmounted with the switch, and closed the preview (`useCanvasPanel`).
+        // Its panel unmounted with the switch, and closed the preview (`useCanvasPanel`), as the switch settled.
         useChatUIStore.getState().closeCanvas();
-        expect(useChatUIStore.getState().previewFile).toBeNull();
         expect(undoShowThreadInSplitView(shown!)).toBe(true);
         expect(useChatUIStore.getState().previewFile).toBe(pdf);
         expect(useChatUIStore.getState().isCanvasOpen).toBe(true);
 
-        // A preview the person opened after the switch closed the first one stays.
+        // A panel the person closed after the switch had settled stays closed.
+        vi.useFakeTimers();
+
+        try {
+            fill();
+            useChatUIStore.setState({ isCanvasOpen: true, previewFile: pdf });
+
+            const second = await showThreadInSplitView("new");
+
+            vi.advanceTimersByTime(500);
+            useChatUIStore.getState().closeCanvas();
+            expect(undoShowThreadInSplitView(second!)).toBe(true);
+            expect(useChatUIStore.getState().previewFile).toBeNull();
+            expect(useChatUIStore.getState().isCanvasOpen).toBe(false);
+
+            // A preview the person opened since is theirs too.
+            fill();
+            useChatUIStore.setState({ isCanvasOpen: true, previewFile: pdf });
+
+            const third = await showThreadInSplitView("new");
+            const theirs = { filename: "b.pdf", opener: undefined, threadId: "new", url: "https://files.test/b.pdf" } as never;
+
+            useChatUIStore.getState().closeCanvas();
+            useChatUIStore.setState({ isCanvasOpen: true, previewFile: theirs });
+            expect(undoShowThreadInSplitView(third!)).toBe(true);
+            expect(useChatUIStore.getState().previewFile).toBe(theirs);
+        } finally {
+            vi.useRealTimers();
+            useChatUIStore.getState().closeCanvas();
+        }
+    });
+
+    it("keeps an evicted tab's parked model choices through a refused move, which the layout change would otherwise prune", async () => {
+        await hydrateSplitLayout();
         fill();
-        useChatUIStore.setState({ isCanvasOpen: true, previewFile: pdf });
+        // Every tab is idle, so the show closes the oldest one to make room, and its parked model choices go with it.
+        useSplitLayoutStore.setState({ busyThreads: {}, isBusyKnown: true });
+        const stopWatching = watchPaneFocus();
 
-        const second = await showThreadInSplitView("new");
-        const theirs = { filename: "b.pdf", opener: undefined, threadId: "new", url: "https://files.test/b.pdf" } as never;
+        const choices = { comparisonMode: false, mode: "chat", model: "model-a" } as never;
 
-        useChatUIStore.getState().closeCanvas();
-        useChatUIStore.setState({ isCanvasOpen: true, previewFile: theirs });
-        expect(undoShowThreadInSplitView(second!)).toBe(true);
-        expect(useChatUIStore.getState().previewFile).toBe(theirs);
-        useChatUIStore.getState().closeCanvas();
+        saveParkedModelState("t0", choices);
+
+        try {
+            const shown = await showThreadInSplitView("new");
+
+            expect(shown?.evicted).toEqual(["t0"]);
+            expect(peekParkedModelState("t0")).toBeUndefined();
+            expect(undoShowThreadInSplitView(shown!)).toBe(true);
+            expect(peekParkedModelState("t0")).toBe(choices);
+        } finally {
+            stopWatching();
+        }
     });
 
     it("marks the chat as kept before the layout is published, so the subscribers that prune parked state see it", () => {

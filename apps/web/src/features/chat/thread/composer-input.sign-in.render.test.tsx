@@ -939,6 +939,14 @@ const deferredSend = () => {
     return held;
 };
 
+/** The canvas fields a show records, as the chat UI store holds them now. */
+const canvasState = () => {
+    const { activeDocumentId, canvasDirty, canvasEditMode, canvasHistoryVersions, canvasThreadId, canvasViewMode, isCanvasOpen, previewFile } =
+        useChatUIStore.getState();
+
+    return { activeDocumentId, canvasDirty, canvasEditMode, canvasHistoryVersions, canvasThreadId, canvasViewMode, isCanvasOpen, previewFile };
+};
+
 describe("ComposerInput send and next thread", () => {
     beforeEach(() => {
         harness.mustSignIn = false;
@@ -1940,7 +1948,16 @@ describe("ComposerInput send and next thread", () => {
                 box.after = { ...box.before };
                 useSplitLayoutStore.setState({ layout: box.after });
 
-                return { after: box.after, before: box.before, evicted: [] };
+                // The full record the real call returns: the undo reads its canvas and parked-model parts too.
+                return {
+                    after: box.after,
+                    before: box.before,
+                    canvas: { ...canvasState() },
+                    canvasHandedTo: undefined,
+                    closedBySwitch: { value: false },
+                    evicted: [],
+                    parkedModels: new Map(),
+                };
             }) as never);
 
             return box;
