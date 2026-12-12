@@ -27,6 +27,7 @@ import type {
     CursorPage,
     DiffSide,
     FilePage,
+    PullComparison,
     FileStatus,
     InboxPage,
     InboxSection,
@@ -343,7 +344,7 @@ const pollReviewRequests = async (request: HostRequest, repo: string, known: { e
 
 const pullSchema = z.object({
     additions: z.number(),
-    base: z.object({ ref: z.string(), repo: z.object({ id: z.number() }).optional() }),
+    base: z.object({ ref: z.string(), repo: z.object({ id: z.number() }).optional(), sha: z.string().optional() }),
     body: z.string().nullable(),
     changed_files: z.number(),
     commits: z.number(),
@@ -390,6 +391,7 @@ const getPullRequest = async (request: HostRequest, ref: PullRequestRef): Promis
         additions: pull.additions,
         authorLogin: pull.user?.login ?? "ghost",
         baseBranch: pull.base.ref,
+        ...(pull.base.sha !== undefined && { baseSha: pull.base.sha }),
         body: body.slice(0, BODY_MAX_CHARS),
         bodyTruncated: body.length > BODY_MAX_CHARS,
         changedFiles: pull.changed_files,
@@ -499,6 +501,14 @@ const toFile = (value: unknown): PullRequestFile | undefined => {
         previousPath: data.previous_filename ?? null,
         status: (FILE_STATUSES.has(data.status) ? data.status : "changed") as FileStatus,
     };
+};
+
+const pullIdentitySchema = z.object({ base: z.object({ ref: z.string(), sha: z.string() }), head: z.object({ sha: z.string() }) });
+
+const readComparison = async (request: HostRequest, ref: PullRequestRef): Promise<PullComparison> => {
+    const pull = parse(pullIdentitySchema, await readJson(await request(`${repoPath(ref)}/pulls/${ref.number}`)));
+
+    return { baseBranch: pull.base.ref, baseSha: pull.base.sha, headSha: pull.head.sha };
 };
 
 const listFiles = async (request: HostRequest, ref: PullRequestRef, page: number): Promise<FilePage> => {
@@ -1921,6 +1931,7 @@ export const githubDriver: HostDriver = {
     normalizeRepository: normalizeRepo,
     pollReviewRequests,
     readCheckLog,
+    readComparison,
     replyToThread,
     requestReviewers,
     rerunCheck,

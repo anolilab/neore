@@ -5,7 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert"
 
 import SettingsLink from "@/components/settings/settings-link";
 
-export type ReadFailureStatus = "forbidden" | "host_error" | "needs_reconnect" | "not_connected" | "not_found" | "rate_limited";
+export type ReadFailureStatus = "forbidden" | "host_error" | "needs_reconnect" | "not_connected" | "not_found" | "rate_limited" | "signed_out";
 
 /** What a failed read means to the person, and what to do about it. */
 const FailureNotice = ({ label, status }: { label: string; status: ReadFailureStatus }) => {
@@ -19,6 +19,7 @@ const FailureNotice = ({ label, status }: { label: string; status: ReadFailureSt
         needs_reconnect: { description: t`Your ${label} sign-in has expired. Connect it again to keep reading.`, title: t`Sign in to ${label} again` },
         not_connected: { description: t`Connect ${label} to see what needs your review here.`, title: t`${label} is not connected` },
         not_found: { description: t`It does not exist, or your ${label} account cannot see it.`, title: t`Not found` },
+        signed_out: { description: t`Your session has expired. Reload the page and sign in again.`, title: t`Your session has expired` },
         rate_limited: { description: t`${label} is limiting requests for this account. Try again in a few minutes.`, title: t`Rate limited` },
     };
     const { description, title } = messages[status];

@@ -17,6 +17,7 @@ import type {
     RevertPullRequestResult,
     CursorPage,
     FilePage,
+    PullComparison,
     HostView,
     InboxPage,
     InboxSection,
@@ -118,6 +119,8 @@ export interface HostDriver {
     pollReviewRequests: (request: HostRequest, repo: string, known: { etag: string | null; login: string | null }) => Promise<RepoPoll>;
     /** The part of one check's log that says why it failed, cut to `maxChars`. The caller picks the check from `listChecks` of the head it read. */
     readCheckLog: (request: HostRequest, ref: PullRequestRef, checkId: string, maxChars: number, timeoutMs?: number) => Promise<CheckLog>;
+    /** The comparison the pull request is at right now (its head commit and its base branch and commit): what a files read is checked against. */
+    readComparison: (request: HostRequest, ref: PullRequestRef) => Promise<PullComparison>;
     /** Posts a reply to the thread `commentId` belongs to, at once. */
     replyToThread: (request: HostRequest, ref: PullRequestRef, commentId: string, body: string) => Promise<{ id: string }>;
     /** Adds reviewers by login to the ones already requested. */

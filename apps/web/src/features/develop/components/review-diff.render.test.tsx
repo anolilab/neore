@@ -1,12 +1,14 @@
 /** Editing a pending comment saves its text and keeps the line range it was written for. */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { DraftComment } from "./review-diff";
+import { useDiffFileLink } from "../lib/use-path-anchor";
+import ReviewDiff, { DraftComment } from "./review-diff";
 
-const { saveComment } = vi.hoisted(() => {
+const { lineRenders, saveComment } = vi.hoisted(() => {
     return {
+        lineRenders: [] as number[],
         saveComment: vi.fn(async () => {
             return { status: "ok" };
         }),
@@ -39,9 +41,31 @@ vi.mock("../lib/use-review", () => {
 });
 
 vi.mock("../lib/use-review-messages", () => {
+    // A new object on every call, as the hook hands it back when it is not memoized: no row's props may depend on its identity.
     return {
         useReviewMessages: () => {
             return { edit: String, write: String };
+        },
+    };
+});
+
+// Counts the renders of a diff: it asks for its file's link once per render.
+vi.mock("../lib/use-path-anchor", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../lib/use-path-anchor")>();
+
+    return { ...original, useDiffFileLink: vi.fn(original.useDiffFileLink) };
+});
+
+// Counts each diff line's copy control as it is drawn, by the line number it names.
+vi.mock("./copy-link-button", async (importOriginal) => {
+    const original = await importOriginal<typeof import("./copy-link-button")>();
+
+    return {
+        ...original,
+        DiffLineLink: (props: Parameters<typeof original.DiffLineLink>[0]) => {
+            lineRenders.push(props.target?.line ?? 0);
+
+            return original.DiffLineLink(props);
         },
     };
 });
@@ -52,7 +76,7 @@ describe("DraftComment", () => {
             <DraftComment
                 address={{ number: 7, repository: "octo/hello" }}
                 comment={{ body: "old", id: "c1", line: 12, path: "src/a.ts", side: "new", startLine: 10 }}
-                headSha={"a".repeat(40)}
+                commitId={"a".repeat(40)}
                 hostLabel="GitHub"
                 locked={false}
             />,
@@ -64,5 +88,695 @@ describe("DraftComment", () => {
 
         await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
         expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ body: "new text", commentId: "c1", line: 12, startLine: 10 }));
+    });
+});
+
+const EARLIER_REVISION = /from an earlier revision/;
+const OTHER_BASE = /another base branch/;
+const UNVERIFIED = /could not be verified/;
+const NO_LONGER_SHOWN = /no longer shows that line/;
+const WRITTEN_EARLIER = /written on an earlier revision \(aaaaaaa\)/;
+
+describe("ReviewDiff: where a saved draft comment goes", () => {
+    const PATCH = "@@ -0,0 +1,3 @@\n+one\n+two\n+three\n";
+    const draft = { body: "pending note", id: "c1", line: 2, path: "src/a.ts", side: "new" as const, startLine: null };
+    const diff = (draftCommitId: string) => (
+        <ReviewDiff
+            address={{ number: 7, repository: "octo/hello" }}
+            baseBranch="main"
+            baseSha="s"
+            capabilities={{ groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never}
+            draftComments={[draft]}
+            draftCommitId={draftCommitId}
+            headSha={"b".repeat(40)}
+            hostLabel="GitHub"
+            locked={false}
+            patch={PATCH}
+            patchBase="main"
+            patchBaseSha="s"
+            patchSha={"b".repeat(40)}
+            path="src/a.ts"
+            pullUrl="https://github.com/octo/hello/pull/7"
+            threads={[]}
+        />
+    );
+
+    it("puts a draft from the displayed commit under its line", () => {
+        render(diff("b".repeat(40)));
+
+        expect(screen.getByText("pending note")).toBeTruthy();
+        expect(screen.queryByRole("region", { name: EARLIER_REVISION })).toBeNull();
+        expect(screen.queryByText("Your comments on lines this diff does not show")).toBeNull();
+    });
+
+    it("does not put a draft from an earlier commit under the line with the same number, and lists it apart with its commit", () => {
+        render(diff("a".repeat(40)));
+
+        // It sits in the labelled section after the patch, with the commit it was written at, not between the lines.
+        const section = screen.getByRole("region", { name: EARLIER_REVISION });
+
+        expect(section.textContent).toContain("(aaaaaaa)");
+        expect(within(section).getByText("pending note")).toBeTruthy();
+        expect(screen.getAllByText("pending note")).toHaveLength(1);
+    });
+});
+
+describe("ReviewDiff: copying a line link", () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        lineRenders.length = 0;
+    });
+
+    it("draws only the copied line again, and announces the result", async () => {
+        const writeText = vi.fn(async () => {});
+
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+        // The copy result is set two animation frames after the write; this test is not about frames, so they pass at once.
+        vi.stubGlobal("requestAnimationFrame", (callback: () => void) => {
+            callback();
+
+            return 0;
+        });
+
+        render(
+            <ReviewDiff
+                address={{ number: 7, repository: "octo/hello" }}
+                baseBranch="main"
+                baseSha="s"
+                capabilities={{ groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never}
+                draftComments={[]}
+                draftCommitId={"a".repeat(40)}
+                headSha={"a".repeat(40)}
+                hostLabel="GitHub"
+                locked={false}
+                patch={"@@ -0,0 +1,3 @@\n+one\n+two\n+three\n"}
+                patchBase="main"
+                patchBaseSha="s"
+                patchSha={"a".repeat(40)}
+                path="src/a.ts"
+                pullUrl="https://github.com/octo/hello/pull/7"
+                threads={[]}
+            />,
+        );
+
+        const second = await screen.findByRole("button", { name: "Copy link to the new file, line 2" });
+
+        lineRenders.length = 0;
+        fireEvent.click(second);
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(screen.getByRole("status").textContent).toBe("Link copied");
+        expect(lineRenders).toStrictEqual([2]);
+    });
+});
+
+describe("ReviewDiff: a new comment being typed when the patch is refreshed", () => {
+    const CAPABILITIES = { groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never;
+    const A = "a".repeat(40);
+    const B = "b".repeat(40);
+    const OLD_PATCH = "@@ -10,1 +10,1 @@\n-was\n+kept\n";
+    // The refresh adds an earlier hunk: the line on the new side at number 10 now sits further down the rows.
+    const SHIFTED_PATCH = "@@ -1,1 +1,1 @@\n-x\n+y\n@@ -10,1 +10,1 @@\n-was\n+kept\n";
+    const GONE_PATCH = "@@ -1,1 +1,1 @@\n-x\n+y\n";
+    const diff = (patch: string, patchSha: string) => (
+        <ReviewDiff
+            address={{ number: 7, repository: "octo/hello" }}
+            baseBranch="main"
+            baseSha="s"
+            capabilities={CAPABILITIES}
+            draftComments={[]}
+            draftCommitId={A}
+            headSha={patchSha}
+            hostLabel="GitHub"
+            locked={false}
+            patch={patch}
+            patchBase="main"
+            patchBaseSha="s"
+            patchSha={patchSha}
+            path="src/a.ts"
+            pullUrl="https://github.com/octo/hello/pull/7"
+            reviewCommitId={A}
+            threads={[]}
+        />
+    );
+
+    it("keeps the typed text on the same side and line when the row moves, and saves it there", async () => {
+        saveComment.mockClear();
+
+        const { rerender } = render(diff(OLD_PATCH, A));
+        // Line 10 exists on both sides: the removal row comes first, the addition (new side) second.
+        const [, newSide] = screen.getAllByRole("button", { name: "Comment on line 10" });
+
+        fireEvent.click(newSide as HTMLElement);
+        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 10" }), { target: { value: "half a thought" } });
+        rerender(diff(SHIFTED_PATCH, A));
+
+        const box = screen.getByRole("textbox", { name: "Comment on line 10" }) as HTMLTextAreaElement;
+
+        expect(box.value).toBe("half a thought");
+        expect(screen.queryByText(NO_LONGER_SHOWN)).toBeNull();
+
+        // The box sits under the added line, not under the removed one that shares its number.
+        // eslint-disable-next-line testing-library/no-node-access -- which row the box sits under is what this test asserts
+        expect(box.closest("div.surface-raised")?.previousElementSibling?.textContent).toContain("+kept");
+
+        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+
+        await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
+        expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ body: "half a thought", commitId: A, line: 10, side: "new" }));
+    });
+
+    it("is kept apart, not on the matching line, when a push puts identical text at the same side and line of another head", async () => {
+        saveComment.mockClear();
+
+        const { rerender } = render(diff(OLD_PATCH, A));
+        const [, newSide] = screen.getAllByRole("button", { name: "Comment on line 10" });
+
+        fireEvent.click(newSide as HTMLElement);
+        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 10" }), { target: { value: "about A" } });
+        // Same code at the same coordinate, but head B is another comparison.
+        rerender(diff(OLD_PATCH, B));
+
+        expect(screen.getByText(WRITTEN_EARLIER)).toBeTruthy();
+        expect(screen.getAllByRole("textbox", { name: "Comment on line 10" })).toHaveLength(1);
+
+        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+
+        await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
+        expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ body: "about A", commitId: A }));
+    });
+
+    it("keeps the text apart, for the revision it was written on, when the line is no longer in the patch", async () => {
+        saveComment.mockClear();
+        const { rerender } = render(diff(OLD_PATCH, A));
+        const [, newSide] = screen.getAllByRole("button", { name: "Comment on line 10" });
+
+        fireEvent.click(newSide as HTMLElement);
+        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 10" }), { target: { value: "half a thought" } });
+        rerender(diff(GONE_PATCH, B));
+
+        expect((screen.getByRole("textbox", { name: "Comment on line 10" }) as HTMLTextAreaElement).value).toBe("half a thought");
+        expect(screen.getByText(WRITTEN_EARLIER)).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+
+        await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
+        expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ body: "half a thought", commitId: A, line: 10, side: "new" }));
+    });
+
+    it("is not attached, and saves for its own revision, when a push puts other code at the same side and line", async () => {
+        saveComment.mockClear();
+
+        const { rerender } = render(diff(OLD_PATCH, A));
+        const [, newSide] = screen.getAllByRole("button", { name: "Comment on line 10" });
+
+        fireEvent.click(newSide as HTMLElement);
+        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 10" }), { target: { value: "about kept" } });
+        // The same head, only the text at that coordinate changed: the comment is kept apart for that alone.
+        rerender(diff("@@ -10,1 +10,1 @@\n-was\n+replaced\n", A));
+
+        expect(screen.getByText(WRITTEN_EARLIER)).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+
+        await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
+        expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ body: "about kept", commitId: A, line: 10, side: "new" }));
+    });
+
+    it("is not attached to unrelated code at the same side and line of a later revision, and still saves for its own revision", async () => {
+        saveComment.mockClear();
+
+        const C = "c".repeat(40);
+        const { rerender } = render(diff(OLD_PATCH, A));
+        const [, newSide] = screen.getAllByRole("button", { name: "Comment on line 10" });
+
+        fireEvent.click(newSide as HTMLElement);
+        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 10" }), { target: { value: "about A" } });
+        rerender(diff(GONE_PATCH, B));
+
+        expect(screen.getByText(WRITTEN_EARLIER)).toBeTruthy();
+
+        // Revision C has other code at new:10: the comment stays apart, as written on A.
+        rerender(diff(OLD_PATCH, C));
+
+        expect(screen.getByText(WRITTEN_EARLIER)).toBeTruthy();
+        expect((screen.getByRole("textbox", { name: "Comment on line 10" }) as HTMLTextAreaElement).value).toBe("about A");
+
+        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+
+        await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
+        expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ body: "about A", commitId: A, line: 10, side: "new" }));
+    });
+});
+
+describe("ReviewDiff: a new comment whose save is under way when the line goes", () => {
+    const A = "a".repeat(40);
+    const B = "b".repeat(40);
+    const OLD_PATCH = "@@ -10,1 +10,1 @@\n+kept\n";
+    const GONE_PATCH = "@@ -1,1 +1,1 @@\n-x\n+y\n";
+    const diff = (patch: string, sha: string) => (
+        <ReviewDiff
+            address={{ number: 7, repository: "octo/hello" }}
+            baseBranch="main"
+            baseSha="s"
+            capabilities={{ groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never}
+            draftComments={[]}
+            draftCommitId={A}
+            headSha={sha}
+            hostLabel="GitHub"
+            locked={false}
+            patch={patch}
+            patchBase="main"
+            patchBaseSha="s"
+            patchSha={sha}
+            path="src/a.ts"
+            pullUrl="https://github.com/octo/hello/pull/7"
+            reviewCommitId={A}
+            threads={[]}
+        />
+    );
+    const startSave = async (patch: string) => {
+        let release: (value: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const promise = new Promise<{ status: string }>((resolve) => {
+            release = resolve;
+        });
+
+        saveComment.mockClear();
+        saveComment.mockImplementation(async () => await promise);
+
+        const view = render(diff(OLD_PATCH, A));
+
+        fireEvent.click(screen.getByRole("button", { name: "Comment on line 10" }));
+        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 10" }), { target: { value: "once only" } });
+        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+        await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
+        view.rerender(diff(patch, B));
+
+        return { release };
+    };
+
+    it("keeps the save pending in the fallback form, so the same text cannot be submitted twice", async () => {
+        const { release } = await startSave(GONE_PATCH);
+
+        const submit = screen.getByRole("button", { name: "Add to review" }) as HTMLButtonElement;
+
+        expect(submit.disabled).toBe(true);
+        expect((screen.getByRole("textbox", { name: "Comment on line 10" }) as HTMLTextAreaElement).disabled).toBe(true);
+
+        fireEvent.click(submit);
+
+        expect(saveComment).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            release({ status: "ok" });
+        });
+
+        expect(screen.queryByRole("textbox", { name: "Comment on line 10" })).toBeNull();
+    });
+
+    it("shows the refusal of the save the earlier form started, with the text kept, in the form that replaced it", async () => {
+        const { release } = await startSave(GONE_PATCH);
+
+        await act(async () => {
+            release({ status: "rate_limited" });
+        });
+
+        expect(screen.getByRole("alert").textContent).toContain("rate_limited");
+        expect((screen.getByRole("textbox", { name: "Comment on line 10" }) as HTMLTextAreaElement).value).toBe("once only");
+        expect((screen.getByRole("textbox", { name: "Comment on line 10" }) as HTMLTextAreaElement).disabled).toBe(false);
+    });
+});
+
+describe("ReviewDiff: new comments on a retained diff", () => {
+    const props = {
+        address: { number: 7, repository: "octo/hello" },
+        baseBranch: "main",
+        baseSha: "s",
+        capabilities: { groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never,
+        draftComments: [],
+        draftCommitId: "a".repeat(40),
+        hostLabel: "GitHub",
+        locked: false,
+        patch: "@@ -0,0 +1,1 @@\n+one\n",
+        patchBase: "main",
+        patchBaseSha: "s",
+        patchSha: "a".repeat(40),
+        path: "src/a.ts",
+        pullUrl: "https://github.com/octo/hello/pull/7",
+        threads: [],
+    };
+
+    it("offers no new comment while the diff is an earlier head's or another base branch's", () => {
+        const { rerender } = render(<ReviewDiff {...props} headSha={"a".repeat(40)} />);
+
+        expect(screen.getByRole("button", { name: "Comment on line 1" })).toBeTruthy();
+
+        rerender(<ReviewDiff {...props} headSha={"b".repeat(40)} />);
+
+        expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
+
+        rerender(<ReviewDiff {...props} baseBranch="release" headSha={"a".repeat(40)} />);
+
+        expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
+    });
+
+    it("returns keyboard focus to the line's comment button when a comment on the diff is cancelled", () => {
+        render(<ReviewDiff {...props} headSha={"a".repeat(40)} />);
+
+        const opener = screen.getByRole("button", { name: "Comment on line 1" });
+
+        fireEvent.click(opener);
+
+        const cancel = screen.getByRole("button", { name: "Cancel" });
+
+        cancel.focus();
+        fireEvent.click(cancel);
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Comment on line 1" }));
+    });
+
+    it("hands keyboard focus to a control that stays when the line comment button that held it goes with a refresh", () => {
+        const onLinkFocusLost = vi.fn();
+        const { rerender } = render(<ReviewDiff {...props} headSha={"a".repeat(40)} onLinkFocusLost={onLinkFocusLost} />);
+
+        screen.getByRole("button", { name: "Comment on line 1" }).focus();
+        rerender(<ReviewDiff {...props} headSha={"b".repeat(40)} onLinkFocusLost={onLinkFocusLost} />);
+
+        expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
+        expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not carry a focused line copy button over to a different line when another comparison shows at once", async () => {
+        const onLinkFocusLost = vi.fn();
+        const A = "a".repeat(40);
+        const B = "b".repeat(40);
+        const { rerender } = render(<ReviewDiff {...props} headSha={A} onLinkFocusLost={onLinkFocusLost} />);
+
+        const copy = await screen.findByRole("button", { name: "Copy link to the new file, line 1" });
+
+        copy.focus();
+        // A cached comparison for the new head arrives in the same render that makes it the current one: a different line at that position.
+        rerender(<ReviewDiff {...props} headSha={B} onLinkFocusLost={onLinkFocusLost} patch={"@@ -0,0 +1,1 @@\n+two\n"} patchSha={B} />);
+
+        expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
+    });
+
+    it("focuses the file's control, not a missing line button, when a comment on a stale diff is cancelled", () => {
+        const onLinkFocusLost = vi.fn();
+        const { rerender } = render(<ReviewDiff {...props} headSha={"a".repeat(40)} onLinkFocusLost={onLinkFocusLost} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        // The head moves on while this diff stays on screen: the line's comment button goes, the open editor stays.
+        rerender(<ReviewDiff {...props} headSha={"b".repeat(40)} onLinkFocusLost={onLinkFocusLost} />);
+        onLinkFocusLost.mockClear();
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+        expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses to start a draft with a comment from an earlier revision while the current head is another one", async () => {
+        saveComment.mockClear();
+
+        const { rerender } = render(<ReviewDiff {...props} headSha={"a".repeat(40)} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 1" }), { target: { value: "old" } });
+        const next = { ...props, draftCommitId: "b".repeat(40), headSha: "b".repeat(40), patch: "@@ -0,0 +1,1 @@\n+two\n", patchSha: "b".repeat(40) };
+
+        rerender(<ReviewDiff {...next} />);
+        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toContain("earlier revision");
+        expect(saveComment).not.toHaveBeenCalled();
+    });
+
+    it("gives the line comment button a touch-sized target", () => {
+        render(<ReviewDiff {...props} headSha={"a".repeat(40)} />);
+
+        expect(screen.getByRole("button", { name: "Comment on line 1" }).className).toContain("any-pointer-coarse:w-11");
+    });
+
+    it("replaces a line's actions when a refresh puts other text at that line's side and number, though the position is the same", () => {
+        const first = { ...props, patch: "@@ -0,0 +1,2 @@\n+one\n+two\n" };
+        const { rerender } = render(<ReviewDiff {...first} headSha={"a".repeat(40)} />);
+        const before = screen.getByRole("button", { name: "Comment on line 2" });
+
+        rerender(<ReviewDiff {...first} headSha={"a".repeat(40)} patch={"@@ -0,0 +1,2 @@\n+one\n+changed\n"} />);
+
+        expect(screen.getByRole("button", { name: "Comment on line 2" })).not.toBe(before);
+    });
+
+    it("does not send an old-side comment written against another base branch, which the host could attach to other code", async () => {
+        saveComment.mockClear();
+
+        const oldSide = { ...props, patch: "@@ -1,1 +0,0 @@\n-gone\n" };
+        const { rerender } = render(<ReviewDiff {...oldSide} headSha={"a".repeat(40)} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 1" }), { target: { value: "about gone" } });
+        // The pull request is retargeted, head unchanged, and the new comparison is in.
+        rerender(<ReviewDiff {...oldSide} baseBranch="release" headSha={"a".repeat(40)} patchBase="release" />);
+        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toContain("another base branch");
+        expect(saveComment).not.toHaveBeenCalled();
+        expect((screen.getByRole("textbox", { name: "Comment on line 1" }) as HTMLTextAreaElement).value).toBe("about gone");
+    });
+
+    it("hands keyboard focus to a control that stays when a kept-apart comment is cancelled", () => {
+        const onLinkFocusLost = vi.fn();
+        const { rerender } = render(<ReviewDiff {...props} headSha={"a".repeat(40)} onLinkFocusLost={onLinkFocusLost} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 1" }), { target: { value: "kept" } });
+        // A push moves the diff on: the comment is kept apart.
+        rerender(
+            <ReviewDiff
+                {...props}
+                headSha={"b".repeat(40)}
+                onLinkFocusLost={onLinkFocusLost}
+                patch={"@@ -0,0 +1,1 @@\n+two\n"}
+                patchBase="main"
+                patchBaseSha="s"
+                patchSha={"b".repeat(40)}
+            />,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+        expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole("textbox", { name: "Comment on line 1" })).toBeNull();
+    });
+});
+
+describe("ReviewDiff: typing a new comment", () => {
+    it("does not draw the diff again for a keystroke", () => {
+        render(
+            <ReviewDiff
+                address={{ number: 7, repository: "octo/hello" }}
+                baseBranch="main"
+                baseSha="s"
+                capabilities={{ groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never}
+                draftComments={[]}
+                draftCommitId={"a".repeat(40)}
+                headSha={"a".repeat(40)}
+                hostLabel="GitHub"
+                locked={false}
+                patch={"@@ -0,0 +1,3 @@\n+one\n+two\n+three\n"}
+                patchBase="main"
+                patchBaseSha="s"
+                patchSha={"a".repeat(40)}
+                path="src/a.ts"
+                pullUrl="https://github.com/octo/hello/pull/7"
+                threads={[]}
+            />,
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "Comment on line 2" }));
+
+        const box = screen.getByRole("textbox", { name: "Comment on line 2" });
+
+        vi.mocked(useDiffFileLink).mockClear();
+        fireEvent.change(box, { target: { value: "a" } });
+        fireEvent.change(box, { target: { value: "ab" } });
+
+        expect((box as HTMLTextAreaElement).value).toBe("ab");
+        expect(useDiffFileLink).not.toHaveBeenCalled();
+    });
+});
+
+describe("ReviewDiff: line actions need a verified base commit", () => {
+    const props = {
+        address: { number: 7, repository: "octo/hello" },
+        baseBranch: "main",
+        capabilities: { groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never,
+        draftComments: [],
+        draftCommitId: "a".repeat(40),
+        headSha: "a".repeat(40),
+        hostLabel: "GitHub",
+        locked: false,
+        patch: "@@ -0,0 +1,1 @@\n+one\n",
+        patchBase: "main",
+        patchSha: "a".repeat(40),
+        path: "src/a.ts",
+        pullUrl: "https://github.com/octo/hello/pull/7",
+        threads: [],
+    };
+
+    it("offers no copy link and no new comment when neither the patch nor the pull request names a base commit, and nothing reaches the clipboard", async () => {
+        const writeText = vi.fn(async () => {});
+
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+        render(<ReviewDiff {...props} />);
+
+        expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
+
+        // Whatever control the rendering does offer, activating it writes no link.
+        for (const control of screen.queryAllByRole("button")) {
+            fireEvent.click(control);
+        }
+
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(writeText).not.toHaveBeenCalled();
+    });
+
+    it("offers both when both name the same base commit, and neither, nor a clipboard write, when they differ", async () => {
+        const writeText = vi.fn(async () => {});
+
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+
+        const { rerender } = render(<ReviewDiff {...props} baseSha="s" patchBaseSha="s" />);
+
+        expect(await screen.findByRole("button", { name: "Copy link to the new file, line 1" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Comment on line 1" })).toBeTruthy();
+
+        rerender(<ReviewDiff {...props} baseSha="t" patchBaseSha="s" />);
+
+        expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
+
+        for (const control of screen.queryAllByRole("button")) {
+            fireEvent.click(control);
+        }
+
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(writeText).not.toHaveBeenCalled();
+    });
+
+    it("does not send an old-side comment opened against one base commit once the base commit is another", async () => {
+        saveComment.mockClear();
+
+        const oldSide = { ...props, baseSha: "s", patch: "@@ -1,1 +0,0 @@\n-gone\n", patchBaseSha: "s" };
+        const { rerender } = render(<ReviewDiff {...oldSide} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 1" }), { target: { value: "about gone" } });
+        // The base branch advanced with the head unchanged: the same name, another commit.
+        rerender(<ReviewDiff {...oldSide} baseSha="t" patchBaseSha="t" />);
+        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toContain("another base branch");
+        expect(saveComment).not.toHaveBeenCalled();
+    });
+
+    it("lists an old-side draft apart when its base commit is not the patch's, though the branch name is", () => {
+        const draft = { base: "main", baseSha: "t", body: "pending note", id: "c1", line: 1, path: "src/a.ts", side: "old" as const, startLine: null };
+
+        render(<ReviewDiff {...props} baseSha="s" draftComments={[draft]} patch={"@@ -1,1 +0,0 @@\n-gone\n"} patchBaseSha="s" />);
+
+        expect(screen.getAllByText("pending note")).toHaveLength(1);
+        expect(screen.getByRole("region", { name: OTHER_BASE })).toBeTruthy();
+    });
+});
+
+describe("ReviewDiff: where a saved old-side draft comment goes when the base branch differs", () => {
+    const SHA = "a".repeat(40);
+    const PATCH = "@@ -1,1 +1,1 @@\n-gone\n+new\n";
+    const oldSide = { body: "pending note", id: "c1", line: 1, path: "src/a.ts", side: "old" as const, startLine: null };
+    const newSide = { ...oldSide, id: "c2", body: "new-side note", side: "new" as const };
+    const diff = (draftBase: string | undefined, patchBase: string) => (
+        <ReviewDiff
+            address={{ number: 7, repository: "octo/hello" }}
+            baseBranch={patchBase}
+            baseSha="s"
+            capabilities={{ groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never}
+            draftComments={[draftBase === undefined ? oldSide : { ...oldSide, base: draftBase, baseSha: "s" }, newSide]}
+            draftCommitId={SHA}
+            headSha={SHA}
+            hostLabel="GitHub"
+            locked={false}
+            patch={PATCH}
+            patchBase={patchBase}
+            patchBaseSha="s"
+            patchSha={SHA}
+            path="src/a.ts"
+            pullUrl="https://github.com/octo/hello/pull/7"
+            threads={[]}
+        />
+    );
+
+    it("puts it under its line while the comparison is the one it was written against", () => {
+        render(diff("main", "main"));
+
+        expect(screen.getByText("pending note")).toBeTruthy();
+        expect(screen.queryByRole("region", { name: OTHER_BASE })).toBeNull();
+    });
+
+    it.each([
+        ["a different base", "main", "release"],
+        ["an unknown original base", undefined, "main"],
+    ])("lists it apart, not under a line, for %s, and leaves a new-side comment under its line", (_name, draftBase, patchBase) => {
+        render(diff(draftBase, patchBase));
+
+        const section = screen.getByRole("region", { name: draftBase === undefined ? UNVERIFIED : OTHER_BASE });
+
+        expect(within(section).getByText("pending note")).toBeTruthy();
+        expect(within(section).queryByText("new-side note")).toBeNull();
+        expect(screen.getByText("new-side note")).toBeTruthy();
+        expect(screen.getAllByText("pending note")).toHaveLength(1);
+    });
+});
+
+describe("ReviewDiff: a patch the host did not verify", () => {
+    it("offers no new comment and no copy link when the current comparison names a base commit the patch was not verified at", () => {
+        const props = {
+            address: { number: 7, repository: "octo/hello" },
+            baseBranch: "main",
+            baseSha: "s",
+            capabilities: { groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never,
+            draftComments: [],
+            draftCommitId: "a".repeat(40),
+            headSha: "a".repeat(40),
+            hostLabel: "GitHub",
+            locked: false,
+            patch: "@@ -0,0 +1,1 @@\n+one\n",
+            patchBase: "main",
+            patchBaseSha: "s",
+            patchSha: "a".repeat(40),
+            path: "src/a.ts",
+            pullUrl: "https://github.com/octo/hello/pull/7",
+            threads: [],
+        };
+
+        render(<ReviewDiff {...props} baseSha="s1" />);
+
+        expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
     });
 });

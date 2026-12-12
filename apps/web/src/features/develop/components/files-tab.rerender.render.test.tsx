@@ -45,7 +45,7 @@ vi.mock("@lingui/core/macro", () => {
 });
 
 vi.mock("../lib/use-develop", () => {
-    return { usePullRequestFiles: () => review.files.current };
+    return { useDevelopUser: () => "user", usePullRequestFiles: () => review.files.current };
 });
 
 const idle = { data: undefined, fetchNextPage: vi.fn(), hasNextPage: false, isError: false, isFetchingNextPage: false, isPending: false };
@@ -89,7 +89,18 @@ const comment = (id: string, path: string) => {
 };
 
 const tab = () => (
-    <FilesTab address={ADDRESS} capabilities={CAPABILITIES} fileCount={3} fileLimit={3000} headSha={"a".repeat(40)} hostLabel="GitHub" leftOut={0} showDiff />
+    <FilesTab
+        address={ADDRESS}
+        baseBranch="main"
+        capabilities={CAPABILITIES}
+        fileCount={3}
+        fileLimit={3000}
+        headSha={"a".repeat(40)}
+        hostLabel="GitHub"
+        leftOut={0}
+        pullUrl="https://github.com/octo/hello/pull/7"
+        showDiff
+    />
 );
 
 /** Renders the tab with every file open, then starts counting from zero. */
@@ -109,7 +120,14 @@ const renderOpen = () => {
 describe("FilesTab: re-renders", () => {
     beforeEach(() => {
         diffRenders.clear();
-        review.files.current = { ...idle, data: { pages: [{ files: FILES, hasMore: false, page: 1, status: "ok" }] }, isFetching: false, retry: vi.fn() };
+        review.files.current = {
+            ...idle,
+            data: { pages: [{ files: FILES, hasMore: false, page: 1, status: "ok" }] },
+            isFetching: false,
+            loadedBaseBranch: "main",
+            loadedHeadSha: "a".repeat(40),
+            retry: vi.fn(),
+        };
         review.draft = { data: { comments: [comment("b1", "src/b.ts")], submitting: false } };
     });
 

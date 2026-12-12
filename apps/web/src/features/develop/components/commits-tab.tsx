@@ -5,14 +5,39 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
 
+import { commitUrl } from "../lib/deep-links";
 import { commitSubject, shortSha } from "../lib/format";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { usePullRequestCommits } from "../lib/use-develop";
+import CopyLinkButton from "./copy-link-button";
 import FailureNotice from "./failure-notice";
 
-const CommitsTab = ({ address, commitLimit, hostLabel, leftOut }: { address: PullRequestAddress; commitLimit: number; hostLabel: string; leftOut: number }) => {
+const CommitsTab = ({
+    address,
+    baseBranch,
+    baseSha,
+    commitLimit,
+    headSha,
+    hostLabel,
+    leftOut,
+    pullUrl,
+}: {
+    address: PullRequestAddress;
+    /** The branch the pull request merges into: the list is read per head and base, so a retarget never offers a commit it left out. */
+    baseBranch: string;
+    /** The base branch's current commit, when the pull request detail names it: a base that moved can drop commits from the list. */
+    // eslint-disable-next-line sonarjs/no-redundant-optional -- callers hand over a value that may be undefined
+    baseSha?: string | undefined;
+    commitLimit: number;
+    /** The pull request's current head: the list is read per head, so a replaced commit set is never offered for copying. */
+    headSha: string;
+    hostLabel: string;
+    leftOut: number;
+    /** The pull request's own page on the host, which a commit's link is built from. */
+    pullUrl: string;
+}) => {
     const { t } = useLingui();
-    const commits = usePullRequestCommits(address, true);
+    const commits = usePullRequestCommits(address, headSha, baseBranch, true, baseSha ?? "");
 
     if (commits.isPending) {
         return <Skeleton aria-label={t`Loading commits`} className="h-24 w-full rounded-xl" role="status" />;
@@ -35,13 +60,18 @@ const CommitsTab = ({ address, commitLimit, hostLabel, leftOut }: { address: Pul
                 </p>
             )}
             <ol className="surface-raised overflow-hidden rounded-xl">
-                {listed.map((commit) => (
-                    <li className="border-border/50 flex items-baseline gap-3 border-b px-4 py-2.5 text-sm last:border-b-0" key={commit.sha}>
-                        <code className="text-muted-foreground shrink-0 font-mono text-xs">{shortSha(commit.sha)}</code>
-                        <span className="min-w-0 flex-1 truncate">{commitSubject(commit.message)}</span>
-                        <span className="text-muted-foreground shrink-0 text-xs">{commit.authorName}</span>
-                    </li>
-                ))}
+                {listed.map((commit) => {
+                    const link = commitUrl(pullUrl, commit.sha);
+
+                    return (
+                        <li className="border-border/50 flex items-baseline gap-3 border-b px-4 py-2.5 text-sm last:border-b-0" key={commit.sha}>
+                            <code className="text-muted-foreground shrink-0 font-mono text-xs">{shortSha(commit.sha)}</code>
+                            <span className="min-w-0 flex-1 truncate">{commitSubject(commit.message)}</span>
+                            <span className="text-muted-foreground max-w-40 min-w-0 truncate text-xs">{commit.authorName}</span>
+                            {link !== undefined && <CopyLinkButton label={t`Copy link to commit ${shortSha(commit.sha)}`} url={link} />}
+                        </li>
+                    );
+                })}
             </ol>
             {failure && <FailureNotice label={hostLabel} status={failure} />}
             {commits.hasNextPage && !failure && (

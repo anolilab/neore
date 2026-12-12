@@ -37,7 +37,7 @@ vi.mock("@lingui/core/macro", () => {
 });
 
 vi.mock("../lib/use-develop", () => {
-    return { usePullRequestFiles: () => files.current };
+    return { useDevelopUser: () => "user", usePullRequestFiles: () => files.current };
 });
 
 const idle = { data: undefined, fetchNextPage: vi.fn(), hasNextPage: false, isError: false, isFetchingNextPage: false, isPending: false };
@@ -74,12 +74,14 @@ const renderTab = () =>
     render(
         <FilesTab
             address={{ number: 7, repository: "octo/hello" }}
+            baseBranch="main"
             capabilities={{}}
             fileCount={3}
             fileLimit={3000}
             headSha={"a".repeat(40)}
             hostLabel="GitHub"
             leftOut={0}
+            pullUrl="https://github.com/octo/hello/pull/7"
             showDiff={false}
         />,
     );
@@ -90,7 +92,7 @@ describe("FilesTab: a page that failed", () => {
     });
 
     it("offers Try again when no page could be read, and asks for the failed page only", () => {
-        files.current = { ...idle, data: { pages: [{ status: "rate_limited" }] }, isFetching: false, retry };
+        files.current = { ...idle, data: { pages: [{ status: "rate_limited" }] }, failure: "rate_limited", isFetching: false, retry };
 
         renderTab();
 
@@ -105,6 +107,7 @@ describe("FilesTab: a page that failed", () => {
         files.current = {
             ...idle,
             data: { pages: [{ files: [file], hasMore: true, page: 1, status: "ok" }, { status: "host_error" }] },
+            failure: "host_error",
             isFetching: false,
             retry,
         };
@@ -119,7 +122,7 @@ describe("FilesTab: a page that failed", () => {
     });
 
     it("cannot be pressed again while the page is being asked for", () => {
-        files.current = { ...idle, data: { pages: [{ status: "host_error" }] }, isFetching: true, retry };
+        files.current = { ...idle, data: { pages: [{ status: "host_error" }] }, failure: "host_error", isFetching: true, retry };
 
         renderTab();
 
@@ -147,6 +150,7 @@ describe("FilesTab: a file asked for by the guide", () => {
         render(
             <FilesTab
                 address={{ number: 7, repository: "octo/hello" }}
+                baseBranch="main"
                 capabilities={{}}
                 fileCount={3}
                 fileLimit={3000}
@@ -154,6 +158,7 @@ describe("FilesTab: a file asked for by the guide", () => {
                 headSha={"a".repeat(40)}
                 hostLabel="GitHub"
                 leftOut={0}
+                pullUrl="https://github.com/octo/hello/pull/7"
                 showDiff={false}
             />,
         );
@@ -191,12 +196,14 @@ describe("FilesTab: pending comments with no row of their own", () => {
         render(
             <FilesTab
                 address={{ number: 7, repository: "octo/hello" }}
+                baseBranch="main"
                 capabilities={capabilities as never}
                 fileCount={1}
                 fileLimit={3000}
                 headSha={"a".repeat(40)}
                 hostLabel="GitHub"
                 leftOut={0}
+                pullUrl="https://github.com/octo/hello/pull/7"
                 showDiff={false}
             />,
         );

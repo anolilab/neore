@@ -11,6 +11,7 @@
  * The driver is picked in one place (`DEVELOP_DRIVER`), and the page reads what
  * the host can do from the capability report.
  */
+import { readFilesPage } from "./files-read";
 import { v } from "lunorash/server";
 
 import { hasGithubGrant, resolveGithubToken } from "../connectors/lib/github-token";
@@ -49,6 +50,7 @@ const vDetail = v.object({
     additions: v.number(),
     authorLogin: v.string(),
     baseBranch: v.string(),
+    baseSha: v.optional(v.string()),
     body: v.string(),
     bodyTruncated: v.boolean(),
     changedFiles: v.number(),
@@ -227,10 +229,22 @@ export const getPullRequestCommits = authAction
 export const getPullRequestFiles = authAction
     .use(rateLimit("sourceControl/read"))
     .input({ ...vRef, page: v.optional(v.number()) })
-    .output(v.union(v.object({ files: v.array(vFile), hasMore: v.boolean(), page: v.number(), status: v.literal("ok") }), vFailed))
+    .output(
+        v.union(
+            v.object({
+                // The comparison the page was read at (checked before and after the read); an older client ignores it.
+                comparison: v.optional(v.object({ baseBranch: v.string(), baseSha: v.string(), headSha: v.string() })),
+                files: v.array(vFile),
+                hasMore: v.boolean(),
+                page: v.number(),
+                status: v.literal("ok"),
+            }),
+            vFailed,
+        ),
+    )
     .action(async ({ args, ctx }) => {
         const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, (request) => DEVELOP_DRIVER.listFiles(request, args, args.page ?? 1));
+        const outcome = await readFromHost(DEVELOP_DRIVER, token, (request) => readFilesPage(DEVELOP_DRIVER, request, args, args.page ?? 1));
 
         ctx.log.event("source_control.get_files", { status: outcome.status });
 

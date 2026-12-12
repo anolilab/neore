@@ -9,15 +9,23 @@ import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 
-import { DEVELOP_QUERY_ROOT } from "@/features/develop/lib/use-develop";
+import { DEVELOP_QUERY_ROOT, endDevelopGrant, useDevelopUser } from "@/features/develop/lib/use-develop";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 
 const useConnectorActions = () => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
+    const userId = useDevelopUser();
+    // The account that is signed in when a disconnect ends, which can be another one than when it started.
+    const activeUser = useRef(userId);
+
+    useEffect(() => {
+        activeUser.current = userId;
+    });
 
     const startMutation = useMutation(useLunoraActionOptions(api.connectors.oauth.startConnectorOAuth));
     const disconnectMutation = useMutation(useLunoraActionOptions(api.connectors.user_connectors.disconnectConnector));
@@ -34,12 +42,39 @@ const useConnectorActions = () => {
         }
     };
 
-    const disconnect = async (connectorId: string) => {
+    /**
+     * Whether the connector backs the host Develop reads from, going by the host a Develop view has read. With no host known, or no
+     * slug, it is taken to: what Develop cached is then dropped rather than kept past a grant that may be its own.
+     */
+    const backsDevelop = (connectorSlug: string | undefined, account: string | undefined): boolean => {
+        const hosts = queryClient
+            .getQueriesData<{ host?: { connectorSlug?: string } }>({ queryKey: [DEVELOP_QUERY_ROOT, account] })
+            .filter(([key]) => key[2] === "host")
+            .map(([, data]) => data?.host?.connectorSlug);
+
+        // A host read that is still pending, or failed with nothing to show, says nothing about its connector: it is taken to be this one.
+        return connectorSlug === undefined || hosts.length === 0 || hosts.includes(undefined) || hosts.includes(connectorSlug);
+    };
+
+    const disconnect = async (connectorId: string, connectorSlug?: string) => {
+        // The account that asked: what is purged is that account's, whoever is signed in when the disconnect ends.
+        const askedBy = userId;
+
         try {
             const { revoked } = await disconnectMutation.mutateAsync({ connectorId: connectorId as Id<"userConnectors"> });
 
-            // Develop caches the host's pulls per account for minutes; they must not outlive the grant.
-            queryClient.removeQueries({ queryKey: [DEVELOP_QUERY_ROOT] });
+            // Develop caches the host's pulls per account for minutes; they must not outlive the grant. Only the connector Develop reads
+            // from owns them: another provider's disconnect leaves them, and what a mounted view keeps on screen, alone.
+            if (backsDevelop(connectorSlug, askedBy)) {
+                // Mounted lists keep their own copy of what they showed: ending the grant drops those too, at once, unless another account is
+                // on screen by now, whose connector this disconnect did not touch.
+                if (activeUser.current === askedBy) {
+                    endDevelopGrant();
+                }
+
+                queryClient.removeQueries({ queryKey: [DEVELOP_QUERY_ROOT, askedBy] });
+            }
+
             await queryClient.invalidateQueries({ queryKey: crpc.connectors.user_connectors.listConnectorCatalog.queryKey({}) });
 
             if (revoked) {
