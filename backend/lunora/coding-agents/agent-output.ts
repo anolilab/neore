@@ -48,7 +48,7 @@ const renderBlocks = (blocks: ReadonlyArray<ContentBlock>): string | undefined =
             continue;
         }
 
-        if (block.type === "text" && block.text?.trim()) {
+        if (block.type === "text" && typeof block.text === "string" && block.text.trim()) {
             lines.push(block.text.trim());
         } else if (block.type === "tool_use" && block.name) {
             lines.push(`→ ${block.name} ${preview(block.input)}`.trimEnd());

@@ -27,7 +27,8 @@ npm run build
 - **How it runs.** If the file is executable it is run directly, otherwise with `bash`. Its working directory is the
   repository root.
 - **Time limit.** Setup gets 5 minutes, which count toward the run's 20. Output goes to `/tmp/neore-setup.log`, and
-  the last lines show in the run log when setup fails.
+  the last lines show in the run log when setup fails. Only the last 1 MiB of its output is kept, and setup gets
+  less than 5 minutes when cloning and installing already used much of the run's time.
 - **When it fails.** If setup exits with an error or runs out of time, the run still goes ahead. What it did install
   stays in place, and the agent is told that setup did not finish and where the log is.
 - **Environment.** Only `PATH`, `HOME`, `LANG`, `TERM`, `CI=1`, `NEORE=1`, `NEORE_SETUP=fresh`,

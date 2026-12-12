@@ -6,6 +6,8 @@ import type { HostRequest } from "../source-control/origin-fetch";
 import { HostApiError } from "../source-control/origin-fetch";
 import {
     AGENT_KEY_PATH,
+    AGENT_KEY_STAGE_PATH,
+    buildKeyPublishCommand,
     BASE_INFO_PATH,
     CODEX_LAST_MESSAGE_PATH,
     GIT_AUTH_PATH,
@@ -252,19 +254,22 @@ describe("pollRun", () => {
 
         await pollRun(waiting, { agent: "codex", offset: 0, providerKey: PROVIDER_KEY, secrets });
 
-        expect(waiting.files.get(AGENT_KEY_PATH)).toBe(PROVIDER_KEY);
+        // Staged, then published under the script's lock only while its request is live.
+        expect(waiting.files.get(AGENT_KEY_STAGE_PATH)).toBe(PROVIDER_KEY);
+        expect(waiting.files.has(AGENT_KEY_PATH)).toBe(false);
+        expect(waiting.calls.some((call) => call.command === buildKeyPublishCommand())).toBe(true);
 
         const settingUp = fakeSandbox(() => pollOutput("", "npm install\n"));
 
         await pollRun(settingUp, { agent: "codex", offset: 0, providerKey: PROVIDER_KEY, secrets });
 
-        expect(settingUp.files.has(AGENT_KEY_PATH)).toBe(false);
+        expect(settingUp.files.has(AGENT_KEY_STAGE_PATH)).toBe(false);
 
         const ended = fakeSandbox(() => pollOutput("setup-failed:agent-key", "", true));
 
         await pollRun(ended, { agent: "codex", offset: 0, providerKey: PROVIDER_KEY, secrets });
 
-        expect(ended.files.has(AGENT_KEY_PATH)).toBe(false);
+        expect(ended.files.has(AGENT_KEY_STAGE_PATH)).toBe(false);
     });
 
     it("reports the status and takes the unterminated tail once the script ended", async () => {

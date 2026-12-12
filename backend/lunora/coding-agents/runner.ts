@@ -24,12 +24,13 @@
 import { formatClaudeStreamLine } from "./agent-output";
 import type { CodingAgentId, CommitAuthor, ParsedRepo, RunStatus } from "./commands";
 import {
-    AGENT_KEY_PATH,
+    AGENT_KEY_STAGE_PATH,
     agentEnv,
     BASE_INFO_PATH,
     buildAgentPrompt,
     buildDiffCommand,
     buildDiffStatCommand,
+    buildKeyPublishCommand,
     buildPollCommand,
     buildPullRequestScript,
     buildRunScript,
@@ -257,7 +258,8 @@ export const pollRun = async (
     const status = parseRunStatus(statusLine);
 
     if (!status && keyLine.trim() === KEY_WANTED_MARK && input.providerKey) {
-        await sandbox.writeFile(AGENT_KEY_PATH, input.providerKey);
+        await sandbox.writeFile(AGENT_KEY_STAGE_PATH, input.providerKey);
+        await sandbox.run(buildKeyPublishCommand(), { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS });
     }
 
     const lastNewline = chunk.lastIndexOf("\n");
