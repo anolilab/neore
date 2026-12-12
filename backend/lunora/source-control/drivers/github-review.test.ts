@@ -374,6 +374,28 @@ describe("viewed marks", () => {
         expect(items[0]).toEqual({ path: "a.ts", state: "unviewed" });
     });
 
+    it("runs the caller's check after the node lookup and before the mutation, and sends no mutation when it refuses", async () => {
+        const { request, sent } = viewedHost({ "a.ts": "UNVIEWED" });
+        const seenBefore: string[] = [];
+
+        await githubDriver.setViewed(request, REF, "a.ts", true, async () => {
+            seenBefore.push(...sent.map((call) => (call.json.query.includes("mutation") ? "mutation" : "lookup")));
+        });
+
+        expect(seenBefore).toEqual(["lookup"]);
+        expect(sent.map((call) => (call.json.query.includes("mutation") ? "mutation" : "lookup"))).toEqual(["lookup", "mutation"]);
+
+        const refused = viewedHost({ "a.ts": "UNVIEWED" });
+
+        await expect(
+            githubDriver.setViewed(refused.request, REF, "a.ts", true, async () => {
+                throw new Error("moved");
+            }),
+        ).rejects.toThrow("moved");
+        expect(refused.sent.some((call) => call.json.query.includes("mutation"))).toBe(false);
+        expect(refused.state["a.ts"]).toBe("UNVIEWED");
+    });
+
     it("reports a failed mutation as a failure, not as marked", async () => {
         const failing = host((call) =>
             call.json.query.includes("mutation")

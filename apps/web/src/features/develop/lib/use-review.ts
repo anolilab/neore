@@ -89,8 +89,18 @@ export const useReviewActions = (address: PullRequestAddress) => {
             },
         }),
         setViewed: useMutation({
-            mutationFn: async (input: { expected?: { baseBranch: string; baseSha: string; headSha: string }; path: string; viewed: boolean }) =>
-                await setViewed({ ...address, ...input }),
+            mutationFn: async (input: { expected?: { baseBranch: string; baseSha: string; headSha: string }; path: string; viewed: boolean }) => {
+                const outcome = await setViewed({ ...address, ...input });
+
+                // The host holds the mark to the comparison the reviewer saw, and refuses it (a rejected write) when the head or the base has
+                // moved since. The header on screen is then behind, and a retarget that keeps the head leaves it looking current: it is read
+                // again, which also holds merging back (a refresh under way counts as stale) until the page names the host's own comparison.
+                if (outcome.status === "rejected" && input.expected !== undefined) {
+                    void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+                }
+
+                return outcome;
+            },
             onSettled: refreshViewed,
         }),
         submit: useMutation({

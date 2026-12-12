@@ -5,7 +5,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import type { ReactNode } from "react";
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 import { commitUrl } from "../lib/deep-links";
 import { commitSubject, shortSha } from "../lib/format";
@@ -57,11 +57,27 @@ const CommitsTab = ({
         }
     });
 
+    // Focus that leaves the panel for a control elsewhere ends the claim on it; a pointer pressed outside ends it too. Focus that merely falls
+    // to the document (a button went, or a browser blurs a control that became disabled) does not: it is what the claim is there to restore.
+    useEffect(() => {
+        const release = (event: PointerEvent) => {
+            if (!panel.current?.contains(event.target as Node | null)) {
+                focusInside.current = false;
+            }
+        };
+
+        document.addEventListener("pointerdown", release);
+
+        return () => document.removeEventListener("pointerdown", release);
+    }, []);
+
     const inPanel = (content: ReactNode) => (
         <div
             className="focus-visible:ring-ring rounded-sm outline-none focus-visible:ring-2"
-            onBlur={() => {
-                focusInside.current = false;
+            onBlur={(event) => {
+                if (event.relatedTarget !== null && !event.currentTarget.contains(event.relatedTarget as Node)) {
+                    focusInside.current = false;
+                }
             }}
             onFocus={() => {
                 focusInside.current = true;
@@ -83,7 +99,8 @@ const CommitsTab = ({
     const denied = failure !== undefined && DENIED.has(failure);
     const listed = denied ? [] : pages.flatMap((page) => (page.status === "ok" ? page.commits : []));
     const retry = (
-        <Button disabled={commits.isFetching} onClick={() => commits.refetch()} variant="outline">
+        // Not disabled for real while it reads again: a disabled button can lose the focus it holds. It stays focusable and says it is busy.
+        <Button aria-busy={commits.isFetching} disabled={commits.isFetching} focusableWhenDisabled onClick={() => commits.refetch()} variant="outline">
             {t`Try again`}
         </Button>
     );

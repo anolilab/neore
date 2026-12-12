@@ -155,6 +155,9 @@ const PullRequestView = ({
     }
 
     const refreshRefused = pull.data.status !== "ok";
+    // One guard for every write made from this page: a refused or failed refresh, and one that is running or paused, all leave the page
+    // possibly behind the host's (a retarget, a changed title), so merging and editing wait for a header the host has just confirmed.
+    const headerStale = refreshRefused || pull.isError || pull.isFetching || pull.fetchStatus === "paused";
     const { detail, leftOut } = answer;
     // In the declared order, so a pull request opens on its description.
     const tabs = DEVELOP_TABS.filter((candidate) => isHostCapabilityAvailable(host.capabilities, TAB_CAPABILITY[candidate]));
@@ -235,12 +238,12 @@ const PullRequestView = ({
                     hostLabel={host.label}
                     requestNoun={requestNoun}
                     // A refresh of the header is under way (the Files tab saw another comparison, say): what it would merge is not confirmed yet.
-                    stale={refreshRefused || pull.isError || pull.isFetching || pull.fetchStatus === "paused"}
+                    stale={headerStale}
                 />
             )}
             <PullRequestActionsPanel
                 host={{ capabilities: host.capabilities, label: host.label, maxReviewers: host.limits.reviewers, noun: requestNoun }}
-                pull={{ address, body: detail.body, bodyTruncated: detail.bodyTruncated, state: detail.state, title: detail.title }}
+                pull={{ address, body: detail.body, bodyTruncated: detail.bodyTruncated, stale: headerStale, state: detail.state, title: detail.title }}
             />
             <ReviewPanel address={address} capabilities={host.capabilities} headSha={detail.headSha} hostLabel={host.label} />
             {current === undefined ? (

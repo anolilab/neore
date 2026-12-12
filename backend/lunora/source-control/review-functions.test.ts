@@ -106,7 +106,10 @@ describe("a viewed mark made against the comparison the reviewer saw", () => {
     it("is applied while the pull request is still at that comparison", async () => {
         vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
 
-        const setViewed = vi.spyOn(DEVELOP_DRIVER, "setViewed").mockResolvedValue();
+        // Like the driver: the check runs when the driver calls it, between the lookup and the mutation.
+        const setViewed = vi.spyOn(DEVELOP_DRIVER, "setViewed").mockImplementation(async (_request, _ref, _path, _viewed, beforeWrite) => {
+            await beforeWrite?.();
+        });
 
         expect(await mark(seen)).toMatchObject({ status: "ok" });
         expect(setViewed).toHaveBeenCalledTimes(1);
@@ -115,9 +118,32 @@ describe("a viewed mark made against the comparison the reviewer saw", () => {
     it("is refused, and not applied, once the pull request has moved on from it", async () => {
         vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue({ ...seen, headSha: "head2" });
 
-        const setViewed = vi.spyOn(DEVELOP_DRIVER, "setViewed").mockResolvedValue();
+        const mutation = vi.fn();
+
+        vi.spyOn(DEVELOP_DRIVER, "setViewed").mockImplementation(async (_request, _ref, _path, _viewed, beforeWrite) => {
+            await beforeWrite?.();
+            mutation();
+        });
 
         expect(await mark(seen)).toMatchObject({ status: "rejected" });
-        expect(setViewed).not.toHaveBeenCalled();
+        expect(mutation).not.toHaveBeenCalled();
+    });
+
+    it("is checked after the pull request's node is looked up and right before the mutation, not before the lookup", async () => {
+        const order: string[] = [];
+
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockImplementation(async () => {
+            order.push("check");
+
+            return seen;
+        });
+        vi.spyOn(DEVELOP_DRIVER, "setViewed").mockImplementation(async (_request, _ref, _path, _viewed, beforeWrite) => {
+            order.push("lookup");
+            await beforeWrite?.();
+            order.push("mutation");
+        });
+
+        expect(await mark(seen)).toMatchObject({ status: "ok" });
+        expect(order).toEqual(["lookup", "check", "mutation"]);
     });
 });

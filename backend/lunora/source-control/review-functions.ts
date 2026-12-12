@@ -114,11 +114,17 @@ export const setFileViewed = authAction
     .action(async ({ args, ctx }) => {
         const token = await resolveGithubToken(ctx, ctx.user.userId);
         const outcome = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
-            if (args.expected !== undefined) {
-                await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
-            }
+            const { expected } = args;
 
-            await DEVELOP_DRIVER.setViewed(request, args, args.path, args.viewed);
+            // GitHub's mark takes no revision, so it cannot be held to one there. The pull request's node id is looked up first and the
+            // comparison is checked right before the mutation, so only that one request is left for a push or retarget to land in.
+            await DEVELOP_DRIVER.setViewed(
+                request,
+                args,
+                args.path,
+                args.viewed,
+                expected === undefined ? undefined : async () => await requireComparison(DEVELOP_DRIVER, request, args, expected),
+            );
 
             return {};
         });

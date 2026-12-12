@@ -82,10 +82,17 @@ const typeInto = (element: HTMLElement, value: string): void => {
 
 const ADDRESS = { number: 7, repository: "octo/hello" } as const;
 
-const panel = (bodyTruncated = false, body = "The description", noun = "pull request", state: "closed" | "merged" | "open" = "open", maxReviewers = 15) => (
+const panel = (
+    bodyTruncated = false,
+    body = "The description",
+    noun = "pull request",
+    state: "closed" | "merged" | "open" = "open",
+    maxReviewers = 15,
+    stale = false,
+) => (
     <PullRequestActionsPanel
         host={{ capabilities: {} as never, label: "GitHub", maxReviewers, noun }}
-        pull={{ address: ADDRESS as never, body, bodyTruncated, state, title: "Old title" }}
+        pull={{ address: ADDRESS as never, body, bodyTruncated, stale, state, title: "Old title" }}
     />
 );
 
@@ -117,6 +124,25 @@ beforeEach(() => {
 });
 
 describe("PullRequestActionsPanel edit dialog", () => {
+    it("offers no edit, and sends none, while the page it would start from is not confirmed current", async () => {
+        const view = renderPanel();
+
+        await typeNewTitle();
+
+        // A refresh was refused while the dialog was open: Save waits, and the typed text stays.
+        view.rerender(panel(false, "The description", "pull request", "open", 15, true));
+
+        expect(screen.getByRole("button", { name: "Save" }).getAttribute("aria-disabled")).toBe("true");
+        expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("New title");
+        expect(edit).not.toHaveBeenCalled();
+    });
+
+    it("does not open the edit dialog from a page whose refresh was refused", () => {
+        renderPanel(false, "The description", "pull request", "open", 15, true);
+
+        expect(screen.getByRole("button", { name: "Edit title and description" }).getAttribute("aria-disabled")).toBe("true");
+    });
+
     it("keeps the dialog open with the typed title when the host refuses the edit", async () => {
         edit.mockResolvedValueOnce({ reason: "Not allowed", status: "rejected" });
         renderPanel();

@@ -26,7 +26,7 @@ vi.mock("@lingui/core/macro", () => {
 });
 
 const { read } = vi.hoisted(() => {
-    return { read: { denial: undefined as string | undefined, pending: false, pages: undefined as unknown[] | undefined } };
+    return { read: { denial: undefined as string | undefined, fetching: false, pending: false, pages: undefined as unknown[] | undefined } };
 });
 
 vi.mock("../lib/use-develop", () => {
@@ -39,7 +39,7 @@ vi.mock("../lib/use-develop", () => {
                 denial: read.denial,
                 hasNextPage: false,
                 isError: false,
-                isFetching: false,
+                isFetching: read.fetching,
                 isPending: read.pending,
                 refetch: vi.fn(),
             };
@@ -208,6 +208,42 @@ describe("CommitsTab copy link", () => {
             // eslint-disable-next-line testing-library/no-node-access -- where focus is, is what is asserted
             expect(document.activeElement).not.toBe(document.body);
         } finally {
+            read.pages = undefined;
+        }
+    });
+
+    it("keeps keyboard focus on Try again while the retry reads, instead of disabling the button it sits on", () => {
+        read.pages = [{ status: "host_error" }];
+
+        try {
+            const { rerender } = renderTab();
+            const retry = screen.getByRole("button", { name: "Try again" });
+
+            retry.focus();
+
+            read.fetching = true;
+            rerender(
+                <CommitsTab
+                    address={{ number: 7, repository: "octo/hello" }}
+                    baseBranch="main"
+                    commitLimit={250}
+                    headSha={"a".repeat(40)}
+                    hostLabel="GitHub"
+                    leftOut={0}
+                    pullUrl="https://github.com/octo/hello/pull/7"
+                />,
+            );
+
+            const running = screen.getByRole("button", { name: "Try again" });
+
+            // The same button, still focused; not disabled for real, and busy.
+            expect(running).toBe(retry);
+            expect(running.hasAttribute("disabled")).toBe(false);
+            expect(running.getAttribute("aria-busy")).toBe("true");
+            // eslint-disable-next-line testing-library/no-node-access -- where focus is, is what is asserted
+            expect(document.activeElement).toBe(running);
+        } finally {
+            read.fetching = false;
             read.pages = undefined;
         }
     });

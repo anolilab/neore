@@ -262,4 +262,38 @@ describe("DiffView copy link", () => {
 
         expect(writeText).toHaveBeenCalledTimes(1);
     });
+
+    it("does not show a line of a replacement patch as copied when it has the same path, side and number as the line copied before", async () => {
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn(async () => {}) } });
+
+        const B = "b".repeat(40);
+        const view = (sha: string) => (
+            <DiffView
+                baseBranch="main"
+                baseSha="s"
+                headSha={sha}
+                patch={PATCH}
+                patchBase="main"
+                patchBaseSha="s"
+                patchSha={sha}
+                path="src/a.ts"
+                pullUrl={PULL}
+            />
+        );
+        const { container, rerender } = render(view(SHA));
+
+        await click(await screen.findByRole("button", { name: "Copy link to the new file, line 2" }));
+
+        // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access -- the check mark is an icon with no text
+        expect(container.querySelectorAll("svg.lucide-check")).toHaveLength(1);
+        expect(screen.getByRole("status").textContent).toBe("Link copied");
+
+        // The same line (path, side, number, text) in another comparison: it was never copied from this diff.
+        rerender(view(B));
+        await screen.findByRole("button", { name: "Copy link to the new file, line 2" });
+
+        // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access -- the check mark is an icon with no text
+        expect(container.querySelectorAll("svg.lucide-check")).toHaveLength(0);
+        expect(screen.getByRole("status").textContent).toBe("");
+    });
 });

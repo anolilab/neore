@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { getFiles } = vi.hoisted(() => {
-    return { getFiles: vi.fn() };
+const { getFiles, session } = vi.hoisted(() => {
+    return { getFiles: vi.fn(), session: { id: "user" } };
 });
 
 vi.mock("@neore/backend/api", () => {
@@ -19,7 +19,7 @@ vi.mock("@neore/backend/api", () => {
 vi.mock("@/features/auth/hooks/use-auth-session", () => {
     return {
         useAuthSession: () => {
-            return { data: { user: { id: "user" } } };
+            return { data: { user: { id: session.id } } };
         },
     };
 });
@@ -1383,6 +1383,134 @@ describe("usePullRequestFiles", () => {
             expect(result.current.data?.pages[0]).toMatchObject({ commits: [{ sha: "c1" }] });
         } finally {
             now.mockRestore();
+        }
+    });
+
+    it("shows none of the commits cached under a key whose refresh found another comparison, and lists them only once a read at the key's comparison succeeds", async () => {
+        const own = { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) };
+        const moved = { ...own, headSha: "f".repeat(40) };
+
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ commits: [{ sha: "c1" }], comparison: own, hasMore: false, page: 1, status: "ok" })
+            .mockResolvedValueOnce({ commits: [{ sha: "c9" }], comparison: moved, hasMore: false, page: 1, status: "ok" })
+            .mockResolvedValueOnce({ commits: [{ sha: "c2" }], comparison: own, hasMore: false, page: 1, status: "ok" });
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ commits: [{ sha: "c1" }] }));
+
+        // The refresh finds the host at another comparison: the header is read again, the retained rows are the old comparison's.
+        await act(async () => {
+            await result.current.refetch();
+        });
+        await waitFor(() => expect(result.current.isError).toBe(true));
+
+        expect(result.current.data).toBeUndefined();
+
+        // A read at the key's own comparison brings its commits back.
+        await act(async () => {
+            await result.current.refetch();
+        });
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ commits: [{ sha: "c2" }] }));
+        expect(result.current.isError).toBe(false);
+    });
+
+    it("keeps the superseded commits hidden when the next refresh fails some other way, instead of bringing the old rows back beside the error", async () => {
+        const own = { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) };
+
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ commits: [{ sha: "c1" }], comparison: own, hasMore: false, page: 1, status: "ok" })
+            .mockResolvedValueOnce({ commits: [{ sha: "c9" }], comparison: { ...own, headSha: "f".repeat(40) }, hasMore: false, page: 1, status: "ok" })
+            .mockRejectedValueOnce(new Error("network"));
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ commits: [{ sha: "c1" }] }));
+        await act(async () => {
+            await result.current.refetch();
+        });
+        await waitFor(() => expect(result.current.isError).toBe(true));
+        await act(async () => {
+            await result.current.refetch();
+        });
+        await waitFor(() => expect(result.current.error?.message).toBe("network"));
+
+        expect(result.current.data).toBeUndefined();
+    });
+
+    it("does not serve the superseded commits when the pull request comes back to the key after the view left it in that state", async () => {
+        const own = { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) };
+
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ commits: [{ sha: "c1" }], comparison: own, hasMore: false, page: 1, status: "ok" })
+            .mockResolvedValueOnce({ commits: [{ sha: "c9" }], comparison: { ...own, headSha: "f".repeat(40) }, hasMore: false, page: 1, status: "ok" });
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result, unmount } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ commits: [{ sha: "c1" }] }));
+        await act(async () => {
+            await result.current.refetch();
+        });
+        await waitFor(() => expect(result.current.isError).toBe(true));
+        unmount();
+
+        expect(client.getQueryData(["develop", "user", "commits", address, "a".repeat(40), "main", "s"])).toBeUndefined();
+    });
+
+    it("forgets a file denial of an account a disconnect names in another tab even when this tab holds no query of it, so reopening Files shows none", async () => {
+        // An account no other test uses, so no client of an earlier test holds a query of it and the broadcast finds none here.
+        session.id = "account-no-queries";
+
+        try {
+            getFiles.mockReset();
+            getFiles.mockResolvedValueOnce({ status: "forbidden" });
+
+            // The denial is recorded while Files is mounted, then the tab leaves it and every query is garbage-collected.
+            const client = new QueryClient();
+            const { result: firstResult, unmount: leave } = mountOnHeadA(client);
+
+            await waitFor(() => expect(firstResult.current.denied).toBe(true));
+            leave();
+            client.clear();
+
+            const { result: reopenedResult, unmount: leaveAgain } = mountOnHeadA(new QueryClient());
+
+            // The remembered denial stands for a reopened Files.
+            expect(reopenedResult.current.denied).toBe(true);
+            leaveAgain();
+
+            const other = new BroadcastChannel("neore-develop-grant");
+
+            // Another tab disconnects the account: this tab holds no query of it, and the denial still goes.
+            act(() => {
+                other.postMessage({ accounts: ["account-no-queries"], from: "another-tab" });
+            });
+            other.close();
+
+            getFiles.mockResolvedValue(page("fresh.ts"));
+
+            // The message is delivered on a later task: let it arrive, then open Files once.
+            await act(async () => {
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 100);
+                });
+            });
+
+            const { result } = mountOnHeadA(new QueryClient());
+
+            expect(result.current.denied).toBe(false);
+            await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "fresh.ts" }] }));
+        } finally {
+            session.id = "user";
         }
     });
 });

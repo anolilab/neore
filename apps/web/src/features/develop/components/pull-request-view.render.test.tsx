@@ -92,7 +92,7 @@ vi.mock("./merge-panel", () => {
 });
 
 vi.mock("./pull-request-actions-panel", () => {
-    return { default: () => null };
+    return { default: ({ pull: target }: { pull: { stale?: boolean } }) => <p>{target.stale ? "Edit disabled" : "Edit enabled"}</p> };
 });
 
 vi.mock("./review-panel", () => {
@@ -594,5 +594,28 @@ describe("PullRequestView refresh failure", () => {
         );
 
         expect(screen.getByText("Merge enabled")).toBeTruthy();
+    });
+
+    it("holds the title and description edit back while the page on screen is the last confirmed one and a refresh was refused, failed or is under way", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false, isFetching: false };
+
+        const view = renderView();
+
+        expect(screen.getByText("Edit enabled")).toBeTruthy();
+
+        pull.current = { data: { status: "rate_limited" }, isError: false };
+        renderAgain(view);
+
+        expect(screen.getByText("Edit disabled")).toBeTruthy();
+
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: true };
+        renderAgain(view);
+
+        expect(screen.getByText("Edit disabled")).toBeTruthy();
+
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false, isFetching: true };
+        renderAgain(view);
+
+        expect(screen.getByText("Edit disabled")).toBeTruthy();
     });
 });

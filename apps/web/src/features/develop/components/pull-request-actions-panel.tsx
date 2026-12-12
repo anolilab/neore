@@ -28,6 +28,8 @@ const PullRequestActionsPanel = ({
         body: string;
         /** The host cut the description short: saving it would write the cut text back, so it stays as it is. */
         bodyTruncated: boolean;
+        /** The page is the last one the host confirmed and a refresh of it is refused, failed or under way: the edit waits for a current one. */
+        stale?: boolean;
         state: "closed" | "merged" | "open";
         title: string;
     };
@@ -64,6 +66,7 @@ const PullRequestActionsPanel = ({
                         hostLabel={host.label}
                         onFeedback={setFeedback}
                         requestNoun={host.noun}
+                        stale={pull.stale}
                         title={pull.title}
                     />
                 )}

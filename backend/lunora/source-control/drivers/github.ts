@@ -1032,8 +1032,11 @@ const pullNodeId = async (request: HostRequest, ref: PullRequestRef): Promise<st
     return pullRequestOf(data.repository).id;
 };
 
-const setViewed = async (request: HostRequest, ref: PullRequestRef, path: string, viewed: boolean): Promise<void> => {
+const setViewed = async (request: HostRequest, ref: PullRequestRef, path: string, viewed: boolean, beforeWrite?: () => Promise<void>): Promise<void> => {
     const pullRequestId = await pullNodeId(request, ref);
+
+    // The mutation takes only the pull request's node id and the path, no revision: the caller's check runs as late as it can.
+    await beforeWrite?.();
 
     // The mutation's own field must come back: a null or empty `data` is a call the host did not act on.
     await graphqlRequest(

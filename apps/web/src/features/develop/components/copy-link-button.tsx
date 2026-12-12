@@ -10,6 +10,9 @@ import { diffLineUrl } from "../lib/deep-links";
 
 type CopyOutcome = { status: "copied"; url: string } | { status: "failed" };
 
+/** A copy result with the scope (the comparison a diff is at) it was made in: it is shown only while that scope is the current one. */
+type ScopedOutcome = CopyOutcome & { scope: string };
+
 /** What a caller of {@link writeLatest} learns when its write did not fail: it wrote, or a later copy took its place before it ran. */
 type WriteResult = "superseded" | "written";
 
@@ -122,25 +125,30 @@ const afterTwoFrames = (callback: () => void): (() => void) => {
  * shares one live region; a copy that fails replaces an earlier "copied". Each copy clears the result when it starts and
  * sets it again two frames after it ends, so the live region is drawn empty in between: a repeated copy changes its text
  * again and is announced again, even when the write settles within the frame of the click. A newer copy cancels a result
- * that is still waiting to be set.
+ * that is still waiting to be set. The result belongs to the `scope` it was made in (a diff passes its comparison): when the scope
+ * changes the result is dropped, so a line at the same path, side and number in another comparison is not shown as copied.
  */
-export const useCopyLink = (): {
+export const useCopyLink = (
+    scope = "",
+): {
     cancelQueued: () => void;
     copiedUrl: string | undefined;
     copy: (url: string) => Promise<void>;
     outcome: CopyOutcome | undefined;
 } => {
-    const [outcome, setOutcome] = useState<CopyOutcome | undefined>();
+    const [scoped, setOutcome] = useState<ScopedOutcome | undefined>();
+    const outcome = scoped?.scope === scope ? scoped : undefined;
+    const scopeNow = useRef(scope);
 
     useEffect(() => {
-        if (outcome === undefined) {
+        if (scoped === undefined) {
             return () => {};
         }
 
         const timer = setTimeout(setOutcome, 2000, undefined);
 
         return () => clearTimeout(timer);
-    }, [outcome]);
+    }, [scoped]);
 
     // Only the most recent copy writes the outcome: an older write that settles later must not move the mark to its line.
     const owner = useRef({});
@@ -157,6 +165,21 @@ export const useCopyLink = (): {
             clipboardWrites.queued = undefined;
         }
     }, []);
+
+    // Another comparison is not the one the copy was made in: a result still waiting for its frames is dropped with the shown one.
+    const lastScope = useRef(scope);
+
+    useLayoutEffect(() => {
+        scopeNow.current = scope;
+
+        if (lastScope.current !== scope) {
+            lastScope.current = scope;
+            latestAttempt.current += 1;
+            cancelPending.current?.();
+            cancelPending.current = undefined;
+            setOutcome(undefined);
+        }
+    }, [scope]);
 
     // A layout effect: its cleanup runs in the commit that removes the view, before a write that was waiting can start.
     useLayoutEffect(() => {
@@ -183,10 +206,11 @@ export const useCopyLink = (): {
         cancelPending.current = undefined;
         setOutcome(undefined);
 
+        const made = scopeNow.current;
         const settle = (next: CopyOutcome) => {
             if (attempt === latestAttempt.current) {
                 cancelPending.current = afterTwoFrames(() => {
-                    setOutcome(next);
+                    setOutcome({ ...next, scope: made });
                 });
             }
         };

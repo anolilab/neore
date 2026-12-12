@@ -33,6 +33,7 @@ const EditPullRequestAction = ({
     hostLabel,
     onFeedback,
     requestNoun,
+    stale = false,
     title,
 }: {
     actions: PullRequestActions;
@@ -43,6 +44,8 @@ const EditPullRequestAction = ({
     hostLabel: string;
     onFeedback: (feedback: Feedback | null) => void;
     requestNoun: string;
+    /** The page this edit starts from is not confirmed current (a refresh was refused, failed or is under way): nothing is saved over it. */
+    stale?: boolean;
     title: string;
 }) => {
     const { i18n, t } = useLingui();
@@ -63,7 +66,8 @@ const EditPullRequestAction = ({
     const bodyTooLong = !bodyLocked && (editing?.body ?? "").length > MAX_BODY;
 
     const submitEdit = async () => {
-        if (editing === null) {
+        // A page that may be behind the host's is no base for a write: the host's newer title or description would be overwritten.
+        if (editing === null || stale) {
             return;
         }
 
@@ -104,7 +108,8 @@ const EditPullRequestAction = ({
     return (
         <>
             <Button
-                disabled={busy}
+                disabled={busy || stale}
+                focusableWhenDisabled
                 onClick={() => {
                     setEditing({ body, original: { body, title }, title, truncated: bodyTruncated });
                     setEditProblem(null);
@@ -170,7 +175,7 @@ const EditPullRequestAction = ({
                     )}
                     <DialogFooter>
                         <DialogClose render={<Button variant="outline" />}>{t`Cancel`}</DialogClose>
-                        <Button disabled={titleProblem || bodyTooLong || actions.edit.isPending} onClick={saveEdit}>
+                        <Button disabled={titleProblem || bodyTooLong || actions.edit.isPending || stale} focusableWhenDisabled onClick={saveEdit}>
                             {actions.edit.isPending ? t`Saving…` : t`Save`}
                         </Button>
                     </DialogFooter>

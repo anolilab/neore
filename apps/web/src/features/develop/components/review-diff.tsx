@@ -361,7 +361,8 @@ const ReviewDiff = ({
         { base: baseBranch, baseSha, sha: headSha },
         stale,
     );
-    const { cancelQueued, copiedUrl, copy, outcome } = useCopyLink();
+    // The copy result belongs to the comparison it was made in: the same line of a replacement patch is not shown as copied.
+    const { cancelQueued, copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`);
 
     // A copy waiting for the clipboard is dropped once this patch stops offering links, or is another patch: it would copy a line number of other code.
     useLayoutEffect(() => {

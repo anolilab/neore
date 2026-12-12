@@ -123,6 +123,9 @@ class ComparisonChangedError extends Error {
     }
 }
 
+/** The first commits page was read at another comparison than the key names: what the key holds is a superseded list. */
+const supersededError = (): Error => new Error("The commits were read at another comparison than the header names");
+
 /** The key of one comparison's commit list: a push, a force-push or a retarget reads the list again instead of answering from the earlier one. */
 export const commitsQueryKey = (userId: string | undefined, address: PullRequestAddress | undefined, headSha: string, baseBranch: string, baseSha = "") => [
     DEVELOP_QUERY_ROOT,
@@ -142,6 +145,8 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
     const keyText = JSON.stringify(queryKey);
     // The comparison the first page of the read in progress names, per key: later pages are held to it, as the files' are.
     const firstReads = useRef(new Map<string, { baseBranch: string; baseSha: string; headSha: string }>());
+    // The response a key held when a read found the host at another comparison: what it holds is superseded until a newer response comes.
+    const supersededAt = useRef(new Map<string, HeldResponse>());
     const sameAs = (left: { baseBranch: string; baseSha: string; headSha: string }, right: { baseBranch: string; baseSha: string; headSha: string }) =>
         left.baseBranch === right.baseBranch && left.baseSha === right.baseSha && left.headSha === right.headSha;
     const headerKey = [DEVELOP_QUERY_ROOT, userId, "pull", address];
@@ -189,7 +194,11 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
                         void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
                     }
 
-                    throw new Error("The commits were read at another comparison than the header names");
+                    // The rows the key holds now stay hidden until a read brings a response after them, whatever fails in between.
+                    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
+                    supersededAt.current.set(keyText, responseOf(queryClient, queryKey));
+
+                    throw supersededError();
                 }
 
                 if (pageParam === 1) {
@@ -254,7 +263,28 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
         }
     }, [keyText, queryClient, restart]);
 
-    return { ...query, denial };
+    // A read that found the host at another comparison than the key names leaves the rows cached under the key where they were: they are
+    // the superseded comparison's. They are not shown (nor offered for copying) until a read at the key's comparison brings a response,
+    // not even beside a later failure of another kind, and they are not served when the pull request comes back to the key.
+    const mark = supersededAt.current.get(keyText);
+    const superseded = mark !== undefined && response.query === mark.query && response.count <= mark.count;
+
+    useEffect(() => {
+        if (mark !== undefined && !superseded) {
+            supersededAt.current.delete(keyText);
+        }
+    }, [keyText, mark, superseded]);
+
+    useEffect(
+        () => () => {
+            if (supersededAt.current.has(keyText)) {
+                queryClient.removeQueries({ exact: true, queryKey: JSON.parse(keyText) as unknown[] });
+            }
+        },
+        [keyText, queryClient],
+    );
+
+    return { ...query, data: superseded ? undefined : query.data, denial };
 };
 
 /**
@@ -331,6 +361,21 @@ export const useDevelopGrant = (account?: string): number => {
 /** Another tab of this browser ends the grant too (a disconnect, a sign-out): what this tab keeps of it goes as well. */
 const tabId = Math.random().toString(36).slice(2);
 
+/** Forgets the remembered denials of one account: the owner of each starts with it. */
+const forgetDenialsOf = (account: string): void => {
+    for (const owner of deniedPulls.keys()) {
+        if (owner.startsWith(`${account}|`)) {
+            deniedPulls.delete(owner);
+        }
+    }
+
+    for (const owner of deniedFiles.keys()) {
+        if (owner.startsWith(`[${JSON.stringify(account)},`)) {
+            deniedFiles.delete(owner);
+        }
+    }
+};
+
 const bumpGrant = (remote = false, accounts?: ReadonlyArray<string>): void => {
     // Another tab ended it: what this tab cached under the grant goes too, since the denials it just forgot were what hid it. A grant
     // that ended for named accounts leaves every other account's reads alone, and is no news here when none of them is held.
@@ -357,6 +402,14 @@ const bumpGrant = (remote = false, accounts?: ReadonlyArray<string>): void => {
         }
 
         if (!held) {
+            // No query is held, but the denials are a module-level record that outlives the queries: one of the account's would be
+            // restored by a reopened view after it reconnects, and keep a kept-apart comment unsavable until a read succeeds.
+            const ended = new Set(accounts);
+
+            for (const account of ended) {
+                forgetDenialsOf(account);
+            }
+
             return;
         }
     }
@@ -370,19 +423,8 @@ const bumpGrant = (remote = false, accounts?: ReadonlyArray<string>): void => {
 
         for (const account of ended) {
             grantState.byAccount.set(account, (grantState.byAccount.get(account) ?? 0) + 1);
-
-            // The owner of a remembered denial starts with its account: only the named accounts' are forgotten.
-            for (const owner of deniedPulls.keys()) {
-                if (owner.startsWith(`${account}|`)) {
-                    deniedPulls.delete(owner);
-                }
-            }
-
-            for (const owner of deniedFiles.keys()) {
-                if (owner.startsWith(`[${JSON.stringify(account)},`)) {
-                    deniedFiles.delete(owner);
-                }
-            }
+            // Only the named accounts' denials are forgotten.
+            forgetDenialsOf(account);
         }
     }
 

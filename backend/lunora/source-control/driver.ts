@@ -150,7 +150,11 @@ export interface HostDriver {
     /** Turns auto-merge on (merging `headSha` with `method` once the host's rules are met) or off. */
     setAutoMerge: (request: HostRequest, ref: PullRequestRef, enabled: boolean, method: MergeMethod, headSha: string) => Promise<void>;
     setThreadResolved: (request: HostRequest, threadId: string, resolved: boolean) => Promise<void>;
-    setViewed: (request: HostRequest, ref: PullRequestRef, path: string, viewed: boolean) => Promise<void>;
+    /**
+     * Marks a file viewed or not. The host's mutation names no revision, so it cannot be held to one host-side: `beforeWrite` runs after
+     * every lookup the mutation needs and immediately before it, so a check made there leaves one request's time for the pull request to move.
+     */
+    setViewed: (request: HostRequest, ref: PullRequestRef, path: string, viewed: boolean, beforeWrite?: () => Promise<void>) => Promise<void>;
     /** Posts the whole review in ONE host call, and returns it only when the host confirmed it. */
     submitReview: (request: HostRequest, ref: PullRequestRef, submission: ReviewSubmission) => Promise<SubmittedReview>;
     /** What a UI needs to word and gate this host, without naming it. */
