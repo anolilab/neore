@@ -67,6 +67,11 @@ const FAKE_GITHUB_TOKEN = fakeKey("github");
 const NUL_ERROR = /NUL/u;
 const LOCK_REDIRECT = /9> (\S+)/u;
 const SCRIPT_LOCK_REDIRECT = /9> (\S+key\.lock);/u;
+const RESERVE_SECONDS = /setup_s=\$\(\(1080 - SECONDS - (\d+)\)\)/u;
+const CHOWN_TIMEOUT = /timeout (\d+) sudo -n chown -R "\$\(id -u\):\$\(id -g\)" \/home\/user\/repo/u;
+const SCAN_TIMEOUT = /timeout (\d+) sudo -n pkill/u;
+const CLEANUP_ROUNDS = /for _ in ((?:\d ?)+); do timeout/u;
+const UNBOUNDED_PRIVILEGED = /(?<!timeout \d+ )sudo -n (?:chown|pkill)/u;
 const CASE_END = / ;;$/u;
 const STOP_CALL = /setup_stop '[^']+'/gu;
 const BRANCH_ERROR = /branch/u;
@@ -305,6 +310,22 @@ describe("buildRunScript", () => {
         expect(script.indexOf("no time left to run")).toBeGreaterThan(script.indexOf("sudo -n chown -R neore-setup:"));
         expect(script).toContain('[ "$((1080 - SECONDS))" -lt 90 ] && finish agent:124');
         expect(script.indexOf('[ "$((1080 - SECONDS))" -lt 90 ]')).toBeLessThan(script.indexOf(`touch ${KEY_WANTED_PATH}`));
+    });
+
+    it("keeps the worst-case hand-back, with the key wait and the agent's minimum, inside the time reserved after setup", () => {
+        const reserve = Number(script.match(RESERVE_SECONDS)?.[1]);
+        const chown = Number(script.match(CHOWN_TIMEOUT)?.[1]);
+        const scan = Number(script.match(SCAN_TIMEOUT)?.[1]);
+        const rounds = (script.match(CLEANUP_ROUNDS)?.[1] ?? "").trim().split(" ").length;
+        // Kill grace, rounds of kill + 1 s + scan, then taking the working tree back.
+        const handBack = 10 + rounds * (scan + 1 + scan) + chown;
+
+        expect(Number.isFinite(reserve + chown + scan + rounds)).toBe(true);
+        expect(handBack + 60 + 30).toBeLessThanOrEqual(reserve);
+        // Every command of the hand-back is bounded by one of those timeouts.
+        const afterSetup = script.slice(script.indexOf("setup_gone=0"), script.indexOf('case "$setup_exit"'));
+
+        expect(afterSetup).not.toMatch(UNBOUNDED_PRIVILEGED);
     });
 
     it.skipIf(NO_BASH)("never takes the repository as unchanged when stat cannot tell", () => {
