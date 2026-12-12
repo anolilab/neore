@@ -28,7 +28,13 @@ export const openPullRequestForCommit = async (
     input: CommitPullRequest,
     dependencies: CommitPullRequestDependencies,
 ): Promise<{ error: string } | { url: string }> => {
-    const repo = parseRepoUrl(input.repository);
+    let repo: ReturnType<typeof parseRepoUrl>;
+
+    try {
+        repo = parseRepoUrl(input.repository);
+    } catch {
+        return { error: "That repository's address could not be read here. The branch is pushed." };
+    }
 
     if (!repo.github) {
         return { error: "That host's pull requests cannot be opened from here. The branch is pushed." };

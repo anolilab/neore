@@ -112,6 +112,9 @@ const SAFE_FLAGS = [
     "http.followRedirects=false",
     "-c",
     "advice.detachedHead=false",
+    // An empty value clears the push options the person's config names: one can ask a host to open a merge request.
+    "-c",
+    "push.pushOption=",
     "--literal-pathspecs",
     // A replacement ref in the repository could show the checks a parent other than the one the remote has.
     "--no-replace-objects",
@@ -445,7 +448,7 @@ const isDirectory = async (folder: string, name: string): Promise<boolean> => {
  * and a named path that is now a directory is refused: git would take what is under it.
  */
 const changedAmong = async (run: Run, folder: string, paths: ReadonlyArray<string>): Promise<Changes> => {
-    const status = await run(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ...paths]);
+    const status = await run(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=all", "--", ...paths]);
 
     // A failed read is not "nothing changed".
     if (status.code !== 0) {

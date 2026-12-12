@@ -67,7 +67,13 @@ export const commitAndPush = authMutation
     })
     .output(v.object({ callId: v.optional(v.string()), reason: v.optional(vCommitStartReason), sent: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
-        const { userId } = ctx.user;
+        const { impersonatedBy, userId } = ctx.user;
+
+        // A commit and push on the account holder's computer is theirs to ask for, not support's.
+        if (impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", "A commit cannot be made while impersonating");
+        }
+
         const thread = await ownHostThread(ctx, args.threadId, userId);
 
         if (!thread) {
@@ -322,7 +328,11 @@ export const openCommitPullRequest = authAction
     })
     .output(v.union(v.object({ url: v.string() }), v.object({ error: v.string() })))
     .action(async ({ args, ctx }) => {
-        const { userId } = ctx.user;
+        const { impersonatedBy, userId } = ctx.user;
+
+        if (impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", "A pull request cannot be opened while impersonating");
+        }
 
         if (args.title.trim() === "") {
             return { error: "A pull request needs a title." };

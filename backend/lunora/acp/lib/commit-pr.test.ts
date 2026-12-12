@@ -44,6 +44,15 @@ describe(openPullRequestForCommit, () => {
         expect(createPullRequest).not.toHaveBeenCalled();
     });
 
+    it("answers, and sends nothing, when the pushed address is one the parser does not read", async () => {
+        const { createPullRequest, deps: made } = dependencies();
+
+        await expect(openPullRequestForCommit({ ...INPUT, repository: "https://github.com/acme/_tools.git" }, made)).resolves.toEqual({
+            error: "That repository's address could not be read here. The branch is pushed.",
+        });
+        expect(createPullRequest).not.toHaveBeenCalled();
+    });
+
     it("tells a failure in the host's words with the token redacted", async () => {
         const { deps: made } = dependencies({
             createPullRequest: async () => {

@@ -9,10 +9,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MIN_COMMIT_PROTOCOL } from "../devices/lib/constants";
 
-const { sessionFrom } = vi.hoisted(() => {
+const { impersonation, sessionFrom } = vi.hoisted(() => {
+    // Set while a test acts as an admin impersonating the signed-in user.
+    const state = { by: null as string | null };
+
     return {
+        impersonation: state,
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
-            context.auth.userId ? { activeOrganization: null, id: context.auth.userId, isAdmin: false, userId: context.auth.userId } : null,
+            context.auth.userId
+                ? { activeOrganization: null, id: context.auth.userId, impersonatedBy: state.by, isAdmin: false, userId: context.auth.userId }
+                : null,
     };
 });
 
@@ -207,6 +213,20 @@ describe("commitAndPush", () => {
         const { threadId } = await readySession();
 
         await expect(start(threadId, input)).resolves.toEqual({ reason: "invalid", sent: false });
+        expect(await commitCalls()).toHaveLength(0);
+    });
+
+    it("refuses a session an admin is impersonating, and queues nothing", async () => {
+        const { threadId } = await readySession();
+
+        impersonation.by = "admin-1";
+
+        try {
+            await expect(start(threadId)).rejects.toThrow("A commit cannot be made while impersonating");
+        } finally {
+            impersonation.by = null;
+        }
+
         expect(await commitCalls()).toHaveLength(0);
     });
 

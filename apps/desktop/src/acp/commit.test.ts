@@ -126,6 +126,7 @@ describe(commitAndPush, () => {
 
         const [push] = pushes.calls;
 
+        expect(push).toContain("push.pushOption=");
         expect(push?.slice(push.indexOf("push"))).toStrictEqual(["push", "--no-follow-tags", "--recurse-submodules=no", "--", REMOTE, `${result.sha}:refs/heads/feature`]);
         expect(push?.join(" ")).not.toMatch(FORCE_OR_TAGS);
         expect(detailOf(result)).toBe(`feature\t${result.sha}\t${REMOTE}`);
