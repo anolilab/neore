@@ -4,9 +4,13 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ForkHeldError } from "../fork-held";
+import { PromptNotSentError } from "../prompt-not-sent";
 import { FakeFs } from "../testing/hook-fs";
 import { HookApprovals } from "./approvals";
-import { DEBOUNCE_MS, HOOK_MIN_INTERVAL_MS, HookRunner, MAX_FIRES_PER_HOUR, QUIET_MS } from "./runner";
+import { DEBOUNCE_MS, FORK_HOLD_DEADLINE_MS, HOOK_MIN_INTERVAL_MS, HookRunner, MAX_FIRES_PER_HOUR, QUIET_MS } from "./runner";
+
+const FORK_RETRY = 1000;
 
 const ROOT = "/work/project";
 const AGENT = "claude";
@@ -26,6 +30,13 @@ let fs: FakeFs;
 let directory: string;
 let approvals: HookApprovals;
 let sent: string[];
+/** What `send` answers each prompt with while set: a refusal. */
+let refusal: Error | undefined;
+let attempts: number;
+/** While set, `send` waits on it before answering: the backend's question is still in the air. */
+let answerGate: Promise<void> | undefined;
+let openGate: (() => void) | undefined;
+let logged: string[];
 let idle: boolean;
 let changes: number;
 let runner: HookRunner;
@@ -58,13 +69,25 @@ const setup = async (hooks: unknown[], approve = true): Promise<void> => {
         agentKey: AGENT,
         approvals,
         folder: ROOT,
+        forkRetryMs: FORK_RETRY,
         fs,
         isIdle: () => idle,
+        log: (message) => {
+            logged.push(message);
+        },
         onChange: () => {
             changes += 1;
         },
-        send: (prompt) => {
-            sent.push(prompt);
+        // As the manager's send does: the backend's answer (the gate, then a refusal) comes first, and the prompt is built only after it.
+        send: async (prepare) => {
+            attempts += 1;
+            await answerGate;
+
+            if (refusal !== undefined) {
+                throw refusal;
+            }
+
+            sent.push(await prepare());
         },
     });
     await runner.start();
@@ -81,11 +104,31 @@ beforeEach(() => {
     approvals = new HookApprovals(path.join(directory, "approvals.json"));
     fs = new FakeFs(ROOT);
     sent = [];
+    refusal = undefined;
+    attempts = 0;
+    answerGate = undefined;
+    openGate = undefined;
+    logged = [];
     idle = true;
     changes = 0;
 });
 
+/** Keeps the backend's answer in the air until `answer()` is called. */
+const holdAnswer = (): void => {
+    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+    answerGate = new Promise<void>((resolve) => {
+        openGate = resolve;
+    });
+};
+
+const answer = async (): Promise<void> => {
+    openGate?.();
+    answerGate = undefined;
+    await vi.advanceTimersByTimeAsync(0);
+};
+
 afterEach(() => {
+    openGate?.();
     runner?.stop();
     vi.useRealTimers();
     rmSync(directory, { force: true, recursive: true });
@@ -481,6 +524,484 @@ describe("the folder boundary", () => {
     });
 });
 
+describe("a trigger the fork hold refuses", () => {
+    /** A save of a file the review hook matches, turned away by the fork hold. */
+    const refusedSave = async (): Promise<void> => {
+        refusal = new ForkHeldError();
+        fs.write("src/a.ts");
+        fs.emit("change", "src/a.ts");
+        await settle();
+    };
+
+    const tick = async (times = 1): Promise<void> => {
+        for (let count = 0; count < times; count += 1) {
+            // eslint-disable-next-line no-await-in-loop -- each retry follows the one before
+            await vi.advanceTimersByTimeAsync(FORK_RETRY);
+        }
+    };
+
+    it("is kept, and delivered once the hold clears", async () => {
+        await setup([review]);
+        await refusedSave();
+
+        expect(sent).toEqual([]);
+        expect(attempts).toBe(1);
+
+        refusal = undefined;
+        await tick();
+
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toMatch(REVIEW_PROMPT);
+    });
+
+    it("is asked again while the hold lasts, and sent once, and only that trigger", async () => {
+        await setup([review]);
+        await refusedSave();
+        await tick(3);
+
+        expect(attempts).toBe(4);
+        expect(sent).toEqual([]);
+
+        refusal = undefined;
+        await tick(3);
+
+        expect(sent).toHaveLength(1);
+        expect(attempts).toBe(5);
+    });
+
+    it("fires nothing else while it waits", async () => {
+        await setup([review, { ...review, id: "second", prompt: "Second." }]);
+        await refusedSave();
+        refusal = undefined;
+        fs.emit("change", "src/a.ts");
+        await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 10);
+
+        expect(sent).toEqual([]);
+
+        await tick();
+
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toMatch(REVIEW_PROMPT);
+    });
+
+    it("takes a save made while it waits into the one prompt it sends, and does not send twice", async () => {
+        await setup([review]);
+        await refusedSave();
+        fs.write("src/b.ts");
+        fs.emit("change", "src/b.ts");
+        await settle();
+
+        expect(sent).toEqual([]);
+
+        refusal = undefined;
+        await tick();
+        await settle();
+
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toContain('"src/a.ts"');
+        expect(sent[0]).toContain('"src/b.ts"');
+        expect(attempts).toBe(2);
+    });
+
+    it("fires a save made while it waited when the fork hold's deadline gives it up", async () => {
+        await setup([review]);
+        await refusedSave();
+        await vi.advanceTimersByTimeAsync(FORK_HOLD_DEADLINE_MS - 2000);
+        fs.write("src/b.ts");
+        fs.emit("change", "src/b.ts");
+        await settle();
+        // The last retry before the deadline is still waiting for the backend when the deadline passes: the trigger is refused unsent.
+        refusal = undefined;
+        holdAnswer();
+        await tick();
+        await vi.advanceTimersByTimeAsync(5000);
+        await answer();
+
+        expect(logged.some((line) => line.includes("for too long"))).toBe(true);
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toContain('"src/b.ts"');
+        expect(sent[0]).not.toContain('"src/a.ts"');
+    });
+
+    it("is dropped when a turn starts first, and leaves the hook free to fire again", async () => {
+        await setup([review]);
+        await refusedSave();
+        runner.turnStarted();
+        refusal = undefined;
+        runner.turnEnded();
+        await tick(2);
+
+        expect(sent).toEqual([]);
+
+        // Well within the hook's own interval: the refused attempt does not count against it.
+        await vi.advanceTimersByTimeAsync(QUIET_MS);
+        fs.write("src/b.ts");
+        fs.emit("change", "src/b.ts");
+        await settle();
+
+        expect(sent).toHaveLength(1);
+    });
+
+    it("is dropped when the session stops", async () => {
+        await setup([review]);
+        await refusedSave();
+        refusal = undefined;
+        runner.stop();
+        await tick(2);
+
+        expect(sent).toEqual([]);
+        expect(attempts).toBe(1);
+    });
+
+    it("is dropped when the agent is no longer idle", async () => {
+        await setup([review]);
+        await refusedSave();
+        refusal = undefined;
+        idle = false;
+        await tick();
+
+        expect(sent).toEqual([]);
+        expect(attempts).toBe(1);
+    });
+
+    it("is dropped when the approved file changed while it waited", async () => {
+        await setup([review]);
+        await refusedSave();
+        refusal = undefined;
+        fs.write(".neore/hooks.json", hooksFile([{ ...review, prompt: "Now do something else." }]));
+        await tick();
+
+        expect(sent).toEqual([]);
+        expect(attempts).toBe(1);
+    });
+
+    it("is dropped when the approval was revoked while it waited", async () => {
+        await setup([review]);
+        await refusedSave();
+        refusal = undefined;
+        await runner.revoke();
+        await tick();
+
+        expect(sent).toEqual([]);
+    });
+
+    it("is sent as the approved file has the hook now, not as it stood when it fired", async () => {
+        await setup([review]);
+        await refusedSave();
+        refusal = undefined;
+
+        const next = { ...review, prompt: "Review it again, more closely." };
+
+        fs.write(".neore/hooks.json", hooksFile([next]));
+        await runner.approve(await hashOf());
+        await tick();
+
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toContain("Review it again, more closely.");
+    });
+
+    it("is given up on after the deadline, with a log line, and no longer asked about", async () => {
+        await setup([review]);
+        await refusedSave();
+        await vi.advanceTimersByTimeAsync(FORK_HOLD_DEADLINE_MS + FORK_RETRY);
+
+        const asked = attempts;
+
+        expect(logged.some((line) => line.includes("for too long"))).toBe(true);
+
+        refusal = undefined;
+        await tick(5);
+
+        expect(attempts).toBe(asked);
+        expect(sent).toEqual([]);
+    });
+
+    it("is not asked again when the prompt was refused for any other reason", async () => {
+        await setup([review]);
+        refusal = new Error("the agent became busy while the hook's prompt waited; it was not sent");
+        fs.write("src/a.ts");
+        fs.emit("change", "src/a.ts");
+        await settle();
+        refusal = undefined;
+        await tick(3);
+
+        expect(sent).toEqual([]);
+        expect(attempts).toBe(1);
+        expect(logged.some((line) => line.includes("became busy"))).toBe(true);
+
+        // A failure that may have reached the agent keeps its marks: the hook's interval is still running.
+        fs.write("src/b.ts");
+        fs.emit("change", "src/b.ts");
+        await settle();
+
+        expect(attempts).toBe(1);
+    });
+
+    it("is given up on after the deadline, and not sent, when the deadline passes while the last retry waits for the answer", async () => {
+        await setup([review]);
+        await refusedSave();
+        await vi.advanceTimersByTimeAsync(FORK_HOLD_DEADLINE_MS - 3000);
+
+        // The last retry that passes the deadline check is still waiting for the backend when the deadline passes.
+        refusal = undefined;
+        holdAnswer();
+        await tick();
+        await vi.advanceTimersByTimeAsync(5000);
+        await answer();
+
+        expect(sent).toEqual([]);
+        expect(logged.some((line) => line.includes("for too long"))).toBe(true);
+
+        // Not sent, so not counted: the hook is free to fire on the next save.
+        fs.write("src/b.ts");
+        fs.emit("change", "src/b.ts");
+        await settle();
+
+        expect(sent).toHaveLength(1);
+    });
+
+    it("is released at the deadline, with its marks given back, while a retry's read of the hooks file never returns, and a late read does not send it", async () => {
+        await setup([review]);
+        await refusedSave();
+
+        const realRead = fs.readInside;
+        let finish: (() => void) | undefined;
+
+        // A hung mount: the read the retry starts does not return until the test lets it.
+        fs.readInside = async (...args) => {
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+            await new Promise<void>((resolve) => {
+                finish = resolve;
+            });
+
+            return await realRead(...args);
+        };
+        refusal = undefined;
+        await tick();
+
+        expect(finish).toBeDefined();
+        await vi.advanceTimersByTimeAsync(FORK_HOLD_DEADLINE_MS);
+
+        expect(logged.some((line) => line.includes("for too long"))).toBe(true);
+
+        // The read comes back after the release: it must not send what was given up on.
+        fs.readInside = realRead;
+        finish?.();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(sent).toEqual([]);
+
+        // Its marks went back with it: the hook is free to fire on the next save.
+        fs.write("src/b.ts");
+        fs.emit("change", "src/b.ts");
+        await settle();
+
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toContain("src/b.ts");
+    });
+
+    it("is not sent for files the reapproved hook no longer names, nor when the hook now fires on another event", async () => {
+        await setup([review]);
+        await refusedSave();
+        refusal = undefined;
+        fs.write(".neore/hooks.json", hooksFile([{ ...review, glob: "docs/**/*.md" }]));
+        await runner.approve(await hashOf());
+        await tick();
+
+        expect(sent).toEqual([]);
+        expect(attempts).toBe(1);
+
+        await vi.advanceTimersByTimeAsync(QUIET_MS);
+        fs.write(".neore/hooks.json", hooksFile([review]));
+        await runner.approve(await hashOf());
+        await refusedSave();
+        refusal = undefined;
+        fs.write(".neore/hooks.json", hooksFile([{ ...review, on: "deleted" }]));
+        await runner.approve(await hashOf());
+        await tick();
+
+        expect(sent).toEqual([]);
+    });
+
+    it("starts the hook's interval when it is delivered, not when it was first refused", async () => {
+        await setup([review]);
+        await refusedSave();
+        await vi.advanceTimersByTimeAsync(HOOK_MIN_INTERVAL_MS + 1000);
+        refusal = undefined;
+        await tick();
+
+        expect(sent).toHaveLength(1);
+
+        // Longer than the interval after the first attempt, shorter than it after the delivery.
+        fs.write("src/b.ts");
+        fs.emit("change", "src/b.ts");
+        await settle();
+
+        expect(sent).toHaveLength(1);
+
+        await vi.advanceTimersByTimeAsync(HOOK_MIN_INTERVAL_MS);
+        fs.emit("change", "src/b.ts");
+        await settle();
+
+        expect(sent).toHaveLength(2);
+    });
+
+    it("refuses a manual hook while it waits", async () => {
+        await setup([review, manual]);
+
+        const hash = await hashOf();
+
+        await refusedSave();
+        await expect(runner.runManual("summary", hash)).rejects.toThrow("busy");
+        expect(sent).toEqual([]);
+    });
+});
+
+describe("a prompt waiting for the backend's answer about a fork", () => {
+    const save = async (name = "src/a.ts"): Promise<void> => {
+        fs.write(name);
+        fs.emit("change", name);
+        await settle();
+    };
+
+    it("is sent as it stood once the answer is clear", async () => {
+        await setup([review]);
+        holdAnswer();
+        await save();
+
+        expect(sent).toEqual([]);
+
+        await answer();
+
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toMatch(REVIEW_PROMPT);
+    });
+
+    it("fires nothing else while it waits, and refuses a manual hook", async () => {
+        await setup([review, { ...review, id: "second", prompt: "Second." }, manual]);
+
+        const hash = await hashOf();
+
+        holdAnswer();
+        await save();
+        fs.emit("change", "src/a.ts");
+        await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 300);
+
+        expect(attempts).toBe(1);
+        await expect(runner.runManual("summary", hash)).rejects.toThrow("busy");
+
+        await answer();
+
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toMatch(REVIEW_PROMPT);
+    });
+
+    it("is not sent when a turn started and ended while it waited, and leaves the hook free to fire again", async () => {
+        await setup([review]);
+        holdAnswer();
+        await save();
+        runner.turnStarted();
+        runner.turnEnded();
+        await answer();
+
+        expect(sent).toEqual([]);
+        expect(logged.some((line) => line.includes("a turn started first"))).toBe(true);
+
+        await vi.advanceTimersByTimeAsync(QUIET_MS);
+        await save("src/b.ts");
+
+        expect(sent).toHaveLength(1);
+    });
+
+    it("is not kept for a retry when the fork hold refuses it after a turn started and ended", async () => {
+        await setup([review]);
+        holdAnswer();
+        await save();
+        runner.turnStarted();
+        runner.turnEnded();
+        // The quiet time is over too: only the turn generation tells this attempt from one made after the turn.
+        await vi.advanceTimersByTimeAsync(QUIET_MS + 10);
+        refusal = new ForkHeldError();
+        await answer();
+        refusal = undefined;
+        await vi.advanceTimersByTimeAsync(FORK_RETRY * 3);
+
+        expect(sent).toEqual([]);
+        expect(attempts).toBe(1);
+    });
+
+    it("is not sent when the approval was revoked while it waited", async () => {
+        await setup([review]);
+        holdAnswer();
+        await save();
+        await runner.revoke();
+        await answer();
+
+        expect(sent).toEqual([]);
+        expect(attempts).toBe(1);
+    });
+
+    it("is not sent when the approved file was edited while it waited", async () => {
+        await setup([review]);
+        holdAnswer();
+        await save();
+        fs.write(".neore/hooks.json", hooksFile([{ ...review, prompt: "Now do something else." }]));
+        await answer();
+
+        expect(sent).toEqual([]);
+    });
+
+    it("puts its marks back when it was refused before it reached the agent", async () => {
+        await setup([review]);
+        refusal = new PromptNotSentError("the agent became busy while the hook's prompt waited; it was not sent");
+        await save();
+
+        expect(sent).toEqual([]);
+
+        refusal = undefined;
+        await save("src/b.ts");
+
+        expect(sent).toHaveLength(1);
+    });
+
+    it("refuses a manual hook's prompt whose approval was revoked while it waited", async () => {
+        await setup([review, manual]);
+
+        const hash = await hashOf();
+
+        holdAnswer();
+
+        const run = runner.runManual("summary", hash);
+        const refused = expect(run).rejects.toThrow("not the one that was approved");
+
+        await vi.advanceTimersByTimeAsync(0);
+        await runner.revoke();
+        await answer();
+        await refused;
+
+        expect(sent).toEqual([]);
+    });
+
+    it("lets no file event fire while a manual prompt is being handed over", async () => {
+        await setup([review, manual]);
+
+        const hash = await hashOf();
+
+        holdAnswer();
+
+        const run = runner.runManual("summary", hash);
+
+        await vi.advanceTimersByTimeAsync(0);
+        await save();
+        await answer();
+        await run;
+        await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 300);
+
+        expect(sent).toEqual(["[Hook \"Summary\"] Summarise the changes."]);
+        expect(attempts).toBe(1);
+    });
+});
+
 describe("manual hooks", () => {
     it("sends the prompt, marked as the hook's", async () => {
         await setup([review, manual]);
@@ -563,8 +1084,8 @@ describe("approval scope", () => {
             fs: otherFs,
             isIdle: () => true,
             onChange: () => {},
-            send: (prompt) => {
-                otherSent.push(prompt);
+            send: async (prepare) => {
+                otherSent.push(await prepare());
             },
         });
 
@@ -625,8 +1146,8 @@ describe("when the folder is watched, and how", () => {
             onChange: () => {
                 changes += 1;
             },
-            send: (prompt) => {
-                sent.push(prompt);
+            send: async (prepare) => {
+                sent.push(await prepare());
             },
         });
 

@@ -8,6 +8,7 @@ import { useCommandDialogStore } from "@/components/command-dialog-store";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { useGoalComposer } from "@/features/chat/goal/goal-store";
+import { useDraftTaskStore } from "@/features/chat/thread/draft-task-store";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
@@ -16,11 +17,13 @@ import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
 import { ago, DAY, HOUR, MINUTE } from "@/storybook/clock";
 import type { ChatMessage } from "@/storybook/fixtures/chat";
 import { assistantMessage, chatFixtures, CONVERSATION, pageOf, streamingBody, thread, THREAD_IDS, userMessage } from "@/storybook/fixtures/chat";
+import { tasksFixtures } from "@/storybook/fixtures/library";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
-import { lunora, lunoraError, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
+import { lunora, lunoraAnswered, lunoraError, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
+import { animationsEnded, pressable } from "@/storybook/play";
 
 // Page data arrives after the route loads; under a loaded machine that can outlast the 1 s default of `find*`.
 const PAGE_WAIT = { timeout: 5000 } as const;
@@ -477,7 +480,7 @@ export const ThreadInProject: Story = {
                     ...userFixtures(),
                     ...shellFixtures(),
                     ...chatFixtures({ thread: thread({ _id: THREAD_IDS.main, projectId: "project_q1" } as Parameters<typeof thread>[0]) }),
-                    lunora(api.projects.functions.getProject, PROJECT_Q1 as never),
+                    lunora(api.projects.functions.getProject, { ...PROJECT_Q1, userId: "user_pro" } as never),
                 ),
             },
         },
@@ -562,6 +565,130 @@ export const NewChatInProject: Story = {
         await settle(canvas);
         useModelStore.getState().setPendingSettings({ projectId: PROJECT_Q1._id } as never);
         await expect(await canvas.findByRole("button", { name: "File in Q1 Launch", pressed: true }, STATE_WAIT)).toBeVisible();
+    },
+};
+
+/** One paired computer that is online and offers a coding agent in a folder, and one that is offline. */
+/** Computed when MSW answers, so the online one's heartbeat is fresh whenever the menu is opened (the clock keeps moving). */
+const pairedComputers = () =>
+    [
+        {
+            _id: "device_studio",
+            acpOffers: [{ agentKey: "claude-code", agentLabel: "Claude Code", folderId: "folder_neore", folderLabel: "~/Projects/neore" }],
+            createdAt: ago(60 * DAY),
+            lastSeenAt: Date.now() - 10_000,
+            name: "Studio Mac",
+            platform: "darwin",
+            toolNames: ["read_file"],
+            updateRequired: false,
+        },
+        {
+            _id: "device_old",
+            acpOffers: [{ agentKey: "codex", agentLabel: "Codex", folderId: "folder_old", folderLabel: "~/old" }],
+            createdAt: ago(90 * DAY),
+            lastSeenAt: ago(3 * DAY),
+            name: "Old laptop",
+            platform: "linux",
+            toolNames: ["read_file"],
+            updateRequired: false,
+        },
+    ] as never;
+
+const newChatContextHandlers = (devices: () => unknown) => {
+    return {
+        gateway: gatewayModelsHandler(),
+        lunora: lunoraHandlers(
+            ...userFixtures(),
+            ...shellFixtures(),
+            ...chatFixtures(),
+            ...tasksFixtures(),
+            lunora(api.projects.functions.listProjects, () => pageOf([PROJECT_Q1]) as never),
+            lunora(api.devices.functions.listDevices, (() => devices()) as never),
+            lunora(api.projects.functions.listProjectRepos, [
+                { defaultBranch: "main", id: "repo_1", isDefault: true, revision: 1, url: "https://github.com/acme/storefront" },
+            ]),
+            lunora(api.projects.functions.getProject, { ...PROJECT_Q1, userId: "user_pro" } as never),
+            lunora(api.projects.functions.findRepoProject, null as never),
+        ),
+    };
+};
+
+// Axe checks the composer's own row: the sidebar's project header trips `nested-interactive` (#547) once a project is listed.
+const NEW_CHAT_CONTEXT_A11Y = { context: { include: ['[aria-label="Context"]'] } } as const;
+
+/** A fresh chat: under the box, where it runs (Cloud), and "Add to task". */
+export const NewChatContextRow: Story = {
+    args: NewChat.args,
+    parameters: { a11y: NEW_CHAT_CONTEXT_A11Y, msw: { handlers: newChatContextHandlers(pairedComputers) } },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+        await expect(await canvas.findByRole("button", { name: "Where it runs: Cloud" }, STATE_WAIT)).toBeVisible();
+        await expect(await canvas.findByRole("button", { name: "Add to task" }, STATE_WAIT)).toBeVisible();
+    },
+};
+
+/** The where-it-runs menu: Cloud is checked, an online computer offers its agent, an offline one is left out. */
+export const NewChatRunsOnMenuOpen: Story = {
+    args: NewChat.args,
+    parameters: { a11y: { context: { include: ['[data-slot="dropdown-menu-content"]'] } }, msw: { handlers: newChatContextHandlers(pairedComputers) } },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+        await userEvent.click(await pressable(canvas, "Where it runs: Cloud"));
+
+        const popup = await within(document.body).findByRole("menu", {}, STATE_WAIT);
+        const menu = within(popup);
+
+        // The menu fades in with a CSS animation: its items are visible once it has ended, which a loaded runner can hold back.
+        await animationsEnded(popup);
+        await expect(await menu.findByRole("menuitemcheckbox", { name: "Cloud" })).toBeChecked();
+        await expect(await menu.findByRole("menuitem", { name: "Start Claude Code in ~/Projects/neore" })).toBeVisible();
+        await expect(menu.queryByText("Old laptop")).toBeNull();
+    },
+};
+
+/** No computer paired: the menu says so and Cloud stays the only choice. */
+export const NewChatRunsOnNoComputer: Story = {
+    args: NewChat.args,
+    parameters: { a11y: { context: { include: ['[data-slot="dropdown-menu-content"]'] } }, msw: { handlers: newChatContextHandlers(() => []) } },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+        await userEvent.click(await pressable(canvas, "Where it runs: Cloud"));
+
+        const popup = await within(document.body).findByRole("menu", {}, STATE_WAIT);
+        const message = await within(popup).findByText(/No paired computer is online/, { selector: "p" }, STATE_WAIT);
+
+        // The menu fades in with a CSS animation: the message is visible once it has ended, which a loaded runner can hold back.
+        await animationsEnded(popup);
+        await expect(message).toBeVisible();
+    },
+};
+
+/** "Add to task": the task form opens with the draft as its instructions and the chosen project, and the draft stays in the editor. */
+export const NewChatAddToTask: Story = {
+    args: NewChat.args,
+    beforeEach: () => () => {
+        useDraftTaskStore.getState().reset();
+        useModelStore.getState().setPendingSettings(undefined);
+        useChatUIStore.getState().setComposerText("");
+    },
+    parameters: { a11y: { context: { include: ['[role="dialog"]'] } }, msw: { handlers: newChatContextHandlers(pairedComputers) } },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+        useModelStore.getState().setPendingSettings({ projectId: PROJECT_Q1._id } as never);
+        useChatUIStore.getState().setComposerText("Draft the Q1 launch checklist");
+        await userEvent.click(await pressable(canvas, "Add to task"));
+
+        // The form opens once the board has been read, in a dialog of its own: look it up after that, not the loading one.
+        await lunoraAnswered(api.tasks.functions.getTaskBoard);
+
+        const dialog = within(document.body);
+
+        await expect(await dialog.findByLabelText("Instructions", {}, STATE_WAIT)).toHaveValue("Draft the Q1 launch checklist");
+        // The project shows as picked in the form.
+        await expect(await within(await dialog.findByRole("dialog", {}, STATE_WAIT)).findByText("Q1 Launch", {}, STATE_WAIT)).toBeVisible();
+        // The draft stays in the composer: the editor behind the form still shows it.
+        await expect(canvas.getByRole("textbox", { name: "Message", hidden: true })).toHaveTextContent("Draft the Q1 launch checklist");
+        await expect(useChatUIStore.getState().composerText).toBe("Draft the Q1 launch checklist");
     },
 };
 

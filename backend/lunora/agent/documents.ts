@@ -11,6 +11,7 @@ import { authMutation, query, rateLimit } from "../lib/crpc";
 import { getAuthUserIdentity } from "../auth";
 import { assert } from "../lib/error-helpers";
 import { withoutUndefined } from "../lib/patch";
+import { orgReaderDocument } from "./org-reader-projection";
 import { meetsThreadPermission, resolveThreadReadAccess } from "./thread-read-access";
 import { isLockedWithoutProof } from "./thread-passcode";
 import { throwThreadLocked } from "../lib/thread-lock";
@@ -33,7 +34,8 @@ export const vDocumentDoc = v.object({
     status: v.optional(v.union(v.literal("idle"), v.literal("streaming"))),
     threadId: v.string(),
     title: v.string(),
-    userId: v.string(),
+    // The author. Absent for an organization reader (`org-reader-projection.ts`).
+    userId: v.optional(v.string()),
     version: v.number(),
 });
 
@@ -89,8 +91,10 @@ export const getDocument = query
             const documentRow = await ctx.db.get("documents", args.documentId);
 
             if (documentRow && documentRow.threadId === args.threadId) {
+                const shown = access.via === "organization" ? orgReaderDocument(publicDocument(documentRow)) : publicDocument(documentRow);
+
                 return {
-                    ...publicDocument(documentRow),
+                    ...shown,
                     canEdit: documentRow.userId === identity.userId && meetsThreadPermission(access.permission, "write"),
                     ownsThread: access.thread.userId === identity.userId,
                 };
@@ -163,7 +167,7 @@ export const getDocumentsByThread = query
             .withIndex("by_threadId_and_kind", (q) => q.eq("threadId", args.threadId))
             .take(200);
 
-        return docs.map((item) => publicDocument(item));
+        return docs.map((item) => (access.via === "organization" ? orgReaderDocument(publicDocument(item)) : publicDocument(item)));
     });
 
 export const getDocumentByMessage = query

@@ -11,7 +11,9 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
 import { createThread } from "../chat/functions";
 import { createBot, getBotToolSelectionForRun, updateBot } from "./functions";
-import { mcpServerKey } from "./tool-selectors";
+import { PROCEDURE_READ_TOOL } from "../chat/lib/person-tools";
+import { INSTRUCTION_READ_TOOL } from "../projects/rule-files";
+import { CONTEXT_TOOL_NAMES, mcpServerKey } from "./tool-selectors";
 
 const OWNER = "user-owner";
 const DOCS = mcpServerKey("https://docs.example/mcp") ?? "";
@@ -118,6 +120,14 @@ describe("a bot's tool selection", () => {
         });
 
         expect(await selectionOf(botId)).toBeUndefined();
+    });
+
+    it("lets a selection exclude a context tool a run offers only when it lists something, and pins the names the web form accepts", async () => {
+        expect([...CONTEXT_TOOL_NAMES].toSorted((a, b) => a.localeCompare(b))).toStrictEqual([INSTRUCTION_READ_TOOL, PROCEDURE_READ_TOOL]);
+
+        const botId = await created({ exclude: [PROCEDURE_READ_TOOL, INSTRUCTION_READ_TOOL] });
+
+        expect(((await selectionOf(botId)) as { exclude?: string[] }).exclude).toHaveLength(2);
     });
 
     it("refuses a selector with control characters or naming no built-in, and any change by an admin impersonating the owner", async () => {

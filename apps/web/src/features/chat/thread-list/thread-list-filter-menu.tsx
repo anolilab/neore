@@ -22,6 +22,7 @@ import { Keyboard, ListChecks, ListFilter, Settings2, Tag, Users, X } from "luci
 import type { FC } from "react";
 import { useShallow } from "zustand/react/shallow";
 
+import { useSharedView } from "@/features/chat/shared/use-shared-threads";
 import { THREAD_CATEGORY_LABELS } from "@/features/chat/tags/thread-categories";
 import { THREAD_TAG_DOT_CLASSES } from "@/features/chat/tags/thread-tag-colors";
 import { pruneSelectedTagIds, toggleSelectedTagId } from "@/features/chat/tags/thread-tag-logic";
@@ -43,6 +44,8 @@ interface ThreadListFilterMenuProperties {
 const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupChat }) => {
     const { i18n, t } = useLingui();
     const tags = useThreadTags() ?? [];
+    // The Shared view is not the thread tree: nothing in it can be selected for a bulk action.
+    const { isShared: isSharedView } = useSharedView();
     const {
         enterSelectionMode,
         searchType,
@@ -69,7 +72,8 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupCh
         }),
     );
     const activeTagIds = pruneSelectedTagIds(rawSelectedTagIds, tags);
-    const isFiltered = selectedCategory !== undefined || activeTagIds.length > 0;
+    // The Shared view has no category or tag filters to show or clear; Mine's choices are kept for when the person returns.
+    const isFiltered = !isSharedView && (selectedCategory !== undefined || activeTagIds.length > 0);
 
     return (
         <DropdownMenu>
@@ -81,6 +85,7 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupCh
                                 <Button
                                     aria-label={t`Search filters`}
                                     className="text-muted-foreground hover:text-foreground relative size-[30px] p-0"
+                                    data-filtered={isFiltered ? "" : undefined}
                                     size="sm"
                                     variant="ghost"
                                 >
@@ -94,98 +99,107 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupCh
                 <TooltipContent>{t`Search filters`}</TooltipContent>
             </Tooltip>
             <DropdownMenuContent align="end" className="w-64" side="top" sideOffset={8}>
-                <DropdownMenuGroup>
-                    <DropdownMenuLabel>{t`Search in`}</DropdownMenuLabel>
-                    <DropdownMenuRadioGroup
-                        onValueChange={(value) => {
-                            if (isSearchType(value)) {
-                                setSearchType(value);
-                            }
-                        }}
-                        value={searchType}
-                    >
-                        <DropdownMenuRadioItem value="threads">{t`Threads`}</DropdownMenuRadioItem>
-                        <DropdownMenuRadioItem value="messages">{t`Messages`}</DropdownMenuRadioItem>
-                    </DropdownMenuRadioGroup>
-                </DropdownMenuGroup>
-                <DropdownMenuSub>
-                    <DropdownMenuSubTrigger>{t`Category`}</DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent className="w-48">
+                {!isSharedView && (
+                    <DropdownMenuGroup>
+                        <DropdownMenuLabel>{t`Search in`}</DropdownMenuLabel>
                         <DropdownMenuRadioGroup
                             onValueChange={(value) => {
-                                setSelectedCategory(value === ALL_CATEGORIES ? undefined : value);
+                                if (isSearchType(value)) {
+                                    setSearchType(value);
+                                }
                             }}
-                            value={selectedCategory ?? ALL_CATEGORIES}
+                            value={searchType}
                         >
-                            <DropdownMenuRadioItem value={ALL_CATEGORIES}>{t`All`}</DropdownMenuRadioItem>
-                            {CATEGORY_IDS.map((id) => {
-                                const label = THREAD_CATEGORY_LABELS[id];
-
-                                return (
-                                    <DropdownMenuRadioItem key={id} value={id}>
-                                        {label ? i18n._(label) : id}
-                                    </DropdownMenuRadioItem>
-                                );
-                            })}
+                            <DropdownMenuRadioItem value="threads">{t`Threads`}</DropdownMenuRadioItem>
+                            <DropdownMenuRadioItem value="messages">{t`Messages`}</DropdownMenuRadioItem>
                         </DropdownMenuRadioGroup>
-                    </DropdownMenuSubContent>
-                </DropdownMenuSub>
-                <DropdownMenuSub>
-                    {/* Named by its visible text (WCAG 2.5.3); the count of chosen tags follows it. */}
-                    <DropdownMenuSubTrigger>
-                        <Tag aria-hidden="true" />
-                        {t`Tags`}
-                        {activeTagIds.length > 0 && <span className="text-muted-foreground ms-auto tabular-nums">{activeTagIds.length}</span>}
-                    </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent className="w-52">
-                        {tags.length === 0 ? (
-                            <DropdownMenuGroup>
-                                <DropdownMenuLabel className="font-normal">{t`No tags yet`}</DropdownMenuLabel>
-                            </DropdownMenuGroup>
-                        ) : (
-                            tags.map((tag) => (
-                                <DropdownMenuCheckboxItem
-                                    checked={activeTagIds.includes(tag._id)}
-                                    key={tag._id}
+                    </DropdownMenuGroup>
+                )}
+                {/* The Mine list's filters and searches: the Shared view has nothing they would act on. */}
+                {!isSharedView && (
+                    <>
+                        <DropdownMenuSub>
+                            <DropdownMenuSubTrigger>{t`Category`}</DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent className="w-48">
+                                <DropdownMenuRadioGroup
+                                    onValueChange={(value) => {
+                                        setSelectedCategory(value === ALL_CATEGORIES ? undefined : value);
+                                    }}
+                                    value={selectedCategory ?? ALL_CATEGORIES}
+                                >
+                                    <DropdownMenuRadioItem value={ALL_CATEGORIES}>{t`All`}</DropdownMenuRadioItem>
+                                    {CATEGORY_IDS.map((id) => {
+                                        const label = THREAD_CATEGORY_LABELS[id];
+
+                                        return (
+                                            <DropdownMenuRadioItem key={id} value={id}>
+                                                {label ? i18n._(label) : id}
+                                            </DropdownMenuRadioItem>
+                                        );
+                                    })}
+                                </DropdownMenuRadioGroup>
+                            </DropdownMenuSubContent>
+                        </DropdownMenuSub>
+                        <DropdownMenuSub>
+                            {/* Named by its visible text (WCAG 2.5.3); the count of chosen tags follows it. */}
+                            <DropdownMenuSubTrigger>
+                                <Tag aria-hidden="true" />
+                                {t`Tags`}
+                                {activeTagIds.length > 0 && <span className="text-muted-foreground ms-auto tabular-nums">{activeTagIds.length}</span>}
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent className="w-52">
+                                {tags.length === 0 ? (
+                                    <DropdownMenuGroup>
+                                        <DropdownMenuLabel className="font-normal">{t`No tags yet`}</DropdownMenuLabel>
+                                    </DropdownMenuGroup>
+                                ) : (
+                                    tags.map((tag) => (
+                                        <DropdownMenuCheckboxItem
+                                            checked={activeTagIds.includes(tag._id)}
+                                            key={tag._id}
+                                            onClick={() => {
+                                                setSelectedTagIds(toggleSelectedTagId(activeTagIds, tag._id));
+                                            }}
+                                        >
+                                            <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", THREAD_TAG_DOT_CLASSES[tag.color])} />
+                                            <span className="truncate">{tag.name}</span>
+                                        </DropdownMenuCheckboxItem>
+                                    ))
+                                )}
+                                <DropdownMenuSeparator />
+                                {activeTagIds.length > 0 && (
+                                    <DropdownMenuItem
+                                        onClick={() => {
+                                            setSelectedTagIds([]);
+                                        }}
+                                    >
+                                        <X aria-hidden="true" />
+                                        {t`Clear tag filter`}
+                                    </DropdownMenuItem>
+                                )}
+                                <DropdownMenuItem
                                     onClick={() => {
-                                        setSelectedTagIds(toggleSelectedTagId(activeTagIds, tag._id));
+                                        setShowManageTagsDialog(true);
                                     }}
                                 >
-                                    <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", THREAD_TAG_DOT_CLASSES[tag.color])} />
-                                    <span className="truncate">{tag.name}</span>
-                                </DropdownMenuCheckboxItem>
-                            ))
-                        )}
-                        <DropdownMenuSeparator />
-                        {activeTagIds.length > 0 && (
-                            <DropdownMenuItem
-                                onClick={() => {
-                                    setSelectedTagIds([]);
-                                }}
-                            >
-                                <X aria-hidden="true" />
-                                {t`Clear tag filter`}
-                            </DropdownMenuItem>
-                        )}
-                        <DropdownMenuItem
-                            onClick={() => {
-                                setShowManageTagsDialog(true);
-                            }}
-                        >
-                            <Settings2 aria-hidden="true" />
-                            {t`Manage tags…`}
-                        </DropdownMenuItem>
-                    </DropdownMenuSubContent>
-                </DropdownMenuSub>
+                                    <Settings2 aria-hidden="true" />
+                                    {t`Manage tags…`}
+                                </DropdownMenuItem>
+                            </DropdownMenuSubContent>
+                        </DropdownMenuSub>
+                    </>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={onNewGroupChat}>
                     <Users aria-hidden="true" />
                     {t`New group chat`}
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={enterSelectionMode}>
-                    <ListChecks aria-hidden="true" />
-                    {t`Select multiple threads`}
-                </DropdownMenuItem>
+                {!isSharedView && (
+                    <DropdownMenuItem onClick={enterSelectionMode}>
+                        <ListChecks aria-hidden="true" />
+                        {t`Select multiple threads`}
+                    </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onClick={toggleShowKeyboardHelp}>
                     <Keyboard aria-hidden="true" />
                     {t`Keyboard shortcuts`}

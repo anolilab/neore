@@ -24,6 +24,8 @@ export class Turn implements TurnState {
         private readonly scrub: (text: string) => string = (text) => text,
         /** A turn the backend queued names its own id (`acp_send`); a local one is minted here. */
         id: string = randomUUID(),
+        /** What goes to the agent in front of `user` (the chat's pending handoff): never shown in the window nor posted as the user's words. */
+        public readonly handoff?: string,
     ) {
         this.id = id;
     }

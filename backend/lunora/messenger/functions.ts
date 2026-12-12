@@ -25,6 +25,8 @@ import { isStorageRef, STORAGE_REF_PREFIX } from "../lib/storage-ref";
 import { MESSENGER_MAX_OUTBOUND_FILES } from "./lib/media";
 import { MESSENGER_REPLY_TOOL_GROUPS, normalizeReplyToolGroups } from "./lib/reply-tools";
 import { MAX_LENGTH } from "../lib/validators";
+import { clearDeliveryBatch, isClearingChainAlive, recordDeletedConnectionClearing, startDeliveryClearing } from "./delivery-clearing";
+import { isDeliverable } from "./delivery-target";
 import { isThreadLocked } from "../lib/thread-lock";
 
 const messengerPlatformSchema = v.union(
@@ -64,6 +66,8 @@ export const getConnections = authQuery
                 _creationTime: v.number(),
                 _id: v.id("messengerConnections"),
                 connectedAt: v.number(),
+                /** Whether a finished run can be announced in this connection's chat (`delivery-target.ts`). */
+                deliverable: v.boolean(),
                 displayName: v.union(v.string(), v.null()),
                 lastMessageAt: v.union(v.number(), v.null()),
                 metadata: v.any(),
@@ -104,6 +108,7 @@ export const getConnections = authQuery
                 _creationTime: c._creationTime,
                 _id: c._id,
                 connectedAt: c.connectedAt,
+                deliverable: isDeliverable(c),
                 displayName: c.displayName ?? null,
                 lastMessageAt: c.lastMessageAt ?? null,
                 metadata: c.metadata ?? null,
@@ -217,15 +222,32 @@ export const regeneratePairingCode = authMutation
             throw new LunoraError("NOT_FOUND", "Connection not found");
         }
 
+        // The last unpairing is still stopping the routines and tasks that named this connection, and a chain of jobs is on it.
+        // One that has ended without finishing (it gave up) is not waited for: this unpairing starts the clearing again below, as a
+        // new episode, which a request that threw could not (a thrown error rolls back what it scheduled).
+        if (connection.deliveryClearing === true && (await isClearingChainAlive(context, connection._id))) {
+            throw new LunoraError("CONFLICT", "This connection is still being unpaired. Try again in a moment.");
+        }
+
         const pairing = await newPairingCode();
+        // A new contact may pair next: nothing announced to the old one carries over. The first batch is cleared here; what is
+        // left continues in the background while the connection can be neither delivered to nor paired.
+        const cleared = await clearDeliveryBatch(context, connection._id);
 
         await patchRow(context.db, "messengerConnections", connection, {
+            deliveryClearing: cleared ? undefined : true,
+            deliveryClearingEpisode: cleared ? undefined : context.now,
+            direct: undefined,
             pairingCodeExpiresAt: pairing.expiresAt,
             pairingCodeHash: pairing.hash,
             platformChatId: undefined,
             platformUserId: undefined,
             platformUsername: undefined,
         });
+
+        if (!cleared) {
+            await startDeliveryClearing(context, { connectionId: connection._id, episode: context.now, userId: connection.userId });
+        }
 
         context.log.event("messenger.regenerate_pairing_code", { connectionId });
 
@@ -308,6 +330,13 @@ export const deleteConnection = authMutation
         await context.db.delete("messengerConnections", connection._id);
         await deleteShardRoute(context, "messenger", connection._id);
 
+        // The connection's id is never reused, so a setting left naming it is inert; the rest is cleared in the background, and a
+        // record of that stays until it is (the row is gone, so the housekeeping sweep could not find it otherwise).
+        if (!(await clearDeliveryBatch(context, connection._id))) {
+            await recordDeletedConnectionClearing(context, { connectionId: connection._id, userId });
+            await startDeliveryClearing(context, { connectionId: connection._id, userId });
+        }
+
         context.log.event("messenger.delete_connection", { platform: connection.platform });
     });
 
@@ -386,15 +415,18 @@ export const pairConnection = internalMutation
     .input({
         codeHash: v.string(),
         connectionId: v.id("messengerConnections"),
+        /** The pairing message came from a one-to-one chat. */
+        direct: v.optional(v.boolean()),
         displayName: v.optional(v.string()),
         platformChatId: v.string(),
         platformUserId: v.string(),
         platformUsername: v.optional(v.string()),
     })
     .output(v.boolean())
-    .mutation(async ({ args: { codeHash, connectionId, displayName, platformChatId, platformUserId, platformUsername }, ctx }) => {
+    .mutation(async ({ args: { codeHash, connectionId, direct, displayName, platformChatId, platformUserId, platformUsername }, ctx }) => {
         const connection = await ctx.db.get("messengerConnections", connectionId);
 
+        // Only a valid, unexpired code for a connection nobody has paired yet goes further: a stranger's message to the bot starts nothing.
         if (
             !connection ||
             connection.platformUserId ||
@@ -406,11 +438,22 @@ export const pairConnection = internalMutation
             return false;
         }
 
+        // Pairing waits for the cleanup of the last unpairing. If the chain of jobs doing it has ended without finishing, this attempt (the
+        // owner's own, with a valid code) starts it again, in the same episode: it does not pair this time, and returns, so the restart is kept.
+        if (connection.deliveryClearing === true) {
+            if (!(await isClearingChainAlive(ctx, connection._id))) {
+                await startDeliveryClearing(ctx, { connectionId: connection._id, episode: connection.deliveryClearingEpisode, userId: connection.userId });
+            }
+
+            return false;
+        }
+
         await patchRow(ctx.db, "messengerConnections", connection, {
             pairingCodeExpiresAt: undefined,
             pairingCodeHash: undefined,
             platformChatId,
             platformUserId,
+            ...(direct !== undefined && { direct }),
             ...(platformUsername && { platformUsername }),
             ...(displayName && { displayName }),
         });
@@ -424,6 +467,23 @@ export const touchConnection = internalMutation
     })
     .mutation(async ({ args: { connectionId }, ctx }) => {
         await ctx.db.patch("messengerConnections", connectionId, { lastMessageAt: ctx.now });
+    });
+
+/**
+ * A one-to-one message arrived in `chatId`: the connection is `direct` only while that is the chat it is paired in, so a
+ * group or any other chat never makes it deliverable.
+ */
+export const markConnectionDirect = internalMutation
+    .input({ chatId: v.string(), connectionId: v.id("messengerConnections") })
+    .output(v.null())
+    .mutation(async ({ args: { chatId, connectionId }, ctx }) => {
+        const connection = await ctx.db.get("messengerConnections", connectionId);
+
+        if (connection && connection.direct !== true && connection.platformChatId === chatId) {
+            await ctx.db.patch("messengerConnections", connectionId, { direct: true });
+        }
+
+        return null;
     });
 
 export const findOrCreateMessengerThread = internalMutation

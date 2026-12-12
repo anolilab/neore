@@ -8,6 +8,7 @@
  *   reason, so no client keeps a "Sending" turn that nothing will carry out. A turn the host already acknowledged is
  *   its own to end, and is left alone.
  * - `acp_start` refused or never answered: the session never opened, so it ends.
+ * - `acp_clone` needs nothing here: it touches no session or turn, and its own row (status and signed refusal) is what `getHostClone` reads.
  * - `acp_set_config` ended either way: the session row records how the agent answered (`optionResult`), which the
  *   options row beside the composer shows. A change that was not carried out leaves the options as they were.
  *
@@ -22,7 +23,9 @@ import { isForwardHostState, updateHostStream } from "../../chat/streaming/persi
 import { isAcpTool, OPEN_CALL_PAGE, OPEN_CALL_STATUSES } from "../../devices/lib/state";
 import { START_GRACE_MS } from "./constants";
 import { finishHostTurn } from "./finish";
+import { dropBranchLinks } from "./fork-fallback";
 import { markReattachFailed } from "./reattach";
+import { endSessionRow } from "./sessions";
 
 type Call = Doc<"deviceCalls">;
 
@@ -40,7 +43,7 @@ const inputOf = (call: Call): Record<string, unknown> => {
     }
 };
 
-const REFUSAL_PREFIX = /^(The device refused the request|refused): ?/u;
+export const REFUSAL_PREFIX = /^(The device refused the request|refused): ?/u;
 
 /** The words a thread shows for a command that was not carried out. */
 const reasonOf = (end: AcpCallEnd): string => {
@@ -67,7 +70,13 @@ export const endStartingSession = async (ctx: MutationCtx, deviceId: Id<"devices
         return;
     }
 
-    await ctx.db.patch("acpSessions", session._id, { status: "ended", updatedAt: now });
+    await endSessionRow(ctx, session, now);
+
+    // A fork whose agent never opened holds none of the source's conversation, so its chat is not a branch of it, as one whose agent
+    // reported it did not fork (`settleForkFallback`). Only here, not in `endSessionRow`: a deleted fork keeps its link for a restore.
+    if (session.awaitingForkResult === true) {
+        await dropBranchLinks(ctx, session.threadId);
+    }
 
     // A session that was to load its saved one never did: the divider that asked is no longer a resumed session.
     if (session.nativeSessionId !== undefined) {

@@ -110,6 +110,15 @@ describe("KeyboardShortcutsSettings effort commands", () => {
         });
     });
 
+    it("refuses the chords of the split view's tab keys, digits 1 to 9 included, whatever the Control spelling", async () => {
+        renderForm();
+        record("Increase Reasoning Effort", { altKey: true, ctrlKey: true, key: "7" });
+
+        await waitFor(() => {
+            expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toStrictEqual([DUPLICATE_MESSAGE]);
+        });
+    });
+
     it("refuses a Control chord that a Command binding of another command overlaps on a Mac", async () => {
         platform.modifier = "cmd";
         act(() => {

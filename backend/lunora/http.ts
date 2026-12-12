@@ -229,6 +229,10 @@ app.post("/browser/release", httpAction(lazy(async () => await import("./browser
 // owner's shard itself (`acp/http.ts`).
 app.post("/hosts/ingest", httpAction(lazy(async () => await import("./acp/http"), "hostIngestHttpAction")));
 
+// The same computer asks whether a chat has a fork still being copied, before it sends a prompt typed in its own window
+// (signed like an ingest post; the answer is one boolean). `acp/http.ts#hostForkHoldHttpAction`.
+app.post("/hosts/fork-hold", httpAction(lazy(async () => await import("./acp/http"), "hostForkHoldHttpAction")));
+
 // A message into a coding-agent thread from the web or the phone: the owner's bearer, on their own shard
 // (a host thread is never shared, so it always lives there). `acp/send.ts`.
 app.post("/hosts/send", httpAction(onCallerShard(lazy(async () => await import("./acp/send"), "hostSendHttpAction"))));
@@ -274,6 +278,13 @@ app.post("/admin/seed-invitations", httpAction(lazy(async () => await import("./
 app.post(
     "/admin/backfill-email-canonical",
     httpAction(lazy(async () => await import("./auth/email-canonical-backfill-http"), "emailCanonicalBackfillHttpAction")),
+);
+
+// Staging proof for the memory scope filter: runs one user's walk, queries through the filter with a probe, removes the probe. 404 in
+// production. Bearer `LUNORA_ADMIN_TOKEN`.
+app.post(
+    "/admin/memory-vector-scope-check",
+    httpAction(lazy(async () => await import("./memory/vector-scope-check-http"), "memoryVectorScopeCheckHttpAction")),
 );
 
 // The e2e suite's invitations. 404 anywhere but a local development stack

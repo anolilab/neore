@@ -35,7 +35,7 @@ describe("parseManifestTools", () => {
         expect(parseManifestTools([tool({ inputSchema: { description: "x".repeat(20_000), type: "object" } })])).toBeNull();
     });
 
-    it.each(["acp_start", "acp_send", "acp_cancel", "acp_permission_answer", "acp_set_config"])(
+    it.each(["acp_start", "acp_send", "acp_cancel", "acp_permission_answer", "acp_set_config", "acp_clone"])(
         "refuses a tool named like the backend's coding-agent call %s",
         (name) => {
             expect(parseManifestTools([tool({ name })])).toBeNull();

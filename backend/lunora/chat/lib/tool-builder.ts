@@ -8,6 +8,8 @@ import type { LanguageModel, Tool, ToolSet } from "ai";
 import { toolsLogger } from "../../lib/logger";
 import { INSTRUCTION_READ_TOOL } from "../../projects/rule-files";
 import { instructionReadTool } from "../tools/instruction-read";
+import { procedureReadTool } from "../tools/procedure-read";
+import { PROCEDURE_READ_TOOL } from "./person-tools";
 import {
     academicSearchTool,
     askUserTool,
@@ -58,6 +60,7 @@ import {
     requestSecretTool,
     retrieveTool,
     saveSecretAsProviderKeyTool,
+    scheduleFollowUpTool,
     searchMemoryTool,
     searchPastChatsTool,
     setMcpServerSecretTool,
@@ -432,6 +435,7 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.SaveSecretAsProviderKey]: saveSecretAsProviderKeyTool,
 
     // Memory Tools
+    [ToolName.ScheduleFollowUp]: scheduleFollowUpTool,
     [ToolName.SearchMemory]: searchMemoryTool,
     [ToolName.SearchPastChats]: searchPastChatsTool,
     [ToolName.SetMcpServerSecret]: setMcpServerSecretTool,
@@ -486,6 +490,10 @@ export const builtInToolNamed = (name: string): Tool | undefined => {
         return instructionReadTool([]) as Tool;
     }
 
+    if (name === PROCEDURE_READ_TOOL) {
+        return procedureReadTool({} as never, { listed: [], scopes: [], threadId: "", userId: "" }) as Tool;
+    }
+
     return Object.hasOwn(ALL_TOOLS, name) ? (ALL_TOOLS[name as ToolName] as Tool) : undefined;
 };
 
@@ -510,7 +518,7 @@ const TOOLS_BY_CATEGORY = {
     entertainment: [ToolName.MovieTvSearch, ToolName.TrendingMovies, ToolName.TrendingTv],
     finance: [ToolName.CoinData, ToolName.CoinDataByContract, ToolName.CoinOhlc, ToolName.CurrencyConverter, ToolName.ListCurrencies, ToolName.StockChart],
     generation: [ToolName.ImageGeneration, ToolName.VideoGeneration, ToolName.MusicGeneration, ToolName.ImageEditing],
-    interaction: [ToolName.AskUser, ToolName.RequestSecret, ToolName.SaveSecretAsProviderKey, ToolName.SetMcpServerSecret],
+    interaction: [ToolName.AskUser, ToolName.RequestSecret, ToolName.SaveSecretAsProviderKey, ToolName.SetMcpServerSecret, ToolName.ScheduleFollowUp],
     knowledge: [ToolName.KnowledgeSearch],
     location: [ToolName.FindPlace, ToolName.NearbyPlacesSearch, ToolName.Weather],
     memory: [ToolName.SearchMemory, ToolName.SearchPastChats, ToolName.Remember, ToolName.Forget],

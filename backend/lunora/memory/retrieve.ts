@@ -4,7 +4,7 @@
  * Fetches relevant user memories before AI response generation.
  * Two searches find candidates beyond the newest rows: the vector index (cosine similarity) and the keyword index
  * (BM25 over one lookup per salient term), fused by rank. Scoring: relevance (cosine, else the IDF-weighted keyword share) +
- * confidence + importance + recency decay.
+ * confidence + importance + recency decay. For injection, a cross-encoder then reorders the best rows (`rerankMemories`).
  *
  * Implemented as an internalAction (not internalQuery) because ctx.vectorSearch()
  * requires an action context.
@@ -12,21 +12,27 @@
 import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
-import { internalAction } from "../_generated/server";
+import { type ActionCtx, internalAction } from "../_generated/server";
 import { searchVectors } from "../agent/vector/index";
 import { validateVectorDimension, type VectorDimension } from "../agent/vector/tables";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { assertOk, fetchWithDeadline, HttpError } from "../lib/fetch-timeout";
 import { isSearchIndexBuilding } from "../lib/search-index";
-import { gatewayFetch } from "../lib/services";
+import { gatewayFetch, SERVICE_ORIGIN } from "../lib/services";
 import { getMemoryEmbeddingModel, MEMORY_EMBEDDING_MODEL_NAME } from "./dedup";
 import { localDayOf } from "./reflection-logic";
 import { withClaimDeadline } from "./remember-dispatch";
+import { startMemoryVectorScope } from "./vector-scope";
 import {
     CANDIDATE_WINDOW_SIZE,
     fuseSearchHits,
+    injectionStatsOf,
     keywordLookupTerms,
     keywordSignalsFor,
+    MAX_AUTO_INJECT,
     rankMemories,
+    RERANK_CANDIDATES,
+    rerankMemories,
     SEARCH_MAX_RESULTS,
     SEARCH_MIN_KEYWORD_RELEVANCE,
     SEARCH_MIN_RELEVANCE,
@@ -37,7 +43,7 @@ import {
     vectorCutIsFull,
     withSearchHits,
 } from "./retrieve-ranking";
-import type { RankedMemory } from "./retrieve-ranking";
+import type { MemoryRerankScore, RankedMemory } from "./retrieve-ranking";
 import { readTimePhrase, windowOf } from "./time-window";
 import type { TimeWindow } from "./time-window";
 
@@ -46,6 +52,67 @@ import type { TimeWindow } from "./time-window";
 // ============================================================================
 
 export type RetrievedMemory = RankedMemory;
+
+/** How long injection waits for the reranker before keeping the scored order: it sits on the path to every reply. */
+const RERANK_TIMEOUT_MS = 1000;
+
+/**
+ * Longest search text the reranker reads. The model reads about 512 tokens of query and memory together, so a long
+ * prompt crowds the memory out: with 500 characters of unrelated text before a question, the right row's reciprocal
+ * rank among the candidates fell from 0.64 to 0.44, and to 0.19 at 1,000. A longer prompt keeps the scored order.
+ */
+export const RERANK_MAX_QUERY_CHARS = 300;
+
+/** What a failed rerank call logs: the status or the error's name, never its message, so no text reaches the log. */
+const rerankFailureOf = (error: unknown): string => {
+    if (error instanceof HttpError) {
+        return `HTTP ${String(error.status)}`;
+    }
+
+    return error instanceof Error ? error.name : "unknown";
+};
+
+/**
+ * The gateway reranker's scores for the rows, or `null` on every failure: an unbound reranker (503, the normal case in
+ * local dev) is silent, anything else logs once, without the text. The scored order then stands.
+ */
+const rerankScoresFor = async (ctx: ActionCtx, searchText: string, rows: ReadonlyArray<RankedMemory>): Promise<MemoryRerankScore[] | null> => {
+    try {
+        const response = await fetchWithDeadline(`${SERVICE_ORIGIN.llmGateway}/internal/rerank`, {
+            body: JSON.stringify({ documents: rows.map((m) => m.memory), query: searchText, topN: rows.length }),
+            headers: { "Content-Type": "application/json" },
+            method: "POST",
+            timeoutMs: RERANK_TIMEOUT_MS,
+            via: gatewayFetch(ctx),
+        });
+
+        await assertOk(response, "Rerank gateway error");
+
+        const { results } = (await response.json()) as { results?: MemoryRerankScore[] };
+
+        // The gateway answers 200 with what is left after dropping malformed rows: an answer short of the rows sent is
+        // no answer, and is logged (counts only) so a degrading model shows.
+        if (!Array.isArray(results) || results.length !== rows.length) {
+            console.warn(
+                "[memory/retrieve] Rerank answered for",
+                Array.isArray(results) ? results.length : 0,
+                "of",
+                rows.length,
+                "rows, keeping the scored order",
+            );
+
+            return null;
+        }
+
+        return results;
+    } catch (error) {
+        if (!(error instanceof HttpError && error.status === 503)) {
+            console.warn("[memory/retrieve] Rerank failed, keeping the scored order:", rerankFailureOf(error));
+        }
+
+        return null;
+    }
+};
 
 // ============================================================================
 // Main Retrieval Action
@@ -66,9 +133,13 @@ export const retrieveRelevantMemories = internalAction
         localDay: v.optional(v.string()),
         /** A `search` ordered by relevance alone before its `limit`, not by `score` (`forget.ts`). */
         orderByRelevance: v.optional(v.boolean()),
+        /** The space the run is in (`policyOrganizationOf`): its organization's policy applies to the memory setting. Unset: personal. */
+        organizationId: v.optional(v.string()),
         /** The `search_memory` tool: a lower relevance floor, no score threshold, and `limit` rows instead of the injection cap. */
         search: v.optional(v.boolean()),
         searchText: v.string(),
+        /** The run's chat: its organization comes first (`policyOrganizationOf`), then `organizationId`. */
+        threadId: v.optional(v.id("threads")),
         /**
          * The run's timezone, for a time the search names ("last week"); `null` = the user has none (UTC). Unset = the
          * user's stored one, read only then.
@@ -93,10 +164,17 @@ export const retrieveRelevantMemories = internalAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        // 1. Gate check
-        const memoryEnabled = await ctx.runQuery(internal.memory.functions.isMemoryEnabled, {
-            userId: args.userId,
-        });
+        // 1. Gate check. Beside it, the once-per-shard scope-key backfill is started for an idle shard (throttled, never
+        // rejects; awaited, since an action ctx has no `waitUntil`): the first search of a throttle window waits for the slower
+        // of the two, a round trip to the user's shard when the action runs elsewhere.
+        const [memoryEnabled] = await Promise.all([
+            ctx.runQuery(internal.memory.functions.isMemoryEnabled, {
+                ...(args.organizationId && { organizationId: args.organizationId }),
+                ...(args.threadId && { threadId: args.threadId }),
+                userId: args.userId,
+            }),
+            startMemoryVectorScope(ctx, args.userId),
+        ]);
 
         if (!memoryEnabled) {
             return [];
@@ -155,6 +233,11 @@ export const retrieveRelevantMemories = internalAction
         let hitMemories: ActiveMemory[] = [];
         // Whether the search answered with a full in-scope cut: then an old embedded memory it lacks is not relevant.
         let vectorSearched = false;
+        // Whether the search answered and its hits resolved, whatever it found: what the injection log reports.
+        let vectorRan = false;
+        // The user's rules allow Workers AI, which serves the reranker as it does the embedding model: the rerank route
+        // checks no rules of its own, so without this a memory would reach a provider the user excluded.
+        let workersAiAllowed = false;
 
         try {
             const rules = await loadModelFilterRules(ctx, args.userId);
@@ -162,7 +245,9 @@ export const retrieveRelevantMemories = internalAction
 
             // Rules that refuse the embedding model leave keyword scoring alone: the gateway would refuse the call. So does a
             // dispatch claim with no time left once the model is set up (`withClaimDeadline`).
-            if (embeddingModelAllowed(rules)) {
+            workersAiAllowed = embeddingModelAllowed(rules);
+
+            if (workersAiAllowed) {
                 const embeddingModel = await getMemoryEmbeddingModel(gatewayFetch(ctx), rules);
                 const { embedMany } = await import("../agent/client/search");
 
@@ -216,6 +301,8 @@ export const retrieveRelevantMemories = internalAction
                         hitMemories = scopedHits;
                         vectorSearched = vectorCutIsFull(scopedHits);
                     }
+
+                    vectorRan = true;
                 }
             }
         } catch (error) {
@@ -248,8 +335,15 @@ export const retrieveRelevantMemories = internalAction
             timeWindow = windowOf(phrase, localDayOf(now, timeZone));
         }
 
-        // 6. Score each memory (vector hit, else keyword) and keep the ones to inject, or for a search the ones to return
-        return rankMemories({
+        // 6. Score each memory (vector hit, else keyword) and keep the ones to inject, or for a search the ones to return.
+        // Injection ranks twice what it injects for the reranker, unless the search names a time (the time signal
+        // orders those: the reranker reads no dates, and on the eval it buried the asked month's event), is too long for
+        // the model to read beside a memory, or the user's rules exclude its provider. A search keeps the scored order.
+        // Injection ranks every row that clears the floor and cuts afterwards, so its log counts them all.
+        const injection = args.search !== true;
+        const reranks =
+            injection && timeWindow === undefined && args.searchText.trim() !== "" && args.searchText.length <= RERANK_MAX_QUERY_CHARS && workersAiAllowed;
+        const ranked = rankMemories({
             candidates,
             // The whole search text: only the lookups and the embedding are bounded.
             ...keywordSignalsFor(candidates, args.searchText, lookups),
@@ -260,11 +354,28 @@ export const retrieveRelevantMemories = internalAction
                 orderByRelevance: args.orderByRelevance === true,
                 threshold: SEARCH_THRESHOLD,
             }),
+            ...(injection && { limit: Infinity }),
             now,
             ...(timeWindow !== undefined && { timeWindow }),
             vectorScores: vectorScoreMap,
             vectorSearched,
         });
+
+        if (!injection) {
+            return ranked;
+        }
+
+        const pool = ranked.slice(0, reranks ? RERANK_CANDIDATES : MAX_AUTO_INJECT);
+        const scores = reranks && pool.length > MAX_AUTO_INJECT ? await rerankScoresFor(ctx, args.searchText, pool) : null;
+        // Without scores (no rerank, or a failed one) this is the scored order cut to what is injected.
+        const injected = rerankMemories(pool, scores);
+
+        ctx.log.event(
+            "memory.inject",
+            injectionStatsOf({ cleared: ranked.length, injected: injected.length, vectorScores: vectorScoreMap, vectorSearch: vectorRan }),
+        );
+
+        return injected;
     });
 
 export default retrieveRelevantMemories;

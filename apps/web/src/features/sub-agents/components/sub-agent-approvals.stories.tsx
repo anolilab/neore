@@ -6,6 +6,7 @@ import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { userFixtures } from "@/storybook/fixtures/user";
 import type { LunoraFixture } from "@/storybook/lunora";
 import { lunora, lunoraError, lunoraHandlers, lunoraPending } from "@/storybook/lunora";
+import { transitionsEnded } from "@/storybook/play";
 
 import SubAgentApprovals from "./sub-agent-approvals";
 
@@ -95,11 +96,17 @@ export const Refused: Story = {
         await userEvent.click(await canvas.findByRole("button", { name: "Deny delete" }));
 
         const toast = await screen.findByText("This sub-agent has already ended.");
+        // The toast fades in from `opacity: 0` once it is mounted: judge it when the fade has ended, not on a frame of it.
+        const item = await waitFor(() => {
+            const mounted = toast.closest('[data-sonner-toast][data-mounted="true"]');
 
-        // The toast fades in from `opacity: 0`.
-        await waitFor(async () => {
-            await expect(toast).toBeVisible();
+            expect(mounted).not.toBeNull();
+
+            return mounted as Element;
         });
+
+        await transitionsEnded(item);
+        await expect(toast).toBeVisible();
         await waitFor(async () => {
             await expect(canvas.getByRole("button", { name: "Deny delete" })).toBeEnabled();
             await expect(canvas.getByRole("group", { name: '/tidy wants to run "delete"' })).toHaveTextContent("Waiting for your approval");

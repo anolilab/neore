@@ -110,6 +110,7 @@ export const BUILTIN_TOOLS_ASK_BY_DEFAULT: ReadonlySet<string> = new Set([
     "replyToReviewComment",
     "requestSecret",
     "rerunFailedChecks",
+    "scheduleFollowUp",
     "signInWithSavedLogin",
     "unwatchPullRequest",
     "videoGeneration",
@@ -132,6 +133,7 @@ const SUB_AGENT_BUILTINS: ReadonlySet<string> = new Set(["delegateToSubAgent", "
  * - rerunFailedChecks: re-runs checks on a pull request with the person's GitHub access.
  * - mergePullRequest: merges a pull request as the person.
  * - signInWithSavedLogin: types a saved password for the person into a site.
+ * - scheduleFollowUp: creates an automation that runs later with nobody present; the person approves its exact schedule and prompt every time.
  *
  * `tool-permissions.grants.test.ts` checks that every name here is a real built-in.
  */
@@ -146,6 +148,7 @@ export const ALWAYS_ALLOW_REFUSED_BUILTINS: ReadonlySet<string> = new Set([
     "musicGeneration",
     "replyToReviewComment",
     "rerunFailedChecks",
+    "scheduleFollowUp",
     "signInWithSavedLogin",
     "unwatchPullRequest",
     "videoGeneration",

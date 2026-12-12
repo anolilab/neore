@@ -12,6 +12,8 @@ import env from "@/lib/env";
 /** The backend's refusals, by the `error` field of the answer. */
 export type HostSendError =
     | "busy"
+    | "context_unsupported"
+    | "fork_pending"
     | "left_organization"
     | "locked"
     | "not_allowed"
@@ -35,6 +37,8 @@ export type HostSendResult = { duplicate?: boolean; ok: true; streamId?: string 
 
 const KNOWN: ReadonlySet<string> = new Set([
     "busy",
+    "context_unsupported",
+    "fork_pending",
     "left_organization",
     "locked",
     "not_allowed",

@@ -630,9 +630,9 @@ export const vMessageDoc = v.object(vMessageDocFields);
 /**
  * Message columns no client reads: `publicMessage` (`agent/messages.ts`) leaves them out of every message read and stream, so
  * `vMessageDocFields` does not declare them. `typedText` is the prompt search's index column (`schema.ts`); the search
- * reads it through {@link vTypedPromptRow} only.
+ * reads it through {@link vTypedPromptRow} only. `copiedFromMessageId` is the fork copy's link to its source row (`cloneMessageBatch`).
  */
-export const SERVER_ONLY_MESSAGE_COLUMNS = ["typedText"] as const;
+export const SERVER_ONLY_MESSAGE_COLUMNS = ["copiedFromMessageId", "typedText"] as const;
 
 /**
  * A row of the typed-words index as the composer's prompt search reads it (`agent/messages.ts#typedTextSearch`,
@@ -758,7 +758,12 @@ export const vThreadDocFields = {
     // Written only by `source-control/pr-thread-links.ts` (set when a merge owes an archive, cleared once it settles); never a client field.
     mergeOwed: v.optional(v.boolean()),
     mergeOwedScan: v.optional(v.string()),
+    // Written only by `agent/messages.ts#updateMessage`, which moves it on every in-place rewrite of a message's content.
+    messageContentRevision: v.optional(v.number()),
     order: v.optional(v.number()),
+    // Written only by `chat/sharing.ts#setThreadOrgShare` and the org-share revocation (`agent/org-share.ts`), so not a create or patch field.
+    orgSharedWith: v.optional(v.string()),
+    orgShareId: v.optional(v.string()),
     // Written by `chat/thread-state.ts#setThreadPermissionMode` (the owner, for a cloud thread), by its internal
     // `copyThreadPermissionMode` (a branch of the owner's own thread, or a new chat of the owner's bot taking the bot's mode, after the
     // owner check), and by the ACP handoff's insert
@@ -766,9 +771,14 @@ export const vThreadDocFields = {
     permissionMode: v.optional(v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"))),
     // Written only by `chat/goals/functions.ts` (set and clear), which checks the caller owns the thread.
     pinnedGoal: v.optional(vPinnedGoal),
+    // A plugin install's child, written only by its internal wrapper.
+    pluginInstallId: v.optional(v.string()),
+    pluginMarker: v.optional(v.string()),
     // Written once by `acp/ingest.ts` when a host session opens, so deliberately not a create field: a client
     // that could set it could mint a host thread, or turn a cloud thread into one.
     runner: v.optional(v.literal("host")),
+    // The thread's run counter (`agent/table-writes.ts#takeThreadRunSeq`). Internal: `publicThread` omits it.
+    runSeq: v.optional(v.number()),
     // The palette sync's claim on a thread's texts (`agent/thread-search.ts`). Internal, like the vector ids: `publicThread` omits it.
     searchClaim: v.optional(
         v.object({
@@ -779,6 +789,8 @@ export const vThreadDocFields = {
     ),
     // When a sync last found the owner's model rules refusing the embedding model. Internal: `publicThread` omits it.
     searchRefusedAt: v.optional(v.number()),
+    // Written only by `agent/share-card.ts` and its trigger job, so not a create or patch field.
+    shareCard: v.optional(v.number()),
     // The newest snooze ordering, a choice or a wake (`agent/table-writes.ts#setThreadSnooze`, `#patchThread`).
     snoozeChosenAt: v.optional(v.number()),
     // Written only by `chat/thread-state.ts` (snooze / unsnooze), which checks the caller owns the thread.

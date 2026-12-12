@@ -3,13 +3,15 @@
  * permission buttons send only an option the agent offered (allow once, decline), by the ids the backend gave.
  */
 
+import { forgetAllUnlockProofs, rememberUnlockProof } from "@neore/client-runtime";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { prefillComposer } from "@/features/chat/thread/composer-prefill";
+import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
+import { prefillComposer, useComposerTakesPrefill } from "@/features/chat/thread/composer-prefill";
 import { focusNextArea } from "@/features/keyboard/lib/focus-areas";
 
 const NAME_0 = /^(Send|Queue)$/;
@@ -142,6 +144,14 @@ vi.mock("@/lib/lunora/crpc", async () => {
 
     return {
         useCRPC: () => node([]),
+        // The fork is an action; the composer tests do not run it.
+        useLunoraActionOptions: () => {
+            return {
+                mutationFn: async () => {
+                    return { started: true };
+                },
+            };
+        },
         useLunoraAuth: () => {
             return { isAuthenticated: true };
         },
@@ -295,6 +305,17 @@ describe("the coding-agent composer", () => {
         expect(focusNextArea(1)).toBe(true);
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this asserts
         expect(document.activeElement).toBe(box);
+    });
+
+    it("starts with the text a new chat's draft brought along, once", async () => {
+        saveWorkerDraft("thread-1", "carry me");
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        expect(box.value).toBe("carry me");
+        // The hand-over is spent once taken: the text lives in the box, not in two places.
+        expect(peekWorkerDraft("thread-1")).toBeUndefined();
     });
 
     it("sends the message under one request id and clears the box", async () => {
@@ -991,6 +1012,58 @@ describe("the coding-agent composer", () => {
         expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(true);
     });
 
+    it("takes a message in a fork that ended before its agent opened, so the send can open a new session", async () => {
+        mount(session({ canResumeFork: true, status: "ended" }));
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        expect(box.disabled).toBe(false);
+        expect(screen.queryByText("This session has ended. Start a new one from the desktop app.")).toBeNull();
+
+        fireEvent.change(box, { target: { value: "hello" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+        expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "hello", threadId: "thread-1" }]);
+    });
+
+    it("takes no prompt for its thread once the session has ended, so a header control is not offered into a box nobody can use", async () => {
+        mount(session({ canResumeFork: false, status: "ended" }));
+
+        const { result: takesPrefill } = renderHook(() => useComposerTakesPrefill("thread-1"));
+
+        expect(await screen.findByText("This session has ended. Start a new one from the desktop app.")).toBeTruthy();
+
+        const box = screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement;
+
+        expect(box.disabled).toBe(true);
+
+        act(() => {
+            prefillComposer("thread-1", "Fix checks on octo/hello#7");
+        });
+
+        expect(box.value).toBe("");
+        expect(sendCalls()).toEqual([]);
+        expect(takesPrefill.current).toBe(false);
+    });
+
+    it("takes a prompt for its thread while the session is open", async () => {
+        mount(session());
+
+        const { result: takesPrefill } = renderHook(() => useComposerTakesPrefill("thread-1"));
+
+        await screen.findByLabelText("Message to the coding agent");
+
+        await waitFor(() => expect(takesPrefill.current).toBe(true));
+    });
+
+    it("takes no message in an ended session that is not a fork waiting for its agent", async () => {
+        mount(session({ canResumeFork: false, status: "ended" }));
+
+        expect(await screen.findByText("This session has ended. Start a new one from the desktop app.")).toBeTruthy();
+        expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(true);
+    });
+
     describe("a computer older than the backend still serves", () => {
         const OUTDATED = "Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on.";
         const mountOn = (devices: unknown) => {
@@ -1015,6 +1088,29 @@ describe("the coding-agent composer", () => {
             await waitFor(() => expect(harness.client?.isFetching()).toBe(0));
             expect(screen.queryByText(OUTDATED)).toBeNull();
         });
+    });
+
+    it("offers Fork here only when the agent said it forks sessions", async () => {
+        const forks = { groups: { sessions: { fork: { degradation: "none", supported: true } } }, reportedAt: 1, version: 1 };
+
+        mount(session({ capabilities: forks }));
+
+        expect(await screen.findByRole("button", { name: "Fork here" })).toBeTruthy();
+    });
+
+    it("turns Fork here off while the agent is starting", async () => {
+        const forks = { groups: { sessions: { fork: { degradation: "none", supported: true } } }, reportedAt: 1, version: 1 };
+
+        mount(session({ capabilities: forks, status: "starting" }));
+
+        expect((await screen.findByRole("button", { name: "Fork here" })) as HTMLButtonElement).toHaveProperty("disabled", true);
+    });
+
+    it("offers no fork to an agent that did not say it forks sessions", async () => {
+        mount(session({ capabilities: { groups: {}, reportedAt: 0, version: 1 } }));
+
+        expect(await screen.findByLabelText("Message to the coding agent")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Fork here" })).toBeNull();
     });
 
     describe("the context row under the message box", () => {
@@ -3082,5 +3178,62 @@ describe("the options the agent offers", () => {
         mountWith({ agentState: { configOptions: [MODEL] }, status: "ended" });
 
         expect(((await screen.findByLabelText("Model")) as unknown as HTMLSelectElement).disabled).toBe(true);
+    });
+});
+
+describe("clone a repository, in the coding-agent composer", () => {
+    const CLONE_BUTTON = { name: "Clone a repository" };
+
+    it("is offered beside the context row for a session that is open", async () => {
+        mount(session({ agentLabel: "Example agent", folderLabel: "~/Projects/neore" }));
+
+        expect(await screen.findByRole("button", CLONE_BUTTON)).toBeTruthy();
+    });
+
+    it("is not offered once the session has ended: there is no folder left to clone into", async () => {
+        mount(session({ agentLabel: "Example agent", folderLabel: "~/Projects/neore", status: "ended" }));
+
+        await screen.findByRole("group", { name: "Context" });
+
+        expect(screen.queryByRole("button", CLONE_BUTTON)).toBeNull();
+    });
+
+    it("is not offered in an ended fork the next message would reopen: the backend refuses every ended session", async () => {
+        mount(session({ agentLabel: "Example agent", canResumeFork: true, folderLabel: "~/Projects/neore", status: "ended" }));
+
+        await screen.findByRole("group", { name: "Context" });
+
+        expect(screen.queryByRole("button", CLONE_BUTTON)).toBeNull();
+    });
+
+    it("is not offered in a chat opened with its passcode: a locked chat is refused a clone whatever the proof", async () => {
+        rememberUnlockProof("thread-1", "proof", Date.now() + 60_000);
+
+        try {
+            mount(session({ agentLabel: "Example agent", folderLabel: "~/Projects/neore" }));
+
+            await screen.findByRole("group", { name: "Context" });
+
+            expect(screen.queryByRole("button", CLONE_BUTTON)).toBeNull();
+            expect(screen.getByText("Cloning is off while this chat is unlocked with its passcode.")).toBeTruthy();
+        } finally {
+            forgetAllUnlockProofs();
+        }
+    });
+
+    it("says nothing about a locked chat when the chat is not opened with its passcode", async () => {
+        mount(session({ agentLabel: "Example agent", folderLabel: "~/Projects/neore" }));
+
+        await screen.findByRole("button", CLONE_BUTTON);
+
+        expect(screen.queryByText("Cloning is off while this chat is unlocked with its passcode.")).toBeNull();
+    });
+
+    it("is not offered before the session has been read", async () => {
+        mount({});
+
+        await screen.findByLabelText("Message to the coding agent");
+
+        expect(screen.queryByRole("button", CLONE_BUTTON)).toBeNull();
     });
 });

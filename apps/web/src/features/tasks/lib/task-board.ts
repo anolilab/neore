@@ -25,6 +25,9 @@ export const TITLE_MAX = 200;
 
 export const INSTRUCTIONS_MAX = 20_000;
 
+/** Whether instructions are longer than a task can hold, measured as the form's validation does (trimmed): the composer's draft can be (its limit is higher), and is never cut to fit. */
+export const exceedsInstructionsLimit = (instructions: string | undefined): boolean => (instructions?.trim().length ?? 0) > INSTRUCTIONS_MAX;
+
 export const CRITERIA_MAX = 5000;
 
 export const NOTE_MAX = 5000;
@@ -95,7 +98,7 @@ export interface TaskFormValues {
     title: string;
 }
 
-export const getTaskFormDefaults = (task?: BoardTask | null, goalId?: Id<"goals"> | null): TaskFormValues => {
+export const getTaskFormDefaults = (task?: BoardTask | null, goalId?: Id<"goals"> | null, prefill?: Partial<TaskFormValues>): TaskFormValues => {
     return {
         assignee: task?.codingAgent?.agent ?? "chat",
         branch: task?.codingAgent?.branch ?? "",
@@ -114,6 +117,7 @@ export const getTaskFormDefaults = (task?: BoardTask | null, goalId?: Id<"goals"
         skillId: task?.skillId ?? "",
         successCriteria: task?.successCriteria ?? "",
         title: task?.title ?? "",
+        ...prefill,
     };
 };
 

@@ -22,13 +22,23 @@ const deferred = <T>() => {
     return { promise, resolve: (value: T) => settle.resolve?.(value) };
 };
 
-const NOTES = { instructions: [] as { content: string; description: string; id: string; title: string }[], text: "Project notes" as string | null };
+const NOTES = {
+    foreignOwner: false,
+    instructions: [] as { content: string; description: string; id: string; title: string }[],
+    text: "Project notes" as string | null,
+};
 
 const makeCtx = (
-    prefs: Promise<{ memoryEnabled: boolean; timezone?: string }>,
+    prefs: Promise<{ learnedSkillsEnabled?: boolean; memoryEnabled: boolean; timezone?: string }>,
     settings: Promise<{ projectId?: string } | null>,
     project = NOTES,
     cachedMemories?: unknown[],
+    /** What the chat check answers: `null` for a chat that is the owner's alone, a reason otherwise, an error for a failed read. */
+    memoryChat: Error | string | null = null,
+    /** What the learned procedures read answers: rows, or an error for a failed read. */
+    procedureRows: Error | { _id: string; title: string; whenToUse: string }[] = [],
+    /** The bot the thread runs as, when it has one. */
+    botId?: string,
 ) => {
     const runQuery = vi.fn(async (reference: unknown) => {
         switch (reference) {
@@ -38,8 +48,18 @@ const makeCtx = (
             case internal.auth.functions.getUserPreferencesQuery: {
                 return await prefs;
             }
+            case internal.bots.functions.getBotForRun: {
+                return botId ? { instructions: "Be kind.", name: "Helper" } : null;
+            }
             case internal.chat.functions.getThreadSettings: {
                 return await settings;
+            }
+            case internal.chat.memory_chat.getMemoryChatRefusal: {
+                if (memoryChat instanceof Error) {
+                    throw memoryChat;
+                }
+
+                return memoryChat;
             }
             case internal.lib.action_cache.get: {
                 // The memory cache misses unless a test hands it what an earlier run stored.
@@ -47,6 +67,13 @@ const makeCtx = (
             }
             case internal.projects.functions.getProjectContextForRun: {
                 return project;
+            }
+            case internal.skills.learned_run.listRunProcedures: {
+                if (procedureRows instanceof Error) {
+                    throw procedureRows;
+                }
+
+                return procedureRows;
             }
             case internal.sub_agents.role_settings.getRoleCatalogForRun: {
                 return null;
@@ -102,6 +129,51 @@ describe(loadRunContext, () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it("checks the chat and injects memories in a chat the check allows", async () => {
+        const { ctx, runQuery } = makeCtx(Promise.resolve({ memoryEnabled: true }), Promise.resolve(null));
+
+        const result = await loadRunContext(ctx, args);
+
+        expect(runQuery).toHaveBeenCalledWith(internal.chat.memory_chat.getMemoryChatRefusal, { now: expect.any(Number), threadId: "t1", userId: "u1" });
+        expect(result.contextParts[0]).toContain("Likes tea");
+        expect(result.retrievedMemories).toStrictEqual([{ memoryId: "m1", score: 0.9 }]);
+    });
+
+    it.each([
+        ["shared", "not_private"],
+        ["failed", new Error("shard unavailable")],
+    ])("injects no memory block and searches no memory when the chat check is %s", async (_case, memoryChat) => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        const { ctx, runAction } = makeCtx(Promise.resolve({ memoryEnabled: true }), Promise.resolve(null), NOTES, undefined, memoryChat);
+
+        try {
+            const result = await loadRunContext(ctx, args);
+
+            expect(runAction).not.toHaveBeenCalledWith(internal.memory.retrieve.retrieveRelevantMemories, expect.anything());
+            expect(result.contextParts.join("\n")).not.toContain("Likes tea");
+            expect(result.retrievedMemories).toStrictEqual([]);
+            expect(result.systemContext).not.toContain("memories");
+        } finally {
+            warn.mockRestore();
+        }
+    });
+
+    it("reads the preferences under the organization the run is in, and under none for a personal run", async () => {
+        const preferenceArgs = async (extra: { organizationId?: string | null }): Promise<unknown[]> => {
+            const { ctx, runQuery } = makeCtx(Promise.resolve({ memoryEnabled: false }), Promise.resolve(null));
+
+            await loadRunContext(ctx, { ...args, ...extra });
+
+            return (runQuery.mock.calls as unknown as [unknown, unknown][])
+                .filter(([reference]) => reference === internal.auth.functions.getUserPreferencesQuery)
+                .map(([, query]) => query);
+        };
+
+        expect(await preferenceArgs({ organizationId: "org-1" })).toEqual([{ organizationId: "org-1", threadId: args.threadId, userId: "u1" }]);
+        expect(await preferenceArgs({ organizationId: null })).toEqual([{ threadId: args.threadId, userId: "u1" }]);
+        expect(await preferenceArgs({})).toEqual([{ threadId: args.threadId, userId: "u1" }]);
     });
 
     it("does not search memories for a prompt of two words or fewer", async () => {
@@ -214,9 +286,26 @@ describe(loadRunContext, () => {
         expect(result.untrustedContext).toBe(true);
     });
 
+    it("records the project as the person's own, or as another member's when someone else owns it", async () => {
+        for (const [foreignOwner, kind] of [
+            [false, "project"],
+            [true, "project-shared"],
+        ] as const) {
+            const { ctx } = makeCtx(Promise.resolve({ memoryEnabled: false }), Promise.resolve({ projectId: "p1" }), { ...NOTES, foreignOwner });
+            const result = await loadRunContext(ctx, { ...args, promptText: undefined });
+
+            expect(result.systemContext).toContain(kind);
+            expect(result.systemContext).not.toContain(kind === "project" ? "project-shared" : "project");
+        }
+    });
+
     it("hands back a project's auto files apart from its context, as untrusted context too", async () => {
         const instructions = [{ content: "Run the script.", description: "How to deploy", id: "d", title: "Deploy" }];
-        const { ctx } = makeCtx(Promise.resolve({ memoryEnabled: false }), Promise.resolve({ projectId: "p1" }), { instructions, text: null });
+        const { ctx } = makeCtx(Promise.resolve({ memoryEnabled: false }), Promise.resolve({ projectId: "p1" }), {
+            foreignOwner: false,
+            instructions,
+            text: null,
+        });
 
         const result = await loadRunContext(ctx, { ...args, promptText: undefined });
 
@@ -245,7 +334,113 @@ describe(loadRunContext, () => {
     });
 });
 
+describe("learned procedures", () => {
+    const rows = [{ _id: "p1", title: "Release the app", whenToUse: "when asked to ship" }];
+    const on = Promise.resolve({ learnedSkillsEnabled: true, memoryEnabled: true });
+    const listing = { ...args, procedures: true };
+    const listed = (ctxMock: ReturnType<typeof makeCtx>) =>
+        ctxMock.runQuery.mock.calls.filter(([reference]) => reference === internal.skills.learned_run.listRunProcedures);
+
+    it("lists them in the owner's own chat with both opt-ins on, with the block, the scopes and the taint", async () => {
+        const made = makeCtx(
+            on,
+            Promise.resolve({ botId: "bot-1", projectId: "project-1" } as never),
+            { foreignOwner: false, instructions: [], text: null },
+            undefined,
+            null,
+            rows,
+            "bot-1",
+        );
+
+        // No prompt text: nothing but the procedures can taint the run.
+        const result = await loadRunContext(made.ctx, { ...listing, promptText: undefined });
+
+        expect(result.procedures).toStrictEqual(rows);
+        expect(result.proceduresBlock).toContain("- Release the app (id: p1): when asked to ship");
+        // The bot's own, the project's own and the user's own, each a whole pair.
+        expect(result.procedureScopes).toStrictEqual([
+            { botId: "bot-1", projectId: null },
+            { botId: null, projectId: "project-1" },
+            { botId: null, projectId: null },
+        ]);
+        expect((listed(made)[0] as unknown[])[1]).toStrictEqual({ scopes: result.procedureScopes, userId: "u1" });
+        expect(result.untrustedContext).toBe(true);
+        expect(result.systemContext).toContain("learned-procedures");
+    });
+
+    it("lists none, and reads none, when the run does not ask", async () => {
+        const made = makeCtx(on, Promise.resolve(null), NOTES, undefined, null, rows);
+
+        const result = await loadRunContext(made.ctx, args);
+
+        expect(result.procedures).toStrictEqual([]);
+        expect(result.proceduresBlock).toBeUndefined();
+        expect(listed(made)).toHaveLength(0);
+        expect(result.systemContext).not.toContain("learned-procedures");
+    });
+
+    it.each([
+        ["learned procedures are off", { learnedSkillsEnabled: false, memoryEnabled: true }],
+        ["memory is off", { learnedSkillsEnabled: true, memoryEnabled: false }],
+        ["learned procedures are not set", { memoryEnabled: true }],
+    ])("lists none when %s", async (_name, prefs) => {
+        const made = makeCtx(Promise.resolve(prefs), Promise.resolve(null), NOTES, undefined, null, rows);
+
+        const result = await loadRunContext(made.ctx, { ...listing, promptText: undefined });
+
+        expect(result.procedures).toStrictEqual([]);
+        expect(listed(made)).toHaveLength(0);
+        expect(result.untrustedContext).toBe(false);
+    });
+
+    it.each([
+        ["shared", "shared"],
+        ["a sub-agent's", "background_run"],
+        ["unreadable", new Error("shard unavailable")],
+    ])("lists none, and reads none, when the chat check says the chat is %s", async (_name, refusal) => {
+        // No prompt to search memory with: the chat is checked for this purpose, not inferred from retrieved memories.
+        const made = makeCtx(on, Promise.resolve(null), NOTES, undefined, refusal, rows);
+
+        const result = await loadRunContext(made.ctx, { ...listing, promptText: undefined });
+
+        expect(result.procedures).toStrictEqual([]);
+        expect(result.proceduresBlock).toBeUndefined();
+        expect(listed(made)).toHaveLength(0);
+        expect(result.untrustedContext).toBe(false);
+    });
+
+    it("asks the chat check once for memory and procedures together", async () => {
+        const made = makeCtx(on, Promise.resolve(null), NOTES, undefined, null, rows);
+
+        await loadRunContext(made.ctx, listing);
+
+        expect(made.runQuery.mock.calls.filter(([reference]) => reference === internal.chat.memory_chat.getMemoryChatRefusal)).toHaveLength(1);
+    });
+
+    it("lists none, and does not fail the run, when the read fails", async () => {
+        const made = makeCtx(on, Promise.resolve(null), NOTES, undefined, null, new Error("boom"));
+
+        const result = await loadRunContext(made.ctx, { ...listing, promptText: undefined });
+
+        expect(result.procedures).toStrictEqual([]);
+        expect(result.untrustedContext).toBe(false);
+    });
+
+    it("lists none when the user has none saved, and the run is not tainted for it", async () => {
+        const made = makeCtx(on, Promise.resolve(null), NOTES, undefined, null, []);
+
+        const result = await loadRunContext(made.ctx, { ...listing, promptText: undefined });
+
+        expect(result.proceduresBlock).toBeUndefined();
+        expect(result.untrustedContext).toBe(false);
+    });
+});
+
 describe(longestContextCharacters, () => {
+    it("counts the procedures block a run adds on top of the longer context", () => {
+        expect(longestContextCharacters({ contextParts: ["AB"], contextPartsWithoutInstructions: ["A"], proceduresBlock: "XYZ" })).toBe(2 + 3 + 2);
+    });
+
     it("counts the longer of the two kinds, so an Auto route fits whichever the run sends", () => {
         const longer = "PROJECT CONTEXT:\nBe brief.\n\nAlso this.";
 

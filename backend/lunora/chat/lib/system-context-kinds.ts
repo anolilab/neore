@@ -8,10 +8,14 @@
 export type SystemContextPieces = {
     bot: { instructionsByImpersonator: boolean } | null;
     knowledge: boolean;
+    /** The owner's learned procedures the run listed: text the assistant wrote from earlier chats. */
+    learnedProcedures: boolean;
     memories: boolean;
     personalization: boolean;
     personalizationByImpersonator: boolean;
     project: boolean;
+    /** The project's text was written by another member: its owner is not the run's user (an organization's project), or it has none. */
+    projectByOthers?: boolean;
     /** The request's own instructions, or the thread's stored ones (which win). */
     systemPrompt: "request" | "thread" | undefined;
     /** The thread's own response language, free text anyone with write access to the thread may set. */
@@ -36,8 +40,14 @@ export const systemContextKinds = (pieces: SystemContextPieces): string[] => {
         kinds.push("knowledge");
     }
 
+    // Never on the saved-login allowlist: the notes were written by the assistant from chats that may have read outside text.
+    if (pieces.learnedProcedures) {
+        kinds.push("learned-procedures");
+    }
+
+    // Its own kind: the project's context and rule files can be edited only by its owner, who may be another member of the organization.
     if (pieces.project) {
-        kinds.push("project");
+        kinds.push(pieces.projectByOthers === true ? "project-shared" : "project");
     }
 
     if (pieces.bot) {

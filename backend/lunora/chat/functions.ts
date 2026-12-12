@@ -4,12 +4,15 @@ import { rowsAfterContextReset } from "../agent/context-reset";
 import { type AgentRef, vAgentRef } from "../agent/agent-switch-validators";
 import { withoutSwitchIds } from "../agent/agent-switch-logic";
 import { MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
+import { forkEndByPaging } from "../agent/fork-end-paged";
 import { FOLLOWUP_DISPATCH_TTL_MS, FOLLOWUP_PATH_LIMIT, followupModelRows, replyAnchorRow, withDeadline } from "../agent/followup-suggestions";
 import { withoutSearchVectors } from "../agent/thread-search-plan";
 import { callOnShard } from "../lib/cross-shard";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { isSearchIndexBuilding } from "../lib/search-index";
 import { signDocsForDisplay } from "../agent/display-media";
+import { orgReaderMessageRow, orgReaderRowsBeforeUi, orgReaderUiMessage } from "../agent/org-reader-projection";
+import { withholdPrivateToolPartFromReader } from "./lib/private-tool-results";
 import {
     DEFAULT_FOLLOWUP_SUGGESTIONS_MODEL,
     DEFAULT_PROMPT_IMPROVEMENT_MODEL,
@@ -72,7 +75,7 @@ import { GOAL_CONTINUATION_AGENT } from "./goals/shared";
 import { readChildThreads } from "./lib/child-threads";
 import { capSearchTerms, matchesQueryTerms, queryTerms } from "./lib/search-terms";
 import { callerRestrictsFull, ownerNewChatMode } from "./lib/new-chat-mode";
-import { lockedAfterCreation, threadGateOutcome, threadRowForList, throwUnlessGranted, type ThreadGateOutcome } from "./lib/thread-gate";
+import { gateOutcomeOf, lockedAfterCreation, threadGateOutcome, threadRowForList, throwUnlessGranted, type ThreadGateOutcome } from "./lib/thread-gate";
 import { type TypedPromptRow, vMessageDoc, vThreadDoc, vThreadDocFields as vThreadDocumentFields } from "../agent/validators";
 import { type DraftFrom, draftFromOfMarks, notTypedMarksOfMessage, statelessPrompt } from "../lib/not-typed-text";
 import { vDraftFrom, vNotTypedMarks } from "../lib/not-typed-text-validator";
@@ -91,10 +94,14 @@ import { storedRetentionHours } from "../lib/temporary-retention";
 import { chatLogger, streamLogger } from "../lib/logger";
 import type { RateLimitContext } from "../lib/rate-limiter";
 import { checkRateLimit, createRatelimit, getRateLimitKey, getUserTier } from "../lib/rate-limiter";
+import { threadsLinkedToReference } from "../source-control/pr-threads";
 import { mediaJobStamp } from "./media-abandon";
+import { hasLiveStream } from "./streaming/persistent/library";
+import { readRunStopOutcome } from "./streaming/persistent/run-outcome";
 import type { FalAudioResponse } from "./lib/fal-media-parsing";
 import { extractFalAudioUrl, resolveFalVideoUrl } from "./lib/fal-media-parsing";
-import { canRunPaidModel, INTERNAL_PREFIX_RE, readRunPlan } from "./lib/agent-run";
+import { canRunPaidModel, INTERNAL_PREFIX_RE, readRunPlan, setRunOrganizationId, setRunSessionOrganizationUnknown } from "./lib/agent-run";
+import { readSessionOrganization, sessionOrganizationArgs } from "./lib/session-organization";
 import { loadOptimizerModel } from "./lib/optimizer-model-rules";
 import { resolveBackgroundModel } from "./lib/background-model";
 import { byokPaysFor, paidModelRefusal } from "./lib/paid-model";
@@ -533,11 +540,20 @@ export const createThread = authMutation
             // active organization or none.
             assertOwnOrganizationId(context.user, organizationId);
 
+            // A bot chat runs on the bot's model. A bot the caller does not own is a
+            // refusal here, not a silent plain chat.
+            const bot = botId ? await context.runQuery(internal.bots.functions.getBotForRun, { botId, userId }) : null;
+
+            if (botId && !bot) {
+                throw new LunoraError("NOT_FOUND", "Bot not found");
+            }
+
             let projectDefaults: {
                 defaultEnabledFeatures?: string[];
                 defaultModel?: string;
                 defaultReasoningEffort?: number;
             } = {};
+            let threadProjectId = projectId;
 
             if (projectId) {
                 // A project id from the client is stored on the thread: refuse one the caller cannot read, a missing one alike.
@@ -552,14 +568,19 @@ export const createThread = authMutation
                     defaultModel: project.defaultModel,
                     defaultReasoningEffort: project.defaultReasoningEffort,
                 };
-            }
+            } else if (bot?.homeProjectId && !temporary) {
+                // A new chat with the bot starts in its home project, unless the caller picked one or can no longer read it. An
+                // organization's project is filed only on a chat of that organization: its rules and the chat's policy must agree.
+                const home = await readableProject(context, bot.homeProjectId as Id<"projects">, userId, { primary: true });
 
-            // A bot chat runs on the bot's model. A bot the caller does not own is a
-            // refusal here, not a silent plain chat.
-            const bot = botId ? await context.runQuery(internal.bots.functions.getBotForRun, { botId, userId }) : null;
-
-            if (botId && !bot) {
-                throw new LunoraError("NOT_FOUND", "Bot not found");
+                if (home && (!home.organizationId || home.organizationId === organizationId)) {
+                    threadProjectId = home._id;
+                    projectDefaults = {
+                        defaultEnabledFeatures: home.defaultEnabledFeatures,
+                        defaultModel: home.defaultModel,
+                        defaultReasoningEffort: home.defaultReasoningEffort,
+                    };
+                }
             }
 
             const effectiveModel = bot?.model || model || projectDefaults.defaultModel || "gemini-1.5-flash";
@@ -614,7 +635,7 @@ export const createThread = authMutation
                     model: effectiveModel,
                     multiChat: multiChat ?? undefined,
                     organizationId: temporary ? undefined : (organizationId ?? undefined),
-                    projectId: temporary ? undefined : projectId,
+                    projectId: temporary ? undefined : threadProjectId,
                     reasoningEffort: temporary ? undefined : effectiveReasoningEffort,
                     statelessMode: temporary ? undefined : statelessMode,
                     tags: ["chat"],
@@ -666,7 +687,7 @@ export const createThread = authMutation
             context.log.event("chat.create_thread", {
                 enabledFeatureCount: effectiveEnabledFeatures.length,
                 model: effectiveModel,
-                projectScoped: projectId !== undefined,
+                projectScoped: !temporary && threadProjectId !== undefined,
                 statelessMode: statelessMode === true,
                 teamScoped: Boolean(teamId && organizationId),
                 temporary: temporary === true,
@@ -962,11 +983,13 @@ export const getThreadMessages = authQuery
     .query(async ({ args: { model, paginationOpts, threadId, unlockProof }, ctx: context }): Promise<PaginationResult<MessageDoc>> => {
         const { userId } = context.user;
 
-        // Gate first: nothing below may read the thread's messages before it passes.
-        throwUnlessGranted(await threadGateOutcome(context, { level: "read", threadId, unlockProof, userId }), "Access denied to this thread");
+        // Gate first: nothing below may read the thread's messages before it passes. ONE access decision admits the read and decides
+        // what the caller is sent of it, so a grant ending in between cannot admit a read and project it as another kind of reader.
+        const access = await resolveThreadReadAccess(context, threadId, userId, unlockProof);
 
-        const thread = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> });
+        throwUnlessGranted(gateOutcomeOf(access, "read", true), "Access denied to this thread");
 
+        const thread = access?.kind === "full" ? access.thread : null;
         const threadLanguage = thread?.language;
         const agent = await getAgentForUser(context, userId, model, threadLanguage);
 
@@ -978,8 +1001,18 @@ export const getThreadMessages = authQuery
             unlockProof,
         });
 
-        // A divider's computer ids and handoff are the owner's alone (`agentSwitchForWire`).
-        return thread?.userId === userId ? messages : { ...messages, page: messages.page.map((message) => withoutSwitchIds(message)) };
+        // A divider's computer ids and handoff are the owner's alone (`agentSwitchForWire`). An organization reader is also sent no author
+        // id, provider configuration, usage or cost (`org-reader-projection.ts`).
+        if (thread?.userId === userId) {
+            return messages;
+        }
+
+        const organization = access?.kind === "full" && access.via === "organization";
+
+        return {
+            ...messages,
+            page: messages.page.map((message) => (organization ? orgReaderMessageRow(withoutSwitchIds(message)) : withoutSwitchIds(message))),
+        };
     });
 
 /**
@@ -1059,7 +1092,10 @@ export const getThreadUIMessages = liteAuthQuery
         // model; `MessageDoc` is the same row with those columns typed by the agent
         // validators. Same runtime value, so re-brand rather than re-validate.
         // Stored media is persisted as references; sign it for display now.
-        const displayDocs = await signDocsForDisplay(context, rawMessages.page as unknown as MessageDoc[]);
+        const organization = access.kind === "full" && access.via === "organization";
+        // An organization reader's private-tool parts are withheld on the stored rows, before the conversion that could derive text from them.
+        const sourceRows = organization ? orgReaderRowsBeforeUi(rawMessages.page) : rawMessages.page;
+        const displayDocs = await signDocsForDisplay(context, sourceRows as unknown as MessageDoc[], organization ? { chatOnly: threadId } : {});
         const branchedMessages = withBranchInfo(toUIMessages(displayDocs), pathPage?.branches);
         // A large tool result the page does not paint is fetched on expand (`getToolOutput`). A redacted view drops tool parts anyway.
         const uiMessages =
@@ -1105,7 +1141,8 @@ export const getThreadUIMessages = liteAuthQuery
 
         return {
             ...rawMessages,
-            page: uiMessages,
+            // An organization reader is sent the content, not its owner's author ids, usage, cost or memory count.
+            page: organization ? uiMessages.map((message) => orgReaderUiMessage(message)) : uiMessages,
         };
     });
 
@@ -1141,11 +1178,14 @@ export const getToolOutput = liteAuthQuery
         }
 
         // Signed the way the page signs its rows, so a storage reference in this output resolves the same way.
-        const [signed] = await signDocsForDisplay(context, [row as unknown as MessageDoc]);
+        // An organization reader is signed only the chat's own files, not whatever else of its owner's the output names.
+        const [signed] = await signDocsForDisplay(context, [row as unknown as MessageDoc], access.via === "organization" ? { chatOnly: threadId } : {});
         const content = (signed?.message as { content?: unknown } | undefined)?.content;
-        const result = (content as { output?: unknown; toolCallId?: unknown; type?: unknown }[] | undefined)?.find(
+        const found = (content as { output?: unknown; toolCallId?: unknown; type?: unknown }[] | undefined)?.find(
             (part) => part?.type === "tool-result" && part.toolCallId === toolCallId,
         );
+        // A private-chat-only tool's result (memory, past chats) is the owner's: an organization reader is sent the tool's refusal in its place.
+        const result = access.via === "organization" ? withholdPrivateToolPartFromReader(found) : found;
 
         if (!result) {
             return {};
@@ -1745,6 +1785,8 @@ const writeGeneratedTitle = async (
         chargeKey: string;
         expectedTitleDigest?: string;
         force: boolean;
+        /** The space the send came from, for a chat with none of its own: the idle notes the title model reads follow its policy. */
+        organizationId?: string;
         prompt: string;
         promptId?: string;
         /** A regenerate's one-at-a-time claim: when the write is handed to `retryTitleWrite`, that job releases it once the write settles. */
@@ -1805,6 +1847,8 @@ const writeGeneratedTitle = async (
     // admission below, and a lock committed meanwhile must stop the prompt before it is sent.
     const gateway = titleDispatchGateway(context, arguments_.threadId, gatewayFetch(context));
     const agent = await getAgent(model, { gateway: gateway.fetch, modelFilterRules, userId: billedUserId });
+
+    setRunOrganizationId(context, arguments_.organizationId);
 
     const { thread } = await agent.continueThread(context, {
         threadId: arguments_.threadId,
@@ -2101,6 +2145,7 @@ export const autoTitleChargeKey = (threadId: string, jobId: string | undefined):
 export const createTitleChat = internalAction
     .input({
         jobId: v.optional(v.string().max(MAX_LENGTH.id)),
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         prompt: v.string(),
         promptId: v.optional(v.string().max(MAX_LENGTH.id)),
         threadId: v.string(),
@@ -2109,6 +2154,7 @@ export const createTitleChat = internalAction
         await writeGeneratedTitle(context, {
             chargeKey: autoTitleChargeKey(arguments_.threadId, arguments_.jobId),
             force: false,
+            ...(arguments_.organizationId && { organizationId: arguments_.organizationId }),
             prompt: arguments_.prompt,
             promptId: arguments_.promptId,
             threadId: arguments_.threadId,
@@ -2418,6 +2464,8 @@ export const writeThreadCategory = internalMutation
  */
 export const createCategoryChat = internalAction
     .input({
+        /** The space the send came from, for a chat with none of its own (see `createTitleChat`). */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         prompt: v.string(),
         /** The prompt the category is generated from: the claim's key, so a resend's second job never calls the model again. */
         promptId: v.optional(v.string().max(MAX_LENGTH.id)),
@@ -2484,6 +2532,9 @@ export const createCategoryChat = internalAction
 
             const { billedUserId, model, modelFilterRules } = background;
             const agent = await getAgent(model, { gateway: gatewayFetch(context), modelFilterRules, userId: billedUserId });
+
+            setRunOrganizationId(context, arguments_.organizationId);
+
             const { thread } = await agent.continueThread(context, { threadId: arguments_.threadId });
 
             // Read again right before the call: the lock checked above ran before the model setup.
@@ -2548,91 +2599,104 @@ export const createCategoryChat = internalAction
         });
     });
 
-export const createSummarizeChat = internalAction.input({ threadId: v.string(), userId: v.string() }).action(async ({ args: arguments_, ctx: context }) => {
-    const threadData = await context.runQuery(internal.agent.threads.getThreadInternal, {
-        threadId: arguments_.threadId as Id<"threads">,
-    });
+export const createSummarizeChat = internalAction
+    .input({
+        /** The caller's active organization, read from their session by the scheduler of this job: the space of a chat with none of its own. */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        /** Whether the session's organization could not be confirmed: a thread with no organization of its own is then read without idle notes. */
+        sessionOrganizationUnknown: v.optional(v.boolean()),
+        threadId: v.string(),
+        userId: v.string(),
+    })
+    .action(async ({ args: arguments_, ctx: context }) => {
+        const threadData = await context.runQuery(internal.agent.threads.getThreadInternal, {
+            threadId: arguments_.threadId as Id<"threads">,
+        });
 
-    // A locked chat is not summarised: that would write its content into the thread row.
-    if (threadData && isThreadLocked(threadData)) {
-        return;
-    }
+        // A locked chat is not summarised: that would write its content into the thread row.
+        if (threadData && isThreadLocked(threadData)) {
+            return;
+        }
 
-    // Use provided userId, or fallback to thread.userId if available
-    const userId = arguments_.userId || threadData?.userId;
+        // Use provided userId, or fallback to thread.userId if available
+        const userId = arguments_.userId || threadData?.userId;
 
-    if (!userId) {
-        throwBadRequest("userId is required for createSummarizeChat");
-    }
+        if (!userId) {
+            throwBadRequest("userId is required for createSummarizeChat");
+        }
 
-    // The thread's messages are the OWNER's: a collaborator who asked for the summary does not widen the models they go to.
-    const background = await resolveBackgroundModel(context, threadData?.userId ?? userId, DEFAULT_SUMMARIZATION_MODEL, userId);
+        // The thread's messages are the OWNER's: a collaborator who asked for the summary does not widen the models they go to.
+        const background = await resolveBackgroundModel(context, threadData?.userId ?? userId, DEFAULT_SUMMARIZATION_MODEL, userId);
 
-    // The owner's model filters allow no background model: the thread is left unsummarised.
-    if (!background) {
-        return;
-    }
+        // The owner's model filters allow no background model: the thread is left unsummarised.
+        if (!background) {
+            return;
+        }
 
-    const { billedUserId, model, modelFilterRules } = background;
-    const agent = await getAgent(model, { gateway: gatewayFetch(context), modelFilterRules, userId: billedUserId });
+        const { billedUserId, model, modelFilterRules } = background;
+        const agent = await getAgent(model, { gateway: gatewayFetch(context), modelFilterRules, userId: billedUserId });
 
-    const { thread } = await agent.continueThread(context, {
-        threadId: arguments_.threadId as Id<"threads">,
-    });
+        // The idle notes the thread's context holds are read in this space when the thread has none of its own.
+        setRunOrganizationId(context, arguments_.organizationId);
+        setRunSessionOrganizationUnknown(context, arguments_.sessionOrganizationUnknown);
 
-    const messageDocs = await agent.fetchContextMessages(context, {
-        contextOptions: {},
-        threadId: thread.threadId,
-        userId,
-    });
+        const { thread } = await agent.continueThread(context, {
+            threadId: arguments_.threadId as Id<"threads">,
+        });
 
-    // Read again right before the call: the messages were read after the lock check at entry. Nothing below awaits before the call.
-    if (await refusedBeforeDispatch(context, arguments_.threadId)) {
-        context.log.event("chat.thread_summary", { skipped: "refused-before-dispatch" });
+        const messageDocs = await agent.fetchContextMessages(context, {
+            contextOptions: {},
+            threadId: thread.threadId,
+            userId,
+        });
 
-        return;
-    }
+        // Read again right before the call: the messages were read after the lock check at entry. Nothing below awaits before the call.
+        if (await refusedBeforeDispatch(context, arguments_.threadId)) {
+            context.log.event("chat.thread_summary", { skipped: "refused-before-dispatch" });
 
-    // Limit messages for summarization to avoid memory issues
-    // Take the last 50 messages (or fewer if the conversation is shorter)
-    const maxMessagesForSummary = 50;
-    const messagesToSummarize = messageDocs.slice(-maxMessagesForSummary);
+            return;
+        }
 
-    // Extract only essential content to reduce payload size
-    // Filter out messages without content (e.g., pending or failed messages)
-    const conversationText = messagesToSummarize
-        .filter((m) => m.message !== undefined)
-        .map((m) => {
-            const message = m.message!;
-            const { role } = message;
-            const content = Array.isArray(message.content)
-                ? message.content
-                      .filter((c: any) => c.type === "text")
-                      .map((c: any) => c.text)
-                      .join(" ")
-                : String(message.content);
-            // Truncate very long individual messages
-            const truncatedContent = content.length > 1000 ? `${content.slice(0, 1000)}...` : content;
+        // Limit messages for summarization to avoid memory issues
+        // Take the last 50 messages (or fewer if the conversation is shorter)
+        const maxMessagesForSummary = 50;
+        const messagesToSummarize = messageDocs.slice(-maxMessagesForSummary);
 
-            return `${role}: ${truncatedContent}`;
-        })
-        .join("\n");
+        // Extract only essential content to reduce payload size
+        // Filter out messages without content (e.g., pending or failed messages)
+        const conversationText = messagesToSummarize
+            .filter((m) => m.message !== undefined)
+            .map((m) => {
+                const message = m.message!;
+                const { role } = message;
+                const content = Array.isArray(message.content)
+                    ? message.content
+                          .filter((c: any) => c.type === "text")
+                          .map((c: any) => c.text)
+                          .join(" ")
+                    : String(message.content);
+                // Truncate very long individual messages
+                const truncatedContent = content.length > 1000 ? `${content.slice(0, 1000)}...` : content;
 
-    const textResult = await thread.generateText(
-        {
-            prompt: `Summarize the key points of the following conversation in a single, concise sentence:\n\n${conversationText}`,
-        },
-        {
-            storageOptions: {
-                saveMessages: "none",
+                return `${role}: ${truncatedContent}`;
+            })
+            .join("\n");
+
+        const textResult = await thread.generateText(
+            {
+                prompt: `Summarize the key points of the following conversation in a single, concise sentence:\n\n${conversationText}`,
             },
-        },
-    );
+            {
+                storageOptions: {
+                    saveMessages: "none",
+                },
+            },
+        );
 
-    await thread.updateMetadata({ summary: textResult.text });
+        await thread.updateMetadata({ summary: textResult.text });
 
-    context.log.event("chat.thread_summary", { inputTokens: textResult.usage.inputTokens, model, outputTokens: textResult.usage.outputTokens });
-});
+        context.log.event("chat.thread_summary", { inputTokens: textResult.usage.inputTokens, model, outputTokens: textResult.usage.outputTokens });
+    });
 
 /**
  * Public action to manually generate a thread summary.
@@ -2681,8 +2745,11 @@ export const generateSummary = authAction
             }
         }
 
-        // Schedule the summarization
+        // Schedule the summarization, in the space of the caller's own session.
+        const sessionOrganization = await readSessionOrganization(context, userId);
+
         await context.scheduler.runAfter(0, internal.chat.functions.createSummarizeChat, {
+            ...sessionOrganizationArgs(sessionOrganization),
             threadId,
             userId,
         });
@@ -3182,9 +3249,19 @@ export const updateThreadVisibility = authMutation
         return { success: true };
     });
 
+/** A search result: a thread, and the pull request it is linked to when the query named that pull request. */
+const vSearchedThread = v.object({
+    ...vThreadDocumentFields,
+    linkedPullRequest: v.optional(v.object({ number: v.number(), repository: v.string() })),
+});
+
+type SearchPage = PaginationResult<ThreadDoc & { linkedPullRequest?: { number: number; repository: string } }>;
+
 export const searchThreads = liteAuthQuery
     .input({
         excludeTemporary: v.optional(v.boolean()),
+        /** List the threads linked to a pull request the query names first (the sidebar's search). Off for a picker that wants title matches. */
+        includeLinkedPullRequests: v.optional(v.boolean()),
         organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         paginationOpts: v.object({
             cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()),
@@ -3194,8 +3271,9 @@ export const searchThreads = liteAuthQuery
         }),
         searchQuery: v.string().max(MAX_LENGTH.long),
     })
-    .output(paginatedOf(vThreadDoc))
-    .query(async ({ args: { excludeTemporary = true, organizationId, paginationOpts, searchQuery }, ctx: context }): Promise<PaginationResult<ThreadDoc>> => {
+    .output(paginatedOf(vSearchedThread))
+    .query(async ({ args, ctx: context }): Promise<SearchPage> => {
+        const { excludeTemporary = true, includeLinkedPullRequests = false, organizationId, paginationOpts, searchQuery } = args;
         const { userId } = context.user;
 
         try {
@@ -3208,6 +3286,19 @@ export const searchThreads = liteAuthQuery
                     userId,
                 })) as PaginationResult<ThreadDoc>;
             }
+
+            // A query that names a pull request (`4127`, `owner/repo#12`, its link) lists the threads linked to it first, on the first
+            // page; no later page lists them again.
+            const linked = includeLinkedPullRequests ? await threadsLinkedToReference(context, userId, searchQuery, organizationId) : [];
+            const linkedIds = new Set<string>(linked.map(({ thread }) => thread._id));
+            const withLinked = (page: ThreadDoc[]) => [
+                ...(paginationOpts.cursor === null
+                    ? linked.map(({ number, repository, thread }) => {
+                          return { ...publicThread(thread), linkedPullRequest: { number, repository } };
+                      })
+                    : []),
+                ...page.filter((thread) => !linkedIds.has(thread._id)),
+            ];
 
             // Short queries (<3 chars) can't use search indexes — fall back to list+filter
             if (searchQuery.trim().length < 3) {
@@ -3237,7 +3328,7 @@ export const searchThreads = liteAuthQuery
                 return {
                     continueCursor: filteredThreads[endIndex - 1]?._id ?? null,
                     isDone: endIndex >= filteredThreads.length,
-                    page: filteredThreads.slice(startIndex, endIndex),
+                    page: withLinked(filteredThreads.slice(startIndex, endIndex)),
                 };
             }
 
@@ -3258,7 +3349,7 @@ export const searchThreads = liteAuthQuery
             return {
                 continueCursor: page[page.length - 1]?._id ?? null,
                 isDone: endIndex >= searchResults.length,
-                page,
+                page: withLinked(page),
             };
         } catch (error: any) {
             if (error.message?.includes("does not export")) {
@@ -3734,16 +3825,33 @@ const runOptimizer = async (
     // parameter WAS `any` — so the context handed to `agent.continueThread` /
     // `agent.createThread` was unchecked on all three optimizer actions.
     context: ActionContext,
-    { modelId, systemPrompt, threadId, userId, userPrompt }: { modelId: string; systemPrompt: string; threadId?: string; userId: string; userPrompt: string },
+    {
+        modelId,
+        organizationId,
+        sessionOrganizationUnknown,
+        systemPrompt,
+        threadId,
+        userId,
+        userPrompt,
+    }: {
+        modelId: string;
+        organizationId?: string | null;
+        sessionOrganizationUnknown?: boolean;
+        systemPrompt: string;
+        threadId?: string;
+        userId: string;
+        userPrompt: string;
+    },
 ): Promise<string> => {
     // `threadId` arrives from an HTTP body, and continuing a thread loads its recent
     // messages into the prompt — whose rewrite goes back to the caller. So it must
     // be a thread the caller can read (owner or live grantee), else a stranger's
-    // conversation leaks through the "improved prompt".
+    // conversation leaks through the "improved prompt". An organization reader is refused: the share
+    // is to read, and this loads the owner's thread into a model call under the owner's model rules.
     let ownerId: string | undefined;
 
     if (threadId) {
-        await requireThreadPermissionInAction(context, threadId as Id<"threads">, userId, "read");
+        await requireThreadPermissionInAction(context, threadId as Id<"threads">, userId, "read", { refuseOrganization: true });
         const continued = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> });
 
         ownerId = continued?.userId;
@@ -3752,6 +3860,11 @@ const runOptimizer = async (
     // A shared thread's messages are the owner's and go to the model with the caller's rewrite, so both users' filters apply.
     const { model, modelFilterRules } = await loadOptimizerModel(context, userId, modelId, ownerId);
     const agent = await getAgent(model, { gateway: gatewayFetch(context), modelFilterRules });
+
+    // The thread's idle notes are read in the caller's space when the thread has none of its own (the thread's wins).
+    setRunOrganizationId(context, organizationId);
+    setRunSessionOrganizationUnknown(context, sessionOrganizationUnknown);
+
     const { thread } = threadId
         ? await agent.continueThread(context, { threadId })
         : await agent.createThread(context, { title: "Prompt Optimization", userId });
@@ -3775,7 +3888,11 @@ const DEFAULT_SYSTEM_OPTIMIZER_STYLE: SystemOptimizerStyle = "general";
 export const improvePrompt = internalAction
     .input({
         improvementInstructions: v.optional(v.string()),
+        /** The caller's active organization, read from their session by the route: the space of a thread with none of its own. */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         prompt: v.string(),
+        /** Whether the session's organization could not be confirmed: a thread with no organization of its own is then read without idle notes. */
+        sessionOrganizationUnknown: v.optional(v.boolean()),
         /** Optimizer style. Defaults to "basic" for backwards compatibility. */
         style: v.optional(v.string()),
         /** Existing thread to attach the optimizer call to. Omit for a fresh temp thread. */
@@ -3783,49 +3900,76 @@ export const improvePrompt = internalAction
         userId: v.string(),
         userPlan: v.optional(v.union(v.literal("free"), v.literal("premium"))),
     })
-    .action(async ({ args: { improvementInstructions, prompt, style, threadId, userId, userPlan }, ctx: context }) => {
-        if (!prompt.trim()) {
-            throw new LunoraError("BAD_REQUEST", "Prompt cannot be empty");
-        }
+    .action(
+        async ({ args: { improvementInstructions, organizationId, prompt, sessionOrganizationUnknown, style, threadId, userId, userPlan }, ctx: context }) => {
+            if (!prompt.trim()) {
+                throw new LunoraError("BAD_REQUEST", "Prompt cannot be empty");
+            }
 
-        await checkPromptOptimizerRateLimit(context, userId, userPlan);
+            await checkPromptOptimizerRateLimit(context, userId, userPlan);
 
-        const resolvedStyle: UserOptimizerStyle = style && isUserOptimizerStyle(style) ? style : DEFAULT_USER_OPTIMIZER_STYLE;
-        const { systemPrompt, userPrompt } = buildUserOptimizerPrompt(resolvedStyle, prompt.trim(), { improvementInstructions });
+            const resolvedStyle: UserOptimizerStyle = style && isUserOptimizerStyle(style) ? style : DEFAULT_USER_OPTIMIZER_STYLE;
+            const { systemPrompt, userPrompt } = buildUserOptimizerPrompt(resolvedStyle, prompt.trim(), { improvementInstructions });
 
-        const modelId = DEFAULT_USER_PROMPT_OPTIMIZATION_MODEL || DEFAULT_PROMPT_IMPROVEMENT_MODEL;
-        const improvedPrompt = await runOptimizer(context, { modelId, systemPrompt, threadId, userId, userPrompt });
+            const modelId = DEFAULT_USER_PROMPT_OPTIMIZATION_MODEL || DEFAULT_PROMPT_IMPROVEMENT_MODEL;
+            const improvedPrompt = await runOptimizer(context, {
+                modelId,
+                organizationId,
+                sessionOrganizationUnknown,
+                systemPrompt,
+                threadId,
+                userId,
+                userPrompt,
+            });
 
-        return { improvedPrompt };
-    });
+            return { improvedPrompt };
+        },
+    );
 
 export const optimizeSystemPrompt = internalAction
     .input({
         improvementInstructions: v.optional(v.string()),
         /** Target model the optimized system prompt will be used with (optional context for the optimizer). */
         modelId: v.optional(v.string()),
+        /** The caller's active organization, read from their session by the route: the space of a thread with none of its own. */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         prompt: v.string(),
+        /** Whether the session's organization could not be confirmed: a thread with no organization of its own is then read without idle notes. */
+        sessionOrganizationUnknown: v.optional(v.boolean()),
         /** Optimizer style. Defaults to "general". */
         style: v.optional(v.string()),
         threadId: v.optional(v.string()),
         userId: v.string(),
         userPlan: v.optional(v.union(v.literal("free"), v.literal("premium"))),
     })
-    .action(async ({ args: { improvementInstructions, modelId, prompt, style, threadId, userId, userPlan }, ctx: context }) => {
-        if (!prompt.trim()) {
-            throw new LunoraError("BAD_REQUEST", "Prompt cannot be empty");
-        }
+    .action(
+        async ({
+            args: { improvementInstructions, modelId, organizationId, prompt, sessionOrganizationUnknown, style, threadId, userId, userPlan },
+            ctx: context,
+        }) => {
+            if (!prompt.trim()) {
+                throw new LunoraError("BAD_REQUEST", "Prompt cannot be empty");
+            }
 
-        await checkPromptOptimizerRateLimit(context, userId, userPlan);
+            await checkPromptOptimizerRateLimit(context, userId, userPlan);
 
-        const resolvedStyle: SystemOptimizerStyle = style && isSystemOptimizerStyle(style) ? style : DEFAULT_SYSTEM_OPTIMIZER_STYLE;
-        const { systemPrompt, userPrompt } = buildSystemOptimizerPrompt(resolvedStyle, prompt.trim(), { improvementInstructions, modelId });
+            const resolvedStyle: SystemOptimizerStyle = style && isSystemOptimizerStyle(style) ? style : DEFAULT_SYSTEM_OPTIMIZER_STYLE;
+            const { systemPrompt, userPrompt } = buildSystemOptimizerPrompt(resolvedStyle, prompt.trim(), { improvementInstructions, modelId });
 
-        const optimizerModelId = DEFAULT_SYSTEM_PROMPT_OPTIMIZATION_MODEL || DEFAULT_PROMPT_IMPROVEMENT_MODEL;
-        const improvedPrompt = await runOptimizer(context, { modelId: optimizerModelId, systemPrompt, threadId, userId, userPrompt });
+            const optimizerModelId = DEFAULT_SYSTEM_PROMPT_OPTIMIZATION_MODEL || DEFAULT_PROMPT_IMPROVEMENT_MODEL;
+            const improvedPrompt = await runOptimizer(context, {
+                modelId: optimizerModelId,
+                organizationId,
+                sessionOrganizationUnknown,
+                systemPrompt,
+                threadId,
+                userId,
+                userPrompt,
+            });
 
-        return { improvedPrompt };
-    });
+            return { improvedPrompt };
+        },
+    );
 
 export const iteratePrompt = internalAction
     .input({
@@ -3833,11 +3977,15 @@ export const iteratePrompt = internalAction
         lastOptimizedPrompt: v.string(),
         /** "user" or "system" — currently only used for telemetry; rendering is identical. */
         mode: v.optional(v.union(v.literal("user"), v.literal("system"))),
+        /** The caller's active organization, read from their session by the route: the space of a thread with none of its own. */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        /** Whether the session's organization could not be confirmed: a thread with no organization of its own is then read without idle notes. */
+        sessionOrganizationUnknown: v.optional(v.boolean()),
         threadId: v.optional(v.string()),
         userId: v.string(),
         userPlan: v.optional(v.union(v.literal("free"), v.literal("premium"))),
     })
-    .action(async ({ args: { iterateInput, lastOptimizedPrompt, threadId, userId, userPlan }, ctx: context }) => {
+    .action(async ({ args: { iterateInput, lastOptimizedPrompt, organizationId, sessionOrganizationUnknown, threadId, userId, userPlan }, ctx: context }) => {
         if (!lastOptimizedPrompt.trim()) {
             throw new LunoraError("BAD_REQUEST", "lastOptimizedPrompt cannot be empty");
         }
@@ -3851,7 +3999,7 @@ export const iteratePrompt = internalAction
         const { systemPrompt, userPrompt } = buildIteratePrompt(lastOptimizedPrompt.trim(), iterateInput.trim());
 
         const modelId = DEFAULT_PROMPT_ITERATION_MODEL || DEFAULT_PROMPT_IMPROVEMENT_MODEL;
-        const improvedPrompt = await runOptimizer(context, { modelId, systemPrompt, threadId, userId, userPrompt });
+        const improvedPrompt = await runOptimizer(context, { modelId, organizationId, sessionOrganizationUnknown, systemPrompt, threadId, userId, userPrompt });
 
         return { improvedPrompt };
     });
@@ -3985,11 +4133,12 @@ export const branchThread = authAction
 
         // Resolved along the ACTIVE path: a branched thread also stores
         // off-path siblings, which a raw row index would count.
-        const forkEnd = await context.runQuery(internal.agent.branches.resolveForkEnd, {
-            index: messageId === undefined ? branchPoint : undefined,
-            messageId,
-            threadId: threadId as Id<"threads">,
-        });
+        // A message id, or none (the whole path), is paged from the action: a chat of any length forks at its newest message or
+        // as a whole. Only the legacy display index is resolved in one bounded query.
+        const forkEnd =
+            messageId === undefined && branchPoint !== undefined
+                ? await context.runQuery(internal.agent.branches.resolveForkEnd, { index: branchPoint, messageId, threadId: threadId as Id<"threads"> })
+                : await forkEndByPaging(context, { messageId, threadId: threadId as Id<"threads"> });
 
         // Validate branch point before creating thread
         if ((messageId !== undefined || branchPoint !== undefined) && !forkEnd) {
@@ -4768,7 +4917,14 @@ export const getCachedFollowupSuggestions = authQuery
     .query(async ({ args: { lastMessageId, threadId, unlockProof }, ctx: context }) => {
         const { userId } = context.user;
 
-        throwUnlessGranted(await threadGateOutcome(context, { level: "read", threadId, unlockProof, userId }), "Access denied to this thread");
+        const access = await resolveThreadReadAccess(context, threadId, userId, unlockProof);
+
+        throwUnlessGranted(gateOutcomeOf(access, "read", true), "Access denied to this thread");
+
+        // The suggestions are the owner's (their setting, their model's output): an organization reader is shown none.
+        if (access?.kind === "full" && access.via === "organization") {
+            return { suggestions: [] };
+        }
 
         // The owner's setting governs a shared thread: suggestions made while it was on are not shown once it is turned off.
         const thread = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> });
@@ -5772,6 +5928,47 @@ export const abortThreadStream = authMutation
     });
 
 /**
+ * Stop one run, named by its stream id: the public API's force-stop for a run that is stuck. A stop whose run has
+ * already ended stops nothing, so a late retry never reaches a newer run of the same thread. The runs the thread
+ * delegated stop only when no other reply is left running there, since they may be that reply's.
+ */
+export const stopRun = authMutation
+    .use(rateLimit("chat/update"))
+    .input({ streamId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
+    .output(
+        v.object({
+            /** When nothing was stopped: the run had ended as the thread's latest (`finished`), a newer run replaced it, or it is not a run of this thread. */
+            outcome: v.optional(v.union(v.literal("finished"), v.literal("superseded"), v.literal("not_found"))),
+            /** `stopped` when this call ended the run, else the ended run's final status (`done`, `error`, `timeout`). */
+            status: v.optional(v.string()),
+            stopped: v.boolean(),
+        }),
+    )
+    .mutation(async ({ args: { streamId, threadId }, ctx: context }) => {
+        const { userId } = context.user;
+
+        // No message: a thread the caller cannot write is not found, as a missing one is. From the primary, so a revoked grant
+        // that a replica still holds cannot stop a run.
+        throwUnlessGranted(await threadGateOutcome(context, { level: "write", primary: true, threadId, userId }));
+
+        const stopped = await context.runMutation(internal.chat.streaming.persistent.library.stopActiveForThread, { streamId, threadId });
+
+        if (!stopped) {
+            const state = await readRunStopOutcome(context, threadId, streamId);
+
+            context.log.event("chat.stop_run", { outcome: state.outcome, stopped });
+
+            return { stopped, ...state };
+        }
+
+        const subAgents = (await hasLiveStream(context, threadId)) ? 0 : await cancelSubAgentRunsForStop(context, threadId, userId);
+
+        context.log.event("chat.stop_run", { stopped, subAgents });
+
+        return { status: "stopped", stopped };
+    });
+
+/**
  * A media reply's pending row. Given the prompt it answers, it is saved at that
  * prompt's turn as a fresh reply — a sibling of any earlier one, exactly like a
  * text regenerate (`failPendingSteps` is what marks it as a new reply) — rather
@@ -5791,6 +5988,8 @@ const savePendingMediaMessage = async (
         messages: [args.message],
         metadata: [args.metadata],
         promptMessageId: args.promptMessageId,
+        // A new reply of the chat, as a text send is: a stop reads earlier runs as replaced. Taken with the rows, so a refused save takes none.
+        takesRunSeq: true,
         threadId: args.threadId,
     });
     const saved = messages.at(-1);

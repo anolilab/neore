@@ -1,3 +1,8 @@
+import { LunoraError } from "lunorash/server";
+
+import { approxRowBytes } from "../admin/shard-footprint-logic";
+import { MAX_LENGTH } from "../lib/validators";
+
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx as QueryContext } from "../_generated/server";
 import type { BranchTree } from "./branch-tree";
@@ -10,8 +15,8 @@ import { BRANCH_ROOT, buildBranchTree, compareBranchRows, resolveActivePath } fr
  * Everything walks through two indexes — the storage order (implicit parents,
  * one batched range read per straight run) and `by_threadId_parentMessageId`
  * (explicit children) — so its cost scales with what it returns, not with the
- * thread. `loadBranchTree` reads every row instead, and is only for a fork and
- * for a stored leaf that no longer exists.
+ * thread. `loadBranchTree` reads every row instead, and is only for a stored
+ * leaf that no longer exists (a copy uses `descendLeafMetered`).
  */
 
 type Row = Doc<"messages">;
@@ -19,16 +24,43 @@ type Reader = Pick<QueryContext, "db">;
 
 const MAX_BATCH = 100;
 
+/** A Durable Object's SQLite row holds at most 2 MB, so no row this walk reads is larger. */
+export const ROW_MAX_BYTES = MAX_LENGTH.document;
+
+/**
+ * The most stored bytes one fork-end query reads (`forkEndPage`, `resolveForkEnd`): 16 MiB, half of the 32 MiB a transaction may read.
+ * The other half is the headroom for what a bounded read cannot count first: the last batch and the row that ends a page (each at most
+ * {@link ROW_MAX_BYTES}), and the last step of the leaf descent the first page starts with (about six rows, `descendLeafMetered`; the
+ * descent is charged to the same meter and ends its read at the budget). Rows hold up to 2 MB, so 200 of them (a page by rows alone)
+ * can read 400 MB; this is what stops a page early.
+ */
+export const FORK_READ_BYTES = 16 * 1024 * 1024;
+
+/** A running count of the stored bytes read against `limit`; one meter can be shared by the pages of one transaction. */
+export type ByteMeter = { limit: number; used: number };
+
+/** How many rows the next read may take without the worst case (every row at the 2 MB maximum) passing the meter's limit: at least one. */
+const batchWithin = (meter: ByteMeter | undefined, wanted: number): number =>
+    meter === undefined ? wanted : Math.max(Math.min(wanted, Math.floor((meter.limit - meter.used) / ROW_MAX_BYTES)), 1);
+
+const charge = (meter: ByteMeter | undefined, rows: ReadonlyArray<unknown>): void => {
+    if (meter !== undefined) {
+        meter.used += rows.reduce<number>((sum, row) => sum + approxRowBytes(row), 0);
+    }
+};
+
 /*
  * The walk reads through the ORM facade, not the legacy `query().withIndex()`
  * builder. Under row-level security the legacy builder used to drop the SQL
  * LIMIT, so each `.first()` below read the rest of the thread (fixed in
  * `@lunora/server@alpha.145`, anolilab/lunora#822).
  * The orderings are the `by_threadId_order_stepOrder` walk spelled out
- * (`chat/read-cost.test.ts` covers the same trap for the thread list).
+ * (`chat/read-cost.test.ts` covers the same trap for the thread list). `_id` is the last key, named rather than left to the query
+ * layer's default: `beforeInSameOrder` / `afterInSameOrder` compare `_id` the same way, so rows that tie on the other three keys
+ * are walked in the order the predicates assume.
  */
-const STORAGE_ORDER_DESC = [{ order: "desc" }, { stepOrder: "desc" }, { _creationTime: "desc" }] as const;
-const STORAGE_ORDER_ASC = [{ order: "asc" }, { stepOrder: "asc" }, { _creationTime: "asc" }] as const;
+const STORAGE_ORDER_DESC = [{ order: "desc" }, { stepOrder: "desc" }, { _creationTime: "desc" }, { _id: "desc" }] as const;
+const STORAGE_ORDER_ASC = [{ order: "asc" }, { stepOrder: "asc" }, { _creationTime: "asc" }, { _id: "asc" }] as const;
 
 export const loadBranchTree = async (context: Reader, threadId: Id<"threads">): Promise<{ rows: Row[]; tree: BranchTree }> => {
     const rows = await context.db
@@ -41,12 +73,34 @@ export const loadBranchTree = async (context: Reader, threadId: Id<"threads">): 
 
 const isBefore = (a: Row, b: Row): boolean => compareBranchRows(a, b) < 0;
 
+/*
+ * A page boundary is a cursor on the whole storage position `(order, stepOrder, _creationTime, _id)`, never on `(order, stepOrder)`
+ * alone: a chat import gives consecutive replies the same `order` and `stepOrder`, and a cursor that skips every row sharing the
+ * position it stopped at drops the rest of the group. `_creationTime` then `_id` is the tie-break the index itself reads in, so the
+ * rows come back in the order a cursor read of the index (`loadActivePath`, the copy) gives them. No new index: the existing one is
+ * read in a range (`order` fixed, then `stepOrder`), and the two tie-break fields are conditions on the rows of that range.
+ */
+
+/** The rows of one `order` that sit before `row`, as `where` conditions. */
+const beforeInSameOrder = (row: Row) => [
+    { stepOrder: { lt: row.stepOrder } },
+    { _creationTime: { lt: row._creationTime }, stepOrder: row.stepOrder },
+    { _creationTime: row._creationTime, _id: { lt: row._id }, stepOrder: row.stepOrder },
+];
+
+/** The rows of one `order` that sit after `row`, as `where` conditions. */
+const afterInSameOrder = (row: Row) => [
+    { stepOrder: { gt: row.stepOrder } },
+    { _creationTime: { gt: row._creationTime }, stepOrder: row.stepOrder },
+    { _creationTime: row._creationTime, _id: { gt: row._id }, stepOrder: row.stepOrder },
+];
+
 /** Up to `limit` rows strictly before `row` in storage order, newest first. */
-const rowsBefore = async (context: Reader, threadId: Id<"threads">, row: Row, limit: number): Promise<Row[]> => {
+export const rowsBefore = async (context: Reader, threadId: Id<"threads">, row: Row, limit: number): Promise<Row[]> => {
     const { page: sameOrder } = await context.db.messages.findMany({
         limit,
         orderBy: [...STORAGE_ORDER_DESC],
-        where: { order: row.order, stepOrder: { lt: row.stepOrder }, threadId },
+        where: { OR: beforeInSameOrder(row), order: row.order, threadId },
     });
 
     if (sameOrder.length >= limit) {
@@ -62,6 +116,48 @@ const rowsBefore = async (context: Reader, threadId: Id<"threads">, row: Row, li
     return [...sameOrder, ...earlier] as Row[];
 };
 
+/**
+ * A page of the storage-order path (parents ignored), newest first: `from`, then the rows before it, `limit` rows in all, and `next`,
+ * the row the following page starts at (`null` past the top). With a `meter` the page also ends when the stored bytes read pass the
+ * meter's limit, whichever comes first, and `next` is then the first row not returned, so no row is skipped.
+ */
+export const pathPageBefore = async (
+    context: Reader,
+    threadId: Id<"threads">,
+    from: Row,
+    { limit, meter }: { limit: number; meter?: ByteMeter },
+): Promise<{ next: Row | null; rows: Row[] }> => {
+    const rows: Row[] = [from];
+    let cursor = from;
+
+    charge(meter, [from]);
+
+    for (;;) {
+        // The budget is spent: one more row, the one the next page starts at.
+        const spent = meter !== undefined && meter.used >= meter.limit;
+        const batch = await rowsBefore(context, threadId, cursor, spent ? 1 : batchWithin(meter, limit - rows.length + 1));
+
+        charge(meter, batch);
+
+        if (batch.length === 0) {
+            return { next: null, rows };
+        }
+
+        if (spent) {
+            return { next: batch[0] ?? null, rows };
+        }
+
+        const room = limit - rows.length;
+
+        if (batch.length > room) {
+            return { next: batch[room] ?? null, rows: [...rows, ...batch.slice(0, room)] };
+        }
+
+        rows.push(...batch);
+        cursor = batch.at(-1) as Row;
+    }
+};
+
 /** The row right after `row` in storage order; the thread's first row for `null`. */
 export const rowAfter = async (context: Reader, threadId: Id<"threads">, row: Row | null): Promise<Row | null> => {
     if (!row) {
@@ -70,7 +166,7 @@ export const rowAfter = async (context: Reader, threadId: Id<"threads">, row: Ro
 
     const sameOrder = await context.db.messages.findFirst({
         orderBy: [...STORAGE_ORDER_ASC],
-        where: { order: row.order, stepOrder: { gt: row.stepOrder }, threadId },
+        where: { OR: afterInSameOrder(row), order: row.order, threadId },
     });
 
     return (sameOrder ??
@@ -93,7 +189,7 @@ export const getThreadRow = async (context: Reader, threadId: Id<"threads">, id:
  * the parent is implicit — including a dangling or forward id, which
  * `buildBranchTree` ignores the same way.
  */
-const explicitParentOf = async (context: Reader, threadId: Id<"threads">, row: Row): Promise<Row | null | undefined> => {
+const explicitParentOf = async (context: Reader, threadId: Id<"threads">, row: Row, meter?: ByteMeter): Promise<Row | null | undefined> => {
     const id = row.parentMessageId;
 
     if (!id) {
@@ -105,6 +201,9 @@ const explicitParentOf = async (context: Reader, threadId: Id<"threads">, row: R
     }
 
     const parent = await getThreadRow(context, threadId, id);
+
+    // The parent row was read whether or not it counts as one: a meter charges what the read returned.
+    charge(meter, parent ? [parent] : []);
 
     return parent && isBefore(parent, row) ? parent : undefined;
 };
@@ -173,29 +272,163 @@ export const resolveLeafRow = async (context: Reader, threadId: Id<"threads">, s
     return leafId ? await getThreadRow(context, threadId, leafId) : null;
 };
 
+/** The most steps `resolveLeafRowBounded` takes down from the top of a thread before it gives up (about 3 reads a step). */
+export const LEAF_DESCENT_MAX_STEPS = 1000;
+
+/** Explicit children `latestChildOf` looks at: only a row that does not come after its parent is skipped, so a few are plenty. */
+const LATEST_CHILD_CANDIDATES = 4;
+
+/** Thrown when a path is longer than a bounded read allows; callers that can answer "unknown" catch it with `isPathTooLong`. */
+export const pathTooLongError = (): LunoraError => new LunoraError("PAYLOAD_TOO_LARGE", "This chat is too long to be forked or copied.");
+
+export const isPathTooLong = (error: unknown): boolean => error instanceof LunoraError && error.code === "PAYLOAD_TOO_LARGE";
+
+/**
+ * The latest child of `parent` (the top level for `null`) — what `childrenOf(...).at(-1)` returns — read as the one explicit child
+ * with the highest storage position plus the implicit next row, never all the siblings.
+ */
+const latestChildOf = async (context: Reader, threadId: Id<"threads">, parent: Row | null, meter?: ByteMeter): Promise<Row | null> => {
+    const { page } = (await context.db.messages.findMany({
+        limit: LATEST_CHILD_CANDIDATES,
+        orderBy: [...STORAGE_ORDER_DESC],
+        // A child never sits before its parent, so the range read leaves out the rows `childrenOf` would drop afterwards.
+        where: parent ? { order: { gte: parent.order }, parentMessageId: parent._id, threadId } : { parentMessageId: BRANCH_ROOT, threadId },
+    })) as { page: Row[] };
+
+    charge(meter, page);
+
+    const explicit = parent ? page.find((row) => isBefore(parent, row)) : page[0];
+    const next = await rowAfter(context, threadId, parent);
+
+    // A row the candidates read is not charged again as the next row.
+    charge(meter, next && page.every((row) => row._id !== next._id) ? [next] : []);
+
+    const implicit = next && next._id !== explicit?._id && (await explicitParentOf(context, threadId, next, meter)) === undefined ? next : undefined;
+
+    return (
+        [explicit, implicit]
+            .filter((row): row is Row => row !== undefined)
+            .toSorted(compareBranchRows)
+            .at(-1) ?? null
+    );
+};
+
+/**
+ * `resolveLeafRow` for a copy: the same displayed leaf, read a bounded amount at a time. A stored leaf that exists is descended by
+ * latest child (`descendFrom`'s answer); one that no longer exists is not answered by loading the whole thread, but found from the top
+ * as `resolveActivePath` finds it. Either way a step is one read of the explicit children (at most `LATEST_CHILD_CANDIDATES`), one
+ * `rowAfter` and one parent check, so sibling replies and inactive branches are never read, and at most `maxSteps` steps are taken;
+ * a longer descent throws `pathTooLongError`.
+ *
+ * With a `meter` the whole descent is also bounded by the stored bytes it reads, across every step: the stored leaf row and each row a
+ * step reads are charged to it, and a descent that has spent it throws `pathTooLongError` instead of reading on. A caller that answers
+ * in ONE query cannot hand `resume` to a next read, and the step ceiling bounds the count of reads, not their bytes: rows reach 2 MB,
+ * so a chain of them passes a transaction's read limit long before 1000 steps. Without a `meter` only the step ceiling applies. The
+ * other readers of the leaf (switch, handoff, context reset) use their own resolver, which this does not touch.
+ */
+export const resolveLeafRowBounded = async (
+    context: Reader,
+    threadId: Id<"threads">,
+    storedLeafId: string,
+    maxSteps: number = LEAF_DESCENT_MAX_STEPS,
+    meter?: ByteMeter,
+): Promise<Row | null> => {
+    // A stored leaf is descended from by the same bounded step as the walk from the top: `descendFrom` would read every sibling reply
+    // under each row on the way down. A gone leaf starts from the top of the thread.
+    const from = await getThreadRow(context, threadId, storedLeafId);
+
+    charge(meter, from ? [from] : []);
+
+    const found = await descendLeafMetered(context, threadId, from, { maxSteps, meter });
+
+    // The budget is spent before the leaf was found: a single query cannot continue from `resume`, so the chat is too long for it.
+    if ("resume" in found) {
+        throw pathTooLongError();
+    }
+
+    // Without a meter the descent always ends at the leaf.
+    return found.leaf;
+};
+
+/** Where a metered descent ended: at the leaf, or at `resume`, the row the next read continues from, `steps` steps in. */
+export type LeafDescent = { leaf: Row | null } | { resume: Row; steps: number };
+
+/**
+ * The descent of `resolveLeafRowBounded` from `from` (the thread's top for `null`), read within a byte budget as well as the step
+ * ceiling. A step reads a few rows (the explicit-child candidates, `rowAfter`, a parent check), at most about six, and each is charged to
+ * `meter`; the budget is checked between steps, so a read never starts a step once it is spent, and the descent returns `resume`, the row
+ * it stopped at, with the steps taken. A further read continues from there (`steps` carried over, so `maxSteps` stays a total across
+ * reads) and finds the same leaf: no row is skipped, since a step only moves to a row it has fully read. Without a `meter` the descent
+ * always ends at the leaf. The caller charges `from`, which it read.
+ */
+export const descendLeafMetered = async (
+    context: Reader,
+    threadId: Id<"threads">,
+    from: Row | null,
+    options: { maxSteps?: number; meter?: ByteMeter; steps?: number },
+): Promise<LeafDescent> => {
+    const { maxSteps = LEAF_DESCENT_MAX_STEPS, meter } = options;
+    let current = from;
+    let steps = options.steps ?? 0;
+
+    for (;;) {
+        // The budget is spent: hand the row over for the next read. A descent from the top (`null`) has read nothing yet and goes on.
+        if (current !== null && meter !== undefined && meter.used >= meter.limit) {
+            return { resume: current, steps };
+        }
+
+        const next: Row | null = await latestChildOf(context, threadId, current, meter);
+
+        if (!next) {
+            return { leaf: current };
+        }
+
+        if (steps >= maxSteps) {
+            throw pathTooLongError();
+        }
+
+        current = next;
+        steps += 1;
+    }
+};
+
 /**
  * Walks up from `from` (inclusive), newest first, for at most `limit` rows,
  * stopping before `stopAtId` or before the first row whose `order` is below
  * `stopBelowOrder` (orders never rise going up a path). `next` is where a
  * further walk would resume — the parent of the last row returned — or `null`
  * past the top.
+ *
+ * With a `meter` the walk is bounded by the stored bytes it reads as well as by `limit`: a read takes only as many rows as could not
+ * pass the meter's limit even at the 2 MB row maximum, and once the meter is spent the walk ends early with `next` the first row it
+ * did not return, so a further walk from `next` skips nothing.
  */
 export const walkPath = async (
     context: Reader,
     threadId: Id<"threads">,
     from: Row,
-    options: { limit: number; stopAtId?: string; stopBelowOrder?: number },
+    options: { limit: number; meter?: ByteMeter; stopAtId?: string; stopBelowOrder?: number },
 ): Promise<{ next: Row | null; rows: Row[] }> => {
+    const { meter } = options;
     const rows: Row[] = [];
     // Rows before `current` in storage order, newest first: its implicit
     // ancestors, as long as no explicit parent jumps elsewhere.
     let before: Row[] = [];
     let current: Row | null = from;
 
+    charge(meter, [from]);
+
     while (current && rows.length < options.limit && current._id !== options.stopAtId && current.order >= (options.stopBelowOrder ?? -Infinity)) {
+        // Past the budget the walk returns what it has: `current` is already read, and is where the next page starts.
+        if (meter !== undefined && rows.length > 0 && meter.used >= meter.limit) {
+            break;
+        }
+
         rows.push(current);
 
-        const explicit = await explicitParentOf(context, threadId, current);
+        // `explicitParentOf` charges the row it read, a forward one that it ignores included, so a valid parent is charged
+        // here once and not again when it becomes `current`.
+        const explicit = await explicitParentOf(context, threadId, current, meter);
 
         if (explicit !== undefined) {
             current = explicit;
@@ -204,7 +437,8 @@ export const walkPath = async (
         }
 
         if (before.length === 0) {
-            before = await rowsBefore(context, threadId, current, Math.min(Math.max(options.limit - rows.length, 1), MAX_BATCH));
+            before = await rowsBefore(context, threadId, current, batchWithin(meter, Math.min(Math.max(options.limit - rows.length, 1), MAX_BATCH)));
+            charge(meter, before);
         }
 
         current = before.shift() ?? null;

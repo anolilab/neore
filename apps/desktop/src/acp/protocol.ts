@@ -30,6 +30,7 @@ import type {
 } from "@agentclientprotocol/sdk";
 import type { ForkSessionRequest } from "@agentclientprotocol/sdk/unstable";
 
+import { frameContext } from "./context-frame";
 import type { JsonRpcConnection } from "./jsonrpc";
 import { RpcError } from "./rpc-error";
 import { AgentSignedOutError } from "./signed-out";
@@ -63,7 +64,8 @@ const AUTH_REQUIRED = -32_000;
 const STARTUP_TIMEOUT_MS = 20_000;
 const LOAD_TIMEOUT_MS = 120_000;
 
-class AgentVersionError extends Error {}
+/** The app's own refusal of an agent that speaks another ACP version: its text is Neore's, never the agent's. */
+export class AgentVersionError extends Error {}
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -233,8 +235,16 @@ export const forkSession = async (
     return { answer: response, sessionId: response.sessionId };
 };
 
-export const promptParams = (sessionId: string, text: string): PromptRequest => {
-    return { prompt: [{ text, type: "text" }], sessionId };
+/**
+ * `session/prompt`. With account guidance (`context`), its framed block goes first and the person's text second, as two content
+ * blocks, so the guidance is never part of what the person typed. Without it the request is the one block it always was.
+ */
+export const promptParams = (sessionId: string, text: string, context?: string): PromptRequest => {
+    if (context === undefined) {
+        return { prompt: [{ text, type: "text" }], sessionId };
+    }
+
+    return { prompt: [{ text: frameContext(context), type: "text" }, { text, type: "text" }], sessionId };
 };
 
 /** A session the agent keeps, as `session/list` describes it. */

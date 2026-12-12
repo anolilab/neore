@@ -28,6 +28,7 @@ import { clearLastAccountHint } from "@/features/auth/lib/last-account-hint";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import useCheckout from "@/features/billing/hooks/use-checkout";
 import { clearPromptQueues } from "@/features/chat/core/stores/prompt-queue-session";
+import { clearClones } from "@/features/chat/host/host-clone-memory";
 import { dropStoredDrafts } from "@/features/chat/split/composer-drafts";
 import { clearThreadListCache, releaseThreadListWrites } from "@/features/chat/thread-list/lib/thread-list-cache";
 import { useUserPreferences } from "@/features/layout/hooks/use-ui-state";
@@ -319,6 +320,7 @@ const NavUser: FC<NavUserProperties> = ({ trigger }) => {
                                 // which comes before the handler that drops them would run.
                                 clearLastAccountHint();
                                 clearPromptQueues();
+                                clearClones();
                                 dropStoredDrafts(departing);
                                 resetAnalyticsIdentity();
                                 // Only after the session ends: a failed sign-out keeps the badge.

@@ -11,13 +11,17 @@ describe("sharing API exports", () => {
     const expectedFunctions = {
         acceptThreadInvite: api.chat.sharing.acceptThreadInvite,
         createThreadInvite: api.chat.sharing.createThreadInvite,
+        getMyThreadAccess: api.chat.sharing.getMyThreadAccess,
         getPublicThread: api.chat.sharing.getPublicThread,
         getThreadAccess: api.chat.sharing.getThreadAccess,
         getThreadInvites: api.chat.sharing.getThreadInvites,
         getThreadShareToken: api.chat.sharing.getThreadShareToken,
+        listOrganizationSharedThreads: api.chat.sharing.listOrganizationSharedThreads,
+        listThreadsSharedWithMe: api.chat.sharing.listThreadsSharedWithMe,
         removeThreadAccess: api.chat.sharing.removeThreadAccess,
         resolveThreadShard: api.chat.sharing.resolveThreadShard,
         revokeThreadInvite: api.chat.sharing.revokeThreadInvite,
+        setThreadOrgShare: api.chat.sharing.setThreadOrgShare,
         toggleThreadVisibility: api.chat.sharing.toggleThreadVisibility,
     };
 

@@ -35,7 +35,11 @@ import type { ToolProgressSink } from "./mcp-progress";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
 import type { SearchMode } from "./tool-builder";
 import { ToolName } from "../tools";
+import type { ScopePair } from "../../memory/retrieve-ranking";
 import { instructionReadTool } from "../tools/instruction-read";
+import { type ListedProcedure, procedureReadTool, type ProcedureReadRun } from "../tools/procedure-read";
+import { PROCEDURE_READ_TOOL } from "./person-tools";
+import { SCHEDULE_FOLLOW_UP_TOOL_NAME as FOLLOW_UP_TOOL } from "./follow-up-input";
 import { admittedKnowledgeSearchTool } from "../tools/knowledge-search";
 import { INSTRUCTION_READ_TOOL, type RunInstruction } from "../../projects/rule-files";
 import { getToolsForModelAndMode, listBuiltInTools, PULL_REQUEST_TOOLS } from "./tool-builder";
@@ -52,6 +56,12 @@ import { applyToolPermissions, toolPermissionKey } from "./tool-permissions";
  */
 export const withAdmittedBuiltIns = (builtIns: ToolSet, admittedRun: boolean | undefined): ToolSet =>
     admittedRun && builtIns[ToolName.KnowledgeSearch] ? { ...builtIns, [ToolName.KnowledgeSearch]: admittedKnowledgeSearchTool } : builtIns;
+
+/** The learned procedures a run lists and the scopes `procedure_read` reads them in. */
+export interface ProcedureOffer {
+    listed: ReadonlyArray<ListedProcedure>;
+    scopes: ReadonlyArray<ScopePair>;
+}
 
 export interface BuildAgentToolsOptions {
     /** Set ONLY by a run the stream gate admitted under the chat's lock (`streamRunThread`). See {@link withAdmittedBuiltIns}. */
@@ -108,6 +118,13 @@ export interface BuildAgentToolsOptions {
      * mode is read for the person the snapshot names — `full` is the owner's to give, not a collaborator's. Omitted, `userId`.
      */
     permissionModeUserId?: string;
+    /**
+     * The owner's learned procedures the run lists: offers `procedure_read` over them as one more built-in candidate, removed like
+     * `instruction_read` by the cap, a skill, a bot's selection and the user's permissions. Omitted or empty, no such tool; a snapshot
+     * rebuild that names the tool keeps it over an empty list, which answers every read as not found. The caller lists them only while
+     * the result still has the tool. A promise, because the rows come with the run's context, which loads while the tools are built.
+     */
+    procedures?: Promise<ProcedureOffer> | ProcedureOffer;
     searchMode: SearchMode;
     /**
      * An invoked skill's tool config. It only changes the CANDIDATES: extra
@@ -184,6 +201,30 @@ const readBotToolSelection = async (
     }
 };
 
+/**
+ * The follow-up tool, when this run may be offered it: for a person at the chat, the owner alone, with the setting on. A run nobody
+ * is at, an outside agent's run and a group turn (no thread of its own) are never offered it; a continuation is offered it only when
+ * its paused run had it, and only while the read still says yes. A failed read offers nothing.
+ */
+const offeredFollowUpTools = async (
+    ctx: ActionCtx,
+    run: Pick<BuildAgentToolsOptions, "headless" | "origin" | "snapshot" | "threadId" | "userId">,
+): Promise<string[]> => {
+    const { headless, origin, snapshot, threadId, userId } = run;
+
+    if (headless || origin === "outside_agent" || threadId === undefined || (snapshot !== undefined && !snapshot.toolNames.includes(FOLLOW_UP_TOOL))) {
+        return [];
+    }
+
+    try {
+        return (await ctx.runQuery(internal.chat.follow_ups.followUpOffered, { threadId: threadId as Id<"threads">, userId })) ? [FOLLOW_UP_TOOL] : [];
+    } catch (error: unknown) {
+        toolsLogger.warn("[TOOLS] Follow-up eligibility unavailable:", error);
+
+        return [];
+    }
+};
+
 export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOptions): Promise<BuildAgentToolsResult> => {
     const {
         admittedRun,
@@ -201,6 +242,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         origin,
         permissionModeThreadId,
         permissionModeUserId,
+        procedures,
         searchMode,
         skillTools,
         snapshot,
@@ -218,7 +260,10 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const availableBuiltIns = new Set(listBuiltInTools().flatMap((tool) => (tool.available ? [tool.name as string] : [])));
     // A skill never adds the pull request tools: they join a run only through the link check below (a snapshot rebuild
     // keeps the ones its run had, and each tool checks the thread again when it runs).
-    const baseExtraBuiltIns = snapshot ? snapshot.toolNames : (skillTools?.additionalTools ?? []).filter((name) => !PULL_REQUEST_TOOLS.includes(name));
+    // Nor `scheduleFollowUp`: it joins only on a positive read below (`followUpOffered`), never because a skill or a snapshot names it.
+    const baseExtraBuiltIns = (snapshot ? snapshot.toolNames : (skillTools?.additionalTools ?? []).filter((name) => !PULL_REQUEST_TOOLS.includes(name))).filter(
+        (name) => name !== FOLLOW_UP_TOOL,
+    );
     const linkThreadId = threadId ?? deviceThreadId;
 
     // The cap is read beside the reads that do not depend on it. Under `off` every tool is removed, so no quick-check, MCP,
@@ -256,14 +301,18 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const [allMcpServers, overrides, timedGrants] = await preferences;
 
     const selectionRead = readBotToolSelection(ctx, botLookup, userId);
-    const [quickCheckOn, connectorServers, pullRequestTools, threadMode, runToolSelection] = await Promise.all([
+    const [quickCheckOn, connectorServers, pullRequestTools, threadMode, runToolSelection, followUpTools] = await Promise.all([
         // Nobody answers in a headless run, and an outside agent's calls stay `ask` because only the app approves them.
         // Under a cap below `auto` the quick check is off anyway, so its eligibility and trusted servers are not read.
         headless || origin === "outside_agent" || threadId === undefined || permissionCap !== "auto"
             ? false
             : // A failed read turns the quick check off; it must not take the run down.
               ctx
-                  .runQuery(internal.chat.tool_permissions.getLowRiskApprovalContext, { threadId: threadId as Id<"threads">, userId })
+                  .runQuery(internal.chat.tool_permissions.getLowRiskApprovalContext, {
+                      ...(organizationId && { organizationId }),
+                      threadId: threadId as Id<"threads">,
+                      userId,
+                  })
                   .catch((error: unknown) => {
                       toolsLogger.warn("[TOOLS] Quick-check eligibility unavailable:", error);
 
@@ -312,10 +361,11 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
                       return "supervised" as const;
                   }),
         selectionRead,
+        offeredFollowUpTools(ctx, { headless, origin, snapshot, threadId, userId }),
     ]);
 
     const botToolSelection = runToolSelection?.selection ?? null;
-    const extraBuiltIns = [...baseExtraBuiltIns, ...pullRequestTools].filter((name) => availableBuiltIns.has(name));
+    const extraBuiltIns = [...baseExtraBuiltIns, ...pullRequestTools, ...followUpTools].filter((name) => availableBuiltIns.has(name));
     const builtInTools = withAdmittedBuiltIns(
         getToolsForModelAndMode(model, searchMode, extraBuiltIns.length > 0 ? { additionalTools: extraBuiltIns } : undefined, { autoMediaEnrichment }),
         admittedRun,
@@ -368,7 +418,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     ]);
 
     // The servers are connected by now: a failed read of the files closes them before it fails the run.
-    const listed = await Promise.resolve(instructions).catch(async (error: unknown) => {
+    const [listed, offeredProcedures] = await Promise.all([Promise.resolve(instructions), Promise.resolve(procedures)]).catch(async (error: unknown) => {
         await closeMCPClients(mcpResult.clients);
 
         throw error;
@@ -379,6 +429,16 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         ...deviceResult.tools,
         // Last, so no server's tool of the same name takes its place.
         ...(listed && (listed.length > 0 || snapshot) && { [INSTRUCTION_READ_TOOL]: instructionReadTool(listed) }),
+        ...(offeredProcedures &&
+            threadId !== undefined &&
+            (offeredProcedures.listed.length > 0 || snapshot) && {
+                [PROCEDURE_READ_TOOL]: procedureReadTool(ctx as never, {
+                    listed: offeredProcedures.listed,
+                    scopes: offeredProcedures.scopes as ProcedureReadRun["scopes"],
+                    threadId,
+                    userId,
+                }),
+            }),
     };
 
     if (snapshot) {
@@ -394,15 +454,16 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         candidates = Object.fromEntries(Object.entries(candidates).filter(([name]) => !disabled.has(name)));
     }
 
-    // The project's instruction files are the run's context, not a capability a bot picks: an `allow` list naming other tools
-    // keeps them. An `exclude` naming `instruction_read` removes them (`bots/functions.ts` accepts the name), and so does an
-    // empty `allow` list, no tools at all, which a selection that could not be read is too.
-    const instructionRead: ToolSet =
-        Object.hasOwn(candidates, INSTRUCTION_READ_TOOL) &&
-        botToolSelection?.allow?.length !== 0 &&
-        !(botToolSelection?.exclude ?? []).includes(INSTRUCTION_READ_TOOL)
-            ? { [INSTRUCTION_READ_TOOL]: candidates[INSTRUCTION_READ_TOOL]! }
-            : {};
+    // The project's instruction files and the owner's learned procedures are the run's context, not a capability a bot picks: an
+    // `allow` list naming other tools keeps them. An `exclude` naming the tool removes it (`bots/functions.ts` accepts both names),
+    // and so does an empty `allow` list, no tools at all, which a selection that could not be read is too.
+    const contextTools: ToolSet = Object.fromEntries(
+        [INSTRUCTION_READ_TOOL, PROCEDURE_READ_TOOL].flatMap((name) =>
+            Object.hasOwn(candidates, name) && botToolSelection?.allow?.length !== 0 && !(botToolSelection?.exclude ?? []).includes(name)
+                ? [[name, candidates[name]!]]
+                : [],
+        ),
+    );
 
     // The bot's own pick, by built-in name or `<server key>:tool` (`bots/tool-selectors.ts`: a server's stable key, so a rename
     // keeps its selectors matching); it only removes, so every rule below still applies.
@@ -419,7 +480,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         return device && { server: deviceServerKey(device.deviceId) ?? "", tool: device.toolName };
     });
 
-    candidates = { ...candidates, ...instructionRead };
+    candidates = { ...candidates, ...contextTools };
 
     // A teammate's access per connection (`connectors/access.ts`). A write tool its level does not allow is not offered to the
     // model at all, and a connection set to none offers nothing. Fails closed: when the settings cannot be read, no connector
@@ -498,7 +559,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     // Built per run: the approvals it records belong to this run's tool calls.
     const quickCheck =
         quickCheckOn && threadId !== undefined
-            ? createRunLowRiskCheck(ctx, { threadId, untrustedContext: Promise.resolve(untrustedContext), userId })
+            ? createRunLowRiskCheck(ctx, { organizationId, threadId, untrustedContext: Promise.resolve(untrustedContext), userId })
             : undefined;
 
     const { removed, requiresApproval, tools } = applyToolPermissions(candidates, describe, overrides as ToolPermissionOverrides, {

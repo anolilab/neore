@@ -116,6 +116,45 @@ export const KNOWLEDGE_FILES = [
     },
 ];
 
+/** The owner's learned procedures, in their own scope: an unlocked one, one they edited, and an archived one. */
+const LEARNED = [
+    {
+        _id: rowId("learned_docs"),
+        createdAt: NOW - 20 * DAY,
+        lastUsedAt: NOW - 2 * DAY,
+        status: "active" as const,
+        steps: "1. Build the docs site.\n2. Check the links.\n3. Publish the preview.",
+        title: "Preview the docs site",
+        updatedAt: NOW - 2 * DAY,
+        useCount: 3,
+        whenToUse: "When asked to publish or preview documentation.",
+    },
+    {
+        _id: rowId("learned_release"),
+        createdAt: NOW - 30 * DAY,
+        lastUsedAt: NOW - 9 * DAY,
+        lockedAt: NOW - 8 * DAY,
+        status: "active" as const,
+        steps: "1. Bump the version.\n2. Write the changelog.\n3. Tag the release.",
+        title: "Cut a release",
+        updatedAt: NOW - 8 * DAY,
+        useCount: 5,
+        whenToUse: "When asked to ship a new version.",
+    },
+    {
+        _id: rowId("learned_old"),
+        archivedReason: "evicted" as const,
+        createdAt: NOW - 60 * DAY,
+        lastUsedAt: NOW - 40 * DAY,
+        status: "archived" as const,
+        steps: "1. Export the report.\n2. Email it.",
+        title: "Send the weekly report",
+        updatedAt: NOW - 35 * DAY,
+        useCount: 1,
+        whenToUse: "Every Friday afternoon.",
+    },
+];
+
 /** What the memory section lists: one of every kind of row it draws. */
 export const MEMORIES = [
     {
@@ -128,6 +167,7 @@ export const MEMORIES = [
         memory: "Works as a product designer in Berlin and prefers metric units.",
         pinned: true,
         source: "auto",
+        status: "stated" as const,
         threadId: undefined,
         type: "identity" as const,
     },
@@ -143,6 +183,7 @@ export const MEMORIES = [
         memory: "Travels to Lisbon for a design conference.",
         pinned: false,
         source: "reflection",
+        status: "confirmed" as const,
         type: "activity" as const,
     },
     {
@@ -155,6 +196,7 @@ export const MEMORIES = [
         memory: "Likes short answers with the conclusion first.",
         pinned: false,
         source: "manual",
+        status: "stated" as const,
         type: "preference" as const,
     },
     {
@@ -168,6 +210,7 @@ export const MEMORIES = [
         memory: "Writes TypeScript with React and runs everything on Cloudflare.",
         pinned: false,
         source: "imported",
+        status: "mentionedOnce" as const,
         type: "context" as const,
     },
 ];
@@ -193,6 +236,7 @@ export const appSettingsFixtures = (options: { memories?: typeof MEMORIES } = {}
         lunora(api.knowledge.functions.listFiles, KNOWLEDGE_FILES),
         lunora(api.knowledge.collections.listCollections, COLLECTIONS),
         lunora(api.memory.functions.listUserMemories, memories),
+        lunora(api.skills.learned_functions.listLearnedSkills, ({ status }) => LEARNED.filter((row) => row.status === status)),
         lunora(api.memory.functions.getMemoryStats, () => {
             const byType: Record<string, number> = {};
 
@@ -200,7 +244,16 @@ export const appSettingsFixtures = (options: { memories?: typeof MEMORIES } = {}
                 byType[memory.type] = (byType[memory.type] ?? 0) + 1;
             }
 
-            return { byType, pinned: memories.filter((memory) => memory.pinned).length, total: memories.length };
+            // These fixtures hold current memories only: no retired history. The latest digest below is stored.
+            return {
+                byType,
+                capped: false,
+                hasDigests: true,
+                pinned: memories.filter((memory) => memory.pinned).length,
+                retired: 0,
+                retiredCapped: false,
+                total: memories.length,
+            };
         }),
         lunora(api.memory.reflection.getLatestMemoryDigest, {
             _id: rowId("digest_today"),

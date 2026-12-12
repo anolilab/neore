@@ -3,11 +3,37 @@
  * `gdpr/steps/deletion-steps.ts` and `residual-deletion-steps.ts`). Plain
  * functions over the caller's `ctx`, so the writes are the owner's.
  */
+import { LunoraError, v } from "lunorash/server";
+
 import type { Id } from "../_generated/dataModel";
+import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
+import { internalAction, internalQuery } from "../_generated/server";
+import { browserExportUserPrefix } from "../browser/export-pages";
+import { withDependency } from "../lib/dependency";
+import { MAX_LENGTH } from "../lib/validators";
 import { gdprLogger } from "../lib/logger";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
 import { deleteSkillRatings } from "./rating-cascade";
+
+/** Revisions one erasure call deletes; a revision keeps the instructions and may be near 1 MiB, and a shard reads at most 32 MiB per transaction. */
+const USER_HISTORY_PAGE = 10;
+
+/**
+ * Deletes a page of the revisions the user wrote, through no skill, and returns whether more remain. A revision whose skill went
+ * without it (a failed removal) is reached by no skill, so erasure finds it by its author, in its own step
+ * (`gdpr/steps/deletion-steps.ts#deleteUserSkillHistory`) so a page never shares a mutation with the owned skills' history scan.
+ */
+export const deleteUserHistoryPage = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<boolean> => {
+    const page = await ctx.db
+        .query("skillHistory")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .take(USER_HISTORY_PAGE + 1);
+
+    await Promise.all(page.slice(0, USER_HISTORY_PAGE).map((row) => ctx.db.delete("skillHistory", row._id)));
+
+    return page.length > USER_HISTORY_PAGE;
+};
 
 /**
  * The user's skills and everything they hang off, plus the skills' own
@@ -16,8 +42,8 @@ import { deleteSkillRatings } from "./rating-cascade";
  */
 export const eraseSkillsForUser = async (ctx: MutationCtx, userId: string): Promise<void> => {
     // Direct userId tables
-    const [skills, userSkills, invocations] = await Promise.all([
-        ctx.db.skills.findMany({ where: { userId } }).then((result) => result.page),
+    const [skills, userSkills, invocations, learned] = await Promise.all([
+        ctx.db.skills.findMany({ consistency: "primary", where: { userId } }).then((result) => result.page),
         ctx.db
             .query("userSkills")
             .withIndex("by_user_and_skill", (q) => q.eq("userId", userId))
@@ -25,6 +51,11 @@ export const eraseSkillsForUser = async (ctx: MutationCtx, userId: string): Prom
         ctx.db
             .query("skillInvocations")
             .withIndex("by_user", (q) => q.eq("userId", userId))
+            .collect(),
+        // Bounded by its caps (`skills/learned.ts`): at most the active and the archived ones.
+        ctx.db
+            .query("learnedSkills")
+            .withIndex("by_userId_status", (q) => q.eq("userId", userId))
             .collect(),
     ]);
 
@@ -72,12 +103,84 @@ export const eraseSkillsForUser = async (ctx: MutationCtx, userId: string): Prom
         ...allStats.flat().map((s) => ctx.db.delete("skillStats", s._id)),
         ...flatFiles.map((f) => ctx.db.delete("skillFiles", f._id)),
     ]);
+
     await Promise.all([
         ...skills.map((s) => ctx.db.delete("skills", s._id)),
         ...userSkills.map((us) => ctx.db.delete("userSkills", us._id)),
         ...invocations.map((inv) => ctx.db.delete("skillInvocations", inv._id)),
+        ...learned.map((row) => ctx.db.delete("learnedSkills", row._id)),
     ]);
 };
+
+/** Where a run's learned procedures are stored for the export file: under its browser prefix, deleted with the browser pages. */
+export const learnedSkillsExportKey = (prefix: string): string => `${prefix}learned-skills.json`;
+
+/**
+ * The most the stored section can be. The caps keep 300 rows (`LEARNED_LIMITS`), each at most 4,280 characters of text,
+ * counted by code point. A code point is at most 4 bytes in UTF-8 and in JSON (a quote, a backslash and a line break escape
+ * to 2; other control characters and lone surrogates are scrubbed away), so the text is under 5.2 MB; the rest of a row is a
+ * few hundred bytes.
+ */
+export const LEARNED_SKILLS_EXPORT_MAX_BYTES = 8 * 1024 * 1024;
+
+/**
+ * The user's learned procedures stored at `key` for the export file (`gdpr/steps.ts#generateExportFile`): at the caps they can
+ * pass what a workflow step's result or a dispatch body carries, so only whether anything was stored goes back. As
+ * `agent/gdpr.ts#storeGrantRevisionsExportPage`: nothing is stored once the run has stopped.
+ */
+export const storeLearnedSkillsExport = internalAction
+    .input({ key: v.string(), runKey: v.string().max(MAX_LENGTH.key), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ stored: v.boolean() }))
+    .action(async ({ args: { key, runKey, userId }, ctx }) => {
+        // Only ever under the user's own export prefix: a key anywhere else would write another account's object.
+        if (!key.startsWith(browserExportUserPrefix(userId))) {
+            throw new LunoraError("FORBIDDEN", "The learned procedures belong under the user's own export prefix");
+        }
+
+        const stopIfRunStopped = async (): Promise<void> => {
+            if ((await ctx.runQuery(internal.usage.gdpr.exportRunStopped, { runKey, userId })) !== true) {
+                return;
+            }
+
+            await withDependency("file storage", () => ctx.storage.delete(key));
+
+            throw new LunoraError("CONFLICT", "The export has stopped: its request ended or the account's deletion is underway");
+        };
+
+        await stopIfRunStopped();
+
+        const rows = (await ctx.runQuery(internal.skills.gdpr.collectLearnedSkillsForExport, { userId })) as unknown[];
+
+        if (rows.length === 0) {
+            return { stored: false };
+        }
+
+        const blob = new Blob([JSON.stringify(rows)], { type: "application/json" });
+
+        await withDependency("file storage", () =>
+            ctx.storage.store(key, blob, {
+                allowedContentTypes: ["application/json"],
+                contentType: "application/json",
+                maxSize: LEARNED_SKILLS_EXPORT_MAX_BYTES,
+            }),
+        );
+        // A run that stopped while the object was written leaves none behind.
+        await stopIfRunStopped();
+
+        return { stored: true };
+    });
+
+/** The user's learned procedures for the GDPR export (`gdpr/workflows/export-workflow.ts`), active and archived. */
+export const collectLearnedSkillsForExport = internalQuery
+    .input({ userId: v.string() })
+    .output(v.array(v.any()))
+    .query(
+        async ({ args: { userId }, ctx }) =>
+            await ctx.db
+                .query("learnedSkills")
+                .withIndex("by_userId_status", (q) => q.eq("userId", userId))
+                .collect(),
+    );
 
 /**
  * The user's own ratings (`skillRatings`), given the rows the caller read. The

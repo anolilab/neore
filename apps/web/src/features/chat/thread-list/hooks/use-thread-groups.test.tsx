@@ -105,9 +105,11 @@ vi.mock("@/features/chat/core/stores/thread-store-hooks", () => {
         useOptimisticStatuses: () => statuses,
     };
 });
-vi.mock("../contexts/date-boundaries-context", () => {
-    const boundaries = { dayKey: "k", sevenDaysAgo: 0, thirtyDaysAgo: 0, today: 0, yesterday: 0 };
+const boundaries = vi.hoisted(() => {
+    return { dayKey: "k", sevenDaysAgo: 0, thirtyDaysAgo: 0, today: 0, yesterday: 0 };
+});
 
+vi.mock("../contexts/date-boundaries-context", () => {
     return { useDateBoundaries: () => boundaries };
 });
 vi.mock("../stores/thread-list-ui-store", () => {
@@ -189,6 +191,85 @@ describe("project chats while the project list is unavailable", () => {
 
         expect(titles(view, "Projects")).toBeUndefined();
         expect(titles(view, "Today")?.toSorted((x, y) => x.localeCompare(y))).toEqual(["In project", "Loose"]);
+    });
+});
+
+describe("date sections", () => {
+    const original = composite.threads.page;
+    const DAY = 86_400_000;
+
+    beforeEach(() => {
+        state.isPlaceholderData = false;
+        state.projects = [];
+        state.projectsAnswered = true;
+        Object.assign(boundaries, { sevenDaysAgo: NOW - 7 * DAY, thirtyDaysAgo: NOW - 30 * DAY, today: NOW - 6 * 3_600_000 });
+    });
+
+    afterEach(() => {
+        composite.threads.page = original;
+        Object.assign(boundaries, { sevenDaysAgo: 0, thirtyDaysAgo: 0, today: 0 });
+    });
+
+    it("buckets a chat by its last activity, not by when it was created", () => {
+        composite.threads.page = [
+            { _id: "a", _creationTime: 1, createdAt: NOW - 90 * DAY, lastReplyAt: NOW - 3_600_000, status: "active", title: "Old but replied" },
+            { _id: "b", _creationTime: 1, createdAt: NOW - 90 * DAY, lastUserMessageAt: NOW - 3 * DAY, status: "active", title: "Touched this week" },
+            { _id: "c", _creationTime: 1, createdAt: NOW - 2 * 3_600_000, status: "active", title: "New row, stale update" },
+            { _id: "d", _creationTime: 1, createdAt: NOW - 45 * DAY, status: "active", title: "Untouched" },
+            { _id: "e", _creationTime: 1, createdAt: NOW - 15 * DAY, status: "active", title: "Mid month" },
+        ] as never;
+        const view = groupsFor();
+
+        expect(titles(view, "Today")).toEqual(["Old but replied", "New row, stale update"]);
+        expect(titles(view, "Last 7 days")).toEqual(["Touched this week"]);
+        expect(titles(view, "Last month")).toEqual(["Mid month"]);
+        expect(titles(view, "Older")).toEqual(["Untouched"]);
+    });
+
+    it("keeps a chat in its old group when it is only organised: reordered, unpinned or its settings changed", () => {
+        composite.threads.page = [
+            {
+                _id: "a",
+                _creationTime: 1,
+                createdAt: NOW - 90 * DAY,
+                lastReplyAt: NOW - 40 * DAY,
+                order: 1,
+                status: "active",
+                title: "Reordered",
+                updatedAt: NOW,
+            },
+            {
+                _id: "b",
+                _creationTime: 1,
+                createdAt: NOW - 20 * DAY,
+                lastReplyAt: NOW - 15 * DAY,
+                status: "active",
+                title: "Unpinned",
+                updatedAt: NOW - 60_000,
+            },
+        ] as never;
+        const view = groupsFor();
+
+        expect(titles(view, "Older")).toEqual(["Reordered"]);
+        expect(titles(view, "Last month")).toEqual(["Unpinned"]);
+        expect(titles(view, "Today")).toBeUndefined();
+    });
+
+    it("puts the people of a shared chat on its node, and none on a chat without", () => {
+        composite.threads.page = [
+            { _id: "a", _creationTime: 1, createdAt: NOW, status: "active", title: "Shared" },
+            { _id: "b", _creationTime: 1, createdAt: NOW, status: "active", title: "Private" },
+        ] as never;
+        (composite as Record<string, unknown>).participants = [{ count: 2, people: [{ name: "Ada", userId: "u1" }], threadId: "a" }];
+
+        try {
+            const today = groupsFor().find((group) => group.title === "Today");
+
+            expect(today?.threads.find((thread) => thread.title === "Shared")?.participants?.count).toBe(2);
+            expect(today?.threads.find((thread) => thread.title === "Private")?.participants).toBeUndefined();
+        } finally {
+            delete (composite as Record<string, unknown>).participants;
+        }
     });
 });
 
@@ -459,5 +540,57 @@ describe("node identity across rebuilds", () => {
 
         expect(shareCalls.count).toBe(1);
         expect(nodesOf(result.current.threadGroups).get("c")?.status).toBe("running");
+    });
+});
+
+describe("search hits linked to a pull request", () => {
+    afterEach(() => {
+        composite.relationships = [];
+    });
+
+    it("lists a linked branch first as its own row, even under a parent the search also found, and only once", () => {
+        // `child` is a branch of `parent`; both match, and only `child` is linked to the pull request.
+        composite.relationships = [{ branchPoint: 0, parentThreadId: "parent", threadId: "child" }] as never;
+        const searchResults = {
+            page: [
+                { _creationTime: NOW, _id: "parent", createdAt: NOW, status: "active", title: "Parent 42" },
+                {
+                    _creationTime: NOW,
+                    _id: "child",
+                    createdAt: NOW,
+                    linkedPullRequest: { number: 42, repository: "octo/hello" },
+                    status: "active",
+                    title: "Branch",
+                },
+            ],
+        };
+        const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "42", "threads", undefined, [], searchResults, undefined));
+        const [group] = result.current.threadGroups;
+
+        expect(group?.threads.map((thread) => thread.threadId)).toStrictEqual(["child", "parent"]);
+        expect(group?.threads[0]?.linkedPullRequest).toStrictEqual({ number: 42, repository: "octo/hello" });
+        expect(group?.threads[1]).toMatchObject({ children: [] });
+    });
+});
+
+describe("the order of linked search hits", () => {
+    it("keeps the order the search gave them, newest link first, over the threads' own ages", () => {
+        const linked = { number: 7, repository: "octo/hello" };
+        const searchResults = {
+            page: [
+                {
+                    _creationTime: NOW - 60_000,
+                    _id: "older-thread",
+                    createdAt: NOW - 60_000,
+                    linkedPullRequest: linked,
+                    status: "active",
+                    title: "Linked last week",
+                },
+                { _creationTime: NOW, _id: "newer-thread", createdAt: NOW, linkedPullRequest: linked, status: "active", title: "Linked long ago" },
+            ],
+        };
+        const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "7", "threads", undefined, [], searchResults, undefined));
+
+        expect(result.current.threadGroups[0]?.threads.map((thread) => thread.threadId)).toStrictEqual(["older-thread", "newer-thread"]);
     });
 });

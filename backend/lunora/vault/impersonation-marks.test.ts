@@ -298,6 +298,7 @@ describe("Keep as mine", () => {
         systemContextKinds({
             bot: { instructionsByImpersonator: pieces.bot === true },
             knowledge: false,
+            learnedProcedures: false,
             memories: false,
             personalization: true,
             personalizationByImpersonator: pieces.personalization,

@@ -32,6 +32,16 @@ export interface ChangePasswordCardProperties {
 
 type ChangePasswordCardContentProperties = Omit<ChangePasswordCardProperties, "skipHook">;
 
+/** A field's place while the accounts load, laid out as its row. Not a `SettingsRow`: that makes the title a heading, and a heading with only a skeleton in it is empty. */
+const LoadingRow = ({ className }: { className?: string }) => (
+    <div className="not-first:border-border/50 @container/settings-row py-3 not-first:border-t">
+        <div className="flex flex-col gap-3 @lg/settings-row:grid @lg/settings-row:grid-cols-[minmax(0,1fr)_auto] @lg/settings-row:items-center @lg/settings-row:gap-8">
+            <Skeleton className={cn("h-4 w-32", className)} />
+            <Skeleton className={cn("h-9 w-full @lg/settings-row:w-72", className)} />
+        </div>
+    </div>
+);
+
 const ChangePasswordCardContent = ({
     accounts,
     className,
@@ -258,21 +268,10 @@ const ChangePasswordCardContent = ({
                     <CardContent className={classNames?.content}>
                         {isPending || !accounts ? (
                             <>
-                                <SettingsRow
-                                    control={<Skeleton className={cn("h-9 w-full @lg/settings-row:w-72", classNames?.skeleton)} />}
-                                    title={<Skeleton className={cn("h-4 w-32", classNames?.skeleton)} />}
-                                />
-                                <SettingsRow
-                                    control={<Skeleton className={cn("h-9 w-full @lg/settings-row:w-72", classNames?.skeleton)} />}
-                                    title={<Skeleton className={cn("h-4 w-32", classNames?.skeleton)} />}
-                                />
+                                <LoadingRow className={classNames?.skeleton} />
+                                <LoadingRow className={classNames?.skeleton} />
 
-                                {confirmPasswordEnabled && (
-                                    <SettingsRow
-                                        control={<Skeleton className={cn("h-9 w-full @lg/settings-row:w-72", classNames?.skeleton)} />}
-                                        title={<Skeleton className={cn("h-4 w-32", classNames?.skeleton)} />}
-                                    />
-                                )}
+                                {confirmPasswordEnabled && <LoadingRow className={classNames?.skeleton} />}
                             </>
                         ) : (
                             <>

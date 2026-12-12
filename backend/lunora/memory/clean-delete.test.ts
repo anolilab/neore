@@ -13,7 +13,10 @@ import schema from "../schema";
 import { BATCH } from "../gdpr/batch";
 import { deleteUserMemoryReflectionData } from "./gdpr";
 import {
+    clearAllMemoriesOf,
+    clearAllUserMemories,
     deleteMemory,
+    getMemoryStats,
     linkMemoryEmbeddings,
     noteMemoryCleanupFailure,
     retryMemoryVectorDelete,
@@ -25,6 +28,11 @@ import {
     sweepMemoryCleanups,
 } from "./functions";
 import { applyReflectionOps, saveMemoryDigest } from "./reflection";
+import { bringBackMemory, listRetiredMemories } from "./retired";
+import { RETIRED_VECTORS_PAGE, stepRetiredMemoryVectors, sweepRetiredMemoryVectors } from "./retired-vectors";
+import { cronsLogger } from "../lib/logger";
+import { runInShard } from "../lib/shard-context";
+import { runShardHousekeeping } from "../lib/shard-housekeeping";
 
 const { registry, sessionFrom } = vi.hoisted(() => {
     return {
@@ -111,6 +119,9 @@ beforeAll(async () => {
 
     registry.set("memory_functions:stepMemoryCleanup", functions.stepMemoryCleanup);
     registry.set("memory_functions:noteMemoryCleanupFailure", functions.noteMemoryCleanupFailure);
+    registry.set("memory_functions:clearMemoriesBatch", functions.clearMemoriesBatch);
+    registry.set("memory_functions:countMemoriesToClear", functions.countMemoriesToClear);
+    registry.set("memory_retired_vectors:sweepRetiredMemoryVectors", sweepRetiredMemoryVectors);
 });
 
 beforeEach(() => {
@@ -127,13 +138,19 @@ afterEach(() => {
 
 describe("a retired row loses its vector", () => {
     it("drops the old row's vector when a newer statement supersedes it, and keeps the row", async () => {
+        const supersededAt = Date.UTC(2026, 10, 28, 12);
         const old = await seed("likes tea");
+
+        vi.useFakeTimers({ now: supersededAt, toFake: ["Date"] });
+
         const next = await supersede(old.memoryId, "likes green tea");
 
         const row = await rowOf(old.memoryId);
 
         expect(row).not.toBeNull();
         expect(row?.supersededBy).toBe(next);
+        expect(row).toMatchObject({ retiredReason: "revised" });
+        expect(row?.retiredAt).toBe(supersededAt);
         expect(row?.embeddingId).toBeUndefined();
         expect(await vectorExists(old.embeddingId)).toBe(false);
     });
@@ -151,17 +168,26 @@ describe("a retired row loses its vector", () => {
         )) as Id<"memories">[];
 
         expect(saved).toBeDefined();
-        expect(await supersededByOf(a.memoryId)).toBe(a.memoryId);
+        // Each original points at the summary it went into, so deleting the summary erases it with it.
+        expect(await supersededByOf(a.memoryId)).toBe(saved);
+        expect(await rowOf(a.memoryId)).toMatchObject({ retiredReason: "compressed" });
         expect(await vectorExists(a.embeddingId)).toBe(false);
         expect(await vectorExists(b.embeddingId)).toBe(false);
     });
 
-    it("drops the vector of a row reflection expires, and of one it merges away or promotes", async () => {
+    it("drops the vector of a row reflection expires, and of one it merges away or promotes, and says why each went", async () => {
         const expired = await seed("in Lisbon until 2026-09-20");
         const kept = await seed("lives in Porto");
         const absorbed = await seed("lives in porto city");
         const sourceA = await seed("runs on Mondays");
         const sourceB = await seed("runs on Fridays");
+        const lapsed = await seed("in Rome until 2020-01-01");
+        const merged = await seed("lives in Porto, Portugal");
+        const restated = await seed("lives in Porto these days");
+
+        await run(async (ctx) => {
+            await ctx.db.patch("memories", lapsed.memoryId, { validUntil: "2020-01-01" });
+        });
 
         await run(
             async (ctx) =>
@@ -171,6 +197,9 @@ describe("a retired row loses its vector", () => {
                         ops: [
                             { byMemoryId: expired.memoryId, kind: "supersede", memoryId: expired.memoryId },
                             { byMemoryId: kept.memoryId, kind: "supersede", memoryId: absorbed.memoryId },
+                            { byMemoryId: lapsed.memoryId, expiredOn: "2026-11-28", kind: "supersede", memoryId: lapsed.memoryId },
+                            { byMemoryId: kept.memoryId, kind: "supersede", memoryId: merged.memoryId, merge: true },
+                            { byMemoryId: kept.memoryId, duplicate: true, kind: "supersede", memoryId: restated.memoryId },
                             {
                                 confidence: 80,
                                 importance: 50,
@@ -189,6 +218,10 @@ describe("a retired row loses its vector", () => {
             expect(await supersededByOf(retired.memoryId)).toBeDefined();
             expect(await vectorExists(retired.embeddingId)).toBe(false);
         }
+
+        const rows = await Promise.all([expired, absorbed, lapsed, merged, restated, sourceA].map(async ({ memoryId }) => await rowOf(memoryId)));
+
+        expect(rows.map((row) => row?.retiredReason)).toStrictEqual(["decayed", "contradicted", "expired", "merged", "duplicate", "merged"]);
 
         expect(await vectorExists(kept.embeddingId)).toBe(true);
     });
@@ -355,6 +388,33 @@ describe("deleting a memory", () => {
         expect(await cleanups()).toHaveLength(0);
     });
 
+    it("keeps a long chain's leftovers out of the retired list and out of a bring-back until the follow-up erases them", async () => {
+        const origin = await seed("version 0");
+        let newest = origin.memoryId;
+
+        // 106 versions, each revised into the next: more than one delete write (100) reaches.
+        for (let index = 1; index <= 105; index += 1) {
+            newest = await supersede(newest, `version ${index}`);
+        }
+
+        await asOwner().mutation(deleteMemory as never, { memoryId: newest } as never);
+
+        // The oldest versions are still there, each pointing at a newer one, and the chain ends at a deleted memory.
+        expect(await rowOf(origin.memoryId)).not.toBeNull();
+
+        const { page } = (await asOwner().query(listRetiredMemories as never, { paginationOpts: { cursor: null, numItems: 50 } } as never)) as {
+            page: unknown[];
+        };
+
+        expect(page).toHaveLength(0);
+        await expect(asOwner().mutation(bringBackMemory as never, { memoryId: origin.memoryId } as never)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+        // Refused without a write: the link the follow-up finds it by is still there, so the follow-up erases every version.
+        await runCleanup(continuationJobs()[0]?.args);
+
+        expect(await memoryCount()).toBe(0);
+    });
+
     it("keeps the summary of a digest saved after the delete while a long chain goes on", async () => {
         const START = 1_800_000_000_000;
 
@@ -370,7 +430,7 @@ describe("deleting a memory", () => {
         await asOwner().mutation(deleteMemory as never, { memoryId: newest } as never);
 
         // A digest the reflection saves after the delete, before the rest of the chain is erased.
-        const fresh = await insertDigest([], "Learned that you like jasmine tea.", START + 1000);
+        const fresh = await insertDigest([], "Learned that you like jasmine tea.", START + 1000, []);
 
         vi.setSystemTime(START + 60_000);
         await runCleanup(continuationJobs()[0]?.args);
@@ -383,12 +443,365 @@ describe("deleting a memory", () => {
 
         expect(digest?.summary).toBe("Learned that you like jasmine tea.");
     });
+
+    it("takes a row a later step deletes out of a digest saved mid-chain, and keeps the summary of one that never listed it", async () => {
+        const START = 1_800_000_000_000;
+
+        vi.useFakeTimers({ now: START, toFake: ["Date"] });
+
+        const origin = await seed("version 0");
+        const versions = [origin.memoryId];
+
+        for (let index = 1; index <= 105; index += 1) {
+            versions.push(await supersede(versions.at(-1)!, `version ${index}`));
+        }
+
+        const { memoryId: unrelated } = await seed("likes hiking");
+
+        await asOwner().mutation(deleteMemory as never, { memoryId: versions.at(-1) } as never);
+
+        // The first write reached 100 older versions; versions 0 to 4 wait for the next step. Reflection saves a digest from
+        // one of them meanwhile, and another that lists only an unrelated memory.
+        expect(await rowOf(versions[2]!)).not.toBeNull();
+
+        const quoting = await insertDigest(
+            [
+                { memory: "version 2", memoryId: versions[2]!, type: "preference" },
+                { memory: "likes hiking", memoryId: unrelated, type: "preference" },
+            ],
+            "Learned version 2.",
+            START + 1000,
+            [versions[2]!, unrelated],
+        );
+        const other = await insertDigest([{ memory: "likes hiking", memoryId: unrelated, type: "preference" }], "Learned that you like hiking.", START + 2000, [
+            unrelated,
+        ]);
+
+        vi.setSystemTime(START + 60_000);
+        await runCleanup(continuationJobs()[0]?.args);
+
+        expect(await memoryCount()).toBe(1);
+
+        const quoted = await run(async (ctx) => await ctx.db.get("memoryDigests", quoting));
+        const kept = await run(async (ctx) => await ctx.db.get("memoryDigests", other));
+
+        expect(quoted?.learned).toStrictEqual([{ memory: "likes hiking", memoryId: unrelated, type: "preference" }]);
+        expect(quoted?.summary).not.toBe("Learned version 2.");
+        expect(kept?.summary).toBe("Learned that you like hiking.");
+    });
+
+    /**
+     * Deletes the newest of 106 versions, so versions 0 to 4 wait for the next step, saves the digests `digests` writes
+     * meanwhile, and runs that step. A digest saved after the delete began is pruned only by the follow-up's own pass.
+     */
+    const deleteWithDigestsMidChain = async (
+        digests: (versions: Id<"memories">[], hiking: { memory: string; memoryId: string; type: string }[]) => Promise<Id<"memoryDigests">[]>,
+    ) => {
+        const START = 1_800_000_000_000;
+
+        vi.useFakeTimers({ now: START, toFake: ["Date"] });
+
+        const origin = await seed("version 0");
+        const versions = [origin.memoryId];
+
+        for (let index = 1; index <= 105; index += 1) {
+            versions.push(await supersede(versions.at(-1)!, `version ${index}`));
+        }
+
+        const { memoryId: unrelated } = await seed("likes hiking");
+        const hiking = [{ memory: "likes hiking", memoryId: unrelated, type: "preference" }];
+
+        await asOwner().mutation(deleteMemory as never, { memoryId: versions.at(-1) } as never);
+
+        const ids = await digests(versions, hiking);
+
+        vi.setSystemTime(START + 60_000);
+        await runCleanup(continuationJobs()[0]?.args);
+
+        return { hiking, rows: await Promise.all(ids.map(async (id) => await run(async (ctx) => await ctx.db.get("memoryDigests", id)))) };
+    };
+
+    it("drops the summary of a digest saved mid-chain that was written from a row a later step deletes, without listing it", async () => {
+        const { hiking, rows } = await deleteWithDigestsMidChain(async (versions, entries) => [
+            // A merge put version 2 in this summary without listing it.
+            await insertDigest(entries, "Merged version 2 into your hiking notes.", 1_800_000_001_000, [versions[2]!, entries[0]!.memoryId]),
+        ]);
+
+        expect(rows[0]?.learned).toStrictEqual(hiking);
+        expect(rows[0]?.summary).toBe("");
+    });
+
+    it("drops the summary of a digest saved mid-chain without its sources, though it lists none of the deleted rows", async () => {
+        const { hiking, rows } = await deleteWithDigestsMidChain(async (_versions, entries) => [
+            await insertDigest(entries, "Learned that you like hiking.", 1_800_000_001_000),
+        ]);
+
+        // No sources to go by: it fails closed.
+        expect(rows[0]?.learned).toStrictEqual(hiking);
+        expect(rows[0]?.summary).toBe("");
+    });
+});
+
+describe("clearing all memories", () => {
+    /** `count` retired rows (each retired by itself, as a decay leaves it) and three active ones with a vector each. */
+    const seedHistory = async (count: number) => {
+        const withVectors = [await seed("likes tea"), await seed("lives in Berlin"), await seed("works nights")];
+
+        await run(async (ctx) => {
+            for (let index = 0; index < count; index += 1) {
+                const id = await ctx.db.insert("memories", {
+                    memory: `faded ${String(index)}`,
+                    retiredAt: 1000 + index,
+                    retiredReason: "decayed",
+                    type: "activity",
+                    userId: OWNER,
+                });
+
+                await ctx.db.patch("memories", id, { supersededBy: id });
+            }
+        });
+        await insertDigest([], "a digest", 1000);
+
+        return withVectors;
+    };
+
+    it("removes 1,200 retired memories and the active ones in one call, vectors and digests too", async () => {
+        const withVectors = await seedHistory(1200);
+
+        const result = await asOwner().action(clearAllUserMemories as never, {} as never);
+        const digests = await run(async (ctx) => await ctx.db.query("memoryDigests").collect());
+
+        expect(result).toStrictEqual({ deleted: 1203, done: true, left: 0 });
+        expect(await memoryCount()).toBe(0);
+        expect(digests).toHaveLength(0);
+        // Nothing is left behind for later: no record, nothing hidden.
+        expect(await cleanupCount()).toBe(0);
+
+        for (const { embeddingId } of withVectors) {
+            expect(await vectorExists(embeddingId)).toBe(false);
+        }
+    });
+
+    it("keeps a memory learned after the clear began", async () => {
+        vi.useFakeTimers({ now: Date.UTC(2026, 10, 28, 12), toFake: ["Date"] });
+
+        await seedHistory(600);
+
+        let learned: Id<"memories"> | undefined;
+        let writes = 0;
+
+        const result = await harness.action(
+            async (ctx) =>
+                await clearAllMemoriesOf(
+                    {
+                        runMutation: async (reference: never, args: never) => {
+                            const batch = await ctx.runMutation(reference, args);
+
+                            writes += 1;
+
+                            // Learned between the first write and the next, a second after the clear began.
+                            if (writes === 1) {
+                                vi.setSystemTime(Date.UTC(2026, 10, 28, 12, 0, 1));
+                                const seeded = await seed("learned meanwhile");
+
+                                learned = seeded.memoryId;
+                            }
+
+                            return batch;
+                        },
+                        runQuery: ctx.runQuery,
+                    } as never,
+                    OWNER,
+                ),
+        );
+
+        expect(result).toMatchObject({ deleted: 603, done: true });
+        expect(await memoryCount()).toBe(1);
+        expect(await rowOf(learned as Id<"memories">)).toMatchObject({ memory: "learned meanwhile" });
+    });
+
+    it("still deletes a memory whose type changed behind the walk, and says done only once none is left", async () => {
+        await seedHistory(1200);
+
+        // An active memory, read in the walk's last type, edited after the first write into the type the walk has passed.
+        const [moved] = await run(
+            async (ctx) =>
+                await ctx.db
+                    .query("memories")
+                    .withIndex("by_userId_type", (q) => q.eq("userId", OWNER).eq("type", "preference"))
+                    .take(1),
+        );
+        let writes = 0;
+
+        const result = await harness.action(
+            async (ctx) =>
+                await clearAllMemoriesOf(
+                    {
+                        runMutation: async (reference: never, args: never) => {
+                            const batch = await ctx.runMutation(reference, args);
+
+                            writes += 1;
+
+                            if (writes === 1) {
+                                await run(async (inner) => await inner.db.patch("memories", moved?._id as Id<"memories">, { type: "activity" }));
+                            }
+
+                            return batch;
+                        },
+                        runQuery: ctx.runQuery,
+                    } as never,
+                    OWNER,
+                ),
+        );
+
+        expect(result).toStrictEqual({ deleted: 1203, done: true, left: 0 });
+        expect(await rowOf(moved?._id as Id<"memories">)).toBeNull();
+        expect(await memoryCount()).toBe(0);
+    });
+
+    it("deletes a digest written while the clear runs: it may still quote a deleted memory", async () => {
+        await seedHistory(600);
+
+        let writes = 0;
+
+        const result = await harness.action(
+            async (ctx) =>
+                await clearAllMemoriesOf(
+                    {
+                        runMutation: async (reference: never, args: never) => {
+                            const batch = await ctx.runMutation(reference, args);
+
+                            writes += 1;
+
+                            if (writes === 1) {
+                                await insertDigest([], "written during the clear", Date.now() + 60_000);
+                            }
+
+                            return batch;
+                        },
+                        runQuery: ctx.runQuery,
+                    } as never,
+                    OWNER,
+                ),
+        );
+        const digests = await run(async (ctx) => await ctx.db.query("memoryDigests").collect());
+
+        expect(result).toMatchObject({ done: true });
+        expect(digests).toHaveLength(0);
+    });
+
+    it("counts the digests a stopped clear left, so Clear all stays offered with no memory left, and a second call finishes", async () => {
+        await seed("likes tea");
+
+        for (let index = 0; index < 600; index += 1) {
+            await insertDigest([], `digest ${String(index)}`, 1000 + index);
+        }
+
+        let writes = 0;
+        const result = await harness.action(
+            async (ctx) =>
+                await clearAllMemoriesOf(
+                    {
+                        runMutation: async (reference: never, args: never) => {
+                            writes += 1;
+
+                            if (writes === 2) {
+                                throw new Error("write refused");
+                            }
+
+                            return await ctx.runMutation(reference, args);
+                        },
+                        runQuery: ctx.runQuery,
+                    } as never,
+                    OWNER,
+                ),
+        );
+
+        // The memory went with the first write; 100 digests are left, and they count.
+        expect(result).toStrictEqual({ deleted: 1, done: false, left: 100 });
+
+        const stats = (await asOwner().query(getMemoryStats as never, {} as never)) as { hasDigests: boolean; retired: number; total: number };
+
+        expect(stats).toMatchObject({ hasDigests: true, retired: 0, total: 0 });
+        expect(await asOwner().action(clearAllUserMemories as never, {} as never)).toMatchObject({ done: true });
+
+        const digests = await run(async (ctx) => await ctx.db.query("memoryDigests").collect());
+
+        expect(digests).toHaveLength(0);
+    });
+
+    it("leaves what a failed write did not reach listed, with Clear all still offered, and a second call finishes", async () => {
+        await seedHistory(1200);
+
+        let writes = 0;
+        const result = await harness.action(
+            async (ctx) =>
+                await clearAllMemoriesOf(
+                    {
+                        runMutation: async (reference: never, args: never) => {
+                            writes += 1;
+
+                            if (writes === 2) {
+                                throw new Error("write refused");
+                            }
+
+                            return await ctx.runMutation(reference, args);
+                        },
+                        runQuery: ctx.runQuery,
+                    } as never,
+                    OWNER,
+                ),
+        );
+
+        expect(result).toStrictEqual({ deleted: 500, done: false, left: 703 });
+        expect(memoryLogger.warn).toHaveBeenCalledWith(expect.stringContaining("clear all"), expect.any(Error));
+
+        // Nothing is hidden meanwhile: the rest is listed, and the stats still offer Clear all for it.
+        const stats = (await asOwner().query(getMemoryStats as never, {} as never)) as { capped: boolean; retired: number; total: number };
+        const retiredPage = (await asOwner().query(listRetiredMemories as never, { paginationOpts: { cursor: null, numItems: 50 } } as never)) as {
+            page: unknown[];
+        };
+
+        expect(stats.total + stats.retired).toBe(703);
+        expect(stats.capped).toBe(false);
+        expect(retiredPage.page.length).toBeGreaterThan(0);
+
+        expect(await asOwner().action(clearAllUserMemories as never, {} as never)).toMatchObject({ deleted: 703, done: true });
+        expect(await memoryCount()).toBe(0);
+    });
+
+    it("says the count is capped when the stats read stops at 2,000 rows", async () => {
+        await seedHistory(2100);
+
+        const stats = (await asOwner().query(getMemoryStats as never, {} as never)) as {
+            capped: boolean;
+            retired: number;
+            retiredCapped: boolean;
+            total: number;
+        };
+
+        expect(stats.capped).toBe(true);
+        expect(stats.retiredCapped).toBe(true);
+        expect(stats.total + stats.retired).toBe(2000);
+    });
 });
 
 const STATS = { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 0, promoted: 0, retired: 0 };
 
-const insertDigest = async (learned: { memory: string; memoryId: string; type: string }[], summary: string, createdAt: number) =>
-    await run(async (ctx) => await ctx.db.insert("memoryDigests", { createdAt, learned, localDay: "2026-09-24", stats: STATS, summary, userId: OWNER }));
+/** A stored digest; `sourceIds` absent is one saved before its sources were stored. */
+const insertDigest = async (learned: { memory: string; memoryId: string; type: string }[], summary: string, createdAt: number, sourceIds?: string[]) =>
+    await run(
+        async (ctx) =>
+            await ctx.db.insert("memoryDigests", {
+                createdAt,
+                learned,
+                localDay: "2026-09-24",
+                stats: STATS,
+                summary,
+                userId: OWNER,
+                ...(sourceIds !== undefined && { sourceIds }),
+            }),
+    );
 
 const cleanups = async () => await run(async (ctx) => await ctx.db.query("memoryCleanups").collect());
 const cleanupCount = async () => {
@@ -442,7 +855,27 @@ const seedChain = async (count: number): Promise<{ cleanupId: Id<"memoryCleanups
 const sweep = async () => await run(async (ctx) => await ctx.runMutation(sweepMemoryCleanups as never, {} as never));
 
 describe("a digest summary after a delete", () => {
-    it("drops the summary of every digest of the user, whatever it lists and whenever it was written", async () => {
+    it("keeps the summary of a digest whose sources do not include the deleted memory", async () => {
+        const gone = await seed("likes tea");
+        const other = await seed("owns a bike");
+        const bike = [{ memory: "owns a bike", memoryId: other.memoryId, type: "preference" }];
+        const unrelated = await insertDigest(bike, "You own a bike.", 1, [other.memoryId]);
+        const quoting = await insertDigest(bike, "Merged your tea notes.", 2, [other.memoryId, gone.memoryId]);
+
+        await asOwner().mutation(deleteMemory as never, { memoryId: gone.memoryId } as never);
+
+        const [unrelatedRow, quotingRow] = await Promise.all([
+            run(async (ctx) => await ctx.db.get("memoryDigests", unrelated)),
+            run(async (ctx) => await ctx.db.get("memoryDigests", quoting)),
+        ]);
+
+        expect(unrelatedRow?.summary).toBe("You own a bike.");
+        // Listed nowhere, but written from it.
+        expect(quotingRow?.summary).toBe("");
+        expect(quotingRow?.learned).toStrictEqual(bike);
+    });
+
+    it("drops the summary of every digest saved without its sources, whatever it lists and whenever it was written", async () => {
         const unrelated = await insertDigest([], "Learned that you drink coffee.", 1);
         const first = await seed("likes tea");
         const second = await supersede(first.memoryId, "likes green tea");
@@ -572,7 +1005,7 @@ describe("saving a digest while a memory is deleted", () => {
         const retired = await seed("likes coffee");
         const next = await seed("likes espresso");
 
-        await run(async (ctx) => await supersedeMemory(ctx as never, retired.memoryId, next.memoryId, Date.now()));
+        await run(async (ctx) => await supersedeMemory(ctx as never, retired.memoryId, next.memoryId, Date.now(), "revised"));
         await asOwner().mutation(deleteMemory as never, { memoryId: gone.memoryId } as never);
 
         await run(
@@ -648,6 +1081,36 @@ describe("saving a digest while a memory is deleted", () => {
 
         expect(digest?.summary).toBe("You own a bike.");
     });
+
+    it("stores the sources the summary was written from, and none past the check's cap", async () => {
+        const kept = await seed("owns a bike");
+        const save = async (sourceIds: string[], localDay: string) =>
+            await run(
+                async (ctx) =>
+                    await ctx.runMutation(
+                        saveMemoryDigest as never,
+                        {
+                            learned: [{ memory: "owns a bike", memoryId: kept.memoryId, type: "preference" }],
+                            localDay,
+                            sourceIds,
+                            stats: STATS,
+                            summary: "You own a bike.",
+                            userId: OWNER,
+                        } as never,
+                    ),
+            );
+
+        await save([kept.memoryId], "2026-09-24");
+        // Past the cap the save checks only a part: a stored list would miss the rest, so none is stored.
+        await save([kept.memoryId, ...Array.from({ length: 200 }, (_, index) => `source-${String(index)}`)], "2026-09-25");
+
+        const digests = await run(async (ctx) => await ctx.db.query("memoryDigests").collect());
+        const byDay = new Map(digests.map((digest) => [digest.localDay, digest]));
+
+        expect(byDay.get("2026-09-24")?.sourceIds).toStrictEqual([kept.memoryId]);
+        expect(byDay.get("2026-09-25")).toBeDefined();
+        expect(byDay.get("2026-09-25")?.sourceIds).toBeUndefined();
+    });
 });
 
 describe("a vector delete that cannot be retried", () => {
@@ -668,7 +1131,7 @@ describe("a vector delete that cannot be retried", () => {
                 },
             });
 
-            await supersedeMemory(lost, old.memoryId, next.memoryId, Date.now());
+            await supersedeMemory(lost, old.memoryId, next.memoryId, Date.now(), "revised");
         });
 
         expect(await supersededByOf(old.memoryId)).toBe(next.memoryId);
@@ -835,7 +1298,7 @@ describe("a cleanup step that fails", () => {
         const next = await seed("likes green tea");
 
         vi.mocked(deleteVectorRow).mockRejectedValueOnce(new Error("vector index unavailable"));
-        await run(async (ctx) => await supersedeMemory(ctx as never, old.memoryId, next.memoryId, Date.now()));
+        await run(async (ctx) => await supersedeMemory(ctx as never, old.memoryId, next.memoryId, Date.now(), "revised"));
 
         const [record] = await cleanups();
         const cleanupId = record?._id as Id<"memoryCleanups">;
@@ -981,7 +1444,7 @@ describe("a cleanup step that fails", () => {
         const next = await seed("likes green tea");
 
         vi.mocked(deleteVectorRow).mockRejectedValueOnce(new Error("vector index unavailable"));
-        await run(async (ctx) => await supersedeMemory(ctx as never, old.memoryId, next.memoryId, Date.now()));
+        await run(async (ctx) => await supersedeMemory(ctx as never, old.memoryId, next.memoryId, Date.now(), "revised"));
 
         const [record] = await cleanups();
 
@@ -1028,7 +1491,7 @@ describe("erasing an account", () => {
         const next = await seed("likes green tea");
 
         vi.mocked(deleteVectorRow).mockRejectedValueOnce(new Error("vector index unavailable"));
-        await run(async (ctx) => await supersedeMemory(ctx as never, old.memoryId, next.memoryId, Date.now()));
+        await run(async (ctx) => await supersedeMemory(ctx as never, old.memoryId, next.memoryId, Date.now(), "revised"));
         expect(await cleanups()).toHaveLength(1);
 
         const result: any = await run(async (ctx) => await ctx.runMutation(deleteUserMemoryReflectionData, { userId: OWNER }));
@@ -1043,7 +1506,7 @@ describe("erasing an account", () => {
         const next = await seed("likes green tea");
 
         vi.mocked(deleteVectorRow).mockRejectedValueOnce(new Error("vector index unavailable"));
-        await run(async (ctx) => await supersedeMemory(ctx as never, old.memoryId, next.memoryId, Date.now()));
+        await run(async (ctx) => await supersedeMemory(ctx as never, old.memoryId, next.memoryId, Date.now(), "revised"));
         await run(
             async (ctx) =>
                 await ctx.db.insert("gdprRequests", {
@@ -1116,5 +1579,135 @@ describe("erasing an account", () => {
         expect(rounds).toBe(1);
         expect(embeddings.every((id) => tried.has(id))).toBe(true);
         expect(await cleanups()).toHaveLength(total);
+    });
+});
+
+describe("vectors of rows retired before retirement dropped them", () => {
+    const inShard = async <T>(body: (ctx: Ctx) => Promise<T>): Promise<T> => await runInShard(OWNER, async () => await harness.run(body));
+    const stepJobs = () => harness.scheduler.list().filter((job) => job.functionPath?.includes("stepRetiredMemoryVectors") === true);
+    let stepsRun = 0;
+
+    /** The shard housekeeping run, then every backfill step it chains, as the scheduler would run them. */
+    const houseKeep = async () => {
+        await runInShard(OWNER, async () => await harness.action(async (ctx: any) => await ctx.runAction(runShardHousekeeping, {})));
+
+        while (stepJobs().length > stepsRun) {
+            const job = stepJobs()[stepsRun]!;
+
+            stepsRun += 1;
+            await inShard(async (ctx) => await ctx.runMutation(stepRetiredMemoryVectors as never, job.args as never));
+        }
+    };
+
+    /** `count` retired rows that still hold a vector, as rows retired before the fix left them, and one active row. */
+    const seedOldRetired = async (count: number) =>
+        await run(async (ctx) => {
+            const vector = Array.from({ length: 768 }, (_, index) => index / 768);
+            const current = await ctx.db.insert("memories", {
+                embeddingId: await ctx.db.insert("embeddings_768", { model: "m", table: "memories", userId: OWNER, vector }),
+                memory: "current",
+                type: "preference",
+                userId: OWNER,
+            });
+            const retired: { embeddingId: Id<"embeddings_768">; memoryId: Id<"memories"> }[] = [];
+
+            for (let index = 0; index < count; index += 1) {
+                const embeddingId = await ctx.db.insert("embeddings_768", { model: "m", table: "memories", userId: OWNER, vector });
+
+                retired.push({
+                    embeddingId,
+                    memoryId: await ctx.db.insert("memories", {
+                        embeddingId,
+                        memory: `old ${index}`,
+                        supersededBy: current,
+                        type: "preference",
+                        userId: OWNER,
+                    }),
+                });
+            }
+
+            return { current, retired };
+        });
+
+    beforeEach(() => {
+        stepsRun = 0;
+        vi.spyOn(cronsLogger, "error").mockImplementation(() => undefined);
+    });
+
+    it("drops every retired row's vector over several pages, keeps the rows and the active row's vector, then costs nothing", async () => {
+        const { current, retired } = await seedOldRetired(RETIRED_VECTORS_PAGE + 50);
+
+        await houseKeep();
+
+        const after = await run(async (ctx) => {
+            const rows = await Promise.all(retired.map(async ({ memoryId }) => await ctx.db.get("memories", memoryId)));
+            const vectors = await Promise.all(retired.map(async ({ embeddingId }) => await ctx.db.get("embeddings_768", embeddingId)));
+
+            return { kept: rows.filter((row) => row !== null && row.embeddingId === undefined).length, vectors: vectors.filter(Boolean).length };
+        });
+
+        expect(after).toStrictEqual({ kept: retired.length, vectors: 0 });
+        expect(await embeddingOf(current)).toBeDefined();
+        expect(stepsRun).toBe(2);
+
+        // A later housekeeping run of a finished shard schedules nothing.
+        await houseKeep();
+
+        expect(stepJobs()).toHaveLength(2);
+    });
+
+    it("writes nothing for a step delivered again, and resumes a dead chain from its place", async () => {
+        const { retired } = await seedOldRetired(RETIRED_VECTORS_PAGE + 1);
+
+        await inShard(async (ctx) => await ctx.runMutation(sweepRetiredMemoryVectors as never, {} as never));
+
+        const first = stepJobs()[0]!;
+
+        const events: [string, unknown][] = [];
+
+        await inShard(async (ctx: any) => {
+            vi.spyOn(ctx.log, "event").mockImplementation((...call: unknown[]) => {
+                events.push([call[0] as string, call[1]]);
+            });
+
+            return await ctx.runMutation(stepRetiredMemoryVectors as never, first.args as never);
+        });
+
+        // The progress of the backfill can be read from its log: a full page of retired rows, none of them left behind.
+        expect(events).toContainEqual(["memory.retired_vectors_swept", { done: false, read: RETIRED_VECTORS_PAGE, swept: RETIRED_VECTORS_PAGE - 1 }]);
+
+        // The first page is repeated: it is no longer the saved place, so it neither writes nor schedules.
+        await inShard(async (ctx) => await ctx.runMutation(stepRetiredMemoryVectors as never, first.args as never));
+
+        expect(stepJobs()).toHaveLength(2);
+
+        // The second step's job is lost: once its lease lapses, the next sweep starts it again from the saved place.
+        vi.useFakeTimers({ now: Date.now() + 2 * 60 * 60 * 1000, toFake: ["Date"] });
+        await inShard(async (ctx) => await ctx.runMutation(sweepRetiredMemoryVectors as never, {} as never));
+
+        expect(stepJobs()[2]?.args).toStrictEqual(stepJobs()[1]?.args);
+
+        await inShard(async (ctx) => await ctx.runMutation(stepRetiredMemoryVectors as never, stepJobs()[2]!.args as never));
+
+        expect(await vectorExists(retired.at(-1)!.embeddingId)).toBe(false);
+    });
+
+    it("stands down for an account being erased", async () => {
+        const { retired } = await seedOldRetired(3);
+
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("gdprRequests", {
+                    requestedAt: 1,
+                    requestType: "deletion",
+                    status: "processing",
+                    userEmail: "a@example.com",
+                    userId: OWNER,
+                }),
+        );
+        await houseKeep();
+
+        expect(stepJobs()).toHaveLength(0);
+        expect(await vectorExists(retired[0]!.embeddingId)).toBe(true);
     });
 });

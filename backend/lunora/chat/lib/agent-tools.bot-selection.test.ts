@@ -379,3 +379,71 @@ describe("buildAgentTools with a project's instruction files", () => {
         expect(closed).toStrictEqual([["client:Docs (renamed)", "client:mail"]]);
     });
 });
+
+describe("buildAgentTools with the owner's learned procedures", () => {
+    const listed = [{ _id: "p1", title: "Release the app" }];
+    const scopes = [{ botId: null, projectId: null }];
+    const offers = async (options: Partial<Parameters<typeof buildAgentTools>[1]> = {}): Promise<boolean> => {
+        const { tools } = await buildAgentTools(ctx(), {
+            model: "m",
+            organizationId: "org-1",
+            procedures: { listed, scopes },
+            searchMode: "web",
+            threadId: "thread-1",
+            userId: "owner",
+            ...options,
+        });
+
+        return Object.hasOwn(tools, "procedure_read");
+    };
+
+    it("offers procedure_read for listed procedures, and removes it as every other tool is removed", async () => {
+        expect(await offers()).toBe(true);
+        expect(await offers({ procedures: { listed: [], scopes } })).toBe(false);
+        expect(await offers({ procedures: undefined })).toBe(false);
+        // Never without a chat to check the read against.
+        expect(await offers({ threadId: undefined })).toBe(false);
+        expect(await offers({ skillTools: { disabledTools: ["procedure_read"] } })).toBe(false);
+
+        // A bot's pick of other tools keeps them; only naming it, or no tools at all, removes it.
+        selection = { allow: ["webSearch"], exclude: [] };
+
+        expect(await offers()).toBe(true);
+
+        selection = { exclude: ["procedure_read"] };
+
+        expect(await offers()).toBe(false);
+
+        selection = { allow: [], exclude: [] };
+
+        expect(await offers()).toBe(false);
+
+        selection = "fail";
+
+        expect(await offers()).toBe(false);
+
+        selection = null;
+        overrides = { "builtin:procedure_read": "off" };
+
+        expect(await offers()).toBe(false);
+
+        overrides = {};
+        cap = "off";
+
+        expect(await offers()).toBe(false);
+    });
+
+    it("keeps the tool over an empty list in a rebuild that names it, as a procedure gone since is answered as not found", async () => {
+        const { tools } = await buildAgentTools(ctx(), {
+            model: "m",
+            organizationId: "org-1",
+            procedures: { listed: [], scopes },
+            searchMode: "web",
+            snapshot: { mcpServerNames: [], toolNames: ["procedure_read"] },
+            threadId: "thread-1",
+            userId: "owner",
+        });
+
+        expect(Object.keys(tools)).toContain("procedure_read");
+    });
+});

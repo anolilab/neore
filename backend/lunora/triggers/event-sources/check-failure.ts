@@ -6,11 +6,17 @@
  */
 import { HttpError } from "../../lib/fetch-timeout";
 
-/** A failure of a check that has a cause the owner can cure. Anything else thrown by a check is transient. */
+/**
+ * A failure of a check that has a cause the owner can cure. Anything else thrown by a check is transient.
+ * `permanent`: no later check can succeed until the owner acts (a connection that was revoked), so the watcher pauses at once.
+ */
 export class EventCheckError extends Error {
-    public constructor(message: string, options?: ErrorOptions) {
+    public readonly permanent: boolean;
+
+    public constructor(message: string, options?: ErrorOptions & { permanent?: boolean }) {
         super(message, options);
         this.name = "EventCheckError";
+        this.permanent = options?.permanent === true;
     }
 }
 

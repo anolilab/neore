@@ -168,7 +168,7 @@ impl NonceSet {
 
 /// The backend<->desktop protocol this build reports in its signed manifest. It moves when the backend must treat an
 /// older app as outdated; it is NOT the desktop<->SSH-host wire version (`host::PROTOCOL_VERSION`).
-pub const BACKEND_PROTOCOL_VERSION: u32 = 3;
+pub const BACKEND_PROTOCOL_VERSION: u32 = 4;
 
 /// How far ahead of this computer's clock the backend's signing time must be before the clock is blamed.
 const CLOCK_SKEW_NOTICE_MS: u64 = 2 * 60 * 1000;

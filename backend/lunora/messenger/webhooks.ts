@@ -201,6 +201,7 @@ export const acceptInbound = async (
         connection,
         {
             chatId: message.chatId,
+            direct: message.direct === true,
             displayName: message.senderName,
             senderId: message.senderId,
             text: message.kind === "text" ? message.text : undefined,
@@ -211,6 +212,13 @@ export const acceptInbound = async (
 
     if (pairing !== "proceed") {
         return pairing === "just_paired" ? "just_paired" : "unpaired";
+    }
+
+    // The sender is verified (the paired contact). A one-to-one message in the paired chat marks the connection deliverable
+    // whatever follows: it is counted before the rate limits, since a message they refuse is as direct as one they let by, and
+    // before a `/memory`, which returns below.
+    if (message.direct === true && connection.direct !== true) {
+        await context.runMutation(internal.messenger.functions.markConnectionDirect, { chatId: message.chatId, connectionId: connection._id });
     }
 
     const tier = await context.runQuery(internal.messenger.functions.getOwnerRateLimitTier, { userId: connection.userId });

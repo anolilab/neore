@@ -109,11 +109,17 @@ export interface ThreadRelationship {
 }
 
 /** The sidebar's thread list: pinned, today, yesterday and older, plus one project thread. */
-export const threadList = (threads: Thread[] = Object.values(THREADS), relationships: ThreadRelationship[] = [], tags: ThreadList["tags"] = []): ThreadList => {
+export const threadList = (
+    threads: Thread[] = Object.values(THREADS),
+    relationships: ThreadRelationship[] = [],
+    tags: ThreadList["tags"] = [],
+    participants: ThreadList["participants"] = [],
+): ThreadList => {
     // A thread that expires is a temporary chat: the list reads those from their own page.
     const isTemporary = (item: Thread): boolean => (item as { expiresAt?: number }).expiresAt !== undefined;
 
     return {
+        participants,
         pinnedThreads: threads.filter((item) => item.pinnedAt !== undefined).map(listItem),
         relationships,
         tags,
@@ -156,6 +162,8 @@ interface ChatFixtureOptions {
     suggestions?: string[];
     /** Branches, nested under their parent in the sidebar. */
     relationships?: ThreadRelationship[];
+    /** Who else is in the chats the user shared, by thread id. */
+    participants?: ThreadList["participants"];
     /** The user's tags, which threads name in `tagIds`. */
     tags?: ThreadList["tags"];
     thread?: Thread;
@@ -173,7 +181,7 @@ export const chatFixtures = (options: ChatFixtureOptions = {}): LunoraFixture[] 
     const messages = options.messages ?? CONVERSATION;
 
     return [
-        lunora(api.chat.composite.getThreadListData, () => threadList(options.threads, options.relationships, options.tags)),
+        lunora(api.chat.composite.getThreadListData, () => threadList(options.threads, options.relationships, options.tags, options.participants)),
         lunora(api.projects.functions.listProjects, () => pageOf([]) as ReturnOf<typeof api.projects.functions.listProjects>),
         lunora(api.chat.functions.getThread, () => ownedBy(current)),
         lunora(api.chat.composite.getThreadWithData, () => {

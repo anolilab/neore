@@ -6,6 +6,7 @@ import { agentPromptKinds, type AgentPromptPieces, resumedSystemContext, type Sy
 const none: SystemContextPieces = {
     bot: null,
     knowledge: false,
+    learnedProcedures: false,
     memories: false,
     personalization: false,
     personalizationByImpersonator: false,
@@ -40,10 +41,19 @@ describe(systemContextKinds, () => {
         expect(safe(kinds)).toBe(false);
     });
 
+    it("names a project whose text another member may have written apart from the person's own, and neither is safe", () => {
+        expect(systemContextKinds({ ...none, project: true })).toContain("project");
+        expect(systemContextKinds({ ...none, project: true })).not.toContain("project-shared");
+        expect(systemContextKinds({ ...none, project: true, projectByOthers: true })).toContain("project-shared");
+        expect(systemContextKinds({ ...none, project: true, projectByOthers: true })).not.toContain("project");
+        expect(safe(systemContextKinds({ ...none, project: true, projectByOthers: true }))).toBe(false);
+    });
+
     it("names every other piece, and none of them is safe", () => {
         for (const pieces of [
             { memories: true },
             { knowledge: true },
+            { learnedProcedures: true },
             { project: true },
             { threadLanguage: true },
             { systemPrompt: "thread" as const },

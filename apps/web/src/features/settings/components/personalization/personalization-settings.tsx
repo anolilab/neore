@@ -22,6 +22,7 @@ import { useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import { trackEvent } from "@/lib/analytics";
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import LearnedProceduresSettings from "./learned-procedures-settings";
 import MemorySettings from "./memory-settings";
 
 const MAX_ABOUT_ME_LENGTH = 2000;
@@ -377,6 +378,8 @@ const PersonalizationSettings: FC = () => {
             />
 
             <MemorySettings />
+
+            <LearnedProceduresSettings />
 
             {onboardingCompleted && (
                 <SettingsCard

@@ -17,6 +17,9 @@
 
 import { Plural, useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import type { FollowUpInput } from "@neore/backend/follow-up-input";
+import { FOLLOW_UP_MIN_AHEAD_MS, parseFollowUpInstant } from "@neore/backend/follow-up-time";
+import { MIN_RECURRENCE_INTERVAL_MS } from "@neore/backend/triggers/cron";
 import type { ToolPart } from "@neore/chat-ui/types";
 import { resolveDeviceToolName } from "@neore/chat-ui/utils/device-tool-name";
 import { resolveMcpToolName } from "@neore/chat-ui/utils/mcp-tool-name";
@@ -24,12 +27,16 @@ import { Button } from "@neore/ui/components/button";
 import { useMutation } from "@tanstack/react-query";
 import { Check, Clock, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import type { FC, ReactNode } from "react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
+
+import FollowUpDetails, { readFollowUpInput } from "./follow-up-details";
+import { nextFiring, usableTimeZone } from "./follow-up-schedule";
 
 type Decision = "always" | "approve" | "deny" | "hour" | "today";
 
@@ -37,6 +44,10 @@ const TOOL_PREFIX_RE = /^tool-/;
 
 export interface ToolApprovalCardProps {
     approvalId: string | undefined;
+    /** Approve is held back (Deny stays) while the card cannot yet show in full what the person would approve. */
+    approveBlocked?: boolean;
+    /** Asked before an Approve is sent; `false` holds it back (the card has just refreshed what it shows, and needs another click). */
+    beforeApprove?: () => boolean;
     /** "Allow for 1 hour" / "for today": not for a device tool (approved again on the device), nor a sub-agent's request (refused). */
     canAllowForAPeriod: boolean;
     /** Shown in place of the raw input, when the request is better read as a list (the memories `forget` deletes). */
@@ -56,6 +67,8 @@ export interface ToolApprovalCardProps {
 /** The request and its answers, for a tool call in this thread or a sub-agent's. */
 export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
     approvalId,
+    approveBlocked = false,
+    beforeApprove,
     canAllowForAPeriod,
     details,
     heading,
@@ -75,6 +88,10 @@ export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
 
     const respond = (decision: Decision) => {
         if (!approvalId || !threadId) {
+            return;
+        }
+
+        if (decision === "approve" && beforeApprove?.() === false) {
             return;
         }
 
@@ -132,7 +149,7 @@ export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
 
             {isOwner && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                    <Button aria-label={t`Approve ${tool} once`} disabled={isDisabled} onClick={() => respond("approve")} size="sm">
+                    <Button aria-label={t`Approve ${tool} once`} disabled={isDisabled || approveBlocked} onClick={() => respond("approve")} size="sm">
                         <Check aria-hidden="true" />
                         {t`Approve`}
                     </Button>
@@ -189,6 +206,109 @@ const forgetEntries = (input: unknown): { key: string; text: string }[] => {
     });
 };
 
+/** The longest the card waits before it reads the time again. */
+const REFRESH_MAX_MS = 10 * 60_000;
+
+interface FollowUpApprovalProps {
+    approvalId: string | undefined;
+    followUp: FollowUpInput;
+    input: unknown;
+    isOwner: boolean;
+    threadId: string | undefined;
+    tool: string;
+}
+
+/**
+ * The card of a follow-up. Its times are shown in the person's own zone from their settings, so Approve waits until those have
+ * loaded: before that the card could only guess the zone. A loaded setting with no usable zone falls back to the browser's.
+ */
+const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, input, isOwner, threadId, tool }) => {
+    const { t } = useLingui();
+    const { data: settings, error, isError, refetch } = useUserSettings();
+    // The person's zone is known once settings have loaded, even when a later refresh failed: what is held is still theirs.
+    const settingsLoaded = settings !== undefined;
+    const refetchSettings = (): undefined => {
+        refetch().catch(() => undefined);
+    };
+    // The card shows the first run the approval will set, which is read at NOW and moves on while the card waits: the first firing that is
+    // far enough ahead (`nextFiring`), so a run that comes within the minimum interval is replaced by the one after it before it passes.
+    const [now, setNow] = useState(() => Date.now());
+    const nextRun = followUp.kind === "task" ? nextFiring(followUp.cron ?? "", now) : null;
+    const reminderAt = followUp.kind === "reminder" ? parseFollowUpInstant(followUp.when ?? "") : undefined;
+    // The creating write refuses a reminder under its minimum lead (`followUpProblem`, the same constant), so one that has got that close
+    // is not offered for approval.
+    const tooClose = reminderAt !== undefined && reminderAt < now + FOLLOW_UP_MIN_AHEAD_MS;
+
+    useEffect(() => {
+        const refresh = () => setNow(Date.now());
+        const onVisibility = () => {
+            if (document.visibilityState !== "hidden") {
+                refresh();
+            }
+        };
+        // Just after the shown run gets within the minimum interval (the first run then moves to the next firing), or just after the
+        // reminder gets too close, and at least every ten minutes; a tab in the background may hold the timer back, which the
+        // visibility event and the check on Approve cover.
+        const reminderChangesAt = reminderAt !== undefined && !tooClose ? reminderAt - FOLLOW_UP_MIN_AHEAD_MS : null;
+        const changesAt = nextRun === null ? reminderChangesAt : nextRun - MIN_RECURRENCE_INTERVAL_MS;
+        const delay = changesAt === null ? REFRESH_MAX_MS : Math.min(Math.max(changesAt - now + 1000, 1000), REFRESH_MAX_MS);
+        const timer = setTimeout(refresh, delay);
+
+        document.addEventListener("visibilitychange", onVisibility);
+
+        return () => {
+            clearTimeout(timer);
+            document.removeEventListener("visibilitychange", onVisibility);
+        };
+    }, [now, nextRun, reminderAt, tooClose]);
+
+    // An approval creates from the time it is sent: a first run that is no longer the one shown (it came within the minimum interval or
+    // passed), or a reminder that has got too close, since the card was last read is refreshed first, and the person looks again.
+    const approveIfCurrent = (): boolean => {
+        const current = Date.now();
+        const stale =
+            followUp.kind === "task"
+                ? nextFiring(followUp.cron ?? "", current) !== nextRun
+                : reminderAt !== undefined && reminderAt < current + FOLLOW_UP_MIN_AHEAD_MS;
+
+        if (stale) {
+            setNow(current);
+
+            return false;
+        }
+
+        return true;
+    };
+    // A schedule or a time the card cannot work out is one the person cannot be shown, so it cannot be approved here.
+    const unreadable = followUp.kind === "task" ? nextRun === null : reminderAt === undefined;
+
+    return (
+        <ToolApprovalCard
+            approvalId={approvalId}
+            approveBlocked={!settingsLoaded || unreadable || tooClose}
+            beforeApprove={approveIfCurrent}
+            canAllowForAPeriod={false}
+            details={
+                <FollowUpDetails
+                    followUp={followUp}
+                    isOwner={isOwner}
+                    nextRun={nextRun}
+                    settingsError={!settingsLoaded && isError ? { message: error.message, retry: refetchSettings } : null}
+                    timeZone={settingsLoaded ? usableTimeZone(settings?.timezone) : null}
+                    tooClose={tooClose}
+                    unreadable={unreadable}
+                />
+            }
+            heading={t`Set up this follow-up?`}
+            input={input}
+            isOwner={isOwner}
+            onceOnly
+            threadId={threadId}
+            tool={tool}
+        />
+    );
+};
+
 const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
     const { t } = useLingui();
     const { thread, threadId } = useChatThread();
@@ -234,6 +354,13 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
                 tool={tool}
             />
         );
+    }
+
+    // A follow-up the agent proposes: the exact schedule and prompt that will be stored, approved or denied once, never allowed ahead.
+    const followUp = !mcp && tool === "scheduleFollowUp" ? readFollowUpInput(part.input) : null;
+
+    if (followUp !== null) {
+        return <FollowUpApproval approvalId={part.approval?.id} followUp={followUp} input={part.input} isOwner={isOwner} threadId={threadId} tool={tool} />;
     }
 
     return (

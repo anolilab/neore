@@ -12,16 +12,56 @@
  * prompt injection hidden in a memory can at worst rephrase the rows this plan
  * already selected, never reach others.
  */
+import { localParts, resolveTimeZone, zonedTimeToUtc } from "../lib/zoned-time";
 import { differentEventDays, type FactDates, factDatesOf, hasFactDates, isExpired, sameFactDates } from "./dates";
-import type { MemoryType } from "./taxonomy";
+import { type EvidenceStatusRow, evidenceStatusOf } from "./evidence-status";
+import { lastConfirmedOf, type MemoryType } from "./taxonomy";
+
+export { localParts, resolveTimeZone, zonedTimeToUtc, zoneOffset } from "../lib/zoned-time";
 
 /**
  * What a digest's generated `summary` becomes once it may quote a memory that is gone. The summary is free text the
- * model wrote from the day's memories, merges and promotions and carries no pointer to the rows it drew on, so it
- * cannot be edited down to what is left: it is cleared (the card then shows its stock line, not the deleted wording),
- * never regenerated in a mutation. The digest's other fields stay.
+ * model wrote from the day's memories, merges and promotions, so it cannot be edited down to what is left: it is
+ * cleared (the card then shows its stock line, not the deleted wording), never regenerated in a mutation. The digest's
+ * other fields stay.
  */
 export const DROPPED_DIGEST_SUMMARY = "";
+
+/** The fields of a stored digest that {@link digestAfterRemoval} reads. */
+export interface DigestSources {
+    learned: ReadonlyArray<{ memoryId: string }>;
+    /** The memories the summary was written from; absent on a digest saved before they were stored. */
+    sourceIds?: ReadonlyArray<string>;
+    summary: string;
+}
+
+/**
+ * What one digest becomes once the memories in `removed` are gone: `"keep"` (no write), `"delete"` (it listed entries and
+ * every one went), or the entries and summary to write. An entry naming a removed id goes. The summary goes when its
+ * `sourceIds` name a removed id or an entry went. A digest without `sourceIds` cannot tell what its summary quotes, so it
+ * fails closed: the summary goes whenever `removedAny` (by default, whenever anything of the user's was removed).
+ */
+export const digestAfterRemoval = <D extends DigestSources>(
+    digest: D,
+    removed: ReadonlySet<string>,
+    removedAny = removed.size > 0,
+): "delete" | "keep" | { learned: D["learned"]; summary: string } => {
+    const learned = digest.learned.filter((entry) => !removed.has(entry.memoryId));
+    const entriesLost = learned.length < digest.learned.length;
+
+    if (entriesLost && learned.length === 0) {
+        return "delete";
+    }
+
+    const quotesRemoved = digest.sourceIds === undefined ? removedAny : digest.sourceIds.some((id) => removed.has(id));
+    const dropSummary = digest.summary !== DROPPED_DIGEST_SUMMARY && (entriesLost || quotesRemoved);
+
+    if (!entriesLost && !dropSummary) {
+        return "keep";
+    }
+
+    return { learned, summary: dropSummary ? DROPPED_DIGEST_SUMMARY : digest.summary };
+};
 
 // ============================================================================
 // Limits
@@ -90,6 +130,26 @@ export const DECAY_STEP = 15;
 /** A decayed activity below this confidence is retired. */
 export const RETIRE_BELOW_CONFIDENCE = 40;
 
+/**
+ * A row the person brought back (`restoredAt`) is left alone this long: reflection does not plan it at all (no decay,
+ * expiry, merge, as survivor or absorbed, revision or promotion), an op planned before the bring-back skips it, and
+ * compression neither reads nor retires it.
+ */
+export const RESTORED_PROTECTION_MS = 30 * DAY_MS;
+
+/** A memory mentioned once and not confirmed for this long is retired as `unconfirmed`. */
+export const UNCONFIRMED_RETIRE_AFTER_MS = 60 * DAY_MS;
+
+/**
+ * When the 60 days start for a row last confirmed before the rule existed: nobody could confirm it against a status
+ * that was not shown, so no row is retired before this day plus {@link UNCONFIRMED_RETIRE_AFTER_MS}.
+ */
+export const UNCONFIRMED_COUNTED_SINCE = Date.UTC(2026, 10, 30);
+
+/** Whether a row was brought back recently enough to be left alone ({@link RESTORED_PROTECTION_MS}). */
+export const recentlyRestored = (row: { restoredAt?: number | null }, now: number): boolean =>
+    typeof row.restoredAt === "number" && now - row.restoredAt < RESTORED_PROTECTION_MS;
+
 /** Types a belief revision may run over: facts that can be wrong, not events that happened. */
 const REVISABLE_TYPES: ReadonlySet<MemoryType> = new Set(["context", "identity", "preference"]);
 
@@ -155,10 +215,16 @@ export type ReflectionOp =
               by: { eventEnd?: string; eventStart?: string; validUntil?: string };
               memory: { eventEnd?: string; eventStart?: string; validUntil?: string };
           };
+          /** A belief revision's IGNORE: one row only restated the other, which stands. */
+          duplicate?: true;
           expiredOn?: string;
           kind: "supersede";
           memoryId: string;
           merge?: true;
+          /** A belief revision's UPDATE: the newer row took the combined wording, so the older one is an earlier version of it. */
+          revised?: true;
+          /** Retired by itself as mentioned once and unconfirmed for too long: only while that still holds when it is written. */
+          unconfirmed?: true;
       }
     | {
           checkDates?: { memory: { eventEnd?: string; eventStart?: string; validUntil?: string } };
@@ -546,10 +612,16 @@ export const revisionToOps = (
             // The newer one said nothing new: the older one stands, reconfirmed. Unless their dates differ — the newer
             // statement decides the dates (`restatedDates`), so the newer row stands with its own text and dates.
             if (older && newer && !sameFactDates(older, newer)) {
-                return [{ kind: "patch", lastConfirmedAt: now, memoryId: pair.newerId }, supersedeChecked(pair.olderId, pair.newerId, memories)];
+                return [
+                    { kind: "patch", lastConfirmedAt: now, memoryId: pair.newerId },
+                    { ...supersedeChecked(pair.olderId, pair.newerId, memories), duplicate: true },
+                ];
             }
 
-            return [supersedeChecked(pair.newerId, pair.olderId, memories), { kind: "patch", lastConfirmedAt: now, memoryId: pair.olderId }];
+            return [
+                { ...supersedeChecked(pair.newerId, pair.olderId, memories), duplicate: true },
+                { kind: "patch", lastConfirmedAt: now, memoryId: pair.olderId },
+            ];
         }
         case "SUPERSEDE": {
             return [supersedeChecked(pair.olderId, pair.newerId, memories)];
@@ -568,7 +640,7 @@ export const revisionToOps = (
                     memoryId: pair.newerId,
                     ...(merged && { memory: merged }),
                 },
-                supersedeChecked(pair.olderId, pair.newerId, memories),
+                { ...supersedeChecked(pair.olderId, pair.newerId, memories), revised: true },
             ];
         }
         default: {
@@ -683,6 +755,40 @@ export const promotionToOp = (
         ...(latest?.threadId && { threadId: latest.threadId }),
     };
 };
+
+/**
+ * Whether reflection retires a row as `unconfirmed`: mentioned once (one source, never backed again; never a stated row,
+ * whose words are the person's, nor one whose count is unknown), not confirmed or written for
+ * {@link UNCONFIRMED_RETIRE_AFTER_MS} (counted from {@link UNCONFIRMED_COUNTED_SINCE} at the earliest), not pinned, and
+ * not brought back within {@link RESTORED_PROTECTION_MS}. Any write to the row starts the 60 days again: a bring-back
+ * or an edit sets `lastConfirmedAt`, an unpin sets `updatedAt`.
+ */
+export const retiresUnconfirmed = (
+    row: EvidenceStatusRow & { pinned?: boolean | null; restoredAt?: number | null; updatedAt?: number | null },
+    now: number,
+): boolean =>
+    row.pinned !== true &&
+    !recentlyRestored(row, now) &&
+    now - Math.max(lastConfirmedOf(row), row.updatedAt ?? 0, UNCONFIRMED_COUNTED_SINCE) >= UNCONFIRMED_RETIRE_AFTER_MS &&
+    evidenceStatusOf(row) === "mentionedOnce";
+
+/** Retirements of unconfirmed rows, re-checked by {@link retiresUnconfirmed} when applied. */
+export const unconfirmedToOps = (memoryIds: ReadonlyArray<string>): ReflectionOp[] =>
+    memoryIds.map((memoryId): ReflectionOp => {
+        return { byMemoryId: memoryId, kind: "supersede", memoryId, unconfirmed: true };
+    });
+
+/** Every row a run's writes touch: a merge or revision on either side, a promotion's sources, a decay. */
+export const writtenIds = (ops: ReadonlyArray<ReflectionOp>): Set<string> =>
+    new Set(
+        ops.flatMap((op) => {
+            if (op.kind === "promote") {
+                return op.sourceIds;
+            }
+
+            return op.kind === "supersede" ? [op.memoryId, op.byMemoryId] : [op.memoryId];
+        }),
+    );
 
 /** Retirements of rows past their end date, re-checked against `today` when applied. */
 export const expiryToOps = (memoryIds: ReadonlyArray<string>, today: string): ReflectionOp[] =>
@@ -816,82 +922,6 @@ export const ACTIVITY_RECORD_INTERVAL_MS = 10 * 60 * 1000;
 
 /** Never schedule a run closer than this — a job due in seconds is a reschedule race. */
 const MIN_SCHEDULE_LEAD_MS = 5 * 60 * 1000;
-
-const formatters = new Map<string, Intl.DateTimeFormat>();
-
-/**
- * The wall-clock formatter for `timeZone`, built once per zone: constructing an
- * `Intl.DateTimeFormat` is the expensive part, and a zoned cron search calls
- * `localParts` thousands of times. `undefined` for an unknown zone, which is not
- * cached (user-supplied names would grow the map without bound).
- */
-const formatterFor = (timeZone: string): Intl.DateTimeFormat | undefined => {
-    const cached = formatters.get(timeZone);
-
-    if (cached) {
-        return cached;
-    }
-
-    try {
-        const formatter = new Intl.DateTimeFormat("en-US", {
-            day: "numeric",
-            hour: "numeric",
-            hourCycle: "h23",
-            minute: "numeric",
-            month: "numeric",
-            timeZone,
-            year: "numeric",
-        });
-
-        formatters.set(timeZone, formatter);
-
-        return formatter;
-    } catch {
-        // `Intl` throws `RangeError` for an unknown zone.
-        return undefined;
-    }
-};
-
-/** Anything unusable reads as UTC. */
-export const resolveTimeZone = (timeZone: string | null | undefined): string => {
-    if (!timeZone) {
-        return "UTC";
-    }
-
-    return formatterFor(timeZone) ? timeZone : "UTC";
-};
-
-interface LocalParts {
-    day: number;
-    hour: number;
-    minute: number;
-    month: number;
-    year: number;
-}
-
-export const localParts = (instant: number, timeZone: string): LocalParts => {
-    // An unusable zone reads as UTC, as in `resolveTimeZone`, without resolving twice.
-    const parts = (formatterFor(timeZone) ?? formatterFor("UTC")!).formatToParts(instant);
-    const get = (type: Intl.DateTimeFormatPartTypes): number => Number(parts.find((p) => p.type === type)?.value ?? 0);
-
-    return { day: get("day"), hour: get("hour"), minute: get("minute"), month: get("month"), year: get("year") };
-};
-
-/** Offset of `timeZone` from UTC at `instant`, in ms (positive east of Greenwich). */
-export const zoneOffset = (instant: number, timeZone: string): number => {
-    const p = localParts(instant, timeZone);
-    const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
-
-    return asUtc - Math.floor(instant / 60_000) * 60_000;
-};
-
-/** The UTC instant of a local wall-clock time. Resolved twice so a DST change between guess and answer lands right. */
-export const zonedTimeToUtc = (year: number, month: number, day: number, hour: number, minute: number, timeZone: string): number => {
-    const wall = Date.UTC(year, month - 1, day, hour, minute);
-    const first = wall - zoneOffset(wall, timeZone);
-
-    return wall - zoneOffset(first, timeZone);
-};
 
 const pad = (value: number): string => String(value).padStart(2, "0");
 

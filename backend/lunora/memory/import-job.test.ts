@@ -166,7 +166,7 @@ beforeEach(async () => {
                 keep: [...prompt.matchAll(LABEL_LINE_RE)]
                     .filter((match) => !SENSITIVE_RE.test(match[2] ?? ""))
                     .map((match) => {
-                        return { line: Number(match[1]), type: "context" };
+                        return { line: Number(match[1]), sensitive: false, type: "context" };
                     }),
             },
         };
@@ -505,7 +505,7 @@ describe("account deletion", () => {
             return {
                 output: {
                     keep: [...prompt.matchAll(LABEL_LINE_RE)].map((match) => {
-                        return { line: Number(match[1]), type: "context" };
+                        return { line: Number(match[1]), sensitive: false, type: "context" };
                     }),
                 },
             };

@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "../schema";
 import { claimKey } from "../lib/claim-once";
 import { bytesToHex, hmacSha256, hmacSha256Hex } from "../lib/crypto";
-import { findOrCreateMessengerThread, getConnectionById, pairConnection, saveMessengerMessage, touchConnection } from "./functions";
+import { findOrCreateMessengerThread, getConnectionById, markConnectionDirect, pairConnection, saveMessengerMessage, touchConnection } from "./functions";
 import { handleDiscordWebhook, handleSlackWebhook, handleTelegramWebhook, handleWhatsAppWebhook } from "./webhooks";
 
 const rateLimit = vi.hoisted(() => {
@@ -42,6 +42,7 @@ let harness: Harness;
 const MUTATIONS: Record<string, unknown> = {
     "lib_claim_once:claimKey": claimKey,
     "messenger_functions:findOrCreateMessengerThread": findOrCreateMessengerThread,
+    "messenger_functions:markConnectionDirect": markConnectionDirect,
     "messenger_functions:pairConnection": pairConnection,
     "messenger_functions:saveMessengerMessage": saveMessengerMessage,
     "messenger_functions:touchConnection": touchConnection,
@@ -119,6 +120,13 @@ const jsonOf = async (pending: Promise<Response>): Promise<unknown> => {
     const response = await pending;
 
     return await response.json();
+};
+
+/** Whether the connection has been learned to be paired in a one-to-one chat. */
+const isDirect = async (connectionId: string): Promise<boolean> => {
+    const stored: { direct?: boolean } = await harness.run(async (ctx: any) => await ctx.db.get("messengerConnections", connectionId));
+
+    return stored.direct === true;
 };
 
 const savedTexts = async (): Promise<string[]> =>
@@ -242,6 +250,55 @@ describe("Telegram through acceptInbound", () => {
         expect(scheduledPaths()).toStrictEqual(["messenger_respond:sendMemoryDigest", "messenger_respond:sendNotice"]);
         expect(replies()).toHaveLength(0);
         expect(await savedTexts()).toStrictEqual([]);
+    });
+
+    it("learns that the paired chat is one-to-one from a direct /memory message, and from nothing else", async () => {
+        const connectionId = await connection("telegram", { platformChatId: "77", platformUserId: SENDER });
+        const { context } = httpContext(KEYS);
+        const inGroup = JSON.stringify({
+            message: {
+                chat: { id: -100, type: "group" },
+                date: NOW_SECONDS,
+                from: { first_name: "Ada", id: Number(SENDER), is_bot: false },
+                message_id: 5,
+                text: "/memory",
+            },
+            update_id: 5,
+        });
+
+        // A group, which is not the paired chat, makes nothing deliverable.
+        expect(await statusOf(send(context, connectionId, inGroup))).toBe(200);
+        expect(await isDirect(connectionId)).toBe(false);
+
+        // A direct `/memory` returns before the rest of the pipeline, yet still teaches it.
+        expect(await statusOf(send(context, connectionId, update(6, NOW_SECONDS, "/memory")))).toBe(200);
+        expect(await isDirect(connectionId)).toBe(true);
+    });
+
+    it("marks the paired chat one-to-one from a direct message the rate limits refuse, and never from a group or another chat", async () => {
+        const connectionId = await connection("telegram", { platformChatId: "77", platformUserId: SENDER });
+        const { context } = httpContext(KEYS);
+        const inGroup = JSON.stringify({
+            message: {
+                chat: { id: -100, type: "group" },
+                date: NOW_SECONDS,
+                from: { first_name: "Ada", id: Number(SENDER), is_bot: false },
+                message_id: 7,
+                text: "hello",
+            },
+            update_id: 7,
+        });
+
+        rateLimit.ok = false;
+
+        // A group, which is not the paired chat, never makes it deliverable, limited or not.
+        expect(await statusOf(send(context, connectionId, inGroup))).toBe(200);
+        expect(await isDirect(connectionId)).toBe(false);
+
+        // The direct message is refused by the limit, and still counts: it came from the paired contact in the paired chat.
+        expect(await statusOf(send(context, connectionId, update(8, NOW_SECONDS, "hello")))).toBe(200);
+        expect(rateLimit.operations).toContain("messenger/connection:free");
+        expect(await isDirect(connectionId)).toBe(true);
     });
 
     it("gives a group that is the paired chat only the notice, never the digest", async () => {

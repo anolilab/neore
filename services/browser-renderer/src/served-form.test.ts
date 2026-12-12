@@ -1,3 +1,4 @@
+import { defaultTreeAdapter } from "parse5";
 import { describe, expect, it, vi } from "vitest";
 
 import type { FormTarget } from "./served-form";
@@ -57,7 +58,13 @@ describe(servedForms, () => {
         // Each text looks the formatting element at the foot up among all the open elements.
         ["texts under a formatting element deep down", `<b>${"<span>".repeat(3000)}${"x<!---->".repeat(10_000)}`],
     ])("does not read a page whose %s take the parser past its work limit", (_what, markup) => {
+        const createElement = vi.spyOn(defaultTreeAdapter, "createElement");
+
         expect(servedForms(`${markup}<form action="/session">${FIELDS}</form>`, URL_OF_PAGE)).toStrictEqual([null]);
+        // Each element is charged what making it costs, so the parser stops before it has made the elements of a page
+        // whose every few bytes open a tag.
+        expect(createElement.mock.calls.length).toBeLessThan(500_000);
+        createElement.mockRestore();
     });
 
     it("does not read a page with a tag of more attributes than it looks up in time", () => {

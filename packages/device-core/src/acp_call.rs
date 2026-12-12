@@ -1,5 +1,5 @@
 //! Commands the backend sends to a coding agent on this computer: `acp_start`, `acp_send`, `acp_cancel`,
-//! `acp_permission_answer` and `acp_set_config` (acp-agent-host.md §4.1).
+//! `acp_permission_answer`, `acp_set_config` and `acp_clone` (acp-agent-host.md §4.1).
 //!
 //! They are signed device calls like any other, but they are not device tools: nothing runs here. Rust checks the
 //! signature, the device and the expiry, decides whether the command may be carried out at all (a start needs an
@@ -29,11 +29,18 @@ const ID_MAX: usize = 128;
 /// The longest prompt one command carries. The backend caps a call's whole input at 32 KiB; this is the same
 /// limit on the prompt alone, in characters, with room to spare for the rest of the input.
 const TEXT_MAX: usize = 32 * 1024;
+/// The longest block of account guidance one `acp_send` carries, in UTF-8 bytes. The backend keeps the same number
+/// (`HOST_CONTEXT_MAX_BYTES` in `backend/lunora/acp/lib/constants.ts`) and cuts at an entry boundary before it sends.
+pub const HOST_CONTEXT_MAX_BYTES: usize = 64 * 1024;
+/// The fixed reason of a context that arrives while the person has not switched it on. The backend matches it, so
+/// it is a token, not a sentence.
+pub const CONTEXT_OFF: &str = "context_off";
 /// `acp_start` offers at most this many pairs in the manifest.
 pub const MAX_OFFERS: usize = 50;
 
-const TOOLS: [&str; 5] = [
+const TOOLS: [&str; 6] = [
     "acp_cancel",
+    "acp_clone",
     "acp_permission_answer",
     "acp_send",
     "acp_set_config",
@@ -61,12 +68,25 @@ pub enum AcpCommand {
         session_id: String,
         turn_id: String,
     },
+    /// Clones a repository into a NEW folder inside a folder the person shared. `folder_path` comes from that
+    /// approval; `directory` and `url` come from [`crate::acp_clone::parse`], never from the call's own words.
+    Clone {
+        directory: String,
+        folder_id: String,
+        folder_label: String,
+        folder_path: String,
+        url: String,
+    },
     PermissionAnswer {
         option_id: String,
         request_id: String,
         session_id: String,
     },
     Send {
+        /// Account guidance the backend sends beside the person's prompt, validated here and framed by the desktop.
+        /// Never part of `text`, so the saved prompt stays what the person typed.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        context: Option<String>,
         session_id: String,
         text: String,
         turn_id: String,
@@ -113,6 +133,8 @@ pub struct AcpPrepared {
     /// to know where the agent runs.
     pub device_id: String,
     pub expires_at: u64,
+    /// The guidance epoch when the call was prepared: dispatching a command that carries guidance under another is refused.
+    pub guidance_epoch: u64,
     pub refusal: Option<String>,
     /// The server's name when the command is for a server.
     pub server: Option<String>,
@@ -135,7 +157,7 @@ fn native_id_of(input: &Value, key: &str) -> Result<Option<String>, ()> {
     }
 }
 
-fn id_of(input: &Value, key: &str) -> Option<String> {
+pub(crate) fn id_of(input: &Value, key: &str) -> Option<String> {
     input
         .get(key)
         .and_then(Value::as_str)
@@ -144,7 +166,7 @@ fn id_of(input: &Value, key: &str) -> Option<String> {
 }
 
 /// A refusal reason is a short phrase for the thread to show; it carries nothing the command held.
-fn refusal(reason: &str) -> Result<AcpCommand, String> {
+pub(crate) fn refusal(reason: &str) -> Result<AcpCommand, String> {
     Err(reason.to_owned())
 }
 
@@ -191,6 +213,10 @@ impl DeviceState {
     /// signed by step 3; a call that is not valid at all (signature, device, expiry) is an `Err` and gets no result.
     pub fn acp_prepare(&self, signed: &Signed) -> Result<AcpPrepared, String> {
         let (call, signer) = self.verified_acp_call(signed)?;
+        // Read before the command is judged: a switch that changes meanwhile leaves the call with the older epoch, which fails safe.
+        // The epoch is that of the target the call is for, this computer or the server it names.
+        let guidance_epoch =
+            self.guidance_epoch(signer.host.as_ref().map(|host| host.device_id.as_str()));
         let (command, refusal) = match self.acp_command(&call, signer.host.as_ref()) {
             Ok(command) => (Some(command), None),
             Err(reason) => (None, Some(reason)),
@@ -201,6 +227,7 @@ impl DeviceState {
             command,
             device_id: signer.device_id,
             expires_at: call.expires_at,
+            guidance_epoch,
             refusal,
             server: signer.host.map(|host| host.name),
         })
@@ -262,6 +289,7 @@ impl DeviceState {
                 }),
                 _ => refusal("a cancel names a session and a turn"),
             },
+            "acp_clone" => self.acp_clone_command(input, host),
             "acp_permission_answer" => {
                 match (
                     id_of(input, "sessionId"),
@@ -285,7 +313,12 @@ impl DeviceState {
                     (Some(session_id), Some(turn_id))
                         if !text.trim().is_empty() && text.chars().count() <= TEXT_MAX =>
                     {
+                        // A refused context fails the call: running the text without the block would hide that
+                        // the agent never got the guidance the person turned on.
+                        let context = self.send_context(input, host)?;
+
                         Ok(AcpCommand::Send {
+                            context,
                             session_id,
                             text: text.to_owned(),
                             turn_id,
@@ -314,6 +347,39 @@ impl DeviceState {
             }
             _ => self.acp_start_command(input, host),
         }
+    }
+
+    /// The `context` of a send: absent (or null) is `None`; anything else must be a string within the cap that holds
+    /// no NUL or control character but `\n`, `\r` and `\t`, and arrives only while this computer's (or this
+    /// server's) `acp_context` switch is on. Validated here, composed by the backend, framed by the desktop.
+    fn send_context(&self, input: &Value, host: Option<&Host>) -> Result<Option<String>, String> {
+        let value = match input.get("context") {
+            None | Some(Value::Null) => return Ok(None),
+            Some(value) => value,
+        };
+        let allowed = host.map_or_else(|| self.settings().acp_context, |host| host.acp_context);
+
+        // The opt-in comes first: a computer that did not turn guidance on answers `context_off` to anything sent, whatever its type.
+        if !allowed {
+            return Err(CONTEXT_OFF.into());
+        }
+
+        let Value::String(context) = value else {
+            return Err("a send's guidance is not text".into());
+        };
+
+        if context.len() > HOST_CONTEXT_MAX_BYTES {
+            return Err("a send's guidance is too long".into());
+        }
+
+        if context
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+        {
+            return Err("a send's guidance holds a control character".into());
+        }
+
+        Ok(Some(context.clone()))
     }
 
     /// The consent check. The pair must be one the user approved in the local window, by the ids the offers
@@ -430,6 +496,10 @@ mod tests {
     type Events = Arc<Mutex<Vec<Event>>>;
 
     fn state(name: &str) -> (DeviceState, TestDir, Events) {
+        state_with_context(name, false)
+    }
+
+    fn state_with_context(name: &str, acp_context: bool) -> (DeviceState, TestDir, Events) {
         crate::store::test_keychain::install();
         let dir = TestDir::at(&format!("acp-call-{name}"));
         std::fs::create_dir_all(&dir).unwrap();
@@ -450,6 +520,7 @@ mod tests {
                     folder_label: "neore".into(),
                     folder_path: "/home/me/neore".into(),
                 }],
+                acp_context,
                 pairing: Some(Pairing {
                     account_label: "me".into(),
                     device_id: "dev1".into(),
@@ -648,6 +719,63 @@ mod tests {
             .is_none());
     }
 
+    fn clone_input(folder: &str, repo: &str) -> Value {
+        json!({ "folderId": folder, "repo": repo })
+    }
+
+    #[test]
+    fn a_clone_in_an_approved_folder_gets_its_path_from_the_approval_and_its_name_from_the_repository(
+    ) {
+        let (state, _dir, _) = state("clone");
+        let mut input = clone_input("f1", "https://github.com/anolilab/neore");
+
+        input["folderPath"] = json!("/etc");
+        input["directory"] = json!("../../escape");
+
+        let prepared = state.acp_prepare(&call("acp_clone", input)).unwrap();
+
+        assert_eq!(
+            prepared.command,
+            Some(AcpCommand::Clone {
+                directory: "neore".into(),
+                folder_id: "f1".into(),
+                folder_label: "neore".into(),
+                folder_path: "/home/me/neore".into(),
+                url: "https://github.com/anolilab/neore.git".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn a_clone_is_refused_for_an_unshared_folder_a_bad_address_or_a_missing_field() {
+        let (state, _dir, _) = state("clone-refused");
+
+        for (input, reason) in [
+            (
+                clone_input("someone-elses-folder", "https://github.com/a/b"),
+                "not approved on this computer",
+            ),
+            (
+                clone_input("f1", "git@github.com:a/b.git"),
+                "a clone names a repository by its https address",
+            ),
+            (
+                clone_input("f1", "https://example.com/a/b"),
+                "that host is not one a clone may name",
+            ),
+            (
+                json!({ "repo": "https://github.com/a/b" }),
+                "a clone names a folder",
+            ),
+            (json!({ "folderId": "f1" }), "a clone names a repository"),
+        ] {
+            let prepared = state.acp_prepare(&call("acp_clone", input)).unwrap();
+
+            assert!(prepared.command.is_none());
+            assert_eq!(prepared.refusal.as_deref(), Some(reason));
+        }
+    }
+
     #[test]
     fn a_start_cannot_carry_its_own_path() {
         let (state, _dir, _) = state("no-path");
@@ -777,6 +905,200 @@ mod tests {
 
         forged.signature = "0".repeat(64);
         assert!(state.acp_prepare(&forged).is_err());
+    }
+
+    fn send_input(context: Value) -> Value {
+        json!({ "sessionId": "s1", "turnId": "u1", "text": "hi", "context": context })
+    }
+
+    fn send_refusal(state: &DeviceState, input: Value) -> Option<String> {
+        let prepared = state.acp_prepare(&call("acp_send", input)).unwrap();
+
+        if prepared.refusal.is_some() {
+            assert!(prepared.command.is_none());
+        }
+
+        prepared.refusal
+    }
+
+    #[test]
+    fn a_send_carries_a_valid_context_beside_its_text_when_the_switch_is_on() {
+        let (state, _dir, _) = state_with_context("context", true);
+        let context = "Rules\n\tuse tabs\r\n\u{e9}".to_owned();
+        let prepared = state
+            .acp_prepare(&call("acp_send", send_input(json!(context))))
+            .unwrap();
+
+        assert_eq!(
+            prepared.command,
+            Some(AcpCommand::Send {
+                context: Some(context),
+                session_id: "s1".into(),
+                text: "hi".into(),
+                turn_id: "u1".into(),
+            })
+        );
+
+        // Exactly the cap, counted in UTF-8 bytes (32,768 two-byte characters), is kept as sent.
+        let longest = "\u{e9}".repeat(HOST_CONTEXT_MAX_BYTES / 2);
+
+        assert_eq!(longest.len(), HOST_CONTEXT_MAX_BYTES);
+        assert_eq!(
+            state
+                .acp_prepare(&call("acp_send", send_input(json!(longest.clone()))))
+                .unwrap()
+                .command,
+            Some(AcpCommand::Send {
+                context: Some(longest),
+                session_id: "s1".into(),
+                text: "hi".into(),
+                turn_id: "u1".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn a_context_that_is_too_long_holds_a_control_character_or_is_not_text_is_refused() {
+        let (state, _dir, _) = state_with_context("context-refused", true);
+        // One byte over the cap, and under it in characters: the cap counts bytes.
+        let over = format!("{}x", "\u{e9}".repeat(HOST_CONTEXT_MAX_BYTES / 2));
+
+        let too_long = "a send's guidance is too long";
+        let control = "a send's guidance holds a control character";
+        let not_text = "a send's guidance is not text";
+
+        for (context, expected) in [
+            (json!(over), too_long),
+            (json!("x".repeat(HOST_CONTEXT_MAX_BYTES + 1)), too_long),
+            (json!("a\0b"), control),
+            (json!("a\u{1b}[31mb"), control),
+            (json!("a\u{7f}b"), control),
+            (json!("a\u{85}b"), control),
+            (json!(7), not_text),
+            (json!(true), not_text),
+            (json!(["a"]), not_text),
+            (json!({ "text": "a" }), not_text),
+        ] {
+            let reason = send_refusal(&state, send_input(context.clone()));
+
+            // One of three fixed phrases, whole: a reason never quotes the context.
+            assert_eq!(reason.as_deref(), Some(expected), "{context}");
+        }
+    }
+
+    #[test]
+    fn a_context_is_refused_with_a_fixed_reason_while_the_switch_is_off() {
+        let (state, _dir, _) = state("context-off");
+
+        for context in [json!("guidance"), json!(""), json!(7), json!(["a"])] {
+            assert_eq!(
+                send_refusal(&state, send_input(context)).as_deref(),
+                Some(CONTEXT_OFF)
+            );
+        }
+
+        // The refusal is signed like any other and fails the call visibly.
+        let signed = call("acp_send", send_input(json!("guidance")));
+        let result = result_of(&state.acp_sign(&signed, CONTEXT_OFF).unwrap());
+
+        assert_eq!(result["status"], "failed");
+        assert_eq!(result["error"], "refused: context_off");
+    }
+
+    #[test]
+    fn a_send_without_a_context_is_unchanged_whatever_the_switch_says() {
+        for on in [false, true] {
+            let (state, _dir, _) = state_with_context(&format!("no-context-{on}"), on);
+
+            for input in [
+                json!({ "sessionId": "s1", "turnId": "u1", "text": "hi" }),
+                json!({ "sessionId": "s1", "turnId": "u1", "text": "hi", "context": null }),
+            ] {
+                assert_eq!(
+                    state.acp_prepare(&call("acp_send", input)).unwrap().command,
+                    Some(AcpCommand::Send {
+                        context: None,
+                        session_id: "s1".into(),
+                        text: "hi".into(),
+                        turn_id: "u1".into(),
+                    })
+                );
+            }
+        }
+
+        // Nothing is added to the command a main process reads.
+        assert_eq!(
+            serde_json::to_value(AcpCommand::Send {
+                context: None,
+                session_id: "s1".into(),
+                text: "hi".into(),
+                turn_id: "u1".into(),
+            })
+            .unwrap(),
+            json!({ "kind": "send", "sessionId": "s1", "text": "hi", "turnId": "u1" })
+        );
+    }
+
+    #[test]
+    fn the_prompt_is_still_checked_when_a_context_is_valid() {
+        let (state, _dir, _) = state_with_context("context-text", true);
+
+        assert_eq!(
+            send_refusal(
+                &state,
+                json!({ "sessionId": "s1", "turnId": "u1", "text": "  ", "context": "guidance" })
+            )
+            .as_deref(),
+            Some("a send names a session and a turn and carries a prompt")
+        );
+    }
+
+    #[test]
+    fn only_the_local_window_can_switch_context_on_and_the_manifest_reports_it() {
+        let (state, _dir, _) = state("context-manifest");
+        let report = |state: &DeviceState| -> Value {
+            serde_json::from_str(&state.manifest().unwrap().payload).unwrap()
+        };
+
+        let manifest = report(&state);
+
+        assert_eq!(
+            manifest["protocol"],
+            crate::envelope::BACKEND_PROTOCOL_VERSION
+        );
+        assert_eq!(manifest["acpContext"], false);
+        assert!(!state.settings_view().acp_context);
+
+        state
+            .settings_update(serde_json::from_value(json!({ "acpContext": true })).unwrap())
+            .unwrap();
+
+        assert_eq!(report(&state)["acpContext"], true);
+        assert!(state.settings_view().acp_context);
+        assert!(state.settings().acp_context);
+        // A context is now accepted; a call cannot have changed the setting by carrying one.
+        assert!(send_refusal(&state, send_input(json!("guidance"))).is_none());
+
+        state
+            .settings_update(serde_json::from_value(json!({ "acpContext": false })).unwrap())
+            .unwrap();
+
+        assert_eq!(report(&state)["acpContext"], false);
+        assert_eq!(
+            send_refusal(&state, send_input(json!("guidance"))).as_deref(),
+            Some(CONTEXT_OFF)
+        );
+    }
+
+    #[test]
+    fn an_update_that_leaves_the_switch_out_keeps_it() {
+        let (state, _dir, _) = state_with_context("context-kept", true);
+
+        state
+            .settings_update(serde_json::from_value(json!({ "allowRules": [] })).unwrap())
+            .unwrap();
+
+        assert!(state.settings().acp_context);
     }
 
     #[test]
@@ -927,5 +1249,55 @@ mod tests {
                 .unwrap_err(),
             ALREADY_ANSWERED
         );
+    }
+
+    #[test]
+    fn a_prepared_call_carries_the_guidance_epoch_it_was_judged_under() {
+        let (state, _dir, _) = state_with_context("context-epoch", true);
+        let signed = call("acp_send", send_input(json!("guidance")));
+        let first = state.acp_prepare(&signed).unwrap();
+
+        assert_eq!(first.guidance_epoch, state.guidance_epoch(None));
+
+        // Off and on again: the same switch value, a new epoch. A call prepared before it can tell at dispatch.
+        for on in [false, true] {
+            state
+                .settings_update(serde_json::from_value(json!({ "acpContext": on })).unwrap())
+                .unwrap();
+        }
+
+        let again = state.acp_prepare(&signed).unwrap();
+
+        assert!(again.guidance_epoch > first.guidance_epoch);
+        assert!(again.command.is_some());
+        assert_eq!(again.guidance_epoch, state.guidance_epoch(None));
+    }
+
+    #[test]
+    fn a_send_prepared_while_the_switch_was_on_is_refused_under_its_own_call_id_once_it_goes_off() {
+        let (state, _dir, _) = state_with_context("context-redelivery", true);
+        let signed = call("acp_send", send_input(json!("guidance")));
+        let first = state.acp_prepare(&signed).unwrap();
+
+        assert!(first.command.is_some());
+
+        state
+            .settings_update(serde_json::from_value(json!({ "acpContext": false })).unwrap())
+            .unwrap();
+
+        // The same signed call delivered again (a lapsed lease) is judged by the setting as it is now. Its refusal still
+        // names the call, so the desktop can answer from the receipt it already holds before it reads the refusal: the
+        // first outcome stands, and the switch decides new work only.
+        let again = state.acp_prepare(&signed).unwrap();
+
+        assert!(again.command.is_none());
+        assert_eq!(again.refusal.as_deref(), Some(CONTEXT_OFF));
+        assert_eq!(again.call_id, first.call_id);
+
+        // The result of the first outcome is still signed for that call: signing checks the call, not the setting.
+        let result = result_of(&state.acp_sign(&signed, "accepted").unwrap());
+
+        assert_eq!(result["status"], "completed");
+        assert_eq!(result["callId"], json!(first.call_id));
     }
 }

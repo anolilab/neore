@@ -24,6 +24,11 @@ interface ShardAwareContext extends QueryRunner {
 
 /** How long an answer is reused; a revoked grant is re-checked by the procedure itself. */
 const CACHE_TTL_MS = 30_000;
+/**
+ * How long "no one else's shard" is reused. Short, so a chat shared with the caller a moment ago
+ * (a grant, or an organization share) is routed to its owner within seconds, not after 30 s.
+ */
+const OWN_SHARD_TTL_MS = 5000;
 const CACHE_MAX = 5000;
 const cache = new Map<string, { expiresAt: number; shardKey: string }>();
 
@@ -52,7 +57,7 @@ export const threadShardFor = async (
         cache.clear();
     }
 
-    cache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, shardKey });
+    cache.set(key, { expiresAt: Date.now() + (shardKey === userId ? OWN_SHARD_TTL_MS : CACHE_TTL_MS), shardKey });
 
     return shardKey;
 };

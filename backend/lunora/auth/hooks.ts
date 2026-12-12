@@ -25,6 +25,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { guestHoldsGrantRows } from "../agent/grant-revision";
+import { schedulePrune } from "../agent/org-share-jobs";
 import { guestHasFollowRows } from "../chat/follows/follow-writes";
 import { guestHasPinRoutes } from "../chat/pins/pin-route-writes";
 import { reclaimPinWriteLeases } from "../lib/account-moves";
@@ -148,6 +149,13 @@ const cascadeDelete = async (ctx: MutationCtx, user: Id<"user">): Promise<void> 
         await ctx.db.delete("member", row._id);
     }
 
+    // Shares of chats this user owned in those organizations end with their membership (`agent/org-share-jobs.ts`).
+    const organizationIds = new Set(memberships.map((row) => row.organizationId));
+
+    for (const organizationId of organizationIds) {
+        await schedulePrune(ctx, organizationId);
+    }
+
     const twoFactorDocument = await ctx.db.twoFactor.findFirst({ where: { userId: args.userId as Id<"user"> } });
 
     if (twoFactorDocument) {
@@ -167,6 +175,20 @@ const cascadeDelete = async (ctx: MutationCtx, user: Id<"user">): Promise<void> 
     // `.global()` phone push rows, through the notifications module's own write surface: a guest's phone may have
     // registered up to the moment its account goes.
     await dropPushDevicesOf(ctx.db, args.userId);
+};
+
+/** Cards one {@link deleteMergedGuest} call erases: a read (1) and a delete at two statements each, so 7 of the call's global statements. */
+export const GUEST_CARDS_ERASED = 3;
+
+/** Erases up to {@link GUEST_CARDS_ERASED} share cards owned by the guest; `true` when some may remain. */
+const eraseGuestShareCards = async (ctx: MutationCtx, guestId: string): Promise<boolean> => {
+    const { page } = await ctx.db.threadShareCards.findMany({ consistency: "primary", limit: GUEST_CARDS_ERASED, where: { ownerId: guestId } });
+
+    for (const card of page) {
+        await ctx.db.delete("threadShareCards", card._id);
+    }
+
+    return page.length >= GUEST_CARDS_ERASED;
 };
 
 /**
@@ -243,6 +265,13 @@ export const deleteMergedGuest = internalMutation
 
         // A grant or a count still under the guest: the merge's `global` step moves it first.
         if (await guestHoldsGrantRows(ctx, guestId)) {
+            return { deleted: false, grantsRemain: true };
+        }
+
+        // The guest's share cards (`agent/share-card.ts`) are not moved by the merge: the new account's discovery pass makes its own, and a
+        // card of the guest's that it reuses is re-owned. The guest's shard runs no housekeeping again, so they are erased here, a few a
+        // call; the merge calls again while any remain.
+        if (await eraseGuestShareCards(ctx, args.userId)) {
             return { deleted: false, grantsRemain: true };
         }
 

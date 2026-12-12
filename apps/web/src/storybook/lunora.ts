@@ -37,8 +37,12 @@ interface Answer {
 export interface LunoraFixture {
     readonly answer: (args: unknown) => Promise<Answer>;
     readonly functionPath: string;
-    /** Never answers: left out of `lunoraIdle`, or every loading story would wait out the limit. */
-    readonly pending?: true;
+
+    /**
+     * Never answers: left out of `lunoraIdle`, or every loading story would wait out the limit. A function says it per call, before the
+     * call is answered (a fixture that answers the first read and holds the later ones).
+     */
+    readonly pending?: true | (() => boolean);
 }
 
 interface RpcCall {
@@ -193,7 +197,7 @@ export const lunoraHandlers = (...fixtures: ReadonlyArray<LunoraFixture>): HttpH
         // The app's arguments arrive in Lunora's wire format; a resolver gets the value the real server would decode.
         const decoded = decodeWire(args);
 
-        if (fixture.pending) {
+        if (typeof fixture.pending === "function" ? fixture.pending() : fixture.pending === true) {
             return await fixture.answer(decoded);
         }
 

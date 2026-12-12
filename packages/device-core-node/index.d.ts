@@ -105,6 +105,17 @@ export declare class DeviceCore {
   denyPrompts(): void
   /** The shared folders, rules, servers and sandbox setting (JSON). */
   settingsGet(): string
+  /**
+   * Whether account guidance is switched on for this computer (no id) or the named server, from the saved settings.
+   * No folder is touched, so it is cheap enough to ask right before a message is handed to an agent.
+   */
+  acpContextAllowed(deviceId?: string | undefined | null): boolean
+  /**
+   * The epoch of the guidance consent for this computer (no id) or the named server, as saved now: it moves with every pairing
+   * and unpair and with a change of that target's own switch, not another's. A prepared call carries the one it was judged
+   * under (`acpPrepare`), and is dropped at dispatch if this is another.
+   */
+  guidanceEpoch(deviceId?: string | undefined | null): number
   /** Applies a `SettingsUpdate` (JSON). Validation is in Rust. */
   settingsUpdate(update: string): string
   /** The registered coding agents and the names of their environment variables, never the values (JSON). */
@@ -178,7 +189,7 @@ export declare class DeviceCore {
   /** Answers every waiting request of one session cancelled. Call when the session is cancelled or ends. */
   acpPermissionCancelSession(sessionId: string): void
   /**
-   * Checks one relayed coding-agent command (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`)
+   * Checks one relayed coding-agent command (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`, `acp_clone`)
    * without acting on it or spending its nonce (JSON `{ callId, expiresAt, command, refusal }`). The main process
    * writes its receipt, acts on `command`, then asks for the result with `acp_sign`.
    */

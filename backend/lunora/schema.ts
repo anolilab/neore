@@ -15,8 +15,10 @@ import { defineSchema, defineTable, v } from "lunorash/server";
 
 import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vHostEvent, vHostState } from "./acp/validators";
 import { vAgentRef } from "./agent/agent-switch-validators";
+import { shareCardTriggers } from "./agent/share-card-triggers";
 import { threadSearchMessageTriggers, threadSearchTriggers } from "./agent/thread-search-triggers";
 import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoalVerdict, vPinnedGoal } from "./chat/goals/validators";
+import { groupSkillIndexTriggers } from "./chat/group/skill-index";
 import { vGroupChat } from "./chat/group/validators";
 import { runStreamingAgentFields } from "./chat/lib/streaming-run-args";
 import { vToolRunConfig } from "./chat/lib/tool-run-config";
@@ -49,6 +51,7 @@ import { vNotTypedMarks } from "./lib/not-typed-text-validator";
 import { vMemoryEvidence } from "./memory/evidence";
 import { vCapabilityReport } from "./lib/capability-report";
 import { notificationInputFields } from "./notifications/validators";
+import { vPluginInstallStatus, vPluginItemKind, vPluginItemState } from "./plugins/validators";
 import {
     vCachedRequest,
     vDraftComment,
@@ -81,7 +84,7 @@ import {
     vTaskStatus,
     vVerdict,
 } from "./tasks/validators";
-import { vEventSource, vEventState, vWebhookSignatureScheme } from "./triggers/validators";
+import { vEventSource, vEventState, vPrecheck, vPrecheckSeen, vPrecheckState, vPrecheckUnreadable, vWebhookSignatureScheme } from "./triggers/validators";
 
 /** Hoisted so `streamDeltasFields` is readable as a value, not just a type. */
 export const streamDeltasFields = {
@@ -199,11 +202,22 @@ export const schema = defineSchema({
         agentStateAt: v.optional(v.number()),
         // The desktop's sequence number of the newest report applied to `agentState`. Unset until a report carries one.
         agentStateSeq: v.optional(v.number()),
+        // A session opened as a fork waits for the agent's first `session_open` (which says whether it forked): no turn is taken until it
+        // arrives, so the fallback summary of a fork that did not fork lands before the first prompt. Cleared by that open.
+        awaitingForkResult: v.optional(v.boolean()),
         capabilities: v.optional(vCapabilityReport),
         createdAt: v.number(),
         deviceId: v.id("devices"),
         folderId: v.string(),
         folderLabel: v.string(),
+        // When a failed fork's fallback (divider, summary, link taken back) was handled: a report sent again later adds nothing.
+        forkFallbackAt: v.optional(v.number()),
+        // The chat this session is a fork of, while its agent has yet to say whether it forked: the source's turns wait on it, and
+        // `by_forkSourceThreadId` finds those forks without reading every fork the chat ever had (`acp/lib/undecided-fork.ts`).
+        // Removed when the fork is decided or its session ends; unlike `awaitingForkResult`, which stays to keep a restored chat from waiting.
+        // The one exception: a fork trashed after its computer claimed its `acp_start` keeps the mark until that start lapses (`endSessionRow`,
+        // `forkStartStillLive`), because the computer can still fork the source session.
+        forkSourceThreadId: v.optional(v.id("threads")),
         // When a prompt sent from the app carried the handoff this session was opened for (`acp/lib/send-turn.ts`). A prompt typed
         // in the computer's own window is a turn too but carries none, so a turn alone does not show the agent got it. Unset: not yet.
         handoffSentAt: v.optional(v.number()),
@@ -226,6 +240,8 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_threadId", ["threadId"])
+        // The forks of a chat that are still waiting for their agent's report: only those rows carry the field.
+        .index("by_forkSourceThreadId", ["forkSourceThreadId"])
         .index("by_userId_status", ["userId", "status"])
         // Also serves "every session of a device" (a revoke reads the prefix).
         .index("by_deviceId_hostSessionId", ["deviceId", "hostSessionId"])
@@ -416,6 +432,8 @@ export const schema = defineSchema({
         computerEnabled: v.boolean(),
         createdAt: v.number(),
         description: v.optional(v.string()),
+        // A new chat with the bot starts in this project when its owner can still read it (`chat/functions.ts#createThread`).
+        homeProjectId: v.optional(v.id("projects")),
         instructions: v.string(),
         // Set when an admin acting as the owner wrote the name or instructions (both reach the system prompt), and kept:
         // they are not the owner's words, so a run as this bot gets no saved login (`vault/site-login-turn.ts`).
@@ -425,6 +443,14 @@ export const schema = defineSchema({
         // The mode a new chat with this bot starts in (`chat/lib/thread-permission-mode.ts`); absent = the default. A run
         // nobody watches takes it only when it asks more (`unattendedMode` in `chat/lib/tool-permissions.ts`).
         permissionMode: v.optional(v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"))),
+        // Which skills the bot's runs list and may invoke (`bots/skill-selection.ts`); absent = the user's enabled skills.
+        skillSelection: v.optional(
+            v.object({
+                exclude: v.array(v.id("skills")),
+                include: v.array(v.id("skills")),
+                mode: v.union(v.literal("shared"), v.literal("only")),
+            }),
+        ),
         // Which tools the bot's runs keep (`bots/tool-selection.ts`); absent = every tool. It only removes tools.
         toolSelection: v.optional(v.object({ allow: v.optional(v.array(v.string())), exclude: v.array(v.string()) })),
         updatedAt: v.number(),
@@ -990,6 +1016,9 @@ export const schema = defineSchema({
         alertPending: v.optional(v.boolean()),
         // The desktop app's version, as the page relayed it beside the last manifest. Unsigned and display-only.
         appVersion: v.optional(v.string()),
+        // The computer's own switch for sharing account guidance with its agents, from the signed manifest (`acpContext`);
+        // unset until a build that reports it has sent one. Read through `isContextCapable`, never on its own.
+        contextPush: v.optional(v.boolean()),
         createdAt: v.number(),
         encryptedSecret: v.optional(v.string()),
         // The wire protocol the computer's signed manifest reported (`MIN_DEVICE_PROTOCOL`); unset until a build that reports it has sent one.
@@ -1083,6 +1112,7 @@ export const schema = defineSchema({
 
     embeddings_128: defineTable({
         archived: v.optional(v.boolean()),
+        memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
         model_table_userId: v.optional(v.string()),
@@ -1106,6 +1136,7 @@ export const schema = defineSchema({
 
     embeddings_256: defineTable({
         archived: v.optional(v.boolean()),
+        memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
         model_table_userId: v.optional(v.string()),
@@ -1129,6 +1160,7 @@ export const schema = defineSchema({
 
     embeddings_512: defineTable({
         archived: v.optional(v.boolean()),
+        memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
         model_table_userId: v.optional(v.string()),
@@ -1152,6 +1184,7 @@ export const schema = defineSchema({
 
     embeddings_768: defineTable({
         archived: v.optional(v.boolean()),
+        memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
         model_table_userId: v.optional(v.string()),
@@ -1176,6 +1209,7 @@ export const schema = defineSchema({
     embeddings_1024: defineTable({
         // Thread title/summary vectors only (`agent/thread-search.ts`): whether the thread is archived, for a filter on it.
         archived: v.optional(v.boolean()),
+        memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
         model_table_userId: v.optional(v.string()),
@@ -1194,12 +1228,14 @@ export const schema = defineSchema({
             embed,
             index: "embeddings-1024",
             // `archived` only here: thread vectors live in this table alone (bge-m3, `agent/thread-search-plan.ts`).
-            metadata: ["model_table_userId", "model_table_threadId", "archived"],
+            // `memory_scope` only here too: memory vectors are bge-m3 (`memory/dedup.ts`), so they live in this table alone.
+            metadata: ["model_table_userId", "model_table_threadId", "archived", "memory_scope"],
             metric: "cosine",
         }),
 
     embeddings_1408: defineTable({
         archived: v.optional(v.boolean()),
+        memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
         model_table_userId: v.optional(v.string()),
@@ -1223,6 +1259,7 @@ export const schema = defineSchema({
 
     embeddings_1536: defineTable({
         archived: v.optional(v.boolean()),
+        memory_scope: v.optional(v.string()),
         model: v.string(),
         model_table_threadId: v.optional(v.string()),
         model_table_userId: v.optional(v.string()),
@@ -1601,6 +1638,27 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_user_and_status", ["userId", "status"]),
 
+    // One per user: the backfill's position over the owner's threads, and `completedAt` once every thread is indexed
+    // (`chat/group/skill-index-backfill.ts`). Unset, readers scan as before.
+    groupChatSkillIndex: defineTable({
+        completedAt: v.optional(v.number()),
+        cursor: v.optional(v.string()),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_userId", ["userId"]),
+
+    // One row per (group chat, skill it names), kept by the `threads` triggers (`chat/group/skill-index.ts`): which of an owner's
+    // group chats use a skill, without scanning their chats. Read only when the owner's `groupChatSkillIndex` row is complete.
+    groupChatSkills: defineTable({
+        skillId: v.string(),
+        threadId: v.string(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_user_and_skill", ["userId", "skillId"])
+        .index("by_thread", ["threadId"]),
+
     /**
      * Claim-once rows (`lib/claim-once.ts`): one per messenger event, trigger
      * webhook delivery or queue job that must happen at most once. `scope` names
@@ -1735,6 +1793,36 @@ export const schema = defineSchema({
         .index("by_userId_collectionId", ["userId", "collectionId"])
         .index("by_vaultFileId", ["vaultFileId"]),
 
+    // Procedures the assistant saved after a multi-step or corrected run (`skills/learned.ts`): the user's own, never shared.
+    // They are notes, not instructions: scrubbed when written, framed as data when shown to a model.
+    learnedSkills: defineTable({
+        // Why the row stopped being active: pushed out by the cap (`evicted`) or archived by the owner.
+        archivedReason: v.optional(v.union(v.literal("evicted"), v.literal("owner"))),
+        // One scope: a bot's, a project's, or neither (the user's own). Never both (`saveLearnedSkill`).
+        botId: v.optional(v.id("bots")),
+        createdAt: v.number(),
+        // An admin acting as the owner changed it: it is not the owner's edit, so it does not lock the procedure.
+        editedByImpersonator: v.optional(v.literal(true)),
+        // When the run that made it, or the last one that read it, used it: the cap evicts the least recently used.
+        lastUsedAt: v.number(),
+        // Set by the owner's edit: capture never rewrites a locked procedure, and the cap never evicts one.
+        lockedAt: v.optional(v.number()),
+        projectId: v.optional(v.id("projects")),
+        // The run it was drafted from.
+        source: v.object({ at: v.number(), messageId: v.optional(v.id("messages")), threadId: v.id("threads") }),
+        status: v.union(v.literal("active"), v.literal("archived")),
+        steps: v.string(),
+        title: v.string(),
+        updatedAt: v.number(),
+        useCount: v.number(),
+        userId: v.string(),
+        version: v.number(),
+        whenToUse: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_userId_scope_lastUsed", ["userId", "botId", "projectId", "status", "lastUsedAt"])
+        .index("by_userId_status", ["userId", "status", "lastUsedAt"]),
+
     /**
      * The Events log (`public-api/events-log.ts`): one row per run end and approval request, read by `events/poll`. `seq` is
      * one past the user's highest (`mcpEventWatermarks`); `eventId` is stable per upstream event; `data` is the payload as
@@ -1841,9 +1929,36 @@ export const schema = defineSchema({
         memory: v.string(),
         // Pinned by the user: nightly reflection never decays, retires or merges it away.
         pinned: v.optional(v.boolean()),
+        // Set = the memory of one project, read only in chats that run in it. Never set beside `botId`
+        // (`insertMemory`). Nothing writes or reads it yet: its indexes build first.
+        projectId: v.optional(v.id("projects")),
+        // When and why the row stopped being a current memory (`memory/retired.ts`); set beside `supersededBy` by
+        // `supersedeMemory`, cleared by a bring-back. A row retired before these columns has `retiredAt` from the
+        // `backfill-memory-retired-at` migration and no reason.
+        // When the person last brought the row back from retirement: reflection and compression leave it alone for a while
+        // (`RESTORED_PROTECTION_MS`).
+        restoredAt: v.optional(v.number()),
+        retiredAt: v.optional(v.number()),
+        retiredReason: v.optional(
+            v.union(
+                v.literal("revised"),
+                v.literal("merged"),
+                v.literal("compressed"),
+                v.literal("expired"),
+                v.literal("decayed"),
+                v.literal("contradicted"),
+                // Reflection found it only restated an older row, which stands (a belief revision's IGNORE).
+                v.literal("duplicate"),
+                // Mentioned once and never confirmed for 60 days (`memory/reflection-logic.ts#retiresUnconfirmed`).
+                v.literal("unconfirmed"),
+            ),
+        ),
         source: v.optional(
             v.union(v.literal("auto"), v.literal("manual"), v.literal("compressed"), v.literal("reflection"), v.literal("imported"), v.literal("requested")),
         ),
+        // The distinct sources that stated or confirmed the memory (a message, an import's app), capped: the evidence
+        // status reads its count (`memory/evidence-status.ts`). Unset on a row saved before it was kept.
+        sourceKeys: v.optional(v.array(v.string())),
         supersededBy: v.optional(v.id("memories")),
         supersedes: v.optional(v.id("memories")),
         threadId: v.optional(v.id("threads")),
@@ -1860,11 +1975,16 @@ export const schema = defineSchema({
         .index("embeddingId", ["embeddingId"])
         .index("by_userId_type", ["userId", "type"])
         .index("by_userId_supersededBy", ["userId", "supersededBy"])
+        // Retired rows, newest retirement first (Memory settings, "Retired"); an active row has no `retiredAt`.
+        .index("by_userId_retiredAt", ["userId", "retiredAt"])
         // A scope's rows read directly: the user's own (`botId` null) or one bot's. `type` keeps
         // the type-first order the old by_userId_type read had, so a window still keeps preferences.
         .index("by_userId_botId", ["userId", "botId", "type"])
         // The same scope, active rows only: superseded history never enters a read. `supersededBy` is null for an active row.
         .index("by_userId_botId_active", ["userId", "botId", "supersededBy", "type"])
+        // The whole scope pair (`botId`, `projectId`), in the same orders as the two above, which they replace.
+        .index("by_userId_scope", ["userId", "botId", "projectId", "type"])
+        .index("by_userId_scope_active", ["userId", "botId", "projectId", "supersededBy", "type"])
         // Keyword leg of memory retrieval (memory/retrieve.ts), one lookup per salient term. FTS5 in the user's shard;
         // its shadow tables are `memories__fts_search_memory_text_*`, which no other index of this table owns.
         .searchIndex("search_memory_text", { field: "memory", filterFields: ["userId"] }),
@@ -1885,9 +2005,13 @@ export const schema = defineSchema({
         dueAt: v.number(),
         embeddingId: v.optional(v.string()),
         frontier: v.optional(v.array(v.id("memories"))),
-        // `digests`: the deleted memories' ids.
+        // `digests`: the deleted memories' ids. `chain`, from a guest merge: the rows it did not copy, taken out of the digests too.
         ids: v.optional(v.array(v.string())),
         kind: v.union(v.literal("vector"), v.literal("chain"), v.literal("digests")),
+        // @deprecated, unused: nothing writes or reads it (every walk prunes digests by one rule). It stays because stored cleanup
+        // records may still hold it, and `prepare:deploy` blocks dropping the column as a breaking change; it can go once no
+        // record holds it (a record is deleted when its walk ends).
+        listedOnly: v.optional(v.boolean()),
         memoryId: v.optional(v.string()),
         // `chain` and `digests`: when the delete began, kept through every continuation. The walks over the user's digests read
         // only digests written by then; a later one went through `saveMemoryDigest`'s own checks.
@@ -1907,6 +2031,10 @@ export const schema = defineSchema({
         learned: v.array(v.object({ memory: v.string(), memoryId: v.string(), type: v.string() })),
         // Local calendar day (`YYYY-MM-DD`, the user's timezone) the digest covers.
         localDay: v.string(),
+        // The memories the summary was written from (the prompt's share of the day's, merge members, promotion sources). A delete
+        // of one drops the summary. Absent on a digest saved before it was stored, or with more than a save checks: such a
+        // summary goes on any delete of the user's memories.
+        sourceIds: v.optional(v.array(v.string())),
         stats: v.object({
             contradictionsResolved: v.number(),
             decayed: v.number(),
@@ -1977,6 +2105,10 @@ export const schema = defineSchema({
 
     messages: defineTable({
         agentName: v.optional(v.string()),
+        // On a row made by a fork (`agent/messages.ts#cloneMessageBatch`): the id of the source row it copies. A batch skips a source row
+        // whose id is already here, so a copy resumed or split across mutations never doubles or drops a row, even when imported replies
+        // share one (order, stepOrder). Server-only; unset on every other row.
+        copiedFromMessageId: v.optional(v.string()),
         // Display time in ms (an imported message keeps its source time). Never an ordering
         // key: rows are ordered by (order, stepOrder). Unset on rows from before this column.
         createdAt: v.optional(v.number()),
@@ -2053,8 +2185,32 @@ export const schema = defineSchema({
             };
         }),
 
+    // A deleted connection whose settings are not all cleared yet (`messenger/delivery-clearing.ts`): the row is gone, so this is
+    // what the housekeeping sweep finds to finish the job. Removed with the last setting; erased with the account.
+    messengerClearings: defineTable({
+        // When the sweep last looked at this record (0 before it did, which every insert sets): it reads the least recently looked at
+        // first, so a record that keeps being skipped or failing cannot starve the ones behind it.
+        attemptedAt: v.optional(v.number()),
+        connectionId: v.id("messengerConnections"),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_attemptedAt", ["attemptedAt"])
+        .index("by_connectionId", ["connectionId"])
+        .index("by_userId", ["userId"]),
     messengerConnections: defineTable({
         connectedAt: v.number(),
+        // Set while the routines and tasks that named this connection are still being cleared after it was unpaired: it is not
+        // deliverable and cannot be paired again until the last batch is done (`messenger/delivery-clearing.ts`).
+        deliveryClearing: v.optional(v.boolean()),
+        // With `deliveryClearing`: when that unpairing began. It names the clearing episode: a queued job clears only the episode it
+        // was queued for.
+        deliveryClearingEpisode: v.optional(v.number()),
+        /**
+         * The paired chat is one-to-one: set when the pairing message (or a later one from the paired chat) said so.
+         * Only a one-to-one chat is ever sent an owner-initiated message (`messenger/outbound.ts`); absent = not known, refused.
+         */
+        direct: v.optional(v.boolean()),
         displayName: v.optional(v.string()),
         lastMessageAt: v.optional(v.number()),
         metadata: v.optional(v.any()),
@@ -2087,7 +2243,6 @@ export const schema = defineSchema({
         .index("by_platform_and_chatId", ["platform", "platformChatId"])
         .index("by_platform_and_userId", ["platform", "platformUserId"])
         .index("by_status", ["status"]),
-
     nodeExecutions: defineTable({
         completedAt: v.optional(v.number()),
         error: v.optional(v.string()),
@@ -2114,6 +2269,7 @@ export const schema = defineSchema({
         .index("by_userId_readAt_createdAt", ["userId", "readAt", "createdAt"])
         .index("by_userId_dedupeKey", ["userId", "dedupeKey"])
         .index("by_createdAt", ["createdAt"]),
+
     // One open connector OAuth flow. `state` is the SHA-256 of the value sent to
     // the provider; `flow` carries what completion needs (PKCE verifier and any
     // DCR client secret encrypted). Single-use: completion deletes the row.
@@ -2505,6 +2661,11 @@ export const schema = defineSchema({
         // Which run holds this stream: absent for the first claim, one more for each resume claim (`claimRunResume`). A run
         // carries its number on every write that matters and is refused once a newer run holds the stream (`run-epoch.ts`).
         runEpoch: v.optional(v.number()),
+        // Set when the run ended as a failure, though its last chunk closed the stream as `done` (`addChunk`): a stop by id reads it.
+        runFailed: v.optional(v.literal(true)),
+        // The thread's `runSeq` this run took when it started (`agent/table-writes.ts#takeThreadRunSeq`): a higher one on the thread
+        // means a newer run or edit replaced it, which a stop by id reads.
+        runSeq: v.optional(v.number()),
         status: v.string(),
         // Messages the run's user sent into it while it streams (`chat/steering.ts`).
         // `queued` until the run takes them at a step boundary; a delivered entry
@@ -2583,6 +2744,56 @@ export const schema = defineSchema({
     playgroundApiKeys: defineTable({
         name: v.optional(v.string()),
     }).index("name", ["name"]),
+
+    // A plugin install and the children it created. Global: install state must be readable without a user's shard.
+    pluginInstalls: defineTable({
+        contentHash: v.string(),
+        generation: v.number(),
+        installedAt: v.number(),
+        leaseUntil: v.optional(v.number()),
+        // Set while some child holds content that is not the installed version's (an update skipped or kept a child, or stopped after
+        // rewriting some). Export refuses such an install as a plugin file; a later complete update clears it.
+        partial: v.optional(v.boolean()),
+        pluginSlug: v.string(),
+        status: vPluginInstallStatus,
+        targetVersion: v.optional(v.string()),
+        updatedAt: v.number(),
+        userId: v.string(),
+        version: v.string(),
+    })
+        .global()
+        .index("by_user_and_slug", ["userId", "pluginSlug"]),
+
+    // One row per person and plugin, held for as long as the install row exists: its unique index is what refuses a second install of
+    // a plugin. A table of its own because a unique index cannot be added to the existing `pluginInstalls` table (`lunora prepare`
+    // blocks it, and a migration never reaches a `.global()` table).
+    pluginInstallSlots: defineTable({
+        createdAt: v.number(),
+        // Set once the install row exists; a slot without one is a create that stopped between its two inserts.
+        installId: v.optional(v.string()),
+        pluginSlug: v.string(),
+        userId: v.string(),
+    })
+        .global()
+        .index("by_install", ["installId"])
+        .index("by_user_and_plugin_slug", ["userId", "pluginSlug"], { unique: true }),
+
+    pluginItems: defineTable({
+        contentHash: v.string(),
+        createdAt: v.number(),
+        entryKey: v.string(),
+        installId: v.string(),
+        itemId: v.optional(v.string()),
+        kind: vPluginItemKind,
+        pendingHash: v.optional(v.string()),
+        /** The id a skill link held before repair found its skill gone: a group naming it is pointed at the new `itemId`. "" once done. */
+        replacedItemId: v.optional(v.string()),
+        state: vPluginItemState,
+        userId: v.string(),
+    })
+        .global()
+        .index("by_install", ["installId"])
+        .index("by_user", ["userId"]),
 
     presentations: defineTable({
         createdAt: v.number(),
@@ -3001,6 +3212,8 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_user_and_repository_number", ["userId", "repository", "number"])
         .index("by_user_and_repository_number_threadId", ["userId", "repository", "number", "threadId"])
+        // Search by a bare pull request number (`pr-threads.ts#threadsLinkedToReference`), whatever the repository.
+        .index("by_user_and_number", ["userId", "number"])
         .index("by_user_and_threadId", ["userId", "threadId"])
         // The links of a thread that hold a wake lease (`source-control/pr-watch-wake-lease.ts`): read by lease time, so the check is bounded by
         // the live leases and not by how many links the thread has.
@@ -3052,7 +3265,6 @@ export const schema = defineSchema({
         .index("key", ["key"])
         // `auth/rate-limit-sweep.ts` deletes rows past every limiter window.
         .index("by_lastRequest", ["lastRequest"]),
-
     /**
      * Backing table for `@lunora/ratelimit`'s `createDbStore`.
      *
@@ -3077,6 +3289,7 @@ export const schema = defineSchema({
         .index("by_key", ["key"])
         // `lib/rate-limit-sweep.ts` deletes rows past every limit's retention.
         .index("by_ts", ["ts"]),
+
     /**
      * A value the agent asked the user for with `requestSecret` (an API key, a token),
      * kept behind the opaque `ref` the agent sees. `encryptedValue` is BYOK-style
@@ -3368,6 +3581,7 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_skill_version", ["skillId", "version"])
+        .index("by_user", ["userId"])
         .relations((r) => {
             return {
                 skill: r.one("skills", { field: "skillId" }),
@@ -3415,9 +3629,16 @@ export const schema = defineSchema({
         instructions: v.string(),
         name: v.string(),
         organizationId: v.optional(v.string()),
+        pluginInstallId: v.optional(v.string()),
+        pluginMarker: v.optional(v.string()),
+        // Set while a plugin update holds the skill aside (its slug moved, not counted toward the free limit) until its removal or restore.
+        pluginSetAsideAt: v.optional(v.number()),
+        // The slug the skill held before it was set aside; it goes back when that slug is still free.
+        pluginSetAsideSlug: v.optional(v.string()),
         slug: v.string(),
         source: v.union(
             v.object({ type: v.literal("editor") }),
+            v.object({ type: v.literal("plugin"), version: v.string() }),
             v.object({ commitSha: v.optional(v.string()), path: v.optional(v.string()), repoUrl: v.string(), type: v.literal("github") }),
             v.object({ originalSkillId: v.string(), type: v.literal("official") }),
             v.object({ filename: v.string(), type: v.literal("upload"), uploadedAt: v.number() }),
@@ -3438,6 +3659,8 @@ export const schema = defineSchema({
         .index("by_organization", ["organizationId"])
         .index("by_category", ["category"])
         .index("by_visibility", ["visibility"])
+        .index("by_plugin_install", ["pluginInstallId"])
+        .index("by_plugin_marker", ["pluginMarker"])
         .searchIndex("search_skills_name", { field: "name", filterFields: ["userId"] })
         .searchIndex("search_skills_description", { field: "description", filterFields: ["userId"] })
         .relations((r) => {
@@ -3632,8 +3855,13 @@ export const schema = defineSchema({
         // Set when a coding agent, not the chat agent, works the task (`coding-agents/`).
         codingAgent: v.optional(vCodingAgentAssignment),
         createdAt: v.number(),
+        // "agent" when the chat agent proposed this task and the person approved it (`chat/follow-ups.ts`); unset for one the person made.
+        createdBy: v.optional(v.literal("agent")),
         // Recurrence, in the trigger schedule format (5-field UTC cron).
         cronExpression: v.optional(v.string()),
+        // One of the owner's own paired messenger connections that is told, in generic text and a link, when a run
+        // finishes with a result (`notifications/messenger-delivery.ts`). Unset = off.
+        deliverTo: v.optional(v.id("messengerConnections")),
         dependsOn: v.array(v.id("tasks")),
         goalId: v.optional(v.id("goals")),
         instructions: v.string(),
@@ -3663,6 +3891,11 @@ export const schema = defineSchema({
         // Where a recurring run goes; unset is a new thread each run.
         runDestination: v.optional(vTaskRunDestination),
         skillId: v.optional(v.id("skills")),
+        // The chat an agent-created task was proposed in (`createdBy: "agent"`).
+        sourceThreadId: v.optional(v.string()),
+        // The tool call that created an agent-created task (`createdBy: "agent"`): the durable record that the call was handled,
+        // which outlives the once-only claim (`chat/follow-ups.ts`).
+        sourceToolCallId: v.optional(v.string()),
         status: vTaskStatus,
         // When the stuck sweep next looks at this task; unset once its episode has no notice left (`tasks/AGENTS.md`).
         stuckCheckAt: v.optional(v.number()),
@@ -3676,9 +3909,15 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_user_and_status", ["userId", "status"])
         .index("by_user_and_goal", ["userId", "goalId"])
+        // A person's recurring tasks, bounded by `MAX_RECURRING_TASKS_PER_USER` (`chat/follow-ups.ts` counts the agent's).
+        .index("by_user_and_recurring", ["userId", "recurring"])
+        // The automation a tool call made, found by the person, the chat and the call (`chat/follow-ups.ts#createdByCall`): two chats may share a call id.
+        .index("by_user_and_source_thread_call", ["userId", "sourceThreadId", "sourceToolCallId"])
         .index("by_recurring_and_nextRunAt", ["recurring", "nextRunAt"])
         .index("by_status_and_updatedAt", ["status", "updatedAt"])
-        .index("by_status_and_stuckCheckAt", ["status", "stuckCheckAt"]),
+        .index("by_status_and_stuckCheckAt", ["status", "stuckCheckAt"])
+        // Finds every task announcing to one connection when it is unpaired or deleted (`tasks/delivery.ts`).
+        .index("by_deliverTo", ["deliverTo"]),
 
     /**
      * A scheduled task proposed from the user's own messages (`tasks/suggestions.ts`), waiting for an accept or a
@@ -3791,7 +4030,6 @@ export const schema = defineSchema({
         .index("by_thread", ["threadId"])
         .index("by_expiresAt", ["expiresAt"])
         .index("by_userId_expiresAt", ["userId", "expiresAt"]),
-
     threadAccess: defineTable({
         expiresAt: v.optional(v.number()),
         grantedAt: v.number(),
@@ -3808,6 +4046,8 @@ export const schema = defineSchema({
         .global()
         .index("by_thread_and_user", ["threadId", "userId"])
         .index("by_user_and_owner", ["userId", "ownerId"])
+        // The shared-with-me list: a user's grants newest first, paged without sorting them all.
+        .index("by_user_and_granted_at", ["userId", "grantedAt"])
         // The grants on a user's chats: a guest merge's last check and the owner's erasure, without a table scan.
         .index("by_owner", ["ownerId"])
         .relations((r) => {
@@ -3815,6 +4055,7 @@ export const schema = defineSchema({
                 thread: r.one("threads", { field: "threadId" }),
             };
         }),
+
     /**
      * The last revision of a thread grant (`agent/grant-revision.ts`), one row per thread and grantee. It outlives the
      * grant row, so a grant written after a removal continues past the removal's revision and a denial names it. Erased
@@ -3867,7 +4108,6 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_threadId", ["threadId"])
         .index("by_userId", ["userId"]),
-
     // Whether a person follows a thread for new-reply notifications (`chat/follows/functions.ts`). A row exists only
     // once a state is set (by the person, or by share/accept); no row means "off".
     // Global (D1) like `threadAccess`: the follower, the thread's owner and the erasure of either read the same rows.
@@ -3977,6 +4217,8 @@ export const schema = defineSchema({
         .global()
         .index("by_thread", ["threadId"])
         .index("by_invite_token", ["inviteToken"])
+        // An owner's pending invites, for the share card pass that finds a chat whose card never got its gate (`agent/share-card-jobs.ts#discoverShareCards`).
+        .index("by_owner", ["ownerId"])
         .relations((r) => {
             return {
                 thread: r.one("threads", { field: "threadId" }),
@@ -4164,12 +4406,20 @@ export const schema = defineSchema({
         // Where the sweep's scan for an owed merge stands in this chat's links, saved between sweeps for a chat too large to scan in
         // one mutation. Empty: the scan starts from the first link. Any new owed merge empties it, so a scan cannot pass that link.
         mergeOwedScan: v.optional(v.string()),
+        // Moves each time a message's content is rewritten in place (`agent/messages.ts#updateMessage`): a fork that copies the history in
+        // several batches refuses to open when it moved meanwhile (`acp/remote.ts#openHostFork`). Unset = never rewritten.
+        messageContentRevision: v.optional(v.number()),
         messengerConnectionId: v.optional(v.id("messengerConnections")),
         mode: v.optional(v.string()),
         model: v.optional(v.string()),
         multiChat: v.optional(v.boolean()),
         order: v.optional(v.number()),
         organizationId: v.optional(v.string()),
+        // The organization this chat is shared with, read-only (`agent/org-share.ts`). Set with its `threadShares` row; either
+        // one alone grants nothing. Written only by `chat/sharing.ts#setThreadOrgShare` and the revocation jobs.
+        orgSharedWith: v.optional(v.string()),
+        // The marker of the share that set `orgSharedWith`, fresh with every share write and kept in the row (`threadShares.shareId`): a queued clear removes the field only if it still carries the marker it was told to remove, so a share written meanwhile survives it.
+        orgShareId: v.optional(v.string()),
         parentThreadIds: v.optional(v.array(v.string())),
         // How much of a cloud run the owner leaves unasked (`chat/lib/thread-permission-mode.ts`). Unset = "auto", today's
         // behaviour. Never set on a host thread, whose approvals keep their own rules.
@@ -4177,12 +4427,18 @@ export const schema = defineSchema({
         pinnedAt: v.optional(v.number()),
         // The goal every following message in this chat runs with, until it is cleared (`chat/goals/functions.ts`).
         pinnedGoal: v.optional(vPinnedGoal),
+        // A plugin install's child. Written only by internal wrappers.
+        pluginInstallId: v.optional(v.string()),
+        pluginMarker: v.optional(v.string()),
         projectId: v.optional(v.id("projects")),
         publicAccessToken: v.optional(v.string()),
         reasoningEffort: v.optional(v.number()),
         // Where this thread's turns run (`acp/lib/host-thread.ts`): "host" = a coding agent on a paired
         // device. Unset = the cloud. Set at creation, never changed.
         runner: v.optional(v.literal("host")),
+        // Moves up by one each time a run or an edit starts in the thread (`agent/table-writes.ts#takeThreadRunSeq`). It outlives the
+        // streams it was handed to, so a stop by id can tell a replaced run after its replacement has been purged.
+        runSeq: v.optional(v.number()),
         // The sync's claim on embedding this thread's texts (`thread-search.ts`): one job at a time, and it expires.
         searchClaim: v.optional(
             v.object({
@@ -4193,6 +4449,9 @@ export const schema = defineSchema({
         ),
         // When a sync last found the owner's model rules refusing the embedding model: replies re-sync such a thread at most daily.
         searchRefusedAt: v.optional(v.number()),
+        // Set once the chat has a share card (`agent/share-card.ts`): the gate of the card trigger, and the due time of its pending
+        // activity sync (0 = none pending). Written only by the card writers and the trigger's job; never a client field.
+        shareCard: v.optional(v.number()),
         // The newest snooze ordering: an owner's choice time (client clock, capped at the server's) or a wake's server time.
         // A queued snooze or unsnooze chosen before it changes nothing (`agent/table-writes.ts#setThreadSnooze`).
         snoozeChosenAt: v.optional(v.number()),
@@ -4242,10 +4501,18 @@ export const schema = defineSchema({
         .index("by_user_and_order", ["userId", "order"])
         // Home's "recent threads" and the Daily Brief's "threads touched since".
         .index("by_user_and_updatedAt", ["userId", "updatedAt"])
+        .index("by_plugin_install", ["pluginInstallId"])
+        .index("by_plugin_marker", ["pluginMarker"])
         .index("by_user_and_organization_and_updatedAt", ["userId", "organizationId", "updatedAt"])
+        // The chats that name an organization share (`agent/org-share-jobs.ts#sweepOrgSharedFields`): the sweep finds a field its row has left.
+        .index("by_user_and_orgSharedWith", ["userId", "orgSharedWith"])
+        // The chats that have a share card (`agent/share-card-jobs.ts#reconcileShareCards`): the housekeeping pass repairs a card its writers missed.
+        .index("by_user_and_shareCard", ["userId", "shareCard"])
         .searchIndex("title", { field: "title", filterFields: ["userId"] })
         .searchIndex("summary", { field: "summary", filterFields: ["userId"] })
-        .triggers((t) => threadSearchTriggers(t))
+        .triggers((t) => {
+            return { ...threadSearchTriggers(t), ...groupSkillIndexTriggers(t), ...shareCardTriggers(t) };
+        })
         .relations((r) => {
             return {
                 access: r.many("threadAccess", { field: "threadId" }),
@@ -4258,6 +4525,54 @@ export const schema = defineSchema({
                 relationships: r.many("threadRelationships", { field: "threadId" }),
             };
         }),
+
+    /**
+     * The card of a chat that is, or was, shared with others (`agent/share-card.ts`, which holds the state table): a title and an
+     * activity time for a list of shared chats, so the list needs no request to each owner's shard. It DECORATES and never decides:
+     * who may see or open a chat is the grant or the share row, and a card with neither grants nothing. One row per chat; the owner
+     * shard's writers insert and patch it, and the sweep removes one nothing references.
+     */
+    threadShareCards: defineTable({
+        lastActivityAt: v.number(),
+        ownerId: v.string(),
+        threadId: v.id("threads"),
+        /** Unset for a chat that is locked, temporary or deleted: its title is never copied here. */
+        title: v.optional(v.string()),
+        updatedAt: v.number(),
+    })
+        // `.global()`: read across users by the lists that follow.
+        .global()
+        .index("by_thread", ["threadId"], { unique: true })
+        .index("by_owner", ["ownerId"]),
+
+    /**
+     * The record of a chat shared with its organization (`agent/org-share.ts`, which holds the state table): one IMMUTABLE row per
+     * share, inserted once and never updated; a re-share inserts a new row under a new `shareId`. This change only RECORDS shares and
+     * ends them: nothing reads through a row yet. Admission, the follow-up, will let organization members read a chat only when the
+     * thread's field carries the same `shareId` and the owner and the reader are still members. Erased with the chat, the
+     * organization and either account.
+     */
+    threadShares: defineTable({
+        organizationId: v.string(),
+        orgPermission: v.literal("read"),
+        orgSharedAt: v.number(),
+        /** The thread's owner: the shard the chat lives on, and what the follow-up's shard routing will key on. */
+        ownerId: v.string(),
+        /** Unique per share (`<ms>.<uuid>`, its time first); the thread's `orgShareId` carries the same value while the share holds. */
+        shareId: v.string(),
+        threadId: v.id("threads"),
+    })
+        // `.global()`: read across users, and by the shard gate in raw SQL.
+        .global()
+        // Not unique: an earlier share's row may linger beside the current one until it is deleted.
+        .index("by_thread", ["threadId"])
+        .index("by_share", ["shareId"], { unique: true })
+        .index("by_owner", ["ownerId"])
+        .index("by_organization", ["organizationId"])
+        // The organization's list of shared chats: newest share first, paged by cursor.
+        .index("by_organization_and_shared_at", ["organizationId", "orgSharedAt"])
+        // The shard gate's join: an owner's shares in an organization the caller belongs to.
+        .index("by_owner_and_organization", ["ownerId", "organizationId"]),
 
     // User-defined thread labels. Sharded with `threads` because deleting a tag
     // strips its id from the owner's threads in the same mutation.
@@ -4337,6 +4652,11 @@ export const schema = defineSchema({
 
     triggerExecutions: defineTable({
         completedAt: v.optional(v.number()),
+        // Messenger announcement (`notifications/messenger-delivery.ts`): the connection the routine named when this run
+        // FIRST settled with a result and a chat, and whether the announcement was scheduled. A redelivered settlement
+        // announces only what was owed then, never to a destination enabled later or twice.
+        deliverTo: v.optional(v.id("messengerConnections")),
+        deliveryQueued: v.optional(v.boolean()),
         error: v.optional(v.string()),
         // The firing of an event trigger that started this run (its `eventState.firedAt`); absent on every other run, a manual one included.
         // A moment in time is switched off only by the run of its own firing (`switchOffFiredMoment`).
@@ -4352,6 +4672,9 @@ export const schema = defineSchema({
         prompt: v.optional(v.string()),
         // When the saved prompt is cleared (`pruneExpiredRunPrompts`): 28 days after the run settled. Set with the prompt.
         promptExpiresAt: v.optional(v.number()),
+        // Whether the saved prompt quoted text another person wrote in a thread a routine checks first (set with the prompt). The export blanks
+        // such a prompt and its payload by this, whatever the routine checks later; a row without it falls back to the routine as it is now.
+        quotesThread: v.optional(v.boolean()),
         startedAt: v.number(),
         // "filtered": a run that was skipped and ran nothing: a verified delivery whose payload failed the
         // trigger's filters, or a quiet routine's scheduled run with nothing to report. `error` holds the reason.
@@ -4360,6 +4683,8 @@ export const schema = defineSchema({
         triggerId: v.id("triggers"),
     })
         .index("by_triggerId_startedAt", ["triggerId", "startedAt"])
+        // Finds the executions of one firing of an event trigger, however many runs came after it (`isEventRunOutstanding`).
+        .index("by_triggerId_firing", ["triggerId", "firing"])
         // Finds a trigger's one "filtered" row however many runs followed it (`recordFilteredExecution`).
         .index("by_triggerId_status", ["triggerId", "status"])
         // Finds the prompts past their expiry, so the sweep never rescans rows it already cleared.
@@ -4370,8 +4695,15 @@ export const schema = defineSchema({
         // With `botComputer` too, the run may use the bot's shell and file tools (scheduled routines only).
         botComputer: v.optional(v.boolean()),
         botId: v.optional(v.id("bots")),
+        // Set exactly while `precheck` is, so the cap on switched-on watchers counts the routines that check first by index (`triggers/precheck.ts`).
+        checksFirst: v.optional(v.boolean()),
         createdAt: v.number(),
+        // "agent" when the chat agent proposed this trigger and the person approved it (`chat/follow-ups.ts`); unset for one the person made.
+        createdBy: v.optional(v.literal("agent")),
         cronExpression: v.optional(v.string()),
+        // One of the owner's own paired messenger connections that is told, in generic text and a link, when a run
+        // finishes with a result (`notifications/messenger-delivery.ts`). Unset = off.
+        deliverTo: v.optional(v.id("messengerConnections")),
         description: v.optional(v.string()),
         enabled: v.boolean(),
         // When the owner last turned the trigger on from off; a run that started earlier is not counted toward the failure streak.
@@ -4412,9 +4744,26 @@ export const schema = defineSchema({
         nextTriggerAt: v.optional(v.number()),
         organizationId: v.optional(v.string()),
         payloadTemplate: v.optional(v.string()),
+        pluginInstallId: v.optional(v.string()),
+        pluginMarker: v.optional(v.string()),
+        // Scheduled routines: look at these sources first and run the agent only when something changed (`triggers/precheck.ts`). Absent = off.
+        precheck: v.optional(vPrecheck),
+        // Where the check last looked, per source, and the run that holds the cursors. Never sent to a client.
+        // When each source of that check was last observed, so a report that arrives late is told from a current one (`triggers/precheck.ts`).
+        // The token of the run that holds those cursors (`precheckState.inFlight`): two runs can start in the same millisecond, so the start time alone
+        // cannot tell whose hold it is. A column of its own, because a field added inside `precheckState` is a changed shape (`triggers/precheck.ts`).
+        precheckHolder: v.optional(v.string()),
+        precheckSeen: v.optional(v.array(vPrecheckSeen)),
+        precheckState: v.optional(vPrecheckState),
+        // The sources of that check which could not be read, in a row (`triggers/precheck.ts`). Never sent to a client.
+        precheckUnreadable: v.optional(v.array(vPrecheckUnreadable)),
         // A bot routine that only posts when there is something to report (`triggers/quiet.ts`). Absent = off. Only with a botId.
         quietWhenEmpty: v.optional(v.boolean()),
         searchMode: v.optional(v.string()),
+        // The chat an agent-created trigger was proposed in (`createdBy: "agent"`).
+        sourceThreadId: v.optional(v.string()),
+        // The tool call that created an agent-created trigger (`createdBy: "agent"`); see `tasks.sourceToolCallId`.
+        sourceToolCallId: v.optional(v.string()),
         systemPrompt: v.optional(v.string()),
         timezone: v.optional(v.string()),
         triggerCount: v.number(),
@@ -4431,11 +4780,17 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_userId_organizationId", ["userId", "organizationId"])
+        .index("by_userId_sourceThreadId_sourceToolCallId", ["userId", "sourceThreadId", "sourceToolCallId"])
         .index("by_type_enabled", ["type", "enabled"])
         .index("by_enabled_nextTriggerAt", ["enabled", "nextTriggerAt"])
         // The active-watcher cap counts one user's switched-on event triggers; the dispatcher reads the due ones in order. Both stop at a bound.
         .index("by_userId_type_enabled", ["userId", "type", "enabled"])
-        .index("by_type_enabled_nextTriggerAt", ["type", "enabled", "nextTriggerAt"]),
+        .index("by_userId_checksFirst_enabled", ["userId", "checksFirst", "enabled"])
+        .index("by_type_enabled_nextTriggerAt", ["type", "enabled", "nextTriggerAt"])
+        // Finds every routine announcing to one connection when it is unpaired or deleted (`triggers/delivery.ts`).
+        .index("by_deliverTo", ["deliverTo"])
+        .index("by_plugin_install", ["pluginInstallId"])
+        .index("by_plugin_marker", ["pluginMarker"]),
 
     twoFactor: defineTable({
         backupCodes: v.string(),
@@ -4539,7 +4894,6 @@ export const schema = defineSchema({
         .index("by_createdAt", ["createdAt"])
         // A run's pieces of one pass and kind, in their order: what the usage action reads them by.
         .index("by_request", ["requestId", "pass", "kind", "seq"]),
-
     // One row per project a pass names, written once per pass: a project on several rows pages is read once. Cleared with the pass.
     usageExportProjects: defineTable({
         pass: v.number(),
@@ -4550,6 +4904,7 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId", ["userId"])
         .index("by_request_project", ["requestId", "pass", "projectId"]),
+
     // One small row per export run: its key, its owner, when it began, and the key of the usage JSON object it stored, if any. The
     // row is that object's record: kept until the object is confirmed deleted, so the sweep can retry the purge from it. `deleteAt` is
     // the time the sweep next acts on the run: each sweep that finds the run live sets it one time to live ahead, so a dead run's pieces
@@ -4602,7 +4957,6 @@ export const schema = defineSchema({
         // The entry a merging guest was handed over to: the guest is not booked again while the merge runs (`insertContributor`).
         .index("by_organization_and_merged_from", ["organizationId", "mergedFrom"])
         .index("by_user", ["userId"]),
-
     // One row per reply filed under a project the user's organization owns, when the reply is recorded. The organization view sums
     // these by instant, so a project moved into an organization later does not expose its earlier usage, and a reply stays with the
     // organization it was recorded under. Sharded with the member, so erasure and the member's view read the member's shard.
@@ -4625,6 +4979,7 @@ export const schema = defineSchema({
         // The retention sweep (`gdpr/retention.ts`), which reads a shard's rows by age.
         .index("by_at", ["at"])
         .index("by_user_and_reply", ["userId", "replyKey"]),
+
     // The replies already in `usageDaily`, keyed by the reply's first row id:
     // what makes `recordReplyUsage` and the backfill count a reply once.
     // Pruned by `usage/backfill.ts#sweepUsageRollup` once the backfill is done.
@@ -4762,6 +5117,9 @@ export const schema = defineSchema({
         disableExternalLinkWarning: v.optional(v.boolean()),
         enableFollowupSuggestions: v.optional(v.boolean()),
         favoriteModels: v.optional(v.array(v.string())),
+        // Opt-in: the agent may propose a reminder or a recurring task from a chat, created only after the person approves it
+        // (`chat/follow-ups.ts`, `chat/tools/schedule-follow-up.ts`). Absent = off.
+        followUpsEnabled: v.optional(v.boolean()),
         // A message sent while a reply streams joins that reply at its next step, instead of queueing behind it. Absent = queue.
         followUpSteer: v.optional(v.boolean()),
         hidePersonalInfo: v.optional(v.boolean()),
@@ -4773,6 +5131,8 @@ export const schema = defineSchema({
         keyboardShortcuts: v.optional(v.any()),
         language: v.optional(v.string()),
         lastChatId: v.optional(v.string()),
+        // The assistant saves procedures it worked out (`skills/learned.ts`). OPT-IN: absent means off, and memory must be on too.
+        learnedSkillsEnabled: v.optional(v.boolean()),
         location: v.optional(v.string()),
         mainFont: v.optional(v.string()),
         memoryEnabled: v.optional(v.boolean()),

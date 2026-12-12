@@ -70,7 +70,9 @@ beforeAll(async () => {
     registerModule(registry, "bots_functions", await import("../bots/functions"));
     registerModule(registry, "chat_functions", await import("./functions"));
     registerModule(registry, "chat_goals_internal", await import("./goals/internal"));
+    registerModule(registry, "chat_memory_chat", await import("./memory-chat"));
     registerModule(registry, "projects_functions", await import("../projects/functions"));
+    registerModule(registry, "skills_learned_run", await import("../skills/learned-run"));
     registerModule(registry, "chat_streaming", await import("./streaming"));
     registerModule(registry, "chat_streaming_persistent_library", await import("./streaming/persistent/library"));
     registerModule(registry, "chat_tool_permissions", await import("./tool-permissions"));
@@ -100,7 +102,17 @@ afterEach(() => {
 /** A paused run, as `finishRun` leaves it: the request on the assistant's turn and its snapshot. */
 const pause = async (
     origin: "outside_agent" | undefined,
-    { projectId, threadProjectId = projectId, toolNames }: { projectId?: string; threadProjectId?: string; toolNames?: string[] } = {},
+    {
+        procedureScopes,
+        projectId,
+        threadProjectId = projectId,
+        toolNames,
+    }: {
+        procedureScopes?: { botId: string | null; projectId: string | null }[];
+        projectId?: string;
+        threadProjectId?: string;
+        toolNames?: string[];
+    } = {},
 ) =>
     await harness.run(async (ctx: any) => {
         const threadId = await ctx.db.insert("threads", {
@@ -132,7 +144,13 @@ const pause = async (
 
         await ctx.runMutation(recordPendingToolApprovals, {
             approvalIds: ["ap1"],
-            config: { ...baseConfig, ...(origin && { dispatchOrigin: origin }), ...(toolNames && { toolNames }), ...(projectId && { projectId }) },
+            config: {
+                ...baseConfig,
+                ...(origin && { dispatchOrigin: origin }),
+                ...(toolNames && { toolNames }),
+                ...(projectId && { projectId }),
+                ...(procedureScopes && { procedureScopes }),
+            },
             threadId: String(threadId),
             userId: OWNER,
         });
@@ -274,5 +292,101 @@ describe("the continuation of a run that offered its project's rule files", () =
         await approve(await pause(undefined, { projectId }));
 
         expect(Object.keys(rebuilt.results[0]!.tools)).not.toContain("instruction_read");
+    });
+});
+
+describe("the continuation of a run that listed the owner's learned procedures", () => {
+    const userScope = [{ botId: null, projectId: null }];
+    const withProcedure = [...baseConfig.toolNames, "procedure_read"];
+
+    /** One active procedure of the owner's own scope, with both opt-ins set as given. */
+    const seed = async (settings?: { learnedSkillsEnabled?: boolean; memoryEnabled?: boolean }) =>
+        (await harness.run(async (ctx: any) => {
+            await ctx.db.insert("userSettings", { learnedSkillsEnabled: true, memoryEnabled: true, timezone: "UTC", userId: OWNER, ...settings });
+            const threadId = await ctx.db.insert("threads", { status: "active", title: "source", userId: OWNER });
+
+            return String(
+                await ctx.db.insert("learnedSkills", {
+                    createdAt: 1,
+                    lastUsedAt: 1,
+                    source: { at: 1, threadId },
+                    status: "active",
+                    steps: "1. Build, 2. tag.",
+                    title: "Release the app",
+                    updatedAt: 1,
+                    useCount: 0,
+                    userId: OWNER,
+                    version: 1,
+                    whenToUse: "when asked to ship",
+                }),
+            );
+        })) as string;
+
+    const offered = () => vi.mocked(buildAgentTools).mock.calls.at(-1)![1].procedures;
+
+    it("offers procedure_read again, over the procedures listed anew in the scopes the pause recorded", async () => {
+        const id = await seed();
+
+        await approve(await pause(undefined, { procedureScopes: userScope, toolNames: withProcedure }));
+
+        expect(Object.keys(rebuilt.results[0]!.tools)).toContain("procedure_read");
+        await expect(offered()).resolves.toMatchObject({ listed: [{ _id: id, title: "Release the app" }], scopes: userScope });
+    });
+
+    it("offers it to a run started with an API key, asking for each call", async () => {
+        await seed();
+
+        await approve(await pause("outside_agent", { procedureScopes: userScope, toolNames: withProcedure }));
+
+        const { tools } = rebuilt.results[0]!;
+
+        expect(Object.keys(tools)).toContain("procedure_read");
+        expect(tools.procedure_read!.needsApproval).toBe(true);
+    });
+
+    it("keeps the tool over an empty list when the owner turned the opt-in off during the pause", async () => {
+        await seed({ learnedSkillsEnabled: false, memoryEnabled: true });
+
+        await approve(await pause(undefined, { procedureScopes: userScope, toolNames: withProcedure }));
+
+        expect(Object.keys(rebuilt.results[0]!.tools)).toContain("procedure_read");
+        await expect(offered()).resolves.toMatchObject({ listed: [] });
+    });
+
+    it("lists none when the chat was shared during the pause", async () => {
+        await seed();
+
+        const ids = await pause(undefined, { procedureScopes: userScope, toolNames: withProcedure });
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("threadAccess", {
+                grantedAt: Date.now() - 1,
+                grantedBy: OWNER,
+                ownerId: OWNER,
+                permission: "read",
+                threadId: ids.threadId,
+                userId: "guest-1",
+            });
+        });
+        await approve(ids);
+
+        await expect(offered()).resolves.toMatchObject({ listed: [] });
+    });
+
+    it("offers none for a paused run that recorded no scopes", async () => {
+        await seed();
+
+        await approve(await pause(undefined, { toolNames: withProcedure }));
+
+        expect(Object.keys(rebuilt.results[0]!.tools)).not.toContain("procedure_read");
+    });
+
+    it("control: a paused run that did not offer the tool does not get it", async () => {
+        await seed();
+
+        await approve(await pause(undefined, { procedureScopes: userScope }));
+
+        expect(Object.keys(rebuilt.results[0]!.tools)).not.toContain("procedure_read");
+        expect(offered()).toBeUndefined();
     });
 });

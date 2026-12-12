@@ -13,7 +13,7 @@ import { Switch } from "@neore/ui/components/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
 import cn from "@neore/ui/utils/cn";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
-import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Share2 } from "lucide-react";
 import React, { useCallback, useState } from "react";
 import { toast } from "sonner";
@@ -25,8 +25,11 @@ import { canHaveGuestLink } from "@/features/chat/guest-links/can-have-guest-lin
 import GuestLinkPanel from "@/features/chat/guest-links/guest-link-panel";
 import useGuestLinkRevoke from "@/features/chat/guest-links/use-guest-link-revoke";
 import useGuestNoteSend from "@/features/chat/guest-links/use-guest-note-send";
+import { invalidateSharedThreads } from "@/features/chat/shared/use-shared-threads";
 import useWorker from "@/features/sub-agents/hooks/use-worker";
 import { useCRPC } from "@/lib/lunora/crpc";
+
+import OrganizationShare from "./organization-share";
 
 interface ThreadShareButtonProperties {
     classes?: {
@@ -43,6 +46,7 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
     const [inviteEmail, setInviteEmail] = useState("");
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
+    const queryClient = useQueryClient();
     const [invitePermission, setInvitePermission] = useState<Permission>("read");
     const [expirationType, setExpirationType] = useState<ExpirationType>("7_days");
     const [customHours, setCustomHours] = useState<number>(24);
@@ -125,6 +129,8 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
             });
             const inviteLink = `${globalThis.location.origin}/invite/${result.inviteToken}`;
 
+            void invalidateSharedThreads(queryClient);
+
             try {
                 await navigator.clipboard.writeText(inviteLink);
                 toast.success(t`Invite link copied to clipboard!`);
@@ -136,18 +142,19 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
         } catch (error) {
             toast.error(error instanceof Error ? error.message : t`Failed to create invite`);
         }
-    }, [inviteEmail, expirationType, customHours, invitePermission, actualThreadId, createInviteMutation, t]);
+    }, [inviteEmail, expirationType, customHours, invitePermission, actualThreadId, createInviteMutation, queryClient, t]);
 
     const handleRevokeInvite = useCallback(
         async (inviteId: Id<"threadInvites">) => {
             try {
                 await revokeInviteMutation({ inviteId });
+                void invalidateSharedThreads(queryClient);
                 toast.success(t`Invite revoked`);
             } catch {
                 toast.error(t`Failed to revoke invite`);
             }
         },
-        [revokeInviteMutation, t],
+        [queryClient, revokeInviteMutation, t],
     );
 
     const handleRemoveAccess = useCallback(
@@ -158,12 +165,13 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
 
             try {
                 await removeAccessMutation({ targetUserId: userId, threadId: actualThreadId });
+                void invalidateSharedThreads(queryClient);
                 toast.success(t`User access removed`);
             } catch {
                 toast.error(t`Failed to remove user access`);
             }
         },
-        [actualThreadId, removeAccessMutation, t],
+        [actualThreadId, queryClient, removeAccessMutation, t],
     );
 
     const handleToggleVisibility = useCallback(
@@ -269,7 +277,8 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                         <TabsTrigger value="public">{t`Public`}</TabsTrigger>
                         {showGuests && <TabsTrigger value="guests">{t`Guests`}</TabsTrigger>}
                     </TabsList>
-                    <TabsContent className="px-4 py-2" value="access">
+                    <TabsContent className="flex flex-col gap-3 px-4 py-2" value="access">
+                        {actualThreadId && <OrganizationShare isOwner={threadAccess.isOwner} key={actualThreadId} threadId={actualThreadId} />}
                         {threadAccess.users.length === 0 ? (
                             <p className="text-muted-foreground text-sm">{t`No additional users have access to this thread.`}</p>
                         ) : (

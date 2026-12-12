@@ -118,6 +118,10 @@ describe("the approval alert on a phone", () => {
         expect(message({ approvalId: APPROVAL_ID, teammate: "Ada", tool: null }).categoryId).toBe(TOOL_APPROVAL_CATEGORY);
     });
 
+    it("offers no inline Approve for a follow-up, whose schedule and prompt only the chat's card shows", () => {
+        expect(message({ approvalId: APPROVAL_ID, teammate: "Ada", tool: "scheduleFollowUp" }).categoryId).toBe(TOOL_DENY_ONLY_CATEGORY);
+    });
+
     it("leaves a plain notification as it was, with no action set", () => {
         const sent = message(undefined);
 

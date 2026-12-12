@@ -1,6 +1,6 @@
 /**
  * The gate in front of the operator routes under `/admin/*` that `LUNORA_ADMIN_TOKEN` opens (`seed-invitations-http.ts`,
- * `email-canonical-backfill-http.ts`). `lunora run` cannot dispatch an internal function, so these routes are how the
+ * `email-canonical-backfill-http.ts`, `memory/vector-scope-check-http.ts`). `lunora run` cannot dispatch an internal function, so these routes are how the
  * operator and the deploy reach one.
  *
  * The rate limit is charged BEFORE the token check and per client IP, so it throttles token guessing, not just successful

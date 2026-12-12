@@ -13,8 +13,9 @@
  *   has no `ctx.db`. They are invoked over a shard client
  *   pinned to `__root__` — where every other read of those rows runs (see the
  *   header of `auth/hooks.ts`).
- * - `buildAuthOptions` takes `env` rather than a request context: `createAuth` runs
- *   once per isolate at worker setup, not per request.
+ * - `buildAuthConfig` takes `env` rather than a request context and is the `options` of
+ *   `defineApp().auth(...)` in `src/server.ts`, which adds the D1 adapter and builds the
+ *   instance once per isolate. `buildAuth` builds one by hand (tests).
  */
 import { apiKey } from "@better-auth/api-key";
 import { passkey } from "@better-auth/passkey";
@@ -31,7 +32,9 @@ import type { HostPairingOptions } from "./auth/cli-device-auth";
 import { cliDeviceAuth } from "./auth/cli-device-auth";
 import { guestConversion } from "./auth/guest-conversion";
 import { impersonationCredentialGuard } from "./auth/impersonation-credential-guard";
+import { allowGuestDelete, refuseUserDelete } from "./auth/user-delete-guard";
 import { deletedOrganizationOf, queueOrganizationBillingCancel } from "./billing/gdpr";
+import { queueOrganizationShareErase, queueOrganizationSharePrune } from "./agent/org-share-jobs";
 import { queueOrganizationPolicyErase } from "./auth/organization-policy-erase";
 import { queueOrganizationRepoErase } from "./projects/gdpr";
 import { organizationOfMemberChange, queueSeatSync } from "./billing/seats";
@@ -314,6 +317,11 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             cookiePrefix: "neore",
         },
         baseURL: SITE_URL,
+        // Every better-auth route that deletes a user except the guest cleanup after a conversion, shut before anything runs
+        // (`auth/user-delete-guard.ts`). `/delete-anonymous-user` would end the guest's sessions and then meet the refusal (a
+        // half-delete and a 500); `/admin/remove-user` would use up a converting guest's one-use allowance. Not
+        // `disableDeleteAnonymousUser`: the plugin's cleanup of a converted guest reads that flag too.
+        disabledPaths: ["/delete-anonymous-user", "/admin/remove-user"],
         // Database adapter is set by the defineAuth runtime
         emailAndPassword: {
             enabled: true,
@@ -387,16 +395,20 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             anonymous({
                 // Converting creates a NEW user, and the guest's rows live on the
                 // guest's shard: move them to the new user's (`lib/account-merge.ts`).
-                ...(hooks.onGuestConverted && {
-                    onLinkAccount: async ({ anonymousUser, newUser }) => {
-                        try {
-                            await hooks.onGuestConverted?.(String(anonymousUser.user.id), String(newUser.user.id));
-                        } catch (error) {
-                            // The account itself is created; losing the guest's history must not fail the sign-up.
-                            authLogger.error(`[auth] queueing the move of guest ${String(anonymousUser.user.id)} failed:`, error);
-                        }
-                    },
-                }),
+                // The plugin deletes the guest right after this returns: the one better-auth user delete we let through
+                // (`auth/user-delete-guard.ts`). The allowance is granted AFTER the hand-over, so its clock covers only the gap to
+                // that delete, however long the hand-over takes. A failed hand-over is swallowed here as before, and the delete
+                // still follows, so the allowance is granted then too and nothing is left over from before the await.
+                onLinkAccount: async ({ anonymousUser, newUser }) => {
+                    try {
+                        await hooks.onGuestConverted?.(String(anonymousUser.user.id), String(newUser.user.id));
+                    } catch (error) {
+                        // The account itself is created; losing the guest's history must not fail the sign-up.
+                        authLogger.error(`[auth] queueing the move of guest ${String(anonymousUser.user.id)} failed:`, error);
+                    }
+
+                    allowGuestDelete(anonymousUser, newUser);
+                },
             }),
             // `GET /sign-in-methods`, the verified-email rule for OAuth first
             // sign-in and the guest refusal under the invite gate, and no passkeys for guests.
@@ -655,9 +667,18 @@ let cached: null | ReturnType<typeof createAuth> = null;
 // a stable path to any of them (`TS2883: cannot be named without a reference to
 // 'Auth' from '.pnpm/better-auth@1.6.23_…'`). `createAuth`'s own return is the
 // type we mean, and it is nameable from here.
-export const buildAuth = (env: AuthEnv): ReturnType<typeof createAuth> => {
-    if (cached) {
-        return cached;
+const configMemo = new WeakMap<object, Omit<BetterAuthOptions, "database">>();
+
+/**
+ * Our better-auth options for an env, without `database`: `defineApp().auth({ options })` adds the adapter and builds the
+ * instance. Memoised per env object, because the builder runs its data steps once per options object and reads the options
+ * several times per isolate; a fresh object each call would repeat them and build the plugins again.
+ */
+export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database"> => {
+    const hit = configMemo.get(env);
+
+    if (hit) {
+        return hit;
     }
 
     /**
@@ -667,7 +688,7 @@ export const buildAuth = (env: AuthEnv): ReturnType<typeof createAuth> => {
      */
     const shard = createShardClient(routedShardNamespace(env.SHARD, env));
 
-    cached = createAuth({
+    const config = {
         ...buildAuthOptions({
             // A machine that pairs itself by code is registered on its owner's shard. BOTH steps carry
             // `{ shardKey: userId }`: a revocation (`devicePairingRevocations`) only stops a registration that
@@ -697,7 +718,6 @@ export const buildAuth = (env: AuthEnv): ReturnType<typeof createAuth> => {
                 );
             },
         }),
-        database: lunoraD1Adapter(env.DB),
         databaseHooks: {
             user: {
                 create: {
@@ -731,6 +751,8 @@ export const buildAuth = (env: AuthEnv): ReturnType<typeof createAuth> => {
                         return { data: { ...user, role: isAdmin && user.emailVerified ? "admin" : callerRole } };
                     },
                 },
+                // better-auth's own delete leaves the account's data behind; only a converted guest passes.
+                delete: { before: async (user) => await refuseUserDelete(user) },
                 update: {
                     after: async (user) => {
                         const userId = String(user.id);
@@ -757,13 +779,29 @@ export const buildAuth = (env: AuthEnv): ReturnType<typeof createAuth> => {
                     await queueOrganizationBillingCancel(deletedOrganizationId, true);
                     await queueOrganizationPolicyErase(deletedOrganizationId);
                     await queueOrganizationRepoErase(deletedOrganizationId);
+                    await queueOrganizationShareErase(deletedOrganizationId);
                 } else if (organizationId) {
                     await queueSeatSync(organizationId);
+                    await queueOrganizationSharePrune(organizationId);
                 }
             }),
         },
         secret: resolveAuthSecret(env),
-    });
+    } as Omit<BetterAuthOptions, "database">;
+
+    configMemo.set(env, config);
+
+    return config;
+};
+
+/** Hand the instance `defineApp().auth(...)` built to `getAuth()`, so procedures and the worker share one. */
+export const adoptAuth = (instance: ReturnType<typeof createAuth>): void => {
+    cached = instance;
+};
+
+/** Builds the instance by hand over `env.DB`; the Worker takes its instance from `.auth()` instead (`src/server.ts`). */
+export const buildAuth = (env: AuthEnv): ReturnType<typeof createAuth> => {
+    cached ??= createAuth({ ...buildAuthConfig(env), database: lunoraD1Adapter(env.DB) });
 
     return cached;
 };
@@ -789,9 +827,9 @@ export const getAuth = (): ReturnType<typeof createAuth> => {
 /**
  * Cascade-delete a user's app-owned rows.
  *
- * better-auth has no `user.delete` databaseHook, so this cannot be wired the way
- * the create/update hooks are — it is called explicitly from the account-deletion
- * flow (`gdpr/`).
+ * Not a `user.delete` databaseHook: that hook runs before better-auth's delete and
+ * REFUSES it (`auth/user-delete-guard.ts`), so this is called explicitly from the
+ * account-deletion flow (`gdpr/`), which removes the `user` row through Lunora.
  */
 export const deleteUserCascade = async (env: AuthEnv, userId: string): Promise<void> => {
     await createShardClient(routedShardNamespace(env.SHARD, env), { shardKey: userId }).call(internal.auth.hooks.cascadeDeleteUser, {

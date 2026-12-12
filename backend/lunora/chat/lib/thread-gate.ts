@@ -12,13 +12,19 @@
 
 import type { Id } from "../../_generated/dataModel";
 import type { QueryCtx as QueryContext } from "../../_generated/server";
-import { resolveThreadReadAccess, meetsThreadPermission, type ThreadPermission } from "../../agent/thread-read-access";
+import { resolveThreadReadAccess, meetsThreadPermission, type ThreadPermission, type ThreadReadAccess } from "../../agent/thread-read-access";
 import { throwThreadNotFound, throwUnauthorized } from "../../lib/error-helpers";
 import { isThreadLocked, throwThreadLocked, toLockedThreadStub } from "../../lib/thread-lock";
 
 export type ThreadGateOutcome = "denied" | "locked" | "ok";
 
 export interface ThreadGateArgs {
+    /**
+     * An organization reader (`via: "organization"`) is admitted only by a procedure that projects what it returns
+     * (`agent/org-reader-projection.ts`) and says so here. Every other gate refuses one: pins, goals, workers, side questions and
+     * the rest are the owner's and their collaborators', not part of the chat's content.
+     */
+    allowOrganization?: boolean;
     level: ThreadPermission;
     /** Read the grant from the primary. A write that relies on the grant passes it, so a replica's stale grant cannot admit it. */
     primary?: boolean;
@@ -27,19 +33,25 @@ export interface ThreadGateArgs {
     userId: string;
 }
 
-export const threadGateOutcome = async (context: Pick<QueryContext, "db">, args: ThreadGateArgs): Promise<ThreadGateOutcome> => {
-    const access = await resolveThreadReadAccess(context, args.threadId, args.userId, args.unlockProof, { primary: args.primary });
-
+/** The gate's answer for an access decision already made, so a procedure that needs the decision itself asks it once. */
+export const gateOutcomeOf = (access: ThreadReadAccess, level: ThreadPermission, allowOrganization = false): ThreadGateOutcome => {
     if (access?.kind === "locked") {
         return "locked";
     }
 
-    if (access?.kind !== "full" || !meetsThreadPermission(access.permission, args.level)) {
+    if (access?.kind !== "full" || !meetsThreadPermission(access.permission, level) || (access.via === "organization" && !allowOrganization)) {
         return "denied";
     }
 
     return "ok";
 };
+
+export const threadGateOutcome = async (context: Pick<QueryContext, "db">, args: ThreadGateArgs): Promise<ThreadGateOutcome> =>
+    gateOutcomeOf(
+        await resolveThreadReadAccess(context, args.threadId, args.userId, args.unlockProof, { primary: args.primary }),
+        args.level,
+        args.allowOrganization === true,
+    );
 
 /**
  * Throws THREAD_LOCKED for a locked thread and returns for `ok`. A denial is

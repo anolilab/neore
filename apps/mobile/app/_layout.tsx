@@ -121,6 +121,7 @@ const SignInGate = () => {
             <Stack.Screen name="browser/[threadId]" options={{ title: "Browser" }} />
             <Stack.Screen name="projects/index" options={{ title: "Projects" }} />
             <Stack.Screen name="projects/[projectId]" options={{ title: "Project" }} />
+            <Stack.Screen name="skills/index" options={{ title: "Skills" }} />
         </Stack>
     );
 };

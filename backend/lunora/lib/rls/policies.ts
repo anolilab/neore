@@ -208,6 +208,7 @@ const OWNER_TABLES = [
     "goals",
     "knowledgeChunks",
     "knowledgeCollectionLinks",
+    "learnedSkills",
     "mcpServerGrants",
     "memories",
     "memoryCleanups",
@@ -215,11 +216,15 @@ const OWNER_TABLES = [
     "memoryImportBatches",
     "memoryImportJobs",
     "memoryReflectionState",
+    "messengerClearings",
     "messengerConnections",
     "notifications",
     "oauthStates",
     "outcomeEmails",
     "passkey",
+    "pluginInstallSlots",
+    "pluginInstalls",
+    "pluginItems",
     "presentations",
     "pushDevices",
     "pullRequestGuides",
@@ -425,6 +430,27 @@ const RULES: Record<string, TableRules> = {
         },
         update: (scope, row) => ownsRow(scope, row) || threadLevelAtLeast(scope, row._id, "write"),
     },
+    // A chat's share card (`agent/share-card.ts`): the owner's alone for now. The lists that show a card to its readers decide
+    // admission on the grant or the share row and read the card by `systemDb`, so no reader's scope widens this.
+    threadShareCards: {
+        delete: (scope, row) => ownsRow(scope, row, "ownerId"),
+        insert: (scope, row) => ownsRow(scope, row, "ownerId"),
+        read: (_scope, userId) => {
+            return { ownerId: userId };
+        },
+        update: (scope, row) => ownsRow(scope, row, "ownerId"),
+    },
+    // A chat shared with an organization (`agent/org-share.ts`): its owner, the organization's members and anyone admitted to
+    // the thread read it; only the owner writes, and the revocation jobs are internal. Which chat a member may OPEN is the
+    // procedure's decision (`resolveThreadReadAccess` checks membership again), never this row's.
+    threadShares: {
+        delete: (scope, row) => ownsRow(scope, row, "ownerId"),
+        insert: (scope, row) => ownsRow(scope, row, "ownerId"),
+        read: (scope, userId) => {
+            return { OR: [{ ownerId: userId }, { organizationId: { in: scope.organizations } }, { threadId: { in: scope.threads.full } }] };
+        },
+        update: (scope, row) => ownsRow(scope, row, "ownerId"),
+    },
     // ── Auth ──
     // The owner of a `user` row is its `_id` (the `userId` column is unused).
     // Names and e-mails of collaborators are read across users (share lists,
@@ -465,6 +491,10 @@ export const UNPOLICED_TABLES: Record<string, string> = {
     connectorDefinitions: "global connector catalog",
     cronRuns: "cron slot claims; system only",
     documentHistory: "audit trail written by triggers; no client read",
+    groupChatSkillIndex:
+        "per-owner state of the group-chat skill index (`chat/group/skill-index-backfill.ts`); written by the owner's shard sweep, erased with the account (`chat/gdpr.ts`); no client reads it",
+    groupChatSkills:
+        "rows of the group-chat skill index, kept by the `threads` triggers (`chat/group/skill-index.ts`); read only by plugin update and uninstall on the owner's shard, erased with the account (`chat/gdpr.ts`); no client reads it",
     idempotencyClaims: "internal claims; no client access",
     invitation: "better-auth organization invitations; org-scoped, checked by org role",
     jwks: "better-auth signing keys",

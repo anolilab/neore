@@ -1,0 +1,187 @@
+/**
+ * `scheduleFollowUp` is offered only to an interactive run in a chat that is the owner's alone, with the setting on. Every run kind
+ * nobody is at (headless, trigger, task, sub-agent, group turn, messenger reply, API-key run) has the tool ABSENT from its tool set,
+ * even when the eligibility read says yes, and a skill or a snapshot cannot add it. Absent, not merely refused: the model never
+ * sees it.
+ */
+import type { ToolSet } from "ai";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { mappedReferences } from "../../../test/registered-api";
+
+// A reference is read as its dispatch key, which the fake ctx below switches on.
+vi.mock("../../_generated/internal", async (importOriginal) => mappedReferences(await importOriginal(), (reference) => reference.__lunoraRef));
+
+const fakeTool = (name: string) => ({ description: name, execute: async () => name, inputSchema: {}, needsApproval: true }) as unknown as ToolSet[string];
+
+// Faithful where it matters: like the real builder, a tool outside the search mode's list joins only when `additionalTools` names it.
+vi.mock("./tool-builder", () => {
+    return {
+        getToolsForModelAndMode: (_model: unknown, _mode: unknown, skillConfig?: { additionalTools?: string[] }) => {
+            return {
+                dateTime: fakeTool("dateTime"),
+                ...Object.fromEntries((skillConfig?.additionalTools ?? []).map((name) => [name, fakeTool(name)])),
+            };
+        },
+        listBuiltInTools: () => [{ available: true, category: "interaction", name: "scheduleFollowUp" }],
+        PULL_REQUEST_TOOLS: [],
+    };
+});
+
+vi.mock("./mcp-tools", () => {
+    return {
+        closeMCPClients: async () => undefined,
+        getMCPTools: async () => {
+            return { clients: [], descriptors: new Map(), errors: [], tools: {} };
+        },
+    };
+});
+
+vi.mock("../../connectors/lib/grant-runtime", () => {
+    return {
+        getConnectorMcpServers: async () => [],
+        withMcpServerGrants: async (_ctx: unknown, _userId: string, servers: unknown[]) => servers,
+    };
+});
+
+const { buildAgentTools } = await import("./agent-tools");
+
+const TOOL = "scheduleFollowUp";
+
+/** What `chat_follow_ups:followUpOffered` answers; `"fail"` throws. */
+let offered: boolean | "fail";
+let reads: unknown[];
+let overrides: Record<string, string>;
+
+const ctx = () =>
+    ({
+        runQuery: vi.fn(async (reference: string, args: unknown) => {
+            switch (reference) {
+                case "auth_functions:getMCPServersQuery": {
+                    return [];
+                }
+                case "auth_organization_policy:getPermissionCapQuery": {
+                    return "auto";
+                }
+                case "chat_follow_ups:followUpOffered": {
+                    reads.push(args);
+
+                    if (offered === "fail") {
+                        throw new Error("read failed");
+                    }
+
+                    return offered;
+                }
+                case "chat_tool_permissions:getLowRiskApprovalContext": {
+                    return false;
+                }
+                case "chat_tool_permissions:getThreadPermissionMode": {
+                    return null;
+                }
+                case "chat_tool_permissions:getToolPermissionsQuery": {
+                    return overrides;
+                }
+                case "source_control_pr_agent:linkedPullRequestsOfThread": {
+                    return { complete: true, links: [] };
+                }
+                default: {
+                    return {};
+                }
+            }
+        }),
+    }) as never;
+
+const base = { model: "m", organizationId: null, searchMode: "chat" as const, userId: "owner" };
+
+const build = async (options: Partial<Parameters<typeof buildAgentTools>[1]>) => await buildAgentTools(ctx(), { ...base, ...options });
+
+/** The names of the tools a run built with these options is given. */
+const offeredTo = async (options: Partial<Parameters<typeof buildAgentTools>[1]>): Promise<string[]> => {
+    const { tools } = await build(options);
+
+    return Object.keys(tools);
+};
+
+beforeEach(() => {
+    offered = true;
+    reads = [];
+    overrides = {};
+});
+
+describe("the follow-up tool in an interactive chat", () => {
+    it("is offered, and asks, to the owner of a chat the read approves", async () => {
+        const { requiresApproval, tools } = await build({ threadId: "thread-1" });
+
+        expect(Object.keys(tools)).toContain(TOOL);
+        expect(requiresApproval).toContain(TOOL);
+        expect(reads).toStrictEqual([{ threadId: "thread-1", userId: "owner" }]);
+    });
+
+    it("is absent when the read says no, and when the read fails", async () => {
+        offered = false;
+        expect(await offeredTo({ threadId: "thread-1" })).not.toContain(TOOL);
+
+        offered = "fail";
+        expect(await offeredTo({ threadId: "thread-1" })).not.toContain(TOOL);
+    });
+
+    it("is absent when the person set the tool to off", async () => {
+        overrides = { "builtin:scheduleFollowUp": "off" };
+
+        expect(await offeredTo({ threadId: "thread-1" })).not.toContain(TOOL);
+    });
+
+    it("is never added by a skill: only the read adds it", async () => {
+        offered = false;
+
+        expect(await offeredTo({ skillTools: { additionalTools: [TOOL] }, threadId: "thread-1" })).not.toContain(TOOL);
+    });
+
+    it("is offered to a paused run's continuation only when its snapshot had it and the read still says yes", async () => {
+        const snapshot = { mcpServerNames: [], toolNames: ["dateTime", TOOL] };
+
+        expect(await offeredTo({ snapshot, threadId: "thread-1" })).toContain(TOOL);
+
+        // Turned off, or the chat shared, while the card waited: the approved call is no longer in the set.
+        offered = false;
+        expect(await offeredTo({ snapshot, threadId: "thread-1" })).not.toContain(TOOL);
+
+        // A snapshot that never had it does not gain it.
+        offered = true;
+        expect(await offeredTo({ snapshot: { mcpServerNames: [], toolNames: ["dateTime"] }, threadId: "thread-1" })).not.toContain(TOOL);
+    });
+});
+
+describe("the follow-up tool is absent from every run nobody is at, even when the read would say yes", () => {
+    // Headless covers a plain headless run, a trigger, a task, and a messenger reply: they all build their tools with `headless: true`.
+    it.each([
+        ["a headless run, trigger, task or messenger reply on a thread", { headless: true, threadId: "thread-1" }],
+        ["a headless run with no thread", { headless: true }],
+        ["a headless run that a skill gave the tool", { headless: true, skillTools: { additionalTools: [TOOL] }, threadId: "thread-1" }],
+        [
+            "a sub-agent child that pauses for its owner and inherited the call",
+            { headless: true, headlessApproved: [TOOL], headlessCanAsk: true, threadId: "thread-1" },
+        ],
+        [
+            "a sub-agent child rebuilt from a snapshot that names the tool",
+            { headless: true, headlessCanAsk: true, snapshot: { mcpServerNames: [], toolNames: ["dateTime", TOOL] }, threadId: "thread-1" },
+        ],
+        ["a group turn, which has no thread of its own", { permissionModeThreadId: "group-thread" }],
+        ["an API-key run", { origin: "outside_agent" as const, threadId: "thread-1" }],
+        ["an API-key run a skill gave the tool", { origin: "outside_agent" as const, skillTools: { additionalTools: [TOOL] }, threadId: "thread-1" }],
+    ])("%s", async (_name, options) => {
+        const { requiresApproval, tools } = await build(options as Partial<Parameters<typeof buildAgentTools>[1]>);
+
+        expect(Object.keys(tools)).not.toContain(TOOL);
+        expect(requiresApproval).not.toContain(TOOL);
+        // None of them even asks whether it may be offered.
+        expect(reads).toStrictEqual([]);
+    });
+
+    it("is removed by the permission layer from a headless run that somehow holds it", async () => {
+        // The last guard in `buildAgentTools`, and the headless clamp (`BUILTIN_TOOLS_NOT_HEADLESS`), are two separate layers.
+        const { tools } = await build({ headless: true, snapshot: { mcpServerNames: [], toolNames: ["dateTime", TOOL] }, threadId: "thread-1" });
+
+        expect(Object.keys(tools)).toStrictEqual(["dateTime"]);
+    });
+});

@@ -127,6 +127,11 @@ export type SaveMessagesArgs = {
      * the same "order" as this message, at increasing stepOrder(s).
      */
     promptMessageId?: string;
+
+    /**
+     * A new chat reply with no stream row (a media reply): it takes the thread's next run number with its rows.
+     */
+    takesRunSeq?: boolean;
     threadId: string;
     userId?: string | null;
 };
@@ -186,6 +191,7 @@ export const saveMessages = async (
         )) as any, // Messages with string IDs cast to proper schema
         pendingMessageId: args.pendingMessageId as Id<"messages"> | undefined,
         promptMessageId: args.promptMessageId as Id<"messages"> | undefined,
+        ...(args.takesRunSeq === true && { takesRunSeq: true as const }),
         threadId: args.threadId as Id<"threads">,
         userId: args.userId ?? undefined,
     });

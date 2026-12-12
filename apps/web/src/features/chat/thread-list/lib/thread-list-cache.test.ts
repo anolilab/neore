@@ -30,6 +30,8 @@ const listFor = (userId: string, title = "First") => {
                     _id: "t1",
                     avatarUrl: SIGNED_URL,
                     createdAt: 2,
+                    lastReplyAt: 8,
+                    lastUserMessageAt: 7,
                     customSystemPrompt: "secret prompt",
                     lastMessage: { parts: [{ type: "file", url: SIGNED_URL }] },
                     messages: [{ text: "hello" }],
@@ -377,6 +379,8 @@ describe("thread list cache", () => {
                 "_creationTime",
                 "_id",
                 "createdAt",
+                "lastReplyAt",
+                "lastUserMessageAt",
                 "status",
                 "tagIds",
                 "title",
@@ -386,6 +390,24 @@ describe("thread list cache", () => {
             expect(stored?.threadOrders).toEqual([{ _id: "t1", order: 2 }]);
             expect(stored?.relationships).toEqual([{ branchType: "branch", createdAt: 3, parentThreadId: "t1", threadId: "t2" }]);
             expect(stored?.tags).toEqual([{ _id: "g1", color: "red", name: "Work", order: 0 }]);
+        });
+
+        it("keeps the message times the date sections group by, and reads an older entry without them", () => {
+            writeThreadListCache("alice", listFor("alice"));
+
+            expect(readThreadListCache("alice")?.threads[0]).toMatchObject({ lastReplyAt: 8, lastUserMessageAt: 7 });
+
+            const key = Object.keys(localStorage).find((name) => name.endsWith(":alice")) ?? "";
+            const entry = JSON.parse(localStorage.getItem(key) ?? "{}");
+
+            delete entry.data.threads[0].lastReplyAt;
+            delete entry.data.threads[0].lastUserMessageAt;
+            localStorage.setItem(key, JSON.stringify(entry));
+
+            const old = readThreadListCache("alice")?.threads[0];
+
+            expect(old?.createdAt).toBe(2);
+            expect(old).not.toHaveProperty("lastReplyAt");
         });
 
         it("writes no messages, share tokens, prompts, summaries or signed URLs", () => {

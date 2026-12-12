@@ -2,6 +2,7 @@ import { LunoraError, v } from "lunorash/server";
 
 import { buildUsageJson, spliceUsageJson, usageObjectKey } from "./usage-export-steps";
 import { readStoredText } from "../lib/storage-read";
+import { learnedSkillsExportKey } from "../skills/gdpr";
 import {
     CHAT_FILE_METADATA_CHUNK,
     capChatFiles,
@@ -24,13 +25,17 @@ import { collectAcpSessionPages } from "../acp/gdpr";
 import { BROWSER_EXPORT_BYTES, browserExportPageKey, readAllBrowserPages } from "../browser/export-pages";
 import { readAllTaskSuggestionPages, taskSuggestionsExportPageKey, taskSuggestionsSectionBudget } from "../tasks/export-pages";
 import { collectAllFeedback } from "../feedback/gdpr";
+import { capPluginsToFile, dropLinksOfUnlistedInstalls } from "../plugins/gdpr";
 import { collectAllTriggers } from "../triggers/export-pages";
 import { attachProjectRuleFiles, collectAllOwnedProjects, collectAllRepositories } from "../projects/export-pages";
 import {
     chatFilesReadBudget,
     feedbackReadBudget,
+    pluginsReadBudget,
     projectDetailsReadBudget,
     repositoriesReadBudget,
+    orgSharesReadBudget,
+    shareCardsReadBudget,
     threadFollowsReadBudget,
     triggerReadBudget,
 } from "./read-budget";
@@ -176,6 +181,7 @@ const projectThread = (
         | "category"
         | "lastViewedAt"
         | "model"
+        | "orgSharedWith"
         | "snoozeChosenAt"
         | "snoozedUntil"
         | "summary"
@@ -199,6 +205,8 @@ const projectThread = (
         createdAt: thread._creationTime,
         lastViewedAt: thread.lastViewedAt,
         model: thread.model,
+        // The organization the chat is shared with, read-only (`agent/org-share.ts`). Unset for a chat shared with no organization.
+        orgSharedWith: thread.orgSharedWith,
         // When the owner last chose a snooze, or the thread last woke from one.
         snoozeChosenAt: thread.snoozeChosenAt,
         snoozedUntil: thread.snoozedUntil,
@@ -629,6 +637,9 @@ const EXPORT_ACTIVITY_CAP = 5000;
 /** The export JSON is built whole in memory before it is stored; this is the largest one we will write. */
 const MAX_EXPORT_BYTES = 32 * 1024 * 1024;
 
+/** Held back from the file's size limit for the text the suggestion and chat-file splices add after the plugin section is measured. */
+const PLUGINS_SPLICE_SLACK_BYTES = 2048;
+
 /** The share of the export trigger run history may take; past it, the oldest runs are left out and marked as cut. */
 const TRIGGER_EXPORT_BYTES = 8 * 1024 * 1024;
 
@@ -763,6 +774,8 @@ export const generateExportFile = internalAction
         // How many grant-revision pages the workflow stored under `browserPrefix` (`agent/export-pages.ts`), every one of them,
         // read here. Optional for the same in-flight-replay reason as `threadTags`: absent is no page.
         grantRevisionPages: v.optional(v.number()),
+        // The workflow stored the learned procedures under `browserPrefix` (`skills/gdpr.ts#storeLearnedSkillsExport`): read here.
+        learnedSkillsStored: v.optional(v.boolean()),
         // The owner's Events log: their run and approval events (`public-api/gdpr.ts`). Optional for the same reason.
         mcpEvents: v.optional(v.any()),
         // Memories (superseded history included) and reflection digests
@@ -829,12 +842,57 @@ export const generateExportFile = internalAction
                 async (cursor) => await context.runQuery(internal.acp.gdpr.collectAcpSessionsForExport, { cursor, userId: args.userId }),
                 MAX_EXPORT_BYTES,
             ));
-        // The project repositories share the action's read budget with the ACP sessions. Their rows cannot be cut short,
-        // so a set too large for what is left fails with PAYLOAD_TOO_LARGE (a floor keeps a small set exportable even past
+        const readBytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).byteLength;
+
+        // The plugin installs and links (`plugins/gdpr.ts`), read here a page per query so no workflow step result carries them, within
+        // what the ACP sessions left of the read budget; past it the section is marked as cut, as the neighbours' are.
+        let plugins: { installs: unknown[]; items: unknown[]; slots: unknown[]; truncated: boolean } = {
+            installs: [],
+            items: [],
+            slots: [],
+            truncated: false,
+        };
+        const pluginsBudget = pluginsReadBudget(readBytes(acpSessions));
+        let pluginReadBytes = 0;
+
+        for (let cursor: string | undefined; ;) {
+            if (pluginReadBytes >= pluginsBudget) {
+                // Cut only when a row is left: a budget used up exactly (or none at all) over an end that was reached is not a cut.
+                const left: { hasMore?: boolean } = await context.runQuery(internal.plugins.gdpr.collectPluginsForExport, {
+                    cursor,
+                    peek: true,
+                    userId: args.userId,
+                });
+
+                plugins.truncated = left.hasMore === true;
+                break;
+            }
+
+            const page: { continueCursor?: string; installs: unknown[]; items: unknown[]; readBytes: number; slots: unknown[] } = await context.runQuery(
+                internal.plugins.gdpr.collectPluginsForExport,
+                { cursor, userId: args.userId },
+            );
+
+            plugins.installs.push(...page.installs);
+            plugins.items.push(...page.items);
+            plugins.slots.push(...page.slots);
+            pluginReadBytes += page.readBytes;
+
+            if (page.continueCursor === undefined) {
+                break;
+            }
+
+            cursor = page.continueCursor;
+        }
+
+        // A link whose install was not listed (a merge moved it between the reads) is not exported.
+        plugins = dropLinksOfUnlistedInstalls(plugins);
+
+        // The project repositories share the action's read budget with the ACP sessions and the plugin rows. Their rows cannot be cut
+        // short, so a set too large for what is left fails with PAYLOAD_TOO_LARGE (a floor keeps a small set exportable even past
         // the ACP sessions); their projects' details past the budget are marked as left out. The trigger history, which
         // is cut oldest first, reads only from what is left after both.
-        const readBytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).byteLength;
-        const earlierReadBytes = readBytes(acpSessions);
+        const earlierReadBytes = readBytes(acpSessions) + pluginReadBytes;
         // The user's repository rows with their projects' details (`projects/gdpr.ts`), read here a page per query.
         const repositories = await collectAllRepositories(
             async (cursor) => await context.runQuery(internal.projects.gdpr.collectProjectRepositoriesForExport, { cursor, userId: args.userId }),
@@ -864,9 +922,38 @@ export const generateExportFile = internalAction
             async (cursor) => await context.runQuery(internal.chat.follows.functions.collectThreadFollowsForExport, { cursor, userId: args.userId }),
             threadFollowsReadBudget(earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes),
         );
+        // The chats the user shared with an organization, as the follows: a page per query, marked as cut past the budget.
+        const orgSharesBudget = orgSharesReadBudget(
+            earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + threadFollows.readBytes,
+        );
+        let orgSharesRead = 0;
+        const orgShares = await collectAllThreadFollows(async (cursor) => {
+            // Each page is told what is left of the section's budget and stops at it, so one page never reads more than the section may.
+            const page = await context.runQuery(internal.agent.gdpr.collectOrgSharesForExport, {
+                cursor,
+                maxBytes: Math.max(0, orgSharesBudget - orgSharesRead),
+                userId: args.userId,
+            });
+
+            orgSharesRead += page.readBytes;
+
+            return { continueCursor: page.continueCursor, follows: page.shares, readBytes: page.readBytes };
+        }, orgSharesBudget);
+        // The cards kept for the lists of those shared chats (`agent/share-card.ts`), the same way, within what is left.
+        const shareCards = await collectAllThreadFollows(
+            async (cursor) => {
+                const page = await context.runQuery(internal.agent.gdpr.collectShareCardsForExport, { cursor, userId: args.userId });
+
+                return { continueCursor: page.continueCursor, follows: page.cards, readBytes: page.readBytes };
+            },
+            shareCardsReadBudget(
+                earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + threadFollows.readBytes + orgShares.readBytes,
+            ),
+        );
+        const followAndShareReadBytes = threadFollows.readBytes + orgShares.readBytes + shareCards.readBytes;
         // The projects read for their details count too: a row is read whole, however little of it is exported.
         const triggerReadBytes = triggerReadBudget(
-            earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + threadFollows.readBytes,
+            earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + followAndShareReadBytes,
         );
         // Triggers with their settings and their newest runs, read here within a byte budget (`triggers/gdpr.ts`).
         const triggers = await collectAllTriggers(
@@ -892,7 +979,7 @@ export const generateExportFile = internalAction
                     userId: args.userId,
                 }),
             projectDetailsReadBudget(
-                earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + threadFollows.readBytes + triggers.readBytes,
+                earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + followAndShareReadBytes + triggers.readBytes,
             ),
             PROJECT_CONTEXT_EXPORT_BYTES,
         );
@@ -915,6 +1002,16 @@ export const generateExportFile = internalAction
                       async (page) => await readStoredText(context.storage, grantRevisionsExportPageKey(browserPrefix, page), { maxBytes: MAX_EXPORT_BYTES }),
                       grantRevisionPages,
                   );
+
+        // The learned procedures, from the object the workflow stored (`skills/gdpr.ts`), never through this action's arguments.
+        if (args.learnedSkillsStored === true && browserPrefix === undefined) {
+            throw new Error("The learned procedures were stored without a prefix to read them from");
+        }
+
+        const learnedSkills =
+            args.learnedSkillsStored === true && browserPrefix !== undefined
+                ? (JSON.parse(await readStoredText(context.storage, learnedSkillsExportKey(browserPrefix), { maxBytes: MAX_EXPORT_BYTES })) as unknown[])
+                : [];
         const taskSuggestionPages = args.taskSuggestionPages ?? 0;
 
         // The task suggestions, every page the workflow stored under the run's prefix (`tasks/export-pages.ts`), read from their objects.
@@ -966,7 +1063,7 @@ export const generateExportFile = internalAction
                         repositories.readBytes +
                         feedback.readBytes +
                         ownedProjects.readBytes +
-                        threadFollows.readBytes +
+                        followAndShareReadBytes +
                         triggers.readBytes +
                         ownedWithRules.readBytes,
                 ),
@@ -998,10 +1095,13 @@ export const generateExportFile = internalAction
             files: args.files,
             grantRevisions,
             knowledgeCollections: activity?.knowledgeCollections ?? [],
+            learnedSkills,
             mcpEvents: args.mcpEvents ?? { events: [] },
             memories: args.memories ?? { digests: [], memories: [] },
             notifications: args.notifications ?? { notifications: [], pushSubscriptions: [] },
+            orgShares: { shares: orgShares.section.follows, truncated: orgShares.section.truncated },
             pages: args.pages ?? { comments: [], favorites: [], grants: [], pages: [] },
+            plugins,
             profile: args.profile,
             projectRepositories,
             projects: ownedWithRules.projects,
@@ -1011,6 +1111,7 @@ export const generateExportFile = internalAction
             reviewDrafts: args.reviewDrafts ?? { drafts: [] },
             runWebhooks: args.runWebhooks ?? { runWebhooks: [] },
             settings: args.settings,
+            shareCards: { cards: shareCards.section.follows, truncated: shareCards.section.truncated },
             sharedThreadPins: args.sharedThreadPins ?? [],
             subAgentRuns: activity?.subAgentRuns ?? [],
             // The suggestion history is added below, once what the rest of the file leaves for it is known.
@@ -1027,6 +1128,12 @@ export const generateExportFile = internalAction
         };
 
         const usageBytes = usageJson === undefined ? 0 : textBytes(usageJson);
+        // The plugin rows take what the other sections leave under the file's size limit (usage JSON included), before the suggestions and the
+        // chat files do: past it they are cut and the section says so, so the file is still written.
+        const withoutPlugins =
+            textBytes(JSON.stringify({ ...exportData, plugins: { installs: [], items: [], slots: [], truncated: true } }, null, 2)) + usageBytes;
+
+        exportData.plugins = capPluginsToFile(plugins, MAX_EXPORT_BYTES - withoutPlugins - PLUGINS_SPLICE_SLACK_BYTES);
         // The task suggestions, every page the workflow stored under the run's prefix (`tasks/export-pages.ts`), read from their objects.
         // They take what every section above leaves under the file's size limit (usage JSON included), up to their own share: past it the
         // history is cut and flagged (`taskSuggestionsCut`: the rows after the last page kept, accepted ones first, are left out) and the export is

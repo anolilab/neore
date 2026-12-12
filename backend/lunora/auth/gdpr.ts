@@ -9,6 +9,7 @@
  */
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { schedulePrune } from "../agent/org-share-jobs";
 import { BATCH, deleteOneByOne, full, type BatchResult } from "../gdpr/batch";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
 
@@ -106,6 +107,13 @@ export const deleteIdentityRows = async (ctx: MutationCtx, rows: IdentityRows): 
 
     for (const row of rows.members) {
         await ctx.db.delete("member", row._id);
+    }
+
+    // The erased user's own shares go under `ownerId` (`agent/gdpr.ts`); this is for any share a stale row left behind.
+    const organizationIds = new Set(rows.members.map((row) => row.organizationId));
+
+    for (const organizationId of organizationIds) {
+        await schedulePrune(ctx, organizationId);
     }
 
     for (const row of rows.memberCredits) {

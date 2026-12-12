@@ -23,13 +23,16 @@ import { toast } from "sonner";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { cleanPromptText } from "@/features/chat/core/utils/prompt-queue";
+import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 import DiffCommentsDraft from "./diff-comments-draft";
 import { caretAfterRemoval } from "./host-caret";
+import HostClone from "./host-clone";
 import HostContextRow from "./host-context-row";
+import HostFork from "./host-fork";
 import { exceedsRawInputLimit } from "./host-input";
 import HostOptions from "./host-options";
 import type { HostQueueEffect, HostQueueEvent, HostQueueState } from "./host-queue";
@@ -187,8 +190,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const id = threadId as Id<"threads">;
-    const [text, setText] = useState("");
-    const [cursor, setCursor] = useState(0);
+    // The text a new chat's draft brought along when this host chat was started from it (`peekWorkerDraft`, kept by thread id),
+    // taken once: the box starts with it, and the hand-over is spent.
+    const [seed] = useState(() => peekWorkerDraft(threadId) ?? "");
+    const [text, setText] = useState(seed);
+    const [cursor, setCursor] = useState(seed.length);
     const [activeIndex, setActiveIndex] = useState(0);
     // The text an Escape closed the menu for: any edit reopens it.
     const [closedFor, setClosedFor] = useState<{ start: number; text: string } | undefined>(undefined);
@@ -202,7 +208,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // Counts the refusals, so a send clears only those that came before it, not one made while it was in flight.
     const refusals = useRef(0);
     // The box's text as the last change left it, read by a send that finishes after the person has typed.
-    const boxText = useRef("");
+    const boxText = useRef(seed);
     // The fix prompts added while a direct send runs (`null` when none runs): they were not sent, so they outlast it.
     const prefillsDuringSend = useRef<string[] | null>(null);
     // `mayBeTaken`: a send under the id failed in a way that does not say the backend refused it, so it may have started a turn.
@@ -253,6 +259,13 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // session, perhaps the agent from before a switch.
     const sessionConfirmed = sessionAt > mountedAt || (sessionFetched && !sessionFailed);
     const liveFresh = liveFetched || liveAt > mountedAt;
+
+    // The hand-over is spent once taken: the text lives in the box from here.
+    useEffect(() => {
+        if (seed !== "") {
+            saveWorkerDraft(threadId, "");
+        }
+    }, [seed, threadId]);
 
     // A cached result from before the mount is asked again, once: a live query may not deliver a new value on its own.
     useEffect(() => {
@@ -385,7 +398,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     const trimmed = cleanPromptText(text);
     const status = session?.status;
-    const blocked = status === "ended";
+    // A fork that ended before its agent opened still takes a message: the backend opens a fresh session in the chat for it
+    // (`canResumeFork`, the condition `acp/send.ts` reopens on). Any other ended session takes none.
+    const blocked = status === "ended" && session?.canResumeFork !== true;
     const starting = status === "starting";
     const overLimit = trimmed.length > MAX_HOST_PROMPT_CHARS;
     const limitNote = overLimit || refusedPaste;
@@ -829,7 +844,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     // A fix prompt from the header's pull request chip (`composer-prefill.ts`): added after the draft, never sent, cleaned of
     // hidden characters as typed text is. One that would make the draft too long to send is refused, as a command pick is.
-    useComposerPrefill(threadId, (prefill) => {
+    // A session that has ended takes no message: unregistered, the header's Catch up and Commit are not offered into a box nobody can use.
+    useComposerPrefill(blocked ? undefined : threadId, (prefill) => {
         const { current } = boxText;
         const { text: prompt } = stripHiddenText(prefill);
 
@@ -973,7 +989,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                     {t`Starting the agent on your computer. A message you send now goes out once it is up.`}
                 </p>
             )}
-            {status === "ended" && (
+            {blocked && (
                 <p className="text-muted-foreground text-sm" role="status">
                     {t`This session has ended. Start a new one from the desktop app.`}
                 </p>
@@ -1147,13 +1163,14 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             )}
             {/* Keyed by the session too: a new session in the thread starts with no change of its own waiting. */}
             <HostOptions
-                ended={blocked}
+                ended={status === "ended"}
                 key={`${threadId}:${session?._id ?? ""}`}
                 optionResult={session?.optionResult}
                 sessionId={session?._id ?? ""}
                 state={session?.agentState}
                 threadId={threadId}
             />
+            <HostFork capabilities={session?.capabilities} disabled={starting} threadId={threadId} />
             <div className="flex items-end gap-2">
                 <div className="relative min-w-0 flex-1">
                     {menuOpen && (
@@ -1277,7 +1294,17 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             {/* Where the agent works, under the box; the controls above it are what changes the next message. Only a session read
                 since this mount: a cached one can be the agent this thread ran before a switch. */}
             {sessionConfirmed && session !== undefined && session !== null && (
-                <HostContextRow agentLabel={session.agentLabel} deviceName={deviceName} folderLabel={session.folderLabel} />
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <HostContextRow agentLabel={session.agentLabel} deviceName={deviceName} folderLabel={session.folderLabel} />
+                    {/* Clones into the folder this session was given, so a result belongs to that session (the key). A session that ended has
+                        nothing to clone into, even a fork the next message would reopen: the backend refuses every ended session. A chat
+                        opened with its passcode (a proof is held) is locked, and a clone from a locked chat is refused whatever the proof. */}
+                    {unlockProof === undefined ? (
+                        <HostClone ended={status === "ended"} folderLabel={session.folderLabel} key={session._id} sessionId={session._id} threadId={threadId} />
+                    ) : (
+                        <span className="text-muted-foreground text-xs">{t`Cloning is off while this chat is unlocked with its passcode.`}</span>
+                    )}
+                </div>
             )}
             {waitsForSetting && (
                 <p className="text-muted-foreground text-xs" role="status">

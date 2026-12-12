@@ -17,6 +17,7 @@ import usePromptLoader from "@/features/prompts/hooks/use-prompt-loader";
 
 import ChatSiteHeader from "./header/chat-header";
 import ThreadSidebar from "./sidebar/thread-sidebar";
+import { focusedThreadIdOf } from "./split/split-layout";
 import { useSplitLayoutStore } from "./split/split-layout-store";
 import Thread from "./thread/thread";
 import ThreadList from "./thread-list/thread-list";
@@ -108,7 +109,7 @@ const SplitAssistantContent: FC<{
 }> = ({ initialMessage, initialThread, jwtToken, threadId }) => {
     const { t } = useLingui();
     const rightSidebarWidth = useUIStateStore((s) => s.rightSidebarWidth);
-    const focusedThreadId = useSplitLayoutStore((s) => s.layout.panes[s.layout.focus]) ?? threadId;
+    const focusedThreadId = useSplitLayoutStore((s) => focusedThreadIdOf(s.layout)) ?? threadId;
     const [sidebarSlot, setSidebarSlot] = useState<HTMLDivElement | null>(null);
     const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
     // A PDF opened from a pane's thumbnail belongs to that pane's chat, and that pane takes focus so the panel shows.

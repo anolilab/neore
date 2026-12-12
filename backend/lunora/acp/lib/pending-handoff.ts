@@ -22,8 +22,9 @@ const SCAN_ROWS = 20;
  * (Stop, or the reaper, before the computer acknowledged it): the agent never saw the handoff, so the wait goes on.
  *
  * Derived from the path rather than flagged on the session, so a switch back to a branch that had its handoff sent
- * does not send it again. A prompt typed into the computer's own window is a prompt too: it did not carry the handoff,
- * and the thread does not wait for one any more.
+ * does not send it again. A prompt typed into the computer's own window is a prompt too, and the thread does not wait for a
+ * handoff any more: the computer asks first (`fork-hold.ts` answers it as `pendingHandoff`) and puts it in front of that prompt,
+ * and the post that starts its turn says so (`carriesHandoff`, `ingest.ts`).
  */
 export const pendingHandoffOf = async (ctx: QueryCtx, thread: Doc<"threads">): Promise<string | undefined> => {
     const leaf = await leafRowOf(ctx, thread);

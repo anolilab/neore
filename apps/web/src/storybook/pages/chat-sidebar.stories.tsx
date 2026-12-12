@@ -631,3 +631,84 @@ export const ContextBoxOnComputer: Story = {
         await expect(box.getByText("~/Projects/launch")).toBeVisible();
     },
 };
+
+/** Chats shared with teammates: the shared icon and up to two faces with a "+n" beside the time; the rest of the list shows none. */
+const SHARED_IDS = {
+    crowd: "0193c1b2-7d1e-7a3c-9f00-000000000041",
+    pair: "0193c1b2-7d1e-7a3c-9f00-000000000042",
+    solo: "0193c1b2-7d1e-7a3c-9f00-000000000043",
+    stale: "0193c1b2-7d1e-7a3c-9f00-000000000044",
+} as const;
+
+const SHARED_THREADS = [
+    thread({ _id: SHARED_IDS.solo, lastReplyAt: ago(12 * MINUTE), title: "Review the pricing page with Ada" }),
+    thread({ _id: SHARED_IDS.pair, lastReplyAt: ago(3 * HOUR), title: "Quarterly planning with the team" }),
+    thread({
+        _id: SHARED_IDS.crowd,
+        lastReplyAt: ago(2 * DAY),
+        title: "A shared thread whose title is long enough to be cut before it reaches the faces on the right",
+    }),
+    // Created long ago, replied to an hour ago: it sits under Today, not under Older.
+    thread({ _id: SHARED_IDS.stale, createdAt: ago(60 * DAY), lastReplyAt: ago(HOUR), title: "Old chat, active again" }),
+    thread({ _id: "0193c1b2-7d1e-7a3c-9f00-000000000045", lastReplyAt: ago(5 * HOUR), title: "Private notes" }),
+];
+
+const SHARED_PARTICIPANTS: NonNullable<NonNullable<Parameters<typeof chatFixtures>[0]>["participants"]> = [
+    { coverage: "complete", count: 1, people: [{ name: "Ada Lovelace", userId: "user-ada" }], threadId: SHARED_IDS.solo },
+    {
+        count: 2,
+        coverage: "complete",
+        people: [
+            { name: "Sam Rivera", userId: "user-sam" },
+            { name: "Grace Hopper", userId: "user-grace" },
+        ],
+        threadId: SHARED_IDS.pair,
+    },
+    {
+        count: 14,
+        coverage: "complete",
+        people: [
+            { image: "/favicon.ico", name: "Ada Lovelace", userId: "user-ada" },
+            { name: "Sam Rivera", userId: "user-sam" },
+            { name: "Grace Hopper", userId: "user-grace" },
+        ],
+        threadId: SHARED_IDS.crowd,
+    },
+    { coverage: "incomplete", count: 1, people: [{ name: "Grace Hopper", userId: "user-grace" }], threadId: SHARED_IDS.stale },
+];
+
+export const SharedChats: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({ participants: SHARED_PARTICIPANTS, thread: SHARED_THREADS[0], threads: SHARED_THREADS }),
+                ),
+            },
+        },
+    },
+    play: async ({ canvasElement }) => {
+        const root = within(canvasElement);
+
+        await root.findByRole("link", { name: "Review the pricing page with Ada" }, PAGE_WAIT);
+        await lunoraIdle();
+
+        await expect(await root.findByRole("img", { name: "Shared with Ada Lovelace" }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(root.getByRole("img", { name: "Shared with Sam Rivera and Grace Hopper" })).toBeInTheDocument();
+        await expect(root.getByRole("img", { name: "Shared with Ada Lovelace, Sam Rivera, Grace Hopper, and 11 more" })).toHaveTextContent("+12");
+        // Only the shared chats carry the mark.
+        await expect(root.getAllByRole("img", { name: /^Shared with/ })).toHaveLength(4);
+        // Not every grant was read: the known names, and that there are more.
+        await expect(root.getByRole("img", { name: "Shared with Grace Hopper and more people" })).toBeInTheDocument();
+        // The names are in the title's tooltip, which hover and keyboard focus reach (the mark itself gives way to the row's actions).
+        await userEvent.hover(root.getByRole("link", { name: "Quarterly planning with the team" }));
+        // The hidden description beside the title and the tooltip both carry it.
+        const carriers = await within(document.body).findAllByText("Shared with Sam Rivera and Grace Hopper", undefined, PAGE_WAIT);
+
+        await expect(carriers.length).toBeGreaterThan(1);
+        // The chat created long ago sits in Today for its reply an hour ago.
+        await expect(root.queryByText("Older")).not.toBeInTheDocument();
+    },
+};

@@ -2,9 +2,11 @@ import { v } from "lunorash/server";
 import { LunoraError } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
+import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
+import { runAfterWithRetry } from "../lib/shard-scheduler";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx as MutationContext } from "../_generated/server";
-import { internalAction, internalQuery } from "../_generated/server";
+import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { ActionCache } from "../lib/action-cache";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { omit } from "../lib/collections";
@@ -13,9 +15,12 @@ import { getSkillsCacheGeneration, invalidateSkillsCache, SKILLS_CACHE_NAME } fr
 import { FREE_SKILL_LIMIT } from "./constants";
 import { getEnabledSkillsForSystemPrompt } from "./executor";
 import { getToolRegistry } from "./jit-tool-loader";
+import type { ListedSkill } from "./listing";
+import { idGroups, readSkillPages, SKILLS_PAGE } from "./listing";
+import { deleteUserHistoryPage } from "./gdpr";
 import { deleteSkillRatings } from "./rating-cascade";
 import { ensureSlugUnique, validateSlug, vSkillConfigInput } from "./validators";
-import { systemDb } from "../lib/rls/scope";
+import { insertSkill, skillCreateFields } from "./create-skill";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
 import { assertJsonWithinLimit, MAX_LENGTH, vJsonValue } from "../lib/validators";
 import { type StoredRow, storedRow, storedRows } from "../lib/stored-row";
@@ -44,13 +49,13 @@ export const getAvailableSkillTools = authQuery
 
 export const getSkillsByUserInternal = internalQuery
     .input({
-        maxSkills: v.number(),
+        cursor: v.optional(v.string()),
         userId: v.string(),
     })
-    .query(async ({ args: { maxSkills, userId }, ctx: context }) => {
-        const { page: skills } = await context.db.skills.findMany({ limit: maxSkills, where: { userId } });
+    .query(async ({ args: { cursor, userId }, ctx: context }) => {
+        const { continueCursor, isDone, page } = await context.db.skills.findMany({ cursor, limit: SKILLS_PAGE, where: { userId } });
 
-        return storedRows(skills);
+        return { continueCursor: continueCursor ?? null, isDone, rows: storedRows(page) };
     });
 
 export const getUserSkillsStateInternal = internalQuery
@@ -68,13 +73,13 @@ export const getUserSkillsStateInternal = internalQuery
 
 export const getSkillsByOrganizationInternal = internalQuery
     .input({
-        maxSkills: v.number(),
+        cursor: v.optional(v.string()),
         organizationId: v.string(),
     })
-    .query(async ({ args: { maxSkills, organizationId }, ctx: context }) => {
-        const { page: skills } = await context.db.skills.findMany({ limit: maxSkills, where: { organizationId } });
+    .query(async ({ args: { cursor, organizationId }, ctx: context }) => {
+        const { continueCursor, isDone, page } = await context.db.skills.findMany({ cursor, limit: SKILLS_PAGE, where: { organizationId } });
 
-        return storedRows(skills);
+        return { continueCursor: continueCursor ?? null, isDone, rows: storedRows(page) };
     });
 
 export const getSkillsByIdsInternal = internalQuery
@@ -87,6 +92,9 @@ export const getSkillsByIdsInternal = internalQuery
         return storedRows(skills.filter((skill): skill is Doc<"skills"> => skill !== null));
     });
 
+/** The plugin fields only the owner of a skill reads (`getSkill` leaves them out for anyone else). */
+const PLUGIN_ONLY_FIELDS = ["pluginInstallId", "pluginMarker", "pluginSetAsideAt", "pluginSetAsideSlug"] as const;
+
 export const calculateSkills = internalAction
     .input({
         category: v.optional(v.union(v.string(), v.null())),
@@ -98,19 +106,11 @@ export const calculateSkills = internalAction
         userId: v.string(),
     })
     .action(async ({ args: { category, organizationId, organizationRole, sortBy = "recent", userId }, ctx: context }) => {
-        const MAX_SKILLS = 200;
-
-        // Fetch user and organization skills in parallel using internal queries
+        // Fetch user and organization skills in parallel using internal queries, each page by page
         const [userSkills, organizationSkills, userSkillsState] = await Promise.all([
-            context.runQuery(internal.skills.functions.getSkillsByUserInternal, {
-                maxSkills: MAX_SKILLS,
-                userId,
-            }),
+            readSkillPages((cursor) => context.runQuery(internal.skills.functions.getSkillsByUserInternal, { cursor, userId })),
             organizationId
-                ? context.runQuery(internal.skills.functions.getSkillsByOrganizationInternal, {
-                      maxSkills: MAX_SKILLS,
-                      organizationId,
-                  })
+                ? readSkillPages((cursor) => context.runQuery(internal.skills.functions.getSkillsByOrganizationInternal, { cursor, organizationId }))
                 : Promise.resolve([]),
             // Fetch userSkills entries to get enabled state
             context.runQuery(internal.skills.functions.getUserSkillsStateInternal, {
@@ -127,10 +127,10 @@ export const calculateSkills = internalAction
         // through a `userSkills` row. Re-checked, because the owner may have made
         // it private since it was installed.
         const installedIds = userSkillsState.map((entry) => entry.skillId).filter((skillId) => !listedIds.has(skillId as string));
-        const installedCandidates =
-            installedIds.length > 0
-                ? await context.runQuery(internal.skills.functions.getSkillsByIdsInternal, { skillIds: installedIds.slice(0, MAX_SKILLS) })
-                : [];
+        const installedGroups = await Promise.all(
+            idGroups(installedIds).map((skillIds) => context.runQuery(internal.skills.functions.getSkillsByIdsInternal, { skillIds })),
+        );
+        const installedCandidates = installedGroups.flat();
         const installedSkills = installedCandidates.filter((skill) => skill.userId !== userId && canReadSkill(skill, { organizationId, userId }));
         const installedSet = new Set(installedSkills.map((skill) => skill._id as string));
 
@@ -162,13 +162,13 @@ export const calculateSkills = internalAction
         // Add enabled state to each skill
         return filteredSkills.map((skill) => {
             return {
-                ...skill,
+                // Another person's skill (installed or organization-shared) carries no plugin install ids, as `getSkill` returns it.
+                ...(isSkillOwner(skill, { userId }) ? skill : omit(skill, PLUGIN_ONLY_FIELDS)),
                 // Owner, or an admin of the organization it is shared with.
                 canEdit: canWriteSkill(skill, { organizationId, organizationRole, userId }),
-                // No `userSkills` row: the user's own skills default on (legacy rows
-                // predate the row), anyone else's — an organization-shared one — off.
-                // Sharing a skill never puts it into a member's prompt unasked.
-                enabled: enabledStateMap.get(skill._id) ?? skill.userId === userId,
+                // No `userSkills` row: off, own skill or not. The chat run reads the
+                // same rows, and sharing a skill never puts it into a prompt unasked.
+                enabled: enabledStateMap.get(skill._id) === true,
                 // Installed from the marketplace: not editable here, fork to change it.
                 isInstalled: installedSet.has(skill._id as string),
             };
@@ -183,9 +183,11 @@ export const getSkills = authAction
     .use(rateLimit("library/read"))
     .input({
         category: v.optional(v.string().max(MAX_LENGTH.short)),
+        /** Skips the 30-second cache: a read that follows a change (a live frame, a reconnect) must see it, not the list from before. */
+        fresh: v.optional(v.boolean()),
         sortBy: v.optional(v.union(v.literal("recent"), v.literal("mostUsed"), v.literal("alphabetical"))),
     })
-    .action(async ({ args: { category, sortBy = "recent" }, ctx }): Promise<StoredRow<Doc<"skills">>[]> => {
+    .action(async ({ args: { category, fresh, sortBy = "recent" }, ctx }): Promise<ListedSkill[]> => {
         const { userId } = ctx.user;
 
         // Handle anonymous users - return empty array if no userId
@@ -206,23 +208,30 @@ export const getSkills = authAction
                 sortBy?: "alphabetical" | "mostUsed" | "recent";
                 userId: string;
             },
-            StoredRow<Doc<"skills">>[]
+            ListedSkill[]
         >(undefined, {
             action: internal.skills.functions.calculateSkills,
             name: SKILLS_CACHE_NAME,
             ttl: 30 * 1000, // 30 seconds
         });
 
-        const skills = await cache.fetch(ctx, {
+        const listArgs = {
             category: category ?? null,
-            // Keyed on the user's generation, so a write invalidates every
-            // combination of the other args at once (see `skills/cache.ts`).
-            generation: await getSkillsCacheGeneration(ctx, userId),
             organizationId: organizationId ?? null,
             organizationRole: ctx.user.activeOrganization?.role ?? null,
             sortBy,
             userId,
-        });
+        };
+        // A fresh read does not use the cache, so it does not ask for the cache's generation either.
+        const skills =
+            fresh === true
+                ? await ctx.runAction(internal.skills.functions.calculateSkills, listArgs)
+                : await cache.fetch(ctx, {
+                      ...listArgs,
+                      // Keyed on the user's generation, so a write invalidates every
+                      // combination of the other args at once (see `skills/cache.ts`).
+                      generation: await getSkillsCacheGeneration(ctx, userId),
+                  });
 
         ctx.log.event("skills.list", { count: skills.length, hasCategory: category !== undefined, sortBy });
 
@@ -242,7 +251,10 @@ export const getSkill = authQuery
             ctx,
         }): Promise<
             | (StoredRow<Doc<"skills">> & { enabled?: boolean; isOwner: true; stats?: StoredRow<Doc<"skillStats">> })
-            | (Omit<StoredRow<Doc<"skills">>, "organizationId" | "source" | "userId"> & {
+            | (Omit<
+                  StoredRow<Doc<"skills">>,
+                  "organizationId" | "pluginInstallId" | "pluginMarker" | "pluginSetAsideAt" | "pluginSetAsideSlug" | "source" | "userId"
+              > & {
                   enabled?: boolean;
                   isOwner: false;
                   stats?: StoredRow<Doc<"skillStats">>;
@@ -276,7 +288,12 @@ export const getSkill = authQuery
             // (a GitHub source can name a private repository) — the same line the
             // marketplace projection draws.
             if (!isSkillOwner(skill, { userId })) {
-                return { ...omit(skill, ["organizationId", "source", "userId"]), enabled: userSkill?.enabled, isOwner: false, stats: stats ?? undefined };
+                return {
+                    ...omit(skill, ["organizationId", "pluginInstallId", "pluginMarker", "pluginSetAsideAt", "pluginSetAsideSlug", "source", "userId"]),
+                    enabled: userSkill?.enabled,
+                    isOwner: false,
+                    stats: stats ?? undefined,
+                };
             }
 
             return {
@@ -312,139 +329,19 @@ export const getEnabledSkillsMetadata = authQuery
  */
 export const createSkill = authMutation
     .use(rateLimit("skills/create"))
-    .input({
-        category: v.optional(v.string().max(MAX_LENGTH.short)),
-        config: v.optional(vSkillConfigInput),
-        description: v.string().max(MAX_LENGTH.long),
-        /** Defaults to on. `false` creates the skill switched off, so it reaches no system prompt until the user turns it on. */
-        enabled: v.optional(v.boolean()),
-        icon: v.optional(v.string().max(MAX_LENGTH.url)),
-        instructions: v.string().max(MAX_LENGTH.document),
-        name: v.string().max(MAX_LENGTH.short),
-        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
-        slug: v.string().max(MAX_LENGTH.short),
-        source: v.union(
-            v.object({ type: v.literal("editor") }),
-            v.object({
-                commitSha: v.optional(v.string().max(MAX_LENGTH.short)),
-                path: v.optional(v.string().max(MAX_LENGTH.key)),
-                repoUrl: v.string().max(MAX_LENGTH.url),
-                type: v.literal("github"),
-            }),
-            v.object({ originalSkillId: v.string().max(MAX_LENGTH.short), type: v.literal("official") }),
-            v.object({ filename: v.string().max(MAX_LENGTH.short), type: v.literal("upload"), uploadedAt: v.number() }),
-        ),
-        tags: v.optional(v.array(v.string().max(MAX_LENGTH.short))),
-        variables: v.optional(
-            v.array(
-                v.object({
-                    defaultValue: v.optional(v.string().max(MAX_LENGTH.document)),
-                    description: v.optional(v.string().max(MAX_LENGTH.long)),
-                    name: v.string().check((s) => s.length > 0, { message: "Variable name is required", schema: { minLength: 1 } }),
-                    required: v.optional(v.boolean()),
-                }),
-            ),
-        ),
-        version: v.optional(v.string().max(MAX_LENGTH.short)),
-        visibility: v.optional(v.union(v.literal("private"), v.literal("organization"), v.literal("public"))),
-    })
+    .input({ ...skillCreateFields })
     .output(v.id("skills"))
     .mutation(
-        async ({
-            args: { category, config, description, enabled, icon, instructions, name, organizationId, slug, source, tags, variables, version, visibility },
-            ctx,
-        }) => {
-            const { userId } = ctx.user;
-            const activeOrganizationId = ctx.user.activeOrganization?.id;
-
-            // A caller-supplied organization must be the one they are acting in;
-            // otherwise anyone could plant an "organization" skill in a foreign org.
-            if (organizationId && organizationId !== activeOrganizationId) {
-                throw new LunoraError("FORBIDDEN", "Not a member of that organization");
-            }
-
-            const organizationIdToUse = organizationId || activeOrganizationId;
-            const { now } = ctx;
-
-            // Validate slug format
-            const slugValidation = validateSlug(slug);
-
-            if (!slugValidation.valid) {
-                throw new LunoraError("BAD_REQUEST", slugValidation.errors.join(", "));
-            }
-
-            // Check slug uniqueness
-            await ensureSlugUnique(ctx, userId, slug);
-
-            // Check skill limit for free users using aggregate
-            const isPremium = ctx.user.plan === "premium" || ctx.user.isAdmin;
-
-            if (!isPremium) {
-                // The caller's own rows — what the owner policy admits; `count()` cannot run behind it.
-                const totalCount = await systemDb(ctx).skills.count({ userId });
-
-                if (totalCount >= FREE_SKILL_LIMIT) {
-                    throw new LunoraError("UNPROCESSABLE", "Free accounts are limited to 5 skills. Upgrade to Pro for unlimited skills.");
-                }
-            }
-
-            // Create skill
-            const insertedSkillId = await ctx.db.insert("skills", {
-                category,
-                config,
-                currentVersion: 1,
-                description,
-                icon,
-                instructions,
-                name,
-                organizationId: organizationIdToUse,
-                slug,
-                source,
-                tags,
-                updatedAt: now,
-                userId,
-                variables,
-                version,
-                visibility: visibility ?? "private",
-            });
-
-            const skillId = insertedSkillId as Id<"skills">;
-
-            // Create skillStats entry
-            await ctx.db.insert("skillStats", {
-                skillId,
-                usageCount: 0,
-            });
-
-            // Create userSkills entry (enabled unless the caller asked for it off)
-            await ctx.db.insert("userSkills", {
-                addedAt: now,
-                autoRun: false,
-                enabled: enabled ?? true,
-                skillId,
-                userId,
-            });
-
-            // Create initial history entry
-            await ctx.db.insert("skillHistory", {
-                changeType: "created",
-                config,
-                createdAt: now,
-                instructions,
-                note: "Initial version",
-                skillId,
-                userId,
-                variables,
-                version: 1,
-            });
-
-            // Invalidate skills list cache
-            await invalidateSkillsCache(ctx, userId);
-
-            ctx.log.event("skills.create", { skillId });
-
-            return skillId;
-        },
+        async ({ args, ctx }) =>
+            await insertSkill(
+                ctx,
+                {
+                    activeOrganizationId: ctx.user.activeOrganization?.id,
+                    isPremium: ctx.user.plan === "premium" || ctx.user.isAdmin === true,
+                    userId: ctx.user.userId,
+                },
+                args,
+            ),
     );
 
 /**
@@ -565,13 +462,69 @@ export const updateSkill = authMutation
         },
     );
 
+/** Revisions one mutation deletes: a revision keeps the instructions and may be near 1 MiB, and a shard reads at most 32 MiB per transaction. */
+export const HISTORY_PAGE = 10;
+
+/** Deletes up to {@link HISTORY_PAGE} revisions of a skill and returns whether more remain. */
+const deleteHistoryPage = async (context: MutationContext, skillId: Id<"skills">): Promise<boolean> => {
+    const { isDone, page } = await context.db
+        .query("skillHistory")
+        .withIndex("by_skill_version", (query) => query.eq("skillId", skillId))
+        .paginate({ cursor: null, numItems: HISTORY_PAGE });
+
+    await Promise.all(page.map((row) => context.db.delete("skillHistory", row._id)));
+
+    return !isDone;
+};
+
+/** Deletes what a long history left after the skill itself went, a page per run, scheduling itself while rows remain. */
+export const purgeSkillHistory = internalMutation
+    .input({ skillId: v.id("skills") })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        if (await deleteHistoryPage(ctx, args.skillId)) {
+            await runAfterWithRetry(ctx.scheduler, 0, internal.skills.functions.purgeSkillHistory, { skillId: args.skillId }, CLEANUP_RETRY);
+        }
+
+        return null;
+    });
+
+/** Revisions of the user's own edits that no skill reaches any more, a page a run, scheduling itself while rows remain. */
+export const purgeUserSkillHistory = internalMutation
+    .input({ userId: v.string() })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        if (await deleteUserHistoryPage(ctx, args.userId)) {
+            await runAfterWithRetry(ctx.scheduler, 0, internal.skills.functions.purgeUserSkillHistory, { userId: args.userId }, CLEANUP_RETRY);
+        }
+
+        return null;
+    });
+
 /**
  * Removes a skill and everything that hangs off it, for its owner: stats, the
  * owner's installation, every user's ratings, the imported files. Returns how many
  * files went. The caller decides who may delete (`deleteSkill`'s owner check; the
  * bundle rollback's own-rows check) and which rate limit applies.
  */
-export const deleteSkillRows = async (context: MutationContext, skillId: Id<"skills">, userId: string): Promise<number> => {
+export const deleteSkillRows = async (
+    context: MutationContext,
+    skillId: Id<"skills">,
+    userId: string,
+    /** `deferHistory`: read no revision here and always leave them to {@link purgeSkillHistory}, for a call that deletes several skills. */
+    options: {
+        /** Runs after every other write, right before the skill row goes: a caller's own global write (its link) goes through here, so the row is the mutation's last. */
+        beforeSkillDelete?: () => Promise<void>;
+        deferHistory?: boolean;
+    } = {},
+): Promise<number> => {
+    // Revisions are shard rows (no D1 statements) and keep the instructions and the author, so they go with the skill. A long history
+    // goes a page at a time: the rest is left to a follow-up job, so one mutation never reads more than a page of them. This comes
+    // first: a history read that fails must not leave a skill that stays without its attachments and ratings (global rows a rollback keeps).
+    if (options.deferHistory === true || (await deleteHistoryPage(context, skillId))) {
+        await runAfterWithRetry(context.scheduler, 0, internal.skills.functions.purgeSkillHistory, { skillId }, CLEANUP_RETRY);
+    }
+
     // Nothing cascades. Stats and the caller's own installation are removed
     // here; other users' `userSkills` rows live in their shards and are
     // filtered out on read, because `context.db.get` returns null for them.
@@ -604,10 +557,14 @@ export const deleteSkillRows = async (context: MutationContext, skillId: Id<"ski
         await context.db.delete("userSkills", userSkill._id);
     }
 
-    await context.db.delete("skills", skillId);
-
     // Invalidate cache
     await invalidateSkillsCache(context, userId);
+
+    await options.beforeSkillDelete?.();
+
+    // The global row goes last. A write after it that throws would roll back the revision deletes and the purge job (shard rows) but not
+    // this delete, and the revisions left would be found through no skill.
+    await context.db.delete("skills", skillId);
 
     return files.length;
 };

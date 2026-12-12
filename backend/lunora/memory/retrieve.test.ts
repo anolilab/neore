@@ -14,8 +14,8 @@ import { ACTIVE_READ_MAX_ROWS } from "./functions";
 import { retrieveRelevantMemories } from "./retrieve";
 import { CANDIDATE_WINDOW_SIZE, SEARCH_MAX_RESULTS, VECTOR_FETCH_K, VECTOR_TOP_K } from "./retrieve-ranking";
 
-const { embedMany, registry, searchVectors } = vi.hoisted(() => {
-    return { embedMany: vi.fn(), registry: new Map<string, unknown>(), searchVectors: vi.fn() };
+const { embeddingModelAllowed, embedMany, gateway, registry, searchVectors } = vi.hoisted(() => {
+    return { embeddingModelAllowed: vi.fn(), embedMany: vi.fn(), gateway: vi.fn(), registry: new Map<string, unknown>(), searchVectors: vi.fn() };
 });
 
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
@@ -28,7 +28,7 @@ vi.mock("../chat/lib/model-filter-rules", () => {
     };
 });
 vi.mock("../lib/services", () => {
-    return { gatewayFetch: () => async () => new Response("{}") };
+    return { gatewayFetch: () => gateway, SERVICE_ORIGIN: { llmGateway: "https://gateway.test" } };
 });
 vi.mock("../agent/client/search", () => {
     return { embedMany };
@@ -41,7 +41,7 @@ vi.mock("../chat/lib/gateway-embedding-model", () => {
         createGatewayEmbeddingModel: () => {
             return {};
         },
-        embeddingModelAllowed: () => true,
+        embeddingModelAllowed,
     };
 });
 
@@ -58,6 +58,9 @@ beforeAll(async () => {
 beforeEach(async () => {
     harness = lunoraTest(schema as never);
     embedMany.mockResolvedValue({ embeddings: [QUERY_VECTOR] });
+    embeddingModelAllowed.mockReturnValue(true);
+    // Locally the gateway has no reranker bound: it answers 503, and the scored order stands.
+    gateway.mockImplementation(async () => new Response("{}", { status: 503 }));
     searchVectors.mockResolvedValue([]);
     await harness.run(async (ctx: any) => {
         await ctx.db.insert("userSettings", { memoryEnabled: true, timezone: "UTC", userId: USER });
@@ -411,5 +414,174 @@ describe("search", () => {
         expect(await retrieve()).toHaveLength(8);
         expect(await retrieve({ limit: 10, search: true })).toHaveLength(SEARCH_MAX_RESULTS);
         expect(await retrieve({ limit: 3, search: true })).toHaveLength(3);
+    });
+});
+
+describe("reranker", () => {
+    /** Twelve relevant rows, scored in their order (cosine 0.90 down to 0.79). */
+    const twelve = async (): Promise<string[]> => {
+        const rows = Array.from({ length: 12 }, (_, i) => {
+            return { embeddingId: `emb-${String(i)}`, memory: `row ${String(i)}` };
+        });
+
+        await seed(rows);
+        hits(...rows.map((row, i): [string, number] => [row.embeddingId, 0.9 - i / 100]));
+
+        return rows.map((row) => row.memory);
+    };
+    /** The reranker's answer: the row at `top` best, the rest in the order sent. */
+    const reranked = (top: number, count = 12) =>
+        gateway.mockImplementation(async () =>
+            Response.json({
+                results: Array.from({ length: count }, (_, index) => {
+                    return { index, score: index === top ? 1 : -index };
+                }),
+            }),
+        );
+
+    it("injects the scored order and the reranker's fused by rank, from the 16 best", async () => {
+        const rows = await twelve();
+
+        reranked(11);
+
+        // Row 11 is 12th by score and 1st for the reranker: by rank fused, it passes rows 5 to 7.
+        expect(await retrieve({ searchText: "what rows do I have" })).toEqual([rows[0], rows[1], rows[2], rows[3], rows[4], rows[11], rows[5], rows[6]]);
+        expect(gateway).toHaveBeenCalledTimes(1);
+
+        const [url, init] = gateway.mock.calls[0]! as [string, RequestInit];
+
+        expect(url).toBe("https://gateway.test/internal/rerank");
+        expect(JSON.parse(init.body as string)).toEqual({ documents: rows, query: "what rows do I have", topN: 12 });
+    });
+
+    it("keeps the scored order when the reranker fails, times out or answers for only some rows", async () => {
+        const rows = await twelve();
+        const scored = rows.slice(0, 8);
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+        // 503: no reranker bound, silently.
+        expect(await retrieve({ searchText: "what rows do I have" })).toEqual(scored);
+        expect(warn).not.toHaveBeenCalled();
+
+        gateway.mockRejectedValue(new DOMException("timed out", "TimeoutError"));
+        expect(await retrieve({ searchText: "what rows do I have" })).toEqual(scored);
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenLastCalledWith("[memory/retrieve] Rerank failed, keeping the scored order:", "TimeoutError");
+
+        // Any other refusal logs its status, so a rejected request reads apart from a gateway fault.
+        gateway.mockImplementation(async () => new Response("{}", { status: 400 }));
+        expect(await retrieve({ searchText: "what rows do I have" })).toEqual(scored);
+        expect(warn).toHaveBeenLastCalledWith("[memory/retrieve] Rerank failed, keeping the scored order:", "HTTP 400");
+
+        reranked(11, 11);
+        expect(await retrieve({ searchText: "what rows do I have" })).toEqual(scored);
+        expect(warn).toHaveBeenCalledWith("[memory/retrieve] Rerank answered for", 11, "of", 12, "rows, keeping the scored order");
+
+        gateway.mockImplementation(async () =>
+            Response.json({
+                results: rows.map((_, index) => {
+                    return { index: index === 0 ? 1 : index, score: 1 };
+                }),
+            }),
+        );
+        expect(await retrieve({ searchText: "what rows do I have" })).toEqual(scored);
+
+        gateway.mockImplementation(async () =>
+            Response.json({
+                results: [
+                    null,
+                    ...rows.slice(1).map((_, index) => {
+                        return { index: index + 1, score: 1 };
+                    }),
+                ],
+            }),
+        );
+        expect(await retrieve({ searchText: "what rows do I have" })).toEqual(scored);
+        expect(gateway).toHaveBeenCalledTimes(6);
+    });
+
+    it("is not asked for a search, a question naming a time, a long prompt, a provider the rules exclude or 8 rows", async () => {
+        await twelve();
+        reranked(11);
+
+        await retrieve({ search: true, searchText: "what rows do I have" });
+        await retrieve({ searchText: "what rows did I have last week" });
+        await retrieve({ searchText: `what rows do I have ${"and more ".repeat(40)}` });
+        embeddingModelAllowed.mockReturnValue(false);
+        await retrieve({ searchText: "what rows do I have" });
+        expect(gateway).not.toHaveBeenCalled();
+
+        embeddingModelAllowed.mockReturnValue(true);
+        await retrieve({ searchText: "what rows do I have" });
+        expect(gateway).toHaveBeenCalledTimes(1);
+    });
+
+    it("is not asked when no more rows than are injected clear the floor", async () => {
+        const rows = Array.from({ length: 8 }, (_, i) => {
+            return { embeddingId: `emb-${String(i)}`, memory: `row ${String(i)}` };
+        });
+
+        await seed(rows);
+        hits(...rows.map((row, i): [string, number] => [row.embeddingId, 0.9 - i / 100]));
+        reranked(7, 8);
+
+        expect(await retrieve({ searchText: "what rows do I have" })).toEqual(rows.map((row) => row.memory));
+        expect(gateway).not.toHaveBeenCalled();
+
+        // A ninth relevant row: now there is something to choose, and the reranker is asked.
+        await seed([{ embeddingId: "emb-8", memory: "row 8" }]);
+        hits(...[...rows, { embeddingId: "emb-8" }].map((row, i): [string, number] => [row.embeddingId, 0.9 - i / 100]));
+        await retrieve({ searchText: "what rows do I have" });
+        expect(gateway).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("injection log", () => {
+    /** The run's `memory.inject` events, from an injection or a search. */
+    const injectEvents = async (args: { search?: boolean; searchText?: string } = {}): Promise<unknown[]> => {
+        const events: unknown[] = [];
+
+        await harness.action(async (ctx: any) => {
+            vi.spyOn(ctx.log, "event").mockImplementation((...call: unknown[]) => {
+                if (call[0] === "memory.inject") {
+                    events.push(call[1]);
+                }
+            });
+
+            return await ctx.runAction(retrieveRelevantMemories, { searchText: "what did I do on my trip", userId: USER, ...args });
+        });
+
+        return events;
+    };
+
+    it("logs counts and the best cosine of each injection, rows past the 8 injected included, and no text", async () => {
+        const rows = Array.from({ length: 12 }, (_, i) => {
+            return { embeddingId: `emb-${String(i)}`, memory: `secret row ${String(i)}` };
+        });
+
+        await seed([...rows, { embeddingId: "emb-low", memory: "keeps a garden" }]);
+        hits(...rows.map((row, i): [string, number] => [row.embeddingId, 0.904 - i / 100]), ["emb-low", 0.3]);
+
+        expect(await injectEvents({ searchText: "what rows do I have" })).toStrictEqual([
+            { abstained: false, cleared: 12, injected: 8, topCosine: 0.9, vectorHits: 13, vectorSearch: true },
+        ]);
+    });
+
+    it("logs an abstaining run with its best cosine, and one without a vector search without any", async () => {
+        await seed([{ embeddingId: "emb-loose", memory: "keeps a garden" }]);
+        hits(["emb-loose", 0.4]);
+
+        expect(await injectEvents()).toStrictEqual([{ abstained: true, cleared: 0, injected: 0, topCosine: 0.4, vectorHits: 1, vectorSearch: true }]);
+
+        embeddingModelAllowed.mockReturnValue(false);
+
+        expect(await injectEvents()).toStrictEqual([{ abstained: true, cleared: 0, injected: 0, vectorHits: 0, vectorSearch: false }]);
+    });
+
+    it("logs nothing for a search", async () => {
+        await seed([{ embeddingId: "emb-loose", memory: "keeps a garden" }]);
+        hits(["emb-loose", 0.4]);
+
+        expect(await injectEvents({ search: true })).toStrictEqual([]);
     });
 });

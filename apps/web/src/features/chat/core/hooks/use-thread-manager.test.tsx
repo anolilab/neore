@@ -67,6 +67,7 @@ vi.mock("@/lib/lunora/crpc", () => {
 
 vi.mock("@/features/chat/split/split-layout-store", () => {
     return {
+        forgetDeletedChats: async () => undefined,
         routeIsOn: () => true,
         survivingPaneAfterDelete: async () => undefined,
     };

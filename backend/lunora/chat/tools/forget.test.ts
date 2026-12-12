@@ -98,6 +98,22 @@ describe("forget", () => {
         expect(encoded).not.toContain("Nothing was deleted");
     });
 
+    it("names the reason the save withheld a deleted memory's text: a lock is not a share", () => {
+        const tool = { ...forgetTool, ctx: contextWith({}) } as unknown as {
+            toModelOutput: (options: { input: unknown; output: unknown; toolCallId: string }) => unknown;
+        };
+        const encoded = JSON.stringify(
+            tool.toModelOutput({
+                input: CONFIRMED,
+                output: { deleted: [], deletedCount: 1, status: "not_private", withheldBecause: "locked" },
+                toolCallId: "call-1",
+            }),
+        );
+
+        expect(encoded).toContain("No memory text is shown, because the chat was locked.");
+        expect(encoded).not.toContain("no longer the user's alone");
+    });
+
     it("names memory being turned off as the reason a deleted memory's text is withheld", () => {
         const tool = { ...forgetTool, ctx: contextWith({}) } as unknown as {
             toModelOutput: (options: { input: unknown; output: unknown; toolCallId: string }) => unknown;

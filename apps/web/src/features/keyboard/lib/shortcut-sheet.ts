@@ -6,6 +6,14 @@ export type ShortcutGroupId = "chat" | "composer" | "navigation" | "threadList";
 /** Either a user-bindable action (shown with the user's current chord) or a key that is fixed in code. */
 export type ShortcutEntry = { action: keyof KeyboardShortcuts; group: ShortcutGroupId; id: string } | { fixed: string; group: ShortcutGroupId; id: string };
 
+/** Every chord of the split view's tab keys (`features/chat/split/tab-shortcuts.ts`): the sheet shows 1 to 9 as one row, a binding must avoid each. */
+export const TAB_SHORTCUT_CHORDS: ReadonlyArray<string> = [
+    "control+alt+pagedown",
+    "control+alt+pageup",
+    "control+alt+w",
+    ...Array.from({ length: 9 }, (_, i) => `control+alt+${i + 1}`),
+];
+
 export const SHORTCUT_GROUP_ORDER: ReadonlyArray<ShortcutGroupId> = ["navigation", "chat", "composer", "threadList"];
 
 export const SHORTCUT_ENTRIES: ReadonlyArray<ShortcutEntry> = [
@@ -28,6 +36,11 @@ export const SHORTCUT_ENTRIES: ReadonlyArray<ShortcutEntry> = [
     { action: "copyLastCodeBlock", group: "chat", id: "copyLastCodeBlock" },
     { action: "archiveThread", group: "chat", id: "archiveThread" },
     { action: "deleteThread", group: "chat", id: "deleteThread" },
+    // Fixed (`features/chat/split/tab-shortcuts.ts`): the literal Control key with Alt, which no browser takes for its own tabs.
+    { fixed: "control+alt+pagedown", group: "chat", id: "nextTab" },
+    { fixed: "control+alt+pageup", group: "chat", id: "previousTab" },
+    { fixed: "control+alt+w", group: "chat", id: "closeTab" },
+    { fixed: "control+alt+1", group: "chat", id: "goToTab" },
     { action: "audioRecord", group: "composer", id: "audioRecord" },
     { action: "increaseEffort", group: "composer", id: "increaseEffort" },
     { action: "decreaseEffort", group: "composer", id: "decreaseEffort" },

@@ -426,6 +426,78 @@ describe("timeWindowOf", () => {
         expect(windowOf(text)).toEqual(expected);
     });
 
+    it("reads a part of a month still ahead a year back when the question asks of the past", () => {
+        // November has started, but its end has not: asked of the past, that end is last November's.
+        expect(windowOf("what did I do the last week of November", "2026-11-20")).toEqual(["2025-11-24", "2025-11-30"]);
+        expect(windowOf("was war Ende November", "2026-11-15")).toEqual(["2025-11-21", "2025-11-30"]);
+        // A part already begun keeps this year, as does the month in progress and any question that is not of the past.
+        expect(windowOf("was war Ende November", "2026-11-25")).toEqual(["2026-11-21", "2026-11-30"]);
+        expect(windowOf("was war Anfang November")).toEqual(["2026-11-01", "2026-11-10"]);
+        expect(windowOf("what did I do in November", "2026-11-20")).toEqual(["2026-11-01", "2026-11-30"]);
+        expect(windowOf("was steht Ende November an", "2026-11-15")).toEqual(["2026-11-21", "2026-11-30"]);
+        expect(windowOf("what is planned for the last week of November", "2026-11-20")).toEqual(["2026-11-24", "2026-11-30"]);
+    });
+
+    it("reads a range from this year into the next a year back when the question asks of the past", () => {
+        expect(windowOf("what did I do from November to February")).toEqual(["2025-11-01", "2026-02-28"]);
+        expect(windowOf("what did I do from November 20 until January 5")).toEqual(["2025-11-20", "2026-01-05"]);
+        expect(windowOf("was war von November bis Februar")).toEqual(["2025-11-01", "2026-02-28"]);
+        expect(windowOf("was hatte ich vom 20. November bis 5. Januar")).toEqual(["2025-11-20", "2026-01-05"]);
+        // `letzten` before a time is a past cue, as `last` is.
+        expect(windowOf("die Reise letzten Winter, von November bis Februar")).toEqual(["2025-11-01", "2026-02-28"]);
+        // Future and neutral questions keep today's reading, and a past range within this year stays in it.
+        expect(windowOf("what's planned from November to February")).toEqual(["2026-11-01", "2027-02-28"]);
+        expect(windowOf("was ist von November bis Februar geplant")).toEqual(["2026-11-01", "2027-02-28"]);
+        expect(windowOf("from November 20 until January 5")).toEqual(["2026-11-20", "2027-01-05"]);
+        expect(windowOf("vom 20. November bis 5. Januar")).toEqual(["2026-11-20", "2027-01-05"]);
+        expect(windowOf("what did I do from November 20 until December 5")).toEqual(["2026-11-20", "2026-12-05"]);
+        // Asked in January, last winter is the one that ends this year: it starts last year and is read as named.
+        expect(windowOf("what did I do from November to February", "2027-01-15")).toEqual(["2026-11-01", "2027-02-28"]);
+    });
+
+    it("reads a future range from a day already passed in this year while its end is still ahead", () => {
+        // November 20 has passed, January 5 has not: the range is under way, not next year's.
+        expect(windowOf("what is planned from November 20 until January 5")).toEqual(["2026-11-20", "2027-01-05"]);
+        expect(windowOf("was ist vom 20. November bis 5. Januar geplant")).toEqual(["2026-11-20", "2027-01-05"]);
+        expect(windowOf("what is planned from October to November")).toEqual(["2026-10-01", "2026-11-30"]);
+        expect(windowOf("was ist von Oktober bis November geplant")).toEqual(["2026-10-01", "2026-11-30"]);
+        expect(windowOf("was ist vom 20. bis 30. November geplant")).toEqual(["2026-11-20", "2026-11-30"]);
+        // A range that ends today is still under way.
+        expect(windowOf("what is planned from November 20 until November 27")).toEqual(["2026-11-20", "2026-11-27"]);
+        expect(windowOf("was ist vom 20. bis 27. November geplant")).toEqual(["2026-11-20", "2026-11-27"]);
+    });
+
+    it("keeps next year's reading for a future range whose end has passed, and every other reading as it was", () => {
+        // A range that ended before today is next year's, whole, as is one that ended yesterday.
+        expect(windowOf("what is planned from March to May")).toEqual(["2027-03-01", "2027-05-31"]);
+        expect(windowOf("was ist von März bis Mai geplant")).toEqual(["2027-03-01", "2027-05-31"]);
+        expect(windowOf("what is planned from November 1 until November 26")).toEqual(["2027-11-01", "2027-11-26"]);
+        expect(windowOf("was ist vom 1. bis 26. November geplant")).toEqual(["2027-11-01", "2027-11-26"]);
+        // Asked in January, a range named from November reads from the November ahead.
+        expect(windowOf("what is planned from November 20 until January 5", "2027-01-03")).toEqual(["2027-11-20", "2028-01-05"]);
+        // A single passed day or month asked of the future is still the next one.
+        expect(windowOf("what is planned for November 20")).toEqual(["2027-11-20", "2027-11-20"]);
+        expect(windowOf("was ist am 20. November geplant")).toEqual(["2027-11-20", "2027-11-20"]);
+        expect(windowOf("what is planned in October")).toEqual(["2027-10-01", "2027-10-31"]);
+        // Past and neutral questions keep their own readings.
+        expect(windowOf("what did I do from October to November")).toEqual(["2026-10-01", "2026-11-30"]);
+        expect(windowOf("was war von Oktober bis November")).toEqual(["2026-10-01", "2026-11-30"]);
+        expect(windowOf("from October to November")).toEqual(["2026-10-01", "2026-11-30"]);
+        expect(windowOf("von Oktober bis November")).toEqual(["2026-10-01", "2026-11-30"]);
+        expect(windowOf("from March to May")).toEqual(["2026-03-01", "2026-05-31"]);
+    });
+
+    it("reads `last` and `letzte` as the past only right before a time", () => {
+        // The final one of something is still ahead: the upcoming December.
+        expect(windowOf("Was ist die letzte Veranstaltung im Dezember?")).toEqual(["2026-12-01", "2026-12-31"]);
+        expect(windowOf("what is the last meeting in December")).toEqual(["2026-12-01", "2026-12-31"]);
+        // Before a month or a unit, they still read back.
+        expect(windowOf("was war letzten Dezember")).toEqual(["2025-12-01", "2025-12-31"]);
+        expect(windowOf("what did I do last December")).toEqual(["2025-12-01", "2025-12-31"]);
+        expect(windowOf("meine Reise letzten Sommer, von November bis Februar")).toEqual(["2025-11-01", "2026-02-28"]);
+        expect(windowOf("my trip last winter from November to February")).toEqual(["2025-11-01", "2026-02-28"]);
+    });
+
     it("reads a text of nested range words within its read budget", () => {
         // Each token is read once: nested `from … until` would otherwise read the tokens after them once per nesting, far
         // past `MAX_READS`, and a text that spends every read names no time. The month before them is read only if the

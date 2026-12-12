@@ -10,6 +10,7 @@ describe("taintOfTool", () => {
         expect(taintOfTool("webSearch")).toBe("web");
         expect(taintOfTool("retrieve")).toBe("web");
         expect(taintOfTool("knowledgeSearch")).toBe("knowledge");
+        expect(taintOfTool("procedure_read")).toBe("knowledge");
         expect(taintOfTool("mcp_notion__search")).toBe("mcp");
         expect(taintOfTool("device_abc123__fs_read")).toBe("device");
         expect(taintOfTool("createDocument")).toBeNull();
@@ -128,6 +129,7 @@ describe("computeTaint over compressed history", () => {
         ["device_abc__fs_read", "device"],
         ["knowledgeSearch", "knowledge"],
         ["mcp_notion__search", "mcp"],
+        ["procedure_read", "knowledge"],
     ])("keeps the source of %s once its result is folded into the summary", (toolName, source) => {
         const compressed = compressedAfter(toolName);
 

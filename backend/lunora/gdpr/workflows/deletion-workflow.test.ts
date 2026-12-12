@@ -222,8 +222,70 @@ describe("account deletion workflow: order", () => {
         // A follow write admitted before sign-in ended is caught by a last drain once nobody can be admitted.
         before("delete-user-follow-rows", "delete-user-thread-cascade");
         before("delete-auth-records", "delete-user-follow-rows-final");
+        // A memory vector re-embedded during the erasure, or its cleanup record, is caught by a last memory and vector sweep.
+        before("delete-auth-records", "delete-user-memory-reflection-final");
+        before("delete-user-memory-reflection-final", "delete-user-embeddings-final");
+        before("delete-user-embeddings", "delete-user-embeddings-final");
         before("delete-user-identity", "purge-user-document-history");
         before("purge-user-document-history", "erase-post-hog-person");
+        // A plugin skill create that passed its erasing check before the first sweeps can commit after them: the sweeps repeat while the
+        // erasing marker is still set, and before the audited deletes' history is purged.
+        before("delete-user-skills", "delete-user-skills-final");
+        before("delete-user-plugins", "delete-user-plugins-final");
+        before("delete-auth-records", "delete-user-skills-final");
+        before("delete-user-skills-final", "purge-user-document-history");
+        // The by-author revisions go in their own step after each skills sweep, before the audited deletes' history is purged.
+        before("delete-user-skills", "delete-user-skill-history");
+        before("delete-user-skill-history", "delete-user-skills-final");
+        before("delete-user-skills-final", "delete-user-skill-history-final");
+        before("delete-user-skill-history-final", "purge-user-document-history");
+        before("delete-user-plugins-final", "purge-user-document-history");
+        before("delete-user-plugins-final", "end-account-erasure");
+    });
+
+    it("sweeps skills and plugins a second time, with the same bounded batches", async () => {
+        answer = (ref, round) => {
+            return { cursor: null, hasMore: ref === "gdpr_steps_deletion_steps:deleteUserPlugins" && round !== 2 && round < 5 };
+        };
+        await execute();
+
+        const skills = runs().filter((entry) => entry.ref === "gdpr_steps_deletion_steps:deleteUserSkills");
+        const plugins = runs().filter((entry) => entry.ref === "gdpr_steps_deletion_steps:deleteUserPlugins");
+
+        expect(skills).toHaveLength(2);
+        expect(new Set(skills.map((entry) => entry.dedupId)).size).toBe(2);
+        // Every batch of both sweeps has its own dispatch id.
+        expect(new Set(plugins.map((entry) => entry.dedupId)).size).toBe(plugins.length);
+        expect(plugins.length).toBeGreaterThanOrEqual(3);
+    });
+
+    it("repeats the by-author skill history step until no page is left", async () => {
+        const ref = "gdpr_steps_deletion_steps:deleteUserSkillHistory";
+
+        answer = (reference, round) => {
+            return { cursor: null, hasMore: reference === ref && round < 4 };
+        };
+        await execute();
+
+        const pages = runs().filter((entry) => entry.ref === ref);
+
+        // Four rounds in the first sweep, then one in the final sweep.
+        expect(pages.length).toBeGreaterThanOrEqual(5);
+        expect(new Set(pages.map((entry) => entry.dedupId)).size).toBe(pages.length);
+    });
+
+    it("walks the memory cleanup records again from the start in the last sweep, after the first walk finished", async () => {
+        const ref = "memory_gdpr:deleteUserMemoryReflectionData";
+
+        answer = (reference) => (reference === ref ? { cleanupCursor: null, hasMore: false } : { cursor: null, hasMore: false, owners: [] });
+        await execute();
+
+        const walks = runs().filter((entry) => entry.ref === ref);
+
+        expect(walks).toHaveLength(2);
+        expect(walks[0]?.args["cleanupCursor"]).toBeUndefined();
+        // `null` would read as "the records are done" and skip them: the last walk starts over.
+        expect(walks[1]?.args["cleanupCursor"]).toBeUndefined();
     });
 
     it("uses each durable step name once, since the names key the durable log", async () => {

@@ -41,13 +41,22 @@ export interface ThreadData extends ThreadOwnerState {
     branchName?: string;
     branchPoint?: number;
     customSystemPrompt?: string;
+    /** Set while the chat is in the trash. */
+    deleted?: boolean;
+    /** Set once a hard delete has started: the chat is going. */
+    deletingAt?: number;
     enabledFeatures?: string[];
+    isTemporary?: boolean;
     language?: string;
     /** Set while the chat has a passcode. A locked read without its proof is a stub that carries no mode. */
     lockedAt?: number | null;
     mode?: "text" | "image" | "video";
     model: string;
     multiChat?: boolean;
+    /** The organization the chat is filed under; absent on a personal chat, and on a locked chat's stub. */
+    organizationId?: string;
+    /** Set while the chat is shared with its organization; unset otherwise. */
+    orgSharedWith?: string;
     parentThreadId?: string;
     /** How much of a cloud run the owner leaves unasked; unset is "auto". Owner-only, never on a host thread. */
     permissionMode?: "auto" | "full" | "supervised";

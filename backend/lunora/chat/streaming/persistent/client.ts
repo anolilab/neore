@@ -67,6 +67,8 @@ export class PersistentTextStreaming {
     async createStream(
         ctx: RunMutationContext,
         args: {
+            /** The paused run this stream continues (a tool-approval continuation): it keeps that run's number (`runSeq`). */
+            continuesStreamId?: string;
             messageId: string;
             streamingConfig: {
                 contentType: string;

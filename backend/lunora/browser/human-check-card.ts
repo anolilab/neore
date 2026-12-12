@@ -69,7 +69,8 @@ const readableCheck = async (
         }
     }
 
-    if (access?.kind !== "full" || access.thread.deleted === true) {
+    // An organization read is of the chat, not of the owner's signed-in browser: answered as a denial.
+    if (access?.kind !== "full" || access.thread.deleted === true || access.via === "organization") {
         // The grant's revision this read saw, or its last one once no grant reads; the owner holds none.
         if (access?.thread.userId === userId) {
             return { kind: "denied" };

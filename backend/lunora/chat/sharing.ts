@@ -8,6 +8,7 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
 import { listActivePathPage } from "../agent/branches";
+import { throwThreadPurged } from "../agent/grant-revision";
 import { listMessagesByThreadIdHandler } from "../agent/messages";
 import {
     getThreadInvitesWithAccessCheckHandler,
@@ -16,12 +17,15 @@ import {
     refuseGrantOnMergingOwner,
     throwOwnerMerging,
 } from "../agent/sharing";
-import { meetsThreadPermission, type ThreadPermission } from "../agent/thread-read-access";
-import { checkThreadAccessBatchHandler } from "../agent/threads";
+import { isOrgMember, revokeOrgShare, writeOrgShare } from "../agent/org-share";
+import { clampLimit, listOrganizationShared, listSharedWithMe, ORGANIZATION_SHARED_MAX, SHARED_WITH_ME_MAX } from "../agent/shared-lists";
+import { meetsThreadPermission, requireOwnedThreadIgnoringLock, resolveThreadReadAccess, type ThreadPermission } from "../agent/thread-read-access";
+import { checkThreadAccessBatchHandler, threadForViewer } from "../agent/threads";
 import { toUIMessages } from "../agent/ui-messages";
 import type { MessageDoc } from "../agent/validators";
 import { vThreadDocFields } from "../agent/validators";
 import { callOnShard } from "../lib/cross-shard";
+import { refuseWhileWaking } from "../source-control/pr-watch-wake-lease";
 import { ensureThreadFollowDefault, withdrawThreadFollowDefault } from "./follows/functions";
 import { authAction, authMutation, authQuery, publicAction, rateLimit } from "../lib/crpc";
 import { rateLimitGuard, shareLinkBucket } from "../lib/rate-limiter";
@@ -138,57 +142,76 @@ export const getThreadAccess = authQuery
     .query(async ({ args: { threadId, unlockProof }, ctx: context }): Promise<Infer<typeof vGetThreadAccessOutput>> => {
         const { userId } = context.user;
 
-        // Direct handler calls — bypasses 3 levels of runQuery validator overhead.
-        // In order, not in parallel: the access check is what admits the thread,
-        // and row-level security shows the other grants only after it.
-        const accessResult = await checkThreadAccessBatchHandler(context, {
-            requiredPermission: "read",
-            threadId: threadId as Id<"threads">,
-            unlockProof,
-            userId,
-        });
-        const accessList = await listThreadAccessHandler(context, {
-            threadId: threadId as Id<"threads">,
-        });
+        // In order, not in parallel: the access decision is what admits the thread, and row-level security shows the other
+        // grants only after it. Decided here, not through `checkThreadAccessBatchHandler`, to know HOW access was granted.
+        const access = await resolveThreadReadAccess(context, threadId as Id<"threads">, userId, unlockProof);
 
-        if (!accessResult.hasAccess || !accessResult.thread) {
+        if (access?.kind !== "full") {
             throw new LunoraError("FORBIDDEN", "Access denied");
         }
 
-        const { thread } = accessResult;
+        const thread = threadForViewer(access.thread, userId);
         const isOwner = thread.userId === userId;
+        // Who else a chat is shared with is not told to someone admitted only through the organization: that is a list of
+        // people they were never introduced to, and an organization read is not a collaboration.
+        const accessList = access.via === "organization" ? [] : await listThreadAccessHandler(context, { threadId: threadId as Id<"threads"> });
 
         // Batch fetch user details for all access entries - using Promise.all is fine here
         // since we need ALL users. This is not an N+1 - it's a necessary batch fetch.
-        const userIds = accessList.map((access) => access.userId);
+        const userIds = accessList.map((entry) => entry.userId);
         // Through the table facade: behind row-level security an un-hinted `db.get`
         // of a `.global()` row probes every policed table to learn which one it is.
         const usersData = await Promise.all(userIds.map(async (uid) => await context.db.user.findFirst({ where: { _id: uid as Id<"user"> } })));
 
         // Who else a thread is shared with is visible to every grantee (names,
         // permissions), but their EMAIL addresses only to those who manage sharing.
-        const canManageSharing = accessResult.permission === "admin";
+        const canManageSharing = access.permission === "admin";
 
-        const users = accessList.map((access, index) => {
+        const users = accessList.map((entry, index) => {
             const user = usersData[index];
 
             return {
                 email: canManageSharing ? user?.email || "" : "",
-                expiresAt: access.expiresAt,
-                grantedAt: access.grantedAt,
+                expiresAt: entry.expiresAt,
+                grantedAt: entry.grantedAt,
                 name: typeof user?.name === "string" ? user.name : undefined,
-                permission: access.permission,
-                userId: access.userId,
+                permission: entry.permission,
+                userId: entry.userId,
             };
         });
 
         return {
             isOwner,
             isPublic: thread.isPublic || false,
-            permission: isOwner ? "admin" : accessList.find((a) => a.userId === userId)?.permission || "read",
+            // What the caller's access was decided as: a grant's level, or an organization share's (`read`), never a guess.
+            permission: isOwner ? "admin" : access.permission,
             publicAccessToken: thread.publicAccessToken,
             users,
         };
+    });
+
+const vMyThreadAccessOutput = v.object({
+    permission: v.union(v.literal("read"), v.literal("write"), v.literal("admin")),
+    via: v.union(v.literal("grant"), v.literal("organization"), v.literal("owner")),
+});
+
+/**
+ * Whether the caller may open a chat, and at what level: the light form of `getThreadAccess` for a check made before opening a shared
+ * chat. It decides for `ctx.user` alone and answers `{ permission, via }` and nothing else: no thread field, no access list, no user
+ * rows. There is no unlock proof, since a locked chat is not shared (`agent/thread-lock.ts`), so a locked chat is refused to every
+ * caller, its owner included. Anyone without full access gets the refusal `getThreadAccess` gives.
+ */
+export const getMyThreadAccess = authQuery
+    .input({ threadId: v.id("threads") })
+    .output(v.from(vMyThreadAccessOutput))
+    .query(async ({ args: { threadId }, ctx: context }): Promise<Infer<typeof vMyThreadAccessOutput>> => {
+        const access = await resolveThreadReadAccess(context, threadId as Id<"threads">, context.user.userId);
+
+        if (access?.kind !== "full") {
+            throw new LunoraError("FORBIDDEN", "Access denied");
+        }
+
+        return { permission: access.permission, via: access.via };
     });
 
 /**
@@ -202,6 +225,134 @@ export const resolveThreadShard = authQuery
     .input({ threadId: v.string().max(MAX_LENGTH.id) })
     .output(v.union(v.string(), v.null()))
     .query(async ({ args: { threadId }, ctx: context }) => await grantOwnerForThread(context, threadId, context.user.userId));
+
+const vSharedPageInput = {
+    cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())),
+    // Clamped in the handler, as the other lists do: a client asking for more gets the maximum, not an error.
+    limit: v.optional(v.number()),
+};
+
+const vSharedWithMeOutput = v.object({
+    continueCursor: v.union(v.string(), v.null()),
+    isDone: v.boolean(),
+    page: v.array(
+        v.object({
+            expiresAt: v.optional(v.number()),
+            lastActivityAt: v.optional(v.number()),
+            owner: v.object({ image: v.optional(v.string()), name: v.string() }),
+            ownerId: v.string(),
+            permission: v.union(v.literal("read"), v.literal("write"), v.literal("admin")),
+            threadId: v.string(),
+            title: v.optional(v.string()),
+            via: v.literal("invite"),
+        }),
+    ),
+});
+
+/**
+ * The chats other people invited the caller to, newest grant first (`agent/shared-lists.ts`): their own live grants only, never who
+ * else a chat is shared with. A row's title and activity time come from the chat's share card, and are absent without one. Opening a
+ * row goes through `resolveThreadReadAccess` with the caller's own grant, as every read does.
+ */
+export const listThreadsSharedWithMe = authQuery
+    .input(vSharedPageInput)
+    .output(v.from(vSharedWithMeOutput))
+    .query(
+        async ({ args: { cursor, limit }, ctx: context }): Promise<Infer<typeof vSharedWithMeOutput>> =>
+            await listSharedWithMe(context, context.user.userId, {
+                cursor: cursor ?? null,
+                limit: clampLimit(limit, 50, SHARED_WITH_ME_MAX),
+                now: context.now,
+            }),
+    );
+
+const vOrganizationSharedOutput = v.object({
+    continueCursor: v.union(v.string(), v.null()),
+    isDone: v.boolean(),
+    page: v.array(
+        v.object({
+            lastActivityAt: v.optional(v.number()),
+            owner: v.object({ image: v.optional(v.string()), name: v.string() }),
+            ownerId: v.string(),
+            permission: v.literal("read"),
+            threadId: v.string(),
+            title: v.optional(v.string()),
+            via: v.literal("organization"),
+        }),
+    ),
+});
+
+/**
+ * The chats other members shared with the caller's ACTIVE organization (`agent/shared-lists.ts`), newest share first. The organization
+ * is the session's, which `getSessionUserForQuery` proves by a member read (`resolveActiveMembership`): `liteAuthQuery` has none, and
+ * no argument names one. The list re-reads both memberships, so a member who left, or an owner who left, is not listed whatever the
+ * session still says.
+ */
+export const listOrganizationSharedThreads = authQuery
+    .input(vSharedPageInput)
+    .output(v.from(vOrganizationSharedOutput))
+    .query(
+        async ({ args: { cursor, limit }, ctx: context }): Promise<Infer<typeof vOrganizationSharedOutput>> =>
+            await listOrganizationShared(
+                context,
+                { activeOrganizationId: context.user.activeOrganization?.id, userId: context.user.userId },
+                { cursor: cursor ?? null, limit: clampLimit(limit, 25, ORGANIZATION_SHARED_MAX) },
+            ),
+    );
+
+/**
+ * Shares a chat with every member of its organization, read-only, or stops (`agent/org-share.ts`). The owner only, never an
+ * admin grantee: the share exposes the chat to people the owner never named. Sharing writes the thread's field (a fresh marker)
+ * and inserts one immutable row carrying it, in this one mutation. The rows of earlier shares are left: they carry another marker,
+ * grant nothing, and the row sweep deletes them once they are old. Unsharing deletes the current share's row and up to ten more
+ * of the chat's at once, then clears the field; any row beyond that is inactive (the field no longer names it) and is left to the
+ * row sweep. Membership does the rest at each read.
+ */
+export const setThreadOrgShare = authMutation
+    .use(rateLimit("sharing/update"))
+    .input({ share: v.boolean(), threadId: v.id("threads") })
+    .output(v.object({ organizationId: v.union(v.string(), v.null()), shared: v.boolean() }))
+    .mutation(async ({ args: { share, threadId }, ctx: context }) => {
+        const { userId } = context.user;
+        // Even a locked, trashed or host-run chat can be unshared: the row and the field go whatever state the chat is in.
+        const thread = await requireOwnedThreadIgnoringLock(context, threadId, userId);
+
+        if (!share) {
+            await revokeOrgShare(context, threadId, { force: true });
+            context.log.event("chat.set_thread_org_share", { shared: false });
+
+            return { organizationId: null, shared: false };
+        }
+
+        const { organizationId } = thread;
+
+        if (!organizationId) {
+            throw new LunoraError("BAD_REQUEST", "Only a chat filed under an organization can be shared with it.");
+        }
+
+        if (isThreadLocked(thread)) {
+            throw new LunoraError("BAD_REQUEST", "A locked chat cannot be shared. Unlock it first.");
+        }
+
+        if (thread.deleted === true || thread.isTemporary === true || thread.statelessMode === true) {
+            throw new LunoraError("BAD_REQUEST", "A deleted, temporary or stateless chat cannot be shared with an organization.");
+        }
+
+        refuseHostThread(thread, "shared");
+        await refuseGrantOnMergingOwner(context, userId);
+        await refuseWhileWaking(context, userId, threadId);
+
+        // The owner must still belong to the organization the chat is filed under: an ex-member's share would grant nothing anyway.
+        if (!(await isOrgMember(context, organizationId, userId, { primary: true }))) {
+            throw new LunoraError("FORBIDDEN", "You are not a member of this chat's organization.");
+        }
+
+        await writeOrgShare(context, threadId, organizationId);
+
+        context.log.event("chat.set_thread_org_share", { shared: true });
+
+        return { organizationId, shared: true };
+    });
 
 // Create an invite for a thread
 export const createThreadInvite = authMutation
@@ -398,6 +549,11 @@ export const acceptThreadInvite = authMutation
 
         // The client routes this chat to `ownerId`: an invite of a merging guest names a shard the merge is emptying.
         await refuseGrantOnMergingOwner(context, ownerId);
+
+        // Before either grant path: a chat being deleted is joined neither by a new grant nor by an existing one the invite raises.
+        if (await context.runQuery(internal.agent.sharing.isThreadBeingDeleted, { threadId: invite.threadId })) {
+            throwThreadPurged();
+        }
 
         // Check if user already has access
         const existingAccess = await context.runQuery(internal.agent.sharing.getThreadAccess, {

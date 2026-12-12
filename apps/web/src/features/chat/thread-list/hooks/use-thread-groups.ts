@@ -11,6 +11,7 @@ import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 import { useDateBoundaries } from "../contexts/date-boundaries-context";
 import { isIdleThread, nextSnoozeWake, partitionDerivedSections } from "../lib/derived-sections";
+import { lastActivityAt } from "../lib/elapsed";
 import type { NodesById } from "../lib/share-unchanged-nodes";
 import { shareUnchangedNodes } from "../lib/share-unchanged-nodes";
 import { indexRelationships, nodeBranchType } from "../lib/thread-relationships";
@@ -19,10 +20,10 @@ import type { BranchNode, GroupType, MinimalThreadRelationship, ThreadGroup } fr
 import { usePersistThreadList, useThreadListPlaceholder } from "./use-thread-list-cache";
 
 /**
- * Sorts threads by custom order, then by creation time (newest first).
+ * Sorts threads by custom order, then by `recency` (newest first; the creation time unless the group says otherwise).
  * Used for sorting threads within groups (no search relevance).
  */
-const sortThreadsInGroup = (threads: BranchNode[]): BranchNode[] => {
+const sortThreadsInGroup = (threads: BranchNode[], recency: (thread: BranchNode) => number = (thread) => thread.createdAt): BranchNode[] => {
     if (threads.length <= 1) {
         return threads;
     }
@@ -44,10 +45,13 @@ const sortThreadsInGroup = (threads: BranchNode[]): BranchNode[] => {
             return 1;
         }
 
-        // Then by creation time (newest first)
-        return b.createdAt - a.createdAt;
+        // Then by recency (newest first)
+        return recency(b) - recency(a);
     });
 };
+
+/** The date sections hold chats by their last activity, and list them the same way. */
+const DATE_GROUPS: ReadonlySet<GroupType> = new Set(["last7days", "lastMonth", "older", "today"]);
 
 /** The nodes of one build, shared with the build before it, and the build they came from. */
 interface SharedNodes {
@@ -169,14 +173,23 @@ const useThreadGroups = (
         const threadOrdersArray = threadOrders || [];
         const threadOrderMap = new Map<string, number>(threadOrdersArray.map((order: any) => [order._id, order.order]));
 
+        // A search hit linked to the pull request the query names is a row of its own, even a branch or side chat whose parent
+        // the search did not find; it is not listed again under a parent that it did.
+        const linkedRootIds = new Set<string>(
+            isSearching ? threadsToUse.filter((thread: any) => thread.linkedPullRequest).map((thread: any) => thread._id) : [],
+        );
+
         // Find root threads (threads without parent relationships; a side chat is a child, so it is never one)
-        const rootThreads = threadsToUse.filter((thread: any) => !relationshipMap.has(thread._id));
+        const rootThreads = threadsToUse.filter((thread: any) => !relationshipMap.has(thread._id) || linkedRootIds.has(thread._id));
 
         // Build temporary root threads
         const temporaryRootThreads = temporaryThreadsPage.filter((thread: any) => !relationshipMap.has(thread._id));
 
         return {
             childrenMap,
+            // The linked hits shown as rows that are branches or side chats: not roots for root-only controls (snooze, idle).
+            linkedChildIds: new Set<string>([...linkedRootIds].filter((threadId) => relationshipMap.has(threadId))),
+            linkedRootIds,
             pinnedThreadsSet,
             relationshipMap,
             rootThreads,
@@ -202,8 +215,10 @@ const useThreadGroups = (
             return null;
         }
 
-        const { childrenMap, pinnedThreadsSet, rootThreads, temporaryRootThreads, threadMap, threadOrderMap } = lookupMaps;
+        const { childrenMap, linkedChildIds, linkedRootIds, pinnedThreadsSet, rootThreads, temporaryRootThreads, threadMap, threadOrderMap } = lookupMaps;
         const userTags = compositeData?.tags;
+        // Absent from the stored placeholder copy and from search results: those rows simply show no people.
+        const participantsById = new Map((compositeData?.participants ?? []).map((entry) => [entry.threadId, entry]));
 
         const buildHierarchy = (threadId: string, depth: number = 0): BranchNode | null => {
             // Skip optimistically deleted threads (instant UI removal)
@@ -220,6 +235,7 @@ const useThreadGroups = (
             // Find direct children using pre-built map
             const childRelationships = childrenMap.get(threadId) || [];
             const children = childRelationships
+                .filter((rel: MinimalThreadRelationship) => !linkedRootIds.has(rel.threadId))
                 .map((rel: MinimalThreadRelationship) => {
                     const child = buildHierarchy(rel.threadId, depth + 1);
 
@@ -260,9 +276,13 @@ const useThreadGroups = (
                 expiresAt: thread.expiresAt,
                 isPinned: optimisticPin === undefined ? pinnedThreadsSet.has(threadId) : optimisticPin,
                 lastReplyAt: thread.lastReplyAt,
+                lastUserMessageAt: thread.lastUserMessageAt,
                 lastViewedAt: thread.lastViewedAt,
+                ...(linkedChildIds.has(threadId) && { linkedChild: true }),
+                linkedPullRequest: thread.linkedPullRequest,
                 model: thread.model,
                 order: threadOrderMap.get(threadId),
+                participants: participantsById.get(threadId),
                 projectId: thread.projectId,
                 relevantMessages: thread.relevantMessages,
                 runner: thread.runner,
@@ -288,7 +308,7 @@ const useThreadGroups = (
             .filter((node: BranchNode | null): node is BranchNode => node !== null && node.expiresAt !== undefined);
 
         return [threads, temporaryNodes];
-    }, [lookupMaps, optimisticPins, optimisticStatuses, optimisticDeletions, compositeData?.tags, titleRevision, now, t]);
+    }, [lookupMaps, optimisticPins, optimisticStatuses, optimisticDeletions, compositeData?.tags, compositeData?.participants, titleRevision, now, t]);
 
     // --- Sharing: an unchanged thread gets the node it had, so only the rows whose thread changed re-render ---
     // Kept in state and adjusted during render, not in a ref: an update made during a render is thrown away with that render, so the
@@ -365,6 +385,16 @@ const useThreadGroups = (
     // --- Stage 3: Sort callback for search results (stable reference) ---
     const sortThreadsByPriority = useCallback(
         (a: BranchNode, b: BranchNode): number => {
+            // A thread linked to the pull request the query names comes first, and those keep the order the search gave them:
+            // newest link first (`searchThreads`). The sort is stable, so equal keeps it.
+            if (a.linkedPullRequest !== undefined || b.linkedPullRequest !== undefined) {
+                if (a.linkedPullRequest !== undefined && b.linkedPullRequest !== undefined) {
+                    return 0;
+                }
+
+                return a.linkedPullRequest ? -1 : 1;
+            }
+
             // Message search relevance (only for message search)
             if (searchType === "messages" && messageSearchResults?.page) {
                 const aRelevance = a.relevantMessages?.length || 0;
@@ -530,15 +560,18 @@ const useThreadGroups = (
                 continue;
             }
 
+            // The date sections follow the time the row shows: the last activity, not the creation.
+            const activeAt = lastActivityAt(thread);
+
             if (thread.status === "archived") {
                 archivedThreads.push(thread);
             } else if (thread.isPinned) {
                 pinnedThreadsList.push(thread);
-            } else if (thread.createdAt >= todayTimestamp) {
+            } else if (activeAt >= todayTimestamp) {
                 todayThreads.push(thread);
-            } else if (thread.createdAt >= sevenDaysAgo) {
+            } else if (activeAt >= sevenDaysAgo) {
                 last7DaysThreads.push(thread);
-            } else if (thread.createdAt >= thirtyDaysAgo) {
+            } else if (activeAt >= thirtyDaysAgo) {
                 lastMonthThreads.push(thread);
             } else {
                 olderThreads.push(thread);
@@ -666,7 +699,7 @@ const useThreadGroups = (
                 groups.push({
                     groupType: config.groupType,
                     isCollapsed: collapsedGroups.has(config.groupType),
-                    threads: sortThreadsInGroup(config.threads),
+                    threads: DATE_GROUPS.has(config.groupType) ? sortThreadsInGroup(config.threads, lastActivityAt) : sortThreadsInGroup(config.threads),
                     title: config.title,
                 });
             }

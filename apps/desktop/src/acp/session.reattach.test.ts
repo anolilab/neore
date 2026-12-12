@@ -149,6 +149,86 @@ describe("a start that forks a session", () => {
     });
 });
 
+describe("a fork whose source session is on this computer", () => {
+    /** Opens the source (the agent's saved session `s-new`, loaded) and then a fork of it, once `before` has run on the source. */
+    const forkOfSource = async (before: (sourceId: string) => Promise<void>, watching: SessionObserver = observer): Promise<HostSessionInfo | undefined> => {
+        manager = new AcpManager({
+            appVersion: "9.9.9",
+            hostInfo: () => {
+                return { folderId: "f1", folderLabel: "neore" };
+            },
+            observer: watching,
+            onChange: () => {},
+            plan: (_key, folder) => scratch.plan({ FAKE_AGENT_SESSIONS: "load,fork", FAKE_AGENT_SLOW_MS: "4000" }, folder),
+            spawn: spawnAgent,
+            startupTimeoutMs: 8000,
+        });
+
+        const sourceId = await manager.startSession("fake", "Fake Agent", scratch.work, { nativeSessionId: "s-new", sessionId: "web-src", threadId: "t-src" });
+
+        await expect.poll(() => manager.snapshot(sourceId).status, { timeout: 8000 }).toBe("idle");
+        await before(sourceId);
+        await manager.startSession("fake", "Fake Agent", scratch.work, { forkSessionId: "s-new", sessionId: "web-fork", threadId: "t-fork" });
+
+        return opened.find((info) => info.fork !== undefined);
+    };
+
+    it("forks it when the source is idle", async () => {
+        const info = await forkOfSource(async () => {});
+
+        expect(methods()).toContain("session/fork");
+        expect(info).toMatchObject({ fork: { forked: true }, nativeSessionId: "s-new-fork" });
+    });
+
+    it("asks the agent for no fork while the source is in the middle of a turn, and opens fresh saying the fork failed", async () => {
+        const info = await forkOfSource(async (sourceId) => {
+            manager.send(sourceId, "slow");
+            await expect.poll(() => manager.snapshot(sourceId).status, { timeout: 4000 }).toBe("busy");
+        });
+
+        expect(methods()).not.toContain("session/fork");
+        expect(info).toMatchObject({ fork: { forked: false, reason: "fork_failed" }, nativeSessionId: "fake-session-1" });
+    });
+
+    it("asks the agent for no fork while a prompt typed here waits for the fork-hold answer, and the prompt still goes", async () => {
+        let answerHold: (() => void) | undefined;
+        const holding: SessionObserver = {
+            ...observer,
+            forkHold: async () => {
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+                await new Promise<void>((resolve) => {
+                    answerHold = resolve;
+                });
+
+                return "clear";
+            },
+        };
+        let sending: Promise<unknown> | undefined;
+
+        // The prompt is waiting on the backend, and the source looks idle: the fork must not take it as free.
+        const info = await forkOfSource(async (sourceId) => {
+            sending = manager.sendLocal(sourceId, "typed");
+        }, holding);
+
+        expect(methods()).not.toContain("session/fork");
+        expect(info).toMatchObject({ fork: { forked: false, reason: "fork_failed" }, nativeSessionId: "fake-session-1" });
+
+        answerHold?.();
+        await expect(sending).resolves.toMatchObject({ status: "started" });
+    });
+
+    it("forks it after the fork hold refused the prompt that was waiting: the reservation is released", async () => {
+        const refusing: SessionObserver = { ...observer, forkHold: async () => "held" as const };
+
+        const info = await forkOfSource(async (sourceId) => {
+            await expect(manager.sendLocal(sourceId, "typed")).rejects.toThrow("being forked");
+        }, refusing);
+
+        expect(methods()).toContain("session/fork");
+        expect(info).toMatchObject({ fork: { forked: true }, nativeSessionId: "s-new-fork" });
+    });
+});
+
 describe("a resumed session with a long history", () => {
     it("still shows the agent's commands, though they arrive after more replayed updates than the early buffer holds", async () => {
         await startWith({ FAKE_AGENT_REPLAY_BURST: "1", FAKE_AGENT_SESSIONS: "load" }, "s-new");

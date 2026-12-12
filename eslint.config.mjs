@@ -15,6 +15,8 @@ const DEPLOY_FILES = [
     "scripts/check-web-bundle.ts",
     "scripts/data-migrations.ts",
     "scripts/run-data-migrations.ts",
+    "scripts/memory-scope-check.ts",
+    "scripts/run-memory-scope-check.ts",
     "scripts/profile-worker-startup.ts",
     "scripts/vitest/time-sharding.ts",
     "scripts/vitest/time-sharding.test.ts",

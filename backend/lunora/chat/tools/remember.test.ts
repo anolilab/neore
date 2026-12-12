@@ -73,6 +73,17 @@ describe("remember", () => {
         expect(encoded).toContain("about their health");
         expect(encoded).toContain("Tell the user both what was saved and what was not");
     });
+
+    it("tells the model how many facts were written, not that nothing was, when their text was withheld at save", () => {
+        const tool = { ...rememberTool, ctx: contextWith({}) } as unknown as {
+            toModelOutput: (options: { input: unknown; output: unknown; toolCallId: string }) => unknown;
+        };
+        const encoded = JSON.stringify(tool.toModelOutput({ input: {}, output: { facts: [], savedCount: 2, status: "not_private" }, toolCallId: "call-1" }));
+
+        expect(encoded).toContain("2 facts from the user's message are in memory");
+        expect(encoded).toContain("No memory text is shown, because the chat is no longer the user's alone.");
+        expect(encoded).not.toContain("Nothing was saved");
+    });
 });
 
 describe("remember's permissions", () => {

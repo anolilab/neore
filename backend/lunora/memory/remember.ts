@@ -18,6 +18,7 @@ import { typedTextOf } from "../chat/lib/attached-text";
 import { type AskedRefusal, type ExtractionOutcome, vAskedRefusal, vRunFact } from "./extract";
 import { checkRequestedSource, REMEMBER_SCOPE, type RequestedRefusal, vRequestedRefusal } from "./functions";
 import { hasPrivacyMarker } from "./gate";
+import type { WithheldReason } from "../chat/lib/person-tools";
 
 /**
  * One request per prompt (`REMEMBER_SCOPE`): a second call for the same message, parallel or later, does not ask again.
@@ -45,7 +46,16 @@ export type RememberStatus = Infer<typeof vRememberStatus>;
  * The facts the run wrote, what became of what was asked, why each asked fact not kept was refused when others were, and the
  * refusal that stopped the request after them, if one did.
  */
-export type RememberResult = { facts: ExtractionOutcome["facts"]; refused?: AskedRefusal[]; status: RememberStatus; stopped?: RequestedRefusal };
+export type RememberResult = {
+    facts: ExtractionOutcome["facts"];
+    refused?: AskedRefusal[];
+    /** How many facts were written, when their texts are withheld (`facts` is then empty): the chat is no longer the user's alone. */
+    savedCount?: number;
+    status: RememberStatus;
+    stopped?: RequestedRefusal;
+    /** Why the facts' texts are withheld, beside `savedCount`. */
+    withheldBecause?: WithheldReason;
+};
 
 /**
  * What the extractor's run comes to for the tool, and whether the prompt's claim stays: it does when something was written
@@ -90,7 +100,7 @@ export const rememberResultOf = (outcome: ExtractionOutcome): { keepClaim: boole
     return { keepClaim: true, result: { facts: [], status: "nothing_asked" } };
 };
 
-type SourceArgs = { now: number; promptMessageId: string; replyKey?: string; threadId: Id<"threads">; userId: string };
+type SourceArgs = { now: number; organizationId?: string; promptMessageId: string; replyKey?: string; threadId: Id<"threads">; userId: string };
 
 type Source = { botId: string | undefined; promptAt: number; raw: string; typed: string };
 
@@ -120,6 +130,7 @@ const readSource = async (ctx: Pick<QueryCtx, "db">, { now, ...source }: SourceA
 const vSourceArgs = {
     // From the action: a query reads no clock of its own.
     now: v.number(),
+    organizationId: v.optional(v.string()),
     promptMessageId: v.string(),
     replyKey: v.optional(v.string()),
     threadId: v.id("threads"),
@@ -204,6 +215,7 @@ export const rememberFactFor = async (ctx: ActionCtx, args: Omit<SourceArgs, "no
                 assistantResponse: "",
                 botId,
                 messageAt: promptAt,
+                ...(args.organizationId && { organizationId: args.organizationId }),
                 promptAt,
                 promptMessageId: args.promptMessageId,
                 quotablePrompt: typed,
@@ -234,7 +246,13 @@ export const rememberFactFor = async (ctx: ActionCtx, args: Omit<SourceArgs, "no
 
 /** The `remember` tool's save, run on the user's own shard. */
 export const rememberFact = internalAction
-    .input({ promptMessageId: v.string(), replyKey: v.optional(v.string()), threadId: v.id("threads"), userId: v.string() })
+    .input({
+        organizationId: v.optional(v.string()),
+        promptMessageId: v.string(),
+        replyKey: v.optional(v.string()),
+        threadId: v.id("threads"),
+        userId: v.string(),
+    })
     .output(
         v.object({ facts: v.array(vRunFact), refused: v.optional(v.array(vAskedRefusal)), status: vRememberStatus, stopped: v.optional(vRequestedRefusal) }),
     )

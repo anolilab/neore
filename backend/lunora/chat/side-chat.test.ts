@@ -48,9 +48,29 @@ const { registry } = vi.hoisted(() => {
     return { registry: new Map<string, unknown>() };
 });
 
+// The bounds the side chat's scan for the parent's last settled message runs under, when a test narrows them (the real scan otherwise).
+const { scanBounds } = vi.hoisted(() => {
+    return { scanBounds: {} as { maxPages?: number; pageSize?: number; unboundedThreadId?: string } };
+});
+
+vi.mock("../agent/settled-scan-paged", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../agent/settled-scan-paged")>();
+
+    return {
+        ...original,
+        settledMessageIdByPaging: async (...args: Parameters<typeof original.settledMessageIdByPaging>) => {
+            // `unboundedThreadId` keeps one thread (the parent) on the real scan, so only the scan of the copy runs narrowed.
+            const { unboundedThreadId, ...bounds } = scanBounds;
+
+            return await original.settledMessageIdByPaging(args[0], args[1].threadId === unboundedThreadId ? args[1] : { ...args[1], ...bounds });
+        },
+    };
+});
+
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
+const TOO_LONG = { code: "PAYLOAD_TOO_LARGE", message: expect.stringMatching(/too long/) };
 const OWNER = "user-a";
 const OTHER = "user-b";
 
@@ -190,6 +210,151 @@ describe("createSideChat", () => {
 
         expect(await as(OWNER).action(createSideChat as never, { threadId: parentId } as never)).toStrictEqual({ reason: "empty", status: "refused" });
         expect(await sideRelations()).toHaveLength(0);
+    });
+
+    describe("a parent whose history is longer than the scan for its last settled message reads", () => {
+        // The real paged scan with the smallest budget (two pages of two rows end before a twelve-message path does).
+        const withSmallScan = async (work: () => Promise<void>): Promise<void> => {
+            scanBounds.maxPages = 2;
+            scanBounds.pageSize = 2;
+
+            try {
+                await work();
+            } finally {
+                delete scanBounds.maxPages;
+                delete scanBounds.pageSize;
+            }
+        };
+
+        it("answers the typed too-long error, not 'empty', and writes nothing", async () => {
+            const parentId = await parentWith(OWNER);
+
+            await withMessages(
+                parentId,
+                OWNER,
+                Array.from({ length: 12 }, (_, index) => `message ${index}`),
+            );
+
+            await withSmallScan(async () => {
+                await expect(as(OWNER).action(createSideChat as never, { threadId: parentId } as never)).rejects.toMatchObject(TOO_LONG);
+            });
+            expect(await sideRelations()).toHaveLength(0);
+        });
+
+        it("answers the typed too-long error at the page ceiling of a paged read, and writes nothing", async () => {
+            const parentId = await parentWith(OWNER);
+
+            // Small stored rows: the ceiling is a count of rows, so the byte size of a row adds nothing to what this pins. Eight rows are
+            // past the five the scan may read.
+            await withMessages(
+                parentId,
+                OWNER,
+                Array.from({ length: 8 }, (_, index) => `message ${index}`),
+            );
+
+            // The actions share the harness's one transaction, so this pins what the side chat asks for (a paged read, never the
+            // single-query scan, which the test below makes throw), not a byte budget of its own.
+            scanBounds.maxPages = 1;
+            scanBounds.pageSize = 5;
+
+            try {
+                await expect(as(OWNER).action(createSideChat as never, { threadId: parentId } as never)).rejects.toMatchObject(TOO_LONG);
+            } finally {
+                delete scanBounds.maxPages;
+                delete scanBounds.pageSize;
+            }
+
+            expect(await sideRelations()).toHaveLength(0);
+        });
+
+        it("answers the typed too-long error, not 'empty', when only the scan of the copy reaches its ceiling, and leaves no copy behind", async () => {
+            const parentId = await parentWith(OWNER);
+
+            await withMessages(
+                parentId,
+                OWNER,
+                Array.from({ length: 12 }, (_, index) => `message ${index}`),
+            );
+
+            // The parent is read under the real scan and passes; the copy of the same twelve rows is read under a ceiling of four.
+            scanBounds.unboundedThreadId = parentId;
+
+            try {
+                await withSmallScan(async () => {
+                    await expect(as(OWNER).action(createSideChat as never, { threadId: parentId } as never)).rejects.toMatchObject(TOO_LONG);
+                });
+            } finally {
+                delete scanBounds.unboundedThreadId;
+            }
+
+            expect(await sideRelations()).toHaveLength(0);
+            // Only the parent is left: the copy was taken back with its link.
+            const threads = await harness.run(async (ctx: any) => await ctx.db.query("threads").collect());
+
+            expect(threads).toHaveLength(1);
+        });
+
+        it("still refuses a chat with no message at all as empty", async () => {
+            const parentId = await parentWith(OWNER);
+
+            await withSmallScan(async () => {
+                expect(await as(OWNER).action(createSideChat as never, { threadId: parentId } as never)).toStrictEqual({ reason: "empty", status: "refused" });
+            });
+        });
+    });
+
+    it("refuses as empty a copy that holds no settled message, and takes the copy back", async () => {
+        const parentId = await parentWith(OWNER);
+
+        await withMessages(parentId, OWNER, ["question"]);
+        // A copy that wrote nothing: the parent has a settled message (so the parent's scan passes), the child has none.
+        registry.set(
+            "agent_messages:cloneThread",
+            internalAction
+                .input({
+                    copyUserIdForVectorSearch: v.optional(v.boolean()),
+                    refuseTrashedSource: v.optional(v.boolean()),
+                    sourceThreadId: v.id("threads"),
+                    statuses: v.optional(v.array(v.string())),
+                    targetThreadId: v.id("threads"),
+                    upToAndIncludingMessageId: v.optional(v.id("messages")),
+                })
+                .output(v.number())
+                .action(async () => 0),
+        );
+
+        try {
+            expect(await as(OWNER).action(createSideChat as never, { threadId: parentId } as never)).toStrictEqual({ reason: "empty", status: "refused" });
+        } finally {
+            registerModule(registry, "agent_messages", await import("../agent/messages"));
+        }
+
+        expect(await sideRelations()).toHaveLength(0);
+
+        const threads = await harness.run(async (ctx: any) => await ctx.db.query("threads").collect());
+
+        expect(threads).toHaveLength(1);
+    });
+
+    it("never asks for the single-transaction scan of the last settled message, for the parent or for the copied child", async () => {
+        const parentId = await parentWith(OWNER);
+
+        await withMessages(parentId, OWNER, ["question"]);
+        registry.set(
+            "agent_branches:lastSettledMessageId",
+            internalQuery
+                .input({ refuseTooLong: v.optional(v.boolean()), threadId: v.id("threads") })
+                .output(v.union(v.null(), v.string()))
+                .query(async () => {
+                    throw new Error("the single-transaction scan was used");
+                }),
+        );
+
+        try {
+            expect(await as(OWNER).action(createSideChat as never, { threadId: parentId } as never)).toMatchObject({ status: "ok" });
+        } finally {
+            registerModule(registry, "agent_branches", await import("../agent/branches"));
+        }
     });
 
     it("refuses a parent of someone else, and writes nothing", async () => {

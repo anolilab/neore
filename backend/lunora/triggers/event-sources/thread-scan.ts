@@ -55,10 +55,30 @@ export const scanThreadRows = (
     const last = after === undefined ? live.findLast((row) => row.status !== "pending") : fresh.at(-1);
     const oldest = after === undefined && last === undefined ? live[0] : undefined;
     const reply = after === undefined ? undefined : fresh.findLast((row) => isReply(row, watcherId));
+    // A first look whose baseline passes a reply still being written: what a reader that must still report that reply, once it has
+    // settled, takes instead. The newest settled row before the unsettled one, or just before it when nothing settled precedes it.
+    const heldBy = after === undefined && barrier !== -1 ? live[barrier] : undefined;
+    const settledRow = heldBy ? settled.at(-1) : undefined;
+    const settledBaseline = heldBy
+        ? { order: settledRow?.order ?? heldBy.order, stepOrder: settledRow ? settledRow.stepOrder : heldBy.stepOrder - 1 }
+        : undefined;
+    const baseline = oldest ? { order: oldest.order, stepOrder: oldest.stepOrder - 1 } : last && { order: last.order, stepOrder: last.stepOrder };
+    const differs =
+        settledBaseline !== undefined &&
+        (baseline === undefined || settledBaseline.order !== baseline.order || settledBaseline.stepOrder !== baseline.stepOrder);
+
+    const replyText = reply?.text ?? "";
 
     return {
-        ...(last && { baseline: { order: last.order, stepOrder: last.stepOrder } }),
-        ...(oldest && { baseline: { order: oldest.order, stepOrder: oldest.stepOrder - 1 } }),
-        ...(reply && { reply: { id: reply._id, text: (reply.text ?? "").slice(0, REPLY_EXCERPT_CHARS) } }),
+        ...(baseline && { baseline }),
+        ...(differs && { settledBaseline }),
+        ...(reply && {
+            reply: {
+                id: reply._id,
+                // Only a reply that was cut says how long it was: the event watchers, which show the same excerpt, are unchanged for a short one.
+                ...(replyText.length > REPLY_EXCERPT_CHARS && { length: replyText.length }),
+                text: replyText.slice(0, REPLY_EXCERPT_CHARS),
+            },
+        }),
     };
 };

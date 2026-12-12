@@ -28,3 +28,11 @@ export const describeElapsed = (timestamp: number, now: number): Elapsed => {
 
     return { kind: "date", value: timestamp };
 };
+
+/**
+ * When a chat last saw MESSAGE activity: the latest of its reply, its latest user message and its creation. Never `updatedAt`: reordering,
+ * unpinning, a settings or model change, moving to a project or unarchiving stamp it without anyone having talked in the chat.
+ * What a row's time, the date sections and the derived sections read.
+ */
+export const lastActivityAt = (thread: { createdAt: number; lastReplyAt?: number; lastUserMessageAt?: number }): number =>
+    Math.max(thread.lastReplyAt ?? 0, thread.lastUserMessageAt ?? 0, thread.createdAt);

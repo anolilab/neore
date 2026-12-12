@@ -15,9 +15,10 @@
 import { isThreadLocked } from "../../lib/thread-lock";
 import { GOAL_CONTINUATION_AGENT } from "../goals/shared";
 import { messageCarriesGuestText } from "./attached-text";
+import { assistantText } from "./assistant-text";
 import { MODEL_LOOKUP, type ModelDefinition, type ModelFilterRules, parseCustomModelId } from "@neore/ai/models";
 import type { UserPersonalization } from "@neore/ai/prompts";
-import { buildMemoryContext } from "@neore/ai/prompts";
+import { buildLearnedProceduresContext, buildMemoryContext, withoutMemoryContext } from "@neore/ai/prompts";
 
 import { internal } from "../../_generated/internal";
 import type { Id } from "../../_generated/dataModel";
@@ -29,10 +30,10 @@ import { lastRowOf, SUMMARY_IDLE_MS, SUMMARY_MIN_ORDER } from "../../agent/threa
 import { LEFT_ORGANIZATION_MESSAGE } from "../../auth/lib/organization-policy";
 import type { MessageDoc } from "../../agent/validators";
 import { streamLogger } from "../../lib/logger";
-import { buildAgentTools } from "./agent-tools";
+import { buildAgentTools, type ProcedureOffer } from "./agent-tools";
 import { answerFilesMessage, filesTheModelReads, loadAskUserFiles, modelReads, withAnswerFiles } from "./ask-user-files";
 import { loadModelFilterRules } from "./model-filter-rules";
-import { BUILTIN_TOOLS_NEEDING_A_PERSON } from "./person-tools";
+import { BUILTIN_TOOLS_NEEDING_A_PERSON, PROCEDURE_READ_TOOL } from "./person-tools";
 import { backupCanServe, backupCapabilities, backupFilterRejection, eligibleBackupModels, supportsBackupFallback } from "./backup-model";
 import { allowsPaidModel, byokPaysFor, paidModelRefusal } from "./paid-model";
 import { compressContextMessages, getFallbackContextWindow, getMaxSteps } from "./auto-continue";
@@ -67,8 +68,11 @@ import { REQUEST_SECRET_TOOL_NAME } from "../tools/request-secret-constants";
 import { collectApprovalRequestIds, collectAskUserApprovalIds } from "./tool-approval-claim";
 import type { SearchMode } from "./tool-builder";
 import type { ToolRunConfig } from "./tool-run-config";
+import { policyOrganizationOf } from "../../auth/lib/run-settings";
 import { ActionCache } from "../../lib/action-cache";
 import { callOnShard } from "../../lib/cross-shard";
+import { setMemoryReplayGuard } from "./memory-replay-guard";
+import { carriesPrivateTool, withholdPrivateReplay } from "./private-tool-results";
 import { servesUser } from "../../lib/shard-context";
 import { runAfterOnShard } from "../../lib/shard-scheduler";
 import { shouldNoteBriefActivity } from "../../notifications/daily-brief-logic";
@@ -77,7 +81,9 @@ import { EXTRACTION_USER_MESSAGE_CHARS } from "../../memory/gate";
 import type { ReplySkill } from "../../usage/activity-logic";
 import { type DispatchOrigin, stopWhenRequested } from "../../sub-agents/logic";
 import { localDayOf, resolveTimeZone } from "../../memory/reflection-logic";
+import { type ScopePair, scopesOf } from "../../memory/retrieve-ranking";
 import { timeWindowOf } from "../../memory/time-window";
+import { learnedCaptureArgsOf } from "../../skills/learned-capture-logic";
 import { writeLoopStopNotice } from "../loop-stop";
 import { type LoopFinding, type RepeatedCallGuard, repeatedCallGuard } from "./repeated-call-guard";
 import { INSTRUCTION_READ_TOOL, renderInstructionList, type RunInstruction } from "../../projects/rule-files";
@@ -355,6 +361,14 @@ export const setRunOrganizationId = (ctx: object, organizationId: string | null 
 };
 
 /**
+ * That the space the caller's session is in could not be confirmed (`readSessionOrganization`): a thread with no organization of its
+ * own is read without its idle notes, as no organization's lock can be ruled out. Read where the thread's context is built.
+ */
+export const setRunSessionOrganizationUnknown = (ctx: object, unknown: boolean | undefined): void => {
+    (ctx as { sessionOrganizationUnknown?: boolean }).sessionOrganizationUnknown = unknown === true;
+};
+
+/**
  * A reply ended for good — drop the ciphertext of that reply's saved secret references (`requestSecret`). Best
  * effort: it must never fail or delay the end of a run, and what it misses waits for the housekeeping sweep.
  */
@@ -365,6 +379,13 @@ export const discardRunSecrets = async (ctx: Pick<ActionCtx, "runMutation">, run
         // Swept later.
     }
 };
+
+/**
+ * Whether memory is on for a run that acts on the OWNER's memory (their chat's replay, procedures and extraction) for the person
+ * who started the turn: both their switches must be on, so a collaborator's opt-in never lifts the owner's opt-out.
+ */
+export const memoryOnForOwnerChat = (prefs: { memoryEnabled: boolean; ownerMemoryEnabled?: boolean }): boolean =>
+    prefs.memoryEnabled === true && prefs.ownerMemoryEnabled !== false;
 
 /** Personalization only when the user set any of it; `undefined` otherwise, so the prompt carries no empty block. */
 export const toPersonalization = (prefs: {
@@ -466,6 +487,7 @@ const retrieveMemories = async (
     searchText: string,
     botId?: string,
     timeZone?: string | null,
+    organizationId?: string | null,
 ): Promise<{ memories: RetrievedMemory[]; refs: RetrievedMemoryRef[] }> => {
     // A prompt of two words or fewer ("thanks", "ok", "yes") has nothing to match
     // a memory against, so it skips the embedding and the vector search. One naming
@@ -476,24 +498,26 @@ const retrieveMemories = async (
     }
 
     try {
-        // A turn in a thread someone shared runs on THEIR shard, and this user's
-        // memories live on their own — read there (`servesUser`). Only the
-        // caller's own memories, for the caller's own turn: no wider access.
+        // Only the caller's own memories, read on their own shard (`servesUser`). A
+        // collaborator's turn on the owner's shard never gets here: memory is read
+        // only in a chat that is the caller's alone (`memoryAllowedInChat`).
         //
         // The same question twice in a minute (a regenerate, a retry) is answered
         // from a 60 s cache. A memory deleted in that minute can still reach one
         // reply, which is the cost of skipping the embedding call.
         const memories = servesUser(userId)
-            ? await new ActionCache<{ botId?: string; localDay?: string; searchText: string; timeZone: string | null; userId: string }, RetrievedMemory[]>(
-                  undefined,
-                  {
-                      action: internal.memory.retrieve.retrieveRelevantMemories,
-                      name: "memory/retrieve",
-                      ttl: retrievalCacheTtl(timeZone),
-                  },
-              ).fetch(ctx, {
+            ? await new ActionCache<
+                  { botId?: string; localDay?: string; organizationId?: string; searchText: string; timeZone: string | null; userId: string },
+                  RetrievedMemory[]
+              >(undefined, {
+                  action: internal.memory.retrieve.retrieveRelevantMemories,
+                  name: "memory/retrieve",
+                  ttl: retrievalCacheTtl(timeZone),
+              }).fetch(ctx, {
                   botId,
                   localDay: timeZone === undefined ? undefined : localDayOf(Date.now(), timeZone),
+                  // Part of the cache key: a space whose policy turns memory off must not be served what another space cached.
+                  ...(organizationId && { organizationId }),
                   searchText: searchText.trim().toLowerCase(),
                   // Read with the preferences: `null` is "none stored", so retrieval does not read it again.
                   timeZone: timeZone ?? null,
@@ -501,7 +525,7 @@ const retrieveMemories = async (
               })
             : await callOnShard(
                   internal.memory.retrieve.retrieveRelevantMemories,
-                  { botId, searchText, timeZone: timeZone ?? null, userId },
+                  { botId, ...(organizationId && { organizationId }), searchText, timeZone: timeZone ?? null, userId },
                   { shardKey: userId },
               );
 
@@ -518,14 +542,151 @@ const retrieveMemories = async (
     }
 };
 
+/**
+ * Whether a run in `threadId` may read `userId`'s memory: only in a chat that is theirs alone (`getMemoryChatRefusal`; a
+ * locked chat is). A failed check reads none, and the run goes on without memory.
+ */
+export const memoryAllowedInChat = async (ctx: Pick<ActionCtx, "runQuery">, threadId: string, userId: string): Promise<boolean> => {
+    try {
+        return (await ctx.runQuery(internal.chat.memory_chat.getMemoryChatRefusal, { now: Date.now(), threadId: threadId as Id<"threads">, userId })) === null;
+    } catch (error) {
+        streamLogger.warn("[AgentRun] Memory chat check failed, reading no memory:", error);
+
+        return false;
+    }
+};
+
+/** What a resumed run's replay may still carry: `chat`, the chat is still the owner's alone; `memory`, and memory is on. */
+interface ReplayReadable {
+    chat: boolean;
+    memory: boolean;
+}
+
+/** The private-chat-only tools that answer by the memory block's own check (`getMemoryChatRefusal`): a step in a chat no longer the owner's alone is not offered them. */
+const MEMORY_CHAT_TOOLS: ReadonlySet<string> = new Set([PROCEDURE_READ_TOOL, "searchMemory", "searchPastChats"]);
+
+/**
+ * Checks the chat again before each step of a run after its first, which goes on the check the run made at its start: once the
+ * chat is no longer `userId`'s alone (shared while the reply runs; a failed check counts), that step and every later one goes
+ * out without the memory block in its instructions (`withoutMemoryContext`) and without {@link MEMORY_CHAT_TOOLS}, with no
+ * further check. A step in a chat still theirs alone gets what the inner `prepareStep` returned, as it was.
+ *
+ * Wraps `args.prepareStep` (call it after every wrapper that changes the step) only when `system` holds a memory block or
+ * `toolNames` one of those tools, so a run with neither costs no query. The returned check is for a call outside the step
+ * loop (the step-cap wrap-up), on the same terms; `undefined` when nothing was wrapped.
+ */
+export const recheckMemoryEachStep = (
+    ctx: Pick<ActionCtx, "runQuery">,
+    args: Record<string, unknown>,
+    run: {
+        /**
+         * A resumed run's history is replayed too: it holds the results of memory tools from before the pause, which go out only while
+         * the same check passes. `firstStep` answers for its first step (the check made at the resume, `memoryOn` included); each
+         * later one asks the chat again and needs `memoryOn` too. They are withheld BEFORE any compression of the history, which
+         * would copy them into plain text: the run's other compressions (the call's first and its retry) go through the guard set on `ctx`.
+         */
+        replay?: { firstStep: () => Promise<ReplayReadable>; memoryOn: Promise<boolean> };
+        system: string | undefined;
+        threadId: string;
+        toolNames: ReadonlyArray<string>;
+        userId: string;
+    },
+): (() => Promise<boolean>) | undefined => {
+    const { replay, system, threadId, toolNames, userId } = run;
+    const holdsBlock = system !== undefined && withoutMemoryContext(system) !== system;
+    const hasMemoryTool = toolNames.some((name) => MEMORY_CHAT_TOOLS.has(name));
+
+    if (!holdsBlock && !replay && !hasMemoryTool) {
+        return undefined;
+    }
+
+    let refused = false;
+    let firstStep = true;
+    const allowed = async (): Promise<boolean> => {
+        if (!refused && !(await memoryAllowedInChat(ctx, threadId, userId))) {
+            refused = true;
+            streamLogger.info("[AgentRun] The chat is not the owner's alone: the run's next steps go without memory");
+        }
+
+        return !refused;
+    };
+    const inner = args.prepareStep as ((step: unknown) => unknown) | undefined;
+
+    if (replay) {
+        // Before the first step this is the check made at the resume; after it, the chat is asked again, as for a step.
+        const readable = async (): Promise<ReplayReadable> => {
+            if (firstStep) {
+                return await replay.firstStep();
+            }
+
+            const chat = await allowed();
+
+            return { chat, memory: chat && (await replay.memoryOn) };
+        };
+
+        setMemoryReplayGuard(ctx, async (messages) => {
+            if (!carriesPrivateTool(messages)) {
+                return messages;
+            }
+
+            const verdict = await readable();
+
+            return verdict.chat && verdict.memory ? messages : (withholdPrivateReplay(messages, verdict) as typeof messages);
+        });
+    }
+
+    args.prepareStep = async (step: { instructions?: unknown; messages?: ReadonlyArray<unknown> }) => {
+        const first = firstStep;
+        const replayed = replay !== undefined && step.messages !== undefined && carriesPrivateTool(step.messages) ? step.messages : undefined;
+        // A step with nothing of memory in it asks nothing, as a run without a block or a memory tool never did.
+        // The first call the run makes goes on the check at its start; a later run of the same arguments (a goal round, a retry) is checked.
+        const stepAllowed = first || (!holdsBlock && replayed === undefined && !hasMemoryTool) || (await allowed());
+
+        firstStep = false;
+
+        let incoming = step;
+
+        if (replay && replayed) {
+            const readable = first ? await replay.firstStep() : { chat: stepAllowed, memory: stepAllowed && (await replay.memoryOn) };
+
+            if (!readable.chat || !readable.memory) {
+                incoming = { ...step, messages: withholdPrivateReplay(replayed, readable) };
+            }
+        }
+
+        const adjusted = (await inner?.(incoming)) as
+            | { activeTools?: ReadonlyArray<string>; instructions?: unknown; messages?: ReadonlyArray<unknown> }
+            | undefined;
+        // What the compression of the inner step left, else what was withheld above.
+        const history = incoming === step || adjusted?.messages !== undefined ? adjusted : { ...adjusted, messages: incoming.messages };
+
+        if (stepAllowed) {
+            return history;
+        }
+
+        const current = adjusted?.instructions ?? step.instructions;
+        // Instructions held as system messages are never built here: the run's own prompt stands in for them.
+        const instructions = typeof current === "string" ? current : system;
+
+        return {
+            ...history,
+            activeTools: (adjusted?.activeTools ?? toolNames).filter((name) => !MEMORY_CHAT_TOOLS.has(name)),
+            ...(instructions !== undefined && { instructions: withoutMemoryContext(instructions) }),
+        };
+    };
+
+    return allowed;
+};
+
 export const retrieveMemoryContext = async (
     ctx: ActionCtx,
     userId: string,
     searchText: string,
     botId?: string,
     timeZone?: string | null,
+    organizationId?: string | null,
 ): Promise<string | undefined> => {
-    const { memories } = await retrieveMemories(ctx, userId, searchText, botId, timeZone);
+    const { memories } = await retrieveMemories(ctx, userId, searchText, botId, timeZone, organizationId);
 
     return memoryBlock(memories, timeZone, Date.now());
 };
@@ -551,8 +712,120 @@ const retrieveKnowledgeContext = async (
  * Characters of the longest context a run of `context` may append: which of its two kinds it sends is known only once its
  * tools are built (`instruction_read` may be removed), so an Auto route, chosen before, is sized for the longer.
  */
-export const longestContextCharacters = (context: { contextParts: string[]; contextPartsWithoutInstructions: string[] }): number =>
-    Math.max(context.contextParts.join("\n\n").length, context.contextPartsWithoutInstructions.join("\n\n").length);
+export const longestContextCharacters = (context: {
+    contextParts: string[];
+    contextPartsWithoutInstructions: string[];
+    /** The learned procedures block, which the run adds only while its tools keep `procedure_read`. */
+    proceduresBlock?: string;
+}): number =>
+    Math.max(context.contextParts.join("\n\n").length, context.contextPartsWithoutInstructions.join("\n\n").length) +
+    (context.proceduresBlock ? context.proceduresBlock.length + 2 : 0);
+
+/** A learned procedure the run lists: the id and title the tool matches, and the line the prompt shows. */
+interface ListedProcedureRow {
+    _id: string;
+    title: string;
+    whenToUse: string;
+}
+
+/**
+ * The owner's learned procedures in `scopes`: none unless learned procedures and memory are both on and the chat is the owner's
+ * alone (`allowed`, memory's own check). A failed read lists none, so a run goes on without them.
+ */
+const listProcedureRows = async (
+    ctx: Pick<ActionCtx, "runQuery">,
+    run: {
+        allowed: () => Promise<boolean>;
+        prefs: { learnedSkillsEnabled?: boolean; memoryEnabled: boolean; ownerMemoryEnabled?: boolean };
+        scopes: ReadonlyArray<ScopePair>;
+        userId: string;
+    },
+): Promise<ListedProcedureRow[]> => {
+    if (!run.prefs.learnedSkillsEnabled || !memoryOnForOwnerChat(run.prefs) || !(await run.allowed())) {
+        return [];
+    }
+
+    try {
+        return await ctx.runQuery(internal.skills.learned_run.listRunProcedures, {
+            scopes: run.scopes as { botId: Id<"bots"> | null; projectId: Id<"projects"> | null }[],
+            userId: run.userId,
+        });
+    } catch (error) {
+        streamLogger.warn("[AgentRun] Learned procedures read failed, listing none:", error);
+
+        return [];
+    }
+};
+
+const readLocalPreferences = (ctx: Pick<ActionCtx, "runQuery">, run: { organizationId?: string | null; threadId: string; userId: string }) =>
+    ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, {
+        ...(run.organizationId && { organizationId: run.organizationId }),
+        threadId: run.threadId as Id<"threads">,
+        userId: run.userId,
+    });
+
+type RunPreferences = Awaited<ReturnType<typeof readLocalPreferences>> & {
+    /** The run user's own memory setting, as the thread's organization policy leaves it, when `memoryEnabled` is the sender's instead. */
+    ownerMemoryEnabled?: boolean;
+};
+
+/** What a managed setting reads as when nobody could say what the person chose: off, as a failed read of them is. */
+const UNREAD_MANAGED = { memoryEnabled: false, resumeInterruptedRuns: false, threadSummariesEnabled: false } as const;
+
+/**
+ * The run user's preferences for a run in `threadId`. The read on the thread's shard is the one every run makes: what the
+ * person set that shapes the prompt (personalization, language, timezone) and the organization's locks. For a collaborator's
+ * turn on someone else's thread their own `userSettings` row lives on their own shard, so that read cannot see an opt-out they
+ * made: the three settings a policy manages (memory, idle-chat notes, resuming an interrupted run) are read there, with the
+ * thread's organization and owner deciding the policy, and replace the local ones. Nothing else comes from that read: a
+ * collaborator's personalization never enters the owner's thread prompt.
+ *
+ * `sender`: whose switches those are when they are not `userId`'s: a continuation runs as the thread's owner, and the person
+ * who started the turn it continues is `startedBy`. Then `ownerMemoryEnabled` keeps the owner's own memory setting beside the
+ * sender's, since what the owner's chat may replay needs both. A cross-shard read that fails keeps the locks read for the sender on
+ * this shard; when that fails too, their switches read as off.
+ */
+export const readRunPreferences = async (
+    ctx: Pick<ActionCtx, "runQuery">,
+    run: { organizationId?: string | null; sender?: string; threadId: string; userId: string },
+): Promise<RunPreferences> => {
+    const { organizationId, threadId, userId } = run;
+    const sender = run.sender ?? userId;
+    // Side by side: the thread read adds no wait to the preferences read. A thread that cannot be read is taken for the person's own.
+    const [prefs, thread] = await Promise.all([
+        readLocalPreferences(ctx, { organizationId, threadId, userId }),
+        ctx.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> }).catch(() => null),
+    ]);
+
+    if (!thread?.userId || thread.userId === sender) {
+        return prefs;
+    }
+
+    const space = policyOrganizationOf(thread, organizationId);
+    // The narrow read: the sender's personalization has no business reaching this shard.
+    const managed = await callOnShard(
+        internal.auth.functions.getManagedPreferencesQuery,
+        { ...(space && { organizationId: space }), policyUserId: thread.userId, userId: sender },
+        { shardKey: sender },
+    ).catch(async (error: unknown) => {
+        streamLogger.warn("[AgentRun] The collaborator's own settings could not be read; the thread's shard answers with the locks only:", error);
+
+        // The run's own read is already the sender's when they are the run's user; else the locks are read for them here.
+        return sender === userId ? undefined : await readLocalPreferences(ctx, { organizationId, threadId, userId: sender }).catch(() => UNREAD_MANAGED);
+    });
+
+    if (!managed) {
+        return prefs;
+    }
+
+    return {
+        ...prefs,
+        memoryEnabled: managed.memoryEnabled,
+        ...(sender !== userId && { ownerMemoryEnabled: prefs.memoryEnabled }),
+        resumeInterruptedRuns: managed.resumeInterruptedRuns,
+        threadSummariesEnabled: managed.threadSummariesEnabled,
+    };
+};
 
 /**
  * The per-user context an interactive run reads before it starts: preferences
@@ -571,6 +844,13 @@ export const loadRunContext = async (
         customSystemPrompt?: string;
         /** The files the run's message attaches: the project's rule files applied by pattern match their names. */
         fileIds?: string[];
+        /** The space the run is in (`policyOrganizationOf`): its organization's policy applies to the settings read here. Omit for a personal run. */
+        organizationId?: string | null;
+        /**
+         * List the owner's learned procedures (`procedure_read`): only the interactive chat run asks. A group turn, a headless or trigger
+         * run, a sub-agent's run and a recovered reply never do, so none of them pays the reads or carries the taint.
+         */
+        procedures?: boolean;
         promptText?: string;
         researchDepth?: string;
         /** Read the sub-agent role catalog: only a run that may hand work to one asks (a group turn does not). */
@@ -580,13 +860,13 @@ export const loadRunContext = async (
         userId: string;
     },
 ) => {
-    const { threadId, userId } = args;
+    const { organizationId, threadId, userId } = args;
     const retrievalText = args.promptText?.slice(0, RETRIEVAL_TEXT_LENGTH);
     // This is on the wait for the first token, so nothing waits on a read it
     // does not use: the knowledge base needs neither preferences nor settings
     // and starts at once, memory waits only for the opt-in in the preferences,
     // and the project only for the thread settings that name it.
-    const prefsPromise = ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId });
+    const prefsPromise = readRunPreferences(ctx, { organizationId, threadId, userId });
     const threadSettingsPromise = ctx.runQuery(internal.chat.functions.getThreadSettings, { threadId });
     // A missing or foreign bot reads as null: the chat runs as the plain assistant,
     // on the user's own memories.
@@ -599,7 +879,24 @@ export const loadRunContext = async (
 
         return bot ? { ...bot, botId: settings.botId } : null;
     });
-    const [prefs, threadSettings, userProviderKeys, retrieved, knowledgeContext, project, bot, roleCatalog] = await Promise.all([
+    // One answer for memory and for the procedures list: a run that reads both asks once.
+    let chatAllowed: Promise<boolean> | undefined;
+    const chatAllowedForMemory = (): Promise<boolean> => {
+        chatAllowed ??= memoryAllowedInChat(ctx, threadId, userId);
+
+        return chatAllowed;
+    };
+    const proceduresPromise = args.procedures
+        ? Promise.all([prefsPromise, threadSettingsPromise, botPromise]).then(
+              async ([loaded, settings, proceduresBot]): Promise<{ rows: ListedProcedureRow[]; scopes: ScopePair[] } | undefined> => {
+                  const scopes = scopesOf({ botId: proceduresBot?.botId, includeUserWide: true, projectId: settings?.projectId });
+                  const rows = await listProcedureRows(ctx, { allowed: chatAllowedForMemory, prefs: loaded, scopes, userId });
+
+                  return rows.length > 0 ? { rows, scopes } : undefined;
+              },
+          )
+        : undefined;
+    const [prefs, threadSettings, userProviderKeys, retrieved, knowledgeContext, project, bot, roleCatalog, procedures] = await Promise.all([
         prefsPromise,
         threadSettingsPromise,
         loadUserProviderKeys(ctx, userId),
@@ -608,9 +905,15 @@ export const loadRunContext = async (
                 return undefined;
             }
 
-            const memoryBot = await botPromise;
+            // Memory reaches the model only in a chat that is the user's alone: checked here, beside the bot read, for the
+            // run's first step, and again before each later one (`recheckMemoryEachStep`).
+            const [allowed, memoryBot] = await Promise.all([chatAllowedForMemory(), botPromise]);
 
-            return await retrieveMemories(ctx, userId, retrievalText, memoryBot?.botId, loaded.timezone);
+            if (!allowed) {
+                return undefined;
+            }
+
+            return await retrieveMemories(ctx, userId, retrievalText, memoryBot?.botId, loaded.timezone, organizationId);
         }),
         retrievalText ? retrieveKnowledgeContext(ctx, { ...(args.admittedRun && { admittedRun: true }), query: retrievalText, threadId, userId }) : undefined,
         threadSettingsPromise.then(async (settings) =>
@@ -625,10 +928,18 @@ export const loadRunContext = async (
         botPromise,
         // Alongside the project read, so it adds no wait of its own.
         args.roleCatalog ? ctx.runQuery(internal.sub_agents.role_settings.getRoleCatalogForRun, { threadId, userId }) : null,
+        proceduresPromise,
     ]);
 
     // Built here, as the prompt is put together, so its "today" is this run's.
     const memoryContext = memoryBlock(retrieved?.memories ?? [], prefs.timezone, Date.now());
+    const proceduresBlock = procedures
+        ? buildLearnedProceduresContext(
+              procedures.rows.map((row) => {
+                  return { id: row._id, title: row.title, whenToUse: row.whenToUse };
+              }),
+          )
+        : undefined;
     const customSystemPrompt = threadSettings?.customSystemPrompt ?? args.customSystemPrompt;
     const partsWith = (projectText: string | null | undefined): string[] =>
         [
@@ -661,11 +972,19 @@ export const loadRunContext = async (
             autoCompactThreshold: prefs.autoCompactThreshold,
             backupModels: prefs.backupModels,
             language: args.threadLanguage || prefs.language,
+            learnedSkillsEnabled: prefs.learnedSkillsEnabled,
             location: prefs.location,
             personalization,
             threadSummariesEnabled: prefs.threadSummariesEnabled,
             timezone: prefs.timezone,
         },
+        procedures: procedures?.rows ?? [],
+        proceduresBlock,
+        /**
+         * The learned procedures the run may list (`procedure_read`), from the same read as `proceduresBlock`: a run puts the block in its
+         * prompt only while its tools keep that tool. Empty when none were listed, whatever the reason.
+         */
+        procedureScopes: procedures?.scopes ?? [],
         /**
          * The project's `auto` rule files, from the same read: a run whose tools keep `instruction_read` over them
          * (`buildAgentTools`) lists them after `contextParts` (`renderInstructionList`); one that does not leaves them out.
@@ -680,18 +999,24 @@ export const loadRunContext = async (
         systemContext: systemContextKinds({
             bot,
             knowledge: Boolean(knowledgeContext?.context),
+            learnedProcedures: Boolean(proceduresBlock),
             memories: Boolean(memoryContext),
             personalization: personalization !== undefined || Boolean(prefs.location) || Boolean(prefs.language),
             personalizationByImpersonator: prefs.personalizationByImpersonator,
             project: Boolean(project),
+            projectByOthers: project !== null && project !== undefined && project.foreignOwner !== false,
             systemPrompt: customSystemPrompt ? systemPromptSource : undefined,
             threadLanguage: Boolean(args.threadLanguage),
         }),
         threadSettings,
-        /** Knowledge, memory or project context is in the prompt: the quick check for low-risk tool calls never runs (`low-risk-approval.ts`). */
+        /**
+         * Knowledge, memory, learned procedures or project context is in the prompt: the quick check for low-risk tool calls never runs
+         * (`low-risk-approval.ts`). Set whenever a procedure was listed, even if the run's tools later lose `procedure_read`.
+         */
         untrustedContext: injectsUntrustedContext({
             knowledge: knowledgeContext?.context,
             memory: memoryContext,
+            procedures: proceduresBlock,
             project: [project?.text, renderInstructionList(project?.instructions ?? [])].filter(Boolean).join("\n\n") || undefined,
             threadPrompt: threadSettings?.customSystemPrompt,
         }),
@@ -713,6 +1038,28 @@ const readProjectInstructions = async (ctx: ActionCtx, projectId: string | undef
     const project = await ctx.runQuery(internal.projects.functions.getProjectContextForRun, { projectId: projectId as Id<"projects">, userId });
 
     return project?.instructions ?? [];
+};
+
+/**
+ * The learned procedures a paused run offered `procedure_read` over, listed anew in the scopes it recorded with the same checks as
+ * a fresh run. Any refusal or failed read lists none, so the tool is still built but finds nothing.
+ */
+const readResumeProcedures = async (
+    ctx: ActionCtx,
+    scopes: ReadonlyArray<ScopePair>,
+    threadId: string,
+    userId: string,
+    preferences: ReturnType<typeof readRunPreferences>,
+): Promise<ProcedureOffer> => {
+    const prefs = await preferences.catch(() => undefined);
+    const rows = prefs ? await listProcedureRows(ctx, { allowed: async () => await memoryAllowedInChat(ctx, threadId, userId), prefs, scopes, userId }) : [];
+
+    return {
+        listed: rows.map(({ _id, title }) => {
+            return { _id, title };
+        }),
+        scopes,
+    };
 };
 
 /** A message the user sent into a running reply, and when they sent it. */
@@ -790,6 +1137,17 @@ export const afterRun = async (
         firstTokenTime: number | undefined;
         /** From `loadRunContext`; recorded on the reply's first row as citation sources. */
         knowledgeSources?: ReadonlyArray<KnowledgeSource>;
+        /**
+         * The replying user's `learnedSkillsEnabled`, passed only for a reply that ended (not one paused on an approval: its
+         * continuation carries no prompt). Absent or off schedules no capture job; the job's claim re-checks every rule.
+         */
+        learnedSkills?: boolean;
+        /** The space the run is in (`policyOrganizationOf`): its policy applies to the memory and summary jobs this schedules. */
+        organizationId?: string | null;
+        /** The thread's owner, sent with the memory job: it runs on the sender's shard, which cannot read the thread, and the owner's membership decides the policy. */
+        policyUserId?: string;
+        /** The run's project, the scope a procedure captured outside a bot is saved in. */
+        projectId?: string;
         prompt: string;
         /** When the user sent the prompt (its row's `_creationTime`): "tomorrow" in it is read against that day, and a memory quoting it is dated by it. */
         promptAt?: number;
@@ -893,6 +1251,7 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
         scheduled.push(
             ctx.scheduler.runAfter(SUMMARY_IDLE_MS, internal.agent.thread_summaries.runThreadSummary, {
                 afterMessageId: lastSaved._id as Id<"messages">,
+                ...(args.organizationId && { organizationId: args.organizationId }),
                 threadId: threadId as Id<"threads">,
             }),
         );
@@ -931,13 +1290,44 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
 
     scheduled.push(scheduleMemory(internal.memory.reflection.noteMemoryActivity, { userId }));
 
-    const assistantText = savedMessages
+    // A learned procedure (`skills/learned-capture.ts`) from the owner's own reply, on their own shard: a collaborator's is not
+    // captured. Only typed words and step kinds go into the job (`learnedCaptureArgsOf`).
+    const capture =
+        args.learnedSkills === true && args.promptMessageId !== undefined && servesUser(userId)
+            ? learnedCaptureArgsOf({
+                  ...(args.botId && { botId: args.botId }),
+                  prompt,
+                  ...(args.projectId && { projectId: args.projectId }),
+                  promptMessageId: args.promptMessageId,
+                  quotablePrompt: args.quotablePrompt ?? "",
+                  savedMessages,
+                  steered,
+                  threadId,
+                  userId,
+              })
+            : null;
+
+    if (capture) {
+        scheduled.push(
+            ctx.scheduler.runAfter(0, internal.skills.learned_capture.captureLearnedProcedure, {
+                ...capture,
+                ...(args.organizationId && { organizationId: args.organizationId }),
+                ...(capture.botId !== undefined && { botId: capture.botId as Id<"bots"> }),
+                ...(capture.projectId !== undefined && { projectId: capture.projectId as Id<"projects"> }),
+                promptMessageId: capture.promptMessageId as Id<"messages">,
+                threadId: capture.threadId as Id<"threads">,
+            }),
+        );
+    }
+
+    const replyText = savedMessages
         .filter((m) => !m.tool && m.message?.role === "assistant")
-        .map((m) => (typeof m.message?.content === "string" ? m.message.content : ""))
+        // A streamed step saves its reply as parts; only the text parts are the reply, never reasoning or a tool's output.
+        .map((m) => assistantText(m.message?.content))
         .filter(Boolean)
         .join("\n");
 
-    if (assistantText.length === 0) {
+    if (replyText.length === 0) {
         return await Promise.allSettled(scheduled);
     }
 
@@ -952,9 +1342,11 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
     scheduled.push(
         scheduleMemory(internal.memory.extract.extractMemories, {
             ...(args.botId && { botId: args.botId }),
-            assistantResponse: assistantText.slice(0, 4000),
+            assistantResponse: replyText.slice(0, 4000),
             // When it was said, not when the reply ended or the job runs: a reply or a pause can cross midnight.
             messageAt: args.promptAt ?? args.timingStart ?? Date.now(),
+            ...(args.organizationId && { organizationId: args.organizationId }),
+            ...(args.policyUserId && { policyUserId: args.policyUserId }),
             ...(args.promptAt !== undefined && { promptAt: args.promptAt }),
             ...(args.promptMessageId && { promptMessageId: args.promptMessageId }),
             // Extraction reads only the start of the prompt, so a quote comes from there; the cap keeps a long prompt from doubling the job's payload.
@@ -1107,13 +1499,18 @@ export const createRunSteering = (
 };
 
 /**
- * Whether the person lets a run of theirs resume after its worker dies (`userSettings.resumeInterruptedRuns`, absent = on).
+ * Whether the person lets a run of theirs resume after its worker dies (`userSettings.resumeInterruptedRuns`, absent = on),
+ * under the policy of the run's organization (`organizationId`; none for a personal run).
  * Read ON THEIR OWN shard: a collaborator's prompt on a shared thread runs on the thread owner's, which holds no
  * `userSettings` row for them. A failed read leaves it OFF: the run is then not resumed, which costs a convenience, where
  * resuming a run the person opted out of would not.
  */
-export const readResumeInterruptedRuns = async (userId: string): Promise<boolean> =>
-    await callOnShard(internal.auth.functions.getUserPreferencesQuery, { userId }, { shardKey: userId })
+export const readResumeInterruptedRuns = async (userId: string, organizationId?: string | null, ownerId?: string): Promise<boolean> =>
+    await callOnShard(
+        internal.auth.functions.getUserPreferencesQuery,
+        { ...(organizationId && { organizationId }), ...(ownerId && { policyUserId: ownerId }), userId },
+        { shardKey: userId },
+    )
         .then((prefs) => prefs.resumeInterruptedRuns !== false)
         .catch(() => false);
 
@@ -1367,6 +1764,51 @@ export const endStoppedRun = async (
 };
 
 /**
+ * The system prompt a paused run saved, as its continuation sends it: without the memory block when the chat is no longer
+ * `userId`'s alone (shared during the pause; `memoryAllowedInChat`, which a failed check fails closed), as saved otherwise.
+ * A prompt with no block is sent as saved, without a check.
+ */
+const replayedInstructions = async (saved: string, replayReadable: () => Promise<ReplayReadable>): Promise<string> => {
+    const withoutMemory = withoutMemoryContext(saved);
+
+    if (withoutMemory === saved) {
+        return saved;
+    }
+
+    const readable = await replayReadable();
+
+    if (readable.memory) {
+        return saved;
+    }
+
+    streamLogger.info("[AgentRun] The chat is no longer the owner's alone, or memory is off: the resumed run's prompt goes without its memory block");
+
+    return withoutMemory;
+};
+
+/**
+ * What a resumed run's first step may send again of what its owner's chat holds: `chat`, the chat is still theirs alone
+ * (`memoryAllowedInChat`), and `memory`, that and memory is on (`memoryOn`). Memory may have been locked off, or the switch turned
+ * off, while the run waited; the chat may have been shared. Asked once, the first time something needs it: the saved prompt's
+ * block and the saved history share the answer, and each later step goes on `recheckMemoryEachStep`'s own.
+ */
+const replayReadableOnResume = (
+    ctx: Pick<ActionCtx, "runQuery">,
+    run: { threadId: string; userId: string },
+    memoryOn: Promise<boolean>,
+): (() => Promise<ReplayReadable>) => {
+    let answer: Promise<ReplayReadable> | undefined;
+
+    return async () => {
+        answer ??= Promise.all([memoryAllowedInChat(ctx, run.threadId, run.userId), memoryOn]).then(([chat, on]) => {
+            return { chat, memory: chat && on };
+        });
+
+        return await answer;
+    };
+};
+
+/**
  * Resume a run that paused on a tool-approval request: rebuild it from its
  * snapshot, check the approval is still the open one, let the agent execute
  * (or deny) the call and pipe the continuation into the stream.
@@ -1375,7 +1817,8 @@ export const endStoppedRun = async (
  * user's CURRENT permissions still apply, so a tool switched off since the
  * pause stays off. The system prompt is the paused run's FINAL one
  * (personalisation, memory, project and custom instructions included), not a
- * re-derived one.
+ * re-derived one, without its memory block when the chat is no longer the
+ * owner's alone ({@link replayedInstructions}).
  *
  * - `agentName`: the name saved rows carry (a group participant).
  * - `beforeStream`: runs once the approval is confirmed, before any text.
@@ -1473,7 +1916,17 @@ export const resumeApprovedRun = async (
     // A run whose tools are all removed never awaits it; a failed read still fails a run that does.
     resumeInstructions?.catch(() => undefined);
 
-    const [toolResult, userProviderKeys, preferences] = await Promise.all([
+    const resumePreferences = readRunPreferences(ctx, { organizationId: runOrganizationId, sender: config.startedBy, threadId, userId });
+    // Likewise for `procedure_read`: offered again over the learned procedures listed anew in the scopes the paused run recorded.
+    const resumeProcedures =
+        config.toolNames.includes(PROCEDURE_READ_TOOL) && config.procedureScopes
+            ? readResumeProcedures(ctx, config.procedureScopes, threadId, userId, resumePreferences)
+            : undefined;
+    // Whether memory is on as the policy and the person's own switch now leave it, for the person who started the turn AND the owner
+    // whose chat it is: either one that cannot be read is off.
+    const memoryOn = resumePreferences.then((prefs) => memoryOnForOwnerChat(prefs)).catch(() => false);
+    const replayReadable = replayReadableOnResume(ctx, { threadId, userId }, memoryOn);
+    const [toolResult, userProviderKeys, preferences, instructions] = await Promise.all([
         buildAgentTools(ctx, {
             ...(options.admittedRun && { admittedRun: true }),
             autoMediaEnrichment: config.autoMediaEnrichment,
@@ -1481,6 +1934,7 @@ export const resumeApprovedRun = async (
             // A person just answered in the chat; a sub-agent child is still rebuilt headless below.
             deviceThreadId: threadId,
             ...(resumeInstructions && { instructions: resumeInstructions }),
+            ...(resumeProcedures && { procedures: resumeProcedures }),
             ...(subAgentChild && {
                 headless: true,
                 headlessCanAsk: true,
@@ -1503,7 +1957,8 @@ export const resumeApprovedRun = async (
             userId,
         }),
         loadUserProviderKeys(ctx, userId),
-        ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId }),
+        resumePreferences,
+        config.instructions === undefined ? undefined : replayedInstructions(config.instructions, replayReadable),
     ]);
 
     // Set once the continuation has a result: a run that fails after it still leaves the record of its auto-approved calls.
@@ -1620,8 +2075,8 @@ export const resumeApprovedRun = async (
         }
 
         // Set on the agent rather than passed per call, so both paths share it.
-        if (config.instructions !== undefined) {
-            agent.options.instructions = config.instructions;
+        if (instructions !== undefined) {
+            agent.options.instructions = instructions;
         }
 
         if (options.contextHandler) {
@@ -1702,6 +2157,16 @@ export const resumeApprovedRun = async (
             withoutAskToolsOnLastStep(streamTextArgs, Object.keys(toolResult.tools), toolResult.requiresApproval, maxSteps);
         }
 
+        // Its first step goes on the check `replayedInstructions` made; each later one checks the chat again.
+        // The saved history is replayed too: what a memory tool found goes out again only while the same check passes.
+        recheckMemoryEachStep(ctx, streamTextArgs, {
+            replay: { firstStep: replayReadable, memoryOn },
+            system: instructions,
+            threadId,
+            toolNames: Object.keys(toolResult.tools),
+            userId,
+        });
+
         await options.beforeStream?.();
 
         const steering = options.steerable === true ? createRunSteering(ctx, { streamId, threadId, userId }) : undefined;
@@ -1735,15 +2200,16 @@ export const resumeApprovedRun = async (
             }
 
             const savedMessages = result.savedMessages ?? [];
-            const prefs = await ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId });
+            const prefs = await readRunPreferences(ctx, { organizationId: runOrganizationId, sender: config.startedBy, threadId, userId });
 
             // The run that paused extracted its own prompt and steers; this one extracts the steers it took.
             const steered = steering?.steered() ?? [];
 
             await afterRun(ctx, {
                 ...(config.memory?.botId && { botId: config.memory.botId }),
-                extractMemory: extractMemory && config.memory !== undefined && prefs.memoryEnabled,
+                extractMemory: extractMemory && config.memory !== undefined && memoryOnForOwnerChat(prefs),
                 firstTokenTime,
+                organizationId: runOrganizationId,
                 // No prompt here: the steers are what this run took. `quotablePrompt: ""` (not unset) lets a quote come from
                 // them: `factEvidence` reads a steer's text only once the turn names a quotable prompt. The first steer's
                 // send time stands for the prompt's, so relative dates in each steer still read against its own day:

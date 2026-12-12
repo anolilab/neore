@@ -8,27 +8,39 @@
 import { sha256Hex } from "../../lib/crypto";
 import { EventCheckError } from "./check-failure";
 import { pageComparableText, parsePageSelector } from "./page-extract";
-import type { EventSource } from "./types";
+import type { EventCheckContext, EventSource } from "./types";
 
 /** The excerpt handed to the run as data. */
 export const PAGE_EXCERPT_CHARS = 2000;
 
+/**
+ * The visible text of the page at `url` (or of the part `selector` names) and its hash. A selector the watcher cannot read,
+ * or one that matches nothing on the page, is the owner's to fix: an `EventCheckError`. `truncated`: the page was cut at the fetch cap.
+ */
+export const readPage = async (
+    ctx: EventCheckContext,
+    url: string,
+    selector: string | undefined,
+): Promise<{ hash: string; text: string; truncated: boolean }> => {
+    const { text: html, truncated } = await ctx.fetchPage(url);
+    const parsed = selector ? parsePageSelector(selector) : undefined;
+
+    if (selector && !parsed) {
+        throw new EventCheckError("The selector is not one this watcher understands. Use a tag, #id, .class, tag.class or tag#id.");
+    }
+
+    const text = pageComparableText(html, parsed);
+
+    if (text === undefined) {
+        throw new EventCheckError(`Nothing on the page matches "${selector}".`);
+    }
+
+    return { hash: await sha256Hex(text), text, truncated };
+};
+
 export const pageSource: EventSource<{ contains?: string; kind: "page"; selector?: string; url: string }> = {
     check: async (ctx, config, state) => {
-        const { text: html } = await ctx.fetchPage(config.url);
-        const selector = config.selector ? parsePageSelector(config.selector) : undefined;
-
-        if (config.selector && !selector) {
-            throw new EventCheckError("The selector is not one this watcher understands. Use a tag, #id, .class, tag.class or tag#id.");
-        }
-
-        const text = pageComparableText(html, selector);
-
-        if (text === undefined) {
-            throw new EventCheckError(`Nothing on the page matches "${config.selector}".`);
-        }
-
-        const hash = await sha256Hex(text);
+        const { hash, text } = await readPage(ctx, config.url, config.selector);
         const matched = config.contains === undefined ? undefined : text.toLowerCase().includes(config.contains.toLowerCase());
         // `matched` is left out, not `undefined`, without a phrase: a patch refuses a nested `undefined`.
         const next = { ...state, hash, ...(matched !== undefined && { matched }) };

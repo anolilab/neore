@@ -9,7 +9,7 @@ import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { NEW_WORKFLOW, RUNNING_EXECUTIONS, WORKFLOW_ID, workflowEditorFixtures } from "@/storybook/fixtures/workflow";
-import { lunoraAnswered, lunoraHandlers, lunoraPending } from "@/storybook/lunora";
+import { lunoraHandlers, lunoraPending } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
 
 // The editor loads its route chunk, the canvas library, then the workflow; with four browser projects running at once that can outlast a few seconds.
@@ -91,15 +91,10 @@ export const PaletteOpen: Story = {
 export const RunHistory: Story = {
     play: async ({ canvas }) => {
         await userEvent.click(await canvas.findByRole("button", { name: "Show run history" }, PAGE_WAIT));
-        await lunoraAnswered(api.workflow.functions.listExecutions);
+        // The palette's collapsed groups are closed buttons too, there before the runs have rendered: find a run by its status. The newest is first.
+        const [newestFinished] = await canvas.findAllByRole("button", { expanded: false, name: /Completed/u }, PAGE_WAIT);
 
-        const rows = await canvas.findAllByRole("button", { expanded: false }, PAGE_WAIT);
-        const firstRun = rows.find((row) => row.textContent?.includes("Completed"));
-
-        if (firstRun) {
-            await userEvent.click(firstRun);
-        }
-
+        await userEvent.click(newestFinished as HTMLElement);
         await expect(await canvas.findByText("Node Results", undefined, PAGE_WAIT)).toBeVisible();
     },
 };

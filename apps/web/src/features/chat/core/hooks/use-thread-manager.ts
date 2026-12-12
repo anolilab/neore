@@ -12,7 +12,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useShallow } from "zustand/react/shallow";
 
-import { routeIsOn, survivingPaneAfterDelete } from "@/features/chat/split/split-layout-store";
+import { forgetDeletedChats, routeIsOn, survivingPaneAfterDelete } from "@/features/chat/split/split-layout-store";
 import { trackEvent } from "@/lib/analytics";
 import { providerLogger } from "@/lib/logger";
 import { useCRPC, useLunora } from "@/lib/lunora/crpc";
@@ -221,12 +221,19 @@ export const useThreadManager = (enabled: boolean = true, currentThreadId?: stri
                     return lunora.query(api.chat.functions.getThread, args, shardOptionsFor(args));
                 });
 
+                // After the survivor is read, which looks at the panes the delete has not yet removed.
+                await forgetDeletedChats(deletedIds);
+
                 if (!routeIsOn(deletedIds)) {
                     return;
                 }
 
                 navigate(survivor === undefined ? { replace: true, to: "/chat" } : { params: { threadId: survivor }, replace: true, to: "/chat/$threadId" });
             })();
+        }
+
+        if (currentThreadId === undefined || !deletedIds.includes(currentThreadId)) {
+            void forgetDeletedChats(deletedIds);
         }
 
         // The thread first, then the branches deleted with it: what an undo restores.

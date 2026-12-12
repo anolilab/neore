@@ -8,7 +8,6 @@
  */
 import { generateText, Output } from "ai";
 import { LunoraError, v } from "lunorash/server";
-import z from "zod/v4";
 
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
@@ -28,6 +27,7 @@ import {
     type WordSetCache,
 } from "./dedup";
 import { runBeliefRevision } from "./extract";
+import { USER_SCOPE } from "./retrieve-ranking";
 import {
     MEMORY_FILE_INLINE_MAX_ENTRIES,
     MEMORY_FILE_MAX_BYTES,
@@ -40,6 +40,7 @@ import {
 import {
     applyImportLabels,
     buildImportLabelPrompt,
+    importLabelSchema,
     IMPORT_LABEL_SYSTEM_PROMPT,
     IMPORTED_CONFIDENCE,
     cleanImportLine,
@@ -55,6 +56,8 @@ import {
     isLongEnoughFact,
     type ImportApp,
     type ImportedFact,
+    type ImportLabel,
+    keptLabelTypes,
     looksSensitive,
     sanitizeImportedFacts,
     splitImportedText,
@@ -62,7 +65,7 @@ import {
 } from "./import-logic";
 import { logRedaction, redactMemoryText } from "./redact";
 import { REFLECTION_LIMITS } from "./reflection-logic";
-import { MEMORY_TYPES, type MemoryType, vMemoryType } from "./taxonomy";
+import { vMemoryType } from "./taxonomy";
 
 /**
  * Existing memories the near-match dedup reads (`getActiveMemoriesForUser`: by type, then
@@ -107,7 +110,14 @@ interface PlannedFact {
  */
 export const importFacts = async (
     ctx: ActionCtx,
-    args: { app: ImportApp; facts: ReadonlyArray<ImportedFact>; refuseDuringDeletion?: boolean; userId: string },
+    args: {
+        app: ImportApp;
+        facts: ReadonlyArray<ImportedFact>;
+        /** One id for every batch of one import, so a file split into batches is one source (`importSourceKey`); unset, each save is one. */
+        importId?: string;
+        refuseDuringDeletion?: boolean;
+        userId: string;
+    },
 ): Promise<ImportResult> => {
     await requireMemoryEnabled(ctx, args.userId);
 
@@ -305,6 +315,7 @@ export const importFacts = async (
         facts: writes.map(({ fact, merge, supersede }) => {
             return { memory: fact.memory, merge, supersede, type: fact.type };
         }),
+        ...(args.importId !== undefined && { importId: args.importId }),
         ...(args.refuseDuringDeletion === true && { refuseDuringDeletion: true }),
         userId: args.userId,
     });
@@ -353,7 +364,8 @@ export const importFacts = async (
         ctx,
         args.userId,
         applied.map(({ outcome: { memoryId, status }, plan }) => {
-            return { memoryId: status === "added" ? memoryId : null, text: plan.fact.memory, vector: plan.embedding };
+            // An import writes the user's own rows only.
+            return { memoryId: status === "added" ? memoryId : null, scope: USER_SCOPE, text: plan.fact.memory, vector: plan.embedding };
         }),
         "[memory/import]",
     );
@@ -382,21 +394,16 @@ export const labelImportedText = async (ctx: ActionCtx, userId: string, text: st
 /**
  * The labelling model's answer for the lines: the numbered lines it keeps, each with a type. It is the rule that drops
  * what is not a durable fact about the person, and sensitive personal information such as a medical diagnosis
- * (`IMPORT_LABEL_SYSTEM_PROMPT`). One model call; fails closed when no model is allowed.
+ * (`IMPORT_LABEL_SYSTEM_PROMPT`); a kept line it marks `sensitive` (about the person's health, in any language) is
+ * dropped by `keptLabelTypes`, for a paste and a file alike. One model call; fails closed when no model is allowed.
  */
-const askImportLabels = async (ctx: ActionCtx, userId: string, lines: ReadonlyArray<string>): Promise<ReadonlyArray<{ line: number; type: MemoryType }>> => {
+const askImportLabels = async (ctx: ActionCtx, userId: string, lines: ReadonlyArray<string>): Promise<ReadonlyArray<ImportLabel>> => {
     const model = await getUtilityModelForUser(ctx, gatewayFetch(ctx), { userId });
     const { output } = await generateText({
         // One short label per kept line, at most `IMPORT_MAX_FACTS` of them.
         maxOutputTokens: LABEL_MAX_OUTPUT_TOKENS,
         model,
-        output: Output.object({
-            schema: z.object({
-                // A repeated or out-of-range line number is dropped by `applyImportLabels`, not a reason to refuse the whole
-                // answer; the output cap bounds the list.
-                keep: z.array(z.object({ line: z.int(), type: z.enum(MEMORY_TYPES) })),
-            }),
-        }),
+        output: Output.object({ schema: importLabelSchema }),
         prompt: buildImportLabelPrompt(lines),
         providerOptions: lowReasoningUtilityOptions(model),
         system: IMPORT_LABEL_SYSTEM_PROMPT,
@@ -416,7 +423,7 @@ export const keepLabelledEntries = async (ctx: ActionCtx, userId: string, entrie
         userId,
         entries.map(({ memory }) => memory),
     );
-    const kept = new Set(labels.map(({ line }) => line));
+    const kept = keptLabelTypes(labels);
 
     return entries.filter((_, index) => kept.has(index + 1));
 };
@@ -527,6 +534,8 @@ export const importMemoryFile = authAction
         // Duplicates inside the file were left out by the parse; those against stored memories are counted by the write.
         const result = { duplicates: parsed.duplicates, imported: 0, invalid: parsed.invalid, tooLong: parsed.tooLong, updated: 0 };
 
+        const importId = crypto.randomUUID();
+
         for (const batch of parsed.batches) {
             // The paste's labelling rule (no sensitive personal information, such as a medical diagnosis) holds for a file too.
             // A model call, so it stays here in the action, once per batch; an inline file is one batch. Counted as invalid.
@@ -538,7 +547,7 @@ export const importMemoryFile = authAction
                 continue;
             }
 
-            const saved = await importFacts(ctx, { app: "other", facts, userId });
+            const saved = await importFacts(ctx, { app: "other", facts, importId, userId });
 
             result.duplicates += saved.alreadyKnown;
             result.imported += saved.added;
@@ -560,7 +569,7 @@ export const saveImportedMemories = authAction
     .use(rateLimit("memory/import"))
     .output(v.object({ added: v.number(), alreadyKnown: v.number(), updated: v.number() }))
     .action(async ({ args, ctx }) => {
-        const result = await importFacts(ctx, { app: args.app, facts: args.facts, userId: ctx.user.userId });
+        const result = await importFacts(ctx, { app: args.app, facts: args.facts, importId: crypto.randomUUID(), userId: ctx.user.userId });
 
         ctx.log.event("memory.import_save", { app: args.app, ...result, userId: ctx.user.userId });
 

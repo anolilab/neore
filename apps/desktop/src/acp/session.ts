@@ -31,7 +31,7 @@ import { describePermission, offeredOptions, remoteOptions } from "./permission"
 import { planOf } from "./plan";
 import type { AgentProcess } from "./process";
 import type { Handshake } from "./protocol";
-import { forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode } from "./protocol";
+import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode } from "./protocol";
 import { INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, RpcError } from "./rpc-error";
 import { AgentSignedOutError } from "./signed-out";
 import type { TerminalExitStatus, TerminalHost } from "./terminals";
@@ -86,10 +86,26 @@ const resolutionOf = (params: Record<string, unknown>, outcome: PermissionOutcom
     return option?.kind.startsWith("allow") === true ? "allowed" : "declined";
 };
 
+/** What a session that may hold account guidance fails to start with, whatever the agent's own error said. */
+const STARTUP_FAILED = "the agent could not start the session";
+
+/** What a prompt fails with once its session has been given account guidance, whatever the agent's own error said. */
+const GUIDED_PROMPT_FAILED = "the agent did not take the prompt";
+
 export type SendResult = { position: number; status: "queued" } | { status: "started" };
 
 /** A prompt waiting behind a running turn. `turnId` is set when the backend queued it (`acp_send`). */
 interface QueuedPrompt {
+    /** Judges the prompt again right before it runs, once it has waited its turn; throws to refuse it ({@link AgentSession.send}). */
+    beforeRun?: () => Promise<void>;
+    /** The account guidance that rides beside `prompt` for the agent only ({@link AgentSession.send}). */
+    context?: string;
+    /** In front of `prompt` for the agent only ({@link AgentSession.send}). */
+    handoff?: string;
+    /** Called when the queue is dropped (a Stop, or the session failing) while the prompt still waits in it: it never ran, and was not judged. */
+    onDropped?: () => void;
+    /** Told which turn the prompt became once it runs, or `undefined` when it was dropped from the queue without running ({@link AgentSession.send}). */
+    onTurn?: (turnId: string | undefined) => void;
     prompt: string;
     turnId?: string;
 }
@@ -167,7 +183,20 @@ export interface SessionOptions {
      * and the backend is told why (`fork` on the session it hears opened). The source session is never written to.
      */
     forkSessionId?: string;
+
+    /**
+     * Whether the agent session being forked is taking a turn on this computer right now (a prompt typed here, or a hook's, that the backend
+     * has not heard of when it checked the source). Forking it would carry a turn into the new session that the copied chat does not show,
+     * so no fork is asked for and the session opens fresh, handed the copied history.
+     */
+    forkSourceBusy?: (sourceSessionId: string) => boolean;
     gate: PermissionGate;
+
+    /**
+     * The history this session loads or forks may hold account guidance an earlier process of it was sent (the person's switch for
+     * guidance is on): what the agent says or prints about it is then never reported as the agent worded it. Meaningless for a new session.
+     */
+    guidanceMayBeHeld?: boolean;
     /** What the backend shows for this session (labels only). With `observer`, opening the session makes its thread. */
     hostInfo?: HostSessionInfo;
     /** Told, without coalescing, when a turn starts or ends and when the session ends (by any path), for what must not miss one. */
@@ -261,6 +290,9 @@ export class AgentSession {
 
     private cancelRequested = false;
 
+    /** The agent holds account guidance (a prompt of this session carried it, or the history it loads may): what it says or prints from then on may quote it, so no failure of it is reported as the agent worded it. */
+    private guidanceSent: boolean;
+
     private current: Turn | undefined;
 
     private endReason: string | undefined;
@@ -271,6 +303,9 @@ export class AgentSession {
     private stopping: Promise<void> = Promise.resolve();
 
     private readonly queue: QueuedPrompt[] = [];
+
+    /** Counts the times the queue was dropped (a stop, a failure, the end): a prompt submitted before a drop is not one the person means to send after it. */
+    private queueDrops = 0;
 
     /** What each turn's tool calls wrote (`changes.ts`); kept only for a session whose turns are saved. */
     private readonly changes = new WeakMap<Turn, TurnChanges>();
@@ -339,6 +374,9 @@ export class AgentSession {
 
     public constructor(private readonly options: SessionOptions) {
         this.sessionId = options.sessionId ?? randomUUID();
+        // A session that loads or forks saved history may be handed guidance an earlier process sent, and its agent may quote it
+        // before anything is sent here: the caller says when that can be (the switch is on).
+        this.guidanceSent = options.guidanceMayBeHeld === true && (options.resumeSessionId !== undefined || options.forkSessionId !== undefined);
         this.children = new ChildLedger({
             emit: (spawnId, event) => this.emitChild(spawnId, event),
             log: options.log,
@@ -402,9 +440,7 @@ export class AgentSession {
             this.startupUsage = undefined;
             await this.exitStatus();
 
-            const stderr = this.options.process.stderrTail().trim();
-            // An agent that exited has already said why (`end` ran from its exit); do not say it twice.
-            const message = this.endReason ?? `${(error as Error).message}${stderr === "" ? "" : `: ${stderr}`}`;
+            const message = this.startupFailure(error);
 
             this.end(message);
             await this.stopping;
@@ -533,8 +569,28 @@ export class AgentSession {
         this.reportOptions();
     }
 
-    /** `turnId` is the id the backend gave the turn (`acp_send`): the turn keeps it, and the backend hears it was received. */
-    public send(prompt: string, turnId?: string): SendResult {
+    /**
+     * `turnId` is the id the backend gave the turn (`acp_send`): the turn keeps it, and the backend hears it was received.
+     * `onTurn` is told the id of the turn the prompt becomes, right after the turn's start was handed to the observer (at once when the session
+     * is idle, later when the prompt waited in the queue), or `undefined` when the queue dropped it without running it. It is called once at
+     * most, and never when `send` throws.
+     * `beforeRun` is only for a prompt that has to wait (queued): it is awaited when the prompt's turn comes, and the prompt does not run if it
+     * throws (it is logged and `onTurn` hears `undefined`) or if the queue was dropped meanwhile. The session stays busy while it is awaited.
+     * `onDropped` is called instead when the queue is dropped while the prompt still waits in it (a Stop): `beforeRun` never ran for it.
+     * `handoff` is the chat's pending handoff, put in front of the prompt in what the agent is sent and nowhere else: the window, the length
+     * limit and the backend's record of the turn's text stay the typed prompt alone, and the observer is told the turn carried it.
+     * `context` is the account guidance the backend sent beside the prompt: a block of its own in front of the prompt for the agent
+     * only (`promptParams`). Like the handoff it is kept out of the turn, the observer and everything the window or the backend is told.
+     */
+    public send(
+        prompt: string,
+        turnId?: string,
+        onTurn?: (turnId: string | undefined) => void,
+        beforeRun?: () => Promise<void>,
+        onDropped?: () => void,
+        handoff?: string,
+        context?: string,
+    ): SendResult {
         if (this.status === "ended") {
             throw new Error("this session has ended");
         }
@@ -557,7 +613,7 @@ export class AgentSession {
 
         // Right after a cancelled turn the agent may still flush that turn's output: a prompt waits out the pause.
         if (this.status === "busy" || Date.now() < this.settleUntil) {
-            this.queue.push({ prompt, turnId });
+            this.queue.push({ beforeRun, context, handoff, onDropped, onTurn, prompt, turnId });
 
             // Busy is set before the window is told, so a sleep lock that reads the status sees the queued turn at once.
             if (this.status !== "busy") {
@@ -570,7 +626,7 @@ export class AgentSession {
             return { position: this.queue.length, status: "queued" };
         }
 
-        this.run(prompt, turnId);
+        this.run(prompt, turnId, onTurn, handoff, context);
 
         return { status: "started" };
     }
@@ -659,6 +715,24 @@ export class AgentSession {
     /** The agent's pid on this computer while the session is live; undefined for a server's agent or an ended session. */
     public get agentPid(): number | undefined {
         return this.status === "ended" ? undefined : this.options.process.pid;
+    }
+
+    /** The agent's own id of the session; empty until it has opened. */
+    public get nativeSessionId(): string {
+        return this.agentSessionId;
+    }
+
+    /**
+     * Identifies the current run of submissions: a stop (which drops the queue) advances it, so a prompt that was submitted at an earlier value and
+     * has not reached {@link send} yet is no longer current (`AcpManager.sendLocal`).
+     */
+    public get submissionEpoch(): number {
+        return this.queueDrops;
+    }
+
+    /** The agent this session runs. */
+    public get agentKey(): string {
+        return this.options.agentKey;
     }
 
     /** The thread a session the backend started runs in; `undefined` for one started on this computer. */
@@ -855,8 +929,11 @@ export class AgentSession {
     private async forkAgentSession(source: string): Promise<string> {
         const { folder, startupTimeoutMs } = this.options;
 
-        // No `session/fork` frame goes to an agent that did not say it forks them.
-        if (isAvailable(capabilityOf(this.report, "sessions.fork"))) {
+        // No `session/fork` frame goes to an agent that did not say it forks them, nor while the source is in the middle of a turn: that turn
+        // would be in the fork's agent session and not in the chat copied for it, which the backend could not have seen when it began the fork.
+        if (this.options.forkSourceBusy?.(source) === true) {
+            this.fork = { forked: false, reason: "fork_failed" };
+        } else if (isAvailable(capabilityOf(this.report, "sessions.fork"))) {
             try {
                 const forked = await forkSession(this.connection, source, folder);
 
@@ -932,20 +1009,58 @@ export class AgentSession {
         const dropped = [...this.queue];
 
         this.queue.length = 0;
+        this.queueDrops += 1;
 
         for (const entry of dropped) {
-            if (entry.turnId === undefined) {
-                continue;
-            }
-
-            const { turnId } = entry;
-
-            this.observe((observer) => observer.turnEnded(this.id, turnId, reason, error));
+            entry.onDropped?.();
+            this.dropEntry(entry, reason, error);
         }
     }
 
-    private run(prompt: string, turnId?: string): void {
-        const turn = new Turn(prompt, this.options.process.scrub, turnId);
+    /** A prompt that will not run: its caller is told, and a backend-queued turn's stream ends. */
+    private dropEntry(entry: QueuedPrompt, reason: StopReason | "failed", error?: string): void {
+        entry.onTurn?.(undefined);
+
+        if (entry.turnId === undefined) {
+            return;
+        }
+
+        const { turnId } = entry;
+
+        this.observe((observer) => observer.turnEnded(this.id, turnId, reason, error));
+    }
+
+    /** What {@link send}'s `beforeRun` decides for the prompt at the head of the queue. The session stays busy meanwhile, so nothing starts ahead of it. */
+    private async runChecked(next: QueuedPrompt & { beforeRun: () => Promise<void> }): Promise<void> {
+        const drops = this.queueDrops;
+        let refusal: unknown;
+
+        try {
+            await next.beforeRun();
+        } catch (error) {
+            refusal = error;
+        }
+
+        // A stop that came while it was judged drops the queue, which no longer holds this prompt: it is dropped here, and the session is freed.
+        const stopped = this.status === "ended" || this.queueDrops !== drops;
+
+        if (refusal !== undefined && !stopped) {
+            this.options.log?.(`[acp] a queued prompt was not sent: ${refusal instanceof Error ? refusal.message : "refused"}`);
+        }
+
+        if (refusal !== undefined || stopped) {
+            this.dropEntry(next, "cancelled");
+            this.startNext();
+
+            return;
+        }
+
+        this.status = "idle";
+        this.run(next.prompt, next.turnId, next.onTurn, next.handoff, next.context);
+    }
+
+    private run(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void, handoff?: string, context?: string): void {
+        const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff);
 
         if (this.options.observer !== undefined && this.options.folderIsRemote !== true) {
             this.changes.set(turn, new TurnChanges(this.options.folder, this.options.process.scrub));
@@ -956,15 +1071,26 @@ export class AgentSession {
         this.status = "busy";
         this.cancelRequested = false;
         this.options.lifecycle?.turnStarted();
-        this.observe((observer) => observer.turnStarted(this.id, turn.id, this.options.process.scrub(prompt)));
+        this.observe((observer) => {
+            if (handoff === undefined) {
+                observer.turnStarted(this.id, turn.id, this.options.process.scrub(prompt));
+            } else {
+                observer.turnStarted(this.id, turn.id, this.options.process.scrub(prompt), true);
+            }
+        });
+        onTurn?.(turn.id);
         this.options.onChange();
-        this.prompt(turn);
+        this.guidanceSent ||= context !== undefined;
+        this.prompt(turn, context);
     }
 
-    /** `session/prompt`: its response is the end of the turn. */
-    private async prompt(turn: Turn): Promise<void> {
+    /** `session/prompt`: its response is the end of the turn. The guidance is only in the request, never in `turn`. */
+    private async prompt(turn: Turn, context?: string): Promise<void> {
         try {
-            const response = await this.connection.request(METHOD.prompt, promptParams(this.agentSessionId, turn.user));
+            const response = await this.connection.request(
+                METHOD.prompt,
+                promptParams(this.agentSessionId, turn.handoff === undefined ? turn.user : `${turn.handoff}\n\n${turn.user}`, context),
+            );
             const reason = isRecord(response) ? response.stopReason : undefined;
 
             // The agent answered, so a cancel's grace period is over: its timer must not end a stopped agent while the killed
@@ -985,11 +1111,26 @@ export class AgentSession {
             if (this.status !== "ended") {
                 turn.end("failed");
                 this.current = undefined;
-                this.observeEnd(turn, this.options.process.scrub((error as Error).message));
+                // An agent may echo part of what it was sent in its error, and the guidance is not the person's to have saved or shown.
+                const failure = this.guidanceSent ? GUIDED_PROMPT_FAILED : (error as Error).message;
+
+                this.observeEnd(turn, this.options.process.scrub(failure));
                 await this.exitStatus();
-                this.end((error as Error).message);
+                this.end(failure);
             }
         }
+    }
+
+    /**
+     * Why a start failed. An agent that exited has already said why (`end` ran from its exit). The agent's own error (also that of the
+     * session it opens after a failed load or fork) and its stderr can quote guidance it holds: the sign-out answer and the version
+     * refusal are the app's own text, and any other failure is then told in the app's words.
+     */
+    private startupFailure(error: unknown): string {
+        const stderr = this.guidanceSent ? "" : this.options.process.stderrTail().trim();
+        const reported = this.guidanceSent && !(error instanceof AgentSignedOutError || error instanceof AgentVersionError) ? STARTUP_FAILED : (error as Error).message;
+
+        return this.endReason ?? `${reported}${stderr === "" ? "" : `: ${stderr}`}`;
     }
 
     private async stopProcess(): Promise<void> {
@@ -1059,14 +1200,22 @@ export class AgentSession {
             return;
         }
 
-        this.status = "idle";
-
         const next = this.queue.shift();
+
+        if (next?.beforeRun !== undefined) {
+            // Judged again first (a fork-hold answer that came while the turn ran may have lapsed): still busy until it is.
+            this.options.onChange();
+            this.runChecked({ ...next, beforeRun: next.beforeRun });
+
+            return;
+        }
+
+        this.status = "idle";
 
         if (next === undefined) {
             this.options.onChange();
         } else {
-            this.run(next.prompt, next.turnId);
+            this.run(next.prompt, next.turnId, next.onTurn, next.handoff, next.context);
         }
     }
 
@@ -1861,7 +2010,7 @@ export class AgentSession {
     private async watchExit(): Promise<void> {
         const { code, signal } = await this.options.process.exited;
         const how = signal === null ? `with code ${String(code)}` : `on ${signal}`;
-        const stderr = this.options.process.stderrTail().trim();
+        const stderr = this.guidanceSent ? "" : this.options.process.stderrTail().trim();
 
         this.end(`the agent exited ${how}${stderr === "" ? "" : `: ${stderr}`}`);
     }

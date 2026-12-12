@@ -118,6 +118,46 @@ describe("autoRouteContextOf", () => {
         expect(stateless.contextTokens).toBe(Math.ceil(estimateTokensFromCharacters("continue".length)));
     });
 
+    it("counts a stand-alone idle note the reply is sent, and leaves it out when the starting organization locks idle summaries off", async () => {
+        const covered = await message(0, "user", "first");
+        const prompt = await message(1, "user", "continue");
+        const note = "n".repeat(8000);
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("userSettings", { threadSummariesEnabled: true, userId: OWNER });
+            await ctx.db.insert("member", { createdAt: 0, organizationId: "org-1", role: "member", userId: OWNER });
+            await ctx.db.insert("organizationPolicies", {
+                document: JSON.stringify({ schemaVersion: 1, settings: { threadSummariesEnabled: { locked: true, value: false } } }),
+                organizationId: "org-1",
+                revision: 1,
+                schemaVersion: 1,
+                updatedAt: 1,
+            });
+            await ctx.db.insert("threadContextSummaries", {
+                coveredCount: 1,
+                coveredUpToMessageId: covered,
+                createdAt: 0,
+                summary: note,
+                taintedBy: [],
+                threadId,
+                userId: OWNER,
+            });
+        });
+
+        const sized = async (organizationId?: string) =>
+            await harness.run(
+                async (ctx: any) =>
+                    await autoRouteContextOf(ctx, { ...(organizationId && { organizationId }), promptMessageId: prompt, threadId: threadId as never }),
+            );
+
+        // The notes ride beside the rows: more than the notes alone, and none of it once the organization locks them off.
+        const personal = await sized();
+        const locked = await sized("org-1");
+
+        expect(personal.contextTokens).toBeGreaterThanOrEqual(estimateTokensFromCharacters(note.length));
+        expect(locked.contextTokens).toBeLessThan(estimateTokensFromCharacters(note.length));
+    });
+
     it("classifies every attached file, not only the first fifty", async () => {
         const fileIds: string[] = [];
 

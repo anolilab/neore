@@ -16,9 +16,10 @@ import { pathToFileURL } from "node:url";
 import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, WebContents } from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker } from "electron";
 
+import { cloneRepo, CloneRuns } from "../acp/clone";
 import type { AcpCommand, AppliedCall } from "../acp/commands";
-import { HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
-import { EarlySends, NEVER_OPENED } from "../acp/early-sends";
+import { CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
+import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sends";
 import { HookApprovals } from "../acp/hooks/approvals";
 import { AcpImporter } from "../acp/import";
 import { HostPoster } from "../acp/ingest";
@@ -87,6 +88,9 @@ const archiveName = (serverPath: string): string => {
 
 /** Stopping idle MCP servers runs once a minute. */
 const REAP_INTERVAL_MS = 60_000;
+/** How long the ends of turns that were withdrawn on an unpair get to reach the backend, and how often that is looked at. */
+const HOST_FLUSH_MS = 3000;
+const HOST_FLUSH_POLL_MS = 25;
 const WINDOW_DIR = path.join(__dirname, "device-window");
 const LOCAL_PAGE = path.join(WINDOW_DIR, "device.html");
 const LOCAL_PRELOAD = path.join(WINDOW_DIR, "preload.cjs");
@@ -413,13 +417,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const core = requireCore();
 
         state.early ??= new EarlySends({
-            finished: (callId) => {
-                state.commands?.finished(callId);
-            },
+            contextAllowed: () => contextAllowed(undefined),
+            finished: async (callId, strict) => await state.commands?.finished(callId, strict),
+            guidanceEpoch: () => core.guidanceEpoch(undefined),
             log: (message) => console.error(message),
             observer: requireHost(core),
-            send: (sessionId, text, turnId) => {
-                requireAcp().send(sessionId, text, turnId);
+            send: (sessionId, text, turnId, context) => {
+                requireAcp().send(sessionId, text, turnId, context);
             },
             statusOf: (sessionId) => state.acp?.statusOf(sessionId),
         });
@@ -435,11 +439,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         state.servers ??= new ServerAgents({
             appVersion: app.getVersion(),
             backendOrigin: () => new URL(backendOrigin()),
+            contextAllowed: (deviceId) => contextAllowed(deviceId),
             core,
-            finished: (callId) => {
-                state.commands?.finished(callId);
-            },
+            finished: async (callId, strict) => await state.commands?.finished(callId, strict),
             gate: coreGate(core),
+            guidanceEpoch: (deviceId) => core.guidanceEpoch(deviceId),
             log: (message) => console.error(message),
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
             remote: state.remote,
@@ -447,6 +451,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 (JSON.parse(core.settingsGet()) as SettingsView).hosts.map((host) => {
                     return { acpAgents: host.acpAgents, acpConsents: host.acpConsents, deviceId: host.deviceId, name: host.name };
                 }),
+            settleRevocations: async () => await state.commands?.settleRevocations(),
             sleepLock,
             userData: app.getPath("userData"),
         });
@@ -486,6 +491,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             const sessionId = await (server?.acp ?? requireAcp()).startSession(command.agentKey, command.agentLabel, command.folderPath, {
                 ...(command.forkSessionId !== undefined && { forkSessionId: command.forkSessionId }),
                 ...(command.nativeSessionId !== undefined && { nativeSessionId: command.nativeSessionId }),
+                // The saved history this start loads or forks may hold guidance an earlier process was sent, when the switch is on.
+                guidanceMayBeHeld: contextAllowed(call.deviceId),
                 sessionId: command.sessionId,
                 threadId: command.threadId,
             });
@@ -499,8 +506,66 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    /** The clones running now, so a cancel can reach the one it names. */
+    const cloneRuns = new CloneRuns();
+
+    /** Gives the posts the local poster has queued (the ends of withdrawn turns) a bounded time to reach the backend, before the pairing that signs them goes. */
+    const flushHost = async (): Promise<void> => {
+        const deadline = Date.now() + HOST_FLUSH_MS;
+
+        while (state.host?.busy === true && Date.now() < deadline) {
+            // eslint-disable-next-line no-await-in-loop -- the posts go out on timers of their own; this only waits for them
+            await new Promise((resolve) => {
+                setTimeout(resolve, HOST_FLUSH_POLL_MS);
+            });
+        }
+    };
+
+    /** Set from the moment an unpair starts until it has ended, whatever came of it: no guided message is accepted or released meanwhile. */
+    let unpairing = false;
+
+    /** The pairing or unpair that is under way, so the next waits for it: one cannot commit over the other while it drains. */
+    let transition: Promise<unknown> = Promise.resolve();
+    const exclusive = async <T>(work: () => Promise<T>): Promise<T> => {
+        const before = transition;
+        let done!: () => void;
+
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this app's TypeScript library does not have it yet
+        transition = new Promise<void>((resolve) => {
+            done = resolve;
+        });
+        await before;
+
+        try {
+            return await work();
+        } finally {
+            done();
+        }
+    };
+
+    /**
+     * Whether account guidance may go to this computer (`undefined`) or one of its servers now: the person's switch is on, as the core
+     * holds it, and no unpair is under way (its sweep of held messages is draining, and a new one could not be failed once the pairing is gone).
+     */
+    const contextAllowed = (deviceId: string | undefined): boolean => !unpairing && requireCore().acpContextAllowed(deviceId);
+
+    /**
+     * Whether guidance may still go with a call: the switch is on, and the consent it was prepared under has not changed since (an off and
+     * on again of its own target, a pairing or an unpair while its receipt was written is a new consent, which the call was not judged
+     * under; another target's switch is not).
+     */
+    const guidanceStillAllowed = (call: AppliedCall): boolean =>
+        contextAllowed(call.deviceId) && (call.guidanceEpoch === undefined || requireCore().guidanceEpoch(call.deviceId) === call.guidanceEpoch);
+
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */
     const applyCommand = (command: AcpCommand, call: AppliedCall): "accepted" | Promise<"accepted"> | typeof HELD => {
+        // The core judged the switch when it prepared the call, and the receipt was written since: a switch turned off in between, or an
+        // unpair that began, must stop guidance that no sweep of the held sends has seen yet. Before anything is acquired for the send:
+        // a server's runtime is not made for a message that is refused.
+        if (command.kind === "send" && command.context !== undefined && !guidanceStillAllowed(call)) {
+            throw new Error(CONTEXT_OFF);
+        }
+
         const core = requireCore();
 
         // A command made for one of this computer's servers runs against that server's own agents and holds.
@@ -512,7 +577,34 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 (server?.acp ?? requireAcp()).cancelTurn(command.sessionId, command.turnId, { keepQueue: command.keepQueue === true });
                 (server?.early ?? requireEarly()).cancel(command.sessionId, command.turnId);
 
+                // A running clone has no turn: the backend names it by its call id, in the turn's place. Clones run on this computer only.
+                if (server === undefined) {
+                    cloneRuns.cancel(command.turnId);
+                }
+
                 return "accepted";
+            }
+            case "clone": {
+                // The call stays open until the clone ends (the receipt says it was cut off until then): the folder it made is the answer.
+                return (async () => {
+                    const signal = cloneRuns.begin(call.callId);
+
+                    try {
+                        await cloneRepo({
+                            approvedFolders: (JSON.parse(core.acpView()) as AcpView).consents.map((consent) => consent.folderPath),
+                            directory: command.directory,
+                            expiresAt: call.expiresAt,
+                            folderPath: command.folderPath,
+                            signal,
+                            stagingRoot: path.join(app.getPath("userData"), "clone-staging"),
+                            url: command.url,
+                        });
+                    } finally {
+                        cloneRuns.end(call.callId);
+                    }
+
+                    return "accepted" as const;
+                })();
             }
             case "permissionAnswer": {
                 core.acpPermissionAnswerRemote(command.sessionId, command.requestId, command.optionId);
@@ -595,9 +687,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         await requireServers().recover(await serversRead);
     };
 
-    if (state.core !== undefined) {
-        recoverFromRestart(state.core);
-    }
+    // What the start found left over (the command log, the turns running) is dealt with before guidance can be switched on: a held message
+    // replayed under a switch turned on meanwhile would be delivered.
+    const recovery: Promise<void> | undefined = state.core === undefined ? undefined : recoverFromRestart(state.core);
 
     const reap = setInterval(() => {
         state.transport?.reapIdleServers();
@@ -617,17 +709,26 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     // ─── Relay (site window) ───────────────────────────────────────────────
 
-    const pairAndOpenSessions = async (deviceId: string, secret: string, accountLabel: string): Promise<boolean> => {
-        const paired = await requireTransport().pair(deviceId, secret, accountLabel);
+    const pairAndOpenSessions = async (deviceId: string, secret: string, accountLabel: string): Promise<boolean> =>
+        await exclusive(async () => {
+            const paired = await requireTransport().pair(deviceId, secret, accountLabel);
 
-        // Sessions opened before pairing stayed on this computer; they open on the backend now.
-        // A declined pairing keeps the existing one: nothing to open.
-        if (paired) {
-            state.host?.paired();
-        }
+            // Sessions opened before pairing stayed on this computer; they open on the backend now.
+            // A declined pairing keeps the existing one: nothing to open.
+            if (paired) {
+                // A pairing resets the consent for account guidance, for this computer and for the servers it keeps: what was held under
+                // the last one is not handed over. The pairing is made; a revocation that could not be written is reported, not undone.
+                try {
+                    await Promise.all([state.early?.withdrawContext(CONTEXT_SWITCHED_OFF), state.servers?.withdrawAllContext(CONTEXT_SWITCHED_OFF)]);
+                } catch (error) {
+                    console.error(`[acp-host] a message held with guidance could not be taken out of the command log: ${(error as Error).message}`);
+                }
 
-        return paired;
-    };
+                state.host?.paired();
+            }
+
+            return paired;
+        });
 
     relay(DEVICE_CHANNEL.status, () => requireTransport().status());
 
@@ -807,20 +908,78 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.settingsUpdate, async (update) => {
         const json = readSettingsUpdate(update);
+        const { acpContext, host, unpair } = JSON.parse(json) as { acpContext?: unknown; host?: { acpContext?: unknown }; unpair?: unknown };
+        const enabling = acpContext === true || host?.acpContext === true;
 
-        // Unpairing forgets every server and its secret: their sessions end first, while the end of each turn can be signed.
-        if ((JSON.parse(json) as { unpair?: unknown }).unpair === true) {
-            await state.servers?.removeAll();
+        const apply = async (): Promise<SettingsView> => {
+            // Before the first wait of the sweep below: from here no guided message is accepted or released until the unpair has ended.
+            if (unpair === true) {
+                unpairing = true;
+            }
+
+            try {
+                // Unpairing forgets every server and its secret: their sessions end first, while the end of each turn can be signed. Messages
+                // held with guidance fail first of all, so their ends are queued while the posters can still sign them, and get time to go out,
+                // and a withdrawal that could not be written before is written first: if it cannot be, nothing is cleared and the error says so.
+                if (unpair === true) {
+                    await Promise.all([state.early?.withdrawContext(CONTEXT_SWITCHED_OFF), state.servers?.withdrawAllContext(CONTEXT_SWITCHED_OFF)]);
+                    await state.commands?.settleRevocations();
+                    await state.servers?.removeAll();
+                    await flushHost();
+                }
+
+                // The core emits `changed` itself, so the site resends its manifest (this computer's and each server's, which reports `acpContext`).
+                const view = requireTransport().settingsUpdate(json);
+
+                try {
+                    // Guidance off for this computer or a server (switched off, or reset by an unpair): a message still held for its session with
+                    // guidance in it is removed and fails, rather than reaching the agent later, and its envelope leaves the command log before
+                    // this answers (a write that fails is thrown, so the window says so, and is tried again with the next update). Read from the
+                    // settings the core now holds, not from what was asked. What was already handed to a session ran under the setting it was
+                    // accepted with (`acp/commands.ts#outcomeOf`).
+                    await Promise.all([
+                        view.acpContext === true ? undefined : state.early?.withdrawContext(CONTEXT_SWITCHED_OFF),
+                        ...view.hosts.map(async (server) => (server.acpContext === true ? undefined : await state.servers?.withdrawContext(server.deviceId, CONTEXT_SWITCHED_OFF))),
+                    ]);
+                    await state.commands?.settleRevocations();
+                } finally {
+                    // A server's shared folders may have shrunk, and the core dropped the approvals outside them: the agents that were started
+                    // under those approvals stop. The settings are saved, so this does not wait on the command log being written.
+                    await state.servers?.reviewApprovals();
+                }
+
+                // The answer is read again: the one the update returned is from before the cleanup above, which can have taken long
+                // enough for a pairing or another update to change a switch, and the window draws what this says.
+                return requireTransport().settingsGet();
+            } finally {
+                if (unpair === true) {
+                    unpairing = false;
+                }
+            }
+        };
+
+        // An unpair does not overlap a pairing: it drains first, so it cannot clear the pairing that lands meanwhile, and that one waits.
+        if (unpair === true) {
+            return await exclusive(apply);
         }
 
-        // The core emits `changed` itself, so the site resends its manifest.
-        const view = requireTransport().settingsUpdate(json);
+        // Guidance is not switched on while a withdrawn message could still be replayed from the command log: a withdrawal that could not be
+        // written is written again first, and the check and the switch run in turn with the pairings, an unpair and the other switches.
+        const enable = async (): Promise<SettingsView> => {
+            try {
+                await recovery;
+                await state.commands?.verifyLog();
+                await state.commands?.settleRevocations();
+            } catch (error) {
+                throw new Error(`guidance stays off until the command log has been recovered and a message that was withdrawn is removed from it: ${(error as Error).message}`, {
+                    cause: error,
+                });
+            }
 
-        // A server's shared folders may have shrunk, and the core dropped the approvals outside them: the agents that
-        // were started under those approvals stop.
-        await state.servers?.reviewApprovals();
+            return await apply();
+        };
 
-        return view;
+        return enabling ? await exclusive(enable) : await apply();
     });
 
     local(LOCAL_CHANNEL.pickFolder, async () => {
@@ -973,7 +1132,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.acpSession, (id) => requireAcp().snapshot(readSessionId(id)));
 
-    local(LOCAL_CHANNEL.acpSend, (id, prompt) => requireAcp().send(readSessionId(id), readPrompt(prompt)));
+    // A prompt typed in this window waits for the backend's word on a fork of the chat (`AcpManager.sendLocal`); the page sees the refusal's own words.
+    local(LOCAL_CHANNEL.acpSend, async (id, prompt) => await requireAcp().sendLocal(readSessionId(id), readPrompt(prompt)));
 
     local(LOCAL_CHANNEL.acpCancel, (id) => requireAcp().cancel(readSessionId(id)));
 

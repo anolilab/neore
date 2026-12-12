@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { describeElapsed } from "./elapsed";
+import { describeElapsed, lastActivityAt } from "./elapsed";
 
 const NOW = Date.UTC(2026, 10, 5, 12, 0, 0);
 const MINUTE = 60_000;
@@ -24,5 +24,17 @@ describe("describeElapsed", () => {
 
     it("gives a date from a week on, carrying the timestamp", () => {
         expect(describeElapsed(NOW - 7 * DAY, NOW)).toEqual({ kind: "date", value: NOW - 7 * DAY });
+    });
+});
+
+describe("lastActivityAt", () => {
+    it("is the latest of the reply, the user's message and the creation", () => {
+        expect(lastActivityAt({ createdAt: 10 })).toBe(10);
+        expect(lastActivityAt({ createdAt: 10, lastUserMessageAt: 30 })).toBe(30);
+        expect(lastActivityAt({ createdAt: 10, lastReplyAt: 50, lastUserMessageAt: 30 })).toBe(50);
+    });
+
+    it("ignores updatedAt, which organising a chat stamps", () => {
+        expect(lastActivityAt({ createdAt: 10, lastReplyAt: 20, updatedAt: 999 } as never)).toBe(20);
     });
 });

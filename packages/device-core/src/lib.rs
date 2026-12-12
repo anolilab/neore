@@ -14,6 +14,7 @@
 pub mod acp;
 #[cfg(feature = "keychain")]
 pub mod acp_call;
+pub mod acp_clone;
 #[cfg(feature = "keychain")]
 pub mod acp_install;
 #[cfg(feature = "keychain")]

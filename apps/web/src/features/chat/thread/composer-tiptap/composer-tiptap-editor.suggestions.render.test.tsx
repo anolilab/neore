@@ -54,7 +54,7 @@ vi.mock("@lingui/core/macro", () => {
 
 // The signed-out composer's chrome around the input row; the input row and editor stay real.
 vi.mock("@/features/chat/thread/composer", () => {
-    return { ComposerModeSwitcher: () => null };
+    return { ComposerDisclaimer: () => null, ComposerModeSwitcher: () => null };
 });
 
 vi.mock("@/features/chat/thread/composer-search-mode", () => {

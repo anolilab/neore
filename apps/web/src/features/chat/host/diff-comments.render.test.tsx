@@ -275,6 +275,26 @@ describe("commenting on a turn's diff", () => {
         expect(document.activeElement).toBe(opener);
     });
 
+    it("holds the send in an ended session", async () => {
+        harness.data = { "acp.functions.getHostSession": { status: "ended" } };
+        mount({ tooLarge: true });
+        useDiffCommentStore.getState().add("thread-1", { messageId: "m1", path: "b.md", text: "x" });
+
+        const send = (await screen.findByRole("button", { name: "Send to agent" })) as HTMLButtonElement;
+
+        await waitFor(() => expect(send.disabled).toBe(true));
+    });
+
+    it("sends in a fork that ended before its agent opened, since a message opens a new session", async () => {
+        harness.data = { "acp.functions.getHostSession": { canResumeFork: true, status: "ended" } };
+        mount({ tooLarge: true });
+        useDiffCommentStore.getState().add("thread-1", { messageId: "m1", path: "b.md", text: "x" });
+
+        const send = (await screen.findByRole("button", { name: "Send to agent" })) as HTMLButtonElement;
+
+        await waitFor(() => expect(send.disabled).toBe(false));
+    });
+
     it("holds the send while a turn is running", async () => {
         harness.data["chat.streaming.getActiveStreamForThread"] = { _id: "s1" };
         mount({ tooLarge: true });

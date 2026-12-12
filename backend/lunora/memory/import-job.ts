@@ -356,7 +356,7 @@ export const runMemoryImportBatch = internalAction
             const saved =
                 facts.length === 0
                     ? { added: 0, alreadyKnown: 0, updated: 0 }
-                    : await importFacts(ctx, { app: "other", facts, refuseDuringDeletion: true, userId: claim.userId });
+                    : await importFacts(ctx, { app: "other", facts, importId: args.jobId, refuseDuringDeletion: true, userId: claim.userId });
 
             next = await ctx.runMutation(internal.memory.import_job.completeImportBatch, {
                 duplicates: saved.alreadyKnown,

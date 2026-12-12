@@ -9,6 +9,7 @@
  * and the transcript only — assistant text and tool RESULTS, never a tool's
  * input or anything else the run saw.
  */
+import { assistantText } from "../lib/assistant-text";
 import { toolResultText } from "../lib/auto-continue";
 import { findJsonObject } from "../../tasks/logic";
 import { formatGoalReviewNote, GOAL_DEFAULT_ROUNDS, GOAL_MAX_ROUNDS } from "./shared";
@@ -118,21 +119,6 @@ export interface TranscriptRow {
 }
 
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
-
-/** The text of an assistant message: a string, or the text parts of a content array. Reasoning and tool calls are left out. */
-const assistantText = (content: unknown): string => {
-    if (typeof content === "string") {
-        return content;
-    }
-
-    if (!Array.isArray(content)) {
-        return "";
-    }
-
-    return (content as { text?: unknown; type?: unknown }[])
-        .flatMap((part) => (part?.type === "text" && typeof part.text === "string" ? [part.text] : []))
-        .join("");
-};
 
 /**
  * The last turn as the reviewer sees it: assistant text and tool results in

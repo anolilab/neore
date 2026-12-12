@@ -116,14 +116,19 @@ type GrantDatabase = Pick<D1DatabaseLike, "prepare">;
 
 /** How long a grant answer is reused. A revoked grant passes the SHARD gate this long; the procedure re-checks the grant row itself. */
 export const GRANT_CACHE_TTL_MS = 30_000;
+/**
+ * How long a "no grant" answer is reused. Short, so a chat shared just after a member probed the owner's shard is reachable
+ * within seconds, not after the {@link GRANT_CACHE_TTL_MS}.
+ */
+export const GRANT_NEGATIVE_CACHE_TTL_MS = 5000;
 const GRANT_CACHE_MAX = 5000;
 
 /**
  * The {@link GrantLookup} over the `.global()` grant tables, read raw from D1 (the
  * worker has no `ctx.db`). A table not created yet — `.global()` tables are
  * created lazily on first ORM access — is an error, which reads as "no grant".
- * Answers, negative ones included, are cached per isolate for
- * {@link GRANT_CACHE_TTL_MS}.
+ * Answers are cached per isolate: a grant for
+ * {@link GRANT_CACHE_TTL_MS}, "none" for {@link GRANT_NEGATIVE_CACHE_TTL_MS}.
  */
 export const createGrantLookup = (database: GrantDatabase, now: () => number = Date.now): GrantLookup => {
     const cache = new Map<string, { expiresAt: number; granted: boolean }>();
@@ -134,6 +139,9 @@ export const createGrantLookup = (database: GrantDatabase, now: () => number = D
         for (const statement of [
             `SELECT 1 AS "granted" FROM "threadAccess" WHERE "userId" = ? AND "ownerId" = ? AND ("expiresAt" IS NULL OR "expiresAt" > ${String(at)}) LIMIT 1`,
             `SELECT 1 AS "granted" FROM "pageAccess" WHERE "userId" = ? AND "ownerId" = ? LIMIT 1`,
+            // A chat the owner shared with an organization the caller belongs to (`agent/org-share.ts`); `member` is better-auth's.
+            // The caller is the first bound value, the owner the second, as above. The procedure re-checks both memberships.
+            `SELECT 1 AS "granted" FROM "member" m JOIN "threadShares" s ON s."organizationId" = m."organizationId" WHERE m."userId" = ? AND s."ownerId" = ? LIMIT 1`,
         ]) {
             try {
                 if ((await database.prepare(statement).bind(callerId, ownerId).first()) !== null) {
@@ -161,7 +169,7 @@ export const createGrantLookup = (database: GrantDatabase, now: () => number = D
             cache.clear();
         }
 
-        cache.set(key, { expiresAt: now() + GRANT_CACHE_TTL_MS, granted });
+        cache.set(key, { expiresAt: now() + (granted ? GRANT_CACHE_TTL_MS : GRANT_NEGATIVE_CACHE_TTL_MS), granted });
 
         return granted;
     };
@@ -180,7 +188,7 @@ export const createGrantLookup = (database: GrantDatabase, now: () => number = D
  *   version allowed any key not starting with `user_`, and better-auth ids
  *   carry no prefix, so it allowed everyone.
  * - …and to a caller the owner granted a thread or page, so a collaborator can
- *   read and write the shared object where it lives.
+ *   read and write the shared object where it lives, or who shares an organization with an owner's shared chat.
  */
 export const createShardAuthorizer =
     (lookupGrant: GrantLookup) =>

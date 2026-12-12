@@ -140,7 +140,8 @@ const readerBrowser = async (
 ): Promise<ReaderBrowser> => {
     const access = await resolveThreadReadAccess(ctx, threadId, userId, undefined, options);
 
-    if (access?.kind !== "full") {
+    // An organization read is of the chat, not of the owner's signed-in browser: refused like a stranger.
+    if (access?.kind !== "full" || access.via === "organization") {
         return access?.thread.userId === userId ? { kind: "denied", owner: true } : { kind: "denied" };
     }
 

@@ -1,6 +1,7 @@
 /**
  * Nightly reflection retires a fact past its end date wherever it sits in the scope, and an expiry planned before a
- * restatement moved the end date leaves the fact in place.
+ * restatement moved the end date leaves the fact in place. It retires a memory mentioned once and unconfirmed for 60
+ * days the same way, and never a stated, confirmed, pinned or recently brought-back one.
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
 import { applyReflectionOps, runMemoryReflection } from "./reflection";
-import { REFLECTION_LIMITS } from "./reflection-logic";
+import { REFLECTION_LIMITS, retiresUnconfirmed, UNCONFIRMED_COUNTED_SINCE, UNCONFIRMED_RETIRE_AFTER_MS } from "./reflection-logic";
 
 const { registry } = vi.hoisted(() => {
     return { registry: new Map<string, unknown>() };
@@ -108,5 +109,98 @@ describe("reflection and expired facts", () => {
 
         expect(await supersededBy(renewed)).toBeUndefined();
         expect(await supersededBy(ended)).toBe(ended);
+    });
+});
+
+describe("reflection and memories nobody confirmed", () => {
+    // A night well past the day the 60 days start from, inside the night window.
+    const LATER_NIGHT = Date.UTC(2027, 1, 26, 3, 0);
+    const SINCE = UNCONFIRMED_COUNTED_SINCE;
+    const stored = async (id: string) => await harness.run(async (ctx: any) => await ctx.db.get("memories", id));
+    const once = { importedFrom: "chatgpt" as const, source: "imported", sourceKeys: ["import:chatgpt"] };
+    // The person was active an hour before, so the night's reflection runs.
+    const reflectAtLaterNight = async () => {
+        await harness.run(async (ctx: any) => {
+            const state = await ctx.db
+                .query("memoryReflectionState")
+                .withIndex("by_userId", (q: any) => q.eq("userId", USER))
+                .unique();
+
+            await ctx.db.patch("memoryReflectionState", state._id, { lastActiveAt: LATER_NIGHT - 60 * 60 * 1000 });
+        });
+        await harness.action(async (ctx: any) => await ctx.runAction(runMemoryReflection, { userId: USER }));
+    };
+
+    it.each([
+        ["mentioned once for 60 days", {}, true],
+        ["mentioned once for a day less", { lastConfirmedAt: SINCE + DAY }, false],
+        ["confirmed by a second source", { sourceKeys: ["import:chatgpt", "import:claude"] }, false],
+        ["stated by the person", { evidence: { quote: "I ski" }, source: "auto" }, false],
+        ["pinned", { pinned: true }, false],
+        ["unpinned 10 days ago", { updatedAt: SINCE + 50 * DAY }, false],
+        ["brought back 10 days ago", { restoredAt: SINCE + 50 * DAY }, false],
+        ["saved before sources were counted, never confirmed since", { sourceKeys: undefined }, true],
+        ["saved before sources were counted, confirmed after its save", { _creationTime: SINCE - 90 * DAY, sourceKeys: undefined }, false],
+        ["a summary without counted sources", { source: "compressed", sourceKeys: undefined }, false],
+    ])("decides for a row %s", (_label, fields, retired) => {
+        // Saved on the day the 60 days start from, checked 60 days later.
+        const row = { _creationTime: SINCE, _id: "r1", lastConfirmedAt: SINCE, ...once, ...fields };
+
+        expect(retiresUnconfirmed(row, SINCE + UNCONFIRMED_RETIRE_AFTER_MS)).toBe(retired);
+    });
+
+    it("counts the 60 days of a row last confirmed long before the rule from the day it starts", () => {
+        const row = { _creationTime: SINCE - 300 * DAY, _id: "r1", lastConfirmedAt: SINCE - 300 * DAY, ...once };
+
+        expect(retiresUnconfirmed(row, SINCE + UNCONFIRMED_RETIRE_AFTER_MS - DAY)).toBe(false);
+        expect(retiresUnconfirmed(row, SINCE + UNCONFIRMED_RETIRE_AFTER_MS)).toBe(true);
+    });
+
+    it("retires a one-off past 60 days with its reason, and keeps the stated, confirmed, pinned and newer ones", async () => {
+        vi.setSystemTime(LATER_NIGHT - 61 * DAY);
+
+        const oneOff = await insert("User owns a red kayak", once);
+        const confirmed = await insert("Partner works night shifts at the harbour", { ...once, sourceKeys: ["import:chatgpt", "import:claude"] });
+        const stated = await insert("Speaks Portuguese with the grandparents", { evidence: { quote: "we speak Portuguese at home" } });
+        const pinned = await insert("Allergic to cat hair since childhood", { ...once, pinned: true });
+
+        vi.setSystemTime(LATER_NIGHT - 30 * DAY);
+
+        const newer = await insert("Collects vintage fountain pens", once);
+
+        vi.setSystemTime(LATER_NIGHT);
+        await reflectAtLaterNight();
+
+        expect(await stored(oneOff)).toMatchObject({ retiredAt: LATER_NIGHT, retiredReason: "unconfirmed", supersededBy: oneOff });
+
+        for (const id of [confirmed, stated, pinned, newer]) {
+            expect(await supersededBy(id)).toBeUndefined();
+        }
+    });
+
+    it("leaves a stale activity to decay rather than retire it twice", async () => {
+        vi.setSystemTime(LATER_NIGHT - 61 * DAY);
+
+        const activity = await insert("Went to a pottery class", { ...once, confidence: 70, type: "activity" });
+
+        vi.setSystemTime(LATER_NIGHT);
+        await reflectAtLaterNight();
+
+        expect(await stored(activity)).toMatchObject({ confidence: 55 });
+        expect(await supersededBy(activity)).toBeUndefined();
+    });
+
+    it("keeps a row confirmed after its retirement was planned", async () => {
+        vi.setSystemTime(LATER_NIGHT - 61 * DAY);
+
+        const id = await insert("User owns a red kayak", { ...once, sourceKeys: ["import:chatgpt", "import:claude"] });
+
+        vi.setSystemTime(LATER_NIGHT);
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(applyReflectionOps, { ops: [{ byMemoryId: id, kind: "supersede", memoryId: id, unconfirmed: true }], userId: USER }),
+        );
+
+        expect(await supersededBy(id)).toBeUndefined();
     });
 });

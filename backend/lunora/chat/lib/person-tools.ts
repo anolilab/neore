@@ -11,5 +11,30 @@ export const BUILTIN_TOOLS_NEEDING_A_PERSON: ReadonlySet<string> = new Set(["ask
 /**
  * Built-ins a run nobody is at never has, though a person may still allow them for an hour or a day: `remember` saves and
  * `forget` deletes only on a request the user typed in the message they just sent, which a run nobody is at has none of.
+ * `scheduleFollowUp` creates something that runs later, only on the card its owner approves: a routine must never create a routine.
  */
-export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set(["forget", "remember"]);
+export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set(["forget", "remember", "scheduleFollowUp"]);
+
+/**
+ * Built-ins that answer with the user's private data only in a chat that is theirs alone, each by its own check when it
+ * runs. A chat shared or locked after that check would still store the result, so the step save checks the chat again and
+ * stores the tool's own refusal in its place (`private-tool-results.ts`). A new such tool joins by its name here and its
+ * refusal there.
+ */
+export const BUILTIN_TOOLS_PRIVATE_CHAT_ONLY = ["forget", "procedure_read", "remember", "scheduleFollowUp", "searchMemory", "searchPastChats"] as const;
+
+/**
+ * The tool that reads one of the owner's learned procedures a run lists (`chat/tools/procedure-read.ts`). It exists only in a run
+ * that listed some, as `instruction_read` does for a project's files, so it is not in the built-in list.
+ */
+export const PROCEDURE_READ_TOOL = "procedure_read";
+
+/** Why a private-chat-only tool's result was withheld at save: the chat was locked, shared, or is no longer the user's alone otherwise. */
+export type WithheldReason = "locked" | "not_private" | "shared";
+
+/** The reason as the model is told it, beside what was written or deleted. */
+export const WITHHELD_REASON_NOTES: Record<WithheldReason, string> = {
+    locked: "the chat was locked",
+    not_private: "the chat is no longer the user's alone",
+    shared: "the chat was shared with someone else",
+};

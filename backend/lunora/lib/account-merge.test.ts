@@ -4,12 +4,15 @@
  * the shards here are two in-memory maps behind a fake shard caller.
  */
 import { lunoraTest } from "@lunora/testing";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { hasEnoughTurns } from "../agent/thread-search-plan";
 import { deleteMergedGuest } from "../auth/hooks";
 import { FOLLOW_MERGE_PAGE_SIZE } from "../chat/follows/follow-writes";
 import { requireOwnCollectionId } from "../knowledge/documents-shared";
+import { patchInstallIf, STALE } from "../plugins/held-install";
+import { uninstallRows } from "../plugins/uninstall";
+import { deleteMemoryRows, stepMemoryCleanup } from "../memory/functions";
 import type { MergeProgress, MergeReferences, ShardCall } from "./account-merge";
 import { ORGANIZATION_RECORD_LATE_MS } from "../usage/activity-logic";
 import { reconcileOrganizationContributor } from "../usage/organization";
@@ -19,6 +22,8 @@ import {
     beginMergeRun,
     canonicalValue,
     deleteShardRows,
+    DIGEST_SOURCE_BYTES_PER_PAGE,
+    DIGEST_SOURCE_LOOKUPS_PER_PAGE,
     dropImportMarkersPage,
     dropRowsGoneFromGuest,
     drainTakenBackThread,
@@ -55,6 +60,7 @@ import {
     GLOBAL_USER_TABLES_NOT_REASSIGNED,
     firstTableWithGuestRows,
     handOverOrganizationContributors,
+    mergePluginInstallsPage,
     markGuestMerging,
     mergeGuestInto,
     NOT_USER_REFERENCE_FIELDS,
@@ -73,6 +79,7 @@ import { eraseWaitUntil, isAccountMoving } from "./account-moves";
 import { runInShard } from "./shard-context";
 import { schemaWithShardedTables } from "./test-schema";
 import { mergedGuestTarget, setShardRoute, shardRouteOwner } from "./shard-routes";
+import { isMemoryVectorScopeDone, SCOPE_CLAIM } from "../memory/vector-scope";
 
 /** Runs once, inside the merge's grant moves: a write by the chat's owner that races them. */
 const grantRace = vi.hoisted(() => {
@@ -633,6 +640,8 @@ describe("shardLocalTables", () => {
         expect(tables).not.toContain("prompts");
         expect(tables).not.toContain("rateLimits");
         expect(tables).not.toContain("cronRuns");
+        // A guest digest is checked against the memories already copied (`withoutGoneMemories`).
+        expect(tables.indexOf("memories")).toBeLessThan(tables.indexOf("memoryDigests"));
     });
 });
 
@@ -1289,6 +1298,906 @@ describe("reassignGlobalRows", () => {
         }
     });
 
+    it("keeps one install per plugin: a plugin the new account has is dropped with its links and its children detached, the rest move", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+        const install = (userId: string, pluginSlug: string) => {
+            return {
+                contentHash: "a".repeat(64),
+                createdAt: 0,
+                generation: 1,
+                pluginSlug,
+                status: "installed" as const,
+                updatedAt: 0,
+                userId,
+                version: "1.0.0",
+            };
+        };
+
+        try {
+            const { guestOnly, guestShared, userShared } = await harness.run(async (context: any) => {
+                const userSharedId = await context.db.insert("pluginInstalls", install("user", "shared"));
+                const guestSharedId = await context.db.insert("pluginInstalls", install("guest", "shared"));
+                const guestOnlyId = await context.db.insert("pluginInstalls", install("guest", "only"));
+
+                for (const [installId, key] of [
+                    [guestSharedId, "skill:a"],
+                    [guestOnlyId, "skill:b"],
+                ] as const) {
+                    await context.db.insert("pluginItems", {
+                        contentHash: "b".repeat(64),
+                        createdAt: 0,
+                        entryKey: key,
+                        installId,
+                        kind: "skill",
+                        state: "created",
+                        userId: "guest",
+                    });
+                }
+
+                await context.db.insert("skills", {
+                    description: "d",
+                    instructions: "i",
+                    name: "Dup",
+                    pluginInstallId: guestSharedId,
+                    pluginMarker: "marker",
+                    slug: "dup",
+                    userId: "user",
+                });
+
+                return { guestOnly: guestOnlyId, guestShared: guestSharedId, userShared: userSharedId };
+            });
+
+            for (let call = 0; call < 10; call += 1) {
+                const { done } = await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows));
+
+                if (done) {
+                    break;
+                }
+            }
+
+            const { page: installs } = await harness.run(async (context: any) => await context.db.pluginInstalls.findMany({}));
+            const { page: links } = await harness.run(async (context: any) => await context.db.pluginItems.findMany({}));
+            const skill = await harness.run(async (context: any) => await context.db.skills.findFirst({ where: { slug: "dup" } }));
+
+            expect(installs.map((row: any) => row._id).toSorted((a: string, b: string) => a.localeCompare(b))).toStrictEqual(
+                [userShared, guestOnly].toSorted((a: string, b: string) => a.localeCompare(b)),
+            );
+            expect(installs.every((row: any) => row.userId === "user")).toBe(true);
+            expect(installs.some((row: any) => row._id === guestShared)).toBe(false);
+            expect(links.map((row: any) => [row.installId, row.userId])).toStrictEqual([[guestOnly, "user"]]);
+            expect(skill).toMatchObject({ pluginInstallId: "", pluginMarker: "" });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("gives each duplicate plugin install a call of its own, so no call sends more than 50 D1 statements", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                for (const slug of ["one", "two", "three"]) {
+                    const base = {
+                        contentHash: "a".repeat(64),
+                        createdAt: 0,
+                        generation: 1,
+                        pluginSlug: slug,
+                        status: "installed" as const,
+                        updatedAt: 0,
+                        version: "1.0.0",
+                    };
+
+                    await context.db.insert("pluginInstalls", { ...base, userId: "user" });
+
+                    const guestId = await context.db.insert("pluginInstalls", { ...base, userId: "guest" });
+
+                    for (let index = 0; index < 12; index += 1) {
+                        await context.db.insert("pluginItems", {
+                            contentHash: "b".repeat(64),
+                            createdAt: 0,
+                            entryKey: `skill:${String(index)}`,
+                            installId: guestId,
+                            kind: "skill",
+                            state: "created",
+                            userId: "guest",
+                        });
+                        await context.db.insert("skills", {
+                            description: "d",
+                            instructions: "i",
+                            name: `${slug}-${String(index)}`,
+                            pluginInstallId: guestId,
+                            pluginMarker: `${guestId}:skill:${String(index)}`,
+                            slug: `${slug}-${String(index)}`,
+                            userId: "user",
+                        });
+                    }
+                }
+            });
+
+            const counts: number[] = [];
+
+            await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+            const { page: afterFirst } = await harness.run(async (context: any) => await context.db.pluginInstalls.findMany({ where: { userId: "guest" } }));
+
+            // One duplicate per call, and only a few of its rows: the first call never drops all three.
+            expect(afterFirst.length).toBeGreaterThanOrEqual(2);
+
+            for (let call = 0; call < 20; call += 1) {
+                const result = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+                counts.push(result.statements);
+
+                if (result.done) {
+                    break;
+                }
+            }
+
+            const { page: left } = await harness.run(async (context: any) => await context.db.pluginInstalls.findMany({ where: { userId: "guest" } }));
+
+            expect(left).toStrictEqual([]);
+            expect(Math.max(...counts)).toBeLessThanOrEqual(50);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("keeps a duplicate install until a later call finds nothing left to detach, so a failed commit leaves it for a retry", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            const base = {
+                contentHash: "a".repeat(64),
+                createdAt: 0,
+                generation: 1,
+                pluginSlug: "dup",
+                status: "installed" as const,
+                updatedAt: 0,
+                version: "1.0.0",
+            };
+            const guestId = await harness.run(async (context: any) => {
+                await context.db.insert("pluginInstalls", { ...base, userId: "user" });
+
+                const id = await context.db.insert("pluginInstalls", { ...base, userId: "guest" });
+
+                await context.db.insert("skills", {
+                    description: "d",
+                    instructions: "i",
+                    name: "dup",
+                    pluginInstallId: id,
+                    pluginMarker: `${id}:skill:dup`,
+                    slug: "dup",
+                    userId: "user",
+                });
+
+                return id;
+            });
+            const installOf = async () => await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: guestId } }));
+
+            // The call that detaches the skill leaves the install in place: its detaches may still roll back with the shard.
+            await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+            expect(await installOf()).toBeTruthy();
+
+            for (let call = 0; call < 5; call += 1) {
+                const { done } = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+                if (done) {
+                    break;
+                }
+            }
+
+            expect(await installOf()).toBeNull();
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("deletes the guest's leftover install slots, a few a call, once it has no install left", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < 6; index += 1) {
+                    await context.db.insert("pluginInstallSlots", { createdAt: 0, pluginSlug: `plugin-${String(index)}`, userId: "guest" });
+                }
+
+                await context.db.insert("pluginInstallSlots", { createdAt: 0, pluginSlug: "theirs", userId: "user" });
+            });
+
+            const counts: number[] = [];
+            let calls = 0;
+
+            for (; calls < 10; calls += 1) {
+                const result = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+                counts.push(result.statements);
+
+                if (result.done) {
+                    break;
+                }
+            }
+
+            const slots = await harness.run(async (context: any) => await context.db.pluginInstallSlots.findMany({}));
+
+            expect(slots.page.map((slot: any) => slot.userId)).toStrictEqual(["user"]);
+            expect(calls).toBeGreaterThan(0);
+            expect(Math.max(...counts)).toBeLessThanOrEqual(24);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("reads past held guest slots to the expired ones behind them, and reports not done while any slot remains", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < 6; index += 1) {
+                    await context.db.insert("pluginInstallSlots", { createdAt: context.now, pluginSlug: `held-${String(index)}`, userId: "guest" });
+                }
+
+                for (let index = 0; index < 2; index += 1) {
+                    await context.db.insert("pluginInstallSlots", { createdAt: 0, pluginSlug: `old-${String(index)}`, userId: "guest" });
+                }
+            });
+
+            const first = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+            const left = await harness.run(async (context: any) => await context.db.pluginInstallSlots.findMany({ where: { userId: "guest" } }));
+
+            expect(first).toMatchObject({ done: false });
+            expect(left.page.map((slot: any) => slot.pluginSlug).toSorted((a: string, b: string) => a.localeCompare(b))).toStrictEqual(
+                Array.from({ length: 6 }, (_, index) => `held-${String(index)}`),
+            );
+
+            const second = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+            expect(second).toMatchObject({ busy: true, done: false });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("leaves a guest install alone while the new account's install of the plugin is being uninstalled, and moves it once that one is gone", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            const base = { contentHash: "a".repeat(64), createdAt: 0, generation: 1, pluginSlug: "shared", updatedAt: 0, version: "1.0.0" };
+            const { guestInstall, userInstall } = await harness.run(async (context: any) => {
+                const userId = await context.db.insert("pluginInstalls", { ...base, leaseUntil: context.now + 60_000, status: "uninstalling", userId: "user" });
+                const guestId = await context.db.insert("pluginInstalls", { ...base, status: "installed", userId: "guest" });
+
+                return { guestInstall: guestId, userInstall: userId };
+            });
+
+            const first = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+            expect(first).toMatchObject({ busy: true, done: false });
+            expect(await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: guestInstall } }))).toMatchObject({
+                status: "installed",
+                userId: "guest",
+            });
+
+            await harness.run(async (context: any) => await context.db.delete("pluginInstalls", userInstall));
+
+            for (let call = 0; call < 5; call += 1) {
+                const { done } = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+                if (done) {
+                    break;
+                }
+            }
+
+            expect(await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: guestInstall } }))).toMatchObject({
+                userId: "user",
+            });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("finishes a duplicate it started dropping even when the new account's install is gone before the next call", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            const base = {
+                contentHash: "a".repeat(64),
+                createdAt: 0,
+                generation: 1,
+                pluginSlug: "dup",
+                status: "installed" as const,
+                updatedAt: 0,
+                version: "1.0.0",
+            };
+            const { guestId, userId } = await harness.run(async (context: any) => {
+                const userInstall = await context.db.insert("pluginInstalls", { ...base, userId: "user" });
+                const id = await context.db.insert("pluginInstalls", { ...base, userId: "guest" });
+
+                await context.db.insert("skills", {
+                    description: "d",
+                    instructions: "i",
+                    name: "dup",
+                    pluginInstallId: id,
+                    pluginMarker: `${id}:skill:dup`,
+                    slug: "dup",
+                    userId: "user",
+                });
+
+                return { guestId: id, userId: userInstall };
+            });
+            const installOf = async () => await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: guestId } }));
+
+            // The first call detaches the skill: the install is claimed for the drop and still the guest's.
+            await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+            expect(await installOf()).toMatchObject({ status: "uninstalling", userId: "guest" });
+
+            // The new account finishes uninstalling its copy before the next call.
+            await harness.run(async (context: any) => await context.db.delete("pluginInstalls", userId));
+
+            for (let call = 0; call < 6; call += 1) {
+                const { done } = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+                if (done) {
+                    break;
+                }
+            }
+
+            expect(await installOf()).toBeNull();
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("spends a duplicate install's skills and links over several calls, each within an invocation's D1 queries", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            const base = { contentHash: "a".repeat(64), createdAt: 0, generation: 1, status: "installed" as const, updatedAt: 0, version: "1.0.0" };
+
+            await harness.run(async (context: any) => {
+                await context.db.insert("pluginInstalls", { ...base, pluginSlug: "shared", userId: "user" });
+
+                const guestInstall = await context.db.insert("pluginInstalls", { ...base, pluginSlug: "shared", userId: "guest" });
+
+                for (let index = 0; index < 12; index += 1) {
+                    await context.db.insert("skills", {
+                        description: "d",
+                        instructions: "i",
+                        name: `S${String(index)}`,
+                        pluginInstallId: guestInstall,
+                        pluginMarker: "m",
+                        slug: `s${String(index)}`,
+                        userId: "user",
+                    });
+                    await context.db.insert("pluginItems", {
+                        contentHash: "b".repeat(64),
+                        createdAt: 0,
+                        entryKey: `skill:${String(index)}`,
+                        installId: guestInstall,
+                        kind: "skill",
+                        state: "created",
+                        userId: "guest",
+                    });
+                }
+            });
+
+            const queries: number[] = [];
+
+            for (let call = 0; call < 20; call += 1) {
+                const count = { queries: 0 };
+                const { done } = await harness.run(
+                    async (context: any) => await mergePluginInstallsPage({ ...context, db: counting(context.db, count) }, "guest", "user"),
+                );
+
+                queries.push(count.queries);
+
+                if (done) {
+                    break;
+                }
+            }
+
+            const { page: installs } = await harness.run(async (context: any) => await context.db.pluginInstalls.findMany({}));
+            const { page: links } = await harness.run(async (context: any) => await context.db.pluginItems.findMany({}));
+
+            expect(queries.length).toBeGreaterThan(2);
+            expect(Math.max(...queries)).toBeLessThanOrEqual(30);
+            expect(installs).toHaveLength(1);
+            expect(links).toHaveLength(0);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("charges a leftover-slot move its real cost, so a page of such installs stays within an invocation's D1 queries", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            const base = { contentHash: "a".repeat(64), createdAt: 0, generation: 1, status: "installed" as const, updatedAt: 0, version: "1.0.0" };
+
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < 6; index += 1) {
+                    const pluginSlug = `p${String(index)}`;
+                    const id = await context.db.insert("pluginInstalls", { ...base, pluginSlug, userId: "guest" });
+
+                    await context.db.insert("pluginInstallSlots", { createdAt: 0, installId: id, pluginSlug, userId: "guest" });
+                    // The new account's leftover slot: no install id, older than the lease.
+                    await context.db.insert("pluginInstallSlots", { createdAt: 0, pluginSlug, userId: "user" });
+                }
+            });
+
+            const queries: number[] = [];
+
+            for (let call = 0; call < 10; call += 1) {
+                const count = { queries: 0 };
+                const { done } = await harness.run(
+                    async (context: any) => await mergePluginInstallsPage({ ...context, db: counting(context.db, count) }, "guest", "user"),
+                );
+
+                queries.push(count.queries);
+
+                if (done) {
+                    break;
+                }
+            }
+
+            const { page: installs } = await harness.run(async (context: any) => await context.db.pluginInstalls.findMany({}));
+
+            expect(Math.max(...queries)).toBeLessThanOrEqual(50);
+            expect(installs.filter((install: any) => install.userId === "user")).toHaveLength(6);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("moves an install with its links, links first and a few a call, so a merge stopped midway never splits them", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            const base = { contentHash: "a".repeat(64), createdAt: 0, generation: 1, status: "installed" as const, updatedAt: 0, version: "1.0.0" };
+            const installId = await harness.run(async (context: any) => {
+                const id = await context.db.insert("pluginInstalls", { ...base, pluginSlug: "only", userId: "guest" });
+
+                for (let index = 0; index < 10; index += 1) {
+                    await context.db.insert("pluginItems", {
+                        contentHash: "b".repeat(64),
+                        createdAt: 0,
+                        entryKey: `skill:${String(index)}`,
+                        installId: id,
+                        kind: "skill",
+                        state: "created",
+                        userId: "guest",
+                    });
+                }
+
+                return id;
+            });
+            const queries: number[] = [];
+
+            for (let call = 0; call < 10; call += 1) {
+                const count = { queries: 0 };
+                const { done } = await harness.run(
+                    async (context: any) => await mergePluginInstallsPage({ ...context, db: counting(context.db, count) }, "guest", "user"),
+                );
+
+                queries.push(count.queries);
+
+                const install = await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }));
+                const { page: links } = await harness.run(async (context: any) => await context.db.pluginItems.findMany({ where: { installId } }));
+
+                // Until the last call the install is still the guest's, so the next call finds it and its remaining links.
+                if (links.some((link: any) => link.userId === "guest")) {
+                    expect(install.userId).toBe("guest");
+                }
+
+                if (done) {
+                    break;
+                }
+            }
+
+            const { page: links } = await harness.run(async (context: any) => await context.db.pluginItems.findMany({ where: { installId } }));
+            const install = await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }));
+
+            expect(queries.length).toBeGreaterThan(2);
+            expect(Math.max(...queries)).toBeLessThanOrEqual(30);
+            expect(install.userId).toBe("user");
+            expect(links).toHaveLength(10);
+            expect(links.every((link: any) => link.userId === "user")).toBe(true);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("moves an install on to a new generation, so an uninstall claim taken from the guest's snapshot is refused", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            const base = { contentHash: "a".repeat(64), createdAt: 0, generation: 1, status: "installed" as const, updatedAt: 0, version: "1.0.0" };
+            const installId = await harness.run(
+                async (context: any) => await context.db.insert("pluginInstalls", { ...base, pluginSlug: "only", userId: "guest" }),
+            );
+
+            await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+            const claim = async () =>
+                await harness.run(
+                    async (context: any) =>
+                        await patchInstallIf(
+                            context,
+                            installId,
+                            1,
+                            { generation: 2, leaseUntil: context.now + 60_000, status: "uninstalling" },
+                            STALE,
+                            "installed",
+                        ),
+                );
+
+            expect(await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }))).toMatchObject({
+                generation: 2,
+                userId: "user",
+            });
+            await expect(claim()).rejects.toThrow("STALE_LEASE");
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("reads a duplicate install's skills from the primary, so a lagging replica cannot leave one attached to a deleted install", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            const base = { contentHash: "a".repeat(64), createdAt: 0, generation: 1, status: "installed" as const, updatedAt: 0, version: "1.0.0" };
+            const guestInstall = await harness.run(async (context: any) => {
+                await context.db.insert("pluginInstalls", { ...base, pluginSlug: "shared", userId: "user" });
+
+                const id = await context.db.insert("pluginInstalls", { ...base, pluginSlug: "shared", userId: "guest" });
+
+                await context.db.insert("skills", {
+                    description: "d",
+                    instructions: "i",
+                    name: "S",
+                    pluginInstallId: id,
+                    pluginMarker: "m",
+                    slug: "s",
+                    userId: "user",
+                });
+
+                return id;
+            });
+
+            // A replica that has not seen the skill shows none to a read at default consistency.
+            const lagging = (context: any) => {
+                const skills = {
+                    ...context.db.skills,
+                    findMany: async (options: any) =>
+                        options.consistency === "primary" ? await context.db.skills.findMany(options) : { isDone: true, page: [] },
+                };
+
+                return { ...context, db: new Proxy(context.db, { get: (target, key) => (key === "skills" ? skills : Reflect.get(target, key)) }) };
+            };
+
+            for (let call = 0; call < 10; call += 1) {
+                const { done } = await harness.run(async (context: any) => await mergePluginInstallsPage(lagging(context), "guest", "user"));
+
+                if (done) {
+                    break;
+                }
+            }
+
+            const skill = await harness.run(async (context: any) => await context.db.skills.findFirst({ where: { slug: "s" } }));
+            const install = await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: guestInstall } }));
+
+            expect(install).toBeNull();
+            expect(skill).toMatchObject({ pluginInstallId: "", pluginMarker: "" });
+        } finally {
+            harness.close();
+        }
+    });
+
+    describe("plugin installs and their slots", () => {
+        const base = { contentHash: "a".repeat(64), createdAt: 0, generation: 1, status: "installed" as const, updatedAt: 0, version: "1.0.0" };
+        const open = () => lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        it("takes the drop path when the move meets an install the new account gained since the read", async () => {
+            const harness = open();
+
+            try {
+                const guestInstall = await harness.run(async (context: any) => {
+                    const userId = await context.db.insert("pluginInstalls", { ...base, pluginSlug: "shared", userId: "user" });
+                    const id = await context.db.insert("pluginInstalls", { ...base, pluginSlug: "shared", userId: "guest" });
+
+                    await context.db.insert("pluginInstallSlots", { createdAt: 0, installId: userId, pluginSlug: "shared", userId: "user" });
+                    await context.db.insert("pluginInstallSlots", { createdAt: 0, installId: id, pluginSlug: "shared", userId: "guest" });
+
+                    return id;
+                });
+
+                // The target read misses the new account's install, as a read that ran before its create would.
+                const blind = (context: any) => {
+                    const installs = {
+                        ...context.db.pluginInstalls,
+                        findFirst: async (options: any) => (options.where?.userId === "user" ? null : await context.db.pluginInstalls.findFirst(options)),
+                    };
+
+                    return {
+                        ...context,
+                        db: new Proxy(context.db, { get: (target, key) => (key === "pluginInstalls" ? installs : Reflect.get(target, key)) }),
+                    };
+                };
+
+                const first = await harness.run(async (context: any) => await mergePluginInstallsPage(blind(context), "guest", "user"));
+
+                expect(first.done).toBe(false);
+
+                for (let call = 0; call < 10; call += 1) {
+                    const { done } = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+                    if (done) {
+                        break;
+                    }
+                }
+
+                const { page } = await harness.run(async (context: any) => await context.db.pluginInstalls.findMany({}));
+
+                expect(page.map((row: any) => [row.userId, row.pluginSlug])).toStrictEqual([["user", "shared"]]);
+                expect(page.some((row: any) => row._id === guestInstall)).toBe(false);
+
+                const { page: slots } = await harness.run(async (context: any) => await context.db.pluginInstallSlots.findMany({}));
+
+                expect(slots.map((row: any) => row.userId)).toStrictEqual(["user"]);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("waits and comes back when the new account holds a live slot for the plugin but no install yet", async () => {
+            const harness = open();
+
+            try {
+                const { guestInstall } = await harness.run(async (context: any) => {
+                    const id = await context.db.insert("pluginInstalls", { ...base, pluginSlug: "shared", userId: "guest" });
+
+                    await context.db.insert("pluginInstallSlots", { createdAt: 0, installId: id, pluginSlug: "shared", userId: "guest" });
+                    // A fresh slot with no install id: another move or a create of the new account's is mid-way.
+                    await context.db.insert("pluginInstallSlots", { createdAt: context.now, pluginSlug: "shared", userId: "user" });
+
+                    return { guestInstall: id };
+                });
+
+                const result = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+                const install = await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: guestInstall } }));
+                const { page: slots } = await harness.run(async (context: any) => await context.db.pluginInstallSlots.findMany({}));
+
+                expect(result).toMatchObject({ busy: true, done: false });
+                expect(install).toMatchObject({ generation: 1, userId: "guest" });
+                expect(
+                    slots.map((row: any) => [row.userId, row.installId]).toSorted((a: string[], b: string[]) => a.join(",").localeCompare(b.join(","))),
+                ).toStrictEqual([
+                    ["guest", guestInstall],
+                    ["user", undefined],
+                ]);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("moves the slot with the install", async () => {
+            const harness = open();
+
+            try {
+                await harness.run(async (context: any) => {
+                    const id = await context.db.insert("pluginInstalls", { ...base, pluginSlug: "only", userId: "guest" });
+
+                    await context.db.insert("pluginInstallSlots", { createdAt: 0, installId: id, pluginSlug: "only", userId: "guest" });
+                });
+
+                await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+                const { page } = await harness.run(async (context: any) => await context.db.pluginInstallSlots.findMany({}));
+
+                expect(page.map((row: any) => row.userId)).toStrictEqual(["user"]);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("refuses a takeover of a duplicate install while its drop runs", async () => {
+            const harness = open();
+
+            try {
+                const guestInstall = await harness.run(async (context: any) => {
+                    await context.db.insert("pluginInstalls", { ...base, pluginSlug: "shared", userId: "user" });
+
+                    return await context.db.insert("pluginInstalls", { ...base, pluginSlug: "shared", userId: "guest" });
+                });
+                const outcome: { error?: unknown } = {};
+
+                // The skills are read right after the claim: an uninstall of the guest's install arrives at that point.
+                const interrupted = (context: any) => {
+                    const skills = {
+                        ...context.db.skills,
+                        findMany: async (options: any) => {
+                            await uninstallRows(context, "guest", "shared").catch((error: unknown) => {
+                                outcome.error = error;
+                            });
+
+                            return await context.db.skills.findMany(options);
+                        },
+                    };
+
+                    return { ...context, db: new Proxy(context.db, { get: (target, key) => (key === "skills" ? skills : Reflect.get(target, key)) }) };
+                };
+
+                await harness.run(async (context: any) => await mergePluginInstallsPage(interrupted(context), "guest", "user"));
+
+                expect(String((outcome.error as Error | undefined)?.message)).toContain("is busy");
+                expect(await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: guestInstall } }))).toBeNull();
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("drops a duplicate with more children than one call handles over several calls, and deletes its install and slot", async () => {
+            const harness = open();
+
+            try {
+                const guestInstall = await harness.run(async (context: any) => {
+                    await context.db.insert("pluginInstalls", { ...base, pluginSlug: "shared", userId: "user" });
+
+                    const id = await context.db.insert("pluginInstalls", { ...base, pluginSlug: "shared", userId: "guest" });
+
+                    await context.db.insert("pluginInstallSlots", { createdAt: 0, installId: id, pluginSlug: "shared", userId: "guest" });
+
+                    for (let index = 0; index < 10; index += 1) {
+                        await context.db.insert("pluginItems", {
+                            contentHash: "b".repeat(64),
+                            createdAt: 0,
+                            entryKey: `skill:${String(index)}`,
+                            installId: id,
+                            kind: "skill",
+                            state: "created",
+                            userId: "guest",
+                        });
+                        await context.db.insert("skills", {
+                            description: "d",
+                            instructions: "i",
+                            name: `s${String(index)}`,
+                            pluginInstallId: id,
+                            pluginMarker: `${id}:skill:${String(index)}`,
+                            slug: `s${String(index)}`,
+                            userId: "user",
+                        });
+                    }
+
+                    return id;
+                });
+
+                let calls = 0;
+
+                for (; calls < 20; calls += 1) {
+                    const { done } = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+
+                    if (done) {
+                        break;
+                    }
+                }
+
+                const { page: skills } = await harness.run(async (context: any) => await context.db.skills.findMany({}));
+                const { page: slots } = await harness.run(async (context: any) => await context.db.pluginInstallSlots.findMany({ where: { userId: "guest" } }));
+
+                expect(calls).toBeGreaterThan(2);
+                expect(await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: guestInstall } }))).toBeNull();
+                expect(slots).toStrictEqual([]);
+                expect(skills).toHaveLength(10);
+                expect(skills.every((skill: any) => skill.pluginInstallId === "")).toBe(true);
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("leaves an install an uninstall holds to that uninstall: busy, nothing changed", async () => {
+            const harness = open();
+
+            try {
+                const id = await harness.run(async (context: any) => {
+                    await context.db.insert("pluginInstalls", { ...base, pluginSlug: "shared", userId: "user" });
+
+                    return await context.db.insert("pluginInstalls", {
+                        ...base,
+                        leaseUntil: context.now + 60_000,
+                        pluginSlug: "shared",
+                        status: "uninstalling",
+                        userId: "guest",
+                    });
+                });
+
+                const result = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+                const install = await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: id } }));
+
+                expect(result).toMatchObject({ busy: true, done: false });
+                expect(install).toMatchObject({ generation: 1, status: "uninstalling", userId: "guest" });
+            } finally {
+                harness.close();
+            }
+        });
+
+        it("skips an install an action holds, asks to be tried again, and finishes once the lease has ended", async () => {
+            const harness = open();
+
+            vi.useFakeTimers({ now: 1_000_000, toFake: ["Date"] });
+
+            try {
+                const { held, settled } = await harness.run(async (context: any) => {
+                    const heldId = await context.db.insert("pluginInstalls", {
+                        ...base,
+                        leaseUntil: context.now + 60_000,
+                        pluginSlug: "busy",
+                        status: "updating",
+                        userId: "guest",
+                    });
+                    const settledId = await context.db.insert("pluginInstalls", { ...base, pluginSlug: "idle", userId: "guest" });
+
+                    return { held: heldId, settled: settledId };
+                });
+
+                const result = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+                const { page: mid } = await harness.run(async (context: any) => await context.db.pluginInstalls.findMany({}));
+
+                expect(result).toMatchObject({ busy: true, done: false });
+                expect(mid.find((row: any) => row._id === held)).toMatchObject({ generation: 1, userId: "guest" });
+                expect(mid.find((row: any) => row._id === settled)).toMatchObject({ userId: "user" });
+
+                await harness.run(async (context: any) => {
+                    await context.db.patch("pluginInstalls", held, { leaseUntil: 1, status: "installed" });
+                });
+
+                const after = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+                const { page: end } = await harness.run(async (context: any) => await context.db.pluginInstalls.findMany({}));
+
+                expect(after.busy).toBeUndefined();
+                expect(end.every((row: any) => row.userId === "user")).toBe(true);
+            } finally {
+                vi.useRealTimers();
+                harness.close();
+            }
+        });
+
+        it("keeps an install an action took over between the merge's read and its write", async () => {
+            const harness = open();
+
+            try {
+                const id = await harness.run(
+                    async (context: any) => await context.db.insert("pluginInstalls", { ...base, pluginSlug: "taken", userId: "guest" }),
+                );
+
+                // The merge reads generation 1; by its write an action has moved the row to generation 2.
+                const racing = (context: any) => {
+                    const installs = {
+                        ...context.db.pluginInstalls,
+                        findMany: async (options: any) => {
+                            const read = await context.db.pluginInstalls.findMany(options);
+
+                            await context.db.patch("pluginInstalls", id, { generation: 2 });
+
+                            return read;
+                        },
+                    };
+
+                    return {
+                        ...context,
+                        db: new Proxy(context.db, { get: (target, key) => (key === "pluginInstalls" ? installs : Reflect.get(target, key)) }),
+                    };
+                };
+
+                const result = await harness.run(async (context: any) => await mergePluginInstallsPage(racing(context), "guest", "user"));
+                const row = await harness.run(async (context: any) => await context.db.pluginInstalls.findFirst({ where: { _id: id } }));
+
+                expect(result).toMatchObject({ busy: true, done: false });
+                expect(row).toMatchObject({ generation: 2, userId: "guest" });
+            } finally {
+                harness.close();
+            }
+        });
+    });
+
     it("moves a guest's rule-file rows a few per call, each read charged whole, until all are the new account's", async () => {
         const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
 
@@ -1533,6 +2442,111 @@ describe("reassignGlobalRows", () => {
             };
 
             expect(kept.page).toHaveLength(1);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("does not wait on a future lease left on an install that is not busy, and still waits on a busy one", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            const base = { contentHash: "a".repeat(64), createdAt: 0, generation: 1, updatedAt: 0, version: "1.0.0" };
+            const { idle, installing } = await harness.run(async (context: any) => {
+                const idleId = await context.db.insert("pluginInstalls", {
+                    ...base,
+                    leaseUntil: context.now + 60_000,
+                    pluginSlug: "idle",
+                    status: "installed",
+                    userId: "guest",
+                });
+                const installingId = await context.db.insert("pluginInstalls", {
+                    ...base,
+                    leaseUntil: context.now + 60_000,
+                    pluginSlug: "busy",
+                    status: "installing",
+                    userId: "guest",
+                });
+
+                return { idle: idleId, installing: installingId };
+            });
+
+            const first = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+            const rows = await harness.run(async (context: any) => await context.db.pluginInstalls.findMany({}));
+
+            expect(first).toMatchObject({ busy: true, done: false });
+            expect(rows.page.find((row: any) => row._id === idle)).toMatchObject({ userId: "user" });
+            expect(rows.page.find((row: any) => row._id === installing)).toMatchObject({ userId: "guest" });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("does not defer the merge for a future lease on an installed install", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                await context.db.insert("usageOrganizationContributors", { cohort: 1, createdAt: 1, organizationId: "org-1", userId: "guest" });
+                await context.db.insert("pluginInstalls", {
+                    contentHash: "a".repeat(64),
+                    createdAt: 0,
+                    generation: 1,
+                    leaseUntil: context.now + 60_000,
+                    pluginSlug: "idle",
+                    status: "installed",
+                    updatedAt: 0,
+                    userId: "guest",
+                    version: "1.0.0",
+                });
+            });
+
+            expect(await beginRunOf(harness)).toMatchObject({ stopped: false });
+            expect(await harness.run(async (context: any) => await asLeaseHolder(context, handOverOrganizationContributors))).toStrictEqual({
+                done: true,
+                fenced: false,
+            });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("defers the merge before any row is handed over while an action holds one of the guest's plugin installs", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            const installId = await harness.run(async (context: any) => {
+                await context.db.insert("usageOrganizationContributors", { cohort: 1, createdAt: 1, organizationId: "org-1", userId: "guest" });
+
+                return await context.db.insert("pluginInstalls", {
+                    contentHash: "a".repeat(64),
+                    createdAt: 0,
+                    generation: 1,
+                    leaseUntil: context.now + 60_000,
+                    pluginSlug: "held",
+                    status: "updating",
+                    updatedAt: 0,
+                    userId: "guest",
+                    version: "1.0.0",
+                });
+            });
+
+            expect(await beginRunOf(harness)).toMatchObject({ stopped: false });
+
+            const held = await harness.run(async (context: any) => await asLeaseHolder(context, handOverOrganizationContributors));
+            const untouched = await harness.run(
+                async (context: any) => await context.db.usageOrganizationContributors.findMany({ where: { userId: "guest" } }),
+            );
+
+            expect(held).toStrictEqual({ deferred: true, done: false, fenced: false });
+            expect(untouched.page.map((row: any) => row.mergedFrom ?? null)).toStrictEqual([null]);
+
+            await harness.run(async (context: any) => await context.db.patch("pluginInstalls", installId, { leaseUntil: context.now - 1 }));
+
+            expect(await harness.run(async (context: any) => await asLeaseHolder(context, handOverOrganizationContributors))).toStrictEqual({
+                done: true,
+                fenced: false,
+            });
         } finally {
             harness.close();
         }
@@ -2093,6 +3107,34 @@ describe("deleteMergedGuest", () => {
                 deleted: false,
             });
             await expect(userExists(harness, member)).resolves.toBe(true);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("erases the guest's share cards a few a call before it deletes the guest", async () => {
+        const harness = harnessWithUsers();
+
+        try {
+            const guest = await insertUser(harness, true);
+
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < 4; index += 1) {
+                    await context.db.insert("threadShareCards", { lastActivityAt: index, ownerId: guest, threadId: `thread-${String(index)}`, updatedAt: 1 });
+                }
+            });
+
+            const cardsLeft = async (ownerId: string) => {
+                const { page } = await harness.run(async (context: any) => await context.db.threadShareCards.findMany({ where: { ownerId } }));
+
+                return page.length;
+            };
+
+            // Three a call (its read and deletes fit the call's D1 statements); the merge calls again while any remain.
+            expect(await deleteGuest(harness, guest)).toStrictEqual({ deleted: false, grantsRemain: true });
+            expect(await cardsLeft(guest)).toBe(1);
+            expect(await deleteGuest(harness, guest)).toStrictEqual({ deleted: true });
+            expect(await cardsLeft(guest)).toBe(0);
         } finally {
             harness.close();
         }
@@ -6311,5 +7353,561 @@ describe("a merge that stops for good", () => {
         } finally {
             harness.close();
         }
+    });
+});
+
+describe("guest merge: memories the account deleted or retired while the merge copied them", () => {
+    const vector = Array.from({ length: 768 }, (_, index) => index / 768);
+    let harness: ReturnType<typeof lunoraTest>;
+
+    /** A guest memory row; `supersededBy` makes it an older version of that row. */
+    const guest = (id: string, supersededBy?: string, embeddingId?: string): Row => {
+        return {
+            _id: id,
+            memory: `fact ${id}`,
+            type: "preference",
+            userId: "guest",
+            ...(supersededBy !== undefined && { retiredReason: "revised", supersededBy }),
+            ...(embeddingId !== undefined && { embeddingId }),
+        };
+    };
+    /** Ids for guest rows that this shard does not hold yet. */
+    const freshIds = async (count: number): Promise<string[]> =>
+        await harness.run(async (context: any) => {
+            const ids: string[] = [];
+
+            for (let index = 0; index < count; index += 1) {
+                ids.push(await context.db.insert("memories", { memory: "x", type: "preference", userId: "guest" }));
+            }
+
+            for (const id of ids) {
+                await context.db.delete("memories", id);
+            }
+
+            return ids;
+        });
+    /** Ids for guest vectors that this shard does not hold yet. */
+    const freshVectorIds = async (count: number): Promise<string[]> =>
+        await harness.run(async (context: any) => {
+            const ids: string[] = [];
+
+            for (let index = 0; index < count; index += 1) {
+                ids.push(await context.db.insert("embeddings_768", { model: "m", table: "memories", userId: "guest", vector }));
+            }
+
+            for (const id of ids) {
+                await context.db.delete("embeddings_768", id);
+            }
+
+            return ids;
+        });
+    /** A vector the copy of the embeddings tables brought in, before the memories. */
+    const copyVector = async () =>
+        await harness.run(async (context: any) => await context.db.insert("embeddings_768", { model: "m", table: "memories", userId: "user", vector }));
+    const importMemories = async (rows: Row[]) =>
+        (await harness.run(async (context: any) => await asLeaseHolder(context, importShardRows, { rows, table: "memories" }))) as {
+            imported: number;
+            present: string[];
+        };
+    const deleteOnNewShard = async (id: string) =>
+        await harness.run(async (context: any) => await deleteMemoryRows(context, [await context.db.get("memories", id)], "user"));
+    /** The cleanup jobs, each record worked to its end. */
+    const drainCleanups = async () => {
+        for (let round = 0; round < 50; round += 1) {
+            const records = (await harness.run(async (context: any) => await context.db.query("memoryCleanups").collect())) as { _id: string }[];
+
+            if (records.length === 0) {
+                return;
+            }
+
+            for (const record of records) {
+                await harness.run(async (context: any) => await context.runMutation(stepMemoryCleanup, { cleanupId: record._id }));
+            }
+        }
+
+        throw new Error("the cleanup records did not drain");
+    };
+    const existing = async (table: string, ids: string[]) =>
+        await harness.run(async (context: any) => {
+            const rows = await Promise.all(ids.map(async (id) => await context.db.get(table, id)));
+
+            return rows.filter(Boolean).length;
+        });
+
+    beforeEach(() => {
+        harness = lunoraTest(schemaWithShardedTables([]) as never);
+    });
+
+    afterEach(() => {
+        harness.close();
+    });
+
+    it("starts the scope-key walk over when a memory with a vector lands, after its vector did", async () => {
+        const [id] = await freshIds(1);
+        const vectorId = await copyVector();
+
+        // A walk that finished between the vectors' step and the memories' step.
+        await harness.run(
+            async (context: any) =>
+                await context.db.insert("idempotencyClaims", {
+                    claimedAt: 1,
+                    expiresAt: Number.MAX_SAFE_INTEGER,
+                    key: "user",
+                    result: "done",
+                    scope: SCOPE_CLAIM,
+                    userId: "user",
+                }),
+        );
+        await importMemories([guest(id!, undefined, vectorId)]);
+
+        await expect(harness.run(async (context: any) => await isMemoryVectorScopeDone(context, "user"))).resolves.toBe(false);
+    });
+
+    it("copies none of its older versions that arrive later, nor their vectors, and erases those already copied", async () => {
+        const [aId, bId, cId, dId] = await freshIds(4);
+        // The guest's chain, oldest first: A was superseded by B, B by the current memory C; D points at B too.
+        const [a, b, c, d] = [guest(aId!, bId, await copyVector()), guest(bId!, cId, await copyVector()), guest(cId!), guest(dId!, bId, await copyVector())];
+
+        // The copy reaches A and C first (a reflection merge can point a row at an older one, so the order is not the chain's).
+        await importMemories([a, c]);
+        // The person deletes C: nothing on this shard points at it yet.
+        await deleteOnNewShard(c._id);
+
+        // B arrives, pointing at the deleted C, and D after it, pointing at B: neither is copied, and A goes with B.
+        const result = await importMemories([b, d]);
+
+        expect(result.imported).toBe(0);
+        expect(result.present).toStrictEqual([b._id, d._id]);
+
+        await drainCleanups();
+
+        expect(await existing("memories", [a._id, b._id, c._id, d._id])).toBe(0);
+        expect(
+            await existing(
+                "embeddings_768",
+                [a, b, d].map((row) => row["embeddingId"] as string),
+            ),
+        ).toBe(0);
+        // A repeat of the page copies nothing either.
+        const repeat = await importMemories([b, d]);
+
+        expect(repeat.imported).toBe(0);
+    });
+
+    /** The account's memory vectors all keyed: the scope-key walk's claim marked done, as a finished walk leaves it. */
+    const markScopeWalkDone = async () =>
+        await harness.run(
+            async (context: any) =>
+                await context.db.insert("idempotencyClaims", {
+                    claimedAt: 1,
+                    expiresAt: Number.MAX_SAFE_INTEGER,
+                    key: "user",
+                    result: "done",
+                    scope: SCOPE_CLAIM,
+                    userId: "user",
+                }),
+        );
+    const scopeWalkDone = async () => (await harness.run(async (context: any) => await isMemoryVectorScopeDone(context, "user"))) as boolean;
+
+    it("keeps the key a moved memory vector's copy held, and starts the account's scope-key walk over", async () => {
+        const [keyless, keyed, other] = await freshVectorIds(3);
+        const vectorRow = (id: string, extra: Record<string, unknown>): Row => {
+            return { model: "m", model_table_userId: "m|x|guest", userId: "guest", vector, ...extra, _id: id };
+        };
+
+        await markScopeWalkDone();
+
+        const moved = (await harness.run(
+            async (context: any) =>
+                await asLeaseHolder(context, importShardRows, {
+                    rows: [
+                        vectorRow(keyless!, { table: "memories" }),
+                        vectorRow(keyed!, { memory_scope: "b:somebot", table: "memories" }),
+                        vectorRow(other!, { table: "knowledgeChunks" }),
+                    ],
+                    table: "embeddings_768",
+                }),
+        )) as { imported: number };
+
+        expect(moved.imported).toBe(3);
+
+        const read = async (id: string) => (await harness.run(async (context: any) => await context.db.get("embeddings_768", id))) as Row;
+
+        // A guest's bot memory keeps its bot's key; a keyless copy stays keyless until the walk keys it from its memory row.
+        expect(await read(keyless!)).not.toHaveProperty("memory_scope");
+        expect(await read(keyed!)).toMatchObject({ memory_scope: "b:somebot", userId: "user" });
+        expect(await read(other!)).not.toHaveProperty("memory_scope");
+        await expect(scopeWalkDone()).resolves.toBe(false);
+    });
+
+    it("leaves the scope-key walk done when the vectors it moves are no memory's", async () => {
+        const [other] = await freshVectorIds(1);
+
+        await markScopeWalkDone();
+        await harness.run(
+            async (context: any) =>
+                await asLeaseHolder(context, importShardRows, {
+                    rows: [{ _id: other!, model: "m", model_table_userId: "m|x|guest", table: "knowledgeChunks", userId: "guest", vector }],
+                    table: "embeddings_768",
+                }),
+        );
+
+        await expect(scopeWalkDone()).resolves.toBe(true);
+    });
+
+    it("takes a row it does not copy out of a digest already on the shard", async () => {
+        const [olderId, newerId] = await freshIds(2);
+
+        await importMemories([guest(newerId!)]);
+
+        const digestId = await harness.run(
+            async (context: any) =>
+                await context.db.insert("memoryDigests", {
+                    createdAt: Date.now(),
+                    learned: [{ memory: `fact ${olderId}`, memoryId: olderId, type: "preference" }],
+                    localDay: "2026-11-28",
+                    stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
+                    summary: `Learned fact ${olderId}.`,
+                    userId: "user",
+                }),
+        );
+
+        await deleteOnNewShard(newerId!);
+        await importMemories([guest(olderId!, newerId)]);
+        await drainCleanups();
+
+        expect(await harness.run(async (context: any) => await context.db.get("memoryDigests", digestId))).toBeNull();
+    });
+
+    it("copies a guest digest after the memories without the entries of rows it did not copy, and keeps only the summaries not written from one", async () => {
+        const [keptId, olderId, newerId] = await freshIds(3);
+        // `sources` `null`: a digest saved before its sources were stored.
+        const digest = (id: string, learned: string[], summary: string, sources: string[] | null = learned): Row => {
+            return {
+                _id: id,
+                createdAt: 1,
+                learned: learned.map((memoryId) => {
+                    return { memory: `fact ${memoryId}`, memoryId, type: "preference" };
+                }),
+                localDay: "2026-11-28",
+                ...(sources !== null && { sourceIds: sources }),
+                stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
+                summary,
+                userId: "guest",
+            };
+        };
+        const [quotingId, otherId, mergedId, legacyId] = await harness.run(async (context: any) => {
+            const made: string[] = [];
+
+            for (let index = 0; index < 4; index += 1) {
+                made.push(await context.db.insert("memoryDigests", digest("x", [], "x") as never));
+            }
+
+            for (const id of made) {
+                await context.db.delete("memoryDigests", id);
+            }
+
+            return made;
+        });
+
+        // The tables go in order: the memories first, with one row skipped, then the digests.
+        await importMemories([guest(keptId!), guest(newerId!)]);
+        await deleteOnNewShard(newerId!);
+        await importMemories([guest(olderId!, newerId)]);
+        // The skip's cleanup record is armed at once, so it runs before the digests arrive.
+        await drainCleanups();
+
+        const digests = [
+            digest(quotingId!, [olderId!, keptId!], `Learned fact ${olderId}.`),
+            digest(otherId!, [keptId!], "Learned a kept fact."),
+            // Quotes the older version it does not list: a merge put it in the summary.
+            digest(mergedId!, [keptId!], `Merged fact ${olderId}.`, [keptId!, olderId!]),
+            digest(legacyId!, [keptId!], "Learned a kept fact, long ago.", null),
+        ];
+        const copy = (await harness.run(async (context: any) => await asLeaseHolder(context, importShardRows, { rows: digests, table: "memoryDigests" }))) as {
+            imported: number;
+        };
+
+        await drainCleanups();
+
+        const [quoting, other, merged, legacy] = await harness.run(
+            async (context: any) => await Promise.all([quotingId, otherId, mergedId, legacyId].map((id) => context.db.get("memoryDigests", id))),
+        );
+
+        expect(copy.imported).toBe(4);
+        expect(quoting.learned.map((entry: { memoryId: string }) => entry.memoryId)).toStrictEqual([keptId]);
+        expect(quoting.summary).toBe("");
+        expect(other.summary).toBe("Learned a kept fact.");
+        // Copied with its sources, so a later delete on the account still knows what it quotes.
+        expect(other.sourceIds).toStrictEqual([keptId]);
+        expect(merged.learned.map((entry: { memoryId: string }) => entry.memoryId)).toStrictEqual([keptId]);
+        expect(merged.summary).toBe("");
+        // No sources to go by: a guest digest saved without them is always copied without its summary.
+        expect(legacy.summary).toBe("");
+    });
+
+    /** A guest digest of no learned entries; `sourceIds` absent is one saved before sources were stored. */
+    const sourcedDigest = (id: string, sourceIds: string[] | undefined, summary: string): Row => {
+        return {
+            _id: id,
+            createdAt: 1,
+            learned: [],
+            localDay: "2026-11-28",
+            ...(sourceIds !== undefined && { sourceIds }),
+            stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
+            summary,
+            userId: "guest",
+        };
+    };
+    /** Ids for guest digests this shard does not hold yet. */
+    const freshDigestIds = async (count: number): Promise<string[]> =>
+        await harness.run(async (context: any) => {
+            const made: string[] = [];
+
+            for (let index = 0; index < count; index += 1) {
+                made.push(await context.db.insert("memoryDigests", sourcedDigest("x", [], "x") as never));
+            }
+
+            for (const id of made) {
+                await context.db.delete("memoryDigests", id);
+            }
+
+            return made;
+        });
+    /** Imports one page of digests, recording every memory the import reads; resolves the summaries as copied. */
+    const importDigestsReading = async (rows: Row[]): Promise<{ reads: string[]; summaries: string[] }> => {
+        const reads: string[] = [];
+
+        await harness.run(async (context: any) => {
+            const db = new Proxy(context.db, {
+                get: (target, key) =>
+                    key === "get"
+                        ? async (table: string, id: string) => {
+                              if (table === "memories") {
+                                  reads.push(id);
+                              }
+
+                              return await target.get(table, id);
+                          }
+                        : Reflect.get(target, key),
+            });
+
+            const { generation } = (await context.runMutation(acquireMergeLease, { from: "guest", to: "user" })) as { generation: number };
+
+            // The handler itself, so it reads through the proxy (`runMutation` would hand it a context of its own).
+            return await (importShardRows as any).handler(Object.create(context, { db: { value: db } }), {
+                from: "guest",
+                generation,
+                rows,
+                table: "memoryDigests",
+                to: "user",
+            });
+        });
+
+        const copied = await harness.run(async (context: any) => await Promise.all(rows.map((row) => context.db.get("memoryDigests", row._id))));
+
+        return { reads, summaries: copied.map((row: { summary: string }) => row.summary) };
+    };
+
+    it("reads at most a capped number of sources for a page of guest digests, and drops the summaries it could not check", async () => {
+        const [keptId, laterId] = await freshIds(2);
+        // Not on this shard: one more than the page has reads left for once the first digest read its one source.
+        const absent = await freshIds(DIGEST_SOURCE_LOOKUPS_PER_PAGE);
+        const ids = await freshDigestIds(6);
+
+        await importMemories([guest(keptId!), guest(laterId!)]);
+
+        const { reads, summaries } = await importDigestsReading([
+            // No sources to check: it charges nothing.
+            sourcedDigest(ids[0]!, undefined, "Learned a fact, long ago."),
+            sourcedDigest(ids[1]!, [keptId!], "Learned a kept fact."),
+            // More than the page has left: unread, and it charges nothing either.
+            sourcedDigest(ids[2]!, absent, "Learned many facts."),
+            // Exactly what is left: read, and gone.
+            sourcedDigest(ids[3]!, absent.slice(1), "Learned most of the facts."),
+            // Its source is here, but the page has no reads left: the summary cannot be checked.
+            sourcedDigest(ids[4]!, [laterId!], "Learned a later fact."),
+            // Already read: no read needed.
+            sourcedDigest(ids[5]!, [keptId!], "Learned the kept fact again."),
+        ]);
+
+        expect(summaries).toStrictEqual(["", "Learned a kept fact.", "", "", "", "Learned the kept fact again."]);
+        expect(reads.filter((id) => id === laterId || id === absent[0])).toStrictEqual([]);
+        expect(reads).toHaveLength(DIGEST_SOURCE_LOOKUPS_PER_PAGE);
+    });
+
+    it("reads each memory once a page, however many digests or entries name it, and charges only the reads", async () => {
+        const [keptId, laterId] = await freshIds(2);
+        // Not on this shard: exactly what the page has left once the first digest read its one new source.
+        const absent = await freshIds(DIGEST_SOURCE_LOOKUPS_PER_PAGE - 1);
+        const [first, second, third] = await freshDigestIds(3);
+
+        await importMemories([guest(keptId!), guest(laterId!)]);
+
+        const { reads, summaries } = await importDigestsReading([
+            // The learned entry reads `keptId`, which the list names again; it names `laterId` twice: one source read in all.
+            {
+                ...sourcedDigest(first!, [keptId!, laterId!, laterId!, keptId!], "Learned two facts."),
+                learned: [{ memory: `fact ${keptId}`, memoryId: keptId, type: "preference" }],
+            },
+            sourcedDigest(second!, absent, "Learned many facts."),
+            sourcedDigest(third!, [laterId!, keptId!], "Learned them again."),
+        ]);
+
+        expect(summaries).toStrictEqual(["Learned two facts.", "", "Learned them again."]);
+        // Every id read once, the absent ones included: the first digest was charged one read, not four.
+        expect(reads).toHaveLength(absent.length + 2);
+        expect(new Set(reads)).toStrictEqual(new Set([keptId, laterId, ...absent]));
+    });
+
+    it("stops reading sources once a page has read its byte budget, and drops the summaries it could not check", async () => {
+        const large = await freshIds(3);
+        const [smallId] = await freshIds(1);
+        const [first, second] = await freshDigestIds(2);
+        // Three rows of more than a third of the budget each: the third read passes it, by no more than one row.
+        const text = "x".repeat(Math.ceil(DIGEST_SOURCE_BYTES_PER_PAGE / 3) + 1);
+
+        await importMemories(
+            large.map((id) => {
+                return { ...guest(id), memory: text };
+            }),
+        );
+        await importMemories([guest(smallId!)]);
+
+        const { reads, summaries } = await importDigestsReading([
+            sourcedDigest(first!, large, "Learned three long facts."),
+            sourcedDigest(second!, [smallId!], "Learned a short fact."),
+        ]);
+
+        expect(summaries).toStrictEqual(["Learned three long facts.", ""]);
+        expect(reads).not.toContain(smallId);
+    });
+
+    it("drops the summary only of an account digest written from a removed row, through every step of the cleanup", async () => {
+        const OLDER = 150;
+        const [rootId, skippedId, ...olderIds] = await freshIds(OLDER + 2);
+        // `sources` `null`: a digest saved before its sources were stored.
+        const accountDigest = async (learned: string[], summary: string, sources: string[] | null = learned) =>
+            (await harness.run(
+                async (context: any) =>
+                    await context.db.insert("memoryDigests", {
+                        createdAt: Date.now(),
+                        learned: learned.map((memoryId) => {
+                            return { memory: `fact ${memoryId}`, memoryId, type: "preference" };
+                        }),
+                        localDay: "2026-11-28",
+                        ...(sources !== null && { sourceIds: sources }),
+                        stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
+                        summary,
+                        userId: "user",
+                    }),
+            )) as string;
+
+        // More copied older versions than one step removes, all pointing at the row the merge will skip.
+        await importMemories([guest(rootId!)]);
+        await importMemories(olderIds.slice(0, 100).map((id) => guest(id, skippedId)));
+        await importMemories(olderIds.slice(100).map((id) => guest(id, skippedId)));
+        await deleteOnNewShard(rootId!);
+
+        const unrelated = await accountDigest([], "Learned that you like hiking.");
+        const listing = await accountDigest([olderIds.at(-1)!, rootId!], "Learned an older fact.");
+        // Quotes a copied older version, one the last step removes, without listing it.
+        const quoting = await accountDigest([rootId!], "Merged an older fact.", [rootId!, olderIds.at(-1)!]);
+        const legacy = await accountDigest([rootId!], "Learned a fact, long ago.", null);
+
+        await importMemories([guest(skippedId!, rootId)]);
+        await drainCleanups();
+
+        const [kept, cleaned, quoted, failedClosed] = await harness.run(
+            async (context: any) => await Promise.all([unrelated, listing, quoting, legacy].map((id) => context.db.get("memoryDigests", id))),
+        );
+
+        expect(await existing("memories", olderIds)).toBe(0);
+        expect(kept.summary).toBe("Learned that you like hiking.");
+        expect(cleaned.learned.map((entry: { memoryId: string }) => entry.memoryId)).toStrictEqual([rootId]);
+        expect(cleaned.summary).toBe("");
+        expect(quoted.learned.map((entry: { memoryId: string }) => entry.memoryId)).toStrictEqual([rootId]);
+        expect(quoted.summary).toBe("");
+        // No sources to go by: it fails closed.
+        expect(failedClosed.summary).toBe("");
+    });
+
+    it("does not copy a guest digest whose every entry names a memory not on the new shard", async () => {
+        const [olderId, newerId, digestId] = await freshIds(3);
+
+        await importMemories([guest(newerId!)]);
+        await deleteOnNewShard(newerId!);
+        await importMemories([guest(olderId!, newerId)]);
+        await drainCleanups();
+
+        const digest: Row = {
+            _id: digestId!,
+            createdAt: 1,
+            learned: [{ memory: `fact ${olderId}`, memoryId: olderId, type: "preference" }],
+            localDay: "2026-11-28",
+            stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
+            summary: `Learned fact ${olderId}.`,
+            userId: "guest",
+        };
+        const copyDigest = async () =>
+            (await harness.run(async (context: any) => await asLeaseHolder(context, importShardRows, { rows: [digest], table: "memoryDigests" }))) as {
+                imported: number;
+                present: string[];
+            };
+        const first = await copyDigest();
+        // The clear's repeat of the page writes nothing either, and lets the guest's copy go.
+        const again = await copyDigest();
+
+        expect([first.imported, again.imported]).toStrictEqual([0, 0]);
+        expect(again.present).toStrictEqual([digestId]);
+        expect(await existing("memoryDigests", [digestId!])).toBe(0);
+    });
+
+    it("commits a page of many skipped rows by recording their cleanup, which the cleanup jobs then finish", async () => {
+        const SKIPPED = 30;
+        const OLDER_EACH = 4;
+        const ids = await freshIds(SKIPPED * (OLDER_EACH + 2));
+        const roots = ids.slice(0, SKIPPED);
+        const skipped = ids.slice(SKIPPED, 2 * SKIPPED);
+        const older = ids.slice(2 * SKIPPED);
+        // Each skipped row already has older versions on this shard, pointing at it.
+        const olderRows = older.map((id, index) => guest(id, skipped[Math.floor(index / OLDER_EACH)]));
+
+        await importMemories(roots.map((id) => guest(id)));
+        await importMemories(olderRows);
+
+        for (const root of roots) {
+            await deleteOnNewShard(root);
+        }
+
+        const page = await importMemories(skipped.map((id, index) => guest(id, roots[index])));
+
+        // The page wrote markers and one cleanup record, not the walk: the older versions are still here.
+        expect(page.imported).toBe(0);
+        expect(await existing("memories", older)).toBe(older.length);
+
+        await drainCleanups();
+
+        expect(await existing("memories", [...skipped, ...older])).toBe(0);
+    });
+
+    it("copies a retired row without its vector, and deletes the vector the copy brought in", async () => {
+        const [currentId, retiredId] = await freshIds(2);
+        const embeddingId = await copyVector();
+
+        await importMemories([guest(currentId!), guest(retiredId!, currentId, embeddingId)]);
+
+        const copied = await harness.run(async (context: any) => await context.db.get("memories", retiredId));
+
+        expect(copied).toMatchObject({ supersededBy: currentId });
+        expect(copied.embeddingId).toBeUndefined();
+
+        await drainCleanups();
+
+        expect(await existing("embeddings_768", [embeddingId])).toBe(0);
+        // The clear's repeat of the page keeps the row as it is: it matches what the merge wrote.
+        const repeat = await importMemories([guest(currentId!), guest(retiredId!, currentId, embeddingId)]);
+
+        expect(repeat.present).toStrictEqual([currentId, retiredId]);
     });
 });

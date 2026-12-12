@@ -15,7 +15,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { ACP_CLEARED } from "../acp/lib/constants";
 import { onAcpCallEnded, recordRemovedDeviceOptions } from "../acp/lib/calls";
-import { OUTDATED_NOTICE } from "../acp/lib/start";
+import { CONTEXT_OFF_NOTICE, OUTDATED_NOTICE } from "../acp/lib/start";
 import { endHostSessionsOfDevice } from "../acp/lib/revoke";
 import { internal } from "../_generated/internal";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
@@ -40,7 +40,7 @@ import { noteShardActivity } from "../lib/shard-housekeeping";
 import { announceNewDevice, assertRoomForDevice, insertDevice } from "./lib/register";
 import { parseAcpOffers, parseManifestTools } from "./lib/manifest";
 import { filterOwnProjectIds, ownProjectTitles } from "./lib/scope";
-import { claimWindowMs, expireOpenCalls, isAcpTool, isDeviceOutdated, isForwardPhase } from "./lib/state";
+import { carriesContext, claimWindowMs, expireOpenCalls, isAcpTool, isContextCapable, isDeviceOutdated, isForwardPhase } from "./lib/state";
 import { capUtf8, clockSkewData, clockSkewMessage, isFreshTimestamp, parseSignedPayload, verifyDevicePayload } from "./lib/signing";
 import { vDeviceCallView, vDevicePlatform, vDeviceView, vDeviceCallStatusView } from "./validators";
 
@@ -198,6 +198,7 @@ export const listDevices = authQuery
                 updateRequired: isDeviceOutdated(device),
                 ...(device.acpOffers !== undefined && device.acpOffers.length > 0 && { acpOffers: device.acpOffers }),
                 ...(device.appVersion !== undefined && { appVersion: device.appVersion }),
+                ...(device.contextPush !== undefined && { contextPush: device.contextPush }),
                 ...(device.lastSeenAt !== undefined && { lastSeenAt: device.lastSeenAt }),
                 ...(device.projectIds !== undefined && {
                     projectIds: device.projectIds.filter((id) => liveProjects.has(id)),
@@ -395,6 +396,9 @@ const parseProtocol = (value: unknown): number | undefined => {
     return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 1000 ? value : 0;
 };
 
+/** The computer's switch for sharing guidance with its agents: a non-boolean (or an absent key) is dropped, never read as on. */
+const parseAcpContext = (value: unknown): boolean | undefined => (typeof value === "boolean" ? value : undefined);
+
 /**
  * Stores the device's tool list. The manifest is SIGNED by the device's Rust
  * core, must be fresh and newer than the stored one (no rollback to an older
@@ -449,6 +453,7 @@ export const updateDeviceManifest = authMutation
 
         // Signed with the rest: a computer that predates the field reports none, which is not "outdated".
         const protocol = parseProtocol(manifest.protocol);
+        const contextPush = parseAcpContext(manifest.acpContext);
         // Not covered by the signature: display-only, so a value that is not shaped like a version is ignored, never an error.
         const appVersion = args.appVersion !== undefined && isAppVersion(args.appVersion) ? args.appVersion : undefined;
 
@@ -456,6 +461,8 @@ export const updateDeviceManifest = authMutation
         // The app version is left out of the patch when none was reported, so the stored one stays.
         await patchRow(ctx.db, "devices", device, {
             acpOffers: offers,
+            // Like the protocol, `undefined` clears it: a manifest that stops reporting the switch is not still "on".
+            contextPush,
             hostProtocol: protocol,
             lastSeenAt: now,
             manifest: tools,
@@ -508,6 +515,17 @@ export const listPendingDeviceCalls = authQuery
             });
     });
 
+/** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
+const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: string, now: number): Promise<void> => {
+    await ctx.db.patch("deviceCalls", call._id, {
+        completedAt: now,
+        error: notice,
+        status: "failed",
+        ...(isAcpTool(call.toolName) && ACP_CLEARED),
+    });
+    await onAcpCallEnded(ctx, call, { error: notice, status: "failed" }, now);
+};
+
 /**
  * Claim-once: the first relay to claim a call runs it; a second window, a
  * stale page or a late claim past the claim window gets `claimed: false`.
@@ -532,13 +550,14 @@ export const claimDeviceCall = authMutation
 
             // It fell below the minimum protocol since the first claim: the retry must not run it. A stop is always let through.
             if (call.toolName !== "acp_cancel" && isDeviceOutdated(holder)) {
-                await ctx.db.patch("deviceCalls", call._id, {
-                    completedAt: now,
-                    error: OUTDATED_NOTICE,
-                    status: "failed",
-                    ...(isAcpTool(call.toolName) && ACP_CLEARED),
-                });
-                await onAcpCallEnded(ctx, call, { error: OUTDATED_NOTICE, status: "failed" }, now);
+                await refuseClaim(ctx, call, OUTDATED_NOTICE, now);
+
+                return { claimed: false };
+            }
+
+            // The computer reported its switch off (or an app that cannot take guidance) after the first claim: the retry must not run it.
+            if (carriesContext(call) && !isContextCapable(holder)) {
+                await refuseClaim(ctx, call, CONTEXT_OFF_NOTICE, now);
 
                 return { claimed: false };
             }
@@ -561,13 +580,15 @@ export const claimDeviceCall = authMutation
 
         // The computer was marked outdated after this call was queued: it would fail the call, so say why instead. A stop is always let through.
         if (call.toolName !== "acp_cancel" && isDeviceOutdated(device)) {
-            await ctx.db.patch("deviceCalls", call._id, {
-                completedAt: now,
-                error: OUTDATED_NOTICE,
-                status: "failed",
-                ...(isAcpTool(call.toolName) && ACP_CLEARED),
-            });
-            await onAcpCallEnded(ctx, call, { error: OUTDATED_NOTICE, status: "failed" }, now);
+            await refuseClaim(ctx, call, OUTDATED_NOTICE, now);
+
+            return { claimed: false };
+        }
+
+        // Consent is the computer's as it stands now, not as it stood when the send was queued: a guidance-bearing send is never
+        // handed out once the computer reported its switch off. An ordinary send is unaffected.
+        if (carriesContext(call) && !isContextCapable(device)) {
+            await refuseClaim(ctx, call, CONTEXT_OFF_NOTICE, now);
 
             return { claimed: false };
         }
@@ -618,7 +639,11 @@ export const completeDeviceCall = authMutation
 
         const call = await ctx.db.deviceCalls.findFirst({ where: { _id: args.callId, deviceId: device._id, userId } });
 
-        if (call?.status !== "claimed" || (call.claimId !== undefined && args.claimId !== call.claimId)) {
+        // A clone answers when git ends, long after the 30 s lease: the window that claimed it may still give its result while the call
+        // waits in the queue, until another window claims it (which names a new `claimId`).
+        const lapsedClone = call?.toolName === "acp_clone" && call.status === "pending" && call.claimedAt !== undefined && ctx.now < call.deadline;
+
+        if (!call || (call.status !== "claimed" && !lapsedClone) || (call.claimId !== undefined && args.claimId !== call.claimId)) {
             return { accepted: false };
         }
 

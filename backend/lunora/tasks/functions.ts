@@ -22,6 +22,7 @@ import { noteShardDue } from "../lib/shard-housekeeping";
 import type { SkillAccessSubject } from "../skills/access";
 import { canReadSkill } from "../skills/access";
 import { MAX_ENABLED_SKILLS } from "../skills/constants";
+import { isAnnouncedTask } from "./delivery";
 import type { TaskRunDestination, TaskStatus } from "./logic";
 import {
     areDependenciesDone,
@@ -54,6 +55,7 @@ import { isValidBranchName, parseRepoUrl } from "../coding-agents/commands";
 import { vCodingAgentAssignment } from "../coding-agents/validators";
 import { MAX_LENGTH } from "../lib/validators";
 import { readableProject, writableProject } from "../projects/functions";
+import { assertAgentFollowUpPlace } from "../chat/follow-up-cap";
 import { throwForbidden } from "../lib/error-helpers";
 import { isThreadLocked } from "../lib/thread-lock";
 
@@ -95,7 +97,9 @@ const vTaskBoard = v.object({
             attemptCount: v.number(),
             codingAgent: v.union(vCodingAgentAssignment, v.null()),
             createdAt: v.number(),
+            createdBy: v.union(v.literal("agent"), v.null()),
             cronExpression: v.union(v.string(), v.null()),
+            deliverTo: v.union(v.id("messengerConnections"), v.null()),
             dependsOn: v.array(v.id("tasks")),
             goalId: v.union(v.id("goals"), v.null()),
             instructions: v.string(),
@@ -114,6 +118,7 @@ const vTaskBoard = v.object({
             reviewNote: v.union(v.string(), v.null()),
             runDestination: v.union(vTaskRunDestination, v.null()),
             skillId: v.union(v.id("skills"), v.null()),
+            sourceThreadId: v.union(v.string(), v.null()),
             status: vTaskStatus,
             successCriteria: v.union(v.string(), v.null()),
             title: v.string(),
@@ -424,7 +429,12 @@ const resolveDefinition = async (
  */
 export const insertTask = async (
     ctx: MutationCtx,
-    { now, organizationId, userId }: { now: number; organizationId?: string; userId: string },
+    {
+        agentOrigin,
+        now,
+        organizationId,
+        userId,
+    }: { agentOrigin?: { sourceThreadId: string; sourceToolCallId: string }; now: number; organizationId?: string; userId: string },
     input: TaskDefinitionInput,
 ): Promise<{ recurring: boolean; taskId: Id<"tasks"> }> => {
     await requireTaskAccount(ctx, userId);
@@ -439,6 +449,8 @@ export const insertTask = async (
     const taskId = await ctx.db.insert("tasks", {
         ...definition,
         attemptCount: 0,
+        // The chat agent proposed it and the person approved it (`chat/follow-ups.ts`); the label and the source chat are all this marks.
+        ...(agentOrigin && { createdBy: "agent" as const, sourceThreadId: agentOrigin.sourceThreadId, sourceToolCallId: agentOrigin.sourceToolCallId }),
         createdAt: now,
         nextRunAt: definition.cronExpression ? nextRecurrenceAt(definition.cronExpression, now) : undefined,
         status: "todo",
@@ -489,7 +501,9 @@ export const getTaskBoard = authQuery
                     attemptCount: task.attemptCount,
                     codingAgent: task.codingAgent ?? null,
                     createdAt: task.createdAt,
+                    createdBy: task.createdBy ?? null,
                     cronExpression: task.cronExpression ?? null,
+                    deliverTo: task.deliverTo ?? null,
                     dependsOn: task.dependsOn,
                     goalId: task.goalId ?? null,
                     instructions: task.instructions,
@@ -508,6 +522,7 @@ export const getTaskBoard = authQuery
                     reviewNote: task.reviewNote ?? null,
                     runDestination: task.runDestination ?? null,
                     skillId: task.skillId ?? null,
+                    sourceThreadId: task.sourceThreadId ?? null,
                     status: task.status,
                     successCriteria: task.successCriteria ?? null,
                     title: task.title,
@@ -726,6 +741,11 @@ export const updateTask = authMutation
         const { now } = ctx;
         let nextRunAt: number | undefined;
 
+        // Giving a task the assistant made its schedule back puts it in force again, which takes one of the person's places for them.
+        if (task.createdBy === "agent" && task.recurring !== true && definition.recurring === true) {
+            await assertAgentFollowUpPlace(ctx, userId);
+        }
+
         if (definition.cronExpression) {
             // Keep the pending firing unless the schedule itself changed.
             nextRunAt = definition.cronExpression === task.cronExpression && task.nextRunAt ? task.nextRunAt : nextRecurrenceAt(definition.cronExpression, now);
@@ -737,6 +757,8 @@ export const updateTask = authMutation
         await patchById(ctx.db, "tasks", args.taskId, {
             codingAgent: definition.codingAgent,
             cronExpression: definition.cronExpression,
+            // A task that is no longer recurring, or is now worked by a coding agent, is not offered the setting: it goes.
+            deliverTo: isAnnouncedTask(definition) ? task.deliverTo : undefined,
             dependsOn: definition.dependsOn,
             goalId: definition.goalId,
             instructions: definition.instructions,

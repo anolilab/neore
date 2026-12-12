@@ -15,6 +15,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import {
     assertZipDirectoryExact,
     chapterDocument,
+    declaresEntities,
     FRAME_POLICY,
     MAX_ASSETS_PER_CHAPTER,
     MAX_CHAPTER_CHARS,
@@ -1199,9 +1200,20 @@ describe("a chapter's style sheets", () => {
         opened.destroy();
     });
 
-    it("checks a chapter of many unterminated document-type declarations in linear time, and still refuses a real internal subset", async () => {
-        const unterminated = `<?xml version="1.0"?>${"<!DOCTYPE ".repeat(400_000)}<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body><p>x</p></body></html>`;
-        const many = `${"<!DOCTYPE a>".repeat(200_000)}<!DOCTYPE html [<!ELEMENT p ANY>]><html></html>`;
+    it("checks a chapter of many unterminated document-type declarations in steps linear in its length, and still refuses a real internal subset", async () => {
+        const unterminated = `<?xml version="1.0"?>${"<!DOCTYPE ".repeat(4000)}<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body><p>x</p></body></html>`;
+        const many = `${"<!DOCTYPE a>".repeat(2000)}<!DOCTYPE html [<!ELEMENT p ANY>]><html></html>`;
+        const meter = { steps: 0 };
+
+        // Each character is read a bounded number of times: by the search for `<`, the one for a declaration's `>`, and its check for `[`.
+        // A scan that started again after each `<!DOCTYPE` would read the rest of the first chapter once per declaration, 4,000 times.
+        expect(declaresEntities(unterminated, meter)).toBe(false);
+        expect(meter.steps).toBeLessThanOrEqual(3 * unterminated.length);
+
+        meter.steps = 0;
+        expect(declaresEntities(many, meter)).toBe(true);
+        expect(meter.steps).toBeLessThanOrEqual(3 * many.length);
+
         const opened = await openEpub(
             await book({
                 chapters: [
@@ -1212,13 +1224,10 @@ describe("a chapter's style sheets", () => {
             folder.path,
             LIMITS,
         );
-        const started = performance.now();
 
-        // The unterminated one is left to the parser (it is not well-formed, so it is read as HTML); the other holds an internal subset after 200,000 plain ones.
+        // The unterminated one is left to the parser (it is not well-formed, so it is read as HTML); the other holds an internal subset after 2,000 plain ones.
         await opened.read("c1");
         await expect(opened.read("c2")).rejects.toThrow("chapter declares entities");
-        // About a second on a slow CI runner; a scan that went quadratic over 4 MB would take minutes, so 5 s still catches it.
-        expect(performance.now() - started).toBeLessThan(5000);
         opened.destroy();
     });
 

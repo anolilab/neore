@@ -37,3 +37,31 @@
   digest. It shares the download's `memory/export` limit. The action re-reads the connection before it reads and again
   before it sends, and answers nothing if the pairing changed since the command was queued. A memory whose source chat
   is locked, in the trash or gone is left out of the digest (`readHiddenSourceThreads`), unlike the download.
+- **Delivery of a finished run** (`outbound.ts`, `delivery-target.ts`, `notifications/messenger-delivery.ts`; reasoning and
+  the platform table in `docs/agents/messenger-delivery.md`): a routine or task names one of the owner's own connections
+  (`deliverTo`) and gets ONE generic text and a link per finished run, to that connection's paired chat only, only while
+  `direct` is true and the platform is Telegram or Slack. Never a result or chat text; a locked, passcode, deleted or
+  archived chat's run is never named. Before every attempt, retries included, the action re-reads the routine or task's
+  CURRENT `deliverTo` and the owner's erasure state (`readDeliveryTarget`), then the connection before and after the keys;
+  any change sends nothing. Failures are logged by a fixed reason, never the token or the platform's words; one retry for a
+  rate limit, a 5xx or a read that failed before the send; a timeout is final (the platform may already have the message). The mutation claims the run (`claimFence`), applies a per-owner cap and schedules; a schedule
+  that throws gives the claim back. A routine's run remembers at its FIRST settlement what it owes (`deliverTo`,
+  `deliveryQueued`), so a redelivery neither follows a later setting nor sends twice. Text goes to Slack escaped, `mrkdwn`
+  off; Telegram counts only `ok: true`; an unreadable answer body is a final failure, not a retry and not a refusal: the message may have been taken. The text is composed from the thread
+  lock read just before the send (a narrower window, not a closed one). A task round settles once, so its announcement is dropped
+  when its schedule fails; a routine's run keeps it owed. The cap is looked at (`getRemaining`) before the run is claimed and its unit spent only AFTER the schedule, so a failed schedule
+  or limiter leaves no charge and gives the claim back, and a unit that cannot be taken afterwards is only logged. A read that fails before the send (the
+  setting, the connection, the keys, the thread lock) is the fixed reason `read_failed` and takes the one bounded retry; its text is never logged.
+  A direct message in the paired chat marks the connection `direct` (`markConnectionDirect`) once the sender is verified, before the
+  rate limits and a `/memory`. The send is scheduled with `runAfterOnShard` on the OWNER's shard, so every read in
+  the action (setting, connection, keys, erasure state) runs where those rows live. Unpairing or deleting a connection clears
+  every `deliverTo` naming it (`by_deliverTo` index) in batches bounded by rows and bytes (`clearWithinBudget`): the first runs
+  in the mutation, the rest in `clearConnectionDelivery`, scheduled on the owner's shard with a retry policy. Until the last
+  one is done an unpaired connection carries `deliveryClearing`: not deliverable, `pairConnection` refuses it, and
+  `regeneratePairingCode` answers CONFLICT while a chain of jobs is alive (a one-hour claim); a marker with no live chain is restarted by the
+  owner's next unpairing or pairing attempt, or by the shard sweep `resumeDeliveryClearing`, which only schedules (one job a connection,
+  none beside a live chain) and finds a deleted connection's leftover settings through its `messengerClearings` record, least recently
+  looked at first (`attemptedAt`). `deliveryClearingEpisode` is when
+  the unpairing began and every job carries it: a job clears an existing connection only while it still holds that episode (a stale job
+  clears nothing); a deleted connection's references are cleared regardless. Only a recurring task no coding agent works can announce; `updateTask` drops the
+  setting from one that stops being.

@@ -34,7 +34,7 @@ export const findLiveGrant = async (
     return storedRows(page).find((grant) => !isTombstonedGrant(grant)) ?? null;
 };
 
-/** Whether anyone holds a grant on `threadId` that is not being deleted. */
+/** Whether anyone holds a grant on `threadId` that is not being deleted (an organization share is {@link threadIsShared}'s field). */
 export const threadHasLiveGrant = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">): Promise<boolean> => {
     const { page } = await ctx.db.threadAccess.findMany({ limit: GRANT_COPIES_SCANNED, where: { threadId } });
 
@@ -42,12 +42,32 @@ export const threadHasLiveGrant = async (ctx: Pick<QueryCtx, "db">, threadId: Id
     return page.length === GRANT_COPIES_SCANNED || storedRows(page).some((grant) => !isTombstonedGrant(grant));
 };
 
+/** The chat's own row, as far as a share check needs it. */
+type SharedThread = Pick<Doc<"threads">, "_id" | "orgSharedWith">;
+
 /**
- * Whether someone other than `ownerId` holds a grant on `threadId` that is still in force: not being deleted and not past its
- * `expiresAt`. Read on the primary, since a replica may not yet hold an invitation that was just accepted.
+ * Whether the chat is shared with anyone: its organization share (the field) or a grant that is not being deleted. The one check
+ * the lock and every owner-only feature (device tools, pull request tools, site logins) make, on hot paths: the cheap field first,
+ * then the shard-local grants.
+ *
+ * The FIELD alone answers "is it shared": a share is the field plus one immutable row carrying its marker (`org-share.ts` holds the
+ * state table). A field with no row is shared and grants no one anything, which is where every failure ends; a row with no field is
+ * not shared at all and grants nothing, and the sweep removes it. So no read of the row is needed here.
  */
-export const threadSharedWithOthers = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, ownerId: string, now: number): Promise<boolean> => {
-    const { page } = await ctx.db.threadAccess.findMany({ consistency: "primary", limit: GRANT_COPIES_SCANNED, where: { threadId } });
+export const threadIsShared = async (ctx: Pick<QueryCtx, "db">, thread: SharedThread): Promise<boolean> =>
+    thread.orgSharedWith !== undefined || (await threadHasLiveGrant(ctx, thread._id));
+
+/**
+ * Whether someone other than `ownerId` can read `thread`: a grant that is still in force (not being deleted, not past its
+ * `expiresAt`), or an organization share (the field, see the invariant on {@link threadIsShared}). Grants are read on the primary, since a replica may not yet hold
+ * an invitation that was just accepted. The caller passes the chat it already loaded.
+ */
+export const threadSharedWithOthers = async (ctx: Pick<QueryCtx, "db">, thread: SharedThread, ownerId: string, now: number): Promise<boolean> => {
+    if (thread.orgSharedWith !== undefined) {
+        return true;
+    }
+
+    const { page } = await ctx.db.threadAccess.findMany({ consistency: "primary", limit: GRANT_COPIES_SCANNED, where: { threadId: thread._id } });
 
     // Past a page of copies, taken as shared: the callers refuse what a shared chat may not do.
     return (

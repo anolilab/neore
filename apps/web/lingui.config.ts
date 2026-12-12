@@ -1,4 +1,5 @@
 import type { defineConfig } from "@lingui/cli";
+import { formatter } from "@lingui/format-po";
 
 type LinguiConfig = Parameters<typeof defineConfig>[0];
 
@@ -9,6 +10,8 @@ const config: LinguiConfig = {
             path: "<rootDir>/src/locales/{locale}/messages",
         },
     ],
+    // Entries name only their source file, so moving a string within its file leaves those references unchanged.
+    format: formatter({ lineNumbers: false }),
     locales: ["de", "en", "es", "fr", "it", "ja", "pl", "pt", "zh"],
     sourceLocale: "en",
 };

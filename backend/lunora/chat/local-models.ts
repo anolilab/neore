@@ -25,7 +25,7 @@ import { syncActiveAgent } from "../agent/agent-switch";
 import { getThreadRow } from "../agent/branch-rows";
 import { saveEditedSiblingHandler } from "../agent/branches";
 import { addMessagesHandler } from "../agent/messages";
-import { insertThread, patchThread } from "../agent/table-writes";
+import { insertThread, patchThread, takeThreadRunSeq } from "../agent/table-writes";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { callerRestrictsFull, ownerNewChatMode } from "./lib/new-chat-mode";
 import type { ThreadPermissionMode } from "./lib/thread-permission-mode";
@@ -213,6 +213,9 @@ export const saveLocalTurnHandler = async (
             // child, and `addMessagesHandler` advances the leaf onto it.
             await patchThread(ctx.db, threadId, { activeLeafMessageId: promptId });
             await syncActiveAgent(ctx, threadId, promptId);
+            // A local reply has no stream row: a regenerate still moves the thread's run counter, so a stop by id of a run before it
+            // reads replaced (an edit's save above moves it itself).
+            await takeThreadRunSeq(ctx.db, threadId as Id<"threads">);
         }
 
         // `failPendingSteps` marks a fresh reply to an existing prompt — what makes
@@ -226,6 +229,9 @@ export const saveLocalTurnHandler = async (
 
         return { assistantMessageId: replyRow._id, threadId, userMessageId: promptId };
     }
+
+    // A fresh local turn is a newer reply too, for a stop by id of an earlier run.
+    await takeThreadRunSeq(ctx.db, threadId as Id<"threads">);
 
     const { messages } = await addMessagesHandler(ctx, { fromUser: true, messages: [userMessage, replyMessage], threadId, userId });
     const [userRow, assistantRow] = messages;

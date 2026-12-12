@@ -360,6 +360,7 @@ describe("changing a project's rule files", () => {
         vi.mocked(readProjectRuleFiles).mockClear();
 
         await expect(runFor(projectId)).resolves.toStrictEqual({
+            foreignOwner: false,
             instructions: [{ content: "Run the script.", description: "How to deploy", id: "d", title: "Deploy" }],
             text: "Be brief.",
         });
@@ -473,6 +474,21 @@ describe("changing a project's rule files", () => {
         await expect(list(MEMBER, shared)).resolves.toMatchObject({ canEdit: false, files: [] });
         await expect(save(STRANGER, owned, [sqlRules])).rejects.toMatchObject({ code: "NOT_FOUND" });
         await expect(list(STRANGER, owned)).resolves.toBeNull();
+    });
+
+    it("tells a run whether the project's text is its owner's own: another member's, and an ownerless project's, are not", async () => {
+        await insert("member", { createdAt: 1, organizationId: ORG, role: "member", userId: MEMBER });
+
+        const owned = await insert("projects", { createdAt: 0, organizationId: ORG, title: "owned", userId: OWNER });
+        const shared = await insert("projects", { createdAt: 0, organizationId: ORG, title: "shared" });
+        const runAs = async (userId: string, projectId: string) =>
+            (await harness.run(async (ctx: any) => await ctx.runQuery(getProjectContextForRun as never, { projectId, userId }))) as {
+                foreignOwner: boolean;
+            } | null;
+
+        await expect(runAs(OWNER, owned)).resolves.toMatchObject({ foreignOwner: false });
+        await expect(runAs(MEMBER, owned)).resolves.toMatchObject({ foreignOwner: true });
+        await expect(runAs(MEMBER, shared)).resolves.toMatchObject({ foreignOwner: true });
     });
 
     it("keeps updateProject to the owner: a member is refused on an owned and on an ownerless project", async () => {

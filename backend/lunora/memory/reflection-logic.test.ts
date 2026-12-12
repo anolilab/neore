@@ -35,6 +35,7 @@ import {
     splitExpired,
     STALE_AFTER_MS,
 } from "./reflection-logic";
+import { reflectionRetiredReason } from "./retired";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 8, 23, 1, 0); // 2026-09-23 01:00 UTC
@@ -288,13 +289,33 @@ describe("contradictions", () => {
         expect(revisionToOps(pair, { action: "SUPERSEDE" }, NOW)).toEqual([{ byMemoryId: "n", kind: "supersede", memoryId: "o" }]);
         expect(revisionToOps(pair, { action: "ADD" }, NOW)).toEqual([]);
         expect(revisionToOps(pair, { action: "IGNORE" }, NOW)).toEqual([
-            { byMemoryId: "o", kind: "supersede", memoryId: "n" },
+            { byMemoryId: "o", duplicate: true, kind: "supersede", memoryId: "n" },
             { kind: "patch", lastConfirmedAt: NOW, memoryId: "o" },
         ]);
         expect(revisionToOps(pair, { action: "UPDATE", mergedMemory: "both" }, NOW)).toEqual([
             { kind: "patch", lastConfirmedAt: NOW, memory: "both", memoryId: "n" },
-            { byMemoryId: "n", kind: "supersede", memoryId: "o" },
+            { byMemoryId: "n", kind: "supersede", memoryId: "o", revised: true },
         ]);
+    });
+
+    it("records why each belief revision retired a row: UPDATE revised, IGNORE duplicate, SUPERSEDE contradicted", () => {
+        const older = memory({ text: "User is in Lisbon until 2026-11-20", validUntil: "2026-11-20" });
+        const newer = memory({ text: "User is in Lisbon" });
+        const pair = { newerId: newer.id, newerText: newer.text, olderId: older.id, olderText: older.text };
+        const sameDates = byId([memory({ ...older, validUntil: undefined }), newer]);
+        const reasonOf = (ops: ReturnType<typeof revisionToOps>): string[] =>
+            ops.flatMap((op) => (op.kind === "supersede" ? [reflectionRetiredReason(op)] : []));
+
+        // The newer row took the combined wording: the older one is an earlier version of it, not a conflict.
+        expect(
+            reasonOf(revisionToOps(pair, { action: "UPDATE", mergedMemory: "User is in Lisbon until 2026-11-20" }, NOW, byId([older, newer]))),
+        ).toStrictEqual(["revised"]);
+        expect(reasonOf(revisionToOps(pair, { action: "UPDATE" }, NOW, sameDates))).toStrictEqual(["revised"]);
+        // One row only restated the other: the newer one when the dates match, the older one when the newer statement's dates differ.
+        expect(reasonOf(revisionToOps(pair, { action: "IGNORE" }, NOW, sameDates))).toStrictEqual(["duplicate"]);
+        expect(reasonOf(revisionToOps(pair, { action: "IGNORE" }, NOW, byId([older, newer])))).toStrictEqual(["duplicate"]);
+        // Only a plain SUPERSEDE says the newer row contradicts the older.
+        expect(reasonOf(revisionToOps(pair, { action: "SUPERSEDE" }, NOW, sameDates))).toStrictEqual(["contradicted"]);
     });
 });
 
@@ -387,7 +408,7 @@ describe("the newer statement decides the dates", () => {
         });
         expect(revisionToOps(pair, { action: "IGNORE" }, NOW, byId([older, newer]))).toEqual([
             { kind: "patch", lastConfirmedAt: NOW, memoryId: newer.id },
-            { byMemoryId: newer.id, checkDates: { by: {}, memory: { validUntil: "2026-11-20" } }, kind: "supersede", memoryId: older.id },
+            { byMemoryId: newer.id, checkDates: { by: {}, memory: { validUntil: "2026-11-20" } }, duplicate: true, kind: "supersede", memoryId: older.id },
         ]);
     });
 });

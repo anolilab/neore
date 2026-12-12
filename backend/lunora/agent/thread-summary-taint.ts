@@ -34,7 +34,8 @@ export const threadSummaryTaint = async (ctx: Pick<QueryCtx, "db">, threadId: Id
         .take(1);
     const parentRows = link?.branchType === "side" ? await summaryRowsOf(ctx, link.parentThreadId as Id<"threads">) : [];
 
-    return mergeTaint(...[...rows, ...parentRows].map((row) => row.taintedBy));
+    // A row with no usable record of what it folded cannot be vouched for: it counts as having read a page, never as clean.
+    return mergeTaint(...[...rows, ...parentRows].map((row) => (Array.isArray(row.taintedBy) ? row.taintedBy : (["web"] as DeviceTaintSource[]))));
 };
 
 /**
@@ -67,7 +68,7 @@ const PATH_TAINT_PAGE = 100;
  * A file attached to a row is untrusted whatever the row's own parts look like: a document's text reaches the model as
  * text, and the file is named only by `fileIds`. Only the assistant's own rows (generated media) are left out.
  */
-const attachmentTaint = (rows: ReadonlyArray<Pick<Doc<"messages">, "fileIds" | "message">>): DeviceTaintSource[] =>
+export const attachmentTaint = (rows: ReadonlyArray<Pick<Doc<"messages">, "fileIds" | "message">>): DeviceTaintSource[] =>
     rows.some((row) => (row.fileIds?.length ?? 0) > 0 && (row.message as { role?: unknown } | undefined)?.role !== "assistant") ? ["files"] : [];
 
 /**

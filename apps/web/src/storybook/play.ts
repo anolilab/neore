@@ -19,3 +19,57 @@ export const pressable = async (root: Pick<typeof screen, "findByRole" | "getByR
 
     return root.getByRole("button", { name });
 };
+
+/**
+ * Waits until the transitions on an element and inside it have ended: a toast fades in from `opacity: 0`, and a
+ * transition moves on only as the browser draws frames, which a loaded CI runner can hold back past any fixed wait. A
+ * transition that a newer style change replaces is cancelled rather than finished, so they are read again until none run.
+ */
+export const transitionsEnded = async (element: Element): Promise<void> => {
+    for (;;) {
+        const running = element.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSTransition);
+
+        if (running.length === 0) {
+            return;
+        }
+
+        await Promise.allSettled(running.map(async (animation) => await animation.finished));
+    }
+};
+
+/** How many times `animationsEnded` looks again for animations a newer style change started. */
+const MAX_ANIMATION_PASSES = 10;
+
+/**
+ * Like {@link transitionsEnded}, for a popup that fades in with a CSS animation (Base UI menus, tooltips) rather than a transition:
+ * every finite animation or transition under `element` is awaited, and read again until none run.
+ */
+export const animationsEnded = async (element: Element): Promise<void> => {
+    // A finished animation that holds its end state (`fill-mode: forwards`) is still returned, so only those that have not
+    // finished count, and the passes are capped: a bad state fails the story instead of freezing it.
+    for (let pass = 0; pass < MAX_ANIMATION_PASSES; pass += 1) {
+        const running = element
+            .getAnimations({ subtree: true })
+            .filter((animation) => animation.playState !== "finished" && animation.effect?.getComputedTiming().iterations !== Infinity);
+
+        if (running.length === 0) {
+            return;
+        }
+
+        await Promise.allSettled(running.map(async (animation) => await animation.finished));
+    }
+
+    throw new Error(`Animations under the element were still running after ${MAX_ANIMATION_PASSES} passes`);
+};
+
+/**
+ * Waits until a closing Base UI popup (a dialog) has played its exit animation. Once closed (`data-closed`), the popup
+ * stays mounted until its exit animations finish, and an animation moves on only as the browser draws frames, which a
+ * loaded CI runner can hold back past `waitFor`'s 1s default. Check that it is gone after this.
+ */
+export const exitAnimationEnded = async (popup: Element): Promise<void> => {
+    await waitFor(async () => {
+        await expect(popup).toHaveAttribute("data-closed");
+    });
+    await Promise.allSettled(popup.getAnimations().map(async (animation) => await animation.finished));
+};

@@ -37,6 +37,15 @@ vi.mock("@tanstack/react-router", () => {
     };
 });
 
+// The filter menu asks which side of the sidebar is on; the search does not depend on the session behind it.
+vi.mock("@/features/chat/shared/use-shared-threads", () => {
+    return {
+        useSharedView: () => {
+            return { canShow: false, isShared: false, setShared: vi.fn() };
+        },
+    };
+});
+
 // Backend-bound children the search does not depend on.
 vi.mock("@/features/chat/group/create-group-chat-button", () => {
     return {

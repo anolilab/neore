@@ -50,8 +50,11 @@ import type { FilterOp } from "@/features/settings/lib/trigger-filters";
 import env from "@/lib/env";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 
+import DeliverToSelect from "./deliver-to-select";
 import type { EventFormState, EventSource } from "./event-trigger-fields";
 import EventTriggerFields, { EMPTY_EVENT, eventFormFromSource, eventIsIncomplete, eventSourceFromForm, useDescribeEventSource } from "./event-trigger-fields";
+import type { PrecheckConfig, PrecheckFormState } from "./precheck-fields";
+import PrecheckFields, { EMPTY_PRECHECK, precheckFormFromRow, precheckFromForm, precheckIsIncomplete } from "./precheck-fields";
 import RotateWebhookSecretDialog from "./rotate-webhook-secret-dialog";
 import TriggerTypePicker from "./trigger-type-picker";
 import type { WebhookFormState } from "./webhook-trigger-fields";
@@ -85,6 +88,8 @@ interface TriggerFormData {
     inputTemplate: string;
     model: string;
     name: string;
+    /** A scheduled routine's "check first". */
+    precheck: PrecheckFormState;
     quietWhenEmpty: boolean;
     systemPrompt: string;
     timezone: string;
@@ -109,7 +114,9 @@ interface TriggerRow {
     botComputer: boolean;
     botId: string | null;
     createdAt: number;
+    createdBy: "agent" | null;
     cronExpression: string | null;
+    deliverTo: Id<"messengerConnections"> | null;
     description: string | null;
     enabled: boolean;
     eventSource: EventSource | null;
@@ -121,8 +128,10 @@ interface TriggerRow {
     model: string;
     name: string;
     nextTriggerAt: number | null;
+    precheck: PrecheckConfig | null;
     quietWhenEmpty: boolean;
     searchMode: string | null;
+    sourceThreadId: string | null;
     systemPrompt: string | null;
     timezone: string | null;
     triggerCount: number;
@@ -154,11 +163,24 @@ const EMPTY_FORM: TriggerFormData = {
     inputTemplate: "",
     model: "",
     name: "",
+    precheck: EMPTY_PRECHECK,
     quietWhenEmpty: false,
     systemPrompt: "",
     timezone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
     type: "schedule",
     webhook: EMPTY_WEBHOOK,
+};
+
+/**
+ * What the routine uses that it cannot also use with check first; the computer is named first. A computer flag the bot can no longer use is not
+ * one: its switch is hidden, so the owner could not turn it off (the server agrees, and drops the flag when the check is saved).
+ */
+const precheckConflict = (form: TriggerFormData, botHasComputer: boolean): "computer" | "quiet" | undefined => {
+    if (form.botComputer && botHasComputer) {
+        return "computer";
+    }
+
+    return form.quietWhenEmpty ? "quiet" : undefined;
 };
 
 /**
@@ -189,6 +211,8 @@ const EXECUTION_STATUS_LABELS: Partial<Record<string, MessageDescriptor>> = {
 // ─── Shared Trigger Form ────────────────────────────────────────────────────
 
 interface TriggerFormProps {
+    /** An existing routine's id and current "deliver to" choice; the control is saved on change, so a new routine has none. */
+    delivery?: { triggerId: Id<"triggers">; value: Id<"messengerConnections"> | null };
     formData: TriggerFormData;
     /** Drawn as a row of the box it is in (an edit in the trigger list), not as a box of its own. */
     inline?: boolean;
@@ -201,7 +225,7 @@ interface TriggerFormProps {
     title: string;
 }
 
-const TriggerForm: FC<TriggerFormProps> = ({ formData, inline = false, isPending, onCancel, onChange, onSubmit, isExisting = false, title }) => {
+const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false, isPending, onCancel, onChange, onSubmit, isExisting = false, title }) => {
     // Generated ids: the create and edit forms can be open together, and fixed ids would make their labels ambiguous.
     const botPickerId = useId();
     const botComputerId = useId();
@@ -259,11 +283,16 @@ const TriggerForm: FC<TriggerFormProps> = ({ formData, inline = false, isPending
                     control={
                         <Switch
                             checked={formData.botComputer}
+                            disabled={formData.precheck.enabled && !formData.botComputer}
                             id={botComputerId}
                             onCheckedChange={(checked: boolean) => onChange({ ...formData, botComputer: checked })}
                         />
                     }
-                    description={t`Scheduled runs can run shell commands and edit files on the bot's computer, unless you turn those tools off in your tool settings.`}
+                    description={
+                        formData.precheck.enabled && !formData.botComputer
+                            ? t`A routine that checks first cannot use the bot's computer: text from a page or a shared thread must never drive a shell.`
+                            : t`Scheduled runs can run shell commands and edit files on the bot's computer, unless you turn those tools off in your tool settings.`
+                    }
                     htmlFor={botComputerId}
                     title={t`Let the bot use its computer`}
                 />
@@ -273,15 +302,22 @@ const TriggerForm: FC<TriggerFormProps> = ({ formData, inline = false, isPending
                     control={
                         <Switch
                             checked={formData.quietWhenEmpty}
+                            disabled={formData.precheck.enabled && !formData.quietWhenEmpty}
                             id={quietId}
                             onCheckedChange={(checked: boolean) => onChange({ ...formData, quietWhenEmpty: checked })}
                         />
                     }
-                    description={t`Skips a run when your workspace has had no new activity since the routine last posted. A skipped run creates no chat and sends no notification.`}
+                    description={
+                        formData.precheck.enabled && !formData.quietWhenEmpty
+                            ? t`A routine that checks first cannot also be quiet: its sources already decide when it runs.`
+                            : t`Skips a run when your workspace has had no new activity since the routine last posted. A skipped run creates no chat and sends no notification.`
+                    }
                     htmlFor={quietId}
                     title={t`Only post when there is something to report`}
                 />
             )}
+
+            {delivery && <DeliverToSelect kind="trigger" triggerId={delivery.triggerId} value={delivery.value} />}
 
             <SettingsRow htmlFor="trigger-desc" title={t`Description (optional)`}>
                 <Input
@@ -329,6 +365,14 @@ const TriggerForm: FC<TriggerFormProps> = ({ formData, inline = false, isPending
                             value={formData.timezone}
                         />
                     </SettingsRow>
+                    <PrecheckFields
+                        conflict={precheckConflict(
+                            formData,
+                            bots.some((bot) => bot._id === formData.botId && bot.computerEnabled),
+                        )}
+                        onChange={(precheck) => onChange({ ...formData, precheck })}
+                        precheck={formData.precheck}
+                    />
                 </>
             )}
 
@@ -389,6 +433,7 @@ const TriggerForm: FC<TriggerFormProps> = ({ formData, inline = false, isPending
                         isPending ||
                         !formData.name.trim() ||
                         (formData.type === "event" && eventIsIncomplete(formData.event)) ||
+                        (formData.type === "schedule" && precheckIsIncomplete(formData.precheck)) ||
                         (formData.type === "webhook" && webhookHasIncompleteFilters(formData.webhook))
                     }
                     onClick={onSubmit}
@@ -540,6 +585,7 @@ const TriggerSettings: FC = () => {
                 inputTemplate: formData.inputTemplate || undefined,
                 model: formData.model || "anthropic/claude-sonnet-4-20250514",
                 name: formData.name,
+                precheck: formData.type === "schedule" ? precheckFromForm(formData.precheck) : undefined,
                 quietWhenEmpty: formData.quietWhenEmpty || undefined,
                 systemPrompt: formData.systemPrompt || undefined,
                 timezone: formData.type === "schedule" ? formData.timezone.trim() || undefined : undefined,
@@ -582,6 +628,8 @@ const TriggerSettings: FC = () => {
                 inputTemplate: editFormData.inputTemplate,
                 model: editFormData.model || undefined,
                 name: editFormData.name,
+                // `null` switches the check off and forgets where it last looked; the form always carries the stored option.
+                precheck: editFormData.type === "schedule" ? (precheckFromForm(editFormData.precheck) ?? null) : undefined,
                 quietWhenEmpty,
                 systemPrompt: editFormData.systemPrompt || undefined,
                 // Sent only when the user changed it: a zone sent with a rename would move a run time the row never had a zone for. Clearing it means UTC.
@@ -703,6 +751,7 @@ const TriggerSettings: FC = () => {
             inputTemplate: trigger.inputTemplate ?? "",
             model: trigger.model,
             name: trigger.name,
+            precheck: precheckFormFromRow(trigger.precheck),
             quietWhenEmpty: trigger.quietWhenEmpty,
             systemPrompt: trigger.systemPrompt ?? "",
             timezone: zone,
@@ -805,6 +854,7 @@ const TriggerSettings: FC = () => {
                             if (isEditing) {
                                 return (
                                     <TriggerForm
+                                        delivery={{ triggerId: trigger._id, value: trigger.deliverTo }}
                                         formData={editFormData}
                                         inline
                                         isExisting
@@ -836,6 +886,9 @@ const TriggerSettings: FC = () => {
                                                 )}
                                             </div>
                                             {trigger.description && <p className="text-muted-foreground mt-0.5 text-sm">{trigger.description}</p>}
+                                            {trigger.createdBy === "agent" && (
+                                                <p className="text-muted-foreground mt-0.5 text-xs">{t`Set up by the assistant, with your approval`}</p>
+                                            )}
 
                                             <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
                                                 {trigger.cronExpression && (

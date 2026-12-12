@@ -394,7 +394,8 @@ const d1Facade = (tables: Record<string, Record<string, unknown>[]>) => {
 
     const read = (id: string) => rows.get(id)?.row;
 
-    return { context: { db }, read, remaining };
+    // A scheduler, for the pruning a deleted membership schedules with its transaction.
+    return { context: { db, scheduler: { runAfter: async () => "job" } }, read, remaining };
 };
 
 const drainHandler = async (step: unknown, context: object, args: Record<string, string>): Promise<void> => {

@@ -53,7 +53,7 @@ import {
     Users,
 } from "lucide-react";
 import type { FC } from "react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
@@ -61,6 +61,8 @@ import { DEFAULT_PAGINATION_OPTS } from "@/features/chat/core/constants/query-op
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import type { ThreadLockMode } from "@/features/chat/lock/thread-lock-dialog";
 import { ThreadLockDialog } from "@/features/chat/lock/thread-lock-dialog";
+import { opensWithNavigation } from "@/features/chat/split/open-route";
+import { openThreadIds } from "@/features/chat/split/split-layout";
 import type { PaneOpenResult } from "@/features/chat/split/split-layout-store";
 import { openThreadInSplitView, useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
 import { useChatHasDraft } from "@/features/chat/split/use-chat-has-draft";
@@ -84,7 +86,7 @@ import { useConfirmBeforeDelete } from "./hooks/use-confirm-before-delete";
 import useMinuteClock from "./hooks/use-minute-clock";
 import { useThreadStateActions } from "./hooks/use-thread-state-actions";
 import type { Elapsed } from "./lib/elapsed";
-import { describeElapsed } from "./lib/elapsed";
+import { describeElapsed, lastActivityAt } from "./lib/elapsed";
 import { releaseBlinkWindow } from "./lib/needs-you-blink";
 import { hasUnreadReply, isSnoozed } from "./lib/thread-state-rules";
 import MessageSearchMatches from "./message-search-matches";
@@ -92,6 +94,7 @@ import SortableThreadItem from "./sortable-thread-item";
 import { selectSetShowManageTagsDialog, useThreadListUIStore } from "./stores/thread-list-ui-store";
 import { isThreadLocked } from "./thread-lock";
 import ThreadOptionsMenu from "./thread-options-menu";
+import ThreadParticipantsMark, { useSharedWithLabel } from "./thread-participants";
 import ThreadStatusIcon, { NEEDS_YOU_TEXT_CLASS } from "./thread-status-icon";
 import type { BranchNode, LoadingStates } from "./types";
 
@@ -293,6 +296,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const isUnlocked = isLocked && unlockProof !== undefined;
     // A locked chat shows no title: the list never has one for it.
     const displayTitle = isLocked ? t`Locked chat` : node.title;
+    const pullRequestNumber = node.linkedPullRequest?.number;
     // The row actions repeat for every thread, so each name carries the thread it acts on.
     const named = (action: string) => t`${action}: ${displayTitle}`;
     // Read after mount: the shell exists only in the browser, and the server render must match the first client render.
@@ -312,8 +316,8 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const isTransitioningRef = useRef(false);
 
     const splitViewEnabled = useUIStateStore((state) => state.preferences.splitViewEnabled === true);
-    // A boolean selector, so a row re-renders only when its own chat enters or leaves the panes.
-    const isOpenInSplit = useSplitLayoutStore((state) => splitViewEnabled && state.layout.panes.includes(node.threadId));
+    // A boolean selector, so a row re-renders only when its own chat enters or leaves the open tabs (all are visible in the strips).
+    const isOpenInSplit = useSplitLayoutStore((state) => splitViewEnabled && openThreadIds(state.layout).includes(node.threadId));
     // Unsent text only matters where panes park it; with the split view off the single chat is untouched.
     const hasDraft = useChatHasDraft(node.threadId) && splitViewEnabled;
     // On a page with no chat open there is no split view to add a pane to: the chat opens as the page's own, then.
@@ -335,7 +339,9 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
             }
 
             // Read at the click, not subscribed to: only this handler needs to know whether a chat is open.
-            if (result === undefined || !CHAT_THREAD_PATH_RE.test(router.state.location.pathname)) {
+            const routed = CHAT_THREAD_PATH_RE.exec(router.state.location.pathname)?.[1];
+
+            if (opensWithNavigation(result, routed, node.threadId)) {
                 await router.navigate({ params: { threadId: node.threadId }, search: {}, to: "/chat/$threadId" });
             }
         };
@@ -345,7 +351,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const hasChildren = node?.children?.length > 0;
     const isComparisonParent = hasChildren && node.children?.some((child: any) => child.branchType === "comparison");
     const isExpanded = expandedThreads.has(node.threadId);
-    const isRootThread = node?.depth === 0;
+    const isRootThread = node?.depth === 0 && node.linkedChild !== true;
 
     const isPinning = loadingStates.pinning.has(node.threadId);
     const isDeleting = loadingStates.deleting.has(node.threadId);
@@ -722,8 +728,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         threadId: node.threadId,
     };
 
-    // The latest of the reply, the update and the creation, as the sections sort by (`derived-sections.ts`).
-    const lastActiveAt = Math.max(node.lastReplyAt ?? 0, node.updatedAt ?? 0, node.createdAt);
+    const lastActiveAt = lastActivityAt(node);
     // Drawn twice, one copy hidden: in the hover-only action strip, and in the row's flow on a touch screen.
     const renderStopButton = (className: string) =>
         isStreaming &&
@@ -759,6 +764,9 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 </Tooltip>
             </span>
         );
+    const sharedWith = useSharedWithLabel(node.participants);
+    const sharedWithId = useId();
+    const pullRequestBadgeId = useId();
     const timeLabel = formatElapsed(describeElapsed(lastActiveAt, clock));
     const isArchived = node.status === "archived";
     const hasTags = node.tags !== undefined && node.tags.length > 0;
@@ -857,7 +865,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
             // A pointer shortcut: keyboard users reach the title link (and the row's buttons), so the row takes no role.
             role="presentation"
         >
-            {!isDeleting && !loadingStates.reordering && !isSelectionMode && (
+            {!isDeleting && !loadingStates.reordering && !isSelectionMode && node.linkedPullRequest === undefined && (
                 <div
                     aria-label={named(t`Reorder`)}
                     // A 24 px tall target at the card's left edge; its icon sits in the card's padding, so the text does not move.
@@ -906,6 +914,12 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                 ) : (
                                     // The title is the row's keyboard target: the row itself holds no role, so the link is what Tab reaches.
                                     <Link
+                                        // The pull request a search named tells apart chats linked to the same number in different repositories.
+                                        aria-describedby={
+                                            [node.linkedPullRequest && pullRequestBadgeId, sharedWith !== undefined && sharedWithId]
+                                                .filter(Boolean)
+                                                .join(" ") || undefined
+                                        }
                                         className={cn(
                                             "focus-visible:ring-ring truncate rounded-sm focus-visible:ring-2 focus-visible:outline-none",
                                             isUnread && "font-medium",
@@ -916,6 +930,12 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                     >
                                         {displayTitle}
                                     </Link>
+                                )}
+                                {node.linkedPullRequest && (
+                                    <span className="text-muted-foreground shrink-0 text-xs" id={pullRequestBadgeId} title={node.linkedPullRequest.repository}>
+                                        {t`PR #${pullRequestNumber}`}
+                                        <span className="sr-only">{` ${node.linkedPullRequest.repository}`}</span>
+                                    </span>
                                 )}
                                 {isOpenInSplit && (
                                     <span
@@ -930,12 +950,20 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     />
                     <TooltipContent className="max-w-xs" side="right">
                         <p className="break-words">{displayTitle}</p>
+                        {sharedWith !== undefined && <p className="text-muted-foreground mt-1 text-xs">{sharedWith}</p>}
                         {isStreaming && <p className="text-muted-foreground mt-1 text-xs">{t`Streaming...`}</p>}
                         {isFailed && <p className="text-destructive mt-1 text-xs">{t`Response failed - try again`}</p>}
                         {needsYou === "approval" && <p className="mt-1 text-xs">{t`Waiting for your approval`}</p>}
                         {needsYou === "question" && <p className="mt-1 text-xs">{t`Waiting for your answer`}</p>}
                     </TooltipContent>
                 </Tooltip>
+
+                {/* Who a shared chat is with, read with the title link: the people mark sits in the strip that hides while the row is focused. */}
+                {sharedWith !== undefined && (
+                    <span className="sr-only" id={sharedWithId}>
+                        {sharedWith}
+                    </span>
+                )}
 
                 {/* Always mounted, so a thread that starts waiting is announced to a user whose focus is elsewhere. */}
                 <span className="sr-only" role="status">
@@ -945,6 +973,9 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
 
                 {/* The time and marks give way to the action strip while the row is hovered, focused or has a menu open. */}
                 <span className="flex shrink-0 items-center gap-1.5 group-focus-within/action-item:invisible group-hover/action-item:invisible group-has-[[data-popup-open]]/action-item:invisible [@media(hover:none)]:group-focus-within/action-item:visible [@media(hover:none)]:group-hover/action-item:visible">
+                    {node.participants !== undefined && sharedWith !== undefined && (
+                        <ThreadParticipantsMark label={sharedWith} participants={node.participants} />
+                    )}
                     {needsYou !== undefined && (
                         <span className={cn("text-[11.5px] font-medium", NEEDS_YOU_TEXT_CLASS)}>{needsYou === "approval" ? t`Approval` : t`Question`}</span>
                     )}

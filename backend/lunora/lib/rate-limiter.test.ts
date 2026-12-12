@@ -202,14 +202,17 @@ describe("checkRateLimit", () => {
     it("fails closed by default when the limiter itself fails", async () => {
         vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-        await expect(checkRateLimit(failing as never, "messenger/connection:free")).resolves.toEqual({ ok: false });
-        await expect(checkRateLimit(failing as never, "messenger/connection:free", { throws: true })).resolves.toEqual({ ok: false });
+        await expect(checkRateLimit(failing as never, "messenger/connection:free")).resolves.toEqual({ limiterFailed: true, ok: false });
+        await expect(checkRateLimit(failing as never, "messenger/connection:free", { throws: true })).resolves.toEqual({ limiterFailed: true, ok: false });
     });
 
     it("fails open when asked to", async () => {
         vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-        await expect(checkRateLimit(failing as never, "messenger/connection:free", { failMode: "open", throws: false })).resolves.toEqual({ ok: true });
+        await expect(checkRateLimit(failing as never, "messenger/connection:free", { failMode: "open", throws: false })).resolves.toEqual({
+            limiterFailed: true,
+            ok: true,
+        });
     });
 
     it("still rejects a request that is over the limit", async () => {

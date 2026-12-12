@@ -17,12 +17,13 @@ const { enqueued, modelState, registry } = vi.hoisted(() => {
         modelState: {
             builtAgents: 0,
             groupConfig: null as unknown,
+            learnedSkills: false,
             mcpLabels: {} as Record<string, { serverName: string; toolName: string }>,
             memory: false,
             model: undefined as unknown,
             optOut: false,
             prefsFail: false,
-            prefsReads: [] as { shardKey: string; userId: string }[],
+            prefsReads: [] as { organizationId?: string; shardKey: string; userId: string }[],
             /** The tools the run may call again after a death inside one. */
             repeatable: [] as string[],
             /** Calls of the tools that never return (`look`, `act`): a death inside them. */
@@ -58,8 +59,12 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 // The person's own shard answers their preferences: the harness is one database, so the read is faked, and its target is recorded.
 vi.mock("../lib/cross-shard", () => {
     return {
-        callOnShard: vi.fn(async (_reference: unknown, args: { userId: string }, options: { shardKey: string }) => {
-            modelState.prefsReads.push({ shardKey: options.shardKey, userId: args.userId });
+        callOnShard: vi.fn(async (_reference: unknown, args: { organizationId?: string; userId: string }, options: { shardKey: string }) => {
+            modelState.prefsReads.push({
+                ...(args.organizationId && { organizationId: args.organizationId }),
+                shardKey: options.shardKey,
+                userId: args.userId,
+            });
 
             if (modelState.prefsFail) {
                 throw new Error("shard unreachable");
@@ -108,6 +113,7 @@ vi.mock("./lib/agent-run", async (importOriginal) => {
                 memoryEnabled: modelState.memory,
                 prefs: {
                     language: undefined,
+                    learnedSkillsEnabled: modelState.learnedSkills,
                     location: undefined,
                     personalization: undefined,
                     timezone: "Europe/Berlin",
@@ -263,6 +269,7 @@ beforeEach(async () => {
     modelState.optOut = false;
     modelState.toolCalls = 0;
     modelState.memory = false;
+    modelState.learnedSkills = false;
     modelState.mcpLabels = {};
     vi.mocked(afterRun).mockClear();
     modelState.prefsFail = false;
@@ -520,6 +527,21 @@ describe("a run whose worker dies mid-step", () => {
         expect(state.threadStatus).toBe("active");
         expect(state.interruptions).toBe(1);
         expect(scheduleReplyUsage).toHaveBeenCalledOnce();
+    });
+
+    it("offers no learned-procedure capture from the resumed invocation: it holds only its own steers", async () => {
+        modelState.learnedSkills = true;
+        await startRunThatDiesInStepTwo();
+        await patchStream({ beatAt: deadBeat() });
+        await inspect();
+
+        const { pause } = await readState();
+
+        modelState.model = scriptedModel([textStep("All done.")]);
+        vi.mocked(afterRun).mockClear();
+        await run({ resume: pause!.id });
+
+        expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).toMatchObject({ learnedSkills: false });
     });
 
     it("fails the fourth interruption with a visible error", async () => {
@@ -802,6 +824,14 @@ describe("a run the watchdog reads wrongly", () => {
         expect(await inspect()).toStrictEqual({ kind: "gone" });
         expect(enqueued).toHaveLength(0);
         expect(stream.replyContext).toMatchObject({ timeZone: "Europe/Berlin" });
+    });
+
+    it("reads the person's opt-out under the organization the thread is filed under", async () => {
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", ids.threadId, { organizationId: "org-1" }));
+        // The preference is read before the first model call, so a run that completes shows it.
+        await run();
+
+        expect(modelState.prefsReads).toStrictEqual([{ organizationId: "org-1", shardKey: OWNER, userId: OWNER }]);
     });
 
     it("moves the stream's expiry with the beat, but never past the invocation's ceiling", async () => {

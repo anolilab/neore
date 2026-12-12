@@ -70,10 +70,14 @@ jobs:
               with:
                   token: "${{ github.token }}"
                   filters: ".github/file-filters.yml"
+    # One job for the checks that need no generated code and no build, so the
+    # workspace is installed once. No job-level `if:`: formatting and the secret
+    # scan also cover docs-only changes; only the oxlint steps skip them.
     format-and-secrets:
-        name: "oxfmt and secret scan"
+        name: "oxfmt, oxlint and secret scan"
+        needs: "files-changed"
         runs-on: "ubuntu-24.04"
-        timeout-minutes: 20
+        timeout-minutes: 30
         permissions:
             contents: "read"
         steps:
@@ -99,16 +103,9 @@ jobs:
                   node-version: "24.22.1"
                   npm-version: "11"
                   skip-playwright: "true"
-            - name: "Generate the Lunora backend code"
-              env:
-                  NODE_OPTIONS: "--max-old-space-size=4096"
-              run: "pnpm --filter @neore/backend run codegen"
 
-            - name: "Check the schema baseline is committed"
-              env:
-                  NODE_OPTIONS: "--max-old-space-size=4096"
-              run: "pnpm --filter @neore/backend run check:schema-baseline"
-
+            # Formatting and the secret scan run first, so a lint failure below
+            # cannot hide their results.
             - name: "Check formatting"
               shell: "bash"
               run: "pnpm lint:oxfmt"
@@ -117,6 +114,32 @@ jobs:
               shell: "bash"
               run: "pnpm vis secrets"
 
+            # oxlint enforces only what ESLint enforces (`.oxlintrc.json` is generated
+            # from ESLint's config by `pnpm lint:oxlint:sync`), so it gates like ESLint
+            # does. It runs before the schema baseline check, which writes
+            # `backend/lunora/_generated`: that folder is gitignored, so oxlint never
+            # needs it.
+            # A rule ESLint turned off for some files but the committed config still
+            # enforces would fail here on code ESLint accepts.
+            - name: "Check that .oxlintrc.json matches ESLint's config"
+              if: "github.event_name == 'merge_group' || needs.files-changed.outputs.code == 'true'"
+              shell: "bash"
+              run: |
+                  pnpm run lint:oxlint:sync
+                  git diff --exit-code .oxlintrc.json || { echo "::error::.oxlintrc.json is stale: run pnpm lint:oxlint:sync and commit it"; exit 1; }
+
+            - name: "oxlint"
+              if: "github.event_name == 'merge_group' || needs.files-changed.outputs.code == 'true'"
+              shell: "bash"
+              run: "pnpm run lint:oxlint"
+
+            # `lunora prepare` writes the generated code itself, so no separate
+            # codegen step is needed before this check.
+            - name: "Check the schema baseline is committed"
+              env:
+                  NODE_OPTIONS: "--max-old-space-size=4096"
+              run: "pnpm --filter @neore/backend run check:schema-baseline"
+
             # `alchemy.run.ts` runs under `tsx`, which strips types unchecked, and
             # belongs to no workspace project, so neither `vis run lint:types` nor
             # any project's eslint reaches it. Needs no build: everything it
@@ -124,52 +147,6 @@ jobs:
             - name: "Check the deploy script"
               shell: "bash"
               run: "pnpm run lint:types:deploy && pnpm run lint:eslint:deploy"
-
-    # oxlint enforces only what ESLint enforces (`.oxlintrc.json` is generated from
-    # ESLint's config by `pnpm lint:oxlint:sync`), so it gates like ESLint does.
-    oxlint:
-        name: "oxlint"
-        needs: "files-changed"
-        if: "github.event_name == 'merge_group' || needs.files-changed.outputs.code == 'true'"
-        runs-on: "ubuntu-24.04"
-        timeout-minutes: 30
-        permissions:
-            contents: "read"
-        steps:
-            - name: "Harden Runner"
-              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
-              with:
-                  egress-policy: "audit"
-
-            - name: "Git checkout"
-              uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
-              with:
-                  persist-credentials: false
-
-            - name: "Setup resources and environment"
-              id: "setup"
-              uses: "anolilab/workflows/step/setup@1f3a7f7e561f7690fe19dea5d2ed225def53c908" # v26.0.6
-              with:
-                  enable-nx-cache: "false" # no Nx in this repo: the cache never hits
-                  node-version: "24.22.1"
-                  npm-version: "11"
-                  skip-playwright: "true"
-            - name: "Generate the Lunora backend code"
-              env:
-                  NODE_OPTIONS: "--max-old-space-size=4096"
-              run: "pnpm --filter @neore/backend run codegen"
-
-            # A rule ESLint turned off for some files but the committed config still
-            # enforces would fail here on code ESLint accepts.
-            - name: "Check that .oxlintrc.json matches ESLint's config"
-              shell: "bash"
-              run: |
-                  pnpm run lint:oxlint:sync
-                  git diff --exit-code .oxlintrc.json || { echo "::error::.oxlintrc.json is stale: run pnpm lint:oxlint:sync and commit it"; exit 1; }
-
-            - name: "oxlint"
-              shell: "bash"
-              run: "pnpm run lint:oxlint"
 
     types:
         name: "Types"
@@ -290,7 +267,7 @@ jobs:
     # `if:` reports success, so the gate must run when a need fails.
     lint-required-check:
         name: "Check Lint"
-        needs: ["lint", "files-changed", "format-and-secrets", "oxlint", "types", "eslint", "actionlint"]
+        needs: ["lint", "files-changed", "format-and-secrets", "types", "eslint", "actionlint"]
         if: "always()"
         runs-on: "ubuntu-24.04"
         timeout-minutes: 5

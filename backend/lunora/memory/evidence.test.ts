@@ -324,6 +324,30 @@ describe(factEvidence, () => {
         expect(evidenceQuote("I work in academia and love osmosis", "I work in academia and love osmosis")).toBe("I work in academia and love osmosis");
     });
 
+    it("quotes no health word split by a hyphen or other punctuation inside it, and keeps ordinary hyphenated words", () => {
+        expect.assertions(2);
+
+        expect(
+            ["I have di-abetes", "my a-sthma is back", "I have di\u{2011}abetes", "my di_abetes", "dia\u{00B7}betes again", "di-\u{200B}abetes"].map((text) =>
+                evidenceQuote(text, text),
+            ),
+        ).toStrictEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
+
+        // A full stop joins no word: a site or a library name keeps its quote.
+        const ordinary = [
+            "I love anti-aging creams",
+            "I prefer e-mail",
+            "I had a check-up",
+            "I care about well-being",
+            "a follow-up with co-workers",
+            "state-of-the-art T-shirts",
+            "I run https://habit.is",
+            "I build apps in node.js",
+        ];
+
+        expect(ordinary.map((text) => evidenceQuote(text, text))).toStrictEqual(ordinary);
+    });
+
     it("dates a quote by when its words were sent, not by when the job ran", () => {
         expect.assertions(5);
 

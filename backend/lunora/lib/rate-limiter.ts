@@ -70,6 +70,8 @@ export const RATE_LIMIT_CONFIGS = {
     "admin/cleanup:free": Ratelimit.fixedWindow(5, HOUR),
 
     "admin/cleanup:premium": Ratelimit.fixedWindow(10, HOUR),
+    // `POST /admin/memory-vector-scope-check`, per client IP and charged before the token check, like `admin/seedInvitations`.
+    "admin/memoryVectorScopeCheck": Ratelimit.fixedWindow(10, 15 * MINUTE),
     // Admin reads: dashboards and lists.
     "admin/read:free": Ratelimit.fixedWindow(60, MINUTE),
     "admin/read:premium": Ratelimit.fixedWindow(120, MINUTE),
@@ -372,6 +374,11 @@ export const RATE_LIMIT_CONFIGS = {
     // chat or a bot open to many senders shares one owner's key and one budget.
     "messenger/connection:free": Ratelimit.fixedWindow(60, HOUR),
     "messenger/connection:premium": Ratelimit.fixedWindow(300, HOUR),
+    // Announcements of finished runs into the owner's own paired chat (`notifications/messenger-delivery.ts`): one cap per
+    // owner across every routine and task. A safety cap, not a plan limit: both tiers are the same, and the settle path
+    // (no session) always checks the free key.
+    "messenger/delivery:free": Ratelimit.fixedWindow(30, HOUR),
+    "messenger/delivery:premium": Ratelimit.fixedWindow(30, HOUR),
     "messenger/disconnect:free": Ratelimit.fixedWindow(10, MINUTE),
     "messenger/disconnect:premium": Ratelimit.fixedWindow(30, MINUTE),
     // Per-platform-sender inbound message cap. Bot owner pays the LLM bill,
@@ -463,20 +470,23 @@ export const RATE_LIMIT_CONFIGS = {
     "pins/delete:premium": Ratelimit.fixedWindow(60, MINUTE),
     "pins/update:free": Ratelimit.fixedWindow(30, MINUTE),
     "pins/update:premium": Ratelimit.fixedWindow(100, MINUTE),
-    premium: Ratelimit.tokenBucket(100, 10 * SECOND, 100),
+    // Installing or updating a plugin: five an hour per person. Repair is not under this limit, so it always makes progress.
+    "plugins/install:free": Ratelimit.fixedWindow(5, HOUR),
 
+    "plugins/install:premium": Ratelimit.fixedWindow(5, HOUR),
+
+    premium: Ratelimit.tokenBucket(100, 10 * SECOND, 100),
     // Project limits
     "project/create:free": Ratelimit.fixedWindow(5, MINUTE),
-
     "project/create:premium": Ratelimit.fixedWindow(20, MINUTE),
     "project/member:free": Ratelimit.fixedWindow(10, MINUTE),
+
     "project/member:premium": Ratelimit.fixedWindow(30, MINUTE),
     "project/update:free": Ratelimit.fixedWindow(20, MINUTE),
 
     "project/update:premium": Ratelimit.fixedWindow(60, MINUTE),
     // Projects (plural) aliases used by projects/functions.ts
     "projects/create:free": Ratelimit.fixedWindow(5, MINUTE),
-
     "projects/create:premium": Ratelimit.fixedWindow(20, MINUTE),
     "projects/delete:free": Ratelimit.fixedWindow(5, MINUTE),
     "projects/delete:premium": Ratelimit.fixedWindow(15, MINUTE),
@@ -484,9 +494,9 @@ export const RATE_LIMIT_CONFIGS = {
     "projects/update:premium": Ratelimit.fixedWindow(60, MINUTE),
     // Prompts limits
     "prompts/create:free": Ratelimit.fixedWindow(10, MINUTE),
+
     "prompts/create:premium": Ratelimit.fixedWindow(30, MINUTE),
     "prompts/delete:free": Ratelimit.fixedWindow(10, MINUTE),
-
     "prompts/delete:premium": Ratelimit.fixedWindow(30, MINUTE),
     "prompts/update:free": Ratelimit.fixedWindow(20, MINUTE),
     "prompts/update:premium": Ratelimit.fixedWindow(60, MINUTE),
@@ -511,10 +521,10 @@ export const RATE_LIMIT_CONFIGS = {
     "sandbox/execute:public": Ratelimit.fixedWindow(5, HOUR),
     // Scraper limits (admin only)
     scraper: Ratelimit.fixedWindow(10, MINUTE),
+
     // Settings are written on every toggle and autosave; a loop of them is abuse, not use.
     "settings/update:free": Ratelimit.fixedWindow(60, MINUTE),
     "settings/update:premium": Ratelimit.fixedWindow(180, MINUTE),
-
     "share/view:free": Ratelimit.fixedWindow(600, MINUTE),
     "share/view:premium": Ratelimit.fixedWindow(600, MINUTE),
     // Public share views (`getPublicThread`, `getPublicPage`, `getPublicWorkflow`),
@@ -528,6 +538,7 @@ export const RATE_LIMIT_CONFIGS = {
     "sharing/create:free": Ratelimit.fixedWindow(5, MINUTE),
     "sharing/create:premium": Ratelimit.fixedWindow(15, MINUTE),
     "sharing/update:free": Ratelimit.fixedWindow(10, MINUTE),
+
     "sharing/update:premium": Ratelimit.fixedWindow(30, MINUTE),
     // Skills limits — mirror the prompts CRUD shape; `invoke` is closer to a chat
     // action, so it gets a token bucket rather than a fixed window.
@@ -542,7 +553,6 @@ export const RATE_LIMIT_CONFIGS = {
     // conversation takes several — its own budget, so building one agent does
     // not starve the prompt optimizer's `chat/promptImprovement`.
     "skills/builder:free": Ratelimit.tokenBucket(10, MINUTE, 20),
-
     "skills/builder:premium": Ratelimit.tokenBucket(30, MINUTE, 60),
     // Exporting, previewing and importing a team bundle (`skills/bundle.ts`). The creates an import makes are
     // charged to their own families (`skills/create`, `triggers/create`, `chat/create`); this one only bounds the
@@ -552,15 +562,19 @@ export const RATE_LIMIT_CONFIGS = {
     "skills/create:free": Ratelimit.fixedWindow(10, MINUTE),
     "skills/create:premium": Ratelimit.fixedWindow(30, MINUTE),
     "skills/delete:free": Ratelimit.fixedWindow(10, MINUTE),
-
     "skills/delete:premium": Ratelimit.fixedWindow(30, MINUTE),
-
     // Reading a SKILL.md from a pasted link (`skills/io.ts#fetchSkillFromUrl`): one outbound request per
     // call, and a miss costs one too, so it must not eat the budget of the import that follows.
     "skills/fetch:free": Ratelimit.fixedWindow(10, MINUTE),
+
     "skills/fetch:premium": Ratelimit.fixedWindow(30, MINUTE),
+
     "skills/invoke:free": Ratelimit.tokenBucket(30, MINUTE, 50),
     "skills/invoke:premium": Ratelimit.tokenBucket(100, MINUTE, 200),
+    // Learned procedures the assistant drafts after a run (`skills/learned-capture.ts`): one utility-model call each, taken before
+    // the call, so a busy day never drafts more than this.
+    "skills/learnedDraft:free": Ratelimit.fixedWindow(5, DAY),
+    "skills/learnedDraft:premium": Ratelimit.fixedWindow(5, DAY),
     "skills/update:free": Ratelimit.fixedWindow(20, MINUTE),
 
     "skills/update:premium": Ratelimit.fixedWindow(60, MINUTE),
@@ -648,11 +662,14 @@ export const RATE_LIMIT_CONFIGS = {
     // The command palette's search by meaning: each call embeds the query, and the palette sends one per pause in typing.
     "threads/meaning:free": Ratelimit.fixedWindow(30, MINUTE),
     "threads/meaning:premium": Ratelimit.fixedWindow(120, MINUTE),
-    // Trigger limits
     "triggers/create:free": Ratelimit.fixedWindow(5, MINUTE),
     "triggers/create:premium": Ratelimit.fixedWindow(20, MINUTE),
     "triggers/delete:free": Ratelimit.fixedWindow(5, MINUTE),
     "triggers/delete:premium": Ratelimit.fixedWindow(15, MINUTE),
+    // Trigger limits
+    // The utility-model call of a routine's "check first" gate (`triggers/precheck.ts`): free to the person, so it is bounded
+    // by a day's cap instead. Untiered; a routine over it runs its agent as if the gate were off.
+    "triggers/precheck-model": Ratelimit.fixedWindow(50, DAY),
     "triggers/update:free": Ratelimit.fixedWindow(10, MINUTE),
     "triggers/update:premium": Ratelimit.fixedWindow(30, MINUTE),
     // Inbound webhook deliveries per trigger (unauthenticated until the HMAC check).
@@ -1061,6 +1078,8 @@ export const rateLimitGuard = async (
 };
 
 export interface RateLimitResponse {
+    /** Set when the limiter itself failed (its storage), not when the limit was reached: `ok` then follows `failMode`. */
+    limiterFailed?: boolean;
     ok: boolean;
     remaining?: number;
     resetTime?: number;
@@ -1173,7 +1192,7 @@ export const checkRateLimit = async (
 
         console.error(`[rate-limit] check failed ${failMode}`, { error, operation });
 
-        return { ok: failMode === "open" };
+        return { limiterFailed: true, ok: failMode === "open" };
     }
 };
 

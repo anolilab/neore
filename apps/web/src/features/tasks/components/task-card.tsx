@@ -59,6 +59,7 @@ const TaskCard = ({
             </div>
 
             <ul className="text-muted-foreground space-y-1 text-xs">
+                {task.createdBy === "agent" && <li>{t`Set up by the assistant, with your approval`}</li>}
                 {parentTitle && (
                     <li className="flex items-center gap-1">
                         <GitBranch aria-hidden className="size-3" />

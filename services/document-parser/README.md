@@ -99,6 +99,7 @@ pnpm lint:oxfmt   # from the repository root: formatting is checked repo-wide
 the **built** module, so build first (`vis run test --projects=document-parser` does that through
 the target's `dependsOn`; the package script alone does not). `test/fixtures/` holds the sample PDF, DOCX, PPTX and XLSX files.
 
-The module is about 14.4 MiB uncompressed against Cloudflare's 64 MiB cap. Keep
-`crate-type = ["cdylib"]` only; adding `rlib` grew it by 2.8 MiB. Deploys belong
-to CI (Alchemy); do not run `pnpm deploy`.
+The module is about 20 MiB uncompressed (7.5 MiB gzipped) against Cloudflare's 64 MiB cap
+(measured on xberg 1.5.5 on 2026-12-11; `ls -l build/index_bg.wasm` after a build re-measures it).
+Keep `crate-type = ["cdylib"]` only; adding `rlib` grew it by 2.8 MiB when that was measured on
+xberg 1.3.10. Deploys belong to CI (Alchemy); do not run `pnpm deploy`.

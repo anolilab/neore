@@ -1,5 +1,6 @@
 import type { PaginationResult } from "lunorash/server";
 import { signDocsForDisplay } from "../agent/display-media";
+import { orgReaderRowsBeforeUi, orgReaderUiMessage } from "../agent/org-reader-projection";
 import { LunoraError, v } from "lunorash/server";
 import { api } from "../_generated/api";
 
@@ -35,6 +36,7 @@ import { liteAuthQuery } from "../lib/crpc";
 import { systemDb } from "../lib/rls/scope";
 import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
 import { readChildThreads } from "./lib/child-threads";
+import { readThreadParticipants, type ThreadParticipants } from "./lib/thread-participants";
 import { loadNsfwStatuses, type RedactedUIMessage, redactUIMessagesForPublicViewer } from "./lib/public-thread";
 import { threadGateOutcome } from "./lib/thread-gate";
 import { toolResultRowIds, trimToolOutputs } from "./tool-output-trim";
@@ -109,6 +111,9 @@ export const getThreadWithData = liteAuthQuery
         }
 
         const { thread } = access;
+        // Decided before the owner-only reads below: an organization reader is sent neither usage nor suggestions, so it costs neither.
+        const organization = access.kind === "full" && access.via === "organization";
+        const none = { page: [] };
 
         // All data fetches in parallel — zero runQuery overhead
         const [rawMessages, usageMessages, cachedRows] = await Promise.all([
@@ -129,14 +134,16 @@ export const getThreadWithData = liteAuthQuery
             // The ORM facade rather than the legacy builder, which under
             // row-level security used to drop the SQL LIMIT and read the whole
             // thread (anolilab/lunora#822, fixed in `@lunora/server@alpha.145`).
-            context.db.messages.findMany({
-                limit: 1000,
-                orderBy: [{ status: "desc" }, { tool: "desc" }, { order: "desc" }, { stepOrder: "desc" }, { _creationTime: "desc" }],
-                select: ["usage"],
-                where: { threadId: threadId as Id<"threads">, usage: { isNull: false } },
-            }),
+            organization
+                ? none
+                : context.db.messages.findMany({
+                      limit: 1000,
+                      orderBy: [{ status: "desc" }, { tool: "desc" }, { order: "desc" }, { stepOrder: "desc" }, { _creationTime: "desc" }],
+                      select: ["usage"],
+                      where: { threadId: threadId as Id<"threads">, usage: { isNull: false } },
+                  }),
             // Inline getCachedFollowupSuggestions: the thread's stored replies, newest picked below (one row per reply).
-            context.db.followupSuggestions.findMany({ limit: FOLLOWUP_CACHE_ROWS, where: { threadId } }),
+            organization ? none : context.db.followupSuggestions.findMany({ limit: FOLLOWUP_CACHE_ROWS, where: { threadId } }),
         ]);
 
         // `Doc<"messages">[]` vs the parameter's wire shape: `toUIMessages`
@@ -145,11 +152,25 @@ export const getThreadWithData = liteAuthQuery
         // DB. Same mismatch as the GDPR export projections — not a real
         // incompatibility, but the two shapes are structurally distinct.
         // The first load of a thread: a large tool result the page does not paint is fetched on expand (`getToolOutput`).
-        const uiPage = toUIMessages((await signDocsForDisplay(context, rawMessages.page as never)) as never);
+        // An organization reader's private-tool parts are withheld on the stored rows, before the conversion that could derive text from them.
+        const sourceRows = organization ? orgReaderRowsBeforeUi(rawMessages.page) : rawMessages.page;
+        const uiPage = toUIMessages((await signDocsForDisplay(context, sourceRows as never, organization ? { chatOnly: threadId } : {})) as never);
         const messages: PaginationResult<UIMessage> = {
             ...rawMessages,
             page: access.kind === "full" ? trimToolOutputs(uiPage, threadId, toolResultRowIds(rawMessages.page)) : uiPage,
         };
+
+        // An organization reader is sent the content: no author ids, usage, cost or memory counts on the messages, no token totals of the
+        // owner's, and none of the owner's follow-up suggestions (as the public view).
+        if (organization) {
+            return {
+                messages: { ...messages, page: messages.page.map((message) => orgReaderUiMessage(message)) },
+                permission: access.permission,
+                suggestions: { suggestions: [] },
+                thread: threadForViewer(thread, userId),
+                usage: { cachedInputTokens: 0, inputTokens: 0, outputTokens: 0, reasoningTokens: 0, totalTokens: 0 },
+            };
+        }
 
         const summed = sumStepUsage(usageMessages.page.map((message) => message.usage as StepUsage | undefined));
         const usage: ThreadUsage = {
@@ -297,8 +318,13 @@ export const getThreadPaneState = liteAuthQuery
         return { childThreads, goal, relationship, ...(title !== undefined && { title }) };
     });
 
+/** The most chats one `getThreadListData` page may ask for (the web and mobile lists ask for 100); bounds the per-request read work. */
+const MAX_THREAD_LIST_PAGE = 200;
+
 // Type definitions for thread list composite result
 interface ThreadListDataResult {
+    /** Who else is in each of the caller's chats that is shared with someone: the first few people and the total. Absent chats are not shared. */
+    participants: ThreadParticipants[];
     pinnedThreads: ThreadDoc[];
     relationships: {
         branchPoint?: number;
@@ -322,7 +348,9 @@ interface ThreadListDataResult {
  */
 export const getThreadListData = liteAuthQuery
     .input({
-        paginationOpts: v.optional(v.object({ cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()), numItems: v.number() })),
+        paginationOpts: v.optional(
+            v.object({ cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()), numItems: v.number().int().min(1).max(MAX_THREAD_LIST_PAGE) }),
+        ),
     })
     .query(async ({ args: { paginationOpts }, ctx: context }): Promise<ThreadListDataResult> => {
         const { userId } = context.user;
@@ -342,8 +370,21 @@ export const getThreadListData = liteAuthQuery
             }),
         ]);
 
+        // The rows the sidebar draws (the page and temporary chats) of the caller's own list: a chat shared WITH the caller is not
+        // in them, so its grants are never read. A locked chat's grantees stay behind its unlock proof, so it lists none.
+        const listedIds: string[] = [];
+
+        for (const row of [...listData.threads.page, ...listData.temporaryThreads.page]) {
+            if (row.lockedAt === undefined || row.lockedAt === null) {
+                listedIds.push(row._id as string);
+            }
+        }
+
+        const participants = await readThreadParticipants(context, userId, listedIds, context.now);
+
         return {
             ...listData,
+            participants,
             tags: tags.page.map((tag) => {
                 return { _id: tag._id as string, color: tag.color, name: tag.name, order: tag.order };
             }),

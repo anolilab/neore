@@ -12,6 +12,7 @@ import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
+import { APPROVED_IN_THE_CHAT } from "../chat/lib/approved-in-the-chat";
 import type { ExpoMessage, ExpoOutcome } from "./expo-push";
 import { getExpoReceipts, isDeviceGone, sendExpoMessages } from "./expo-push";
 import type { PhonePlatform } from "./native-push-config";
@@ -130,14 +131,13 @@ export const recordPushDeliveries = internalMutation
 export const TOOL_APPROVAL_CATEGORY = "tool_approval";
 
 /**
- * The action set for a tool whose approval is only read in the chat: deny alone. `forget` names memories the lock screen
- * does not show, so the alert offers no Approve, and a tap opens the chat, whose card lists them. An app that has not
- * registered this category shows no actions at all.
+ * The action set for a tool whose approval is only read in the chat: deny alone. `forget` names memories and `scheduleFollowUp` a
+ * schedule and a prompt that the lock screen does not show, so the alert offers no Approve, and a tap opens the chat, whose card lists them. An app that has not
+ * registered this category shows no actions at all. The phone app also names its answers `channel: "push-action"`, and `respondToToolApproval`
+ * refuses such an approve for these tools (`chat/lib/approved-in-the-chat.ts`): the channel is the client's own word, so that keeps the honest
+ * app from approving what it cannot show, and is no boundary against the owner's own account.
  */
 export const TOOL_DENY_ONLY_CATEGORY = "tool_approval_deny_only";
-
-/** Tools whose approval the phone's alert never offers to approve. */
-const APPROVED_IN_THE_CHAT: ReadonlySet<string> = new Set(["forget"]);
 
 /** Longest tool name a lock screen shows; a longer one is cut. */
 const APPROVAL_TITLE_MAX = 100;

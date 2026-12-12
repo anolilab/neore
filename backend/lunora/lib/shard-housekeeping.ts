@@ -93,6 +93,15 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     // Rate-limit rows charged on this shard, past every limit's window (`lib/rate-limit-sweep.ts`).
     { name: "sweepExpiredRateLimits", ref: internal.lib.rate_limit_sweep.sweepExpiredRateLimits },
     { name: "deleteExpiredTemporaryChats", ref: internal.crons.deleteExpiredTemporaryChats },
+    // A chat that names an organization share whose row is gone (`agent/org-share-jobs.ts`).
+    { name: "sweepOrgSharedFields", ref: internal.agent.org_share_jobs.sweepOrgSharedFields },
+    { name: "sweepOrgShareRows", ref: internal.agent.org_share_jobs.sweepOrgShareRows },
+    // A share card nothing references: no grant, current share row or pending invite (`agent/share-card-jobs.ts`).
+    { name: "sweepShareCards", ref: internal.agent.share_card_jobs.sweepShareCards },
+    // The cards of its chats made right: a title a lost job left, a card a rolled-back delete took (`agent/share-card-jobs.ts`).
+    { name: "reconcileShareCards", ref: internal.agent.share_card_jobs.reconcileShareCards },
+    // A chat with a live grant, invite or share and no card gate, left by a writer that failed part way (`agent/share-card-jobs.ts`).
+    { name: "discoverShareCards", ref: internal.agent.share_card_jobs.discoverShareCards },
     // Per-user setting (`autoArchiveAfterDays`); does nothing for users who left it off.
     { name: "autoArchiveInactiveThreads", ref: internal.agent.auto_archive.autoArchiveInactiveThreads },
     { name: "cleanupExpiredExports", ref: internal.gdpr.request_sweeps.cleanupExpiredExports },
@@ -106,6 +115,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "pruneRetainedActivity", ref: internal.gdpr.retention.pruneRetainedActivity },
     // An export whose workflow died leaves its pieces and usage object on the shard; past their time to live, the sweep removes them.
     { name: "sweepUsageExportPieces", ref: internal.usage.gdpr.sweepUsageExportPieces },
+    // Indexes the owner's group chats by skill until the index is complete (`chat/group/skill-index-backfill.ts`); a no-op after.
+    { name: "sweepGroupSkillIndex", ref: internal.chat.group.skill_index_backfill.sweepGroupSkillIndex },
     { name: "sweepUsageRollup", ref: internal.usage.backfill.sweepUsageRollup },
     { name: "sweepStagedChatUploads", ref: internal.file.sweepStagedChatUploads },
     { name: "pruneExpiredToolPermissionGrants", ref: internal.chat.tool_permissions.pruneExpiredToolPermissionGrants },
@@ -118,12 +129,20 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "backfillUnindexedFileLinks", ref: internal.agent.file_link_backfill.backfillUnindexedFileLinks },
     // Thread vectors written before they carried `archived` get it, once per shard (`agent/thread-vector-archived.ts`).
     { name: "sweepThreadVectorArchived", ref: internal.agent.thread_vector_archived.sweepThreadVectorArchived },
+    // A connection still marked after its settings-clearing job gave up is cleared again (`messenger/delivery-clearing.ts`).
+    { name: "resumeDeliveryClearing", ref: internal.messenger.delivery_clearing.resumeDeliveryClearing },
     // A bot whose delete failed after its tombstone was written is labelled live again (`bots/owner.ts`).
     { name: "restoreLiveBotOwners", ref: internal.bots.owner.restoreLiveBotOwners },
     // Once a day, queues the schedule-ideas job for a user who turned it on (`tasks/schedule-ideas.ts`); a no-op for everyone else.
     { name: "dispatchScheduleIdeas", ref: internal.tasks.schedule_ideas.dispatchScheduleIdeas },
     // Arms a job for a memory cleanup record that is due, its own job having been lost (`memory/functions.ts`, `runMemoryCleanup`).
     { name: "sweepMemoryCleanups", ref: internal.memory.functions.sweepMemoryCleanups },
+    // Memory rows retired before a retirement dropped the row's vector lose it, once per shard (`memory/retired-vectors.ts`).
+    { name: "sweepRetiredMemoryVectors", ref: internal.memory.retired_vectors.sweepRetiredMemoryVectors },
+    // Memory vectors written before they carried `memory_scope` get it, once per shard (`memory/vector-scope.ts`).
+    { name: "sweepMemoryVectorScope", ref: internal.memory.vector_scope.sweepMemoryVectorScope },
+    // A fork of a coding agent's chat whose action stopped between its halves leaves a chat with no session: taken back once its claim lapsed (`acp/remote.ts`).
+    { name: "sweepAbandonedHostForks", ref: internal.acp.remote.sweepAbandonedHostForks },
     // A guest merge whose queued job ran out of redeliveries is queued again from its saved progress (`lib/account-merge.ts`).
     { name: "resumeStalledGuestMerges", ref: internal.lib.account_merge.resumeStalledGuestMerges },
 ];

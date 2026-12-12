@@ -17,6 +17,11 @@ import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { rateLimitGuard } from "../lib/rate-limiter";
+import { runAfterWithRetry } from "../lib/shard-scheduler";
+import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
+import { heldInstallForShardWrite } from "../plugins/held-install";
+import { refuseWhileErasing } from "../plugins/owner-shard";
 import { isThreadLocked } from "../lib/thread-lock";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import {
@@ -42,6 +47,7 @@ import { resolveTimeZone } from "../memory/reflection-logic";
 import { findNextCronTime, isHourlyOrSlowerCronExpression } from "./schedule";
 import { deleteShardRoute, setShardRoute } from "../lib/shard-routes";
 import { noteShardActivity, noteShardDue } from "../lib/shard-housekeeping";
+import { queueMessengerDelivery } from "../notifications/messenger-delivery";
 import { notifyQuietly } from "../notifications/notify";
 import { MAX_LENGTH } from "../lib/validators";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
@@ -50,13 +56,16 @@ import { chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, taskAccessProblem } 
 import { isTaskModelAllowed } from "../tasks/logic";
 import { advanceStreak, modelUnavailableMessage, pausedNoticeBody, runOutcome } from "./failure-streak";
 import type { RunOutcome } from "./failure-streak";
-import { armEventTrigger, assertThreadWatchable, assertWatcherCapacity } from "./events";
+import { assertAgentFollowUpPlace as assertFollowUpPlace } from "../chat/follow-up-cap";
+import { armEventTrigger, assertConnectionWatchable, assertThreadWatchable, assertWatcherCapacity, eventStateSwitchedOff, settleConnectorHold } from "./events";
 import { normalizeEventSource, sameEventSource, watchesSomethingElse } from "./event-sources";
-import type { EventSourceConfig, WebhookSignatureScheme } from "./validators";
-import { vEventSource, vWebhookSignatureScheme } from "./validators";
+import { PRECHECK_MAX_SOURCES } from "./event-sources/types";
+import { invalidatedState, normalizePrecheck, prunedUnreadable, samePrecheck, sourceKey, standingPrecheckReason, UNREADABLE_SOURCE_REASON } from "./precheck";
+import type { EventSourceConfig, PrecheckConfig, WebhookSignatureScheme } from "./validators";
+import { vEventSource, vPrecheck, vWebhookSignatureScheme } from "./validators";
 
 // "event" stays in the union because existing rows carry it; removing a member is a breaking schema change.
-const triggerTypeSchema = v.union(v.literal("schedule"), v.literal("webhook"), v.literal("event"));
+export const triggerTypeSchema = v.union(v.literal("schedule"), v.literal("webhook"), v.literal("event"));
 
 /**
  * A provider and one of its events: one object per provider, so a mismatched pair cannot be sent.
@@ -103,6 +112,14 @@ const vEventSourceInput = v.union(
         kind: v.literal("thread"),
         threadId: v.string().max(MAX_LENGTH.id),
     }),
+    v.object({
+        connectionId: v.string().max(MAX_LENGTH.id),
+        cooldownMinutes: v.optional(v.number()),
+        filter: v.optional(v.string().max(MAX_LENGTH.short)),
+        intervalMinutes: v.optional(v.number()),
+        kind: v.literal("connector"),
+        provider: v.literal("gmail"),
+    }),
 );
 
 type EventSourceInputMatchesTable = Equal<Infer<typeof vEventSourceInput>, Infer<typeof vEventSource>>;
@@ -112,8 +129,57 @@ const eventSourceInputMatchesTable: EventSourceInputMatchesTable = true;
 // eslint-disable-next-line sonarjs/void-use -- type-level assertion; `void` only marks the binding as used.
 void eventSourceInputMatchesTable;
 
+/** What a scheduled routine checks first, as a client sends it. Written out because every string input is capped inline. */
+const vPrecheckInput = v.object({
+    model: v.optional(v.boolean()),
+    sources: v
+        .array(
+            v.union(
+                v.object({ kind: v.literal("page"), selector: v.optional(v.string().max(MAX_LENGTH.short)), url: v.string().max(MAX_LENGTH.url) }),
+                v.object({ kind: v.literal("thread"), threadId: v.string().max(MAX_LENGTH.id) }),
+            ),
+        )
+        .check((value) => value.length <= PRECHECK_MAX_SOURCES, { message: `at most ${String(PRECHECK_MAX_SOURCES)} sources` }),
+});
+
+type PrecheckInputMatchesTable = Equal<Infer<typeof vPrecheckInput>, PrecheckConfig>;
+
+const precheckInputMatchesTable: PrecheckInputMatchesTable = true;
+
+// eslint-disable-next-line sonarjs/void-use -- type-level assertion; `void` only marks the binding as used.
+void precheckInputMatchesTable;
+
+/**
+ * The option as it is stored: normalized, and every thread new to it one the caller may read. A thread the routine already checks
+ * (`stored`) is not asked again: the form sends the whole option back with every save, and a thread that was deleted or unshared since
+ * must not make an unrelated edit fail.
+ */
+const checkedPrecheck = async (
+    context: Pick<MutationCtx, "db">,
+    config: PrecheckConfig,
+    type: Doc<"triggers">["type"],
+    userId: string,
+    stored?: PrecheckConfig,
+): Promise<PrecheckConfig> => {
+    const normalized = normalizePrecheck(config, type);
+    const known = new Set((stored?.sources ?? []).map((source) => sourceKey(source)));
+
+    for (const source of normalized.sources) {
+        if (source.kind === "thread" && !known.has(sourceKey(source))) {
+            await assertThreadWatchable(context, source.threadId, userId);
+        }
+    }
+
+    return normalized;
+};
+
+/** The columns that say a routine checks first: the option, and the marker the cap on switched-on watchers counts by index. Written together, always. */
+const precheckColumns = (precheck: PrecheckConfig | undefined): { checksFirst: true | undefined; precheck: PrecheckConfig | undefined } => {
+    return { checksFirst: precheck === undefined ? undefined : true, precheck };
+};
+
 /** A `custom:<provider>/<model>` names one of the caller's own endpoints; a missing, disabled or browser-only one would fail every run. */
-const assertCustomModelRunnable = async (context: Pick<MutationCtx, "runQuery">, model: string, userId: string): Promise<void> => {
+export const assertCustomModelRunnable = async (context: Pick<MutationCtx, "runQuery">, model: string, userId: string): Promise<void> => {
     const custom = parseCustomModelId(model);
 
     if (custom && !(await context.runQuery(internal.chat.custom_providers.isCustomProviderRunnable, { providerId: custom.providerId, userId }))) {
@@ -125,7 +191,7 @@ const assertCustomModelRunnable = async (context: Pick<MutationCtx, "runQuery">,
  * The event condition a trigger is saved with. Only an event trigger has one, and it must: the shape is checked
  * and normalised (`normalizeEventSource`), and a thread must be one the caller may read.
  */
-const checkedEventSource = async (
+export const checkedEventSource = async (
     context: Pick<MutationCtx, "db">,
     source: EventSourceConfig | undefined,
     type: Doc<"triggers">["type"],
@@ -141,13 +207,15 @@ const checkedEventSource = async (
     }
 
     if (source === undefined) {
-        throw new LunoraError("INVALID_ARGUMENT", "An event trigger needs something to watch: a page, a time or a thread.");
+        throw new LunoraError("INVALID_ARGUMENT", "An event trigger needs something to watch: a page, a time, a thread or a connected account.");
     }
 
     const normalized = normalizeEventSource(source, now);
 
     if (normalized.kind === "thread") {
         await assertThreadWatchable(context, normalized.threadId, userId);
+    } else if (normalized.kind === "connector") {
+        await assertConnectionWatchable(context, normalized.connectionId, userId, now);
     }
 
     return normalized;
@@ -158,7 +226,7 @@ const checkedEventSource = async (
  * expression fires every minute (`getNextCronTime` reads garbage as a wildcard),
  * and each run is a paid agent turn.
  */
-const assertCronExpression = (cronExpression: string): void => {
+export const assertCronExpression = (cronExpression: string): void => {
     if (!isHourlyOrSlowerCronExpression(cronExpression)) {
         throw new LunoraError(
             "BAD_REQUEST",
@@ -171,7 +239,7 @@ const assertCronExpression = (cronExpression: string): void => {
  * A zone the scheduler would read as UTC (`resolveTimeZone`) is a typo here, not UTC:
  * the row would show the typed name beside a cron that runs in UTC.
  */
-const assertTimeZone = (timeZone: string): void => {
+export const assertTimeZone = (timeZone: string): void => {
     if (resolveTimeZone(timeZone) !== timeZone) {
         throw new LunoraError("BAD_REQUEST", "Unknown time zone");
     }
@@ -214,7 +282,7 @@ const checkedFilters = (filters: PayloadFilter[] | undefined, type: Doc<"trigger
  * mismatch would verify the sender with the wrong credential. A webhook without a
  * preset is "timestamped" unless it names a scheme; other types store neither.
  */
-const webhookSetup = (
+export const webhookSetup = (
     args: { filters?: PayloadFilter[]; webhookPreset?: WebhookPreset; webhookSignatureScheme?: WebhookSignatureScheme },
     type: Doc<"triggers">["type"],
 ): { filters: PayloadFilter[] | undefined; webhookSignatureScheme: WebhookSignatureScheme | undefined } => {
@@ -255,7 +323,14 @@ const webhookSetup = (
  */
 export const assertBotRoutineOptions = (routine: {
     botComputer: boolean;
+    /**
+     * The routine's bot has its computer on, so the flag can do something. A flag the bot can no longer use is not a conflict with check first:
+     * the owner cannot see or turn off the switch of a computer the bot does not have. Defaults to `botComputer`.
+     */
+    botComputerUsable?: boolean;
     botId: string | undefined;
+    /** The routine checks sources first (`triggers/precheck.ts`). */
+    precheck?: boolean;
     quietWhenEmpty: boolean;
     type: Doc<"triggers">["type"];
 }): void => {
@@ -266,6 +341,23 @@ export const assertBotRoutineOptions = (routine: {
         if (requested && !canBeQuiet(routine)) {
             throw new LunoraError("INVALID_ARGUMENT", routine.botId ? `Only a scheduled routine can ${ability}.` : `Only a routine with a bot can ${ability}.`);
         }
+    }
+
+    // What a check reads from a page, or from a thread another person wrote in, reaches the run as data. A run with the bot's computer has
+    // shell and file tools and no one to approve them, so that text must never reach it: a webhook payload never drives a shell for the same reason.
+    // A quiet routine skips a slot when the workspace was quiet, whatever its sources did: a change in one would wait for a busy day.
+    if (routine.quietWhenEmpty && routine.precheck === true) {
+        throw new LunoraError(
+            "BAD_REQUEST",
+            "A routine that checks first cannot be quiet when it has nothing to report: its sources already decide when it runs. Turn one of them off.",
+        );
+    }
+
+    if ((routine.botComputerUsable ?? routine.botComputer) && routine.precheck === true) {
+        throw new LunoraError(
+            "BAD_REQUEST",
+            "A routine that checks first cannot use the bot's computer: text from a page or a shared thread must never drive a shell. Turn one of them off.",
+        );
     }
 };
 
@@ -281,7 +373,9 @@ const vGetTriggersOutput = v.array(
         botComputer: v.boolean(),
         botId: v.union(v.string(), v.null()),
         createdAt: v.number(),
+        createdBy: v.union(v.literal("agent"), v.null()),
         cronExpression: v.union(v.string(), v.null()),
+        deliverTo: v.union(v.id("messengerConnections"), v.null()),
         description: v.union(v.string(), v.null()),
         enabled: v.boolean(),
         eventSource: v.union(vEventSource, v.null()),
@@ -310,8 +404,11 @@ const vGetTriggersOutput = v.array(
         model: v.string(),
         name: v.string(),
         nextTriggerAt: v.union(v.number(), v.null()),
+        // "Check first" (`triggers/precheck.ts`): the sources and the model gate. The cursors (`precheckState`) are never returned.
+        precheck: v.union(vPrecheck, v.null()),
         quietWhenEmpty: v.boolean(),
         searchMode: v.union(v.string(), v.null()),
+        sourceThreadId: v.union(v.string(), v.null()),
         systemPrompt: v.union(v.string(), v.null()),
         timezone: v.union(v.string(), v.null()),
         triggerCount: v.number(),
@@ -339,7 +436,9 @@ export const getTriggers = authQuery.output(v.from(vGetTriggersOutput)).query(as
             botComputer: t.botComputer === true,
             botId: t.botId ?? null,
             createdAt: t.createdAt,
+            createdBy: t.createdBy ?? null,
             cronExpression: t.cronExpression ?? null,
+            deliverTo: t.deliverTo ?? null,
             description: t.description ?? null,
             enabled: t.enabled === true,
             eventSource: t.eventSource ?? null,
@@ -356,8 +455,10 @@ export const getTriggers = authQuery.output(v.from(vGetTriggersOutput)).query(as
             model: t.model,
             name: t.name,
             nextTriggerAt: t.nextTriggerAt ?? null,
+            precheck: t.precheck ?? null,
             quietWhenEmpty: t.quietWhenEmpty === true,
             searchMode: t.searchMode ?? null,
+            sourceThreadId: t.sourceThreadId ?? null,
             systemPrompt: t.systemPrompt ?? null,
             timezone: t.timezone ?? null,
             triggerCount: t.triggerCount ?? 0,
@@ -372,7 +473,7 @@ export const getTriggers = authQuery.output(v.from(vGetTriggersOutput)).query(as
 
 /** Create a new trigger */
 /** A prompt field without hidden characters; one that was only those is refused rather than stored empty. */
-const cleanPromptField = <T extends string | undefined>(value: T, label: string): T => {
+export const cleanPromptField = <T extends string | undefined>(value: T, label: string): T => {
     if (value === undefined) {
         return value;
     }
@@ -390,7 +491,7 @@ const cleanPromptField = <T extends string | undefined>(value: T, label: string)
  * A webhook's Input Template is its prompt. A template that could render past the prompt limit with long values would
  * refuse those deliveries, so it is refused when it is saved (`longestWebhookPrompt` in `webhook-template.ts`).
  */
-const assertWebhookTemplateFits = (type: string, template: string | undefined): void => {
+export const assertWebhookTemplateFits = (type: string, template: string | undefined): void => {
     const problem = type === "webhook" && template !== undefined ? webhookTemplateProblem(template) : undefined;
 
     if (problem !== undefined) {
@@ -398,129 +499,260 @@ const assertWebhookTemplateFits = (type: string, template: string | undefined): 
     }
 };
 
+export const triggerCreateFields = {
+    botComputer: v.optional(v.boolean()),
+    botId: v.optional(v.string().max(MAX_LENGTH.id)),
+    cronExpression: v.optional(v.string().max(MAX_LENGTH.short)),
+    description: v.optional(v.string().max(MAX_LENGTH.long)),
+    // Event triggers only: what to watch (a page, a moment, a thread). Required for an event trigger.
+    eventSource: v.optional(vEventSourceInput),
+    // Webhook triggers only. The whole set replaces the stored one; an empty array clears it.
+    // At most MAX_FILTERS entries; `assertValidFilters` checks the rest of the grammar.
+    filters: v.optional(
+        v
+            .array(
+                v.object({
+                    op: v.union(
+                        v.literal("equals"),
+                        v.literal("not_equals"),
+                        v.literal("contains"),
+                        v.literal("starts_with"),
+                        v.literal("exists"),
+                        v.literal("not_exists"),
+                    ),
+                    path: v.string().max(MAX_PATH_LENGTH),
+                    value: v.optional(v.string().max(MAX_FILTER_VALUE_LENGTH)),
+                }),
+            )
+            .check((value) => value.length <= MAX_FILTERS, { message: `at most ${String(MAX_FILTERS)} payload filters` }),
+    ),
+    inputTemplate: v.optional(v.string().max(MAX_LENGTH.document)),
+    model: v.string().max(MAX_LENGTH.short),
+    name: v.string().max(MAX_LENGTH.short),
+    // Scheduled routines only. Looks at these sources first and runs the agent only when one changed (`triggers/precheck.ts`); unset means off.
+    precheck: v.optional(vPrecheckInput),
+    // Bot routines only. Skips a run that has nothing to report (`triggers/quiet.ts`); unset means off.
+    quietWhenEmpty: v.optional(v.boolean()),
+    searchMode: v.optional(v.string().max(MAX_LENGTH.short)),
+    systemPrompt: v.optional(v.string().max(MAX_LENGTH.document)),
+    timezone: v.optional(v.string().max(MAX_LENGTH.short)),
+    type: v.from(triggerTypeSchema),
+    // Webhook triggers only. Compiles to the event's filters and the provider's scheme; takes no `filters`.
+    webhookPreset: v.optional(vWebhookPreset),
+    // Webhook triggers only; unset means "timestamped". Fixed at creation, with the secret.
+    webhookSignatureScheme: v.optional(vWebhookSignatureScheme),
+};
+
+/** The plugin link a trigger carries when an install created it. */
+export interface TriggerPluginLink {
+    pluginInstallId: string;
+    pluginMarker: string;
+}
+
+/** What a trigger is created from: the fields `createTrigger` takes, with the type already read. */
+export interface TriggerDefinitionInput {
+    botComputer?: boolean;
+    botId?: string;
+    cronExpression?: string;
+    description?: string;
+    eventSource?: EventSourceConfig;
+    filters?: PayloadFilter[];
+    inputTemplate?: string;
+    model: string;
+    name: string;
+    precheck?: PrecheckConfig;
+    quietWhenEmpty?: boolean;
+    searchMode?: string;
+    systemPrompt?: string;
+    timezone?: string;
+    type: Doc<"triggers">["type"];
+    webhookPreset?: WebhookPreset;
+    webhookSignatureScheme?: WebhookSignatureScheme;
+}
+
+/**
+ * Switches on an event trigger `insertTrigger` just made, as `setTriggerEnabled` does for a person: the capacity check, a fresh
+ * baseline, the first look, and the shard's wake-up. Without it a reminder would sit disabled and never fire.
+ */
+const switchOnNewEventTrigger = async (context: MutationCtx, triggerId: Id<"triggers">, userId: string, now: number): Promise<void> => {
+    const trigger = await context.db.get("triggers", triggerId);
+
+    if (!trigger || trigger.userId !== userId || trigger.type !== "event") {
+        throw new LunoraError("NOT_FOUND", "Trigger not found");
+    }
+
+    await assertWatcherCapacity(context, userId);
+
+    const eventArm = armEventTrigger(trigger, now);
+
+    await context.db.patch("triggers", triggerId, { enabled: true, enabledAt: now, failureStreak: 0, updatedAt: now, ...eventArm });
+    await noteShardDue(context, eventArm.nextTriggerAt, userId);
+};
+
+/** Switching a reminder the assistant made back on takes one of the person's places for its follow-ups, as creating one does. */
+const assertAgentFollowUpPlace = async (context: Pick<MutationCtx, "db">, trigger: Doc<"triggers">): Promise<void> => {
+    if (trigger.createdBy === "agent") {
+        await assertFollowUpPlace(context, trigger.userId);
+    }
+};
+
+/**
+ * The one way a trigger is created: `createTrigger` and an agent's approved reminder (`chat/follow-ups.ts`) both come here, so
+ * the model, schedule, event source, prompt and bot rules cannot differ between them. The row starts DISABLED; `armed` (an event
+ * trigger only) switches it on in the same write. An install of a plugin passes `plugin`, which links the row to it.
+ */
+export const insertTrigger = async (
+    context: MutationCtx,
+    {
+        agentOrigin,
+        armed,
+        now,
+        organizationId,
+        userId,
+    }: { agentOrigin?: { sourceThreadId: string; sourceToolCallId: string }; armed?: boolean; now: number; organizationId?: string; userId: string },
+    args: TriggerDefinitionInput,
+    plugin?: TriggerPluginLink,
+    // The route is a `.global()` write the shard transaction cannot take back. A caller that may still throw after this call hands it to a
+    // job (`writeTriggerRoute`) that commits with the shard. Only for a row that is created disabled, which answers nothing until then.
+    options: { routeInJob?: boolean } = {},
+): Promise<{ plaintextSecret: string | undefined; triggerId: Id<"triggers"> }> => {
+    const triggerType = args.type;
+
+    await assertCustomModelRunnable(context, args.model, userId);
+
+    const timezone = args.timezone?.trim() || undefined;
+
+    if (timezone !== undefined) assertTimeZone(timezone);
+
+    if (args.cronExpression !== undefined || triggerType === "schedule") {
+        assertCronExpression(args.cronExpression ?? "");
+    }
+
+    // Generate webhook secret for webhook triggers
+    const plaintextSecret = triggerType === "webhook" ? crypto.randomUUID() : undefined;
+    // Encrypt the secret before storing — only the encrypted form is persisted
+    const webhookSecret = plaintextSecret ? await encryptKey(plaintextSecret, "tool-keys") : undefined;
+
+    // A routine can only name a bot the caller owns; a foreign id is a refusal, not a silent plain routine.
+    const createBot = args.botId ? await context.runQuery(internal.bots.functions.getBotForRun, { botId: args.botId, userId }) : null;
+
+    if (args.botId && !createBot) {
+        throw new LunoraError("NOT_FOUND", "Bot not found");
+    }
+
+    // The bot's model is the one the run uses, so it is checked like the trigger's own.
+    if (createBot) await assertCustomModelRunnable(context, createBot.model, userId);
+
+    assertBotRoutineOptions({
+        botComputer: args.botComputer === true,
+        botComputerUsable: args.botComputer === true && createBot?.computerEnabled === true,
+        botId: args.botId,
+        precheck: args.precheck !== undefined,
+        quietWhenEmpty: args.quietWhenEmpty === true,
+        type: triggerType,
+    });
+
+    const { filters, webhookSignatureScheme } = webhookSetup(args, triggerType);
+    const eventSource = await checkedEventSource(context, args.eventSource, triggerType, userId, now);
+    const precheck = args.precheck === undefined ? undefined : await checkedPrecheck(context, args.precheck, triggerType, userId);
+
+    // Checked as stored: removing hidden characters can join a placeholder (`{{pay\u{200B}load}}`) that was not one before.
+    const inputTemplate = cleanPromptField(args.inputTemplate, "The input");
+
+    assertWebhookTemplateFits(triggerType, inputTemplate);
+
+    const inserted = await context.db.insert("triggers", {
+        // A routine that checks first never keeps the flag: if the bot can use its computer the two are refused above, and if it cannot the flag is stale.
+        botComputer: args.botComputer === true && precheck === undefined ? true : undefined,
+        botId: args.botId as Id<"bots"> | undefined,
+        createdAt: now,
+        cronExpression: args.cronExpression,
+        description: args.description,
+        // A person's trigger starts disabled and is switched on by `setTriggerEnabled`; an approved reminder asks for `armed` below.
+        enabled: false,
+        eventSource,
+        filters,
+        inputTemplate,
+        model: args.model,
+        name: args.name,
+        // The creator's verified active organization caps the runs' tools. Triggers created before this column was written have
+        // none and run in the personal space.
+        organizationId,
+        pluginInstallId: plugin?.pluginInstallId,
+        pluginMarker: plugin?.pluginMarker,
+        ...precheckColumns(precheck),
+        quietWhenEmpty: args.quietWhenEmpty === true ? true : undefined,
+        searchMode: args.searchMode,
+        systemPrompt: cleanPromptField(args.systemPrompt, "The system prompt"),
+        timezone,
+        triggerCount: 0,
+        type: triggerType,
+        updatedAt: now,
+        userId,
+        webhookSecret,
+        webhookSignatureScheme,
+        // The chat agent proposed it and the person approved it (`chat/follow-ups.ts`); the label and the source chat are all this marks.
+        ...(agentOrigin && { createdBy: "agent" as const, sourceThreadId: agentOrigin.sourceThreadId, sourceToolCallId: agentOrigin.sourceToolCallId }),
+    });
+
+    // `db.insert` returns the branded id STRING, not a row and not an array. The
+    // `Array.isArray(...)` narrowing produced an `any` branch, which is the only
+    // reason `.id` compiled — at runtime it read `.id` off a string, so
+    // `createTrigger` returned `{ triggerId: undefined }`. Fourth site with this
+    // shape (see also workflow/presence, system-prompts, messenger).
+    const triggerId = inserted;
+
+    // An approved reminder is switched on in the same transaction, as `setTriggerEnabled` does for a person. Its checks (the
+    // watcher capacity, the arming) can refuse, so they run BEFORE the route below.
+    if (armed === true) {
+        await switchOnNewEventTrigger(context, triggerId, userId, now);
+    }
+
+    // A webhook names only the trigger; this is how it finds the shard. The route is a GLOBAL write that no shard transaction can
+    // take back, so it is the last write and nothing that can refuse follows it.
+    if (options.routeInJob === true) {
+        await runAfterWithRetry(context.scheduler, 0, internal.triggers.functions.writeTriggerRoute, { triggerId }, CLEANUP_RETRY);
+    } else {
+        await setShardRoute(context, "trigger", inserted as string, userId);
+    }
+
+    return { plaintextSecret, triggerId };
+};
+
+/**
+ * Writes the shard route of a trigger `insertTrigger` made with `routeInJob`, after that write committed. A trigger that is gone
+ * (the mutation rolled back, or it was deleted since) gets none. Writing the route again changes nothing.
+ */
+export const writeTriggerRoute = internalMutation
+    .input({ triggerId: v.string().max(200) })
+    .output(v.null())
+    .mutation(async ({ args: { triggerId }, ctx }) => {
+        const trigger = await ctx.db.get("triggers", triggerId as Id<"triggers">);
+
+        if (trigger !== null) {
+            await setShardRoute(ctx, "trigger", triggerId, trigger.userId, { primary: true });
+        }
+
+        return null;
+    });
+
+/** Create a new trigger */
 export const createTrigger = authMutation
     .use(rateLimit("triggers/create"))
-    .input({
-        botComputer: v.optional(v.boolean()),
-        botId: v.optional(v.string().max(MAX_LENGTH.id)),
-        cronExpression: v.optional(v.string().max(MAX_LENGTH.short)),
-        description: v.optional(v.string().max(MAX_LENGTH.long)),
-        // Event triggers only: what to watch (a page, a moment, a thread). Required for an event trigger.
-        eventSource: v.optional(vEventSourceInput),
-        // Webhook triggers only. The whole set replaces the stored one; an empty array clears it.
-        // At most MAX_FILTERS entries; `assertValidFilters` checks the rest of the grammar.
-        filters: v.optional(
-            v
-                .array(
-                    v.object({
-                        op: v.union(
-                            v.literal("equals"),
-                            v.literal("not_equals"),
-                            v.literal("contains"),
-                            v.literal("starts_with"),
-                            v.literal("exists"),
-                            v.literal("not_exists"),
-                        ),
-                        path: v.string().max(MAX_PATH_LENGTH),
-                        value: v.optional(v.string().max(MAX_FILTER_VALUE_LENGTH)),
-                    }),
-                )
-                .check((value) => value.length <= MAX_FILTERS, { message: `at most ${String(MAX_FILTERS)} payload filters` }),
-        ),
-        inputTemplate: v.optional(v.string().max(MAX_LENGTH.document)),
-        model: v.string().max(MAX_LENGTH.short),
-        name: v.string().max(MAX_LENGTH.short),
-        // Bot routines only. Skips a run that has nothing to report (`triggers/quiet.ts`); unset means off.
-        quietWhenEmpty: v.optional(v.boolean()),
-        searchMode: v.optional(v.string().max(MAX_LENGTH.short)),
-        systemPrompt: v.optional(v.string().max(MAX_LENGTH.document)),
-        timezone: v.optional(v.string().max(MAX_LENGTH.short)),
-        type: v.from(triggerTypeSchema),
-        // Webhook triggers only. Compiles to the event's filters and the provider's scheme; takes no `filters`.
-        webhookPreset: v.optional(vWebhookPreset),
-        // Webhook triggers only; unset means "timestamped". Fixed at creation, with the secret.
-        webhookSignatureScheme: v.optional(vWebhookSignatureScheme),
-    })
+    .input({ ...triggerCreateFields })
     .output(v.object({ triggerId: v.string(), webhookSecret: v.optional(v.string()) }))
     .mutation(async ({ args, ctx: context }) => {
         const { userId } = context.user;
-        const { now } = context;
 
         // `v.from(zodSchema)` surfaces the field as `unknown` on the args type, so
         // re-parse here to recover the `"schedule" | "webhook" | "event"` union the
         // `triggers` table declares.
         const triggerType = triggerTypeSchema.parse(args.type);
-
-        await assertCustomModelRunnable(context, args.model, userId);
-
-        const timezone = args.timezone?.trim() || undefined;
-
-        if (timezone !== undefined) assertTimeZone(timezone);
-
-        if (args.cronExpression !== undefined || triggerType === "schedule") {
-            assertCronExpression(args.cronExpression ?? "");
-        }
-
-        // Generate webhook secret for webhook triggers
-        const plaintextSecret = triggerType === "webhook" ? crypto.randomUUID() : undefined;
-        // Encrypt the secret before storing — only the encrypted form is persisted
-        const webhookSecret = plaintextSecret ? await encryptKey(plaintextSecret, "tool-keys") : undefined;
-
-        // A routine can only name a bot the caller owns; a foreign id is a refusal, not a silent plain routine.
-        const createBot = args.botId ? await context.runQuery(internal.bots.functions.getBotForRun, { botId: args.botId, userId }) : null;
-
-        if (args.botId && !createBot) {
-            throw new LunoraError("NOT_FOUND", "Bot not found");
-        }
-
-        // The bot's model is the one the run uses, so it is checked like the trigger's own.
-        if (createBot) await assertCustomModelRunnable(context, createBot.model, userId);
-
-        assertBotRoutineOptions({ botComputer: args.botComputer === true, botId: args.botId, quietWhenEmpty: args.quietWhenEmpty === true, type: triggerType });
-
-        const { filters, webhookSignatureScheme } = webhookSetup(args, triggerType);
-        const eventSource = await checkedEventSource(context, args.eventSource, triggerType, userId, now);
-
-        // Checked as stored: removing hidden characters can join a placeholder (`{{pay\u{200B}load}}`) that was not one before.
-        const inputTemplate = cleanPromptField(args.inputTemplate, "The input");
-
-        assertWebhookTemplateFits(triggerType, inputTemplate);
-
-        const inserted = await context.db.insert("triggers", {
-            botComputer: args.botComputer === true ? true : undefined,
-            botId: args.botId as Id<"bots"> | undefined,
-            createdAt: now,
-            cronExpression: args.cronExpression,
-            description: args.description,
-            enabled: false, // Start disabled — user must explicitly enable
-            eventSource,
-            filters,
-            inputTemplate,
-            model: args.model,
-            name: args.name,
-            // The creator's verified active organization caps the runs' tools. Triggers created before this column was written have
-            // none and run in the personal space.
-            organizationId: context.user.activeOrganization?.id,
-            quietWhenEmpty: args.quietWhenEmpty === true ? true : undefined,
-            searchMode: args.searchMode,
-            systemPrompt: cleanPromptField(args.systemPrompt, "The system prompt"),
-            timezone,
-            triggerCount: 0,
-            type: triggerType,
-            updatedAt: now,
-            userId,
-            webhookSecret,
-            webhookSignatureScheme,
-        });
-
-        // A webhook names only the trigger; this is how it finds the shard.
-        await setShardRoute(context, "trigger", inserted as string, userId);
-        // `db.insert` returns the branded id STRING, not a row and not an array. The
-        // `Array.isArray(...)` narrowing produced an `any` branch, which is the only
-        // reason `.id` compiled — at runtime it read `.id` off a string, so
-        // `createTrigger` returned `{ triggerId: undefined }`. Fourth site with this
-        // shape (see also workflow/presence, system-prompts, messenger).
-        const triggerId = inserted;
+        const { plaintextSecret, triggerId } = await insertTrigger(
+            context,
+            { now: context.now, organizationId: context.user.activeOrganization?.id, userId },
+            { ...args, type: triggerType },
+        );
 
         // Return the plaintext secret once so the user can configure their webhook sender.
         // It is never returned again — only the encrypted form is stored.
@@ -530,6 +762,53 @@ export const createTrigger = authMutation
             triggerId: triggerId as string,
             ...(plaintextSecret && { webhookSecret: plaintextSecret }),
         };
+    });
+
+/**
+ * Creates a trigger for a plugin install. Called from an action. A trigger with the same marker is returned as it is, so a
+ * retried install makes no second copy and spends no rate-limit budget on the re-find. A webhook secret is returned once, when the
+ * trigger is created; a re-found trigger returns none, so the install must say the secret was already issued.
+ */
+export const createPluginTrigger = internalMutation
+    .input({
+        ...triggerCreateFields,
+        // The install generation the caller started under: a create under an older one is refused.
+        generation: v.optional(v.number()),
+        plan: v.optional(v.string().max(MAX_LENGTH.short)),
+        pluginInstallId: v.string().max(MAX_LENGTH.id),
+        pluginMarker: v.string().max(MAX_LENGTH.short),
+        userId: v.string().max(MAX_LENGTH.id),
+    })
+    .output(v.object({ triggerId: v.string(), webhookSecret: v.optional(v.string()) }))
+    .mutation(async ({ args: { generation, plan, pluginInstallId, pluginMarker, userId, ...fields }, ctx }) => {
+        const existing = await ctx.db
+            .query("triggers")
+            .withIndex("by_plugin_marker", (q) => q.eq("pluginMarker", pluginMarker))
+            .first();
+
+        if (existing) {
+            if (existing.userId !== userId) {
+                throw new LunoraError("FORBIDDEN", "That plugin trigger belongs to another account");
+            }
+
+            return { triggerId: existing._id as string };
+        }
+
+        await refuseWhileErasing(ctx, userId);
+
+        // A stale action (its lease taken over) must not start a new child: the one it made would be lost to the new holder.
+        if (generation !== undefined) {
+            await heldInstallForShardWrite(ctx, pluginInstallId as Id<"pluginInstalls">, generation);
+        }
+
+        await rateLimitGuard({ ...ctx, rateLimitKey: "triggers/create", user: { plan, userId } } as never);
+
+        const type = triggerTypeSchema.parse(fields.type);
+        const { plaintextSecret, triggerId } = await insertTrigger(ctx, { now: ctx.now, userId }, { ...fields, type }, { pluginInstallId, pluginMarker });
+
+        ctx.log.event("triggers.create_trigger", { hasWebhookSecret: plaintextSecret !== undefined, type });
+
+        return { triggerId: triggerId as string, ...(plaintextSecret && { webhookSecret: plaintextSecret }) };
     });
 
 /** Update an existing trigger */
@@ -567,6 +846,8 @@ export const updateTrigger = authMutation
         inputTemplate: v.optional(v.string().max(MAX_LENGTH.document)),
         model: v.optional(v.string().max(MAX_LENGTH.short)),
         name: v.optional(v.string().max(MAX_LENGTH.short)),
+        // Scheduled routines only. `null` turns the check off and forgets where it last looked; `undefined` leaves it as it is.
+        precheck: v.optional(v.union(vPrecheckInput, v.null())),
         quietWhenEmpty: v.optional(v.boolean()),
         // Set by callers that must not edit a live trigger (the public API): refused inside this transaction when the row is enabled.
         requireDisabled: v.optional(v.boolean()),
@@ -705,9 +986,59 @@ export const updateTrigger = authMutation
 
         if (newBot) await assertCustomModelRunnable(context, newBot.model, userId);
 
-        assertBotRoutineOptions({ botComputer: nextComputer === true, botId: nextBotId, quietWhenEmpty: nextQuiet === true, type: trigger.type });
+        // `null` turns the check off; an edit that leaves it out keeps what is stored.
+        const nextPrecheck = args.precheck === null ? undefined : (args.precheck ?? trigger.precheck);
+        // Whether the flag can do anything: it is a conflict with check first only while the bot has its computer on. Read the bot only when it matters.
+        const botForComputer =
+            nextPrecheck !== undefined && nextComputer === true && nextBotId
+                ? (newBot ?? (await context.runQuery(internal.bots.functions.getBotForRun, { botId: nextBotId, userId })))
+                : null;
+        const computerUsable = nextComputer === true && (nextPrecheck === undefined || botForComputer?.computerEnabled === true);
+        // A routine that checks first keeps no flag the bot cannot use: turning the computer back on later must not give the routine one.
+        const staleComputer = nextPrecheck !== undefined && nextComputer === true && !computerUsable;
+
+        assertBotRoutineOptions({
+            botComputer: nextComputer === true,
+            botComputerUsable: computerUsable,
+            botId: nextBotId,
+            precheck: nextPrecheck !== undefined,
+            quietWhenEmpty: nextQuiet === true,
+            type: trigger.type,
+        });
 
         const filters = checkedFilters(args.filters, trigger.type);
+        const precheck =
+            args.precheck === undefined || args.precheck === null
+                ? undefined
+                : await checkedPrecheck(context, args.precheck, trigger.type, userId, trigger.precheck);
+
+        // Adding the check to a routine that is already switched on takes a place under the cap, as switching one on does.
+        if (trigger.enabled === true && precheck !== undefined && trigger.precheck === undefined) {
+            await assertWatcherCapacity(context, userId);
+        }
+
+        // What the model gate judged was judged against this routine's text and these sources: once either changes, it is judged afresh.
+        // The bot's instructions are part of that text (`executeTrigger` hands them to the gate), so a different bot is a different routine.
+        const routineChanged =
+            nextBotId !== trigger.botId ||
+            (patch.model !== undefined && patch.model !== trigger.model) ||
+            (patch.systemPrompt !== undefined && (patch.systemPrompt || undefined) !== (trigger.systemPrompt || undefined)) ||
+            (patch.inputTemplate !== undefined && (patch.inputTemplate || undefined) !== (trigger.inputTemplate || undefined)) ||
+            (precheck !== undefined && !samePrecheck(precheck, trigger.precheck));
+
+        // A routine that checks first and has not been checked yet has no state: the edit makes one, so a run that read it before is refused.
+        // The cursors of sources the routine no longer has go with it.
+        const nextKeys = precheck?.sources.map((source) => sourceKey(source));
+        const editedState =
+            routineChanged && args.precheck !== null && (trigger.precheck !== undefined || precheck !== undefined)
+                ? invalidatedState(trigger.precheckState, nextKeys)
+                : undefined;
+        // So do the counts of unreadable sources, and the reason they stood for: an edit that drops the source, or the check, ends it.
+        const editedUnreadable = nextKeys === undefined ? trigger.precheckUnreadable : prunedUnreadable(trigger.precheckUnreadable, nextKeys);
+        const editedSeen = nextKeys === undefined ? trigger.precheckSeen : prunedUnreadable(trigger.precheckSeen, nextKeys);
+        const standingAfter =
+            args.precheck === null ? undefined : standingPrecheckReason({ precheck: precheck ?? trigger.precheck, precheckUnreadable: editedUnreadable });
+        const reasonGone = trigger.lastError === UNREADABLE_SOURCE_REASON && standingAfter === undefined && args.precheck !== undefined;
 
         // `patchRow` removes a field set to `undefined`, which a plain patch cannot do.
         await patchRow(context.db, "triggers", trigger, {
@@ -727,7 +1058,20 @@ export const updateTrigger = authMutation
             ...(args.botId !== undefined && { botId: nextBotId }),
             // An empty array removes the filters; leaving the argument out leaves them as they are.
             ...(args.filters !== undefined && { filters }),
-            ...((args.botId !== undefined || args.botComputer !== undefined || cannotHaveFlags) && { botComputer: nextComputer === true ? true : undefined }),
+            // `null` removes the option and the cursors with it; a new set of sources keeps the cursors of the ones that stay (keyed by source).
+            ...(args.precheck !== undefined && precheckColumns(precheck)),
+            ...(args.precheck === null && { precheckSeen: undefined, precheckUnreadable: undefined }),
+            // Clearing the check keeps the revision and moves it: a re-add then starts past every claim taken before the clear.
+            ...(args.precheck === null && trigger.precheck !== undefined && { precheckState: invalidatedState(trigger.precheckState, []) }),
+            ...(args.precheck !== undefined && args.precheck !== null && { precheckSeen: editedSeen, precheckUnreadable: editedUnreadable }),
+            ...(editedState && { precheckState: editedState }),
+            // The reason a source was unreadable goes when the source does (or the check does); a different error is never touched.
+            ...(reasonGone && { lastError: undefined }),
+            // One writer of the flag: a flag the bot cannot use on a routine that checks first is dropped whatever the request carried (the form sends the
+            // bot and the flag with every save), so nothing later restores it, and removing the check or turning the computer on does not give one.
+            ...((args.botId !== undefined || args.botComputer !== undefined || cannotHaveFlags || staleComputer) && {
+                botComputer: nextComputer === true && !staleComputer ? true : undefined,
+            }),
             ...((args.botId !== undefined || args.quietWhenEmpty !== undefined || cannotHaveFlags) && {
                 quietWhenEmpty: nextQuiet === true ? true : undefined,
             }),
@@ -769,10 +1113,14 @@ export const setTriggerEnabled = authMutation
         const firstRun = args.enabled ? firstRunOf(trigger, context.now) : undefined;
         // Switching a watcher on records a fresh baseline and takes its first look at once (a moment waits for its time).
         const switchingEventOn = args.enabled && trigger.type === "event" && trigger.enabled !== true;
-        const eventArm = switchingEventOn ? armEventTrigger(trigger, context.now) : undefined;
+        const eventArm = switchingEventOn ? armEventTrigger(trigger, context.now, true) : undefined;
 
-        if (switchingEventOn) {
+        // A routine that checks first reads its sources every slot: it counts against the same cap as a watcher.
+        const switchingCheckOn = args.enabled && trigger.type === "schedule" && trigger.enabled !== true && trigger.precheck !== undefined;
+
+        if (switchingEventOn || switchingCheckOn) {
             await assertWatcherCapacity(context, userId);
+            await assertAgentFollowUpPlace(context, trigger);
         }
 
         if (args.enabled && trigger.type === "schedule" && trigger.nextTriggerAt === undefined && firstRun === undefined) {
@@ -786,6 +1134,7 @@ export const setTriggerEnabled = authMutation
             ...(args.enabled && trigger.enabled !== true && { enabledAt: context.now, failureStreak: 0 }),
             ...(firstRun !== undefined && { nextTriggerAt: firstRun }),
             ...eventArm,
+            ...(!args.enabled && trigger.type === "event" && eventStateSwitchedOff(trigger.eventState)),
         });
 
         if (args.enabled) {
@@ -842,33 +1191,102 @@ export const rotateWebhookSecret = authMutation
     });
 
 /**
- * Removes a trigger the caller has already been checked to own: its execution logs, its claims and its shard route.
- * Returns how many execution logs went. `deleteTrigger` rate-limits first; the bundle rollback does not.
+ * Runs of one trigger a single call deletes; a trigger with more hands the rest to `purgeTriggerExecutions`. A run can hold a webhook
+ * body of nearly 1 MiB and the batch is read whole, so it stays well under the shard's 32 MiB read limit.
  */
-export const deleteTriggerRows = async (context: MutationCtx, triggerId: Id<"triggers">): Promise<number> => {
-    // Delete associated execution logs
-    const executions = await context.db
+export const TRIGGER_RUN_BATCH = 25;
+
+/** Deletes up to one batch of a trigger's runs and says whether more may remain. */
+const deleteRunBatch = async (context: MutationCtx, triggerId: Id<"triggers">): Promise<{ deleted: number; more: boolean }> => {
+    const runs = await context.db
         .query("triggerExecutions")
         .withIndex("by_triggerId_startedAt", (q) => q.eq("triggerId", triggerId))
-        .collect();
+        .take(TRIGGER_RUN_BATCH);
 
-    // Its webhook replay claims (`lib/claim-once.ts`) expire on their own within minutes, except a
-    // `gitlab-token` trigger's delivery claims, which last for years: one batch is cleared here, the rest on the scheduler.
-    await Promise.allSettled(executions.map((row) => context.db.delete("triggerExecutions", row._id)));
+    await Promise.all(runs.map((row) => context.db.delete("triggerExecutions", row._id)));
+
+    return { deleted: runs.length, more: runs.length >= TRIGGER_RUN_BATCH };
+};
+
+/**
+ * What a deleted trigger's run history has left past its first batch: one batch per call, rescheduling itself while batches come
+ * back full. The trigger row is already gone, so every read of a run (which starts from its trigger) no longer reaches these.
+ */
+export const purgeTriggerExecutions = internalMutation
+    .input({ triggerId: v.string().max(200) })
+    .output(v.null())
+    .mutation(async ({ args: { triggerId }, ctx }) => {
+        const { more } = await deleteRunBatch(ctx, triggerId as Id<"triggers">);
+
+        if (more) {
+            await runAfterWithRetry(ctx.scheduler, 0, internal.triggers.functions.purgeTriggerExecutions, { triggerId }, CLEANUP_RETRY);
+        }
+
+        return null;
+    });
+
+/**
+ * Removes a trigger the caller has already been checked to own: its claims, its shard route and one batch of its run history
+ * (the rest goes on the scheduler). Returns how many runs went in this call. `deleteTrigger` rate-limits first; the bundle
+ * rollback does not.
+ */
+export const deleteTriggerRows = async (
+    context: MutationCtx,
+    triggerId: Id<"triggers">,
+    // The route is a `.global()` write the shard transaction cannot take back. A caller that may still throw after this call hands the
+    // route to a job (`dropTriggerRoute`) that runs only once the shard's writes commit; the others delete it inline.
+    options: { routeInJob?: boolean } = {},
+): Promise<number> => {
+    const { deleted, more } = await deleteRunBatch(context, triggerId);
 
     // Delete the trigger
     await context.db.delete("triggers", triggerId);
 
+    // Retried with no cap: once the trigger row is gone, nothing else would find these runs again.
+    if (more) {
+        await runAfterWithRetry(context.scheduler, 0, internal.triggers.functions.purgeTriggerExecutions, { triggerId }, CLEANUP_RETRY);
+    }
+
+    // Its webhook replay claims (`lib/claim-once.ts`) expire on their own within minutes, except a
+    // `gitlab-token` trigger's delivery claims, which last for years: one batch is cleared here, the rest on the scheduler.
     const deliveryPrefix = `${triggerId}:`;
 
     if (await releaseClaimsWithPrefix(context, TRIGGER_DELIVERY_SCOPE, deliveryPrefix, CLAIM_PREFIX_BATCH)) {
-        await context.scheduler.runAfter(0, internal.lib.claim_once.purgeClaimsWithPrefix, { prefix: deliveryPrefix, scope: TRIGGER_DELIVERY_SCOPE });
+        // Retried with no cap, like the run purge: the trigger row is gone, so nothing else would queue this again.
+        await runAfterWithRetry(
+            context.scheduler,
+            0,
+            internal.lib.claim_once.purgeClaimsWithPrefix,
+            { prefix: deliveryPrefix, scope: TRIGGER_DELIVERY_SCOPE },
+            CLEANUP_RETRY,
+        );
     }
 
-    await deleteShardRoute(context, "trigger", triggerId);
+    if (options.routeInJob === true) {
+        // Retried with no cap: the route names a gone trigger, which the webhook answers as not found, but it is still a row to remove.
+        await runAfterWithRetry(context.scheduler, 0, internal.triggers.functions.dropTriggerRoute, { triggerId }, CLEANUP_RETRY);
+    } else {
+        await deleteShardRoute(context, "trigger", triggerId);
+    }
 
-    return executions.length;
+    return deleted;
 };
+
+/**
+ * Removes the shard route of a trigger `deleteTriggerRows` deleted with `routeInJob`, after that write committed. A trigger row that
+ * is still there keeps its route. A failed delete throws and is retried by the scheduler. Until it runs, the route names a trigger
+ * that is gone: the webhook handler reads the trigger on the owner's shard and answers a generic 404 without running anything.
+ */
+export const dropTriggerRoute = internalMutation
+    .input({ triggerId: v.string().max(200) })
+    .output(v.null())
+    .mutation(async ({ args: { triggerId }, ctx }) => {
+        if ((await ctx.db.get("triggers", triggerId as Id<"triggers">)) === null) {
+            await deleteShardRoute(ctx, "trigger", triggerId);
+        }
+
+        return null;
+    });
 
 /** Delete a trigger */
 export const deleteTrigger = authMutation
@@ -1051,7 +1469,9 @@ export const updateTriggerStats = internalMutation
         const advancesWindow = lastTriggeredAt !== undefined && lastTriggeredAt > (trigger.lastTriggeredAt ?? -Infinity);
 
         await patchRow(ctx.db, "triggers", trigger, {
-            lastError: error,
+            // A success clears the last failure, but not the standing reason a source of a check-first routine is unreadable
+            // (`recordPrecheckReadability`): the routine still runs without it, so every completed run, a manual one included, would wipe it.
+            lastError: error ?? standingPrecheckReason(trigger),
             triggerCount: (trigger.triggerCount ?? 0) + 1,
             updatedAt: ctx.now,
             ...withoutUndefined({ lastTriggeredAt: advancesWindow ? lastTriggeredAt : undefined, nextTriggerAt }),
@@ -1131,6 +1551,8 @@ export const switchOffConsumedMoment = internalMutation
 
         if (trigger) {
             await switchOffFiredMoment(ctx, trigger, firing);
+            // The delivery lapsed with no run: a connector source's mail it held is offered again.
+            await settleConnectorHold(ctx, trigger, firing, false);
         }
 
         return null;
@@ -1337,13 +1759,27 @@ export const createExecution = internalMutation
         // The firing of an event trigger this run came from; a manual run has none.
         firing: v.optional(v.number()),
         payload: v.optional(v.string()),
+        // The payload is the text of other people's mail (the firing of a mail watcher says so, as it was queued): the run log already
+        // holds what the agent was shown (`prompt`), which the retention sweep clears, so it is not kept a second time where nothing
+        // clears it. The firing's own mark decides, so an edit of what the watcher watches after the run was queued cannot make it store the
+        // text; a watcher that watches mail now is treated the same when the mark is missing, so the default is to keep nothing.
+        sensitive: v.optional(v.boolean()),
         triggerId: v.id("triggers"),
     })
-    .output(v.id("triggerExecutions"))
-    .mutation(async ({ args: { firing, payload, triggerId }, ctx }) => {
+    // `null`: the trigger is gone, so no run was written.
+    .output(v.union(v.id("triggerExecutions"), v.null()))
+    .mutation(async ({ args: { firing, payload, sensitive, triggerId }, ctx }) => {
+        const trigger = await ctx.db.get("triggers", triggerId);
+
+        // A delivery that read the trigger before it was deleted must not write a run after the final cleanup: nothing would find it.
+        if (!trigger) {
+            return null;
+        }
+
+        const keepsPayload = sensitive !== true && trigger.eventSource?.kind !== "connector";
         const insertedId = await ctx.db.insert("triggerExecutions", {
             firing,
-            payload,
+            ...(keepsPayload && { payload }),
             startedAt: ctx.now,
             status: "running",
             triggerId,
@@ -1419,7 +1855,13 @@ const settleFailureStreak = async (ctx: MutationCtx, trigger: Doc<"triggers">, s
     const { pause, streak } = advanceStreak(current, outcome);
 
     if (pause) {
-        await patchRow(ctx.db, "triggers", trigger, { enabled: false, failureStreak: streak, updatedAt: ctx.now });
+        await patchRow(ctx.db, "triggers", trigger, {
+            enabled: false,
+            failureStreak: streak,
+            updatedAt: ctx.now,
+            // A paused watcher runs no more checks to clear the text of a run waiting for the queue.
+            ...(trigger.type === "event" && eventStateSwitchedOff(trigger.eventState)),
+        });
         console.info(`[Triggers] Trigger ${trigger._id} paused after ${streak} consecutive failures its owner can fix`);
     } else if (outcome === "success") {
         await patchRow(ctx.db, "triggers", trigger, { failureStreak: streak, lastSuccessStartedAt: startedAt });
@@ -1483,12 +1925,14 @@ export const updateExecution = internalMutation
         permanent: v.optional(v.boolean()),
         // The prompt the run was given, for the run log. Written only by the settle that changes the row.
         prompt: v.optional(v.string().max(MAX_LENGTH.long)),
+        // With the prompt: it quoted a thread a routine checks first, which the export leaves out (`collectTriggerRunsForExport`).
+        quotesThread: v.optional(v.boolean()),
         status: v.string(),
         threadId: v.optional(v.string()),
         userFixable: v.optional(v.boolean()),
     })
     .output(v.null())
-    .mutation(async ({ args: { error, executionId, permanent, prompt, status, threadId, userFixable }, ctx }) => {
+    .mutation(async ({ args: { error, executionId, permanent, prompt, quotesThread, status, threadId, userFixable }, ctx }) => {
         const execution = await ctx.db.get("triggerExecutions", executionId);
 
         if (!execution) {
@@ -1504,7 +1948,11 @@ export const updateExecution = internalMutation
                 status,
                 ...(threadId && { threadId }),
                 ...(error && { error }),
-                ...(prompt !== undefined && { prompt, promptExpiresAt: ctx.now + RUN_PROMPT_RETENTION_MS }),
+                ...(prompt !== undefined && {
+                    prompt,
+                    promptExpiresAt: ctx.now + RUN_PROMPT_RETENTION_MS,
+                    ...(quotesThread !== undefined && { quotesThread }),
+                }),
                 completedAt: ctx.now,
             });
 
@@ -1548,6 +1996,8 @@ export const updateExecution = internalMutation
         // The run it started is its last: switch it off, now that it no longer needs to be admitted.
         if (settling) {
             await switchOffFiredMoment(ctx, trigger, execution.firing);
+            // A connector source's mail joins its cursor only when the run that was given it completed.
+            await settleConnectorHold(ctx, trigger, execution.firing, settled.status === "completed");
         }
 
         // Sent again on a redelivery: `notify` is idempotent on the key, so this only restores a notice that was lost.
@@ -1564,6 +2014,35 @@ export const updateExecution = internalMutation
             ...(paused ? { body: pausedNoticeBody(settled.error, pausedPermanently) } : settled.error && { body: settled.error }),
         });
 
+        // The announcement is owed to the destination the routine named when the run FIRST settled with a result and a chat, and is
+        // remembered on the run: a redelivered settlement retries one that was not scheduled, never one enabled since, and never
+        // sends again after its claim expired.
+        let announceTo = execution.deliverTo;
+
+        if (settling) {
+            announceTo = settled.status === "completed" && settled.threadId ? trigger.deliverTo : undefined;
+        }
+
+        if (announceTo !== undefined && settled.threadId && execution.deliveryQueued !== true) {
+            if (settling) {
+                await ctx.db.patch("triggerExecutions", executionId, { deliverTo: announceTo });
+            }
+
+            const outcome = await queueMessengerDelivery(ctx, {
+                connectionId: announceTo,
+                kind: "trigger",
+                name: trigger.name,
+                runKey: executionId,
+                sourceId: trigger._id,
+                threadId: settled.threadId,
+                userId: trigger.userId,
+            });
+
+            if (outcome === "queued") {
+                await ctx.db.patch("triggerExecutions", executionId, { deliveryQueued: true });
+            }
+        }
+
         return null;
     });
 
@@ -1576,7 +2055,11 @@ export const setTriggerEnabledInternal = internalMutation
     .mutation(async ({ args: { enabled, triggerId }, ctx }) => {
         const trigger = await ctx.db.get("triggers", triggerId);
         const firstRun = enabled && trigger ? firstRunOf(trigger, ctx.now) : undefined;
-        const eventArm = enabled && trigger?.type === "event" && trigger.enabled !== true ? armEventTrigger(trigger, ctx.now) : undefined;
+        const eventArm = enabled && trigger?.type === "event" && trigger.enabled !== true ? armEventTrigger(trigger, ctx.now, true) : undefined;
+
+        if (eventArm !== undefined && trigger) {
+            await assertAgentFollowUpPlace(ctx, trigger);
+        }
 
         await ctx.db.patch("triggers", triggerId, {
             enabled,
@@ -1584,6 +2067,7 @@ export const setTriggerEnabledInternal = internalMutation
             ...(enabled && trigger && trigger.enabled !== true && { enabledAt: ctx.now, failureStreak: 0 }),
             ...(firstRun !== undefined && { nextTriggerAt: firstRun }),
             ...eventArm,
+            ...(!enabled && trigger?.type === "event" && eventStateSwitchedOff(trigger.eventState)),
         });
 
         if (enabled && trigger) {

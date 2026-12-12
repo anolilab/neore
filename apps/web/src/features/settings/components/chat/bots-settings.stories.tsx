@@ -1,9 +1,14 @@
+import type { ReturnOf } from "@lunora/react";
 import { api } from "@neore/backend/api";
+import type { Id } from "@neore/backend/dataModel";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { ago, DAY } from "@/storybook/clock";
+import { pageOf } from "@/storybook/fixtures/chat";
+import { SKILLS, skillsFixtures } from "@/storybook/fixtures/library";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
+import { ownedBy } from "@/storybook/fixtures/owner";
 import { userFixtures } from "@/storybook/fixtures/user";
 import type { LunoraFixture } from "@/storybook/lunora";
 import { lunora, lunoraAnswered, lunoraError, lunoraHandlers, lunoraIdle, lunoraPending } from "@/storybook/lunora";
@@ -864,5 +869,167 @@ export const ChangedByAdmin: Story = {
         await waitFor(
             async () => await expect(kept.args).toMatchObject({ botId: "bot-1", seen: { instructions: MARKED_BOT.instructions, name: "Docs helper" } }),
         );
+    },
+};
+
+/** A teammate's skill shared with the organization, which this user turned off: listed as off, owned by someone else. */
+const TEAM_SKILL = {
+    _creationTime: ago(2 * DAY),
+    _id: "skill_team",
+    canEdit: false,
+    description: "Notes the team keeps.",
+    enabled: false,
+    instructions: "Take notes.",
+    name: "Team notes",
+    slug: "team-notes",
+    source: { type: "editor" },
+    userId: "user_teammate",
+    visibility: "organization",
+} as unknown as (typeof SKILLS)[number];
+
+const WEBSITE = { _creationTime: ago(DAY), _id: "project-1", createdAt: ago(DAY), title: "Website", userId: "user_pro" };
+
+/** What the skills dialog saved last; the story resets it on each run. */
+const savedSkills: { args: unknown } = { args: undefined };
+
+/** The lists the skills dialog reads: the user's skills and the projects a home project can be. */
+const skillFixtures = (bot: ReturnOf<typeof api.bots.functions.listBots>[number]) => [
+    ...botFixtures(),
+    lunora(api.bots.functions.listBots, [bot]),
+    ...skillsFixtures(),
+    // The persona's own skills carry its user id, as the server answers them: the dialog offers a user's own skill even when it is off.
+    lunora(api.skills.functions.getSkills, () => [...SKILLS.map((row) => ownedBy(row)), TEAM_SKILL]),
+    lunora(api.projects.functions.listProjects, () => pageOf([WEBSITE]) as never),
+    lunora(api.projects.functions.getProject, WEBSITE as never),
+    lunora(api.bots.functions.updateBot, (args) => {
+        savedSkills.args = args;
+
+        return { toolSelection: null };
+    }),
+];
+
+/** Opens the bot's skills dialog once its button takes clicks, and waits for the skills it lists. */
+const openSkills = async (canvas: ReturnType<typeof within>): Promise<HTMLElement> => {
+    const button = await canvas.findByRole("button", { name: "Skills for Docs helper" });
+
+    await waitFor(async () => await expect(getComputedStyle(button).pointerEvents).not.toBe("none"));
+    await userEvent.click(button);
+    await lunoraAnswered(api.skills.functions.getSkills);
+
+    return await screen.findByRole("dialog");
+};
+
+/**
+ * Shared skills: a skill that is off in plain chats is added for this bot, an enabled one is left out, and the save sends both
+ * lists. A skill the set left out that is gone since is still listed, so it can be let back in.
+ */
+export const SharedSkills: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...skillFixtures({
+                        ...BOT,
+                        skillSelection: { exclude: ["skill_gone" as Id<"skills">, "skill_team" as Id<"skills">], include: [], mode: "shared" },
+                    }),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        savedSkills.args = undefined;
+        await lunoraAnswered(api.bots.functions.listBots);
+        const dialog = await openSkills(canvas);
+        const body = within(dialog);
+
+        await expect(await body.findByRole("radio", { name: "Shared skills" })).toBeChecked();
+        await userEvent.click(within(body.getByRole("group", { name: "Also these" })).getByRole("checkbox", { name: /Code review/u }));
+        // A trip to "Only these" and back keeps the exclusions the set has.
+        await userEvent.click(body.getByRole("radio", { name: "Only these" }));
+        await userEvent.click(body.getByRole("radio", { name: "Shared skills" }));
+
+        const leftOut = within(body.getByRole("group", { name: "Not these" }));
+
+        await expect(leftOut.getByRole("checkbox", { name: "A removed skill" })).toBeChecked();
+        // Left out while it was on, turned off since: still listed once, so it can be let back in.
+        await expect(leftOut.getAllByRole("checkbox", { name: /Team notes/u })).toHaveLength(1);
+        await userEvent.click(leftOut.getByRole("checkbox", { name: /Weekly update/u }));
+        await userEvent.click(body.getByRole("button", { name: "Save" }));
+
+        await waitFor(
+            async () =>
+                await expect(savedSkills.args).toMatchObject({
+                    botId: "bot-1",
+                    expectedSkills: { homeProjectId: null, skillSelection: { exclude: ["skill_gone", "skill_team"], include: [], mode: "shared" } },
+                    patch: { skillSelection: { exclude: ["skill_gone", "skill_team", "skill_1"], include: ["skill_2"], mode: "shared" } },
+                }),
+        );
+    },
+};
+
+/**
+ * Only these: the bot's stored set is shown under "These skills", a skill deleted since included, with no list to leave
+ * skills out of, and its home project is named.
+ */
+export const OnlySkills: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...skillFixtures({
+                        ...BOT,
+                        homeProjectId: "project-1" as Id<"projects">,
+                        // `skill_gone` was deleted since the save: it is still listed, so it can be taken out.
+                        skillSelection: { exclude: [], include: ["skill_3" as Id<"skills">, "skill_gone" as Id<"skills">], mode: "only" },
+                    }),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        await lunoraAnswered(api.bots.functions.listBots);
+        await expect(await canvas.findByText("Custom skills")).toBeVisible();
+        await expect(canvas.getByText("Has a home project")).toBeVisible();
+
+        const dialog = await openSkills(canvas);
+        const body = within(dialog);
+
+        await expect(await body.findByRole("radio", { name: "Only these" })).toBeChecked();
+        const set = within(body.getByRole("group", { name: "These skills" }));
+
+        await expect(set.getByRole("checkbox", { name: /Literature scan/u })).toBeChecked();
+        await expect(set.getByRole("checkbox", { name: "A removed skill" })).toBeChecked();
+        await expect(body.queryByRole("group", { name: "Not these" })).toBeNull();
+        await expect(await body.findByText("Website")).toBeVisible();
+    },
+};
+
+/** A save made from a skill set changed in another tab since: refused as a conflict, and the dialog says to reopen it. */
+export const SkillsConflict: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...skillFixtures(BOT),
+                    lunoraError(api.bots.functions.updateBot, "CONFLICT", "The bot's skills or home project were changed elsewhere.", 409),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        await lunoraAnswered(api.bots.functions.listBots);
+        const dialog = await openSkills(canvas);
+        const body = within(dialog);
+
+        await userEvent.click(await body.findByRole("radio", { name: "Only these" }));
+        await userEvent.click(body.getByRole("button", { name: "Save" }));
+
+        await expect(
+            await screen.findByText(
+                "This bot's skills or home project were changed elsewhere. Close this dialog and open it again to see them.",
+                undefined,
+                STATE_WAIT,
+            ),
+        ).toBeInTheDocument();
     },
 };

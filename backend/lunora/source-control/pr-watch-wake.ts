@@ -37,7 +37,7 @@ import { type ActionCtx, internalAction, internalMutation, internalQuery, type M
 import { FencedRunError, runHeadlessAgent } from "../chat/lib/headless-run";
 import { enqueueJob } from "../lib/job-queue";
 import { JOB_LEASE_MS } from "../lib/job-once";
-import { threadHasLiveGrant } from "../agent/live-grant";
+import { threadIsShared } from "../agent/live-grant";
 import { isDeviceEligibleThread } from "../devices/internal";
 import { deleteMessage, getMaxMessage } from "../agent/messages";
 import { isThreadLocked } from "../lib/thread-lock";
@@ -164,7 +164,7 @@ const wakeableThread = async (ctx: Pick<MutationCtx, "db">, link: Doc<"pullReque
  */
 const pausedForSharing = async (ctx: Pick<MutationCtx, "db" | "now">, link: Doc<"pullRequestThreads">): Promise<boolean> => {
     const thread = await ctx.db.get("threads", link.threadId);
-    const ownerOnly = isDeviceEligibleThread(thread, link.userId, thread !== null && (await threadHasLiveGrant(ctx, link.threadId)));
+    const ownerOnly = isDeviceEligibleThread(thread, link.userId, thread !== null && (await threadIsShared(ctx, thread)));
 
     if (ownerOnly) {
         return false;

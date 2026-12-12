@@ -118,6 +118,16 @@ const createHistoryManager = (maxSize = 50) => {
 
             return state.json;
         },
+        /** Takes back a `redo()` whose entry could not be shown: the entry goes back on the redo stack. */
+        restoreRedone(json: string) {
+            undoStack.pop();
+            redoStack.push({ json });
+        },
+        /** Takes back an `undo()` whose entry could not be shown: the entry goes back on the undo stack. */
+        restoreUndone(json: string) {
+            redoStack.pop();
+            undoStack.push({ json });
+        },
         setIgnore(value: boolean) {
             ignoreChanges = value;
         },
@@ -162,6 +172,15 @@ const ToolButton: FC<{
 // Component
 // ---------------------------------------------------------------------------
 
+/** The canvas as it is saved. Null when it cannot be read (a tainted canvas throws on export), so an unmount can go on. */
+const snapshotCanvas = (canvas: Canvas): { json: Record<string, unknown>; preview: string } | null => {
+    try {
+        return { json: canvas.toJSON() as Record<string, unknown>, preview: canvas.toDataURL({ format: "png", multiplier: 0.5 }) };
+    } catch {
+        return null;
+    }
+};
+
 const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
     ({ backgroundColor = "#ffffff", canvasJson, darkMode = false, height, onDirty, onSave, readOnly = false, width }) => {
         const { t } = useLingui();
@@ -169,6 +188,12 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
         const fabricRef = useRef<Canvas | null>(null);
         const historyRef = useRef(createHistoryManager());
         const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+        // An edit made after the document loaded and not saved yet. The events of a load (the first one, or an undo or redo reloading
+        // the canvas) do not count, and the canvas is not exported while one is under way: it would write a half-loaded canvas over the document.
+        const loadedRef = useRef(false);
+        const unsavedEditRef = useRef(false);
+        // The canvas as it was when an undo or redo began reloading it with an edit pending, for an unmount that comes mid-reload.
+        const reloadSnapshotRef = useRef<ReturnType<typeof snapshotCanvas>>(null);
         const [activeTool, setActiveTool] = useState<DesignTool>("select");
         const [canUndo, setCanUndo] = useState(false);
         const [canRedo, setCanRedo] = useState(false);
@@ -201,14 +226,21 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 const canvas = fabricRef.current;
                 const save = onSaveRef.current;
 
-                if (!canvas || !save) {
+                // A reload under way schedules its own save once it is done. The events of the load itself start this timer too, and a
+                // design that was only opened is not saved as a new version. A canvas that cannot be read keeps its edit pending, for the
+                // save on unmount to try again.
+                if (!canvas || !save || !loadedRef.current || !unsavedEditRef.current) {
                     return;
                 }
 
-                const json = canvas.toJSON() as Record<string, unknown>;
-                const preview = canvas.toDataURL({ format: "png", multiplier: 0.5 });
+                const snapshot = snapshotCanvas(canvas);
 
-                save(json, preview);
+                if (!snapshot) {
+                    return;
+                }
+
+                unsavedEditRef.current = false;
+                save(snapshot.json, snapshot.preview);
             }, 1500);
         }, []);
 
@@ -225,6 +257,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 historyRef.current.setIgnore(false);
                 // Save initial state for undo baseline
                 historyRef.current.push(JSON.stringify(canvas.toJSON()));
+                loadedRef.current = true;
                 setCanvasReady(true);
             };
 
@@ -254,6 +287,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 } else {
                     // Save initial blank state
                     historyRef.current.push(JSON.stringify(canvas.toJSON()));
+                    loadedRef.current = true;
                     setCanvasReady(true);
                 }
 
@@ -269,6 +303,11 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                     setCanUndo(historyRef.current.canUndo);
                     setCanRedo(historyRef.current.canRedo);
                     onDirtyRef.current?.();
+
+                    if (loadedRef.current) {
+                        unsavedEditRef.current = true;
+                    }
+
                     scheduleSave();
                 };
 
@@ -286,6 +325,24 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                     clearTimeout(saveTimerRef.current);
                 }
 
+                // An edit still waiting for the debounce is saved now, not dropped: the canvas is going away (another document
+                // opened, say). `onSaveRef` still holds the save of this document, as the editor is replaced, not re-pointed.
+                const canvas = fabricRef.current;
+                const save = onSaveRef.current;
+
+                // Mid-reload (an undo or redo) the canvas is half loaded, so the state from before the reload is the one to save.
+                let snapshot: ReturnType<typeof snapshotCanvas> = null;
+
+                if (unsavedEditRef.current) {
+                    snapshot = loadedRef.current && canvas ? snapshotCanvas(canvas) : reloadSnapshotRef.current;
+                }
+
+                if (snapshot && save) {
+                    save(snapshot.json, snapshot.preview);
+                }
+
+                unsavedEditRef.current = false;
+                reloadSnapshotRef.current = null;
                 fabricRef.current?.dispose();
                 fabricRef.current = null;
             };
@@ -386,59 +443,85 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
         );
 
         // ---- Undo / Redo ----
+
+        /**
+         * Puts a history entry back on the canvas. One reload runs at a time: a second request while it is under way is ignored, as the
+         * flag and the fallback snapshot of the unmount save belong to the reload that set them. A reload that fails leaves the canvas as it
+         * was (Fabric clears it only once every object is built), so the gate opens again and an edit still pending goes on to be saved.
+         */
+        const reloadFromHistory = useCallback(
+            async (pick: (canvas: Canvas) => { json: string; rollback: () => void } | undefined) => {
+                const canvas = fabricRef.current;
+
+                if (!canvas || !loadedRef.current) {
+                    return;
+                }
+
+                const entry = pick(canvas);
+
+                if (!entry) {
+                    return;
+                }
+
+                historyRef.current.setIgnore(true);
+                reloadSnapshotRef.current = unsavedEditRef.current ? snapshotCanvas(canvas) : null;
+                loadedRef.current = false;
+
+                let failed = false;
+
+                try {
+                    await canvas.loadFromJSON(JSON.parse(entry.json) as TOptions<Canvas>);
+                } catch {
+                    failed = true;
+                }
+
+                // The editor was unmounted meanwhile: the canvas is gone, and the cleanup has saved what there was to save.
+                if (fabricRef.current !== canvas) {
+                    return;
+                }
+
+                loadedRef.current = true;
+                reloadSnapshotRef.current = null;
+                historyRef.current.setIgnore(false);
+
+                if (failed) {
+                    entry.rollback();
+                } else {
+                    canvas.renderAll();
+                    unsavedEditRef.current = true;
+                }
+
+                setCanUndo(historyRef.current.canUndo);
+                setCanRedo(historyRef.current.canRedo);
+
+                if (unsavedEditRef.current) {
+                    scheduleSave();
+                }
+            },
+            [scheduleSave],
+        );
+
         const handleUndo = useCallback(async () => {
-            const canvas = fabricRef.current;
+            await reloadFromHistory((canvas) => {
+                // Save current state to redo stack
+                historyRef.current.pushToRedo(JSON.stringify(canvas.toJSON()));
 
-            if (!canvas) {
-                return;
-            }
+                const json = historyRef.current.undo();
 
-            // Save current state to redo stack
-            const current = JSON.stringify(canvas.toJSON());
-
-            historyRef.current.pushToRedo(current);
-
-            const prev = historyRef.current.undo();
-
-            if (!prev) {
-                return;
-            }
-
-            historyRef.current.setIgnore(true);
-            await canvas.loadFromJSON(JSON.parse(prev) as TOptions<Canvas>);
-            canvas.renderAll();
-            historyRef.current.setIgnore(false);
-            setCanUndo(historyRef.current.canUndo);
-            setCanRedo(historyRef.current.canRedo);
-            scheduleSave();
-        }, [scheduleSave]);
+                return json ? { json, rollback: () => historyRef.current.restoreUndone(json) } : undefined;
+            });
+        }, [reloadFromHistory]);
 
         const handleRedo = useCallback(async () => {
-            const canvas = fabricRef.current;
+            await reloadFromHistory((canvas) => {
+                // Save current state to undo stack
+                historyRef.current.push(JSON.stringify(canvas.toJSON()));
 
-            if (!canvas) {
-                return;
-            }
+                const json = historyRef.current.redo();
 
-            // Save current state to undo stack
-            const current = JSON.stringify(canvas.toJSON());
-
-            historyRef.current.push(current);
-
-            const next = historyRef.current.redo();
-
-            if (!next) {
-                return;
-            }
-
-            historyRef.current.setIgnore(true);
-            await canvas.loadFromJSON(JSON.parse(next) as TOptions<Canvas>);
-            canvas.renderAll();
-            historyRef.current.setIgnore(false);
-            setCanUndo(historyRef.current.canUndo);
-            setCanRedo(historyRef.current.canRedo);
-            scheduleSave();
-        }, [scheduleSave]);
+                return json ? { json, rollback: () => historyRef.current.restoreRedone(json) } : undefined;
+            });
+        }, [reloadFromHistory]);
 
         // ---- Delete selected ----
         const handleDeleteSelected = useCallback(() => {

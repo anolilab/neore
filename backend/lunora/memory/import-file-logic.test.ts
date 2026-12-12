@@ -317,6 +317,39 @@ describe("parseMemoryFile: text", () => {
         expect(parsed).toMatchObject({ entries: 1, invalid: 1, total: 2 });
     });
 
+    it("redacts a one-line secret whose label an invisible character splits", () => {
+        const parsed = parseMemoryFile(`The user lives in Lisbon and DB_PASS\u{200B}WORD=bluefalcon77\nThe user likes tea`, "text"); // secret-scanner:allow
+
+        expect(parsed.batches.flat().map((entry) => entry.memory)).toStrictEqual([
+            "The user lives in Lisbon and DB_PASS\u{200B}WORD=«redacted»",
+            "The user likes tea",
+        ]);
+    });
+
+    it("refuses a password given in prose whose quoted value goes on to the next line, as the paste reads it", () => {
+        const content = 'The user lives in Lisbon\nMy password is "correct horse\nbattery staple xyz"'; // secret-scanner:allow
+
+        expect(refusal(content, "text")).toMatchObject({ code: "secret_continues", message: expect.stringContaining("Line 2") });
+    });
+
+    it("refuses a second label on a line whose quote looks like the first one's closing quote", () => {
+        expect(refusal('A_TOKEN="one B_PASSWORD="abc\ndef"', "text")).toMatchObject({ code: "secret_continues" }); // secret-scanner:allow
+        // A closing line that opens another value, and a value that closes on its own line, the line after kept.
+        expect(refusal(["DB_TOKEN='alpha\nomega' DB_PASS", 'WORD="start\nend"'].join(""), "text")).toMatchObject({ code: "secret_continues" }); // secret-scanner:allow
+        expect(refusal('DB_TOKEN="alpha"\nThe user likes tea', "text")).toBeUndefined();
+        expect(refusal('API_KEY="abc" (it\'s the old one)\nThe user likes tea', "text")).toBeUndefined();
+        expect(refusal("Wi-Fi password: \u{201C}guest\u{201D} (ask the host)\nThe user likes tea", "text")).toBeUndefined(); // secret-scanner:allow
+        expect(refusal("My wifi password: ****\nThe user likes tea", "text")).toBeUndefined();
+        expect(refusal(['A_TOKEN="one B_PASS', "WORD='correct horse\nfoo\"\nbattery staple'"].join(""), "text")).toMatchObject({ code: "secret_continues" }); // secret-scanner:allow
+    });
+
+    it("strips a list prefix inside emphasis, so the line counts as a repeat of the plain one", () => {
+        const parsed = parseMemoryFile("`- The user likes tea`\nThe user likes tea", "text");
+
+        expect(parsed.batches.flat().map((entry) => entry.memory)).toStrictEqual(["The user likes tea"]);
+        expect(parsed).toMatchObject({ duplicates: 1, entries: 1, total: 2 });
+    });
+
     it("counts a line that is only wrapping as invalid, and still ignores a blank one", () => {
         const parsed = parseMemoryFile("-\n**\n\n   \nThe user likes green tea", "text");
 

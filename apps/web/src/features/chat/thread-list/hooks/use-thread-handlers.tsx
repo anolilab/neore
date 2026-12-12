@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useThreadManager } from "@/features/chat/core/hooks/use-thread-manager";
 import { useCurrentThreadId, useOptimisticActions, useThreadActions } from "@/features/chat/core/stores/thread-store-hooks";
-import { routeIsOn, survivingPaneAfterDelete } from "@/features/chat/split/split-layout-store";
+import { forgetDeletedChats, routeIsOn, survivingPaneAfterDelete } from "@/features/chat/split/split-layout-store";
 import { focusThreadSearchToggle } from "@/features/keyboard/lib/thread-search-target";
 import type { DownloadFormat } from "@/lib/download";
 import { handleDownload } from "@/lib/download";
@@ -402,6 +402,13 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
                     }
 
                     const isDeletingCurrentThread = currentThreadId && threadIds.includes(currentThreadId);
+                    // The server can skip a chat (one it could not delete), and it answers with a count, not ids: tabs close
+                    // only when every requested chat went. Otherwise each pane drops its own chat once that is found missing.
+                    const allDeleted = count === threadIds.length;
+
+                    if (!isDeletingCurrentThread && allDeleted) {
+                        void forgetDeletedChats(threadIds);
+                    }
 
                     if (isDeletingCurrentThread) {
                         // Once the server has deleted them: the survivor is read, then the route moves only if it still shows a deleted chat.
@@ -412,6 +419,10 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
 
                                 return lunora.query(api.chat.functions.getThread, args, shardOptionsFor(args));
                             });
+
+                            if (allDeleted) {
+                                await forgetDeletedChats(threadIds);
+                            }
 
                             if (!routeIsOn(threadIds)) {
                                 return;

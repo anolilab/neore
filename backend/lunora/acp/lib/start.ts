@@ -13,11 +13,31 @@ export const offerOf = (device: Pick<Doc<"devices">, "acpOffers"> | null, agentK
  * A switch is keyed by the thread it was clicked on as well: the client id is client-chosen and only unique per thread
  * (`claimKeyOf`), and two sessions with one id on a computer cannot be told apart.
  */
-export const webSessionId = async (userId: string, clientId: string, scope: { kind: "start" } | { kind: "switch"; threadId: string }): Promise<string> =>
-    scope.kind === "switch" ? `web-switch-${await sha256Hex(`${userId}:${scope.threadId}:${clientId}`)}` : `web-${await sha256Hex(`${userId}:${clientId}`)}`;
+export const webSessionId = async (
+    userId: string,
+    clientId: string,
+    scope: { kind: "fork"; threadId: string } | { kind: "reopen"; threadId: string } | { kind: "start" } | { kind: "switch"; threadId: string },
+): Promise<string> => {
+    // A fork whose start failed is given a session by the send that finds it ended: keyed by that send's request id, in a namespace of its own.
+    if (scope.kind === "reopen") {
+        return `web-reopen-${await sha256Hex(`${userId}:${scope.threadId}:${clientId}`)}`;
+    }
+
+    // A fork is keyed by the chat it forks and has a namespace of its own: no client id of an ordinary start can be one a fork replays.
+    if (scope.kind === "fork") {
+        return `web-fork-${await sha256Hex(`${userId}:${scope.threadId}:${clientId}`)}`;
+    }
+
+    return scope.kind === "switch"
+        ? `web-switch-${await sha256Hex(`${userId}:${scope.threadId}:${clientId}`)}`
+        : `web-${await sha256Hex(`${userId}:${clientId}`)}`;
+};
 
 /** What a person is told when their computer runs a Neore build older than this backend serves. */
 export const OUTDATED_NOTICE = "The Neore app on that computer is out of date. Update it, then try again.";
+
+/** What a turn says when its computer stopped sharing account guidance after the send was queued: the prompt itself is the saved message, so sending again loses nothing. */
+export const CONTEXT_OFF_NOTICE = "This computer no longer shares account guidance with its agents. Send again.";
 
 /**
  * `error.data.code` of a start refused because the computer is limited to some projects and the start is in none of them

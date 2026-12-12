@@ -38,6 +38,22 @@ Run the AI on a recurring cron schedule — for example, daily at 8 AM or every 
 
 A schedule must run at most hourly, and it must fire at least once in the next 28 years. Saving or enabling one that breaks either rule is refused. A schedule that was saved before the rule, or that stops matching, is switched off the next time it comes due, and the reason appears in its last error. It does not run.
 
+#### Check first
+
+A schedule can look at up to three pages or threads before each run and skip the run when nothing in them is new. Turn on **Check first** in the schedule's settings and add the sources.
+
+- A skipped run creates no chat, sends no notification and costs nothing. It appears in the trigger's history as skipped, with the reason.
+- What changed is given to the run as data, ahead of your input. The routine remembers where it last looked, and moves that point only when a run that was given the change completes. A run that fails reads the same change again next time.
+- A source that cannot be read never counts as nothing new: the routine runs, and is told that one source could not be read.
+- **Let a model decide too** adds one short call to a background model when a page changed, which can answer that there is nothing for the routine to do. It judges only a page it can be shown in full (a long page, or a thread, always runs the routine) and never sees anything that looks like a secret. It is free and counted in a daily limit; past the limit, or if the model fails or gives an unclear answer, the routine runs. Your model filter rules apply.
+- To be woken the moment a single page or thread changes, use an [event trigger](#event) instead. Check first is for a routine that runs on a schedule and reads these sources as part of its work.
+
+A manual "Run now" is never checked.
+
+If a thread a routine checks can no longer be read (it was locked, unshared or deleted), the routine keeps running without it. After three slots in a row you get one notice, and the reason is shown on the routine until the thread reads again or you change the source.
+
+A routine that checks first cannot also use its bot's computer, because text from a page or a shared thread must never drive a shell, and it cannot also be quiet ("Only post when there is something to report"), because its sources already decide when it runs. Routines that check first count with event triggers toward the limit of 10 switched on at a time.
+
 ### Webhook
 
 Receive HTTP POST requests from external services (Stripe, GitHub, Zapier, etc.) and run the AI with the payload as context.
@@ -106,7 +122,7 @@ A few details:
 - **A page is checked at most every 5 minutes** (15 by default) and must be a public `http` or `https` address. Addresses that point at private or internal networks are refused. Only the page's visible text is compared, so changing scripts, ids or markup do not fire it. Only the first 1 MiB of a page is read: a longer page is compared as cut, so a change past that point is not seen.
 - **After it fires, a page or thread watcher waits** for the cooldown you set (an hour by default) before it can fire again.
 - **A model's answer to your own message counts as a reply.** Only your own messages are ignored, so a thread you are chatting in fires on each answer; the cooldown is what keeps that to one run per wait.
-- **You can have 10 event triggers switched on at a time.**
+- **You can have 10 event triggers and routines that check first switched on at a time.**
 - **A watcher that cannot check three times in a row because of something you can fix switches itself off and tells you.** An address the server will not fetch, a page that is not text, a page that answers `404` or another client error, a selector that matches nothing and a thread you can no longer read all count. Fix the cause and switch it back on; it starts again from a fresh baseline. A timeout, a network error, a `5xx` answer or a rate limit (`408`, `425`, `429`) does not count: the watcher stays on and waits longer after each one, up to six hours, until the page answers again.
 - **The run says what fired.** Its first message names the event ("The page changed: https://example.com/pricing") and quotes a short excerpt as data. Your input template says what to do about it.
 

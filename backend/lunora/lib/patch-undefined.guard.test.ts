@@ -46,7 +46,12 @@ const findUnsafePatches = (): string[] => {
     const configPath = path.join(BACKEND_ROOT, "tsconfig.json");
     const config = ts.readConfigFile(configPath, (file) => ts.sys.readFile(file));
     const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, BACKEND_ROOT);
-    const program = ts.createProgram(parsed.fileNames, parsed.options);
+    // Only the lunora sources the scan reads are type-checked: the program over the whole backend project took most of the time, and the
+    // scan's own file filter below skips every other file anyway.
+    const lunoraFiles = parsed.fileNames.filter(
+        (file) => file.includes("/lunora/") && !file.includes("/_generated/") && !file.endsWith(".test.ts") && !file.endsWith(".d.ts"),
+    );
+    const program = ts.createProgram(lunoraFiles, parsed.options);
     const checker = program.getTypeChecker();
     const findings: string[] = [];
 

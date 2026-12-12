@@ -4,10 +4,10 @@ import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
-import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { memoryLogger } from "../lib/logger";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { isThreadLocked } from "../lib/thread-lock";
@@ -26,9 +26,32 @@ import {
 } from "./import-logic";
 import { botOwnerRows } from "./bot-owner";
 import { type MemoryEvidence, newestEvidence, vMemoryEvidence } from "./evidence";
+import {
+    confirmationSourceKey,
+    evidenceStatusOf,
+    importSourceKey,
+    initialSourceKeys,
+    mergedSourceKeys,
+    sourceKeysWith,
+    vEvidenceStatus,
+} from "./evidence-status";
 import { logRedaction, redactMemoryText } from "./redact";
-import { DROPPED_DIGEST_SUMMARY, localDayOf } from "./reflection-logic";
-import { byNewest, isUsableOn, KEYWORD_LOOKUP_LIMIT, keywordLookupOf, lookupSearchesOf, mergeScopeWindows, scopesOf } from "./retrieve-ranking";
+import { digestAfterRemoval, localDayOf, recentlyRestored } from "./reflection-logic";
+import {
+    byNewest,
+    isUsableOn,
+    KEYWORD_LOOKUP_LIMIT,
+    keywordLookupOf,
+    lookupSearchesOf,
+    mergeScopeWindows,
+    rowScope,
+    sameScope,
+    type ScopePair,
+    scopesOf,
+    USER_SCOPE,
+} from "./retrieve-ranking";
+import type { MemoryRetiredReason } from "./retired";
+import { hiddenRetiredRow } from "./retired-row";
 import { lastConfirmedOf, MEMORY_TYPES, type MemoryType, vMemoryType } from "./taxonomy";
 import { deleteVectorRow, patchMessage } from "../agent/table-writes";
 import { candidatesOnActivePath } from "../agent/branch-rows";
@@ -38,30 +61,47 @@ import { parentKeyOf } from "../lib/rls/scope";
 import { MAX_LENGTH } from "../lib/validators";
 import { MAX_KEYWORD_TERMS } from "../knowledge/hybrid";
 import { isSearchIndexBuilding } from "../lib/search-index";
-import { findLiveGrant, threadSharedWithOthers } from "../agent/live-grant";
+import { findLiveGrant } from "../agent/live-grant";
 import { messageCarriesGuestText, promptCannotBeQuoted } from "../chat/lib/attached-text";
 import type { typedTextOf } from "../chat/lib/attached-text";
 import { GOAL_CONTINUATION_AGENT } from "../chat/goals/shared";
-import { isTypedChatKind } from "../chat/lib/typed-chat-kind";
+import { requestedChatRefusal } from "../chat/lib/private-chat";
+import { policyOrganizationOf, readRunSetting } from "../auth/lib/run-settings";
 import { claimFence, claimRow, putClaimResult } from "../lib/claim-once";
 import { dropRememberDispatch, takeRememberDispatch } from "./remember-dispatch";
+import { alignVectorScope } from "./vector-scope";
 
 /**
  * Whether the user turned memory on. OPT-IN: absent means off. Memory extraction reads every
  * conversation and derives statements about the user, so it must not start because nobody
- * has visited the setting yet. Enabling it is a deliberate act.
+ * has visited the setting yet. Enabling it is a deliberate act. With no `space` it is the person's own setting:
+ * the per-user jobs (import, reflection, schedule ideas, a messenger digest) pass none, and their lock holds at write time.
  */
-export const readMemoryEnabled = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<boolean> => {
+export const readMemoryEnabled = async (
+    ctx: Pick<QueryCtx, "db">,
+    userId: string,
+    /** The space the run is in (`policyOrganizationOf`): the thread's organization, else the one the run started in. None reads no policy. */
+    space: { organizationId?: string | null; policyUserId?: string; threadId?: Id<"threads"> } = {},
+): Promise<boolean> => {
     const settings = await ctx.db
         .query("userSettings")
         .withIndex("by_userId", (q) => q.eq("userId", userId))
         .unique();
+    const thread = space.threadId ? await ctx.db.get("threads", space.threadId) : null;
+    const organizationId = policyOrganizationOf(thread, space.organizationId);
 
-    return settings?.memoryEnabled === true;
+    return (await readRunSetting(ctx, thread?.userId ?? space.policyUserId ?? userId, organizationId, "memoryEnabled", settings?.memoryEnabled)) === true;
 };
 
 /** Where a memory the user asked for comes from (`remember.ts`): the chat, its owner, the turn's prompt and its reply. */
-export const vRequestedSource = v.object({ promptMessageId: v.string(), replyKey: v.optional(v.string()), threadId: v.id("threads"), userId: v.string() });
+export const vRequestedSource = v.object({
+    /** The organization the run started in: the space of a thread with none of its own (`policyOrganizationOf`). */
+    organizationId: v.optional(v.string()),
+    promptMessageId: v.string(),
+    replyKey: v.optional(v.string()),
+    threadId: v.id("threads"),
+    userId: v.string(),
+});
 
 export type RequestedSource = Infer<typeof vRequestedSource>;
 
@@ -181,27 +221,13 @@ export const checkRequestedSource = async (
     source: RequestedSource,
     now: number,
 ): Promise<{ prompt: Doc<"messages">; thread: Doc<"threads"> } | { refused: RequestedRefusal }> => {
-    if (!(await readMemoryEnabled(ctx, source.userId))) {
+    if (!(await readMemoryEnabled(ctx, source.userId, { organizationId: source.organizationId, threadId: source.threadId }))) {
         return { refused: "memory_off" };
     }
 
     const thread = await ctx.db.get("threads", source.threadId);
 
-    if (
-        !thread ||
-        thread.userId !== source.userId ||
-        thread.deleted === true ||
-        thread.deletingAt !== undefined ||
-        thread.isPublic === true ||
-        thread.isTemporary === true ||
-        thread.groupChat !== undefined ||
-        thread.externalThreadId !== undefined ||
-        thread.messengerConnectionId !== undefined ||
-        isThreadLocked(thread) ||
-        // A tagged chat must be one a person types into (`isTypedChatKind`): a sub-agent's, worker's, task's, trigger's or eval's is not.
-        ((thread.tags ?? []).length > 0 && !isTypedChatKind(thread)) ||
-        (await threadSharedWithOthers(ctx, source.threadId, source.userId, now))
-    ) {
+    if (!thread || (await requestedChatRefusal(ctx, thread, source.userId, now)) !== undefined) {
         return { refused: "not_private" };
     }
 
@@ -321,6 +347,8 @@ const toMemoryView = (m: Doc<"memories">, botNames: ReadonlyMap<string, string>,
         pinned: m.pinned === true,
         ...factDatesOf(m),
         source: m.source ?? undefined,
+        // How well the memory is backed; the sources themselves stay on the server.
+        status: evidenceStatusOf(m),
         supersededBy: m.supersededBy ?? undefined,
         supersedes: m.supersedes ?? undefined,
         threadId: (m.threadId as string | undefined) ?? undefined,
@@ -331,7 +359,7 @@ const toMemoryView = (m: Doc<"memories">, botNames: ReadonlyMap<string, string>,
 };
 
 /** Loads a memory the caller owns, or throws. */
-const requireOwnMemory = async (ctx: Pick<MutationCtx, "db">, memoryId: string, userId: string): Promise<Doc<"memories">> => {
+export const requireOwnMemory = async (ctx: Pick<MutationCtx, "db">, memoryId: string, userId: string): Promise<Doc<"memories">> => {
     const memory = await ctx.db.get("memories", memoryId as Id<"memories">);
 
     if (!memory) {
@@ -346,7 +374,7 @@ const requireOwnMemory = async (ctx: Pick<MutationCtx, "db">, memoryId: string, 
 };
 
 /** The user's timezone (`userSettings.timezone`); unset reads as UTC wherever it is used. */
-const userTimeZone = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<string | undefined> => {
+export const userTimeZone = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<string | undefined> => {
     const settings = await ctx.db
         .query("userSettings")
         .withIndex("by_userId", (q) => q.eq("userId", userId))
@@ -388,6 +416,7 @@ export const listUserMemories = authQuery
                 memory: v.string(),
                 pinned: v.boolean(),
                 source: v.optional(v.string()),
+                status: v.optional(vEvidenceStatus),
                 supersededBy: v.optional(v.string()),
                 supersedes: v.optional(v.string()),
                 threadId: v.optional(v.string()),
@@ -515,17 +544,48 @@ export const getMemorySource = authQuery
     });
 
 /**
+ * The user's retired rows, listed or not, at most `limit`, read by `by_userId_supersededBy` (an active row has no
+ * `supersededBy`), so a retired row is found however many current memories come before it in any other order.
+ */
+const retiredRowsOf = async (ctx: Pick<QueryCtx, "db">, userId: string, limit: number): Promise<Doc<"memories">[]> => {
+    const { page } = await ctx.db.memories.findMany({ limit, where: { supersededBy: { isNull: false }, userId } });
+
+    return page;
+};
+
+/**
  * Get memory statistics for the authenticated user.
  */
 export const getMemoryStats = authQuery
-    .output(v.object({ byType: v.record(v.string(), v.number()), pinned: v.number(), total: v.number() }))
+    // `retired`: rows kept as history, listed or not, which Clear all and the erase of retired memories remove. `capped`:
+    // a read stopped at MEMORY_READ_CAP rows, so there may be more than `total` or `retired` count. `retiredCapped`: the
+    // retired read stopped there, so there may be more than `retired`. `hasDigests`: a digest is stored, which Clear all
+    // removes too, with no memory left.
+    .output(
+        v.object({
+            byType: v.record(v.string(), v.number()),
+            capped: v.boolean(),
+            hasDigests: v.boolean(),
+            pinned: v.number(),
+            retired: v.number(),
+            retiredCapped: v.boolean(),
+            total: v.number(),
+        }),
+    )
     .query(async ({ ctx: context }) => {
         const { userId } = context.user;
 
-        const memories = await context.db
-            .query("memories")
-            .withIndex("by_userId_type", (q) => q.eq("userId", userId))
-            .take(MEMORY_READ_CAP);
+        const [memories, retired, digest] = await Promise.all([
+            context.db
+                .query("memories")
+                .withIndex("by_userId_type", (q) => q.eq("userId", userId))
+                .take(MEMORY_READ_CAP),
+            retiredRowsOf(context, userId, MEMORY_READ_CAP),
+            context.db
+                .query("memoryDigests")
+                .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
+                .first(),
+        ]);
 
         // Only count active (non-superseded) memories
         const active = memories.filter((m) => !m.supersededBy);
@@ -540,7 +600,11 @@ export const getMemoryStats = authQuery
 
         return {
             byType,
+            capped: memories.length === MEMORY_READ_CAP || retired.length === MEMORY_READ_CAP,
+            hasDigests: digest !== null,
             pinned: active.filter((m) => m.pinned === true).length,
+            retired: retired.length,
+            retiredCapped: retired.length === MEMORY_READ_CAP,
             total: active.length,
         };
     });
@@ -730,22 +794,37 @@ export const scheduleMemoryReembed = async (scheduler: unknown, memoryId: Id<"me
 export const reembedRewordedMemory = async (ctx: MutationCtx, memoryId: Id<"memories">, userId: string): Promise<void> => {
     const row = await ctx.db.get("memories", memoryId);
 
-    if (row?.embeddingId) {
-        await patchRow(ctx.db, "memories", row, { embeddingId: undefined });
-        await deleteMemoryVector(ctx, { embeddingId: row.embeddingId, memoryId, userId });
+    if (row) {
+        await dropMemoryVector(ctx, row, userId);
     }
 
     await scheduleMemoryReembed(ctx.scheduler, memoryId, userId);
 };
 
+/** Clears a row's vector link and deletes the vector it named, through the retrying delete; the row stays. */
+export const dropMemoryVector = async (ctx: MutationCtx, row: Doc<"memories">, userId: string): Promise<void> => {
+    if (!row.embeddingId) {
+        return;
+    }
+
+    await patchRow(ctx.db, "memories", row, { embeddingId: undefined });
+    await deleteMemoryVector(ctx, { embeddingId: row.embeddingId, memoryId: row._id, userId });
+};
+
 /**
- * Ends a row's life as a current memory: `supersededBy` points at what replaced it (itself, for a decay, an expiry or a
- * compression), and its vector goes in the same write, so a retired row never takes a slot in a meaning search. The row
+ * Ends a row's life as a current memory: `supersededBy` points at what replaced it (the summary, for a compression;
+ * itself, for a decay or an expiry), `retiredReason` and `retiredAt` say why and when (Memory settings shows them), and its vector goes in the same write, so a retired row never takes a slot in a meaning search. The row
  * stays as history. The vector delete is a row delete the vector sync follows after commit; a failure of it is logged,
  * recorded in `memoryCleanups` in this write and retried (`deleteMemoryVector`), and never undoes the retirement. Nothing
  * here swallows an error: a write that cannot even record the pending delete fails whole, so the row keeps its `embeddingId`.
  */
-export const supersedeMemory = async (ctx: MutationCtx, memoryId: Id<"memories">, supersededBy: Id<"memories">, now: number): Promise<void> => {
+export const supersedeMemory = async (
+    ctx: MutationCtx,
+    memoryId: Id<"memories">,
+    supersededBy: Id<"memories">,
+    now: number,
+    retiredReason: MemoryRetiredReason,
+): Promise<void> => {
     // Read again here: the caller's copy may predate an earlier write of the same mutation, and the row is replaced when its vector link is cleared.
     const row = await ctx.db.get("memories", memoryId);
 
@@ -755,7 +834,16 @@ export const supersedeMemory = async (ctx: MutationCtx, memoryId: Id<"memories">
 
     const { embeddingId } = row;
 
-    await patchRow(ctx.db, "memories", row, { supersededBy, updatedAt: now, ...(embeddingId && { embeddingId: undefined }) });
+    // A row the retired list never shows gets no `retiredAt`, so it never takes a place in the list's index.
+    const listed = !hiddenRetiredRow({ _id: memoryId, retiredReason, supersededBy });
+
+    await patchRow(ctx.db, "memories", row, {
+        retiredReason,
+        supersededBy,
+        updatedAt: now,
+        ...(listed && { retiredAt: now }),
+        ...(embeddingId && { embeddingId: undefined }),
+    });
 
     if (!embeddingId) {
         return;
@@ -795,18 +883,25 @@ const removeMemoryRow = async (ctx: MutationCtx, row: Doc<"memories">, userId: s
     }
 };
 
+/** Writes what {@link digestAfterRemoval} decided for one digest: nothing, a delete, or its pruned entries and summary. */
+const pruneDigest = async (ctx: Pick<MutationCtx, "db">, digest: Doc<"memoryDigests">, removed: ReadonlySet<string>): Promise<void> => {
+    const next = digestAfterRemoval(digest, removed);
+
+    if (next === "delete") {
+        await ctx.db.delete("memoryDigests", digest._id);
+    } else if (next !== "keep") {
+        await ctx.db.patch("memoryDigests", digest._id, next);
+    }
+};
+
 /**
- * Takes the deleted memories out of one page ({@link DIGEST_PAGE}) of the user's reflection digests, from `cursor` on.
- * An entry of a deleted id goes; a digest whose entries all went is removed, one that still has others keeps them (and
- * its other fields), without its summary.
- *
- * A digest's summary is model-written text with no pointer to the memories it drew on, so a deleted memory's wording can
- * sit in it with or without an entry in `learned` (a merge or a promotion puts rows in it that the list never names).
- * Nor can a creation time bound which digests could have quoted a row: a guest merge re-creates its rows. So every
- * digest of the user loses its summary ({@link DROPPED_DIGEST_SUMMARY}); nothing is regenerated here, and the digest's
- * other fields stay. Resolves the cursor of the next page, or `null` when the user's digests are all done. The cursor
- * orders rows by `createdAt` and then by their own id, so any number of digests sharing a `createdAt` is walked once; the
- * walk ends at `startedAt`, when the delete began, so a digest saved after it (which `saveMemoryDigest` checked) is left alone.
+ * Takes the deleted memories out of one page ({@link DIGEST_PAGE}) of the user's reflection digests, from `cursor` on, by
+ * {@link digestAfterRemoval}: an entry of a deleted id goes, a digest whose entries all went is removed, and the summary goes
+ * when it was written from a deleted memory (`sourceIds`) or lost an entry. A digest saved before its sources were stored
+ * loses its summary on any delete. Nothing is regenerated here, and the digest's other fields stay. Resolves the cursor of
+ * the next page, or `null` when the user's digests are all done. The cursor orders rows by `createdAt` and then by their
+ * own id, so any number of digests sharing a `createdAt` is walked once; the walk ends at `startedAt`, when the delete
+ * began, so a digest saved after it (which `saveMemoryDigest` checked) is left to {@link removeFromLaterDigests}.
  */
 const removeFromDigests = async (
     ctx: Pick<MutationCtx, "db">,
@@ -820,23 +915,27 @@ const removeFromDigests = async (
         .paginate({ cursor: walk.cursor, numItems: DIGEST_PAGE });
 
     for (const digest of page) {
-        const learned = digest.learned.filter((entry) => !ids.has(entry.memoryId));
-
-        if (learned.length === 0 && digest.learned.length > 0) {
-            await ctx.db.delete("memoryDigests", digest._id);
-
-            continue;
-        }
-
-        const listed = learned.length !== digest.learned.length;
-        const hasSummary = digest.summary !== DROPPED_DIGEST_SUMMARY;
-
-        if (listed || hasSummary) {
-            await ctx.db.patch("memoryDigests", digest._id, { learned, summary: DROPPED_DIGEST_SUMMARY });
-        }
+        await pruneDigest(ctx, digest, ids);
     }
 
     return isDone ? null : continueCursor;
+};
+
+/**
+ * Takes the deleted memories out of the digests saved since a long delete began (after `startedAt`), which
+ * {@link removeFromDigests} leaves alone, by the same rule. Reflection can save one mid-chain from a row a later step
+ * deletes: `saveMemoryDigest` accepted it while that row still stood. The read is one page: digests saved within a few
+ * minutes stay far below it, as the reflection keeps only its newest digests.
+ */
+const removeFromLaterDigests = async (ctx: Pick<MutationCtx, "db">, userId: string, ids: ReadonlySet<string>, startedAt: number): Promise<void> => {
+    const later = await ctx.db
+        .query("memoryDigests")
+        .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId).gt("createdAt", startedAt))
+        .take(DIGEST_PAGE);
+
+    for (const digest of later) {
+        await pruneDigest(ctx, digest, ids);
+    }
 };
 
 /**
@@ -881,7 +980,7 @@ const eraseOlderVersions = async (
             .query("memories")
             .withIndex("by_userId_supersededBy", (q) => q.eq("userId", userId).eq("supersededBy", id))
             .take(budget + 2);
-        // A row retired by itself (decay, expiry, compression) is its own `supersededBy`, never someone's older version. It
+        // A row retired by itself (decay, expiry, a compression that saved nothing) is its own `supersededBy`, never someone's older version. It
         // can take one slot of the read, so the read is one longer: what is left after it still shows whether more follow.
         const rows = older.filter((row) => row._id !== id);
 
@@ -902,6 +1001,11 @@ const eraseOlderVersions = async (
 
     // A step that removed nothing (the rest of a walk that ended) has nothing to take out of the digests.
     const digestsCursor = removed.size > 0 ? await removeFromDigests(ctx, userId, removed, { cursor: null, startedAt }) : null;
+
+    // A follow-up step: a digest saved since the delete began may list a row this step removed.
+    if (cleanupId && removed.size > 0) {
+        await removeFromLaterDigests(ctx, userId, removed, startedAt);
+    }
 
     if (digestsCursor !== null) {
         // More digests than one write cleans: the rest is a record of its own, which carries the ids to take out.
@@ -936,7 +1040,8 @@ const eraseOlderVersions = async (
 
     if (cleanupId) {
         // A saved position is progress: the failures counted so far were not in a row, and the backoff is over.
-        await ctx.db.patch("memoryCleanups", cleanupId, { attempts: 0, dueAt, frontier: pending });
+        // The ids handed in as deleted were taken out of the digests by this step: a continuation does not take them out again.
+        await ctx.db.patch("memoryCleanups", cleanupId, { attempts: 0, dueAt, frontier: pending, ...(deleted.length > 0 && { ids: [] }) });
 
         return { cleanupId, olderVersions };
     }
@@ -968,13 +1073,17 @@ export const stepMemoryCleanup = internalMutation
         }
 
         if (row.kind === "chain") {
-            const next = await eraseOlderVersions(ctx, row.userId, row.frontier ?? [], [], row._id, row.startedAt ?? ctx.now);
+            // `ids`: rows a merge never copied, gone already, whose entries the digests still lose.
+            const next = await eraseOlderVersions(ctx, row.userId, row.frontier ?? [], row.ids ?? [], row._id, row.startedAt ?? ctx.now);
 
             return { again: next.cleanupId !== null, failed: false, userId: row.userId };
         }
 
         if (row.kind === "digests") {
-            const next = await removeFromDigests(ctx, row.userId, new Set(row.ids), { cursor: row.cursor ?? null, startedAt: row.startedAt ?? ctx.now });
+            const next = await removeFromDigests(ctx, row.userId, new Set(row.ids), {
+                cursor: row.cursor ?? null,
+                startedAt: row.startedAt ?? ctx.now,
+            });
 
             if (next === null) {
                 await ctx.db.delete("memoryCleanups", row._id);
@@ -1120,6 +1229,50 @@ export const deleteMemoryRows = async (context: MutationCtx, rows: ReadonlyArray
     return { olderVersions };
 };
 
+/**
+ * For a guest merge's import page (`lib/account-merge.ts`): records the cleanup its memory rows leave, as cheap rows in
+ * its own write, so a page of any size commits and the cleanup jobs do the work in writes of their own.
+ * - `uncopied`: older versions of a memory the account deleted meanwhile, which the merge does not copy. One chain record
+ *   walks the rows already copied that point at them, and takes them and their ids out of the digests (`ids`, once), by
+ *   the rule every delete uses (`digestAfterRemoval`).
+ * - `vectors`: vectors copied in that no row keeps: an uncopied row's, or a retired row's, which a retirement drops.
+ *   Recorded as vector deletes, due now; the housekeeping tick arms them in batches.
+ */
+export const recordMergedMemoryCleanups = async (
+    ctx: MutationCtx,
+    userId: string,
+    { uncopied, vectors }: { uncopied: ReadonlyArray<string>; vectors: ReadonlyArray<{ embeddingId: string; memoryId: string }> },
+): Promise<void> => {
+    for (const { embeddingId, memoryId } of vectors) {
+        const [known] = await ctx.db
+            .query("memoryCleanups")
+            .withIndex("by_embeddingId", (q) => q.eq("embeddingId", embeddingId))
+            .take(1);
+
+        if (!known) {
+            await ctx.db.insert("memoryCleanups", { dueAt: ctx.now, embeddingId, kind: "vector", memoryId, userId });
+        }
+    }
+
+    if (uncopied.length > 0) {
+        const ids = [...uncopied];
+        const cleanupId = await ctx.db.insert("memoryCleanups", {
+            dueAt: ctx.now + CLEANUP_GRACE_MS,
+            frontier: ids as Id<"memories">[],
+            ids,
+            kind: "chain",
+            startedAt: ctx.now,
+            userId,
+        });
+
+        await armMemoryCleanup(ctx.scheduler, cleanupId, userId, 0);
+    }
+
+    if (uncopied.length > 0 || vectors.length > 0) {
+        await wakeShardForCleanup(ctx, userId, ctx.now);
+    }
+};
+
 /** Delete a specific memory owned by the authenticated user, with its older versions and digest entries (`deleteMemoryRows`). */
 export const deleteMemory = authMutation
     .use(rateLimit("memory/update"))
@@ -1199,6 +1352,8 @@ export const updateMemory = authMutation
                 lastConfirmedAt: now,
                 memory: textChanged || redactedOnly ? text : undefined,
                 source: textChanged ? ("manual" as const) : undefined,
+                // The rewritten text is the person's own statement; what backed the old wording no longer does.
+                sourceKeys: textChanged ? [`u:${String(now)}`] : undefined,
                 type,
                 updatedAt: now,
             }),
@@ -1209,6 +1364,10 @@ export const updateMemory = authMutation
         // The previous embedding vector is stale once the text changed.
         if (textChanged || redactedOnly) {
             await reembedRewordedMemory(context, existing._id, userId);
+        } else if (type !== undefined && type !== existing.type && existing.embeddingId) {
+            // A new type moves the row in the scope-key walk's order (`by_userId_type`), maybe behind its cursor: its vector is
+            // keyed in this write, so a walk that passed its new place still leaves none unkeyed.
+            await alignVectorScope(context.db, existing, existing.embeddingId);
         }
 
         logRedaction(context.log, "edit", { dropped: 0, redacted: (textChanged || redactedOnly) && text !== trimmed ? 1 : 0 });
@@ -1235,44 +1394,246 @@ export const setMemoryPinned = authMutation
         return null;
     });
 
-/** Rows one clear-all call removes; the UI calls again while the count comes back full. */
+/** Rows of each table one Clear all write removes. */
 const CLEAR_BATCH_LIMIT = 500;
+/**
+ * Writes one Clear all makes before it stops and says what is left. Each is a subrequest of the action, and the Free
+ * plan allows 50 in all (the session check and the rate limit take about 3, the count of what is left 1): 40 writes
+ * remove 20,000 memories.
+ */
+const CLEAR_MAX_WRITES = 40;
+/** Time a Clear all spends on its writes before it stops and says what is left. */
+const CLEAR_TIME_BUDGET_MS = 20_000;
+/**
+ * Rows one write of an erase of retired memories reads: each retired one goes through {@link deleteMemoryRows}, whose walk
+ * looks up the older versions of at most {@link CHAIN_LOOKUP_BATCH} deleted ids in its own write.
+ */
+const ERASE_RETIRED_BATCH_LIMIT = CHAIN_LOOKUP_BATCH;
+
+/** A row an erase of retired memories removes: retired (listed or not) and stored when the erase began. */
+const erasableRetired = (row: Doc<"memories">, startedAt: number): boolean => row._creationTime <= startedAt && Boolean(row.supersededBy);
 
 /**
- * Clear all memories for the authenticated user — and the reflection digests
- * that quote them. Removes at most {@link CLEAR_BATCH_LIMIT} memories per call.
+ * One write of a Clear all: the user's memories in the next {@link CLEAR_BATCH_LIMIT} rows past `cursor` that existed
+ * when the clear began, with their vectors, and up to as many of their digests. `startedAt` is this write's own time on
+ * the first write, handed back so every later write keeps it: a memory learned meanwhile stays. Digests go whenever
+ * they were written: one written during the clear may still quote a deleted memory, and digests are made again.
+ *
+ * `retiredOnly` (an erase of retired memories): only the retired rows of the next {@link ERASE_RETIRED_BATCH_LIMIT}, the
+ * ones the list hides included, each removed as a delete in settings removes it ({@link deleteMemoryRows}: its vector, its
+ * older versions, its digest entries by `digestAfterRemoval`). Current memories and the rest of the digests stay.
  */
-export const clearAllUserMemories = authMutation
-    .use(rateLimit("memory/update"))
-    .output(v.number())
-    .mutation(async ({ ctx: context }) => {
-        const { userId } = context.user;
+export const clearMemoriesBatch = internalMutation
+    .input({
+        cursor: v.union(v.string(), v.null()),
+        retiredOnly: v.optional(v.boolean()),
+        startedAt: v.optional(v.number()),
+        userId: v.string(),
+    })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), deleted: v.number(), done: v.boolean(), startedAt: v.number() }))
+    .mutation(async ({ args, ctx }) => {
+        const { userId } = args;
+        const startedAt = args.startedAt ?? ctx.now;
 
-        const [userMemories, digests] = await Promise.all([
-            context.db
+        if (args.retiredOnly === true) {
+            const read = await ctx.db
                 .query("memories")
                 .withIndex("by_userId_type", (q) => q.eq("userId", userId))
-                .take(CLEAR_BATCH_LIMIT),
-            context.db
+                .paginate({ cursor: args.cursor, numItems: ERASE_RETIRED_BATCH_LIMIT });
+            const erased = read.page.filter((m) => erasableRetired(m, startedAt));
+
+            // Their older versions are retired rows too: the ones this write's walk reaches are counted with them.
+            const { olderVersions } = erased.length > 0 ? await deleteMemoryRows(ctx, erased, userId) : { olderVersions: 0 };
+
+            ctx.log.event("memory.erase_retired_memories", { memoryCount: erased.length, olderVersions });
+
+            return { cursor: read.isDone ? null : read.continueCursor, deleted: erased.length + olderVersions, done: read.isDone, startedAt };
+        }
+
+        const [read, digests] = await Promise.all([
+            ctx.db
+                .query("memories")
+                .withIndex("by_userId_type", (q) => q.eq("userId", userId))
+                .paginate({ cursor: args.cursor, numItems: CLEAR_BATCH_LIMIT }),
+            ctx.db
                 .query("memoryDigests")
                 .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
                 .take(CLEAR_BATCH_LIMIT),
         ]);
+        const cleared = read.page.filter((m) => m._creationTime <= startedAt);
 
         await Promise.all([
-            ...userMemories.map(async (m) => {
-                await context.db.delete("memories", m._id);
+            ...cleared.map(async (m) => {
+                await ctx.db.delete("memories", m._id);
 
+                // A failed vector delete is recorded for a retry in this write, as for any delete.
                 if (m.embeddingId) {
-                    await deleteMemoryVector(context, { embeddingId: m.embeddingId, memoryId: m._id, userId });
+                    await deleteMemoryVector(ctx, { embeddingId: m.embeddingId, memoryId: m._id, userId });
                 }
             }),
-            ...digests.map((d) => context.db.delete("memoryDigests", d._id)),
+            ...digests.map((d) => ctx.db.delete("memoryDigests", d._id)),
         ]);
 
-        context.log.event("memory.clear_all_user_memories", { digestCount: digests.length, memoryCount: userMemories.length });
+        ctx.log.event("memory.clear_all_user_memories", { digestCount: digests.length, memoryCount: cleared.length });
 
-        return userMemories.length;
+        return {
+            // The memories are walked once: rows kept (learned after `startedAt`) are not read again by the next write.
+            cursor: read.isDone ? null : read.continueCursor,
+            deleted: cleared.length,
+            done: read.isDone && digests.length < CLEAR_BATCH_LIMIT,
+            startedAt,
+        };
+    });
+
+/**
+ * What a Clear all that stopped early left: the user's memories that existed at `startedAt`, and their digests, each
+ * counted within one capped read.
+ */
+export const countMemoriesToClear = internalQuery
+    .input({ retiredOnly: v.optional(v.boolean()), startedAt: v.number(), userId: v.string() })
+    .output(v.number())
+    .query(async ({ args, ctx }) => {
+        if (args.retiredOnly === true) {
+            const retired = await retiredRowsOf(ctx, args.userId, MEMORY_READ_CAP);
+
+            return retired.filter((m) => erasableRetired(m, args.startedAt)).length;
+        }
+
+        const [rows, digests] = await Promise.all([
+            ctx.db
+                .query("memories")
+                .withIndex("by_userId_type", (q) => q.eq("userId", args.userId))
+                .take(MEMORY_READ_CAP),
+            ctx.db
+                .query("memoryDigests")
+                .withIndex("by_userId_createdAt", (q) => q.eq("userId", args.userId))
+                .take(CLEAR_BATCH_LIMIT),
+        ]);
+
+        return rows.filter((m) => m._creationTime <= args.startedAt).length + digests.length;
+    });
+
+interface ClearAllResult {
+    /** An erase of retired memories that stopped early: where the next one goes on (`null` from the first row). */
+    cursor?: string | null;
+    deleted: number;
+    /** Every memory and digest that existed when the clear began is gone. */
+    done: boolean;
+    /** Memories and digests still left when it stopped early (at least: counted within capped reads); null when not known. */
+    left: number | null;
+}
+
+/**
+ * Removes every memory of the user that existed when it began, retired history included, and the digests written by
+ * then, one {@link clearMemoriesBatch} write after the other until a pass from the first row deletes nothing. It stops early at
+ * {@link CLEAR_MAX_WRITES} writes, at {@link CLEAR_TIME_BUDGET_MS}, or when a write fails, and says how many are left:
+ * the rest stays listed and in use, and calling it again goes on from there. Only a failure of its first write throws.
+ * `retiredOnly` removes only the retired rows, by the same walk (`clearMemoriesBatch`), from `cursor` on. A pass that reaches
+ * the end asks the retired index what is left (`countMemoriesToClear`): nothing, and it is done; a row retired, or moved,
+ * behind the walk meanwhile, and it starts again from the first row, until the index has none or a whole pass from the
+ * first row erases nothing. Each look at the index counts as a write against the limits. Stopped early, it hands back
+ * where it stopped, since its first rows stay (current memories).
+ */
+export const clearAllMemoriesOf = async (
+    ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
+    userId: string,
+    { cursor: from = null, retiredOnly = false }: { cursor?: string | null; retiredOnly?: boolean } = {},
+): Promise<ClearAllResult> => {
+    const deadline = Date.now() + CLEAR_TIME_BUDGET_MS;
+    let batch = await ctx.runMutation(internal.memory.functions.clearMemoriesBatch, { cursor: from, retiredOnly, userId });
+    const { startedAt } = batch;
+    let { deleted } = batch;
+    let writes = 1;
+    // Deleted by the current pass over the memories. The walk is by type, so an edit that changes a row's type can move
+    // it behind the cursor: a pass that reached the end starts again from the first row, and the clear is done only
+    // once a whole pass deletes nothing. An erase that began at a cursor has not walked the rows before it.
+    let passDeleted = batch.deleted;
+    let passFromStart = from === null;
+    // What the retired index still holds, read when a pass reaches the end (`null`: the read failed).
+    let left: number | null | undefined;
+
+    for (;;) {
+        if (batch.done) {
+            const wholePassFoundNothing = passFromStart && passDeleted === 0;
+
+            if (retiredOnly) {
+                writes += 1;
+                left = await ctx.runQuery(internal.memory.functions.countMemoriesToClear, { retiredOnly, startedAt, userId }).catch(() => null);
+            }
+
+            // Clear all (no index read): a whole pass that deleted nothing is the end. An index read that failed never is.
+            if (left === 0 || (wholePassFoundNothing && left === undefined)) {
+                return { deleted, done: true, left: 0 };
+            }
+
+            // The index holds a row that a whole pass did not reach, or could not be read: walking again would find no more.
+            if (wholePassFoundNothing) {
+                break;
+            }
+        }
+
+        if (writes >= CLEAR_MAX_WRITES || Date.now() >= deadline) {
+            break;
+        }
+
+        const cursor = batch.done ? null : batch.cursor;
+
+        if (batch.done) {
+            passDeleted = 0;
+            passFromStart = true;
+        }
+
+        try {
+            batch = await ctx.runMutation(internal.memory.functions.clearMemoriesBatch, { cursor, retiredOnly, startedAt, userId });
+        } catch (error) {
+            memoryLogger.warn("clear all stopped after a failed write", error);
+            break;
+        }
+
+        writes += 1;
+        left = undefined;
+        deleted += batch.deleted;
+        passDeleted += batch.deleted;
+    }
+
+    left ??= await ctx.runQuery(internal.memory.functions.countMemoriesToClear, { retiredOnly, startedAt, userId }).catch(() => null);
+
+    return { deleted, done: false, left, ...(retiredOnly && { cursor: batch.done ? null : batch.cursor }) };
+};
+
+/**
+ * Clear all memories for the authenticated user, retired history included, and the reflection digests that quote them.
+ * Returns once nothing that existed when it began is left, or, stopped early, how many are left; nothing is hidden
+ * meanwhile, so what is not deleted yet stays listed and in use.
+ */
+export const clearAllUserMemories = authAction
+    .use(rateLimit("memory/update"))
+    .output(v.object({ deleted: v.number(), done: v.boolean(), left: v.union(v.number(), v.null()) }))
+    .action(async ({ ctx }) => {
+        const result = await clearAllMemoriesOf(ctx, ctx.user.userId);
+
+        ctx.log.event("memory.clear_all", { deleted: result.deleted, done: result.done, left: result.left });
+
+        return result;
+    });
+
+/**
+ * Erase every retired memory of the authenticated user, the ones the retired list hides included (a compression source
+ * whose summary was deleted before sources pointed at their summary has nothing else that reaches it). Each goes as a delete
+ * goes: its vector, its older versions and its digest entries; a digest summary written from one is dropped. Current
+ * memories stay. Returns like Clear all; stopped early, with the `cursor` a new call goes on from.
+ */
+export const eraseRetiredMemories = authAction
+    // A position in the caller's own rows that an earlier call handed back; the walk never leaves the caller's rows.
+    .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)) })
+    .use(rateLimit("memory/update"))
+    .output(v.object({ cursor: v.optional(v.union(v.string(), v.null())), deleted: v.number(), done: v.boolean(), left: v.union(v.number(), v.null()) }))
+    .action(async ({ args, ctx }) => {
+        const result = await clearAllMemoriesOf(ctx, ctx.user.userId, { cursor: args.cursor ?? null, retiredOnly: true });
+
+        ctx.log.event("memory.erase_retired", { deleted: result.deleted, done: result.done, left: result.left });
+
+        return result;
     });
 
 /**
@@ -1372,7 +1733,10 @@ type MemoryInsert = {
     importance?: number;
     importedFrom?: ImportApp;
     memory: string;
+    projectId?: Id<"projects">;
     source?: "auto" | "compressed" | "imported" | "manual" | "reflection" | "requested";
+    /** The sources of rows this one is folded from (compression); otherwise the row's own quote or import names its source. */
+    sourceKeys?: string[];
     supersedes?: Id<"memories">;
     threadId?: Id<"threads">;
     type: MemoryType;
@@ -1384,7 +1748,12 @@ type MemoryInsert = {
  * Inserts one memory and points what it supersedes at it. The backstop for every insert: a fact that is nothing but a
  * secret is not saved (`null`), and what it would have superseded stays active.
  */
-const insertMemory = async (ctx: MutationCtx, mem: MemoryInsert, now: number): Promise<Id<"memories"> | null> => {
+export const insertMemory = async (ctx: MutationCtx, mem: MemoryInsert, now: number): Promise<Id<"memories"> | null> => {
+    // A row naming both would be read by the bot and by the project.
+    if (mem.botId !== undefined && mem.projectId !== undefined) {
+        throw new LunoraError("INVALID_INPUT", "A memory belongs to a bot or to a project, never to both");
+    }
+
     const memory = redactMemoryText(mem.memory);
 
     if (memory === null) {
@@ -1402,7 +1771,9 @@ const insertMemory = async (ctx: MutationCtx, mem: MemoryInsert, now: number): P
         importedFrom: mem.importedFrom,
         lastConfirmedAt: now,
         memory,
+        projectId: mem.projectId,
         source: mem.source ?? "auto",
+        sourceKeys: mem.sourceKeys ?? initialSourceKeys(mem),
         supersedes: mem.supersedes,
         threadId: mem.threadId,
         type: mem.type,
@@ -1413,7 +1784,7 @@ const insertMemory = async (ctx: MutationCtx, mem: MemoryInsert, now: number): P
     });
 
     if (mem.supersedes) {
-        await supersedeMemory(ctx, mem.supersedes, memoryId, now);
+        await supersedeMemory(ctx, mem.supersedes, memoryId, now, "revised");
     }
 
     return memoryId;
@@ -1440,7 +1811,8 @@ const activeRowsOn = async (ctx: Pick<MutationCtx, "db">, userId: string, botId:
     const { page } = await ctx.db.memories.findMany({
         limit: KNOWN_TEXT_READ_ROWS,
         orderBy: [{ _creationTime: "desc" }],
-        where: { botId: botId === undefined ? { isNull: true } : (botId as Id<"bots">), supersededBy: { isNull: true }, userId },
+        // `projectId` unset too: a project's row names no bot, and is never the user's own.
+        where: { botId: botId === undefined ? { isNull: true } : (botId as Id<"bots">), projectId: { isNull: true }, supersededBy: { isNull: true }, userId },
     });
 
     return page.filter((row) => row.pinned === true || !isExpired(row, today));
@@ -1488,10 +1860,14 @@ export const saveMemoryBatch = internalMutation
             activeRows = await activeRowsOn(ctx, userId, args.memories[0]?.botId, localDayOf(now, await userTimeZone(ctx, userId)));
         }
 
-        if (args.compressedFrom !== undefined) {
-            const originals = await Promise.all(args.compressedFrom.map((id) => ctx.db.get("memories", id)));
+        const originals = args.compressedFrom === undefined ? undefined : await Promise.all(args.compressedFrom.map((id) => ctx.db.get("memories", id)));
+
+        if (originals !== undefined) {
+            // A source the person brought back while the summary was written stays as they chose it: nothing of the batch is
+            // saved, so the summary never stands beside the row it was written to replace.
             const stillCompressible = originals.every(
-                (row) => row && row.userId === owner && !row.supersededBy && row.pinned !== true && !hasFactDates(factDatesOf(row)),
+                (row) =>
+                    row && row.userId === owner && !row.supersededBy && row.pinned !== true && !recentlyRestored(row, now) && !hasFactDates(factDatesOf(row)),
             );
 
             if (!stillCompressible) {
@@ -1520,7 +1896,7 @@ export const saveMemoryBatch = internalMutation
                 target &&
                 supersedesBase !== undefined &&
                 target.userId === mem.userId &&
-                (target.botId ?? undefined) === (mem.botId ?? undefined) &&
+                sameScope(target, rowScope(mem)) &&
                 !target.supersededBy &&
                 target.pinned !== true &&
                 target.memory === supersedesBase &&
@@ -1537,7 +1913,7 @@ export const saveMemoryBatch = internalMutation
 
             if (known) {
                 if (supersedes !== undefined && supersedes !== known._id) {
-                    await supersedeMemory(ctx, supersedes, known._id, now);
+                    await supersedeMemory(ctx, supersedes, known._id, now, "revised");
                     retire(supersedes);
                 }
 
@@ -1545,7 +1921,11 @@ export const saveMemoryBatch = internalMutation
                 await ctx.db.patch(
                     "memories",
                     known._id,
-                    withoutUndefined({ evidence: known.evidence === undefined ? mem.evidence : undefined, lastConfirmedAt: now }),
+                    withoutUndefined({
+                        evidence: known.evidence === undefined ? mem.evidence : undefined,
+                        lastConfirmedAt: now,
+                        sourceKeys: sourceKeysWith(known, confirmationSourceKey(mem.evidence, now)),
+                    }),
                 );
                 memoryIds.push({ known: known._id, text: known.memory });
                 continue;
@@ -1562,17 +1942,15 @@ export const saveMemoryBatch = internalMutation
                 : undefined;
             // Only a source still active, in the new memory's scope, and still reading the text the fact was made from: a
             // superseded input's quote is obsolete, and a row revised since would lend its newer quote to older wording.
-            const evidence = sources
-                ? newestEvidence(
-                      sources.flatMap(({ memory, row }) =>
-                          row?.userId === mem.userId && !row.supersededBy && (row.botId ?? undefined) === (mem.botId ?? undefined) && row.memory === memory
-                              ? [row]
-                              : [],
-                      ),
-                  )
-                : mem.evidence;
+            const current = sources?.flatMap(({ memory, row }) =>
+                row?.userId === mem.userId && !row.supersededBy && sameScope(row, rowScope(mem)) && row.memory === memory ? [row] : [],
+            );
+            const evidence = current ? newestEvidence(current) : mem.evidence;
+            // A summary is backed by every source it folds in; one that names none, by the rows the compression read.
+            const folded = sources === undefined || sources.length === 0 ? originals?.filter((row): row is Doc<"memories"> => row !== null) : current;
+            const sourceKeys = folded && folded.length > 0 ? mergedSourceKeys(folded) : undefined;
 
-            const inserted = await insertMemory(ctx, { ...mem, evidence, supersedes }, now);
+            const inserted = await insertMemory(ctx, { ...mem, evidence, sourceKeys, supersedes }, now);
 
             memoryIds.push(inserted);
 
@@ -1588,11 +1966,32 @@ export const saveMemoryBatch = internalMutation
             }
         }
 
-        // The originals are retired by the same write. Each points at itself: `supersededBy` is its own id when compression retired it.
+        // The originals are retired by the same write, each pointing at the summary that names it as a source (else the
+        // first one saved): deleting or forgetting that summary then erases them with it, as older versions
+        // (`eraseOlderVersions`). Only a compression that saved nothing leaves an original pointing at itself.
         const compressedFrom = args.compressedFrom ?? [];
+        const summaryOf = new Map<string, Id<"memories">>();
+
+        for (const [index, mem] of args.memories.entries()) {
+            const saved = memoryIds[index];
+
+            if (typeof saved !== "string") {
+                continue;
+            }
+
+            const named = mem.evidenceFrom ?? [];
+
+            for (const source of named) {
+                if (!summaryOf.has(source.id as string)) {
+                    summaryOf.set(source.id as string, saved);
+                }
+            }
+        }
+
+        const firstSaved = memoryIds.find((saved): saved is Id<"memories"> => typeof saved === "string");
 
         for (const id of compressedFrom) {
-            await supersedeMemory(ctx, id, id, now);
+            await supersedeMemory(ctx, id, summaryOf.get(id as string) ?? firstSaved ?? id, now, "compressed");
         }
 
         return memoryIds;
@@ -1635,6 +2034,8 @@ export const saveImportedMemoryBatch = internalMutation
                 type: vMemoryType,
             }),
         ),
+        // One id per import, shared by its batches: the source of a line of no named app (`importSourceKey`).
+        importId: v.optional(v.string().max(MAX_LENGTH.id)),
         // The background file import sets it: a batch claimed before an account deletion must write nothing once it is under way.
         refuseDuringDeletion: v.optional(v.boolean()),
         userId: v.string(),
@@ -1670,14 +2071,16 @@ export const saveImportedMemoryBatch = internalMutation
 
         const today = localDayOf(now, await userTimeZone(ctx, args.userId));
         const ownActive = (row: Doc<"memories"> | null): row is Doc<"memories"> =>
-            row?.userId === args.userId && !row.botId && !row.supersededBy && (row.pinned === true || !isExpired(row, today));
+            row?.userId === args.userId && sameScope(row, USER_SCOPE) && !row.supersededBy && (row.pinned === true || !isExpired(row, today));
+        // Every line of this save comes from one import: a repeat import from a named app is no new source.
+        const importKey = importSourceKey(args.app, args.importId ?? String(now));
 
         // The user's own active rows, newest first: a bot's rows and superseded history never use up the read. Kept in step
         // with every reword and retirement below, so each check sees the texts as this save leaves them.
         const { page: own } = await ctx.db.memories.findMany({
             limit: IMPORT_WIDE_WINDOW_ROWS,
             orderBy: [{ _creationTime: "desc" }],
-            where: { botId: { isNull: true }, supersededBy: { isNull: true }, userId: args.userId },
+            where: { botId: { isNull: true }, projectId: { isNull: true }, supersededBy: { isNull: true }, userId: args.userId },
         });
         // Every active row by its text: two rows may hold one text, and retiring or rewording one leaves the other.
         // The last id of a text is the one a match confirms, the most recently indexed.
@@ -1747,7 +2150,9 @@ export const saveImportedMemoryBatch = internalMutation
 
             // The merged text is already another row's: that row is confirmed, and the target keeps its own text.
             if (twin !== undefined && twin !== target._id) {
-                await ctx.db.patch("memories", twin, { lastConfirmedAt: now });
+                const twinRow = await ctx.db.get("memories", twin);
+
+                await ctx.db.patch("memories", twin, { lastConfirmedAt: now, ...(twinRow && { sourceKeys: sourceKeysWith(twinRow, importKey) }) });
                 kept.add(twin);
 
                 outcomes[index] = { memoryId: twin, status: "known" };
@@ -1755,7 +2160,13 @@ export const saveImportedMemoryBatch = internalMutation
                 continue;
             }
 
-            await ctx.db.patch("memories", target._id, { confidence: merge.confidence, lastConfirmedAt: now, memory: merged, updatedAt: now });
+            await ctx.db.patch("memories", target._id, {
+                confidence: merge.confidence,
+                lastConfirmedAt: now,
+                memory: merged,
+                sourceKeys: sourceKeysWith(target, importKey),
+                updatedAt: now,
+            });
             reword(target._id, key);
             kept.add(target._id);
             reworded.set(target._id, new Set([...(reworded.get(target._id) ?? []), merge.base]));
@@ -1777,7 +2188,7 @@ export const saveImportedMemoryBatch = internalMutation
 
             // A row this save reworded still holds what the confirmation matched, in its merged text.
             if (ownActive(row) && (reworded.get(memoryId)?.has(base) || row.memory === base)) {
-                await ctx.db.patch("memories", memoryId, { lastConfirmedAt: now });
+                await ctx.db.patch("memories", memoryId, { lastConfirmedAt: now, sourceKeys: sourceKeysWith(row, importKey) });
                 kept.add(memoryId);
 
                 confirmOutcomes[index] = { memoryId, status: "known" };
@@ -1826,10 +2237,12 @@ export const saveImportedMemoryBatch = internalMutation
             let outcome: ImportOutcome;
 
             if (known) {
-                await ctx.db.patch("memories", known, { lastConfirmedAt: now });
+                const knownRow = await ctx.db.get("memories", known);
+
+                await ctx.db.patch("memories", known, { lastConfirmedAt: now, ...(knownRow && { sourceKeys: sourceKeysWith(knownRow, importKey) }) });
 
                 if (supersedes) {
-                    await supersedeMemory(ctx, supersedes, known, now);
+                    await supersedeMemory(ctx, supersedes, known, now, "revised");
                 }
 
                 kept.add(known);
@@ -1843,6 +2256,7 @@ export const saveImportedMemoryBatch = internalMutation
                         importedFrom: args.app,
                         memory: text,
                         source: "imported",
+                        sourceKeys: [importKey],
                         supersedes,
                         type: fact.type,
                         userId: args.userId,
@@ -1887,8 +2301,11 @@ export const linkMemoryEmbeddings = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
+        // An account being erased takes no vector: one linked behind the erasure's memory steps would outlive it.
+        const erasing = await isAccountDeletionUnderway(ctx, args.userId);
+
         for (const link of args.links) {
-            const row = await ctx.db.get("memories", link.memoryId);
+            const row = erasing ? null : await ctx.db.get("memories", link.memoryId);
 
             // A row retired while its re-embed ran takes no vector: it would only crowd the search again.
             if (row?.userId === args.userId && !row.supersededBy && row.memory === link.text) {
@@ -1947,7 +2364,7 @@ export const reviseExtractedMemory = internalMutation
 
         const row = await ctx.db.get("memories", args.memoryId);
 
-        if (!row || row.userId !== args.userId || (row.botId ?? undefined) !== (args.botId ?? undefined) || row.supersededBy || row.pinned === true) {
+        if (!row || row.userId !== args.userId || !sameScope(row, rowScope(args)) || row.supersededBy || row.pinned === true) {
             return false;
         }
 
@@ -1977,6 +2394,7 @@ export const reviseExtractedMemory = internalMutation
                 // labelled "Added by you". Any other source (imported, compressed, reflection) keeps its label and its
                 // place in compression, and a revision that keeps the wording changes no source.
                 source: row.source === "manual" && memory !== row.memory ? ("auto" as const) : undefined,
+                sourceKeys: sourceKeysWith(row, confirmationSourceKey(evidence, ctx.now)),
                 updatedAt: ctx.now,
             }),
             ...(args.dates && dateColumns(args.dates)),
@@ -2070,7 +2488,11 @@ export const confirmMemories = internalMutation
                 await ctx.db.patch(
                     "memories",
                     memoryId,
-                    withoutUndefined({ evidence: memory.evidence === undefined ? evidence : undefined, lastConfirmedAt: now }),
+                    withoutUndefined({
+                        evidence: memory.evidence === undefined ? evidence : undefined,
+                        lastConfirmedAt: now,
+                        sourceKeys: sourceKeysWith(memory, confirmationSourceKey(evidence, now)),
+                    }),
                 );
             } else {
                 unconfirmed.push(index);
@@ -2111,15 +2533,15 @@ export const getActiveMemoriesForUser = internalQuery
         const limit = args.limit ?? 50;
         const today = args.activeOn === undefined ? undefined : localDayOf(args.activeOn, args.timeZone ?? (await userTimeZone(ctx, args.userId)));
 
-        // Each scope is read through its own index, so one scope's rows never use up
-        // another's window. A null `botId` is the user's own memories.
+        // Each scope is read through its own index range, so one scope's rows never use up another's window. The range fixes
+        // both `botId` and `projectId`: the user's own rows are the ones naming neither, never a project's.
         const scopes = scopesOf(args);
 
         // The active-row index, so superseded rows are never read. The index holds no end date, so an expired row is
         // dropped after it is read: each range is paged until it has `limit` usable rows or ends. The ranges of a scope
         // (one, or one per type) share ONE budget of `maxRows` rows (or one page), taken a page per open range per round,
         // so a type buried in expired rows may use what the others did not need, and the read stays bounded.
-        const readScope = async (scope: string | null, types: ReadonlyArray<MemoryType | undefined>, maxRows: number): Promise<Doc<"memories">[]> => {
+        const readScope = async (scope: ScopePair, types: ReadonlyArray<MemoryType | undefined>, maxRows: number): Promise<Doc<"memories">[]> => {
             const ranges = types.map((type) => {
                 return { cursor: null as string | null, done: false, kept: [] as Doc<"memories">[], type };
             });
@@ -2138,10 +2560,11 @@ export const getActiveMemoriesForUser = internalQuery
                         async (range) =>
                             await ctx.db
                                 .query("memories")
-                                .withIndex("by_userId_botId_active", (q) => {
+                                .withIndex("by_userId_scope_active", (q) => {
                                     const active = q
                                         .eq("userId", args.userId)
-                                        .eq("botId", scope as Id<"bots"> | null)
+                                        .eq("botId", scope.botId as Id<"bots"> | null)
+                                        .eq("projectId", scope.projectId as Id<"projects"> | null)
                                         .eq("supersededBy", null);
 
                                     return range.type === undefined ? active : active.eq("type", range.type);
@@ -2228,6 +2651,8 @@ const retrievalRowOf = (memory: Doc<"memories">) => {
         lastConfirmedAt: lastConfirmedOf(memory),
         memory: memory.memory,
         pinned: memory.pinned === true,
+        // The scope is the pair: without it a project's hit would read as the user's own (`sameScope`).
+        projectId: memory.projectId,
         type: memory.type,
         ...factDatesOf(memory),
     };
@@ -2302,6 +2727,7 @@ export const searchMemoriesByKeyword = internalQuery
                         lastConfirmedAt: v.number(),
                         memory: v.string(),
                         pinned: v.boolean(),
+                        projectId: v.optional(v.id("projects")),
                         type: vMemoryType,
                         validUntil: v.optional(v.string()),
                     }),
@@ -2400,10 +2826,19 @@ export const getUserTimeZone = internalQuery
     .output(v.union(v.string(), v.null()))
     .query(async ({ args, ctx }) => (await userTimeZone(ctx, args.userId)) ?? null);
 
+/** Whether memory is on for the person in the space of `organizationId`, else of the thread `threadId`'s organization (none: personal). */
 export const isMemoryEnabled = internalQuery
-    .input({ userId: v.string() })
+    .input({
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        /** The thread's owner, for a read on a shard that cannot read the thread: whose membership decides the policy. */
+        policyUserId: v.optional(v.string().max(MAX_LENGTH.id)),
+        threadId: v.optional(v.id("threads")),
+        userId: v.string(),
+    })
     .output(v.boolean())
-    .query(async ({ args: { userId }, ctx }) => readMemoryEnabled(ctx, userId));
+    .query(async ({ args: { organizationId, policyUserId, threadId, userId }, ctx }) =>
+        readMemoryEnabled(ctx, userId, { organizationId, policyUserId, threadId }),
+    );
 
 /**
  * Whether a thread is a temporary chat. Temporary chats are meant to leave no

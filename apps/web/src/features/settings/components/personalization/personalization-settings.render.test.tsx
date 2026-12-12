@@ -98,6 +98,10 @@ vi.mock("@tanstack/react-query", () => {
     };
 });
 
+vi.mock("./learned-procedures-settings", () => {
+    return { default: () => null };
+});
+
 vi.mock("./memory-settings", () => {
     return { default: () => null };
 });

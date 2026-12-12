@@ -18,8 +18,9 @@ import { internalAction, internalMutation } from "../_generated/server";
 import { checkRequestedSource, deleteMemoryRows, markForgetPrompt, type RequestedSource, textKey, vRequestedSource } from "./functions";
 import { typedTextOf } from "../chat/lib/attached-text";
 import { hasPrivacyMarker } from "./gate";
+import type { WithheldReason } from "../chat/lib/person-tools";
 import { dropRememberDispatch, takeRememberDispatch } from "./remember-dispatch";
-import { scopesOf } from "./retrieve-ranking";
+import { sameScope, scopesOf } from "./retrieve-ranking";
 
 /** Candidates handed back for the user to confirm, and memories one confirmed call deletes. */
 export const FORGET_MAX_CANDIDATES = 5;
@@ -57,6 +58,8 @@ export type ForgetResult = {
     status: ForgetStatus;
     /** Confirmed memories that changed and could not be checked now, neither deleted nor offered: the user can ask again in a moment. */
     unchecked?: number;
+    /** Why the deleted texts are withheld when the save found the chat no longer the user's alone, beside `deletedCount`. */
+    withheldBecause?: WithheldReason;
 };
 
 /** Newer versions a confirmed memory's supersede chain is followed through to reach the one in effect. */
@@ -156,6 +159,8 @@ export const deleteForgotten = internalMutation
             v.object({
                 changed: v.number(),
                 deleted: v.array(v.string()),
+                // Confirmed ids folded into a compression summary since the user was asked: neither offered nor deleted.
+                folded: v.number(),
                 gone: v.number(),
                 retired: v.array(v.string()),
                 successors: v.array(vCandidate),
@@ -181,11 +186,12 @@ export const deleteForgotten = internalMutation
 
         const scopes = scopesOf({ botId: await botScopeOf(ctx, check.thread, userId), includeUserWide: true });
         const visible = (row: Doc<"memories"> | null): row is Doc<"memories"> =>
-            row !== null && row.userId === userId && scopes.includes((row.botId as string | undefined) ?? null);
+            row !== null && row.userId === userId && scopes.some((pair) => sameScope(row, pair));
         const rows: Doc<"memories">[] = [];
         // The version in effect each superseded id led to, one entry per confirmed id (several may share one).
         const successors: Doc<"memories">[] = [];
         const retired: string[] = [];
+        let folded = 0;
         // Every text each id was confirmed with: an id named twice is one memory, and it is deleted only if all of them match.
         const textsById = new Map<string, string[]>();
 
@@ -218,14 +224,24 @@ export const deleteForgotten = internalMutation
             // Superseded since the user was asked: walk to the version in effect. A row retired by itself (compression,
             // decay, expiry) names no successor.
             let current: Doc<"memories"> | null = row;
+            let intoSummary = false;
 
             for (let hop = 0; hop < SUCCESSOR_HOPS && current?.supersededBy && current.supersededBy !== current._id; hop += 1) {
+                // Folded into a compression summary: the summary holds other facts too, so it is not this fact's version,
+                // and offering it would have the user delete them all.
+                if (current.retiredReason === "compressed") {
+                    intoSummary = true;
+                    break;
+                }
+
                 const next: Doc<"memories"> | null = await ctx.db.get("memories", current.supersededBy);
 
                 current = visible(next) ? next : null;
             }
 
-            if (current && !current.supersededBy) {
+            if (intoSummary) {
+                folded += 1;
+            } else if (current && !current.supersededBy) {
                 successors.push(current);
             } else if (current !== null && current.supersededBy === current._id) {
                 retired.push(text);
@@ -246,7 +262,8 @@ export const deleteForgotten = internalMutation
         return {
             changed: changed.length,
             deleted: rows.map((row) => row.memory),
-            gone: named.length - rows.length - successors.length - retired.length,
+            folded,
+            gone: named.length - rows.length - successors.length - retired.length - folded,
             retired,
             successors: [...offered.values()],
         };
@@ -271,8 +288,10 @@ const search = async (ctx: ActionCtx, requested: RequestedSource, query: string)
             dispatchExpiresAt: begun.expiresAt,
             limit: FORGET_MAX_CANDIDATES,
             orderByRelevance: true,
+            ...(requested.organizationId && { organizationId: requested.organizationId }),
             search: true,
             searchText: query,
+            threadId: requested.threadId,
             userId: requested.userId,
         });
     } finally {
@@ -336,11 +355,13 @@ const deleteConfirmed = async (ctx: ActionCtx, requested: RequestedSource, memor
     }
 
     const changed = outcome.changed + outcome.retired.length - unresolved - unchecked;
-    const gone = outcome.gone + unresolved;
+    // A memory folded into a summary is reported as merged away, as one whose search found nothing is: the user asks again.
+    const merged = unresolved + outcome.folded;
+    const gone = outcome.gone + merged;
     const counts = {
         ...(changed > 0 && { changed }),
         ...(gone > 0 && { gone }),
-        ...(unresolved > 0 && { merged: unresolved }),
+        ...(merged > 0 && { merged }),
         ...(unchecked > 0 && { unchecked }),
     };
 
@@ -392,6 +413,7 @@ export const forgetFor = async (ctx: ActionCtx, args: ForgetArgs): Promise<Forge
 export const forgetMemories = internalAction
     .input({
         memories: v.optional(v.array(vCandidate)),
+        organizationId: v.optional(v.string()),
         promptMessageId: v.string(),
         query: v.optional(v.string()),
         replyKey: v.optional(v.string()),

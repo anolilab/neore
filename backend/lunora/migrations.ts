@@ -5,6 +5,7 @@ import { isAppWrittenByText, isAppWrittenInThread, needsThreadTags } from "./cha
 import { appWrittenTextPart } from "./chat/lib/attached-text";
 import type { Message } from "./agent/validators";
 import { getMaxSteps } from "./chat/lib/auto-continue";
+import { hiddenRetiredRow } from "./memory/retired-row";
 
 /**
  * A pending approval's stored config gained optional keys for a sub-agent's pause (`chat/lib/tool-run-config.ts`:
@@ -278,6 +279,18 @@ export const addApprovalProjectId = defineMigration({
 });
 
 /**
+ * The stored config gained an optional `procedureScopes` (`chat/lib/tool-run-config.ts`): the scopes a paused run listed its learned
+ * procedures from. Nothing to fill: a row without it offered no `procedure_read`. A no-op, so `lunora prepare` records the added
+ * optional key in the baseline.
+ */
+export const addApprovalProcedureScopes = defineMigration({
+    id: "add-approval-procedure-scopes",
+    table: "toolApprovalRuns",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * A queued steer's not-typed mark gained `collaborator`: another person's message in a shared chat put back into the
  * composer (Restore to input). Only the union widened, so every stored mark still fits. A no-op, so `lunora prepare`
  * records the wider shape in the baseline.
@@ -494,4 +507,78 @@ export const backfillPullRequestWatchActive = defineMigration({
 
         return { ...document, watchActive: true };
     },
+});
+
+/**
+ * `threads.isGroupChat` is no longer in the schema. A group chat's shape is `groupChat` now. No deployed build has written
+ * the flag (`main` never had it), so this only clears it from rows written by a development build of this branch. A row
+ * without the flag is skipped.
+ */
+export const dropThreadIsGroupChat = defineMigration({
+    id: "drop-thread-is-group-chat",
+    table: "threads",
+    up: (document) => {
+        if (!("isGroupChat" in document)) {
+            return undefined;
+        }
+
+        const row: Record<string, unknown> = { ...document };
+
+        delete row.isGroupChat;
+
+        return row as typeof document;
+    },
+});
+
+/**
+ * `memories.retiredAt` (with `retiredReason`) is set by `supersedeMemory` since Memory settings lists retired rows by it
+ * (`memory/retired.ts`, `by_userId_retiredAt`). A row retired before has `supersededBy` and no `retiredAt`, so the list
+ * could not reach it. This sets `retiredAt` to the row's last write (`updatedAt`, which the retirement stamped, else its
+ * creation time). No reason is filled: why it was retired was never kept, and the list reads it as unknown. A row
+ * retired by itself is left alone (`hiddenRetiredRow`): it may be a deleted summary's source, and the list never shows it.
+ *
+ * Idempotent: a row with `retiredAt`, or an active one, is skipped. There is no `down`: a rollback cannot tell a filled
+ * row from one a retirement stamped after this ran.
+ */
+export const backfillMemoryRetiredAt = defineMigration({
+    id: "backfill-memory-retired-at",
+    table: "memories",
+    // `undefined` leaves the row untouched: skipped, not rewritten (`MigrationTransform`).
+    up: (document) => {
+        if (document.supersededBy === undefined || document.supersededBy === null || document.retiredAt !== undefined) {
+            return undefined;
+        }
+
+        // A row the list never shows (retired by itself with no reason) keeps no `retiredAt`: it never enters the list's
+        // index, so it can never leave a page of the list empty.
+        if (hiddenRetiredRow(document as { _id: string; retiredReason?: string | null; supersededBy?: string | null })) {
+            return undefined;
+        }
+
+        return { ...document, retiredAt: (document.updatedAt as number | undefined) ?? (document._creationTime as number) };
+    },
+});
+
+/**
+ * An event trigger's saved state gained `acceptedFiring`, and its pending run `sensitive` (`triggers/validators.ts`). A row written
+ * before them has neither, which is what a run the queue has not taken, or one that holds no mail, has. Nothing is filled. A no-op, so
+ * `lunora prepare` records the added optional keys in the baseline.
+ */
+export const addConnectorDeliveryMarks = defineMigration({
+    id: "add-connector-delivery-marks",
+    table: "triggers",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * An event trigger's saved state gained `seen` and `inFlight` (`triggers/validators.ts`): the cursor of a mail watcher. A row
+ * written before them has no cursor, which is what a watcher that has not had its first look has, so nothing is filled.
+ * A no-op, so `lunora prepare` records the added optional keys in the baseline.
+ */
+export const addConnectorEventCursor = defineMigration({
+    id: "add-connector-event-cursor",
+    table: "triggers",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
 });

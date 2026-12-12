@@ -64,6 +64,7 @@ import { evidenceMatchEnd, type MemoryEvidence, mentionsHealth, typedEvidenceQuo
 import { dispatchCallDeadline, withDeadline } from "./remember-dispatch";
 import { type RequestedRefusal, textKey, vRequestedRefusal } from "./functions";
 import { logRedaction, redactMemoryFacts, redactMemoryText, type RedactionCounts } from "./redact";
+import { memoryScopeKey, rowScope } from "./retrieve-ranking";
 import {
     describeFactDates,
     differentEventDays,
@@ -209,6 +210,10 @@ interface GateArgs {
     assistantResponse: string;
     /** When the message was sent: the day its relative dates are read against. */
     messageAt?: number;
+    /** The organization the run started in: the space of a thread with none of its own (`policyOrganizationOf`). */
+    organizationId?: string;
+    /** The thread's owner, whose membership decides the organization's policy when the job runs where the thread cannot be read. */
+    policyUserId?: string;
     /** Where the messages sent into the reply start in `userMessage`. */
     steeredFrom?: number;
     threadId?: Id<"threads">;
@@ -256,7 +261,13 @@ const runExtractionGate = async (ctx: ActionContext, args: GateArgs): Promise<Ga
         return heuristic;
     }
 
-    const memoryEnabled = await ctx.runQuery(internal.memory.functions.isMemoryEnabled, { userId: args.userId });
+    // In the space of the turn's thread, else of the organization the run started in: that organization's policy applies.
+    const memoryEnabled = await ctx.runQuery(internal.memory.functions.isMemoryEnabled, {
+        ...(args.organizationId && { organizationId: args.organizationId }),
+        ...(args.policyUserId && { policyUserId: args.policyUserId }),
+        ...(args.threadId && { threadId: args.threadId }),
+        userId: args.userId,
+    });
 
     if (!memoryEnabled) {
         return { reason: "memory_disabled", verdict: "skip" };
@@ -324,6 +335,10 @@ export const extractMemories = internalAction
         botId: v.optional(v.string()),
         /** When the user wrote the message: relative dates in it resolve against this day. Unset = now. */
         messageAt: v.optional(v.number()),
+        /** The organization the run started in: the space of a thread with none of its own (`policyOrganizationOf`). */
+        organizationId: v.optional(v.string()),
+        /** The thread's owner: whose membership decides the organization's policy where the thread cannot be read (`memory/functions.ts#readMemoryEnabled`). */
+        policyUserId: v.optional(v.string()),
         /** When the user sent the prompt: a quote from it is ranked by this, not by when the job ran. */
         promptAt: v.optional(v.number()),
         /** The user's message the turn answered; a memory's quote links to it. */
@@ -535,7 +550,13 @@ export const extractMemories = internalAction
             const request = args.rememberRequest ?? 0;
             const begun = await ctx.runMutation(internal.memory.functions.beginRememberDispatch, {
                 request,
-                requested: { promptMessageId: args.promptMessageId, replyKey: args.replyKey, threadId: args.threadId, userId: args.userId },
+                requested: {
+                    ...(args.organizationId && { organizationId: args.organizationId }),
+                    promptMessageId: args.promptMessageId,
+                    replyKey: args.replyKey,
+                    threadId: args.threadId,
+                    userId: args.userId,
+                },
             });
 
             if ("refused" in begun) {
@@ -1027,7 +1048,13 @@ ${args.requested ? REQUESTED_RULE : "Extract NEW facts about the user not alread
         // the rest, and nothing is saved in its place.
         const requested =
             args.requested && args.threadId !== undefined && args.promptMessageId !== undefined
-                ? { promptMessageId: args.promptMessageId, replyKey: args.replyKey, threadId: args.threadId, userId: args.userId }
+                ? {
+                      ...(args.organizationId && { organizationId: args.organizationId }),
+                      promptMessageId: args.promptMessageId,
+                      replyKey: args.replyKey,
+                      threadId: args.threadId,
+                      userId: args.userId,
+                  }
                 : undefined;
         let blocked: RequestedRefusal | undefined;
 
@@ -1109,6 +1136,8 @@ ${args.requested ? REQUESTED_RULE : "Extract NEW facts about the user not alread
                 savedIds.map((saved, index) => {
                     return {
                         memoryId: typeof saved === "string" ? saved : null,
+                        // Extraction writes no project row (`saveMemoryBatch` takes a bot only).
+                        scope: { botId: memoriesToSave[index]?.botId ?? null, projectId: null },
                         text: memoriesToSave[index]?.memory ?? "",
                         vector: factEmbeddingsToSave[index] ?? null,
                     };
@@ -1349,13 +1378,20 @@ export const regenerateMemoryEmbedding = internalAction
         userId: v.string(),
     })
     .action(async ({ args, ctx }) => {
-        type MemoryRow = { embeddingId?: string | null; memory: string; userId: string };
+        type MemoryRow = { botId?: string | null; embeddingId?: string | null; memory: string; projectId?: string | null; userId: string };
 
         const memory = (await ctx.runQuery(internal.memory.functions.getMemoryById, {
             memoryId: args.memoryId,
         })) as MemoryRow | null;
 
         if (!memory || memory.userId !== args.userId) {
+            return;
+        }
+
+        // A row naming both a bot and a project lives in no scope (`insertMemory` refuses it): it gets no vector.
+        const memoryScope = memoryScopeKey(rowScope(memory));
+
+        if (memoryScope === null) {
             return;
         }
 
@@ -1393,6 +1429,7 @@ export const regenerateMemoryEmbedding = internalAction
                 // Explicit `undefined`s — see the note in `extractMemories` above.
                 vectors: [
                     {
+                        memory_scope: memoryScope,
                         messageId: undefined,
                         model: MEMORY_EMBEDDING_MODEL_NAME,
                         table: "memories",

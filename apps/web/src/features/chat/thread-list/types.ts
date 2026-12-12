@@ -1,5 +1,13 @@
 import type { ThreadTag } from "@/features/chat/tags/thread-tag-logic";
 
+export interface ThreadParticipants {
+    /** Live grantees read; a floor unless `coverage` is "complete". */
+    count: number;
+    /** What was read of the chat's grants: all of them, or some (more may exist). */
+    coverage: "complete" | "incomplete";
+    people: { image?: string; name?: string; userId: string }[];
+}
+
 // Type definitions for thread hierarchy
 export interface BranchNode {
     /** After an agent switch, the agent's model is the one the thread runs on (`threads.activeAgent`); `model` stays the creation model. */
@@ -20,9 +28,15 @@ export interface BranchNode {
     lastReplyAt?: number; // When the thread last got a reply (owned threads only)
     lastUserMessageAt?: number; // When a person last sent a message past the thread's first (owned threads only)
     lastViewedAt?: number; // When its owner last opened it after a reply (owned threads only)
+    /** A branch or side chat a search lists as its own row (`linkedPullRequest`): it takes no root-only control. */
+    linkedChild?: boolean;
+    /** The pull request a search named, when this thread is linked to it: the row says so. */
+    linkedPullRequest?: { number: number; repository: string };
     lockedAt?: number | null; // Present while the chat has a passcode (`isThreadLocked`)
     model?: string;
     order?: number;
+    /** Who else is in this chat (owned chats shared with others): the first few people and the total. */
+    participants?: ThreadParticipants;
     projectId?: string; // Project ID if thread belongs to a project
     relevantMessages?: any[]; // Messages that matched the search query
     runner?: "host"; // Present on a chat that runs on a paired computer (its title is not generated in the cloud)

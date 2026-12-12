@@ -250,6 +250,16 @@ describe("memory item provenance", () => {
 });
 
 describe("memory item dates", () => {
+    it.each([
+        ["stated", "Stated by you"],
+        ["confirmed", "Confirmed"],
+        ["mentionedOnce", "Mentioned once"],
+    ] as const)("shows a %s memory's status", (status, label) => {
+        renderItem({ status });
+
+        expect(screen.getByText(label)).toBeDefined();
+    });
+
     it("shows an event's range and the day a fact ends", () => {
         renderMemory({ ...dated, eventEnd: "2026-11-22", eventStart: "2026-11-20", validUntil: "2026-11-22" });
 

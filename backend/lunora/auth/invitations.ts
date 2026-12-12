@@ -99,7 +99,7 @@ export const listInvitations = adminAction
  * Withdraw the invitation for `email`.
  *
  * Not retroactive: an account already created keeps working, and removing it is
- * `AuthAdmin.removeUser`'s job. Nor is it atomic against a sign-up in flight —
+ * the account deletion's job (the admin plane's `removeUser` is refused). Nor is it atomic against a sign-up in flight —
  * better-auth does not wrap the hook and the insert in one transaction, so a
  * revoke landing between them lets that one account through.
  */

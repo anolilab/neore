@@ -93,3 +93,81 @@ describe("a call's output and its status waiting to be posted", () => {
         expect(finalOutput).toBeGreaterThan(finished);
     });
 });
+
+describe("when the backend has recorded a turn's start", () => {
+    it("is told only once the post that carries `turn_start` is acknowledged", async () => {
+        vi.useFakeTimers();
+        const { host: recorded } = recordingHost();
+        let acknowledge = (): void => {};
+        const host: ChannelHost = {
+            ...recorded,
+            send: async (channel, firstSeq, events) => {
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this package's TypeScript lib
+                await new Promise<void>((resolve) => {
+                    acknowledge = resolve;
+                });
+
+                return await recorded.send(channel, firstSeq, events);
+            },
+        };
+        const channel = new TurnChannel(host, "sess-1", "turn-1", "thread-1", false);
+        let told = false;
+        const waiting = (async (): Promise<void> => {
+            await channel.whenStartPosted();
+            told = true;
+        })();
+
+        channel.enqueue({ kind: "turn_start", text: "hello" });
+
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(told).toBe(false);
+
+        acknowledge();
+        await waiting;
+        expect(told).toBe(true);
+        channel.stop();
+    });
+
+    it("stays open through failed posts, and is told when the channel is given up on", async () => {
+        vi.useFakeTimers();
+        const { host: recorded } = recordingHost();
+        const host: ChannelHost = {
+            ...recorded,
+            send: async (): Promise<PostResult> => {
+                return { kind: "retry" };
+            },
+        };
+        const channel = new TurnChannel(host, "sess-1", "turn-1", "thread-1", false);
+        let told = false;
+        const waiting = (async (): Promise<void> => {
+            await channel.whenStartPosted();
+            told = true;
+        })();
+
+        channel.enqueue({ kind: "turn_start", text: "hello" });
+
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(told).toBe(false);
+
+        channel.stop();
+        await waiting;
+        expect(told).toBe(true);
+    });
+
+    it("is told when the backend refuses the turn's output, since the start will never be recorded", async () => {
+        vi.useFakeTimers();
+        const { host: recorded } = recordingHost();
+        const host: ChannelHost = {
+            ...recorded,
+            send: async (): Promise<PostResult> => {
+                return { kind: "refused" };
+            },
+        };
+        const channel = new TurnChannel(host, "sess-1", "turn-1", "thread-1", false);
+        const waiting = channel.whenStartPosted();
+
+        channel.enqueue({ kind: "turn_start", text: "hello" });
+        await vi.advanceTimersByTimeAsync(1000);
+        await expect(waiting).resolves.toBeUndefined();
+    });
+});

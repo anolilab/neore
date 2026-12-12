@@ -10,7 +10,10 @@
  */
 import type { ToolDescriptor } from "./tool-permissions";
 
-/** Built-ins that only read: a second call returns an answer and changes nothing. A new built-in is not listed until it is checked. */
+/**
+ * Built-ins that only read: a second call returns an answer and changes nothing. A new built-in is not listed until it is checked.
+ * `procedure_read` is not here: it notes its use (`noteRunProcedureUse`), which a repeat would count twice.
+ */
 export const BUILTIN_TOOLS_SAFE_TO_REPEAT: ReadonlySet<string> = new Set([
     "academicSearch",
     "codeSearch",

@@ -25,13 +25,15 @@ const verdictSchema = z.object({ lowRisk: z.boolean(), reason: z.string() }).str
 export const createRunLowRiskCheck = (
     ctx: ActionCtx,
     args: {
+        /** The organization the run started in: the space of a thread with none of its own. */
+        organizationId?: string | null;
         threadId: string;
         /** Resolves once the run's prompt is known: whether it carries knowledge, memory or project context (`injectsUntrustedContext`). */
         untrustedContext: Promise<boolean>;
         userId: string;
     },
 ): { approvals: AutoApprovals; check: LowRiskCheck } => {
-    const { threadId, untrustedContext, userId } = args;
+    const { organizationId, threadId, untrustedContext, userId } = args;
     // No prototype: a provider's tool-call id is stored as an own key, `__proto__` and `constructor` included.
     const approvals: AutoApprovals = Object.create(null) as AutoApprovals;
 
@@ -120,7 +122,12 @@ export const createRunLowRiskCheck = (
             });
 
             return (
-                modelAvailable && (await ctx.runMutation(internal.chat.tool_permissions.consumeLowRiskCheck, { threadId: threadId as Id<"threads">, userId }))
+                modelAvailable &&
+                (await ctx.runMutation(internal.chat.tool_permissions.consumeLowRiskCheck, {
+                    ...(organizationId && { organizationId }),
+                    threadId: threadId as Id<"threads">,
+                    userId,
+                }))
             );
         },
         model: LOW_RISK_MODEL,
@@ -140,6 +147,7 @@ export const createRunLowRiskCheck = (
         },
         stillAllowed: async (call) =>
             await ctx.runQuery(internal.chat.tool_permissions.getLowRiskApprovalContext, {
+                ...(organizationId && { organizationId }),
                 permissionKey: call.key,
                 threadId: threadId as Id<"threads">,
                 trustId: call.trustId,

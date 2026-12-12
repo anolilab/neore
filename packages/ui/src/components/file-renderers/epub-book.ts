@@ -1022,18 +1022,34 @@ const cloneIntoHtml = (node: Node, html: Document): Node => {
 // skipped whole (text in them is not a declaration, and a declaration written after one is still seen: a `<!--` inside a processing instruction
 // does not open a comment), and every search starts where the last one ended, so each character is looked at a bounded number of times. Not a
 // regular expression that scans to the next `>` from each `<!DOCTYPE`: many of them with no `>` would make each scan run to the end.
-const declaresEntities = (source: string): boolean => {
+// `meter.steps` counts the characters the searches read, so a test can hold the scan to a bound in the source's length.
+export const declaresEntities = (source: string, meter?: { steps: number }): boolean => {
+    const counted = meter ?? { steps: 0 };
     const lower = source.toLowerCase();
+    // Where `marker` next starts at or after `from`, -1 when it does not; the characters it read are counted.
+    const find = (marker: string, from: number): number => {
+        const found = lower.indexOf(marker, from);
+
+        counted.steps += (found === -1 ? lower.length : found + marker.length) - from;
+
+        return found;
+    };
+    // Whether the declaration from `start` to `end` has an internal subset; its characters are counted.
+    const holdsSubset = (start: number, end: number): boolean => {
+        counted.steps += end - start;
+
+        return lower.slice(start, end).includes("[");
+    };
     // Where the construct that starts at `from` ends, after `marker`; -1 when it is never closed.
     const closing = (marker: string, from: number): number => {
-        const found = lower.indexOf(marker, from);
+        const found = find(marker, from);
 
         return found === -1 ? -1 : found + marker.length;
     };
     let at = 0;
 
     for (;;) {
-        const start = lower.indexOf("<", at);
+        const start = find("<", at);
 
         if (start === -1) {
             return false;
@@ -1058,7 +1074,7 @@ const declaresEntities = (source: string): boolean => {
         } else if (lower.startsWith("<!doctype", start)) {
             end = closing(">", start);
 
-            if (end !== -1 && lower.slice(start, end).includes("[")) {
+            if (end !== -1 && holdsSubset(start, end)) {
                 return true;
             }
         } else {

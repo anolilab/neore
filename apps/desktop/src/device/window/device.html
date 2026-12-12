@@ -82,6 +82,21 @@
                 </p>
                 <p id="sandbox-status" class="muted"></p>
 
+                <h2 id="guidance-heading">Account guidance for coding agents</h2>
+                <p id="guidance-help" class="muted">
+                    Off by default. When on, Neore may send the coding agents on this computer your own skills and the project's rule files beside a message,
+                    as a block marked as guidance from your account, not as a request. A coding agent can run commands and write files here, so it could copy that
+                    text into a file or a commit. Neore does not add it to your saved messages, but an agent may quote it in a reply that Neore saves. Turning this off applies to the next message; an agent that already
+                    has the text keeps it until its session ends, and an agent may keep it in its own saved history, so a session imported from there can
+                    show it again.
+                </p>
+                <label class="check touch">
+                    <input type="checkbox" id="acp-context" aria-describedby="guidance-help" disabled />
+                    Let Neore send my skills and project rules to coding agents on this computer
+                </label>
+                <p id="guidance-error" class="error" hidden></p>
+                <button type="button" id="guidance-refresh" hidden>Refresh settings</button>
+
                 <h2 id="hosts-heading">Servers over SSH</h2>
                 <p class="muted">
                     Servers this computer speaks for. Add one from Settings → Devices in the Neore app. The server holds no secret of yours:

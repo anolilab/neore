@@ -25,6 +25,7 @@ import { showError } from "@/lib/toast";
 
 import type { DiffCommit } from "../lib/diff-commit";
 import computeCommit from "../lib/diff-commit";
+import { DOCUMENT_SAVE_SCOPE } from "../lib/document-save-scope";
 import { getCanvasExtensions } from "../lib/tiptap-extensions";
 import CanvasCodeDiffViewer from "./canvas-code-diff-viewer";
 import CanvasTextDiffViewer from "./canvas-text-diff-viewer";
@@ -76,7 +77,7 @@ const CanvasVersionHistory: FC<CanvasVersionHistoryProps> = ({ document }) => {
         enabled: nextVersionNumber !== null && selectedVersionData !== undefined && selectedVersionData !== null && !selectedVersionData.commit,
     });
 
-    const { mutateAsync: updateDocument } = useMutation(crpc.agent.documents.updateDocument.mutationOptions());
+    const { mutateAsync: updateDocument } = useMutation(crpc.agent.documents.updateDocument.mutationOptions({ scope: DOCUMENT_SAVE_SCOPE }));
 
     // Schema for diff computation (fallback path), built once
     const [schema] = useState(() => getSchema(getCanvasExtensions()));

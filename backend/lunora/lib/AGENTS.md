@@ -69,7 +69,11 @@
   stop (cap, sweep drop, erasure, gone account, shared store) ends its markers and keeps the guest. Every step that
   writes guest data on the new account's side, or takes a copy back, checks both erasing markers first
   (`stoppedForErasure`); what moved before stays the new account's. A copy of a row the guest deleted (before or
-  during the clear) is taken back only while it matches its import marker; the marker stays. Trigger- or sync-kept
+  during the clear) is taken back only while it matches its import marker; the marker stays. A guest memory that is an older version
+  (`supersededBy`) of a copy the account deleted is not copied; its marker is written, and a cleanup record
+  takes what was copied of it and its digest entries; a retired memory is copied without its vector
+  (`recordMergedMemoryCleanups`: cheap rows in the import's write, the work in the cleanup jobs). A guest digest, copied after the memories, is pruned of memories
+  not on the new shard by the delete rule (`withoutGoneMemories`, `digestAfterRemoval`); one without `sourceIds`, or past the page's source-read caps (`DIGEST_SOURCE_LOOKUPS_PER_PAGE`, `DIGEST_SOURCE_BYTES_PER_PAGE`; only real reads are charged), loses its summary. Trigger- or sync-kept
   fields (`DERIVED_FIELDS`) stay out of digests and keep the new shard's value. A run-cap stop leaves a stop record,
   read before any lease or record. A row the new shard keeps (`kept`) is read past, and the `guest` step then stops
   for good, keeping the guest.

@@ -68,7 +68,7 @@ import { isHostRunThread } from "./lib/host-thread";
 import { hostOrganizationOf, hostOrganizationRefusal, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { HOST_HANDOFF_MAX_BYTES, pendingHandoffOf } from "./lib/pending-handoff";
 import { savedSessionFor } from "./lib/reattach";
-import { sessionOfThread } from "./lib/sessions";
+import { endSessionRow, sessionOfThread } from "./lib/sessions";
 import { offerOf, startFailureMessage, webSessionId } from "./lib/start";
 import { openHostSession } from "./lib/start-session";
 import { liveHostStream } from "./remote";
@@ -660,7 +660,7 @@ const write = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> =
         });
 
         if (current.session && current.session.status !== "ended") {
-            await ctx.db.patch("acpSessions", current.session._id, { status: "ended", updatedAt: now });
+            await endSessionRow(ctx, current.session, now);
         }
 
         const last = await getMaxMessage(ctx, thread._id);
@@ -872,7 +872,7 @@ export const clearHostSessionHandler = async (
     });
 
     if (current.session && current.session.status !== "ended") {
-        await ctx.db.patch("acpSessions", current.session._id, { status: "ended", updatedAt: now });
+        await endSessionRow(ctx, current.session, now);
     }
 
     ctx.log.event("acp.clear_context", { threadId: thread._id });

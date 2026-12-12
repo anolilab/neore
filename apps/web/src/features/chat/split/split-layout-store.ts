@@ -1,21 +1,67 @@
 "use client";
 
+import { i18n } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+import { resetShardRegistry } from "@neore/client-runtime";
+import { toast } from "sonner";
 import { create } from "zustand";
 import type { StateStorage } from "zustand/middleware";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
+import { onSessionSwitchClear } from "./composer-drafts";
 import type { SplitAction, SplitLayout } from "./split-layout";
-import { initialSplitLayout, parseSplitLayout, splitLayoutReducer } from "./split-layout";
+import { activeThreadIds, findTab, initialSplitLayout, openThreadIds, parseSplitLayout, splitLayoutReducer } from "./split-layout";
+import type { TabInfo } from "./tab-info";
+
+export type TabThread = { awaitingInput?: "approval" | "question"; lockedAt?: number; status?: string; title?: string };
 
 type SplitLayoutState = {
+    /** The open chats a tab must not lose silently (an unsent draft, a reply on its way, something waiting on the person), with the title their tab shows. */
+    busyThreads: Readonly<Record<string, string>>;
+    /** Forgets everything tied to the signed-in account: tab titles and statuses read for its chats, and what is busy. */
+    clearAccountData: () => void;
+    /** Forgets the title a pane reported. */
+    clearTitle: (threadId: string) => void;
     dispatch: (action: SplitAction) => void;
+    /** Whether `busyThreads` has been worked out yet. Until it has, every tab counts as busy: a restored layout must not lose one. */
+    isBusyKnown: boolean;
     layout: SplitLayout;
-    /** Each pane's header title, reported by the pane once its chat has loaded. Not saved: a reload reads them again. */
+    /** Takes the eviction toasts down and makes their Reopen do nothing: they belong to the account that is going. */
+    retireAccountToasts: () => void;
+    /** Replaces `busyThreads`, and says whether they have been worked out. */
+    setBusyThreads: (busy: Readonly<Record<string, string>>, isKnown: boolean) => void;
+    /** Files what each tab shows. An equal value keeps the stored object, so what reads it does not re-render for nothing. */
+    setTabInfo: (info: Readonly<Record<string, TabInfo>>) => void;
+    setTabThread: (threadId: string, thread: TabThread) => void;
     setTitle: (threadId: string, title: string) => void;
+    /** What each open tab shows, kept by `TabInfoSync`. Not saved. */
+    tabInfo: Readonly<Record<string, TabInfo>>;
+    /** What a tab shows of a chat the sidebar does not list, read once for the tab. Not saved. */
+    tabThreads: Record<string, TabThread>;
+
+    /**
+     * Each pane's header title, reported by the pane once its chat has loaded and cleared when it unmounts, so a rename is read from the
+     * live sources. Not saved: a reload reads them again.
+     */
     titles: Record<string, string>;
 };
+
+/** Chats a full tab strip had to close while they were busy: their parked state stays until the chat is opened or forgotten. */
+export const evictedBusyThreads = new Set<string>();
+
+/**
+ * Set by a view that has mounted: moves the address to a chat. The toast that offers a closed tab back uses it, as a tab pick does. It
+ * outlives the view (the router it navigates with does), so Reopen lands on the chat after the person has left the split view too.
+ */
+export const tabRoute: { navigate?: (threadId: string) => void } = {};
+
+/** Counts the account clears: a toast from before one must not act on the account that follows. */
+const account = { epoch: 0 };
+
+/** The eviction toasts on screen, so an account clear can take them down. */
+const evictionToasts = new Set<string>();
 
 /**
  * Whether the saved layout has been read in this page. Until it has, the store holds an empty layout, and a write would replace the
@@ -56,26 +102,158 @@ const guardedLocalStorage: StateStorage = {
 export const useSplitLayoutStore = create<SplitLayoutState>()(
     persist(
         (set, get) => {
-            return {
-                dispatch: (action) => {
-                    const next = splitLayoutReducer(get().layout, action);
+            // What the store holds about the signed-in account's chats must not outlive the session.
+            onSessionSwitchClear((phase) => {
+                // A switch that is starting may still fail, and the same account then goes on: only what must not outlive it is retired.
+                if (phase === "before") {
+                    get().retireAccountToasts();
 
-                    if (next !== get().layout) {
-                        set({ layout: next });
+                    return;
+                }
+
+                get().clearAccountData();
+                // Another account's shards are not this one's: the failed lookups and the provisional resolutions go too.
+                resetShardRegistry();
+            });
+
+            return {
+                busyThreads: {},
+                isBusyKnown: false,
+                clearAccountData: () => {
+                    get().retireAccountToasts();
+                    set({ busyThreads: {}, isBusyKnown: false, tabInfo: {}, tabThreads: {}, titles: {} });
+                },
+                clearTitle: (threadId) => {
+                    if (get().titles[threadId] === undefined) {
+                        return;
                     }
+
+                    const kept = Object.entries(get().titles).filter(([id]) => id !== threadId);
+
+                    set({ titles: Object.fromEntries(kept) });
+                },
+                retireAccountToasts: () => {
+                    account.epoch += 1;
+
+                    for (const toastId of evictionToasts) {
+                        toast.dismiss(toastId);
+                    }
+
+                    evictionToasts.clear();
+                },
+                dispatch: (action) => {
+                    const before = get().layout;
+                    const isOpening = action.type === "open" || action.type === "show";
+                    const next = splitLayoutReducer(
+                        before,
+                        isOpening ? { ...action, isBusy: (id) => !get().isBusyKnown || get().busyThreads[id] !== undefined } : action,
+                    );
+
+                    if (next === before) {
+                        return;
+                    }
+
+                    if (isOpening) {
+                        // A tab that left to make room while busy says so: nothing else tells the person it is gone. It is marked before the
+                        // layout is published, since the subscribers prune parked state as the layout changes.
+                        const after = new Set(openThreadIds(next));
+
+                        const left = openThreadIds(before).filter((open) => !after.has(open));
+
+                        for (const id of left) {
+                            const { busyThreads, isBusyKnown, titles } = get();
+                            const title = isBusyKnown ? busyThreads[id] : (get().tabInfo[id]?.title ?? titles[id] ?? i18n._(msg`Chat`));
+
+                            if (title !== undefined) {
+                                evictedBusyThreads.add(id);
+                                // The chat may be one the sidebar does not list (shared, or past its first page): the toast brings it back itself.
+                                const { epoch } = account;
+                                const toastId = `tab-evicted-${id}`;
+
+                                evictionToasts.add(toastId);
+                                toast.info(i18n._(msg`Closed the tab "${title}" to make room.`), {
+                                    action: {
+                                        label: i18n._(msg`Reopen`),
+                                        onClick: () => {
+                                            // A toast from before an account switch or sign-out must not change the next account's layout.
+                                            if (epoch !== account.epoch) {
+                                                return;
+                                            }
+
+                                            get().dispatch({ threadId: id, type: "show" });
+                                            tabRoute.navigate?.(id);
+                                        },
+                                    },
+                                    id: toastId,
+                                });
+                            }
+                        }
+                    }
+
+                    set({ layout: next });
                 },
                 layout: initialSplitLayout(),
+                setBusyThreads: (busy, isKnown) => {
+                    const current = get().busyThreads;
+                    const keys = Object.keys(busy);
+
+                    if (isKnown !== get().isBusyKnown || keys.length !== Object.keys(current).length || keys.some((id) => current[id] !== busy[id])) {
+                        set({ busyThreads: busy, isBusyKnown: isKnown });
+                    }
+                },
+                setTabInfo: (info) => {
+                    const current = get().tabInfo;
+                    const keys = Object.keys(info);
+                    const isSame =
+                        keys.length === Object.keys(current).length &&
+                        keys.every((id) => {
+                            const before = current[id];
+                            const after = info[id];
+
+                            return (
+                                before?.isListed === after?.isListed &&
+                                before?.status === after?.status &&
+                                before?.suffix === after?.suffix &&
+                                before?.title === after?.title
+                            );
+                        });
+
+                    if (!isSame) {
+                        set({ tabInfo: info });
+                    }
+                },
+                setTabThread: (threadId, thread) => {
+                    const before = get().tabThreads[threadId];
+
+                    if (
+                        before?.awaitingInput === thread.awaitingInput &&
+                        before?.lockedAt === thread.lockedAt &&
+                        before?.status === thread.status &&
+                        before?.title === thread.title
+                    ) {
+                        return;
+                    }
+
+                    set({ tabThreads: { ...get().tabThreads, [threadId]: thread } });
+                },
                 setTitle: (threadId, title) => {
                     if (get().titles[threadId] !== title) {
                         set({ titles: { ...get().titles, [threadId]: title } });
                     }
                 },
+                tabInfo: {},
+                tabThreads: {},
                 titles: {},
             };
         },
         {
+            // Version 1 stored `panes` as bare thread ids; `parseSplitLayout` reads both shapes. Without `migrate` zustand drops a stored
+            // state whose version differs, and every saved layout would be lost.
             merge: (persisted, current) => {
                 return { ...current, layout: parseSplitLayout((persisted as { layout?: unknown } | undefined)?.layout) };
+            },
+            migrate: (persisted) => {
+                return { layout: parseSplitLayout((persisted as { layout?: unknown } | undefined)?.layout) };
             },
             name: "chat-split-layout",
             onRehydrateStorage: () => (_state, error) => {
@@ -86,7 +264,7 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                 return { layout: state.layout };
             },
             skipHydration: true,
-            version: 1,
+            version: 2,
         },
     ),
 );
@@ -131,6 +309,22 @@ export const readSavedLayoutOrEmpty = async (): Promise<void> => {
     }
 };
 
+/**
+ * Removes deleted chats from every pane's tabs, shown or hidden: a hidden tab is never mounted, so no pane would notice its chat is
+ * gone. Waits for the saved layout first. An unreadable layout is left alone (nothing is saved until it has been read).
+ */
+export const forgetDeletedChats = async (deletedIds: Iterable<string>): Promise<void> => {
+    const deleted = new Set(deletedIds);
+
+    try {
+        await hydrateSplitLayout();
+    } catch {
+        return;
+    }
+
+    useSplitLayoutStore.getState().dispatch({ isValid: (id) => !deleted.has(id), type: "prune" });
+};
+
 /** Whether the chat reads: a missing chat answers null or fails, and either way it is not a survivor. */
 const readable = async (fetchThread: (threadId: string) => Promise<unknown>, threadId: string): Promise<boolean> => {
     try {
@@ -161,7 +355,9 @@ export const survivingPaneAfterDelete = async (
     }
 
     const deleted = new Set(deletedIds);
-    const candidates = useSplitLayoutStore.getState().layout.panes.filter((id) => !deleted.has(id));
+    const { layout } = useSplitLayoutStore.getState();
+    // The shown chats come first, then the tabs behind them: a survivor in a pane is the nearer fallback.
+    const candidates = [...new Set([...activeThreadIds(layout), ...openThreadIds(layout)])].filter((id) => !deleted.has(id));
     // Read in parallel: the first candidate, in pane order, that reads wins.
     const reads = await Promise.all(candidates.map((id) => readable(fetchThread, id)));
 
@@ -171,7 +367,10 @@ export const survivingPaneAfterDelete = async (
 /** Whether the address names one of these chats: a delete that has moved the route on must not move it again. */
 export const routeIsOn = (threadIds: ReadonlyArray<string>): boolean => globalThis.location.pathname.split("/").some((part) => threadIds.includes(part));
 
-/** What opening a chat as a pane did: it was already open, it opened, every pane is taken, or a later click has overtaken this one. */
+/**
+ * What opening a chat did: `"focused"` when a pane already showed it (or, with every pane taken, a hidden tab was brought into view),
+ * `"opened"` when it got a new pane, `"full"` when every pane is taken and it was not open, `"superseded"` when a later click overtook it.
+ */
 export type PaneOpenResult = "focused" | "full" | "opened" | "superseded";
 
 /** Dispatches one open action once the saved layout is in. */
@@ -183,22 +382,33 @@ const openPane = async (threadId: string, type: "open" | "openBeside", after: st
         return "superseded";
     }
 
-    const wasOpen = useSplitLayoutStore.getState().layout.panes.includes(threadId);
+    const { dispatch, layout: before } = useSplitLayoutStore.getState();
+    const wasShown = activeThreadIds(before).includes(threadId);
+    const wasHidden = !wasShown && findTab(before, threadId) !== undefined;
 
-    useSplitLayoutStore.getState().dispatch(type === "open" ? { threadId, type } : { after, threadId, type });
+    dispatch(type === "open" ? { threadId, type } : { after, threadId, type });
 
-    if (wasOpen) {
+    if (wasShown) {
         return "focused";
     }
 
-    return useSplitLayoutStore.getState().layout.panes.includes(threadId) ? "opened" : "full";
+    const { layout } = useSplitLayoutStore.getState();
+
+    if (!activeThreadIds(layout).includes(threadId)) {
+        return "full";
+    }
+
+    // A hidden tab brought into view in its own pane (no room for a new one) added no pane: that is "focused", not "opened".
+    return wasHidden && layout.panes.length === before.panes.length ? "focused" : "opened";
 };
 
 /**
- * Opens a chat as a new pane at the end. `"focused"` when it was already open, `"full"` when every pane is taken (nothing changes).
+ * Opens a chat as a new pane beside the focused one. `"focused"` when a pane already shows it. A chat that is only a
+ * background tab moves into a new pane (`"opened"`), or, with every pane taken, is brought into view in its own pane (`"focused"`).
+ * `"full"` when every pane is taken and the chat is not open (nothing changes). A plain navigation (`show`) adds the chat as a tab of the focused pane.
  * Loads the saved layout first, so a click before the split view has mounted does not lose the panes saved earlier.
  */
-export const openThreadInSplitView = (threadId: string): Promise<PaneOpenResult> => openPane(threadId, "open", undefined, () => true);
+export const openThreadInSplitView = (threadId: string): Promise<PaneOpenResult> => openPane(threadId, "openBeside", undefined, () => true);
 
 /**
  * Opens a chat as a pane right after `afterThreadId`'s pane, or after the focused one when that chat has no pane: the side panel a
@@ -208,8 +418,7 @@ export const openThreadBesideFocusedPane = (threadId: string, afterThreadId?: st
     openPane(threadId, "openBeside", afterThreadId, isCurrent);
 
 /**
- * Shows a chat in the main view while the split view is on: focuses its pane, or puts it in place of the focused pane, as a route
- * change does. A route that already names the chat does not change, so the main view needs this to move focus to it.
+ * Shows a chat in the main view while the split view is on: focuses its tab, or adds it as a tab of the focused pane, as a route change does. A route that already names the chat does not change, so the main view needs this to move focus to it.
  */
 export const showThreadInSplitView = async (threadId: string, isCurrent: () => boolean = () => true): Promise<void> => {
     await hydrateSplitLayout();

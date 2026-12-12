@@ -94,6 +94,19 @@ describe("tasks in GDPR flows", () => {
         expect(exported.tasks[0].runs).toHaveLength(1);
         expect(JSON.stringify(exported)).not.toContain("secret-cycle");
     });
+
+    it("exports where a task announces its runs", async () => {
+        await seed(A, 1);
+        await harness.run(async (ctx: any) => {
+            const [task] = await ctx.db.query("tasks").collect();
+
+            await ctx.db.patch("tasks", task._id, { deliverTo: "conn-1" });
+        });
+
+        const exported = await harness.run(async (ctx: any) => await ctx.runQuery(collectTasksForExport, { userId: A }));
+
+        expect(exported.tasks[0]).toMatchObject({ deliverTo: "conn-1" });
+    });
 });
 
 describe("tasks in the deletion workflow", () => {

@@ -30,6 +30,7 @@ import {
 import { usePassed, useStatusSkew } from "@/features/chat/browser-live-view/status-clock";
 import env from "@/lib/env";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 /**
  * How long a new view URL may take to connect (the backend's `LIVE_VIEW_CONNECT_DEADLINE_MS`). The answer's `connectBy`
@@ -63,9 +64,6 @@ const STILL_LOADING_MS = 15_000;
 /** `navigateInControl`'s refusals the card tells apart; any other one is shown as it came. */
 const STILL_LOADING = "The page you opened is still loading.";
 const NOT_IN_CONTROL = "You do not have control of the browser.";
-
-/** `size="sm"` is 24 px tall: on any touch pointer (also a touchscreen laptop driven by a trackpad) the card's buttons grow to 44 px. */
-const TOUCH_TARGET = "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11";
 
 /** `watch`: the read-only view; `control`: the interactive one, while the person has control. */
 type Mode = "control" | "watch";

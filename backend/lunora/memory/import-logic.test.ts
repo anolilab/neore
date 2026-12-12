@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { REDACTED } from "../lib/secret-redaction";
-import { applyImportLabels, buildImportLabelPrompt, IMPORT_MAX_FACTS, looksSensitive, sanitizeImportedFacts, splitImportedText } from "./import-logic";
+import {
+    applyImportLabels,
+    buildImportLabelPrompt,
+    importLabelSchema,
+    IMPORT_MAX_FACTS,
+    importDedupKey,
+    looksSensitive,
+    sanitizeImportedFacts,
+    splitImportedText,
+    unwrapImportLine,
+} from "./import-logic";
 
 /** Assembled at runtime so the file holds no literal that reads as a real credential; no line rule names its shape. */
 const TOKEN = ["Zq8LmV2xR7tYw4", "KpN3bC9dF6hJ1sA5gE0uIo"].join("");
@@ -74,6 +84,50 @@ describe("cleaning a line", () => {
             "The user moved to Lisbon",
             "1.5 years ago the user started running",
         ]);
+    });
+});
+
+describe(unwrapImportLine, () => {
+    it("strips a list prefix inside emphasis, so the line shares its text and dedup key with the plain one", () => {
+        expect.assertions(4);
+
+        expect(["`- The user likes tea`", "` - The user likes tea`", "**1. The user likes tea**"].map((line) => unwrapImportLine(line))).toStrictEqual([
+            "The user likes tea",
+            "The user likes tea",
+            "The user likes tea",
+        ]);
+        expect(importDedupKey(unwrapImportLine("`- The user likes tea`"))).toBe(importDedupKey("The user likes tea"));
+        // An ASCII bullet is followed by whitespace: a code flag keeps its dash, a phone number its plus. A typographic
+        // one, typed against the text, is stripped all the same, and so is single-star emphasis around the line.
+        expect(
+            [
+                "`-v` is the user's preferred flag",
+                "+49 30 is the user's area code",
+                "* The user likes tea",
+                "\u{2022}The user likes tea",
+                "\u{2013}The user likes tea",
+                ">The user likes tea",
+                "*The user likes tea*",
+                "*- The user likes tea*",
+                "- *The user likes tea*",
+                "*Coffee* in the morning, *tea* at night",
+                "*Coffee* in the morning, *tea*",
+            ].map((line) => unwrapImportLine(line)),
+        ).toStrictEqual([
+            "-v is the user's preferred flag",
+            "+49 30 is the user's area code",
+            "The user likes tea",
+            "The user likes tea",
+            "The user likes tea",
+            "The user likes tea",
+            "The user likes tea",
+            "The user likes tea",
+            "The user likes tea",
+            // Two starred words are no wrapper: the line keeps both.
+            "*Coffee* in the morning, *tea* at night",
+            "*Coffee* in the morning, *tea*",
+        ]);
+        expect(splitImportedText("`- The user likes tea`\nThe user likes tea")).toStrictEqual({ cut: 0, dropped: 0, lines: ["The user likes tea"] });
     });
 });
 
@@ -189,15 +243,70 @@ describe("a secret in the paste", () => {
         expect(sanitizeImportedFacts([{ memory: line, type: "context" }])).toStrictEqual([]);
     });
 
-    it("is redacted whole when its quoted value spans lines, and the lines around it are kept", () => {
+    it("is redacted whole when its quoted value spans lines, up to the next blank line, and the lines around it are kept", () => {
         expect.assertions(1);
 
         const value = ["alpha", "\n", "mycontinuation", "looksfine"].join("");
 
-        expect(splitImportedText(`The user lives in Lisbon\nDB_PASSWORD="${value}"\nThe user likes "green" tea`).lines).toStrictEqual([
+        expect(splitImportedText(`The user lives in Lisbon\nDB_PASSWORD="${value}"\nThe user likes "green" tea\n\nThe user runs`).lines).toStrictEqual([
             "The user lives in Lisbon",
-            'The user likes "green" tea',
+            "The user runs",
         ]);
+    });
+
+    it("is redacted when its value starts on the next line or runs past a line break other than a newline", () => {
+        expect.assertions(2);
+
+        const label = ["DB_", "PASSWORD="].join("");
+
+        expect(splitImportedText(`The user lives in Lisbon\n${label}\nalpha beta gamma\n\nThe user likes tea`).lines).toStrictEqual([
+            "The user lives in Lisbon",
+            "The user likes tea",
+        ]);
+        expect(splitImportedText(`${label}"alpha\u{2028}beta gamma"\u{2028}\u{2028}The user likes tea`).lines).toStrictEqual(["The user likes tea"]);
+    });
+
+    it("is redacted when an invisible character splits its label, and a line without one keeps its joiners", () => {
+        expect.assertions(4);
+
+        const split = ["DB_PASS", "\u{200B}", "WORD=bluefalcon77"].join("");
+        const emoji = "The user codes \u{1F469}\u{200D}\u{1F4BB} at night";
+
+        expect(splitImportedText(`The user lives in Lisbon and ${split}`).lines).toStrictEqual([
+            `The user lives in Lisbon and DB_PASS\u{200B}WORD=${REDACTED}`,
+        ]);
+        expect(splitImportedText(emoji).lines).toStrictEqual([emoji]);
+        // Only the redacted span is read without its invisible characters: the emoji on the same line keeps its joiner.
+        expect(splitImportedText(`${emoji} and ${split}`).lines).toStrictEqual([`${emoji} and DB_PASS\u{200B}WORD=${REDACTED}`]);
+        // Emphasis beside the invisible character hides the label until the line is unwrapped.
+        const hidden = ["DB_PASS", "**\u{200B}", "WORD=bluefalcon77"].join("");
+
+        expect(splitImportedText(`${emoji} and ${hidden}`).lines).toStrictEqual([`${emoji} and DB_PASS\u{200B}WORD=${REDACTED}`]);
+    });
+
+    it("keeps the fact after a masked value, and still redacts the mask", () => {
+        expect.assertions(2);
+
+        const label = ["DB_", "PASSWORD="].join("");
+
+        expect(splitImportedText(`The user lives in Lisbon and ${label}********\nThe user likes tea`).lines).toStrictEqual([
+            `The user lives in Lisbon and ${label}${REDACTED}`,
+            "The user likes tea",
+        ]);
+        expect(splitImportedText("My wifi password: ****\nThe user likes tea").lines).toStrictEqual(["The user likes tea"]);
+    });
+
+    it("counts every line its value takes past the label's line as dropped", () => {
+        expect.assertions(1);
+
+        const label = ["DB_", "PASSWORD="].join("");
+        const block = Array.from({ length: 5 }, (_, index) => `The user line ${String(index)} with no quote`);
+
+        expect(splitImportedText([`The user lives in Lisbon and ${label}"abc`, ...block, "", "The user likes tea"].join("\n"))).toStrictEqual({
+            cut: 0,
+            dropped: 5,
+            lines: [`The user lives in Lisbon and ${label}${REDACTED}`, "The user likes tea"],
+        });
     });
 
     it("is redacted when emphasis joins a token across the cut to length", () => {
@@ -218,15 +327,40 @@ describe(applyImportLabels, () => {
             applyImportLabels(
                 ["The user is a nurse", "Here is what I remember", "The user likes tea"],
                 [
-                    { line: 3, type: "preference" },
-                    { line: 1, type: "identity" },
-                    { line: 9, type: "context" },
+                    { line: 3, sensitive: false, type: "preference" },
+                    { line: 1, sensitive: false, type: "identity" },
+                    { line: 9, sensitive: false, type: "context" },
                 ],
             ),
         ).toStrictEqual([
             { memory: "The user is a nurse", type: "identity" },
             { memory: "The user likes tea", type: "preference" },
         ]);
+    });
+});
+
+describe("a line labelled sensitive", () => {
+    it("is dropped, whichever of its labels says so", () => {
+        expect.assertions(1);
+
+        expect(
+            applyImportLabels(
+                ["The user is a nurse", "The user has asthma", "The user likes tea"],
+                [
+                    { line: 1, sensitive: false, type: "identity" },
+                    { line: 2, sensitive: true, type: "context" },
+                    { line: 3, sensitive: false, type: "preference" },
+                    { line: 3, sensitive: true, type: "preference" },
+                ],
+            ),
+        ).toStrictEqual([{ memory: "The user is a nurse", type: "identity" }]);
+    });
+
+    it("must be stated: an answer that leaves the field out fails the labelling schema", () => {
+        expect.assertions(2);
+
+        expect(importLabelSchema.safeParse({ keep: [{ line: 1, type: "identity" }] }).success).toBe(false);
+        expect(importLabelSchema.safeParse({ keep: [{ line: 1, sensitive: false, type: "identity" }] }).success).toBe(true);
     });
 });
 

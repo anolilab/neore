@@ -49,3 +49,17 @@ export const MAX_DESCRIPTION_LENGTH = 1024;
  * feeds a run.
  */
 export const MAX_ENABLED_SKILLS = 50;
+
+/**
+ * Caps on learned procedures (`learned.ts`): how many one scope and one user keep, and how long each field may be.
+ * Here, with no server imports, so the settings page shows the same numbers the writes enforce.
+ */
+export const LEARNED_LIMITS = {
+    activePerScope: 20,
+    activePerUser: 200,
+    /** Archived procedures a user keeps; past it the oldest are deleted. */
+    archivedPerUser: 100,
+    steps: 4000,
+    title: 80,
+    whenToUse: 200,
+} as const;

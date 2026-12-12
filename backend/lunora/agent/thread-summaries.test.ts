@@ -106,12 +106,35 @@ const runJob = async (afterMessageId: string) => await harness.action(async (ctx
 const summaries = async (): Promise<{ coveredUpToMessageId: string; summary: string; taintedBy: string[] }[]> =>
     await harness.run(async (ctx: any) => await ctx.db.query("threadContextSummaries").collect());
 
-const contextRead = async (promptMessageId?: string) =>
-    await harness.run(async (ctx: any) => await ctx.runQuery(getThreadSummaryForContext, { promptMessageId, threadId }));
+const contextRead = async (promptMessageId?: string, organizationId?: string) =>
+    await harness.run(async (ctx: any) => await ctx.runQuery(getThreadSummaryForContext, { organizationId, promptMessageId, threadId }));
 
 /** The notes text the agent reads, or `null` for none. */
-const contextSummary = async (promptMessageId?: string): Promise<string | null> =>
-    ((await contextRead(promptMessageId)) as { summary: string } | null)?.summary ?? null;
+const contextSummary = async (promptMessageId?: string, organizationId?: string): Promise<string | null> =>
+    ((await contextRead(promptMessageId, organizationId)) as { summary: string } | null)?.summary ?? null;
+
+/** The notes text for a caller whose space the server could not confirm, or `null` for none. */
+const contextSummaryForUnknownSession = async (promptMessageId?: string): Promise<string | null> =>
+    (
+        (await harness.run(
+            async (ctx: any) => await ctx.runQuery(getThreadSummaryForContext, { promptMessageId, sessionOrganizationUnknown: true, threadId }),
+        )) as { summary: string } | null
+    )?.summary ?? null;
+
+const SPACE = "org-x";
+
+/** An organization policy on `threadSummariesEnabled`, stored as the policy screen writes it. */
+const setSummariesPolicy = async (setting: { locked: boolean; value: boolean }) =>
+    await harness.run(async (ctx: any) => {
+        await ctx.db.insert("member", { createdAt: 0, organizationId: SPACE, role: "member", userId: OWNER });
+        await ctx.db.insert("organizationPolicies", {
+            document: JSON.stringify({ schemaVersion: 1, settings: { threadSummariesEnabled: setting } }),
+            organizationId: SPACE,
+            revision: 1,
+            schemaVersion: 1,
+            updatedAt: 1,
+        });
+    });
 
 const storeSummary = async (coveredIndex: number, summary: string, coveredCount = coveredIndex + 1, taintedBy: string[] = []) =>
     await harness.run(
@@ -618,6 +641,62 @@ describe("what the agent reads", () => {
 
         expect(await contextSummary(rowIds.at(-1))).toBeNull();
     });
+
+    // An unfiled chat sent from an organization's session is read in that space, as the job that made its summary read it.
+    it("reads an idle summary in the space the run started in: an organization default fills a setting never chosen", async () => {
+        expect.assertions(2);
+
+        optedIn = false;
+        await seedThread(ROWS);
+        await storeSummary(49, "Early turns: trip planning.");
+        await setSummariesPolicy({ locked: false, value: true });
+
+        expect(await contextSummary(rowIds.at(-1))).toBeNull();
+        expect(await contextSummary(rowIds.at(-1), SPACE)).toBe("Early turns: trip planning.");
+    });
+
+    it("sends no idle summary into a run in the space of an organization that locks summaries off", async () => {
+        expect.assertions(2);
+
+        await seedThread(ROWS);
+        await storeSummary(49, "Early turns: trip planning.");
+        await setSummariesPolicy({ locked: true, value: false });
+
+        expect(await contextSummary(rowIds.at(-1))).toBe("Early turns: trip planning.");
+        expect(await contextSummary(rowIds.at(-1), SPACE)).toBeNull();
+    });
+
+    describe("for a caller whose space the server could not confirm", () => {
+        it("sends a thread with no organization of its own no idle note, though its owner opted in; a confirmed personal session still gets it", async () => {
+            expect.assertions(2);
+
+            await seedThread(ROWS);
+            await storeSummary(49, "Early turns: trip planning.");
+
+            expect(await contextSummaryForUnknownSession(rowIds.at(-1))).toBeNull();
+            expect(await contextSummary(rowIds.at(-1))).toBe("Early turns: trip planning.");
+        });
+
+        it("leaves the thread's own organization authoritative: it is judged by that organization's policy, as ever", async () => {
+            expect.assertions(2);
+
+            await seedThread(ROWS, { organizationId: SPACE });
+            await storeSummary(49, "Early turns: trip planning.");
+            await setSummariesPolicy({ locked: false, value: true });
+
+            expect(await contextSummaryForUnknownSession(rowIds.at(-1))).toBe("Early turns: trip planning.");
+
+            await harness.run(async (ctx: any) => {
+                const rows = await ctx.db.organizationPolicies.findMany({ where: { organizationId: SPACE } });
+
+                await ctx.db.patch("organizationPolicies", rows.page[0]._id, {
+                    document: JSON.stringify({ schemaVersion: 1, settings: { threadSummariesEnabled: { locked: true, value: false } } }),
+                });
+            });
+
+            expect(await contextSummaryForUnknownSession(rowIds.at(-1))).toBeNull();
+        });
+    });
 });
 
 /** A tool row: what a web search left in the thread. */
@@ -674,6 +753,58 @@ describe("what a summary carries over from the rows it folds in", () => {
         const [head] = await summaries();
 
         expect(head?.taintedBy).toStrictEqual(["files"]);
+    });
+
+    const askUserRow = (value: unknown) => {
+        return {
+            message: { content: [{ output: { type: "json", value }, toolCallId: "ask-1", toolName: "askUser", type: "tool-result" }], role: "tool" },
+            tool: true,
+        };
+    };
+
+    it("records a file the person answered a question with as untrusted: the model read it, and the summary no longer shows it", async () => {
+        expect.assertions(1);
+
+        await seedThread(0);
+
+        for (let index = 0; index < ROWS; index += 1) {
+            rowIds.push(
+                await insertRow(
+                    index,
+                    index === 10
+                        ? askUserRow({ answer: "see the attached", answered: true, attachedFiles: [{ filename: "brief.pdf", mediaType: "application/pdf" }] })
+                        : {},
+                ),
+            );
+        }
+
+        await runJob(rowIds.at(-1)!);
+
+        const [head] = await summaries();
+
+        expect(head?.taintedBy).toStrictEqual(["files"]);
+    });
+
+    it.each([
+        ["a text-only answer to a question", { answer: "Friday", answered: true }],
+        [
+            "an answer whose files the model could not read",
+            { answer: "Friday", answered: true, attachedFiles: [{ filename: "a.bin", mediaType: "application/octet-stream" }], unreadFiles: ["a.bin"] },
+        ],
+    ])("keeps a summary clean over %s", async (_name, value) => {
+        expect.assertions(1);
+
+        await seedThread(0);
+
+        for (let index = 0; index < ROWS; index += 1) {
+            rowIds.push(await insertRow(index, index === 10 ? askUserRow(value) : {}));
+        }
+
+        await runJob(rowIds.at(-1)!);
+
+        const [head] = await summaries();
+
+        expect(head?.taintedBy).toStrictEqual([]);
     });
 
     it("keeps a clean summary clean", async () => {

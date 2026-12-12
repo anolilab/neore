@@ -8,6 +8,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { queueHostTurn } from "../acp/lib/send-turn";
 import type { DeviceTaintSource } from "../devices/lib/taint";
 import { sessionOfThread } from "../acp/lib/sessions";
+import { hasUndecidedFork } from "../acp/lib/undecided-fork";
 import { isLiveStream } from "../chat/streaming/persistent/host";
 import { buildSubAgentPrompt } from "./logic";
 import { roleSystemText } from "./roles";
@@ -33,6 +34,7 @@ const promptOf = (run: Pick<RunDoc, "clientId" | "role" | "task">): string => {
 
 const REFUSALS = {
     busy: "That computer is busy. Try again in a moment.",
+    context_unsupported: "That computer cannot take this account guidance.",
     ineligible: "That computer is no longer paired.",
     input_too_large: "The message is too long to send to the agent.",
     offline: "The host did not answer: that computer is offline.",
@@ -79,6 +81,12 @@ export const sendHostRunTurn = async (ctx: MutationCtx, run: RunDoc, now: number
 
     if (busy) {
         return { error: "The agent is busy with another turn on that computer.", holdsSession: true, retry: true };
+    }
+
+    // A fork of this chat is waiting for its agent to say whether it forked its session: a turn now would be in the source's session and
+    // not in the fork's copy. Like a turn holding the session, it ends on its own, so the run waits and is not counted against its tries.
+    if (await hasUndecidedFork(ctx, session.threadId)) {
+        return { error: "A fork of this chat is still starting. The message goes once it has.", holdsSession: true, retry: true };
     }
 
     // A task the lead wrote is model output, shaped by whatever the lead's run read: mark it untrusted on every count,

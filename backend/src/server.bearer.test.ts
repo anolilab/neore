@@ -4,17 +4,25 @@
  * extension, the app) would open signed out. A bad token still falls through to
  * the cookie, and a cookie-only request is unchanged.
  *
- * The app builder and better-auth are stubbed: this pins the wiring, not
+ * The app builder (`getAuth` included) and better-auth are stubbed: this pins the wiring, not
  * verification (`jwks-cache.test.ts` covers that).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import server from "./server";
 
-const { authApi, fakeApp } = vi.hoisted(() => {
+const { authApi, fakeApp, handleAuthRequest } = vi.hoisted(() => {
     return {
         authApi: { getJwks: vi.fn(), getSession: vi.fn(async () => null) },
-        fakeApp: { fetch: vi.fn(async () => new Response(null, { status: 204 })), scheduled: vi.fn(async () => {}), ShardDO: vi.fn() },
+        fakeApp: {
+            fetch: vi.fn(async () => new Response(null, { status: 204 })),
+            getAuth: vi.fn(async () => {
+                return { api: authApi };
+            }),
+            scheduled: vi.fn(async () => {}),
+            ShardDO: vi.fn(),
+        },
+        handleAuthRequest: vi.fn(async (_auth: unknown, _request: Request): Promise<Response | undefined> => undefined),
     };
 });
 
@@ -23,13 +31,11 @@ vi.mock("../lunora/http.js", () => {
 });
 vi.mock("../lunora/auth.js", () => {
     return {
-        buildAuth: () => {
-            return { api: authApi };
-        },
+        adoptAuth: () => {},
     };
 });
 vi.mock("@lunora/auth", () => {
-    return { d1Executor: () => {}, handleAuthRequest: async () => undefined };
+    return { d1Executor: () => {}, handleAuthRequest };
 });
 vi.mock("../lunora/public-api/identity.js", () => {
     return { isPublicApiPath: () => false, resolveApiKeyIdentity: async () => null };
@@ -98,5 +104,21 @@ describe("the Worker's bearer check", () => {
         expect(response.status).toBe(204);
         expect(authApi.getJwks).not.toHaveBeenCalled();
         expect(authApi.getSession).toHaveBeenCalledTimes(1);
+    });
+
+    it("answers /api/auth/* itself, so the runtime's CSRF check never sees a cross-origin cookie POST", async () => {
+        handleAuthRequest.mockResolvedValueOnce(new Response(null, { status: 200 }));
+
+        const response = await worker.fetch(request("/api/auth/sign-out", { cookie: "session=1", origin: "https://app.example.com" }), env, context);
+
+        expect(response.status).toBe(200);
+        expect(handleAuthRequest).toHaveBeenCalledTimes(1);
+        expect(fakeApp.fetch).not.toHaveBeenCalled();
+    });
+
+    it("leaves any other path to the Lunora runtime", async () => {
+        await worker.fetch(request("/_lunora/rpc", { cookie: "session=1", origin: "https://app.example.com" }), env, context);
+
+        expect(fakeApp.fetch).toHaveBeenCalledTimes(1);
     });
 });

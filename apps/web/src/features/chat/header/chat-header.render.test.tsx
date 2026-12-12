@@ -22,7 +22,16 @@ vi.mock("@lingui/react/macro", () => {
     return {
         Trans: ({ children }: { children?: unknown }) => children,
         useLingui: () => {
-            return { i18n: { _: (value: string) => value }, t };
+            return { i18n: { _: (value: string | { id?: string }) => (typeof value === "string" ? value : (value.id ?? "")) }, t };
+        },
+    };
+});
+
+// The unit-test transform does not compile Lingui macros: a message keeps its text as its id.
+vi.mock("@lingui/core/macro", () => {
+    return {
+        msg: (strings: TemplateStringsArray, ...values: unknown[]) => {
+            return { id: String.raw({ raw: strings }, ...values) };
         },
     };
 });
@@ -43,13 +52,29 @@ vi.mock("@/features/chat/core/hooks/use-threads", () => {
     return { useUpdateThread: () => updateThread };
 });
 
+// Where the thread runs (`runner: "host"` is a chat on a computer); set per test.
+const thread = vi.hoisted(() => {
+    return { runner: undefined as string | undefined };
+});
+
+const prefill = vi.hoisted(() => vi.fn());
+
+// Whether this thread's composer is on the page to take a prompt (the commit action waits for it).
+const composer = vi.hoisted(() => {
+    return { takes: true };
+});
+
+vi.mock("@/features/chat/thread/composer-prefill", () => {
+    return { prefillComposer: prefill, useComposerTakesPrefill: () => composer.takes };
+});
+
 vi.mock("@/features/chat/core/hooks/use-validated-thread", () => {
     return {
         useValidatedThread: () => {
             return {
                 actualThreadId: server.id,
                 isValid: true,
-                threadData: { model: "model-a", title: server.title },
+                threadData: { model: "model-a", runner: thread.runner, title: server.title },
                 validThreadId: server.id,
             };
         },
@@ -111,6 +136,38 @@ describe("ChatSiteHeader's linked pull requests", () => {
 
         expect(screen.queryByTestId("header-pull-requests")).toBeNull();
         panel.contextShown = false;
+    });
+});
+
+describe("ChatSiteHeader's commit action", () => {
+    it("is offered on a chat that runs on a computer, and puts the commit prompt into its composer without sending it", () => {
+        thread.runner = "host";
+        prefill.mockClear();
+        render(<ChatSiteHeader threadId="t1" />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Commit and open a pull request" }));
+
+        expect(prefill).toHaveBeenCalledTimes(1);
+        expect(prefill.mock.calls[0]?.[0]).toBe("t1");
+        expect(String(prefill.mock.calls[0]?.[1])).toContain("Do not force-push");
+        thread.runner = undefined;
+    });
+
+    it("is not offered on a cloud chat", () => {
+        thread.runner = undefined;
+        render(<ChatSiteHeader threadId="t1" />);
+
+        expect(screen.queryByRole("button", { name: "Commit and open a pull request" })).toBeNull();
+    });
+
+    it("is not offered while the chat's composer is not on the page to take the prompt", () => {
+        thread.runner = "host";
+        composer.takes = false;
+        render(<ChatSiteHeader threadId="t1" />);
+
+        expect(screen.queryByRole("button", { name: "Commit and open a pull request" })).toBeNull();
+        composer.takes = true;
+        thread.runner = undefined;
     });
 });
 

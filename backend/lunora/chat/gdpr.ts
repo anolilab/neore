@@ -131,7 +131,7 @@ export const eraseThreadPinsAndTagsBatch = async (ctx: MutationCtx, userId: stri
  * of each per call.
  */
 export const erasePersistentStreamsForUser = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
-    const [streams, approvalRuns, secrets, goals, guestMessages, guestLinks] = await Promise.all([
+    const [streams, approvalRuns, secrets, goals, guestMessages, guestLinks, skillRows, indexState] = await Promise.all([
         ctx.db
             .query("persistentStreams")
             .withIndex("by_userId_status", (q) => q.eq("userId", userId))
@@ -157,6 +157,15 @@ export const erasePersistentStreamsForUser = async (ctx: MutationCtx, userId: st
             .query("threadGuestLinks")
             .withIndex("by_userId", (q) => q.eq("userId", userId))
             .take(BATCH),
+        // The group-chat skill index and its state (`chat/group/skill-index.ts`): derived from the threads, which go in their own step.
+        ctx.db
+            .query("groupChatSkills")
+            .withIndex("by_user_and_skill", (q) => q.eq("userId", userId))
+            .take(BATCH),
+        ctx.db
+            .query("groupChatSkillIndex")
+            .withIndex("by_userId", (q) => q.eq("userId", userId))
+            .take(BATCH),
     ]);
 
     await Promise.all([
@@ -164,6 +173,8 @@ export const erasePersistentStreamsForUser = async (ctx: MutationCtx, userId: st
         ...secrets.map(async (row) => await ctx.db.delete("requestedSecrets", row._id)),
         ...goals.map(async (row) => await ctx.db.delete("threadGoals", row._id)),
         ...guestMessages.map(async (row) => await ctx.db.delete("threadGuestMessages", row._id)),
+        ...skillRows.map(async (row) => await ctx.db.delete("groupChatSkills", row._id)),
+        ...indexState.map(async (row) => await ctx.db.delete("groupChatSkillIndex", row._id)),
     ]);
 
     // A link is removed only once no guest message can still reference it: a short batch of messages drained them all.
@@ -199,6 +210,8 @@ export const erasePersistentStreamsForUser = async (ctx: MutationCtx, userId: st
             secrets.length >= BATCH ||
             goals.length >= BATCH ||
             guestMessages.length >= BATCH ||
+            skillRows.length >= BATCH ||
+            indexState.length >= BATCH ||
             (messagesDrained && guestLinks.length >= BATCH),
     };
 };
@@ -266,7 +279,11 @@ export const erasePinsNamingDocuments = async (ctx: MutationCtx, documents: Read
  * global table), so the owner's hard delete removes them. One batch of each per call, so no call grows with the thread: the caller
  * repeats it while `hasMore` (the thread's delete chain, `agent/threads.ts`, reschedules itself).
  */
-export const eraseThreadPinsAndRoutesBatch = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<BatchResult> => {
+export const eraseThreadPinsAndRoutesBatch = async (
+    ctx: MutationCtx,
+    threadId: Id<"threads">,
+    { rows = ERASE_DRAIN_ROWS }: { rows?: number } = {},
+): Promise<BatchResult> => {
     const pins = await ctx.db
         .query("threadPins")
         .withIndex("by_thread", (q) => q.eq("threadId", threadId))
@@ -276,16 +293,22 @@ export const eraseThreadPinsAndRoutesBatch = async (ctx: MutationCtx, threadId: 
         await ctx.db.delete("threadPins", pin._id);
     }
 
+    // `rows` is the part of this call's global budget the caller has not already spent (the first page of a purge ends the chat's
+    // organization share first): none left means no global read at all, and the next call drains the rest.
+    if (rows <= 0) {
+        return { hasMore: true };
+    }
+
     // The routes and the owed restores are global statements, so they share the erasure drain's budget (`ERASE_DRAIN_ROWS`, one call's
     // reads and writes stay under the Worker's 50-statement limit). The owed restores take what the routes leave.
-    const { page } = await ctx.db.sharedPinRoutes.findMany({ consistency: "primary", limit: ERASE_DRAIN_ROWS, where: { threadId } });
+    const { page } = await ctx.db.sharedPinRoutes.findMany({ consistency: "primary", limit: rows, where: { threadId } });
 
     for (const route of page) {
         await ctx.db.delete("sharedPinRoutes", route._id);
     }
 
     // An owed restore names the thread, and so it goes with the thread: there is no route left for it to write.
-    const left = ERASE_DRAIN_ROWS - page.length;
+    const left = rows - page.length;
     let owedFull = false;
 
     if (left > 0) {
@@ -299,5 +322,5 @@ export const eraseThreadPinsAndRoutesBatch = async (ctx: MutationCtx, threadId: 
     }
 
     // A full routes page means the budget went to routes and more may remain; the owed restores are read only if the budget was not spent.
-    return { hasMore: pins.length >= BATCH || page.length === ERASE_DRAIN_ROWS || owedFull };
+    return { hasMore: pins.length >= BATCH || page.length === rows || owedFull };
 };

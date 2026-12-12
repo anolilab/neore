@@ -42,6 +42,12 @@ export const AUTO_INJECT_THRESHOLD = 0.3;
 export const MAX_AUTO_INJECT = 8;
 
 /**
+ * Rows ranked for injection before the reranker (`rerankMemories`): twice what is injected, so the cross-encoder can
+ * bring in a row the scores put 9th to 16th. Only rows that cleared the relevance floor and the threshold are among them.
+ */
+export const RERANK_CANDIDATES = MAX_AUTO_INJECT * 2;
+
+/**
  * What `search_memory` asks of a memory: a low relevance floor, so it is not noise, and no score threshold, so
  * a relevant memory is found however old or unsure it is. Pinned memories need relevance here too.
  */
@@ -109,7 +115,7 @@ export interface RankedMemory {
 export const isUsableOn = (memory: { pinned?: boolean | null; validUntil?: string | null }, today: string | undefined): boolean =>
     today === undefined || memory.pinned === true || typeof memory.validUntil !== "string" || memory.validUntil >= today;
 
-/** The order `by_userId_botId_active` reads in, newest first: type descending, then creation time descending. */
+/** The order `by_userId_scope_active` reads in, newest first: type descending, then creation time descending. */
 export const byIndexOrder = (a: { _creationTime: number; type: string }, b: { _creationTime: number; type: string }): number => {
     if (a.type !== b.type) {
         return a.type < b.type ? 1 : -1;
@@ -121,18 +127,69 @@ export const byIndexOrder = (a: { _creationTime: number; type: string }, b: { _c
 /** Newest first, whatever the type. */
 export const byNewest = (a: { _creationTime: number }, b: { _creationTime: number }): number => b._creationTime - a._creationTime;
 
-/** Whose rows a chat reads: the bot's own, plus the user's own when `includeUserWide`. No bot = the user's own only. */
+/**
+ * Whose rows a chat reads: the bot's own and the project's own, plus the user's own when `includeUserWide`. Naming neither
+ * a bot nor a project reads the user's own only.
+ */
 export interface MemoryScope {
     botId?: string;
     includeUserWide?: boolean;
+    projectId?: string;
 }
 
-/** The scopes a chat reads, as the `botId` each stores (`null` = the user's own rows). */
-export const scopesOf = (scope: MemoryScope): (string | null)[] =>
-    scope.botId !== undefined && scope.includeUserWide === true ? [scope.botId, null] : [scope.botId ?? null];
+/** One scope a row lives in, as the pair it stores: the user's own is both `null`; a bot's or a project's names one. */
+export interface ScopePair {
+    botId: string | null;
+    projectId: string | null;
+}
 
-/** Whether a row belongs to a scope a chat reads. A hit of another bot's row never does. */
-const inScope = (row: { botId?: string | null }, scope: MemoryScope): boolean => scopesOf(scope).includes(row.botId ?? null);
+/** The user's own scope. */
+export const USER_SCOPE: ScopePair = { botId: null, projectId: null };
+
+/** The scope a row lives in. */
+export const rowScope = (row: { botId?: string | null; projectId?: string | null }): ScopePair => {
+    return { botId: row.botId ?? null, projectId: row.projectId ?? null };
+};
+
+/**
+ * The `memory_scope` a memory's vector carries (a Vectorize metadata field, so a search can filter scope before its top-K
+ * cut): `u` for the user's own, `b:<botId>`, `p:<projectId>`, and `null` for a pair naming both, which lives in no scope.
+ */
+export const memoryScopeKey = (scope: ScopePair): string | null => {
+    if (scope.botId !== null && scope.projectId !== null) {
+        return null;
+    }
+
+    if (scope.botId !== null) {
+        return `b:${scope.botId}`;
+    }
+
+    return scope.projectId === null ? "u" : `p:${scope.projectId}`;
+};
+
+/**
+ * Whether a row lives in `pair`, the whole pair compared: a project's row is never the user's own, though it names no bot.
+ * A row naming both a bot and a project (refused at write, `insertMemory`) lives in no scope.
+ */
+export const sameScope = (row: { botId?: string | null; projectId?: string | null }, pair: ScopePair): boolean => {
+    const { botId, projectId } = rowScope(row);
+
+    return (botId === null || projectId === null) && botId === pair.botId && projectId === pair.projectId;
+};
+
+/** The scopes a chat reads, each as the pair its rows store. */
+export const scopesOf = (scope: MemoryScope): ScopePair[] => {
+    const named: ScopePair[] = [
+        ...(scope.botId === undefined ? [] : [{ botId: scope.botId, projectId: null }]),
+        ...(scope.projectId === undefined ? [] : [{ botId: null, projectId: scope.projectId }]),
+    ];
+
+    return named.length === 0 || scope.includeUserWide === true ? [...named, USER_SCOPE] : named;
+};
+
+/** Whether a row belongs to a scope a chat reads. A hit of another bot's or another project's row never does. */
+const inScope = (row: { botId?: string | null; projectId?: string | null }, scope: MemoryScope): boolean =>
+    scopesOf(scope).some((pair) => sameScope(row, pair));
 
 /**
  * The rows of every scope joined into one candidate window. Each scope keeps up to `limit` of its own, so a
@@ -153,7 +210,7 @@ export const mergeScopeWindows = <T extends { _creationTime: number; type: strin
  * `isUsableOn` and `mergeScopeWindows`.
  */
 export const selectCandidateWindow = <
-    T extends { _creationTime: number; botId?: string | null; pinned?: boolean | null; type: string; validUntil?: string | null },
+    T extends { _creationTime: number; botId?: string | null; pinned?: boolean | null; projectId?: string | null; type: string; validUntil?: string | null },
 >(
     activeRows: T[],
     options: MemoryScope & { limit?: number; today?: string },
@@ -161,7 +218,7 @@ export const selectCandidateWindow = <
     const limit = options.limit ?? CANDIDATE_WINDOW_SIZE;
     const perScope = scopesOf(options).map((scope) =>
         activeRows
-            .filter((row) => (row.botId ?? null) === scope)
+            .filter((row) => sameScope(row, scope))
             .filter((row) => isUsableOn(row, options.today))
             .toSorted(byNewest)
             .slice(0, limit),
@@ -171,8 +228,11 @@ export const selectCandidateWindow = <
 };
 
 /** The best `limit` of the hits (best first) that are rows of a scope the chat reads; the rest are other bots' rows. */
-export const topScopedHits = <T extends { botId?: string | null }>(hits: T[], scope: MemoryScope, limit: number = VECTOR_TOP_K): T[] =>
-    hits.filter((row) => inScope(row, scope)).slice(0, limit);
+export const topScopedHits = <T extends { botId?: string | null; projectId?: string | null }>(
+    hits: T[],
+    scope: MemoryScope,
+    limit: number = VECTOR_TOP_K,
+): T[] => hits.filter((row) => inScope(row, scope)).slice(0, limit);
 
 /**
  * Whether the in-scope hits fill the cut. Only then is a row missing from them known to be less near than all of
@@ -273,6 +333,7 @@ export const keywordLookupOf = <
         botId?: string | null;
         memory: string;
         pinned?: boolean | null;
+        projectId?: string | null;
         supersededBy?: string | null;
         validUntil?: string | null;
     },
@@ -379,7 +440,7 @@ export const VECTOR_SYNC_WINDOW_MS = 10 * 60 * 1000;
  * The candidates to score: the window, plus the search hits (vector and keyword, fused) that fall outside it. A hit of
  * another scope (another bot's row) or of a fact past its end date is never added, and a row is a candidate once.
  */
-export const withSearchHits = <T extends RankCandidate & { botId?: string | null; validUntil?: string | null }>(
+export const withSearchHits = <T extends RankCandidate & { botId?: string | null; projectId?: string | null; validUntil?: string | null }>(
     window: T[],
     hits: T[],
     options: MemoryScope & { today?: string },
@@ -742,4 +803,102 @@ export const rankMemories = (input: {
                 return { ...ranked, score: Math.min(1, ranked.score) };
             })
     );
+};
+
+/**
+ * What one injection logs (`memory.inject`), so the cosines the production embedding model gives can be read after a
+ * deploy and the relevance floor tuned on them: counts and the best cosine only, never a memory's text, the question or
+ * an id. `topCosine` is the best in-scope vector hit before the floor, rounded to 2 decimals, so a run that abstained
+ * still carries it; it is left out when there was no hit, as when no vector search ran (`vectorSearch` false), so a
+ * missing search never reads as cosine 0. `cleared` counts the rows that cleared the floor and the score threshold,
+ * before the cut to what is injected. A type, not an interface: `ctx.log.event` takes fields with an index signature.
+ */
+export type InjectionStats = {
+    abstained: boolean;
+    cleared: number;
+    injected: number;
+    topCosine?: number;
+    vectorHits: number;
+    vectorSearch: boolean;
+};
+
+export const injectionStatsOf = (input: {
+    cleared: number;
+    injected: number;
+    vectorScores: ReadonlyMap<string, number>;
+    vectorSearch: boolean;
+}): InjectionStats => {
+    const { cleared, injected, vectorScores, vectorSearch } = input;
+
+    return {
+        abstained: injected === 0,
+        cleared,
+        injected,
+        ...(vectorScores.size > 0 && { topCosine: Math.round(Math.max(...vectorScores.values()) * 100) / 100 }),
+        vectorHits: vectorScores.size,
+        vectorSearch,
+    };
+};
+
+/** A reranker score for the row at `index` of the list that was sent. */
+export interface MemoryRerankScore {
+    index: number;
+    score: number;
+}
+
+/**
+ * Whether `scores` give one finite score to every row of `count`, each index once: anything less is no answer, since a
+ * partial one would hand its first scored row the reranker's top rank over rows it never saw. Each entry is read as
+ * the gateway's untrusted answer: one that is not an object is no answer either.
+ */
+const scoresEveryRow = (scores: ReadonlyArray<unknown>, count: number): boolean => {
+    const seen = new Set<number>();
+
+    for (const entry of scores) {
+        if (typeof entry !== "object" || entry === null) {
+            return false;
+        }
+
+        const { index, score } = entry as Partial<Record<keyof MemoryRerankScore, unknown>>;
+
+        if (
+            typeof index !== "number" ||
+            !Number.isSafeInteger(index) ||
+            index < 0 ||
+            index >= count ||
+            seen.has(index) ||
+            typeof score !== "number" ||
+            !Number.isFinite(score)
+        ) {
+            return false;
+        }
+
+        seen.add(index);
+    }
+
+    return seen.size === count;
+};
+
+/**
+ * The rows to inject, from the ranked candidates (at most `RERANK_CANDIDATES`) and the reranker's scores for them.
+ * The order is the ranked order and the reranker's order fused by rank, never the reranker's alone: the model is
+ * weakest outside English and Chinese, and a blend keeps one wrong ordering from burying what scoring found. Without a
+ * score for every row (no reranker, a failure, a partial or malformed answer), or with no more rows than are
+ * injected, it is the ranked order cut to `limit`. The reranker only orders: every row it sees already cleared the
+ * relevance floor and the threshold, so whether anything is injected never depends on it.
+ */
+export const rerankMemories = (
+    ranked: ReadonlyArray<RankedMemory>,
+    scores: ReadonlyArray<MemoryRerankScore> | null,
+    limit = MAX_AUTO_INJECT,
+): RankedMemory[] => {
+    if (scores === null || ranked.length <= limit || !scoresEveryRow(scores, ranked.length)) {
+        return ranked.slice(0, limit);
+    }
+
+    const byReranker = scores.toSorted((a, b) => b.score - a.score || a.index - b.index).map(({ index }) => ranked[index]!);
+
+    return reciprocalRankFusion([[...ranked], byReranker], (m) => m.memoryId)
+        .slice(0, limit)
+        .map(({ item }) => item);
 };

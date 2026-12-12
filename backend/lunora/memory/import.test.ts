@@ -161,7 +161,9 @@ describe("importing another assistant's memory", () => {
         await harness.run(async (ctx: any) => {
             await ctx.db.insert("memories", { memory: "The user lives in Berlin near the river with a garden and bikes", type: "context", userId: USER });
         });
-        generateText.mockResolvedValueOnce({ output: { keep: [{ line: 1, type: "identity" }] } }).mockResolvedValueOnce({ output: { action: "ADD" } });
+        generateText
+            .mockResolvedValueOnce({ output: { keep: [{ line: 1, sensitive: false, type: "identity" }] } })
+            .mockResolvedValueOnce({ output: { action: "ADD" } });
 
         await harness.action(async (ctx: any) => await labelImportedText(ctx, USER, "The user is a nurse in Hamburg"));
         await save([{ memory: "The user lives in Berlin near the river with a garden and bikes daily", type: "context" }]);
@@ -800,13 +802,18 @@ describe("importing another assistant's memory", () => {
 
             await ctx.db.insert("memories", { memory: "The user ran a marathon in Porto", type: "activity", userId: USER });
 
-            for (let index = 0; index < 1000; index += 1) {
-                await ctx.db.insert("memories", { memory: `Preference number ${String(index)} of the user`, type: "preference", userId: USER });
-            }
-
-            for (let index = 0; index < 5000; index += 1) {
-                await ctx.db.insert("memories", { botId, memory: `Bot note number ${String(index)}`, type: "context", userId: USER });
-            }
+            await ctx.db.memories.insertMany(
+                Array.from({ length: 1000 }, (_, index) => {
+                    return { memory: `Preference number ${String(index)} of the user`, type: "preference", userId: USER };
+                }),
+                { limit: 1000 },
+            );
+            await ctx.db.memories.insertMany(
+                Array.from({ length: 5000 }, (_, index) => {
+                    return { botId, memory: `Bot note number ${String(index)}`, type: "context", userId: USER };
+                }),
+                { limit: 5000 },
+            );
         });
 
         expect(await save([{ memory: "The user ran a marathon in Porto", type: "context" }])).toStrictEqual({ added: 0, alreadyKnown: 1, updated: 0 });
@@ -818,9 +825,12 @@ describe("importing another assistant's memory", () => {
         await setMemoryEnabled(true);
         // Five thousand older preferences sort ahead of an activity in a type-first read.
         await harness.run(async (ctx: any) => {
-            for (let index = 0; index < 5000; index += 1) {
-                await ctx.db.insert("memories", { memory: `Preference number ${String(index)} of the user`, type: "preference", userId: USER });
-            }
+            await ctx.db.memories.insertMany(
+                Array.from({ length: 5000 }, (_, index) => {
+                    return { memory: `Preference number ${String(index)} of the user`, type: "preference", userId: USER };
+                }),
+                { limit: 5000 },
+            );
 
             await ctx.db.insert("memories", { memory: "The user ran a marathon in Porto", type: "activity", userId: USER });
         });
@@ -970,7 +980,7 @@ describe("importing another assistant's memory", () => {
 
 describe("import limits", () => {
     it("counts a confirmation the save could not apply as added, and saves its fact", async () => {
-        expect.assertions(3);
+        expect.assertions(4);
 
         await setMemoryEnabled(true);
 
@@ -997,6 +1007,7 @@ describe("import limits", () => {
 
         expect(result).toStrictEqual({ added: 2, alreadyKnown: 0, updated: 0 });
         expect(rows.find((row: { _id: string }) => row._id === berlin)?.supersededBy).toBeTypeOf("string");
+        expect(rows.find((row: { _id: string }) => row._id === berlin)?.retiredReason).toBe("revised");
         expect(rows.filter((row: { memory: string }) => row.memory === "The user is a nurse in Hamburg")).toHaveLength(1);
     });
 

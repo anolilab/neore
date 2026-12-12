@@ -1,0 +1,259 @@
+/**
+ * The task form opened from a chat draft: an over-limit draft is described to a screen reader through the field, and the reason the
+ * prefill left the project out shows beside the project field while that prefill is in use.
+ */
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { INSTRUCTIONS_MAX } from "../lib/task-board";
+import TaskFormDialog from "./task-form-dialog";
+
+// Unit tests do not compile the Lingui macros.
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return {
+                t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values),
+            };
+        },
+    };
+});
+
+vi.mock("@tanstack/react-query", () => {
+    return {
+        useQuery: () => {
+            return { data: undefined };
+        },
+    };
+});
+vi.mock("@/lib/lunora/crpc", () => {
+    return {
+        useCRPC: () => {
+            return {
+                tasks: {
+                    functions: {
+                        listTaskSkillOptions: {
+                            queryOptions: () => {
+                                return {};
+                            },
+                        },
+                    },
+                },
+            };
+        },
+    };
+});
+vi.mock("../hooks/use-task-projects", () => {
+    return {
+        default: () => {
+            return {
+                failed: false,
+                hasMore: false,
+                isLoadingMore: false,
+                loadMore: () => {},
+                projects: [],
+                readableProjects: [],
+                retry: () => {},
+            };
+        },
+    };
+});
+vi.mock("@/hooks/use-feature-flagged-models", () => {
+    return { default: () => [] };
+});
+vi.mock("@/features/chat/model-settings/reasoning-effort-selector", () => {
+    return { ReasoningEffortSelector: () => null };
+});
+vi.mock("@neore/ui/components/responsive-dialog", () => {
+    const Box = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
+
+    return {
+        Dialog: Box,
+        DialogContent: Box,
+        DialogDescription: Box,
+        DialogFooter: Box,
+        DialogHeader: Box,
+        DialogPanel: Box,
+        DialogTitle: Box,
+    };
+});
+vi.mock("@/features/projects/components/project-repo-picker", () => {
+    return { default: () => null };
+});
+vi.mock("@/features/prompts/components/prompt-model-selector", () => {
+    return { default: () => null };
+});
+vi.mock("@/features/settings/components/chat/deliver-to-select", () => {
+    return {
+        default: ({ onSaved, value }: { onSaved: (connectionId: null | string) => void; value: null | string }) => (
+            <div data-testid="deliver-to" data-value={String(value)}>
+                <button onClick={() => onSaved(null)} type="button">
+                    switch off
+                </button>
+            </div>
+        ),
+    };
+});
+
+const LIMIT_NOTE = /These instructions are/u;
+const NOTICE = "That project could not be read, so the task opens without it.";
+
+const mount = (prefill: Record<string, unknown>, notice?: string) =>
+    render(<TaskFormDialog goals={[]} notice={notice} onClose={() => {}} onSubmit={async () => {}} open prefill={prefill} tasks={[]} />);
+
+// The selects' positioning needs a constructible observer; the setup's mock is an arrow function.
+beforeEach(() => {
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            disconnect = vi.fn();
+
+            observe = vi.fn();
+
+            unobserve = vi.fn();
+        },
+    );
+});
+
+describe("task form from a draft", () => {
+    it("points the instructions field at the limit note for an over-limit draft", async () => {
+        mount({ instructions: "a".repeat(INSTRUCTIONS_MAX + 10), title: "t" });
+
+        const field = await screen.findByLabelText("Instructions");
+        const described = (field.getAttribute("aria-describedby") ?? "").split(" ");
+        const note = screen.getByText(LIMIT_NOTE);
+
+        expect(described).toContain(note.id);
+        expect(note.id).not.toBe("");
+    });
+
+    it("describes the field by nothing it does not show for a draft that fits", async () => {
+        mount({ instructions: "fits", title: "t" });
+
+        const field = await screen.findByLabelText("Instructions");
+
+        expect(field.getAttribute("aria-describedby")).toBeNull();
+    });
+
+    it("shows why the project was left out beside the project field", async () => {
+        mount({ instructions: "fits", title: "t" }, NOTICE);
+
+        const note = await screen.findByText(NOTICE);
+
+        expect(note.getAttribute("role")).toBe("status");
+    });
+
+    it("shows no note when nothing was left out", async () => {
+        mount({ instructions: "fits", title: "t" });
+
+        await screen.findByLabelText("Instructions");
+
+        expect(screen.queryByText(NOTICE)).toBeNull();
+    });
+
+    it("shows the note, and points the repository field at it, once a coding agent is the assignee", async () => {
+        mount({ assignee: "codex", instructions: "fits", title: "t" }, NOTICE);
+
+        const note = await screen.findByText(NOTICE);
+        const repo = await screen.findByLabelText("Repository");
+
+        expect(note.getAttribute("role")).toBe("status");
+        expect((repo.getAttribute("aria-describedby") ?? "").split(" ")).toContain(note.id);
+    });
+
+    it("marks the instructions invalid as soon as text over the limit is entered, before any submit", async () => {
+        mount({ instructions: "fits", title: "t" });
+
+        const field = await screen.findByLabelText("Instructions");
+
+        expect(field.getAttribute("aria-invalid")).toBe("false");
+        fireEvent.change(field, { target: { value: "a".repeat(INSTRUCTIONS_MAX + 1) } });
+        expect(field.getAttribute("aria-invalid")).toBe("true");
+        expect(screen.getByText(LIMIT_NOTE)).toBeTruthy();
+    });
+});
+
+describe("the messenger destination of a task", () => {
+    const editing = (overrides: Record<string, unknown>) => {
+        return {
+            _id: "task-1",
+            attemptCount: 0,
+            codingAgent: null,
+            createdAt: 1,
+            cronExpression: null,
+            deliverTo: null,
+            dependsOn: [],
+            goalId: null,
+            instructions: "Do it",
+            lastError: null,
+            lastRunNotice: null,
+            lastRunThreadId: null,
+            lastSkippedAt: null,
+            lastSkipReason: null,
+            maxRepairRounds: 2,
+            model: null,
+            nextRunAt: null,
+            parentTaskId: null,
+            projectId: null,
+            reasoningEffort: null,
+            resultSummary: null,
+            reviewNote: null,
+            runDestination: null,
+            skillId: null,
+            status: "todo",
+            successCriteria: null,
+            title: "Weekly report",
+            updatedAt: 1,
+            ...overrides,
+        };
+    };
+
+    const open = (task: Record<string, unknown>) =>
+        render(<TaskFormDialog editingTask={task as never} goals={[]} onClose={() => {}} onSubmit={async () => {}} open tasks={[]} />);
+
+    it("is offered for a recurring task", async () => {
+        open(editing({ cronExpression: "0 9 * * 1" }));
+
+        expect(await screen.findByTestId("deliver-to")).toBeTruthy();
+    });
+
+    it("is offered from the saved task, not the draft: not for a saved one-off or coding-agent task with no destination", async () => {
+        open(editing({ codingAgent: { agent: "codex", repoUrl: "anolilab/neore" }, cronExpression: "0 9 * * 1" }));
+
+        await screen.findByLabelText("Instructions");
+
+        expect(screen.queryByTestId("deliver-to")).toBeNull();
+    });
+
+    it("follows what the control saved: a one-off task whose destination is switched off no longer shows it", async () => {
+        open(editing({ deliverTo: "conn-1" }));
+
+        const control = await screen.findByTestId("deliver-to");
+
+        expect(control.dataset.value).toBe("conn-1");
+
+        fireEvent.click(screen.getByRole("button", { name: "switch off" }));
+
+        expect(screen.queryByTestId("deliver-to")).toBeNull();
+    });
+
+    it("is not offered for a one-off task with no destination", async () => {
+        open(editing({}));
+
+        await screen.findByLabelText("Instructions");
+
+        expect(screen.queryByTestId("deliver-to")).toBeNull();
+    });
+
+    it("stays visible on a one-off task that still has a destination, so it can be cleared", async () => {
+        open(editing({ deliverTo: "conn-1" }));
+
+        expect(await screen.findByTestId("deliver-to")).toBeTruthy();
+    });
+
+    it("stays visible on a coding-agent task that still has a destination", async () => {
+        open(editing({ codingAgent: { agent: "codex", repoUrl: "anolilab/neore" }, cronExpression: "0 9 * * 1", deliverTo: "conn-1" }));
+
+        expect(await screen.findByTestId("deliver-to")).toBeTruthy();
+    });
+});

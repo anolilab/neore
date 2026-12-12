@@ -43,6 +43,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useId, useMemo, useRef, u
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
 import { useCanvasState } from "@/features/chat/core/stores/chat-ui-store";
+import DocumentPinButton from "@/features/chat/pins/document-pin-button";
 import OpenAsPageButton from "@/features/pages/components/open-as-page-button";
 import { trackEvent } from "@/lib/analytics";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -53,6 +54,7 @@ import CanvasTextViewer from "./canvas-text-viewer";
 import CanvasAiDiffBanner from "./components/canvas-ai-diff-banner";
 import CanvasCodePreview from "./components/canvas-code-preview";
 import CanvasToolbar from "./components/canvas-toolbar";
+import { DOCUMENT_SAVE_SCOPE } from "./lib/document-save-scope";
 import { getPreviewLanguage } from "./lib/preview-srcdoc";
 
 const CanvasCodemirrorEditor = lazy(() => import("./editors/canvas-codemirror-editor"));
@@ -265,7 +267,8 @@ const CanvasContent: FC<{
     onImageSave?: (pngDataUrl: string) => Promise<void> | void;
     onSheetSave?: (csv: string) => void;
     onTextSave?: (content: string, contentJson: JSONContent, commit?: ChangeCommit) => void;
-}> = memo(({ codePreview, document, editMode, isStreaming, onCodeSave, onDesignSave, onImageSave, onSheetSave, onTextSave }) => {
+    threadId?: string;
+}> = memo(({ codePreview, document, editMode, isStreaming, onCodeSave, onDesignSave, onImageSave, onSheetSave, onTextSave, threadId }) => {
     const { t } = useLingui();
     const { resolvedTheme } = useTheme();
     const isDark = resolvedTheme === "dark";
@@ -276,7 +279,15 @@ const CanvasContent: FC<{
             const previewLanguage = getPreviewLanguage(document.language);
 
             if (codePreview && previewLanguage) {
-                return <CanvasCodePreview content={document.content ?? ""} isStreaming={isStreaming} language={previewLanguage} title={document.title ?? ""} />;
+                return (
+                    <CanvasCodePreview
+                        content={document.content ?? ""}
+                        isStreaming={isStreaming}
+                        language={previewLanguage}
+                        threadId={threadId}
+                        title={document.title ?? ""}
+                    />
+                );
             }
 
             if (isStreaming || editMode === "preview") {
@@ -430,7 +441,9 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
         enabled: !!activeDocumentId && isCanvasOpen,
     });
 
-    const { mutateAsync: saveDocument } = useMutation(crpc.agent.documents.updateDocument.mutationOptions());
+    // One scope for every write, across documents: this hook serves whichever document is open, and the flush of an editor that
+    // unmounts runs after the panel moved on, so an id of its own document could not be told apart here.
+    const { mutateAsync: saveDocument } = useMutation(crpc.agent.documents.updateDocument.mutationOptions({ scope: DOCUMENT_SAVE_SCOPE }));
     // A document in a shared thread is stored on the thread owner's shard, so every save names its thread to reach that shard.
     const updateDocument = useCallback(
         async (args: Omit<Parameters<typeof saveDocument>[0], "threadId">) =>
@@ -804,6 +817,9 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
                     )}
                     {/* A page is made on the caller's own shard, so the button shows only where the document is stored there: the author's own thread. */}
                     {document?.kind === "text" && isAuthor && document.ownsThread === true && !isStreaming && <OpenAsPageButton documentId={document._id} />}
+                    {document && (
+                        <DocumentPinButton documentId={document._id} documentKind={document.kind} isStreaming={isStreaming} threadId={document.threadId} />
+                    )}
                     <TooltipIconButton onClick={handleCopy} tooltip={t`Copy content`}>
                         {isCopied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
                     </TooltipIconButton>
@@ -860,17 +876,20 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
                         <CanvasVersionHistory document={document} />
                     </Suspense>
                 )}
+                {/* Keyed by the document: the editors load their content once, and an editor that unmounts saves its own pending edit. */}
                 {document && canvasViewMode !== "history" && (
                     <CanvasContent
                         codePreview={showCodePreview}
                         document={document}
                         editMode={isEditable ? canvasEditMode : "preview"}
                         isStreaming={isStreaming}
+                        key={document._id}
                         onCodeSave={handleCodeSave}
                         onDesignSave={handleDesignSave}
                         onImageSave={handleImageSave}
                         onSheetSave={handleSheetSave}
                         onTextSave={handleTextSave}
+                        threadId={canvasThreadId || undefined}
                     />
                 )}
             </div>

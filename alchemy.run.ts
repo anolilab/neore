@@ -204,6 +204,12 @@ const PLAIN_ENV_KEYS = new Set([
     "OIDC_BUTTON_LABEL",
     "OIDC_CLIENT_ID",
     "OIDC_ISSUER",
+    // Plugin feature gate: user ids and a switch, not credentials.
+    "PLUGIN_AUTHORING_ALLOWED_USERS",
+    "PLUGIN_SERVICES_ALLOWED_USERS",
+    "PLUGIN_UI_ALLOWED_USERS",
+    "PLUGINS_ALLOWED_USERS",
+    "PLUGINS_KILL_SWITCH",
     "POSTHOG_HOST",
     "POSTHOG_PROJECT_ID",
     "R2_BUCKET",
@@ -494,6 +500,11 @@ const EMBEDDING_METADATA_PROPERTIES = ["model_table_threadId", "model_table_user
 // (`agent/thread-vector-archived.ts`), so a meaning search can filter archived threads before its top-K cut.
 // The housekeeping sweep rewrites older vectors once, after this index exists.
 const THREAD_VECTOR_METADATA = { dimensions: 1024, indexType: "boolean", propertyName: "archived" } as const;
+
+// Memory vectors (bge-m3, 1024 wide only) also carry their memory's scope (`u`, `b:<botId>` or `p:<projectId>`), so a
+// memory search can filter the chat's scopes before its top-K cut: other scopes' rows never crowd it out. Writers stamp it
+// and a once-per-shard sweep backfills older vectors after this index exists.
+const MEMORY_VECTOR_METADATA = { dimensions: 1024, indexType: "string", propertyName: "memory_scope" } as const;
 
 /**
  * The backend's jobs queue and its DLQ (`backend/lunora/queues.ts`).
@@ -932,12 +943,14 @@ export default Alchemy.Stack(
                 });
             }
 
-            if (dimensions === THREAD_VECTOR_METADATA.dimensions) {
-                yield* Cloudflare.Vectorize.MetadataIndex(`neore-embeddings-${dimensions}-${THREAD_VECTOR_METADATA.propertyName}`, {
-                    indexName: vectorIndex.indexName,
-                    indexType: THREAD_VECTOR_METADATA.indexType,
-                    propertyName: THREAD_VECTOR_METADATA.propertyName,
-                });
+            for (const metadata of [THREAD_VECTOR_METADATA, MEMORY_VECTOR_METADATA]) {
+                if (dimensions === metadata.dimensions) {
+                    yield* Cloudflare.Vectorize.MetadataIndex(`neore-embeddings-${dimensions}-${metadata.propertyName}`, {
+                        indexName: vectorIndex.indexName,
+                        indexType: metadata.indexType,
+                        propertyName: metadata.propertyName,
+                    });
+                }
             }
         }
 

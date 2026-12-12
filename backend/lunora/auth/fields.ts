@@ -92,6 +92,7 @@ export const userSettingsFieldsWithoutUserId = {
     disableExternalLinkWarning: v.optional(v.boolean()),
     enableFollowupSuggestions: v.optional(v.boolean()), // Enable/disable follow-up suggestions after assistant messages
     favoriteModels: v.optional(v.array(v.string().max(MAX_LENGTH.short))),
+    followUpsEnabled: v.optional(v.boolean()), // The agent may propose a reminder or a recurring task from a chat, created only after the person approves it. OPT-IN: absent means off.
     // A message sent while a reply streams joins that reply at its next step, instead of queueing behind it. Absent means queue.
     followUpSteer: v.optional(v.boolean()),
     hidePersonalInfo: v.optional(v.boolean()),
@@ -130,6 +131,7 @@ export const userSettingsFieldsWithoutUserId = {
     ),
     language: v.optional(v.string().max(MAX_LENGTH.short)), // Default language for AI responses in new threads (BCP 47 code, e.g., "en-US", "es-ES")
     lastChatId: v.optional(v.string().max(MAX_LENGTH.id)),
+    learnedSkillsEnabled: v.optional(v.boolean()), // The assistant saves procedures it worked out (`skills/learned.ts`). OPT-IN: absent means off.
     location: v.optional(v.string().max(MAX_LENGTH.short)), // User's location (e.g., "New York, USA", "Berlin, Germany")
     // Appearance: UI font family (`apps/web/src/features/appearance/lib/display-preferences.ts`). `inter` is the default sans; `roboto-slab` is legacy, no longer offered.
     mainFont: v.optional(

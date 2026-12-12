@@ -1,3 +1,4 @@
+import { lastActivityAt } from "./lib/elapsed";
 import type { BranchNode, GroupType, ThreadGroup } from "./types";
 
 /** Whether `id` is a thread inside a placeholder group, which must not be dragged, reordered or dropped on. */
@@ -82,13 +83,13 @@ const parseLocalDay = (value: string): Date | undefined => {
 };
 
 /**
- * Threads whose last activity (`updatedAt`, else `createdAt`) falls on or between
+ * Threads whose last activity (`lastActivityAt`: the latest reply, user message or creation, as the date groups read it) falls on or between
  * the two calendar days, in local time. An unset bound is open, so `to` alone
  * means "before". With neither bound the result is empty: an empty range must
  * never select the whole list. Pinned threads are skipped; they are picked by hand.
  */
 export const selectThreadIdsByDate = (
-    threads: ReadonlyArray<Pick<BranchNode, "createdAt" | "isPinned" | "threadId" | "updatedAt">>,
+    threads: ReadonlyArray<Pick<BranchNode, "createdAt" | "isPinned" | "lastReplyAt" | "lastUserMessageAt" | "threadId">>,
     range: ThreadDateRange,
 ): string[] => {
     const from = parseLocalDay(range.from);
@@ -107,7 +108,7 @@ export const selectThreadIdsByDate = (
                 return false;
             }
 
-            const lastActive = thread.updatedAt ?? thread.createdAt;
+            const lastActive = lastActivityAt(thread);
 
             return (from === undefined || lastActive >= from.getTime()) && (toExclusive === undefined || lastActive < toExclusive);
         })
@@ -115,8 +116,19 @@ export const selectThreadIdsByDate = (
 };
 
 /**
+ * Whether `id` is in a group that holds a search hit linked to the pull request the query names. Those hits keep the order the
+ * search gave them, and a drop saves the order of its whole group, so it would save their search places too.
+ */
+const isInLinkedGroup = (groups: ThreadGroup[], id: unknown): boolean =>
+    groups.some((group) => group.threads.some((thread) => thread.linkedPullRequest !== undefined) && group.threads.some((thread) => thread.threadId === id));
+
+/**
  * Whether a drag must be ignored: nothing is reordered or moved while the list is the stored placeholder rather than live data,
- * and nothing is dragged from or onto a stand-in group even then.
+ * and nothing is dragged from or onto a stand-in group even then, nor in a search group with linked hits.
  */
 export const isDragBlocked = (groups: ThreadGroup[], isPlaceholderData: boolean, activeId: unknown, overId: unknown): boolean =>
-    isPlaceholderData || isInPlaceholderGroup(groups, activeId) || isInPlaceholderGroup(groups, overId);
+    isPlaceholderData ||
+    isInPlaceholderGroup(groups, activeId) ||
+    isInPlaceholderGroup(groups, overId) ||
+    isInLinkedGroup(groups, activeId) ||
+    isInLinkedGroup(groups, overId);

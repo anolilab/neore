@@ -254,7 +254,7 @@ export const usePhonePush = (): void => {
 
             await getClient().mutation(
                 api.chat.tool_permissions.respondToToolApproval,
-                { approvalId: answer.approvalId, decision: answer.decision, threadId: answer.threadId as Id<"threads"> },
+                { approvalId: answer.approvalId, channel: "push-action", decision: answer.decision, threadId: answer.threadId as Id<"threads"> },
                 { onlineOnly: true },
             );
 

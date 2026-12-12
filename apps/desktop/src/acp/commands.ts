@@ -1,5 +1,5 @@
 /**
- * The coding-agent commands the backend sends (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`;
+ * The coding-agent commands the backend sends (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`, `acp_clone`;
  * acp-agent-host.md §4.1), from the relayed envelope to the signed result.
  *
  * The core verifies and decides what may be done (`device-core/src/acp_call.rs`); this carries it out, in an order
@@ -45,8 +45,9 @@ const UNREADABLE_LOG_WAIT_MS = 5 * 60_000 + KEEP_AFTER_EXPIRY_MS;
 
 export type AcpCommand =
     | { keepQueue?: boolean; kind: "cancel"; sessionId: string; turnId: string }
+    | { directory: string; folderId: string; folderLabel: string; folderPath: string; kind: "clone"; url: string }
     | { kind: "permissionAnswer"; optionId: string; requestId: string; sessionId: string }
-    | { kind: "send"; sessionId: string; text: string; turnId: string }
+    | { context?: string; kind: "send"; sessionId: string; text: string; turnId: string }
     | { kind: "setConfig"; optionId?: string; sessionId: string; valueId: string }
     | {
           agentKey: string;
@@ -67,6 +68,8 @@ interface Prepared {
     /** The device the call was made for: this computer, or one of its servers. */
     deviceId?: string;
     expiresAt: number;
+    /** The core's guidance epoch when the call was prepared; absent for a core that does not say. */
+    guidanceEpoch?: number;
     refusal: string | null;
     /** The server's name when the command is for a server; null for this computer. */
     server?: string | null;
@@ -84,6 +87,8 @@ export interface AppliedCall {
     /** The server's device id when the command is for one of this computer's servers; absent for this computer. */
     deviceId?: string;
     expiresAt: number;
+    /** The core's guidance epoch when the call was prepared: a command that carries guidance is dropped at dispatch if it has moved. */
+    guidanceEpoch?: number;
     /** The server's name, with `deviceId`. */
     server?: string;
     /** The thread the backend made the call for; absent only for an envelope that carried none. */
@@ -121,14 +126,18 @@ export interface CommandOptions {
 }
 
 export const ACCEPTED = "accepted";
+/** The reason a send with account guidance is refused while the person's switch for it is off; the core refuses with the same token. */
+export const CONTEXT_OFF = "context_off";
 /** What a redelivered option change is refused with when the app went down before the agent answered it. */
 const INTERRUPTED = "the app restarted before the agent answered, so the change may or may not have been made";
+/** What a redelivered clone is refused with when the app went down before the clone ended: the new folder may be there, whole or not. */
+const CLONE_INTERRUPTED = "the app restarted before the clone finished, so the folder may or may not be there";
 
 export const HELD: Held = { held: true };
 
 /** The commands worth running after a restart: the others (a cancel, an answer) belong to a turn or request that did not survive it. */
 const isReplayable = (command: AcpCommand): boolean => command.kind === "start" || command.kind === "send";
-// A `setConfig` is not replayed: it names the option as it stood when the person chose, and the receipt log alone stops a second run.
+// A `setConfig` and a `clone` are not replayed: a `setConfig` names the option as it stood when the person chose, and the receipt log alone stops a second run.
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -197,6 +206,7 @@ const appliedOf = (prepared: Prepared, envelope: string): AppliedCall => {
         callId: prepared.callId,
         ...(prepared.server != null && prepared.deviceId !== undefined && { deviceId: prepared.deviceId, server: prepared.server }),
         expiresAt: prepared.expiresAt,
+        ...prepared.guidanceEpoch !== undefined && { guidanceEpoch: prepared.guidanceEpoch },
         threadId: threadOf(envelope),
     };
 };
@@ -206,6 +216,13 @@ const startedSessionOf = (envelope: string): string => {
     const { input, tool } = parsedEnvelope(envelope);
 
     return tool === "acp_start" && isRecord(input) && typeof input.sessionId === "string" ? input.sessionId : "";
+};
+
+/** Whether a stored envelope is a command that carries account guidance (a `send` with a `context`). */
+const carriesGuidance = (envelope: string): boolean => {
+    const { input } = parsedEnvelope(envelope);
+
+    return isRecord(input) && input.context !== undefined && input.context !== null;
 };
 
 /** A held `send`'s ids, from its stored envelope. */
@@ -236,11 +253,20 @@ export class HostCommands {
 
     private loaded: Promise<void> | undefined;
 
+    /**
+     * Held envelopes that were revoked (their send withdrawn) but whose removal from the log could not be written. The sends are out
+     * of every queue, and their failure was posted; only the file still holds them, until {@link settleRevocations} writes it.
+     */
+    private readonly revoking = new Set<string>();
+
     /** Set when the receipt log on disk could not be read: no command runs before this time. */
     private unreadableUntil = 0;
 
     /** Set while `recover` runs: a delivery waits for it, so a redelivered call cannot be acted on twice. */
     private replaying: Promise<void> | undefined;
+
+    /** Why the last replay did not get through the log (it could not be read, or a command in it could not be replayed); `undefined` when it did. */
+    private replayFailure: Error | undefined;
 
     /** Serialises writes of the receipt file; a write never overtakes the one before it. */
     private writing: Promise<void> = Promise.resolve();
@@ -258,20 +284,55 @@ export class HostCommands {
         return JSON.parse(core.acpSign(envelope, signature, outcome)) as Signed;
     }
 
-    /** A held command has been acted on (or failed to be): its envelope leaves the log. */
-    public async finished(callId: string): Promise<void> {
+    /**
+     * A held command has been acted on (or failed to be): its envelope leaves the log. A write that fails is left to the next write,
+     * unless `strict`: a revocation (a withdrawn send) must be on disk before whoever asked for it goes on, so its failure is thrown.
+     */
+    public async finished(callId: string, strict = false): Promise<void> {
         const receipt = this.receipts.get(callId);
 
         if (receipt?.held === undefined) {
             return;
         }
 
+        // Pending before the write starts, so a check made while it is under way does not see nothing to wait for. A guided envelope is
+        // pending however it leaves (delivered, withdrawn, refused on a replay): until the file no longer holds it, guidance is not switched on.
+        if (strict || carriesGuidance(receipt.held.envelope)) {
+            this.revoking.add(callId);
+        }
+
         delete receipt.held;
 
         try {
             await this.persist();
-        } catch {
+            this.revoking.delete(callId);
+        } catch (error) {
+            if (strict) {
+                throw error;
+            }
+
             // The next write carries it; at worst a restart acts on the command once more, within its expiry.
+        }
+    }
+
+    /** Whether a revocation is still waiting to be written to the log (a withdrawn send the file may still hold). */
+    public get revocationsPending(): boolean {
+        return this.revoking.size > 0;
+    }
+
+    /** Writes the log again for revocations that could not be written, and says when it is durable; throws while it still cannot be. */
+    public async settleRevocations(): Promise<void> {
+        if (this.revoking.size === 0) {
+            return;
+        }
+
+        // Only the ones this write covers: one made pending while it runs is cleared by its own write.
+        const covered = [...this.revoking];
+
+        await this.persist();
+
+        for (const callId of covered) {
+            this.revoking.delete(callId);
         }
     }
 
@@ -286,18 +347,35 @@ export class HostCommands {
         await this.replaying;
     }
 
+    /**
+     * Throws unless the log was read and what it held has been dealt with. A recovery that failed is tried again here, on its own, so a
+     * log that could not be read at the start (and may still hold a withdrawn guided send) is not taken for a checked one.
+     */
+    public async verifyLog(): Promise<void> {
+        await this.replaying;
+
+        if (this.replayFailure === undefined) {
+            return;
+        }
+
+        this.replaying = this.replayAfter(undefined);
+        await this.replaying;
+
+        if (this.replayFailure !== undefined) {
+            throw new Error(`the command log could not be checked: ${this.replayFailure.message}`, { cause: this.replayFailure });
+        }
+    }
+
     private async replayAfter(before: Promise<unknown> | undefined): Promise<void> {
         await before;
         await this.replayAll();
     }
 
     private async outcomeOf(prepared: Prepared, envelope: string, signature: string): Promise<string> {
-        if (prepared.command === null) {
-            // The core would not allow it: nothing was acted on, so there is nothing to remember.
-            return prepared.refusal ?? "refused";
-        }
-
         const { callId } = prepared;
+        // What this call already came to is answered before the core's fresh verdict: a setting changed since (the switch for
+        // account guidance, a consent) judges new work only, and a send that was accepted, held or running is not refused
+        // for it on redelivery. The core's refusal always carries the call id, so this needs no other signal.
         const running = this.handling.get(callId);
 
         if (running !== undefined) {
@@ -310,6 +388,11 @@ export class HostCommands {
             // A redelivery: the first delivery got as far as its receipt and is not run again. Carried out, it is
             // acknowledged; refused, it is refused the same way, since the call must end as it did the first time.
             return known.refusal ?? ACCEPTED;
+        }
+
+        if (prepared.command === null) {
+            // The core would not allow it: nothing was acted on, so there is nothing to remember.
+            return prepared.refusal ?? "refused";
         }
 
         const first = this.receive(prepared.command, appliedOf(prepared, envelope), { envelope, signature });
@@ -335,6 +418,7 @@ export class HostCommands {
             expiresAt: call.expiresAt,
             ...isReplayable(command) && { held: signed },
             ...command.kind === "setConfig" && { refusal: INTERRUPTED },
+            ...command.kind === "clone" && { refusal: CLONE_INTERRUPTED },
         };
 
         this.receipts.set(callId, receipt);
@@ -366,6 +450,10 @@ export class HostCommands {
             return ACCEPTED;
         }
 
+        if (receipt.held !== undefined && carriesGuidance(receipt.held.envelope)) {
+            this.revoking.add(call.callId);
+        }
+
         delete receipt.held;
 
         if (outcome === ACCEPTED) {
@@ -376,6 +464,7 @@ export class HostCommands {
 
         try {
             await this.persist();
+            this.revoking.delete(call.callId);
         } catch {
             // The outcome is still signed. Without it on disk, a redelivery after a restart reads as carried out
             // (or, for a command acted on, runs again from its envelope: see the header on the window).
@@ -384,11 +473,13 @@ export class HostCommands {
         return outcome;
     }
 
-    /** A replay that fails is logged, not kept: a delivery waits for it and must not wait for ever. */
+    /** A replay that fails is logged, and {@link verifyLog} is told: a delivery waits for it and must not wait for ever. */
     private async replayAll(): Promise<void> {
         try {
             await this.replay();
+            this.replayFailure = undefined;
         } catch (error) {
+            this.replayFailure = error as Error;
             this.options.log?.(`[acp-host] commands left from the last run could not be replayed: ${(error as Error).message}`);
         }
     }
@@ -481,11 +572,17 @@ export class HostCommands {
 
             const receipt = this.receipts.get(callId) as Receipt;
 
+            // Pending first, like a withdrawal: a guided envelope the file may still hold keeps guidance from being switched on.
+            if (receipt.held !== undefined && carriesGuidance(receipt.held.envelope)) {
+                this.revoking.add(callId);
+            }
+
             delete receipt.held;
             receipt.refusal = reason;
 
             try {
                 await this.persist();
+                this.revoking.delete(callId);
             } catch {
                 // The next write carries it.
             }

@@ -243,7 +243,8 @@ describe("the owner's thread state on the reads a grantee reaches", () => {
     it("gives a grantee none of the owner's pause, unread, viewed or snooze state, from any of those reads", async () => {
         await withHarness(async (harness, threadId) => {
             const read = reads(harness, threadId, await withState(harness, threadId));
-            const seen = (await read(GRANTEE)) as Record<string, Record<string, unknown> | null>;
+            // A WRITE grantee: a background run is admitted only for a user who may still write, and it is one of the reads checked.
+            const seen = (await read(WRITER)) as Record<string, Record<string, unknown> | null>;
 
             for (const [path, thread] of Object.entries(seen)) {
                 expect(thread, path).not.toBeNull();

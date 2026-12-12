@@ -142,7 +142,7 @@ const ComposerLanguageSelector: FC = () => {
                             aria-label={t`Response language: ${selectedLanguageItem.label}`}
                             render={
                                 <Button
-                                    className="hover:bg-surface-row-hover dark:hover:bg-surface-row-hover text-muted-foreground hover:text-foreground h-7 justify-between gap-1 rounded-lg bg-transparent px-2"
+                                    className="hover:bg-surface-row-hover dark:hover:bg-surface-row-hover text-muted-foreground hover:text-foreground h-7 justify-between gap-1 rounded-lg bg-transparent pr-1.5 pl-2 @max-[48rem]/strip:pr-2"
                                     size="sm"
                                     variant="ghost"
                                 />
