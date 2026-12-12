@@ -265,6 +265,9 @@ export class HostCommands {
     /** Set while `recover` runs: a delivery waits for it, so a redelivered call cannot be acted on twice. */
     private replaying: Promise<void> | undefined;
 
+    /** Why the last replay did not get through the log (it could not be read, or a command in it could not be replayed); `undefined` when it did. */
+    private replayFailure: Error | undefined;
+
     /** Serialises writes of the receipt file; a write never overtakes the one before it. */
     private writing: Promise<void> = Promise.resolve();
 
@@ -342,6 +345,25 @@ export class HostCommands {
         this.replaying = this.replayAfter(before);
 
         await this.replaying;
+    }
+
+    /**
+     * Throws unless the log was read and what it held has been dealt with. A recovery that failed is tried again here, on its own, so a
+     * log that could not be read at the start (and may still hold a withdrawn guided send) is not taken for a checked one.
+     */
+    public async verifyLog(): Promise<void> {
+        await this.replaying;
+
+        if (this.replayFailure === undefined) {
+            return;
+        }
+
+        this.replaying = this.replayAfter(undefined);
+        await this.replaying;
+
+        if (this.replayFailure !== undefined) {
+            throw new Error(`the command log could not be checked: ${this.replayFailure.message}`, { cause: this.replayFailure });
+        }
     }
 
     private async replayAfter(before: Promise<unknown> | undefined): Promise<void> {
@@ -451,11 +473,13 @@ export class HostCommands {
         return outcome;
     }
 
-    /** A replay that fails is logged, not kept: a delivery waits for it and must not wait for ever. */
+    /** A replay that fails is logged, and {@link verifyLog} is told: a delivery waits for it and must not wait for ever. */
     private async replayAll(): Promise<void> {
         try {
             await this.replay();
+            this.replayFailure = undefined;
         } catch (error) {
+            this.replayFailure = error as Error;
             this.options.log?.(`[acp-host] commands left from the last run could not be replayed: ${(error as Error).message}`);
         }
     }

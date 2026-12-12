@@ -31,7 +31,7 @@ import { describePermission, offeredOptions, remoteOptions } from "./permission"
 import { planOf } from "./plan";
 import type { AgentProcess } from "./process";
 import type { Handshake } from "./protocol";
-import { forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode } from "./protocol";
+import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode } from "./protocol";
 import { INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, RpcError } from "./rpc-error";
 import { AgentSignedOutError } from "./signed-out";
 import type { TerminalExitStatus, TerminalHost } from "./terminals";
@@ -1123,12 +1123,12 @@ export class AgentSession {
 
     /**
      * Why a start failed. An agent that exited has already said why (`end` ran from its exit). The agent's own error (also that of the
-     * session it opens after a failed load or fork) and its stderr can quote guidance it holds: the sign-out answer is the app's own
-     * text, and any other failure is then told in the app's words.
+     * session it opens after a failed load or fork) and its stderr can quote guidance it holds: the sign-out answer and the version
+     * refusal are the app's own text, and any other failure is then told in the app's words.
      */
     private startupFailure(error: unknown): string {
         const stderr = this.guidanceSent ? "" : this.options.process.stderrTail().trim();
-        const reported = this.guidanceSent && !(error instanceof AgentSignedOutError) ? STARTUP_FAILED : (error as Error).message;
+        const reported = this.guidanceSent && !(error instanceof AgentSignedOutError || error instanceof AgentVersionError) ? STARTUP_FAILED : (error as Error).message;
 
         return this.endReason ?? `${reported}${stderr === "" ? "" : `: ${stderr}`}`;
     }

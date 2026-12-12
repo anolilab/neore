@@ -236,6 +236,36 @@ describe("a send with account guidance", () => {
         expect(await failedStart(false)).toContain("cannot start:");
     });
 
+    it("keeps the app's own words for an agent on another protocol version, though the agent may hold guidance", async () => {
+        const agent = memoryAgent();
+        const session = new AgentSession({
+            agentKey: "example",
+            agentLabel: "Example",
+            appVersion: "9.9.9",
+            folder: "/work",
+            gate: declineGate,
+            guidanceMayBeHeld: true,
+            onChange: () => {},
+            process: { ...agent.process, stderrTail: () => `panic: ${GUIDANCE}` },
+            resumeSessionId: "saved-1",
+        });
+        const started = session.start();
+
+        await expect.poll(() => agent.written.length).toBe(1);
+        agent.say({ id: agent.written[0]?.id as number, result: { protocolVersion: 999 } });
+
+        let failure = "started";
+
+        try {
+            await started;
+        } catch (error) {
+            failure = (error as Error).message;
+        }
+
+        expect(failure).toContain("this agent is too new");
+        expect(failure).not.toContain(GUIDANCE);
+    });
+
     it("keeps the agent's own error for a prompt that carried no guidance", async () => {
         const { agent, session, told } = await setup();
 

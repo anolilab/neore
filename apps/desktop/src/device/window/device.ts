@@ -10,6 +10,8 @@ import { describeLink, multiplexingNote } from "../link-status";
 import { promptHeading, promptOrigin } from "../prompt-origin";
 import type { FileEntry, HostView, McpServer, McpServerStatus, NetworkTier, Prompt, SettingsView } from "../types";
 import { initAcp } from "./acp-page";
+import type { ConfirmedUnder } from "./guidance-switch";
+import { confirmationEpochs, failureText, GuidanceFailures } from "./guidance-switch";
 import { serverAgentsSection } from "./server-agents";
 import { defaultServerTier, networkUnrestricted, serverNeedsAttention, serverSandboxText, tierAvailable } from "./server-network";
 
@@ -39,19 +41,29 @@ const state: {
     countdownTimer?: ReturnType<typeof setInterval>;
     current: Prompt | null;
     expiryTimer?: ReturnType<typeof setInterval>;
-    /** The guidance switch whose last save failed (`"computer"` or a server's device id) and what was said: shown by that switch until it is saved or tried again. */
-    guidanceError?: { key: string; message: string };
+    /** What each guidance switch's last failed save said, shown by that switch until it is saved or tried again. */
+    guidanceErrors: GuidanceFailures;
     saves: Promise<void>;
     settings: SettingsView | null;
     terminalAvailable: boolean;
     /** Why a terminal on a server is not offered, or `null` when it is. */
     terminalServerReason: string | null;
+    /** A save failed and the settings could not be read again: the switches may not show what is saved, until a read succeeds. */
+    unverified: boolean;
 } = {
     current: null,
+    guidanceErrors: new GuidanceFailures(),
     saves: Promise.resolve(),
     settings: null,
     terminalAvailable: false,
     terminalServerReason: null,
+    unverified: false,
+};
+
+/** Takes the settings the core answered with; they are what it holds now, so nothing is unverified any more. */
+const adoptSettings = (view: SettingsView): void => {
+    state.settings = view;
+    state.unverified = false;
 };
 
 const setText = (id: string, text: string): void => {
@@ -317,14 +329,32 @@ const listItem = (label: string, action?: string, onAction?: () => void): HTMLLI
 const guidanceConfirmation = (where: string): string =>
     `Let Neore send your skills and project rule files to the coding agents on ${where}, beside your messages? Neore does not add them to your saved messages, but an agent may quote them in a reply that Neore saves, and a coding agent can run commands and write files there, so it could copy them into a file or a commit.`;
 
+/** A server's guidance switch shows what its last save said, and, when the settings could not be read after it, a way to read them again. */
+const showGuidanceFailure = (failure: HTMLElement, box: HTMLInputElement, failed: string | undefined): void => {
+    failure.toggleAttribute("hidden", failed === undefined);
+    failure.replaceChildren(failed === undefined ? "" : failureText(failed, state.unverified));
+
+    if (failed === undefined) {
+        return;
+    }
+
+    box.setAttribute("aria-describedby", failure.id);
+
+    if (state.unverified) {
+        failure.append(" ", button("Refresh", () => reconcileSettings()));
+    }
+};
+
 /** After a failed save the controls show what the core holds: a switch the person flipped is not left looking saved. */
 const reconcileSettings = async (): Promise<void> => {
     try {
-        state.settings = await globalThis.neoreDevice.settingsGet();
-        renderSettings();
+        adoptSettings(await globalThis.neoreDevice.settingsGet());
     } catch {
-        // The error of the failed save is already on screen; the next successful read draws the view again.
+        // The switches may not show what is saved (a withdrawal can fail after the core saved the change): say so beside the error.
+        state.unverified = true;
     }
+
+    renderSettings();
 };
 
 // Each change is built from the settings as they stand when its turn comes, so a quick second edit cannot overwrite the first.
@@ -339,19 +369,19 @@ const update = async (change: (latest: SettingsView) => Record<string, unknown>,
         }
 
         // A guidance switch tried again no longer shows the error of the last try.
-        if (guidanceKey !== undefined && state.guidanceError?.key === guidanceKey) {
-            state.guidanceError = undefined;
+        if (guidanceKey !== undefined) {
+            state.guidanceErrors.clear(guidanceKey);
         }
 
         try {
-            state.settings = await globalThis.neoreDevice.settingsUpdate(change(state.settings));
+            adoptSettings(await globalThis.neoreDevice.settingsUpdate(change(state.settings)));
             status("Saved.");
             renderSettings();
         } catch (error) {
             status(String(error));
 
             if (guidanceKey !== undefined) {
-                state.guidanceError = { key: guidanceKey, message: String(error) };
+                state.guidanceErrors.set(guidanceKey, String(error));
             }
 
             await reconcileSettings();
@@ -377,12 +407,12 @@ const removeRule = (rule: string): Promise<void> =>
     });
 
 /** The change to one server's folders or shell policy. */
-const updateHost = (deviceId: string, change: Record<string, unknown>, confirmedUnder?: { pairing?: number; server?: number }): Promise<void> =>
+const updateHost = (deviceId: string, change: Record<string, unknown>, confirmedUnder?: ConfirmedUnder): Promise<void> =>
     update(
         () => {
             return {
                 host: { deviceId, ...change, ...confirmedUnder?.server !== undefined && { expectEpoch: confirmedUnder.server } },
-                ...confirmedUnder?.pairing !== undefined && { expectPairingEpoch: confirmedUnder.pairing },
+                ...confirmedUnder !== undefined && { expectPairingEpoch: confirmedUnder.pairing },
             };
         },
         "acpContext" in change ? deviceId : undefined,
@@ -399,7 +429,7 @@ const hostAction = async <T>(work: () => Promise<T>, done: string | ((result: T)
         status(String(error));
     }
 
-    state.settings = await globalThis.neoreDevice.settingsGet();
+    adoptSettings(await globalThis.neoreDevice.settingsGet());
     renderSettings();
 };
 
@@ -658,16 +688,15 @@ const hostCard = (host: HostView): HTMLElement => {
     guidanceBox.checked = host.acpContext;
     guidanceBox.addEventListener("change", async () => {
         // Read before the person is asked: the core refuses the switch if the pairing changed, or this server was paired again, while the dialog was open.
-        const pairing = state.settings?.pairingEpoch;
-        const server = state.settings?.hosts.find((other) => other.deviceId === host.deviceId)?.guidanceEpoch ?? host.guidanceEpoch;
+        const confirmed = guidanceBox.checked ? confirmationEpochs(state.settings, host.deviceId) : undefined;
 
-        if (guidanceBox.checked && !await globalThis.neoreDevice.confirm(guidanceConfirmation(host.name))) {
+        if (guidanceBox.checked && (confirmed === undefined || !await globalThis.neoreDevice.confirm(guidanceConfirmation(host.name)))) {
             guidanceBox.checked = false;
 
             return;
         }
 
-        await updateHost(host.deviceId, { acpContext: guidanceBox.checked }, guidanceBox.checked ? { pairing, server } : undefined);
+        await updateHost(host.deviceId, { acpContext: guidanceBox.checked }, confirmed);
     });
     guidance.className = "check touch";
     guidance.append(guidanceBox, " Let Neore send my skills and project rules to coding agents on this server");
@@ -676,12 +705,7 @@ const hostCard = (host: HostView): HTMLElement => {
 
     guidanceFailure.className = "error";
     guidanceFailure.id = `host-guidance-error-${host.deviceId}`;
-    guidanceFailure.hidden = state.guidanceError?.key !== host.deviceId;
-    guidanceFailure.textContent = guidanceFailure.hidden ? "" : (state.guidanceError?.message ?? "");
-
-    if (!guidanceFailure.hidden) {
-        guidanceBox.setAttribute("aria-describedby", guidanceFailure.id);
-    }
+    showGuidanceFailure(guidanceFailure, guidanceBox, state.guidanceErrors.message(host.deviceId));
 
     const row = document.createElement("div");
 
@@ -822,11 +846,13 @@ const renderSettings = (): void => {
     ($("require-sandbox") as HTMLInputElement).checked = view.requireShellSandbox;
     ($("acp-context") as HTMLInputElement).checked = view.acpContext;
 
-    const guidanceFailed = state.guidanceError?.key === "computer";
+    const guidanceFailed = state.guidanceErrors.message("computer");
 
-    setText("guidance-error", guidanceFailed ? (state.guidanceError?.message ?? "") : "");
-    setHidden("guidance-error", !guidanceFailed);
-    $("acp-context").setAttribute("aria-describedby", guidanceFailed ? "guidance-help guidance-error" : "guidance-help");
+    setText("guidance-error", guidanceFailed === undefined ? "" : failureText(guidanceFailed, state.unverified));
+    setHidden("guidance-error", guidanceFailed === undefined);
+    setHidden("guidance-refresh", guidanceFailed === undefined || !state.unverified);
+    ($("acp-context") as HTMLInputElement).disabled = false;
+    $("acp-context").setAttribute("aria-describedby", guidanceFailed === undefined ? "guidance-help" : "guidance-help guidance-error");
     const shellNetwork = $("shell-network") as HTMLSelectElement;
 
     tierSelectState(shellNetwork, view);
@@ -1113,7 +1139,7 @@ $("files-download").addEventListener("click", async () => {
 
 const loadSettings = async (): Promise<void> => {
     await loadTerminalAvailability();
-    state.settings = await globalThis.neoreDevice.settingsGet();
+    adoptSettings(await globalThis.neoreDevice.settingsGet());
     renderSettings();
     await loadAudit();
 };
@@ -1168,20 +1194,21 @@ $("require-sandbox").addEventListener("change", async (event) => {
 $("acp-context").addEventListener("change", async (event) => {
     const checkbox = event.target as HTMLInputElement;
     const allowed = checkbox.checked;
-    // Read before the person is asked: the core refuses the switch if the pairing changed while the dialog was open.
-    // eslint-disable-next-line unicorn/no-declarations-before-early-exit -- the dialog is the early exit, and this is read before it opens
-    const pairing = state.settings?.pairingEpoch;
+    // Read before the person is asked: the core refuses the switch if the pairing changed while the dialog was open. With none to read, no dialog.
+    const confirmed = allowed ? confirmationEpochs(state.settings) : undefined;
 
-    if (allowed && !await globalThis.neoreDevice.confirm(guidanceConfirmation("this computer"))) {
+    if (allowed && (confirmed === undefined || !await globalThis.neoreDevice.confirm(guidanceConfirmation("this computer")))) {
         checkbox.checked = false;
 
         return;
     }
 
     await update(() => {
-        return { acpContext: allowed, ...allowed && pairing !== undefined && { expectPairingEpoch: pairing } };
+        return { acpContext: allowed, ...confirmed !== undefined && { expectPairingEpoch: confirmed.pairing } };
     }, "computer");
 });
+
+$("guidance-refresh").addEventListener("click", reconcileSettings);
 
 $("shell-network").addEventListener("change", async (event) => {
     const select = event.target as HTMLSelectElement;
@@ -1283,7 +1310,7 @@ globalThis.neoreDevice.onChanged(async () => {
         return;
     }
 
-    state.settings = settings;
+    adoptSettings(settings);
 
     // The redraw rebuilds every server card; carry over a folder path that is half typed there, and the caret in it.
     const values = [...document.querySelectorAll<HTMLInputElement>("input[id^='host-root-']")]

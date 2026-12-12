@@ -966,6 +966,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const enable = async (): Promise<SettingsView> => {
             try {
                 await recovery;
+                await state.commands?.verifyLog();
                 await state.commands?.settleRevocations();
             } catch (error) {
                 throw new Error(`guidance stays off until the command log has been recovered and a message that was withdrawn is removed from it: ${(error as Error).message}`, {

@@ -64,7 +64,8 @@ const AUTH_REQUIRED = -32_000;
 const STARTUP_TIMEOUT_MS = 20_000;
 const LOAD_TIMEOUT_MS = 120_000;
 
-class AgentVersionError extends Error {}
+/** The app's own refusal of an agent that speaks another ACP version: its text is Neore's, never the agent's. */
+export class AgentVersionError extends Error {}
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 

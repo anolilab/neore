@@ -4,7 +4,7 @@
  * and one killed after the receipt acknowledges it without running it again. "Killed" is a fresh `HostCommands` over the same
  * file, which is all a restart leaves behind.
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -838,6 +838,46 @@ describe("a send with account guidance", () => {
         expect(applied.map((command) => command.kind)).toEqual(["start"]);
         expect(refused).toEqual([{ reason: "context_off", send: { sessionId: "s1", threadId: "t1", turnId: "u1" } }]);
         expect(open()).not.toContain("GUIDANCE-TEXT");
+    });
+
+    it("does not take a log that could not be read at the start for a checked one, and checks it again before guidance can be switched on", async () => {
+        await make([], { apply: () => HELD }).execute(heldEnvelope("start", START), "sig");
+        await make([], { apply: () => HELD }).execute(heldEnvelope("send", GUIDED), "sig");
+
+        const refused: unknown[] = [];
+        const restarted = new HostCommands({
+            apply: () => "accepted",
+            core: {
+                acpPrepare: (envelope: string): string => {
+                    const { callId } = JSON.parse(envelope) as { callId: string };
+
+                    return callId === "send" ? fakeCore({ command: null, refusal: "context_off" }).acpPrepare(envelope) : fakeCore({}).acpPrepare(envelope);
+                },
+                acpSign: fakeCore({}).acpSign,
+            },
+            log: () => undefined,
+            receiptFile,
+            refused: (send) => {
+                refused.push(send);
+            },
+        });
+
+        // The log is there but cannot be read at the start (a folder in its place): the recovery settles, having checked nothing.
+        renameSync(receiptFile, `${receiptFile}.kept`);
+        mkdirSync(receiptFile);
+        await restarted.recover();
+        await expect(restarted.verifyLog()).rejects.toThrow("could not be checked");
+        expect(refused).toEqual([]);
+
+        // A later read works: what it held is dealt with, and the guided envelope is out of the file, before this resolves.
+        rmSync(receiptFile, { recursive: true });
+        renameSync(`${receiptFile}.kept`, receiptFile);
+        await restarted.verifyLog();
+        expect(refused).toHaveLength(1);
+        expect(open()).not.toContain("GUIDANCE-TEXT");
+        // Checked once, not again on every call.
+        await restarted.verifyLog();
+        expect(refused).toHaveLength(1);
     });
 
     it("keeps the refusal of a held send after a restart pending when the log cannot be written, so switching guidance on waits for it", async () => {

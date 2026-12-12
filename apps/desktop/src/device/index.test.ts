@@ -1092,6 +1092,36 @@ describe("coding agents on a server", () => {
             }
         });
 
+        it("does not switch guidance on after a startup that could not read the command log, until a later read of it has dealt with what it held", async () => {
+            const firstFolder = fake.userData;
+
+            fake.userData = mkdtempSync(path.join(tmpdir(), "neore-device-index-"));
+            rmSync(firstFolder, { force: true, recursive: true });
+
+            const envelope = JSON.stringify({ callId: "c3", input: { context: "GUIDANCE", sessionId: "s3", text: "go", turnId: "t3" }, threadId: "thread-3", tool: "acp_send" });
+            const receipts = path.join(fake.userData, "acp-host-receipts.json");
+
+            // The log is there but cannot be read at the start (a folder in its place), so the recovery has checked nothing.
+            mkdirSync(receipts);
+            core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "dev1", platform: "macos" }));
+            fake.handlers.clear();
+            fake.windows.length = 0;
+            registerDeviceIpc(options);
+            invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+            core.settingsUpdate.mockReturnValue(JSON.stringify({ acpContext: true, hosts: [], paired: true, roots: [] }));
+
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: true }) as Promise<unknown>).rejects.toThrow("guidance stays off");
+            expect(core.settingsUpdate).not.toHaveBeenCalled();
+
+            // The log can be read again, and a guided send is left in it: it is dealt with before the switch goes on.
+            rmSync(receipts, { recursive: true });
+            writeFileSync(receipts, JSON.stringify({ receipts: [["c3", Date.now() + 60_000, null, envelope, "sig"]] }));
+            core.acpPrepare.mockReturnValue(JSON.stringify({ callId: "c3", command: null, expiresAt: Date.now() + 60_000, refusal: "context_off" }));
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: true });
+            expect(core.settingsUpdate).toHaveBeenCalledTimes(1);
+            expect(readFileSync(receipts, "utf8")).not.toContain("GUIDANCE");
+        });
+
         it("refuses a new guided message while an unpair is draining, never handing it to an agent, and takes one again after", async () => {
             setSwitches(false, true);
             core.acpPrepare.mockReturnValue(send({ callId: "held-on-server", deviceId: "srv-1", server: "build-box" }));

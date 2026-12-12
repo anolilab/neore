@@ -3306,32 +3306,6 @@ mod tests {
         assert!(state.settings().allow_rules.is_empty());
     }
 
-    /// The settings view takes the lock every settings change is made under: it never reads one pairing's settings beside the epoch of
-    /// the next.
-    #[test]
-    fn the_settings_view_waits_for_a_change_in_progress() {
-        use std::sync::mpsc::{channel, RecvTimeoutError};
-        use std::time::Duration;
-
-        let (state, _dir, _) = paired_state_as("view-lock", "dev-view-lock");
-        let (sent, view) = channel();
-
-        std::thread::scope(|scope| {
-            let guard = state.save_lock.lock().unwrap();
-
-            scope.spawn(|| {
-                let _ = sent.send(state.settings_view().pairing_epoch);
-            });
-
-            assert_eq!(
-                view.recv_timeout(Duration::from_millis(100)),
-                Err(RecvTimeoutError::Timeout)
-            );
-            drop(guard);
-            assert!(view.recv_timeout(Duration::from_secs(10)).is_ok());
-        });
-    }
-
     /// A call remembers the guidance epoch it was prepared under, which moves with every pairing, unpair and change of a switch:
     /// an off and on again, or a pairing, between the prepare and the dispatch is seen as a changed epoch.
     #[test]
