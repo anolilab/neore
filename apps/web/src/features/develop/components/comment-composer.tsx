@@ -59,11 +59,19 @@ export const ComposerForm = ({
     });
 
     // A save that starts disables the text area: focus held there goes to Save, which stays focusable while it is disabled.
-    useLayoutEffect(() => {
+    const handOffToSave = () => {
         const field = form.current?.querySelector("textarea") ?? null;
 
-        if (pending && field !== null && document.activeElement === field) {
+        if (field !== null && document.activeElement === field) {
             form.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
+        }
+    };
+
+    // The submit handler hands focus over before the save starts, so before the text area is disabled (a browser blurs a control the
+    // moment it becomes disabled, ahead of any effect). This one covers an owner that sets `pending` without the form's own submit.
+    useLayoutEffect(() => {
+        if (pending) {
+            handOffToSave();
         }
     }, [pending]);
 
@@ -113,6 +121,7 @@ export const ComposerForm = ({
             className="space-y-2"
             onSubmit={(event) => {
                 event.preventDefault();
+                handOffToSave();
                 onSubmit();
             }}
             ref={form}

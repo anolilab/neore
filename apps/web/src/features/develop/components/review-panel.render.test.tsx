@@ -57,6 +57,10 @@ vi.mock("../lib/use-review", () => {
     };
 });
 
+vi.mock("../lib/use-develop", () => {
+    return { useDevelopGrant: () => 0, useDevelopUser: () => "user" };
+});
+
 vi.mock("../lib/use-review-messages", () => {
     return {
         useReviewMessages: () => {
@@ -192,6 +196,44 @@ describe("ReviewPanel", () => {
         screen.getByText("Submitting waits for the latest state of this pull request.");
 
         // The save answers; the held submit continues on promise steps alone, which the act drains before it returns.
+        await act(async () => {
+            storeVerdict({ status: "ok" });
+            await stored;
+        });
+
+        expect(submit).not.toHaveBeenCalled();
+    });
+
+    it("posts nothing when the panel is removed while the verdict just chosen is still saving", async () => {
+        let storeVerdict: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const stored = new Promise<{ status: string }>((resolve) => {
+            storeVerdict = resolve;
+        });
+
+        setReview.mockReset();
+        setReview.mockImplementation(async () => await stored);
+        submit.mockClear();
+
+        const { unmount } = render(
+            <ReviewPanel
+                address={{ number: 7, repository: "octo/hello" }}
+                capabilities={{ groups: [] } as never}
+                headSha={HEAD_SHA}
+                hostLabel="GitHub"
+                requestNoun="pull request"
+            />,
+        );
+
+        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(1);
+        });
+
+        // An account or grant change removes the panel while the save is pending.
+        unmount();
+
         await act(async () => {
             storeVerdict({ status: "ok" });
             await stored;

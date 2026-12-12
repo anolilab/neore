@@ -1168,6 +1168,55 @@ describe("usePullRequestFiles", () => {
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
     });
 
+    it.each([
+        { hook: "files", kind: "returned refusal" },
+        { hook: "files", kind: "thrown denial" },
+        { hook: "commits", kind: "returned refusal" },
+        { hook: "commits", kind: "thrown denial" },
+    ] as const)("ignores a $hook $kind that lands after the grant it was read under ended: no eviction, no header refresh", async ({ hook, kind }) => {
+        const late = deferred<{ status: "forbidden" }>();
+
+        getFiles.mockReset();
+        getFiles.mockReturnValueOnce(
+            kind === "returned refusal"
+                ? late.promise
+                : late.promise.then(() => {
+                      throw Object.assign(new Error("denied"), { code: "FORBIDDEN" });
+                  }),
+        );
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const fresh = ["develop", "user", hook, address, "b".repeat(40), "main", "s"];
+
+        const { unmount } = renderHook(
+            () =>
+                hook === "files"
+                    ? usePullRequestFiles(address, "a".repeat(40), "main", true, "s")
+                    : usePullRequestCommits(address, "a".repeat(40), "main", true, "s"),
+            { wrapper },
+        );
+
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+        unmount();
+
+        // The reviewer disconnects and connects again; what is read under the new grant is cached.
+        act(() => {
+            endDevelopGrant(["user"]);
+        });
+        client.setQueryData(fresh, { pageParams: [1], pages: [{ page: 1, status: "ok" }] });
+
+        await act(async () => {
+            late.resolve({ status: "forbidden" });
+            await late.promise;
+            await Promise.resolve();
+        });
+
+        expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
+        expect(client.getQueryData(fresh)).toBeDefined();
+    });
+
     it("evicts the files and commits cached under other comparisons when a files denial lands after the tab was left", async () => {
         const late = deferred<{ status: "forbidden" }>();
 

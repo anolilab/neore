@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ComposerForm } from "./comment-composer";
@@ -48,6 +48,26 @@ describe("ComposerForm", () => {
 
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Save" }));
+    });
+
+    it("moves focus from the text area to Save before the save starts, so the browser has no disabled text area to blur", () => {
+        let heldWhenSaveStarts: Element | null = null;
+        const onSubmit = vi.fn(() => {
+            // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+            heldWhenSaveStarts = document.activeElement;
+        });
+
+        render(form({ onSubmit }));
+
+        const field = screen.getByRole("textbox");
+
+        field.focus();
+        // eslint-disable-next-line testing-library/no-node-access -- the form has no role or label to find it by
+        fireEvent.submit(field.closest("form") as HTMLFormElement);
+
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+        // Read inside the owner's handler: the text area is still enabled there, and focus has already left it.
+        expect(heldWhenSaveStarts).toBe(screen.getByRole("button", { name: "Save" }));
     });
 
     it("announces a save under way in a polite status that Save is described by, and keeps the Save label", () => {

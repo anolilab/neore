@@ -457,32 +457,26 @@ describe("ReviewDiff: new comments on a retained diff", () => {
         expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
     });
 
-    it("does not carry a focused line copy button over to a different line when another comparison shows at once", async () => {
+    it.each([
+        {
+            name: "a different line when another comparison shows at once",
+            // A cached comparison for the new head arrives in the same render that makes it the current one: a different line at that position.
+            next: { headSha: "b".repeat(40), patch: "@@ -0,0 +1,1 @@\n+two\n", patchSha: "b".repeat(40) },
+            start: { headSha: "a".repeat(40) },
+        },
+        {
+            name: "the same line of another base commit",
+            next: { baseSha: "t", headSha: "a".repeat(40), patchBaseSha: "t" },
+            start: { baseSha: "s", headSha: "a".repeat(40), patchBaseSha: "s" },
+        },
+    ])("does not carry a focused line copy button over to $name", async ({ next, start }) => {
         const onLinkFocusLost = vi.fn();
-        const A = "a".repeat(40);
-        const B = "b".repeat(40);
-        const { rerender } = render(<ReviewDiff {...props} headSha={A} onLinkFocusLost={onLinkFocusLost} />);
+        const { rerender } = render(<ReviewDiff {...props} {...start} onLinkFocusLost={onLinkFocusLost} />);
 
         const copy = await screen.findByRole("button", { name: "Copy link to the new file, line 1" });
 
         copy.focus();
-        // A cached comparison for the new head arrives in the same render that makes it the current one: a different line at that position.
-        rerender(<ReviewDiff {...props} headSha={B} onLinkFocusLost={onLinkFocusLost} patch={"@@ -0,0 +1,1 @@\n+two\n"} patchSha={B} />);
-
-        expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
-    });
-
-    it("does not carry a focused line copy button over to the same line of another base commit", async () => {
-        const onLinkFocusLost = vi.fn();
-        const view = (baseSha: string) => (
-            <ReviewDiff {...props} baseSha={baseSha} headSha={"a".repeat(40)} onLinkFocusLost={onLinkFocusLost} patchBaseSha={baseSha} />
-        );
-        const { rerender } = render(view("s"));
-
-        const copy = await screen.findByRole("button", { name: "Copy link to the new file, line 1" });
-
-        copy.focus();
-        rerender(view("t"));
+        rerender(<ReviewDiff {...props} {...next} onLinkFocusLost={onLinkFocusLost} />);
 
         expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
     });

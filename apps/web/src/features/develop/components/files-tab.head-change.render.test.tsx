@@ -173,6 +173,32 @@ const openOnHeadA = async (reviewable = true) => {
     };
 };
 
+/** The tab with the Viewed mark on, and `stale` as given: the page on screen is, or is not, confirmed current. */
+const viewedTab = (client: QueryClient, isStale: boolean) => (
+    <QueryClientProvider client={client}>
+        <FilesTab
+            address={{ number: 7, repository: "octo/hello" }}
+            baseBranch="main"
+            baseSha="s"
+            capabilities={
+                {
+                    groups: {
+                        review: { lineComments: { degradation: "none", supported: true }, viewedMarks: { degradation: "none", supported: true } },
+                    },
+                } as never
+            }
+            fileCount={1}
+            fileLimit={3000}
+            headSha={HEAD_A}
+            hostLabel="GitHub"
+            leftOut={0}
+            pullUrl={PULL}
+            showDiff
+            stale={isStale}
+        />
+    </QueryClientProvider>
+);
+
 describe("FilesTab: the head changes while the list is on screen", () => {
     beforeEach(() => {
         // A denial outlives a tab: one test's must not stand for the next one's.
@@ -454,30 +480,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         asked.base = "main";
 
         const client = new QueryClient();
-        const view = (isStale: boolean) => (
-            <QueryClientProvider client={client}>
-                <FilesTab
-                    address={{ number: 7, repository: "octo/hello" }}
-                    baseBranch="main"
-                    baseSha="s"
-                    capabilities={
-                        {
-                            groups: {
-                                review: { lineComments: { degradation: "none", supported: true }, viewedMarks: { degradation: "none", supported: true } },
-                            },
-                        } as never
-                    }
-                    fileCount={1}
-                    fileLimit={3000}
-                    headSha={HEAD_A}
-                    hostLabel="GitHub"
-                    leftOut={0}
-                    pullUrl={PULL}
-                    showDiff
-                    stale={isStale}
-                />
-            </QueryClientProvider>
-        );
+        const view = (isStale: boolean) => viewedTab(client, isStale);
         const { rerender } = render(view(false));
 
         const checkbox = await screen.findByRole("checkbox", { name: "Viewed" });
@@ -489,6 +492,33 @@ describe("FilesTab: the head changes while the list is on screen", () => {
 
         expect(screen.getByRole("checkbox", { name: "Viewed" }).getAttribute("aria-disabled")).toBe("true");
         expect(setViewed).not.toHaveBeenCalled();
+    });
+
+    it("keeps keyboard focus on the Viewed mark when a refresh starts and the mark is held", async () => {
+        viewed.on = true;
+        getFiles.mockResolvedValueOnce(read([file]));
+        asked.head = HEAD_A;
+        asked.base = "main";
+
+        const client = new QueryClient();
+        const view = (isStale: boolean) => viewedTab(client, isStale);
+        const { rerender } = render(view(false));
+        const checkbox = await screen.findByRole("checkbox", { name: "Viewed" });
+
+        checkbox.focus();
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(checkbox);
+
+        rerender(view(true));
+
+        const held = screen.getByRole("checkbox", { name: "Viewed" });
+
+        expect(held.getAttribute("aria-disabled")).toBe("true");
+        // A natively disabled control is blurred by the browser; this one is held with aria-disabled, so it keeps focus.
+        expect(held.hasAttribute("disabled")).toBe(false);
+        // eslint-disable-next-line testing-library/no-node-access -- see above
+        expect(document.activeElement).toBe(held);
     });
 
     it("says the latest could not be loaded, not that it loads, when page one is another comparison and page two throws", async () => {

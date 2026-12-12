@@ -13,6 +13,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { safeExternalUrl } from "../lib/format";
 import { VERDICT_CAPABILITIES } from "../lib/review";
 import type { PullRequestAddress } from "../lib/use-develop";
+import { useDevelopGrant, useDevelopUser } from "../lib/use-develop";
 import { useDraftMutations, useReviewActions, useReviewDraft } from "../lib/use-review";
 import { useReviewMessages } from "../lib/use-review-messages";
 
@@ -57,9 +58,28 @@ const ReviewPanel = ({
     // What the page says now, for a submit that waited on saves: the `stale` it started with may be behind a refresh that began meanwhile.
     const staleNow = useRef(stale);
 
+    // The account and grant this panel is under, and whether it is still on screen: the server picks the draft by whichever account
+    // authenticates the post, so a submit that waited on saves must not post once the panel, the account or the grant it started under is gone.
+    const userId = useDevelopUser();
+    const grant = useDevelopGrant(userId);
+    const mounted = useRef(true);
+    const underNow = useRef({ grant, userId });
+
     useLayoutEffect(() => {
         staleNow.current = stale;
     }, [stale]);
+
+    useLayoutEffect(() => {
+        underNow.current = { grant, userId };
+    }, [grant, userId]);
+
+    useLayoutEffect(() => {
+        mounted.current = true;
+
+        return () => {
+            mounted.current = false;
+        };
+    }, []);
 
     const stored = draft.data;
     const verdicts = (Object.keys(VERDICT_CAPABILITIES) as ReviewVerdict[]).filter((verdict) =>
@@ -182,6 +202,8 @@ const ReviewPanel = ({
             return;
         }
 
+        const startedUnder = { grant, userId };
+
         setSubmitting(true);
         setFeedback(null);
 
@@ -200,6 +222,12 @@ const ReviewPanel = ({
             // A refresh may have started, paused or failed while those saves ran: the page now blocks submitting, so nothing is posted. The
             // review is kept, and the notice that submitting waits for the latest state is already on the panel.
             if (staleNow.current) {
+                return;
+            }
+
+            // The panel left the screen, or the account or its grant changed, while those saves ran: the post names only the pull request,
+            // so it would go out for whichever account authenticates it now.
+            if (!mounted.current || underNow.current.userId !== startedUnder.userId || underNow.current.grant !== startedUnder.grant) {
                 return;
             }
 

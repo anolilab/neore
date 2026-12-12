@@ -173,13 +173,18 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
             const cached = queryClient.getQueryData<{ pages: { comparison?: { baseBranch: string; baseSha: string; headSha: string } }[] }>(queryKey);
             const firstPage = cached?.pages[0];
             const baseline = pageParam > 1 ? (firstReads.current.get(keyText) ?? firstPage?.comparison) : undefined;
+            // The grant this read starts under: a denial that arrives after it ended says nothing about the reads made since.
+            // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
+            const startedUnder = readGrantOf(userId);
+            // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
+            const grantEnded = () => readGrantOf(userId) !== startedUnder;
             // The header on screen was read before the access went: a denial, thrown or returned, reads it again (whether or not this tab
             // is still open), so merging, editing and review submission wait for an answer instead of staying on over details this
             // account may no longer see.
             const page = await getCommits({ ...(address as PullRequestAddress), ...(baseline !== undefined && { expected: baseline }), page: pageParam }).catch(
                 (error: unknown) => {
                     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
-                    if (codedDenial(error) !== undefined) {
+                    if (codedDenial(error) !== undefined && !grantEnded()) {
                         void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
                         // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
                         evictDeniedReads(queryClient, userId, address, keyText);
@@ -190,7 +195,7 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
             );
 
             // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module constant, read when the function runs
-            if (ACCESS_REFUSALS.has(page.status)) {
+            if (ACCESS_REFUSALS.has(page.status) && !grantEnded()) {
                 void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
                 // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
                 evictDeniedReads(queryClient, userId, address, keyText);
@@ -659,6 +664,9 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
         queryFn: async ({ pageParam }: { pageParam: number }) => {
             // A later page carries the comparison the first one was read at: the host checks it with one read after the page.
             const first = pageParam > 1 ? baselineOf() : undefined;
+            // The grant this read starts under: a denial that arrives after it ended says nothing about the reads made since.
+            const startedUnder = readGrantOf(userId);
+            const grantEnded = () => readGrantOf(userId) !== startedUnder;
             // The header on screen was read before the access went: a denial, thrown or returned, reads it again (whether or not this tab
             // is still open), so merging, editing and review submission wait for an answer instead of staying on over details this
             // account may no longer see.
@@ -667,7 +675,7 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
                 ...(first?.baseSha !== undefined && { expected: { baseBranch: first.baseBranch, baseSha: first.baseSha, headSha: first.headSha } }),
                 page: pageParam,
             }).catch((error: unknown) => {
-                if (codedDenial(error) !== undefined) {
+                if (codedDenial(error) !== undefined && !grantEnded()) {
                     void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
                     evictDeniedReads(queryClient, userId, address, keyText);
                 }
@@ -675,7 +683,7 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
                 throw error;
             });
 
-            if (ACCESS_REFUSALS.has(page.status)) {
+            if (ACCESS_REFUSALS.has(page.status) && !grantEnded()) {
                 void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
                 evictDeniedReads(queryClient, userId, address, keyText);
             }
