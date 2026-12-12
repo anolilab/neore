@@ -4,7 +4,7 @@
  * relay, who may call the local window's commands, where events go, and what
  * happens to a prompt when its window closes.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -151,6 +151,7 @@ const registryFetch = vi.hoisted(() => vi.fn());
 const { registerDeviceIpc } = await import("./index");
 const { HostCommands } = await import("../acp/commands");
 const { ServerAgents } = await import("../acp/servers");
+const { CONTEXT_SWITCHED_OFF } = await import("../acp/early-sends");
 const { dialog } = await import("electron");
 const { REGISTRY_FIXTURE, SHA } = await import("../acp/fixtures/registry");
 const { REGISTRY_URL } = await import("../acp/registry");
@@ -219,6 +220,7 @@ const invoke = (channel: string, event: IpcEvent, ...args: unknown[]): unknown =
 
 const makeCore = () => {
     return {
+        acpContextAllowed: vi.fn((_deviceId?: string) => false),
         acpHostSpawnPlan: vi.fn((_deviceId: string, _agentKey: string, folder: string): string =>
             JSON.stringify({ args: ["--acp"], command: "/opt/agent", cwd: folder, env: {}, scratch: false, secretNames: [] }),
         ),
@@ -252,6 +254,7 @@ const makeCore = () => {
         auditTail: vi.fn(() => ["{}"]),
         denyPrompts: vi.fn(),
         execute: vi.fn(async () => JSON.stringify({ payload: "{}", signature: "s" })),
+        guidanceEpoch: vi.fn((): number => 0),
         hostAcpUpdate: vi.fn((_deviceId: string, _update: string) => JSON.stringify({ agents: [], consents: [] })),
         hostAgentStart: vi.fn((_deviceId: string, _handle: number, _agentKey: string, _folder: string): string => {
             throw new Error("this computer is not connected to build-box");
@@ -285,7 +288,7 @@ const makeCore = () => {
         promptSecret: vi.fn(),
         reapIdleServers: vi.fn(),
         settingsGet: vi.fn(() => JSON.stringify({ hosts: [], paired: false, roots: [] })),
-        settingsUpdate: vi.fn(() => JSON.stringify({ paired: false, roots: ["/x"] })),
+        settingsUpdate: vi.fn(() => JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: ["/x"] })),
         signTurn: vi.fn((payload: string) => `sig:${String(payload.length)}`),
         status: vi.fn(() => JSON.stringify({ accountLabel: null, deviceId: null, platform: "macos" })),
         stop: vi.fn(),
@@ -541,12 +544,14 @@ describe("copy diagnostics", () => {
             {
                 acpAgents: [],
                 acpConsents: [],
+                acpContext: false,
                 address: "build.example.com",
                 agentsSupported: true,
                 allowShellNetwork: false,
                 connected: true,
                 deviceId: "srv-1",
                 forwardAgent: false,
+                guidanceEpoch: 0,
                 identityFile: null,
                 multiplexed: true,
                 name: "build-box",
@@ -784,6 +789,518 @@ describe("coding agents on a server", () => {
         await vi.waitFor(() => expect(core.acpSpawnPlanAsync).toHaveBeenCalledWith("claude", "/srv/app"));
         expect(core.acpHostSpawnPlan).not.toHaveBeenCalled();
         expect(core.hostAgentStart).not.toHaveBeenCalled();
+    });
+
+    describe("a message held with account guidance", () => {
+        const HELD_ENVELOPE = JSON.stringify({ callId: "c9", threadId: "t9", tool: "acp_send" });
+        const send = (extra: Record<string, unknown>): string =>
+            JSON.stringify({
+                callId: "c9",
+                command: { context: "GUIDANCE", kind: "send", sessionId: "s9", text: "go", turnId: "u9" },
+                expiresAt: Date.now() + 60_000,
+                refusal: null,
+                ...extra,
+            });
+        let posts: { events: { error?: string; kind: string; reason?: string }[]; turnId?: string }[];
+        /** What the core holds as the switches: this computer's and the server's. */
+        const switches = (computer: boolean, server: boolean): string =>
+            JSON.stringify({ ...SERVER_VIEW, acpContext: computer, hosts: [{ ...SERVER_VIEW.hosts[0], acpContext: server }] });
+        /** The switches as the core holds them right now: what the settings view says, and what the dispatch check asks. */
+        const setSwitches = (computer: boolean, server: boolean): void => {
+            core.settingsGet.mockReturnValue(switches(computer, server));
+            core.acpContextAllowed.mockImplementation((deviceId?: string) => (deviceId === undefined ? computer : server));
+        };
+
+        beforeEach(() => {
+            posts = [];
+            vi.stubGlobal(
+                "fetch",
+                vi.fn(async (_url: unknown, init?: { body?: string }) => {
+                    const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+
+                    posts.push(JSON.parse(payload) as (typeof posts)[number]);
+
+                    return Response.json({ ended: false, next: 0, threadId: "thread-1" });
+                }),
+            );
+            core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "desk-1", platform: "macos" }));
+            invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        });
+
+        const turnEnds = (): { error?: string; kind: string; reason?: string }[] => posts.filter((post) => post.turnId === "u9").flatMap((post) => post.events.filter((event) => event.kind === "turn_end"));
+
+        it("is removed, and its turn fails, when the switch for a server goes off, and not when it goes on", async () => {
+            setSwitches(false, true);
+            core.acpPrepare.mockReturnValue(send({ deviceId: "srv-1", server: "build-box" }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+            expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "accepted");
+
+            // What the core answers with is its settings after the change: the server's switch is on, then off.
+            core.settingsUpdate.mockReturnValue(switches(false, true));
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { acpContext: true, deviceId: "srv-1" } });
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { deviceId: "srv-other", roots: [] } });
+            expect(turnEnds()).toEqual([]);
+
+            core.settingsUpdate.mockReturnValue(switches(false, false));
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { acpContext: false, deviceId: "srv-1" } });
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+        });
+
+        it("answers a settings update with the settings as they are after the cleanup, not the snapshot taken when the core saved", async () => {
+            // The update's own answer says this computer's switch is on; by the time the cleanup is over a pairing has reset it.
+            core.settingsUpdate.mockReturnValue(switches(true, true));
+            core.settingsGet.mockReturnValue(switches(false, false));
+
+            const answer = await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { roots: ["/x"] });
+
+            expect(answer).toMatchObject({ acpContext: false, hosts: [{ acpContext: false, deviceId: "srv-1" }] });
+        });
+
+        it("is refused when the switch went off between the core's check and the dispatch, for this computer and for a server, and nothing is held", async () => {
+            core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
+            // This computer's switch is off now, though the core prepared the call while it was on; the server's is on and does not count.
+            setSwitches(false, true);
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+            expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "context_off");
+
+            const serverEnvelope = JSON.stringify({ callId: "c10", threadId: "t9", tool: "acp_send" });
+
+            core.acpPrepare.mockReturnValue(send({ callId: "c10", deviceId: "srv-1", server: "build-box" }));
+            setSwitches(true, false);
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: serverEnvelope, signature: ACP_SIGNATURE });
+            expect(core.acpSign).toHaveBeenLastCalledWith(serverEnvelope, ACP_SIGNATURE, "context_off");
+
+            // Held nowhere: switching it off now has nothing to fail, and no turn was opened for either.
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false });
+            expect(posts.filter((post) => post.turnId === "u9")).toEqual([]);
+        });
+
+        it("builds no runtime for a server that has none when its switch goes off, and still reviews its approvals", async () => {
+            core.settingsGet.mockReturnValue(JSON.stringify(SERVER_VIEW));
+            // The servers exist once any command or settings read asked for them; this one has no runtime yet.
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { roots: ["/x"] });
+
+            const get = vi.spyOn(ServerAgents.prototype, "get");
+            const review = vi.spyOn(ServerAgents.prototype, "reviewApprovals");
+
+            try {
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { acpContext: false, deviceId: "srv-1" } });
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { acpContext: false, deviceId: "srv-not-mine" } });
+
+                expect(get).not.toHaveBeenCalled();
+                expect(review).toHaveBeenCalledTimes(2);
+            } finally {
+                get.mockRestore();
+                review.mockRestore();
+            }
+        });
+
+        it("fails while the pairing that signs its end is still there, when the computer is unpaired", async () => {
+            setSwitches(true, false);
+            core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+
+            let endsWhenUnpaired = -1;
+
+            core.settingsUpdate.mockImplementation(() => {
+                endsWhenUnpaired = turnEnds().length;
+
+                return JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] });
+            });
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+
+            // The end of the turn had gone to the backend before the core dropped the pairing, not after.
+            expect(endsWhenUnpaired).toBe(1);
+            expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]);
+        });
+
+        it("still reviews the servers' approvals when writing the command log fails, since the settings are already saved", async () => {
+            setSwitches(true, true);
+            core.acpPrepare.mockReturnValue(send({ callId: "held-on-server", deviceId: "srv-1", server: "build-box" }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+            core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+
+            const receipts = path.join(fake.userData, "acp-host-receipts.json");
+            const review = vi.spyOn(ServerAgents.prototype, "reviewApprovals");
+
+            try {
+                mkdirSync(`${receipts}.tmp`);
+                core.settingsUpdate.mockReturnValue(switches(false, true));
+                await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow();
+                expect(review).toHaveBeenCalledTimes(1);
+            } finally {
+                rmSync(`${receipts}.tmp`, { force: true, recursive: true });
+                review.mockRestore();
+            }
+        });
+
+        it("clears nothing on an unpair while a withdrawal cannot be written, and unpairs on the retry", async () => {
+            setSwitches(true, false);
+            core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+
+            const receipts = path.join(fake.userData, "acp-host-receipts.json");
+
+            mkdirSync(`${receipts}.tmp`);
+            core.settingsUpdate.mockReturnValue(switches(false, false));
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow();
+
+            const asked = core.settingsUpdate.mock.calls.length;
+
+            // The pairing is not cleared while the withdrawn message could still be replayed from the log.
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true }) as Promise<unknown>).rejects.toThrow();
+            expect(core.settingsUpdate.mock.calls).toHaveLength(asked);
+
+            rmSync(`${receipts}.tmp`, { recursive: true });
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+            expect(core.settingsUpdate.mock.calls).toHaveLength(asked + 1);
+            expect(readFileSync(receipts, "utf8")).not.toContain("acp_send");
+        });
+
+        it("makes an update that switches guidance on wait for an unpair that is draining", async () => {
+            setSwitches(false, true);
+            core.acpPrepare.mockReturnValue(send({ callId: "held-on-server", deviceId: "srv-1", server: "build-box" }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+
+            let draining!: () => void;
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this app's TypeScript library does not have it yet
+            const isDraining = new Promise<void>((resolve) => {
+                draining = resolve;
+            });
+            let finish!: () => void;
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this app's TypeScript library does not have it yet
+            const drained = new Promise<void>((resolve) => {
+                finish = resolve;
+            });
+            const removeAll = vi.spyOn(ServerAgents.prototype, "removeAll").mockImplementation(async () => {
+                draining();
+                await drained;
+            });
+
+            try {
+                core.settingsUpdate.mockReturnValue(JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] }));
+
+                const unpairing = invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true }) as Promise<unknown>;
+
+                await isDraining;
+
+                const enabling = invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: true }) as Promise<unknown>;
+
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 0);
+                });
+                // Asked about nothing yet: the switch is not touched while the unpair drains.
+                expect(core.settingsUpdate).not.toHaveBeenCalled();
+
+                finish();
+                await unpairing;
+                await enabling;
+                expect(core.settingsUpdate).toHaveBeenCalledTimes(2);
+                expect(String((core.settingsUpdate.mock.calls.at(-1) as unknown[] | undefined)?.[0])).toContain("acpContext");
+            } finally {
+                removeAll.mockRestore();
+            }
+        });
+
+        it("drops a guided send at dispatch when its own target's consent changed since it was prepared, and not for another target's", async () => {
+            setSwitches(true, true);
+            // The computer's consent is at epoch 3 and the server's moved to 9 (its switch went off and on, or the computer was paired again).
+            core.guidanceEpoch.mockImplementation((deviceId?: string) => (deviceId === undefined ? 3 : 9));
+
+            // The computer's send was prepared under 3: the server's change does not refuse it.
+            core.acpPrepare.mockReturnValue(send({ callId: "computer-current", deviceId: "desk-1", guidanceEpoch: 3, server: null }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+            expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "accepted");
+
+            // The server's send was prepared under 2: its own consent has moved since, so it is dropped though its switch is on.
+            core.acpPrepare.mockReturnValue(send({ callId: "server-stale", deviceId: "srv-1", guidanceEpoch: 2, server: "build-box" }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+            expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "context_off");
+            expect(core.guidanceEpoch).toHaveBeenCalledWith("srv-1");
+
+            // Prepared under the epoch that is current for the server, it is taken as ever.
+            core.acpPrepare.mockReturnValue(send({ callId: "server-current", deviceId: "srv-1", guidanceEpoch: 9, server: "build-box" }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+            expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "accepted");
+        });
+
+        it("does not switch guidance on before the startup recovery of the command log has finished, so a held message is not delivered", async () => {
+            const { HostPoster } = await import("../acp/ingest");
+            const replayed: { events: { kind: string; reason?: string }[]; turnId?: string }[] = [];
+
+            vi.stubGlobal(
+                "fetch",
+                vi.fn(async (_url: unknown, init?: { body?: string }) => {
+                    const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+
+                    replayed.push(JSON.parse(payload) as (typeof replayed)[number]);
+
+                    return Response.json({ ended: false, next: 0, threadId: "thread-1" });
+                }),
+            );
+            // The last run left a guided message held in the command log, received but not acted on.
+            const firstFolder = fake.userData;
+
+            fake.userData = mkdtempSync(path.join(tmpdir(), "neore-device-index-"));
+            rmSync(firstFolder, { force: true, recursive: true });
+
+            const envelope = JSON.stringify({ callId: "c2", input: { context: "GUIDANCE", sessionId: "s2", text: "go", turnId: "t2" }, threadId: "thread-2", tool: "acp_send" });
+
+            writeFileSync(path.join(fake.userData, "acp-host-receipts.json"), JSON.stringify({ receipts: [["c2", Date.now() + 60_000, null, envelope, "sig"]] }));
+            core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "dev1", platform: "macos" }));
+            core.acpPrepare.mockReturnValue(
+                JSON.stringify({
+                    callId: "c2",
+                    command: { context: "GUIDANCE", kind: "send", sessionId: "s2", text: "go", turnId: "t2" },
+                    expiresAt: Date.now() + 60_000,
+                    refusal: null,
+                }),
+            );
+
+            // The recovery has not finished: the read of what the last run left running waits.
+            let release!: () => void;
+            const waiting = new Promise<[]>((resolve) => {
+                release = () => resolve([]);
+            });
+            const read = vi.spyOn(HostPoster.prototype, "readLeftovers").mockReturnValue(waiting);
+
+            try {
+                fake.handlers.clear();
+                fake.windows.length = 0;
+                registerDeviceIpc(options);
+                invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+                core.settingsUpdate.mockReturnValue(JSON.stringify({ acpContext: true, hosts: [], paired: true, roots: [] }));
+
+                const enabling = invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: true }) as Promise<unknown>;
+
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 0);
+                });
+                // Not switched on, and the held message not replayed, while the recovery waits.
+                expect(core.settingsUpdate).not.toHaveBeenCalled();
+                expect(replayed).toEqual([]);
+
+                release();
+                await enabling;
+                // The held message was dealt with by the recovery before the switch went on: it was ended, not delivered to an agent.
+                await vi.waitFor(() => expect(replayed.find((post) => post.turnId === "t2")?.events).toEqual([{ kind: "turn_end", reason: "interrupted" }]));
+                expect(core.settingsUpdate).toHaveBeenCalledTimes(1);
+                expect(core.hostAgentStart).not.toHaveBeenCalled();
+            } finally {
+                read.mockRestore();
+            }
+        });
+
+        it("does not switch guidance on after a startup that could not read the command log, until a later read of it has dealt with what it held", async () => {
+            const firstFolder = fake.userData;
+
+            fake.userData = mkdtempSync(path.join(tmpdir(), "neore-device-index-"));
+            rmSync(firstFolder, { force: true, recursive: true });
+
+            const envelope = JSON.stringify({ callId: "c3", input: { context: "GUIDANCE", sessionId: "s3", text: "go", turnId: "t3" }, threadId: "thread-3", tool: "acp_send" });
+            const receipts = path.join(fake.userData, "acp-host-receipts.json");
+
+            // The log is there but cannot be read at the start (a folder in its place), so the recovery has checked nothing.
+            mkdirSync(receipts);
+            core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "dev1", platform: "macos" }));
+            fake.handlers.clear();
+            fake.windows.length = 0;
+            registerDeviceIpc(options);
+            invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+            core.settingsUpdate.mockReturnValue(JSON.stringify({ acpContext: true, hosts: [], paired: true, roots: [] }));
+
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: true }) as Promise<unknown>).rejects.toThrow("guidance stays off");
+            expect(core.settingsUpdate).not.toHaveBeenCalled();
+
+            // The log can be read again, and a guided send is left in it: it is dealt with before the switch goes on.
+            rmSync(receipts, { recursive: true });
+            writeFileSync(receipts, JSON.stringify({ receipts: [["c3", Date.now() + 60_000, null, envelope, "sig"]] }));
+            core.acpPrepare.mockReturnValue(JSON.stringify({ callId: "c3", command: null, expiresAt: Date.now() + 60_000, refusal: "context_off" }));
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: true });
+            expect(core.settingsUpdate).toHaveBeenCalledTimes(1);
+            expect(readFileSync(receipts, "utf8")).not.toContain("GUIDANCE");
+        });
+
+        it("refuses a new guided message while an unpair is draining, never handing it to an agent, and takes one again after", async () => {
+            setSwitches(false, true);
+            core.acpPrepare.mockReturnValue(send({ callId: "held-on-server", deviceId: "srv-1", server: "build-box" }));
+            // A message held for a server makes the servers exist, so the unpair has something to drain.
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+
+            const { AcpManager } = await import("../acp/manager");
+            let draining!: () => void;
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this app's TypeScript library does not have it yet
+            const isDraining = new Promise<void>((resolve) => {
+                draining = resolve;
+            });
+            let finish!: () => void;
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this app's TypeScript library does not have it yet
+            const drained = new Promise<void>((resolve) => {
+                finish = resolve;
+            });
+            const removeAll = vi.spyOn(ServerAgents.prototype, "removeAll").mockImplementation(async () => {
+                draining();
+                await drained;
+            });
+            const toAgent = vi.spyOn(AcpManager.prototype, "send");
+
+            try {
+                // The computer's switch is still on in the core: the unpair has not reached it yet.
+                setSwitches(true, true);
+                core.settingsUpdate.mockReturnValue(JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] }));
+
+                const unpairing = invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+
+                await isDraining;
+                core.acpContextAllowed.mockClear();
+                core.acpPrepare.mockReturnValue(send({ callId: "during", deviceId: "desk-1", server: null }));
+                await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+
+                expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "context_off");
+                expect(toAgent).not.toHaveBeenCalled();
+                expect(core.acpContextAllowed).not.toHaveBeenCalled();
+
+                finish();
+                await unpairing;
+                expect(removeAll).toHaveBeenCalledTimes(1);
+
+                // The guard is gone with the unpair: a message under a switch that is on again is taken as ever.
+                core.acpPrepare.mockReturnValue(send({ callId: "after", deviceId: "desk-1", server: null }));
+                await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+                expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "accepted");
+            } finally {
+                removeAll.mockRestore();
+                toAgent.mockRestore();
+            }
+        });
+
+        it("keeps a withdrawal whose log write failed pending, refuses to switch guidance on until it is written, and writes it with the next update", async () => {
+            setSwitches(true, false);
+            core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+
+            const receipts = path.join(fake.userData, "acp-host-receipts.json");
+
+            expect(readFileSync(receipts, "utf8")).toContain("acp_send");
+
+            // The log cannot be written: the temporary file's place is taken by a folder.
+            mkdirSync(`${receipts}.tmp`);
+            core.settingsUpdate.mockReturnValue(switches(false, false));
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false }) as Promise<unknown>).rejects.toThrow();
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+
+            // Guidance is not switched on again while the withdrawn message could still be replayed: the core is not even asked.
+            const asked = core.settingsUpdate.mock.calls.length;
+
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: true }) as Promise<unknown>).rejects.toThrow("guidance stays off");
+            expect(core.settingsUpdate.mock.calls).toHaveLength(asked);
+
+            // The next update writes it, and only then does the switch go on. The turn is not failed a second time.
+            rmSync(`${receipts}.tmp`, { recursive: true });
+            core.settingsUpdate.mockReturnValue(switches(true, false));
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: true });
+            expect(readFileSync(receipts, "utf8")).not.toContain("acp_send");
+            expect(turnEnds()).toHaveLength(1);
+        });
+
+        it("makes a pairing that arrives during an unpair wait for it, so the unpair cannot clear the pairing", async () => {
+            setSwitches(false, true);
+            core.acpPrepare.mockReturnValue(send({ callId: "held-on-server", deviceId: "srv-1", server: "build-box" }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+
+            let draining!: () => void;
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this app's TypeScript library does not have it yet
+            const isDraining = new Promise<void>((resolve) => {
+                draining = resolve;
+            });
+            let finish!: () => void;
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this app's TypeScript library does not have it yet
+            const drained = new Promise<void>((resolve) => {
+                finish = resolve;
+            });
+            const removeAll = vi.spyOn(ServerAgents.prototype, "removeAll").mockImplementation(async () => {
+                draining();
+                await drained;
+            });
+
+            try {
+                core.settingsUpdate.mockReturnValue(JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] }));
+                core.pair.mockResolvedValue(true);
+
+                const unpairing = invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true }) as Promise<unknown>;
+
+                await isDraining;
+
+                const pairing = invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "desk-2", secret: "a".repeat(64) }) as Promise<unknown>;
+
+                // Given the chance to run, it has not: the pairing is not made while the unpair drains.
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 0);
+                });
+                expect(core.pair).not.toHaveBeenCalled();
+
+                finish();
+                await unpairing;
+                expect(await pairing).toBe(true);
+                expect(core.pair).toHaveBeenCalledTimes(1);
+                // The pairing came after the unpair cleared what it was going to: nothing of it was cleared.
+                expect(core.settingsUpdate.mock.invocationCallOrder.at(-1)).toBeLessThan(core.pair.mock.invocationCallOrder[0] ?? 0);
+            } finally {
+                removeAll.mockRestore();
+            }
+        });
+
+        it("is removed, and its turn fails, on every server when the computer is paired again", async () => {
+            setSwitches(false, true);
+            core.acpPrepare.mockReturnValue(send({ deviceId: "srv-1", server: "build-box" }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+            expect(turnEnds()).toEqual([]);
+
+            // The same device pairs again: it keeps its servers, and the core asks each one again.
+            core.pair.mockResolvedValue(true);
+            await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "desk-1", secret: "a".repeat(64) });
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+        });
+
+        it("asks the core for the switch alone when it checks before dispatch, never for the whole settings view", async () => {
+            setSwitches(true, false);
+            core.settingsGet.mockClear();
+            core.acpContextAllowed.mockClear();
+            core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+
+            expect(core.acpContextAllowed).toHaveBeenCalledWith(undefined);
+            expect(core.settingsGet).not.toHaveBeenCalled();
+        });
+
+        it("is removed, and its turn fails, when the computer is paired again", async () => {
+            setSwitches(true, false);
+            core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+            expect(turnEnds()).toEqual([]);
+
+            core.pair.mockResolvedValue(true);
+            await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "desk-2", secret: "a".repeat(64) });
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+        });
+
+        it("is removed, and its turn fails, when the switch for this computer goes off", async () => {
+            setSwitches(true, false);
+            core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+            expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "accepted");
+
+            core.settingsUpdate.mockReturnValue(switches(true, false));
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: true, roots: ["/x"] });
+            expect(turnEnds()).toEqual([]);
+
+            core.settingsUpdate.mockReturnValue(switches(false, false));
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false });
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+            // The change itself went to the core as the window sent it: the core saves it and reports it in the signed manifest.
+            expect(core.settingsUpdate).toHaveBeenLastCalledWith(JSON.stringify({ acpContext: false }));
+        });
     });
 
     it("refuses a command for a server that is no longer paired before anything is planned", async () => {

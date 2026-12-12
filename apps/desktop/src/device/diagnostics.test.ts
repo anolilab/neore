@@ -31,12 +31,14 @@ const SECRETS = [
 const host: HostView = {
     acpAgents: [{ args: ["--token", "sk-live-abcdefghijklmnopqrstuvwxyz"], command: "/Users/ada/bin/agent", envNames: ["API_KEY"], install: null, key: "k", label: "Agent" }],
     acpConsents: [{ agentKey: "k", folderId: "f", folderLabel: "secret-project", folderPath: "/Users/ada/secret-project" }],
+    acpContext: false,
     address: "build.example.com",
     agentsSupported: true,
     allowShellNetwork: false,
     connected: false,
     deviceId: "dev_123",
     forwardAgent: false,
+    guidanceEpoch: 0,
     identityFile: "/Users/ada/.ssh/id_ed25519",
     multiplexed: true,
     name: "Build box",
@@ -66,6 +68,7 @@ const host: HostView = {
 
 const view: SettingsView = {
     accountLabel: "ada@example.com",
+    acpContext: false,
     allowRules: ["shell_run:git push --token=ghp_abcdefghijklmnopqrstuvwxyz0123456789"],
     allowShellNetwork: false,
     auditPath: "/Users/ada/Library/Application Support/Neore/audit.log",
@@ -74,6 +77,7 @@ const view: SettingsView = {
     mcpServers: [{ args: [], command: "x", env: { API_TOKEN: "sk-live-abcdefghijklmnopqrstuvwxyz" }, name: "m", network: "off" }],
     mcpStatus: [{ name: "m", networkGap: null, note: "", problem: "cannot start in /Users/ada/secret-project", sandboxed: true }],
     paired: true,
+    pairingEpoch: 0,
     requireShellSandbox: true,
     roots: ["/Users/ada/secret-project"],
     sandboxUnavailable: "no sandbox for /Users/ada/secret-project",

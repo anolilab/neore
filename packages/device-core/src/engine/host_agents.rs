@@ -750,6 +750,8 @@ mod tests {
             manifest(host)["protocol"],
             crate::envelope::BACKEND_PROTOCOL_VERSION
         );
+        assert!(!state.acp_context_allowed(None));
+        assert!(!state.acp_context_allowed(Some(host)));
 
         // The computer's own switch says nothing about a server.
         state
@@ -762,6 +764,13 @@ mod tests {
         );
         assert_eq!(manifest(host)["acpContext"], false);
         assert!(send(DESKTOP_SECRET, desk).refusal.is_none());
+        assert!(state.acp_context_allowed(None));
+        assert!(!state.acp_context_allowed(Some(host)));
+        assert!(!state.acp_context_allowed(Some("not-a-server")));
+
+        // Each target has an epoch of its own: the server's switch moves the server's and not the computer's.
+        let (computer_epoch, server_epoch) =
+            (state.guidance_epoch(None), state.guidance_epoch(Some(host)));
 
         state
             .settings_update(
@@ -770,6 +779,9 @@ mod tests {
             )
             .unwrap();
 
+        assert_eq!(state.guidance_epoch(None), computer_epoch);
+        assert!(state.guidance_epoch(Some(host)) > server_epoch);
+
         let prepared = send(HOST_SECRET, host);
 
         assert!(matches!(
@@ -777,11 +789,19 @@ mod tests {
             Some(AcpCommand::Send { context: Some(ref context), .. }) if context == "guidance"
         ));
         assert_eq!(manifest(host)["acpContext"], true);
+        assert!(state.acp_context_allowed(Some(host)));
 
         // And the server's switch needs nothing of the computer's: with the computer's off, the server still takes it.
+        let (computer_epoch, server_epoch) =
+            (state.guidance_epoch(None), state.guidance_epoch(Some(host)));
+
         state
             .settings_update(serde_json::from_value(json!({ "acpContext": false })).unwrap())
             .unwrap();
+
+        // The computer's switch moves the computer's epoch, and a call for the server is not refused for it.
+        assert!(state.guidance_epoch(None) > computer_epoch);
+        assert_eq!(state.guidance_epoch(Some(host)), server_epoch);
 
         assert!(matches!(
             send(HOST_SECRET, host).command,
@@ -791,6 +811,9 @@ mod tests {
             send(DESKTOP_SECRET, desk).refusal.as_deref(),
             Some("context_off")
         );
+        // The lookup follows the same two switches.
+        assert!(!state.acp_context_allowed(None));
+        assert!(state.acp_context_allowed(Some(host)));
     }
 
     #[test]

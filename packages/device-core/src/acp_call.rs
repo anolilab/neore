@@ -133,6 +133,8 @@ pub struct AcpPrepared {
     /// to know where the agent runs.
     pub device_id: String,
     pub expires_at: u64,
+    /// The guidance epoch when the call was prepared: dispatching a command that carries guidance under another is refused.
+    pub guidance_epoch: u64,
     pub refusal: Option<String>,
     /// The server's name when the command is for a server.
     pub server: Option<String>,
@@ -211,6 +213,10 @@ impl DeviceState {
     /// signed by step 3; a call that is not valid at all (signature, device, expiry) is an `Err` and gets no result.
     pub fn acp_prepare(&self, signed: &Signed) -> Result<AcpPrepared, String> {
         let (call, signer) = self.verified_acp_call(signed)?;
+        // Read before the command is judged: a switch that changes meanwhile leaves the call with the older epoch, which fails safe.
+        // The epoch is that of the target the call is for, this computer or the server it names.
+        let guidance_epoch =
+            self.guidance_epoch(signer.host.as_ref().map(|host| host.device_id.as_str()));
         let (command, refusal) = match self.acp_command(&call, signer.host.as_ref()) {
             Ok(command) => (Some(command), None),
             Err(reason) => (None, Some(reason)),
@@ -221,6 +227,7 @@ impl DeviceState {
             command,
             device_id: signer.device_id,
             expires_at: call.expires_at,
+            guidance_epoch,
             refusal,
             server: signer.host.map(|host| host.name),
         })
@@ -1242,5 +1249,55 @@ mod tests {
                 .unwrap_err(),
             ALREADY_ANSWERED
         );
+    }
+
+    #[test]
+    fn a_prepared_call_carries_the_guidance_epoch_it_was_judged_under() {
+        let (state, _dir, _) = state_with_context("context-epoch", true);
+        let signed = call("acp_send", send_input(json!("guidance")));
+        let first = state.acp_prepare(&signed).unwrap();
+
+        assert_eq!(first.guidance_epoch, state.guidance_epoch(None));
+
+        // Off and on again: the same switch value, a new epoch. A call prepared before it can tell at dispatch.
+        for on in [false, true] {
+            state
+                .settings_update(serde_json::from_value(json!({ "acpContext": on })).unwrap())
+                .unwrap();
+        }
+
+        let again = state.acp_prepare(&signed).unwrap();
+
+        assert!(again.guidance_epoch > first.guidance_epoch);
+        assert!(again.command.is_some());
+        assert_eq!(again.guidance_epoch, state.guidance_epoch(None));
+    }
+
+    #[test]
+    fn a_send_prepared_while_the_switch_was_on_is_refused_under_its_own_call_id_once_it_goes_off() {
+        let (state, _dir, _) = state_with_context("context-redelivery", true);
+        let signed = call("acp_send", send_input(json!("guidance")));
+        let first = state.acp_prepare(&signed).unwrap();
+
+        assert!(first.command.is_some());
+
+        state
+            .settings_update(serde_json::from_value(json!({ "acpContext": false })).unwrap())
+            .unwrap();
+
+        // The same signed call delivered again (a lapsed lease) is judged by the setting as it is now. Its refusal still
+        // names the call, so the desktop can answer from the receipt it already holds before it reads the refusal: the
+        // first outcome stands, and the switch decides new work only.
+        let again = state.acp_prepare(&signed).unwrap();
+
+        assert!(again.command.is_none());
+        assert_eq!(again.refusal.as_deref(), Some(CONTEXT_OFF));
+        assert_eq!(again.call_id, first.call_id);
+
+        // The result of the first outcome is still signed for that call: signing checks the call, not the setting.
+        let result = result_of(&state.acp_sign(&signed, "accepted").unwrap());
+
+        assert_eq!(result["status"], "completed");
+        assert_eq!(result["callId"], json!(first.call_id));
     }
 }

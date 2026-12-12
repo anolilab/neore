@@ -138,6 +138,9 @@ pub struct HostView {
     pub connected: bool,
     pub device_id: String,
     pub forward_agent: bool,
+    /// Moves with the pairing, with this server's own guidance switch and each time the server is paired (or replaced): what a
+    /// confirmation in the window is given under (`HostUpdate::expect_epoch`).
+    pub guidance_epoch: u64,
     pub identity_file: Option<String>,
     /// Whether Neore shares one connection between sessions to the server. It does not on Windows, where each
     /// server has an ssh process of its own.
@@ -160,6 +163,9 @@ pub struct HostUpdate {
     pub acp_context: Option<bool>,
     pub allow_shell_network: Option<bool>,
     pub device_id: String,
+    /// The server's `guidance_epoch` the window read before it asked the person: an update that switches guidance on for it is
+    /// refused when it is not the current one. Absent, nothing is checked.
+    pub expect_epoch: Option<u64>,
     /// Lets the server's session use this computer's SSH agent. Takes effect on the next connection.
     pub forward_agent: Option<bool>,
     pub require_shell_sandbox: Option<bool>,
@@ -502,7 +508,11 @@ impl DeviceState {
             .collect()
     }
 
-    pub(super) fn host_views(&self, settings: &Settings) -> Vec<HostView> {
+    pub(super) fn host_views(
+        &self,
+        settings: &Settings,
+        epochs: &HashMap<String, u64>,
+    ) -> Vec<HostView> {
         settings
             .hosts
             .iter()
@@ -521,6 +531,7 @@ impl DeviceState {
                     connected: link.is_some(),
                     device_id: host.device_id.clone(),
                     forward_agent: host.forward_agent,
+                    guidance_epoch: epochs.get(&host.device_id).copied().unwrap_or(0),
                     identity_file: host.identity_file.clone(),
                     multiplexed: MULTIPLEXING,
                     name: host.name.clone(),
@@ -955,36 +966,42 @@ impl DeviceState {
             return Err("the connection changed while waiting; connect to the server again".into());
         }
 
-        let saved = self.change_settings_counted(true, |settings| {
-            if settings.pairing.as_ref() != Some(&desktop) {
-                return Err("the pairing changed while waiting".to_owned());
-            }
+        // The server's own consent epoch moves with the pairing, once it is saved: a confirmation given for the server that was here is
+        // not good for the one that replaces it.
+        let saved = self.change_settings_committed(
+            true,
+            |settings| {
+                if settings.pairing.as_ref() != Some(&desktop) {
+                    return Err("the pairing changed while waiting".to_owned());
+                }
 
-            settings.hosts.retain(|host| host.device_id != device_id);
+                settings.hosts.retain(|host| host.device_id != device_id);
 
-            if settings.hosts.len() >= MAX_HOSTS {
-                return Err(format!("at most {MAX_HOSTS} servers"));
-            }
+                if settings.hosts.len() >= MAX_HOSTS {
+                    return Err(format!("at most {MAX_HOSTS} servers"));
+                }
 
-            settings.hosts.push(Host {
-                acp_agents: Vec::new(),
-                acp_consents: Vec::new(),
-                acp_context: false,
-                address: target.address.clone(),
-                allow_shell_network: false,
-                allow_unsandboxed_shell: false,
-                device_id: device_id.to_owned(),
-                forward_agent: target.forward_agent,
-                identity_file: target.identity_file.clone(),
-                name: name.clone(),
-                port: target.port,
-                roots: Vec::new(),
-                secret: secret.to_owned(),
-                user: target.user.clone(),
-            });
+                settings.hosts.push(Host {
+                    acp_agents: Vec::new(),
+                    acp_consents: Vec::new(),
+                    acp_context: false,
+                    address: target.address.clone(),
+                    allow_shell_network: false,
+                    allow_unsandboxed_shell: false,
+                    device_id: device_id.to_owned(),
+                    forward_agent: target.forward_agent,
+                    identity_file: target.identity_file.clone(),
+                    name: name.clone(),
+                    port: target.port,
+                    roots: Vec::new(),
+                    secret: secret.to_owned(),
+                    user: target.user.clone(),
+                });
 
-            Ok(())
-        });
+                Ok(())
+            },
+            |()| self.consent_changed(&[device_id.to_owned()]),
+        );
 
         if let Err(error) = saved {
             self.leave_probe(&link);
@@ -2724,6 +2741,59 @@ mod tests {
     }
 
     #[test]
+    fn a_server_that_replaces_another_is_not_given_the_consent_confirmed_for_the_first() {
+        let paired = FakeLink::new(true);
+        let (state, dir, _) = engine("epoch-replace", &paired);
+        let id = host_id("epoch-replace");
+        let target = target_of(&server(&id));
+        let state = Arc::new(state);
+        // What the window reads before it asks the person whether guidance may go to this server.
+        let confirmed = state.settings_view().hosts[0].guidance_epoch;
+        let enable = |epoch: u64| -> SettingsUpdate {
+            serde_json::from_value(json!({
+                "host": { "deviceId": id.as_str(), "acpContext": true, "expectEpoch": epoch }
+            }))
+            .unwrap()
+        };
+
+        // The server is replaced while the dialog is open: paired again under the same id.
+        *state.ssh.probe.lock().unwrap() = Some((target, FakeLink::new(true) as Arc<dyn HostLink>));
+
+        let pairing = {
+            let (state, id) = (Arc::clone(&state), id.clone());
+
+            thread::spawn(move || state.host_pair(&spec_of_server(), &id, HOST_SECRET))
+        };
+        let prompt = loop {
+            if let Some(prompt) = state.prompt_current() {
+                break prompt;
+            }
+
+            thread::sleep(Duration::from_millis(5));
+        };
+
+        state.prompt_answer(prompt.id, "once").unwrap();
+        assert!(pairing.join().unwrap().unwrap());
+
+        let current = state.settings_view().hosts[0].guidance_epoch;
+
+        assert!(current > confirmed);
+
+        let refused = state
+            .settings_update(enable(confirmed))
+            .err()
+            .expect("refused");
+
+        assert!(refused.contains("server changed"), "{refused}");
+        assert!(!state.acp_context_allowed(Some(&id)));
+
+        state.settings_update(enable(current)).unwrap();
+        assert!(state.acp_context_allowed(Some(&id)));
+
+        let _ = stdfs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn a_pairing_that_commits_during_an_upgrade_is_paired_but_not_connected() {
         let paired = FakeLink::new(true);
         let (state, dir, _) = engine("race-commit", &paired);
@@ -2845,7 +2915,10 @@ mod tests {
         let link = FakeLink::new(true);
         let (state, dir, _) = engine("forget", &link);
         let paths = &state.ssh.paths;
-        let key = "AAAAC3NzaC1lZDI1NTE5AAAAIEP+YmaNKEEP9QIxWrDvG/5Np6vN9WsgVWIYBUUjdBTH";
+        let key = concat!(
+            "AAAAC3NzaC1lZDI1NTE5AAAA",
+            "IEP+YmaNKEEP9QIxWrDvG/5Np6vN9WsgVWIYBUUjdBTH"
+        );
 
         stdfs::create_dir_all(paths.known_hosts.parent().unwrap()).unwrap();
         stdfs::write(

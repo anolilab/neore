@@ -128,6 +128,8 @@ export interface HostView {
     /** The coding agents registered for this server (their commands are paths on it) and the folders each is approved for. */
     acpAgents: { args: string[]; command: string; envNames: string[]; install: null; key: string; label: string }[];
     acpConsents: { agentKey: string; folderId: string; folderLabel: string; folderPath: string }[];
+    /** Whether the backend may hand this server's coding agents a block of account guidance (skills, project rules) with a prompt. */
+    acpContext: boolean;
     address: string;
     /** Whether the host software on the server runs coding agents; null while not connected. */
     agentsSupported: boolean | null;
@@ -135,6 +137,8 @@ export interface HostView {
     connected: boolean;
     deviceId: string;
     forwardAgent: boolean;
+    /** Moves when this server's guidance switch changes or the server is paired again: what a confirmation for it is given under. */
+    guidanceEpoch: number;
     identityFile: string | null;
     /** False where Neore does not share one connection between sessions (Windows): the server has an ssh process of its own. */
     multiplexed: boolean;
@@ -199,6 +203,8 @@ export interface McpServerStatus {
 
 export interface SettingsView {
     accountLabel: string | null;
+    /** Whether the backend may hand this computer's coding agents a block of account guidance (skills, project rules) with a prompt. Off until the person turns it on here. */
+    acpContext: boolean;
     allowRules: string[];
     /** `shellNetwork === "on"`; kept for the Rust view's older readers. */
     allowShellNetwork: boolean;
@@ -210,6 +216,8 @@ export interface SettingsView {
     /** One per entry of `mcpServers`, in order. */
     mcpStatus: McpServerStatus[];
     paired: boolean;
+    /** Moves with every pairing and unpair: what a confirmation is given under, so it is not applied under another pairing. */
+    pairingEpoch: number;
     requireShellSandbox: boolean;
     roots: string[];
     sandboxUnavailable: string | null;
@@ -228,6 +236,8 @@ export type CoreEvent
 
 /** The surface of the native `DeviceCore` class. */
 export interface DeviceCore {
+    /** Whether account guidance is switched on for this computer (no id) or the named server, from the saved settings; no folder is touched. */
+    acpContextAllowed: (deviceId?: string) => boolean;
     /** What to start for an approved agent on a server (JSON): only the user's variables, the server builds the rest. */
     acpHostSpawnPlan: (deviceId: string, agentKey: string, folder: string) => string;
     acpInstall: (request: string) => string;
@@ -260,6 +270,8 @@ export interface DeviceCore {
     auditTail: () => string[];
     denyPrompts: () => void;
     execute: (envelope: string, signature: string) => Promise<string>;
+    /** The epoch of the guidance consent for this computer (no id) or the named server, as saved now; a prepared call carries the one it was judged under (`acpPrepare`). */
+    guidanceEpoch: (deviceId?: string) => number;
     hostAcpUpdate: (deviceId: string, update: string) => string;
     hostAgentStart: (deviceId: string, handle: number, agentKey: string, folder: string) => string;
     hostAgentStop: (handle: number) => void;

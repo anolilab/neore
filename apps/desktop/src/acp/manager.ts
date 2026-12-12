@@ -209,9 +209,14 @@ export interface ManagerOptions {
 }
 
 /** The agent session a backend start opens from: one to load again (`nativeSessionId`) or one to fork (`forkSessionId`). */
-const savedSessionFields = (remote: { forkSessionId?: string; nativeSessionId?: string }): { forkSessionId?: string; resumeSessionId?: string } => {
+const savedSessionFields = (remote: {
+    forkSessionId?: string;
+    guidanceMayBeHeld?: boolean;
+    nativeSessionId?: string;
+}): { forkSessionId?: string; guidanceMayBeHeld?: boolean; resumeSessionId?: string } => {
     return {
         ...(remote.forkSessionId !== undefined && { forkSessionId: remote.forkSessionId }),
+        ...(remote.guidanceMayBeHeld !== undefined && { guidanceMayBeHeld: remote.guidanceMayBeHeld }),
         ...(remote.nativeSessionId !== undefined && { resumeSessionId: remote.nativeSessionId }),
     };
 };
@@ -383,7 +388,7 @@ export class AcpManager {
         agentKey: string,
         agentLabel: string,
         folder: string,
-        remote?: { forkSessionId?: string; nativeSessionId?: string; sessionId: string; threadId: string },
+        remote?: { forkSessionId?: string; guidanceMayBeHeld?: boolean; nativeSessionId?: string; sessionId: string; threadId: string },
     ): Promise<string> {
         requireSupported();
         // Before anything is closed: a start refused for a sign-out must not end the thread's session either.
@@ -518,8 +523,9 @@ export class AcpManager {
         return this.sessions.get(sessionId)?.summary().status;
     }
 
-    public send(sessionId: string, prompt: string, turnId?: string): SendResult {
-        return this.require(sessionId).send(prompt, turnId);
+    /** `context` is the account guidance the backend sent beside the prompt (`acp/context-frame.ts`): the agent's request carries it, nothing else does. */
+    public send(sessionId: string, prompt: string, turnId?: string, context?: string): SendResult {
+        return this.require(sessionId).send(prompt, turnId, undefined, undefined, undefined, undefined, context);
     }
 
     /**

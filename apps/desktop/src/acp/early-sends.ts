@@ -22,6 +22,10 @@ import type { SessionStatus } from "./types";
 
 export const NEVER_OPENED = "the agent did not open its session in time, so the message was not sent";
 export const NOT_OPEN_HERE = "this session is not open on this computer, so the message was not sent";
+/** What a held message with account guidance fails with when the person switches guidance off for its computer or server. */
+/** Why a message held with account guidance fails when its server is removed. */
+export const SERVER_REMOVED = "the server was removed, so the message was not sent; send it again";
+export const CONTEXT_SWITCHED_OFF = "account guidance was switched off, so the message was not sent; send it again";
 
 /** How long a message waits for a session this computer has not heard of: the start it follows is claimed within moments, or never comes. */
 export const UNKNOWN_SESSION_WAIT_MS = 30_000;
@@ -31,6 +35,8 @@ const MAX_FAILURES = 64;
 
 interface HeldSend {
     callId: string;
+    /** The account guidance that came with the message, kept in memory beside it for the hold and handed over with it. */
+    context?: string;
     expiresAt: number;
     sessionId: string;
     text: string;
@@ -39,13 +45,15 @@ interface HeldSend {
 }
 
 export interface EarlySendsOptions {
-    /** The command's receipt can leave the log: the message was sent, or ended with an error. */
-    finished: (callId: string) => void;
+    /** Whether the person's switch for account guidance is on right now for the computer or server these messages are for. */
+    contextAllowed?: () => boolean;
+    /** The command's receipt can leave the log: the message was sent, or ended with an error. `strict`: a failed write is thrown, not left to the next one. */
+    finished: (callId: string, strict?: boolean) => Promise<void> | void;
     log?: (message: string) => void;
     now?: () => number;
     observer: Pick<SessionObserver, "turnEnded"> & { turnHeld?: (sessionId: string, turnId: string, user: string, threadId: string) => void };
-    /** Hands the message to an open session. Throws when it cannot take it. */
-    send: (sessionId: string, text: string, turnId: string) => void;
+    /** Hands the message to an open session, with its account guidance when it came with some. Throws when it cannot take it. */
+    send: (sessionId: string, text: string, turnId: string, context?: string) => void;
     /** What the manager knows of the session. `undefined`: it has not heard of it (yet). */
     statusOf: (sessionId: string) => SessionStatus | undefined;
 }
@@ -59,8 +67,8 @@ export class EarlySends {
     public constructor(private readonly options: EarlySendsOptions) {}
 
     /** Sends the message now, or holds it. Throws to refuse one for a session that has ended. */
-    public submit(command: { sessionId: string; text: string; turnId: string }, call: AppliedCall): Held | typeof ACCEPTED {
-        const { sessionId, text, turnId } = command;
+    public submit(command: { context?: string; sessionId: string; text: string; turnId: string }, call: AppliedCall): Held | typeof ACCEPTED {
+        const { context, sessionId, text, turnId } = command;
         const status = this.options.statusOf(sessionId);
 
         if (status === "ended") {
@@ -68,7 +76,7 @@ export class EarlySends {
         }
 
         if (status === "idle" || status === "busy") {
-            this.options.send(sessionId, text, turnId);
+            this.options.send(sessionId, text, turnId, context);
 
             return ACCEPTED;
         }
@@ -86,6 +94,7 @@ export class EarlySends {
         const wait = Math.max(0, call.expiresAt - this.now());
         const entry: HeldSend = {
             callId: call.callId,
+            ...context !== undefined && { context },
             expiresAt: call.expiresAt,
             sessionId,
             text,
@@ -117,8 +126,15 @@ export class EarlySends {
                 continue;
             }
 
+            // Judged again as it is released: a pairing or a switch that changed meanwhile must stop guidance held under the old one.
+            if (entry.context !== undefined && this.options.contextAllowed?.() === false) {
+                this.end(entry, CONTEXT_SWITCHED_OFF);
+
+                continue;
+            }
+
             try {
-                this.options.send(entry.sessionId, entry.text, entry.turnId);
+                this.options.send(entry.sessionId, entry.text, entry.turnId, entry.context);
                 this.options.finished(entry.callId);
             } catch (error) {
                 this.end(entry, `the agent could not take the message: ${(error as Error).message}`);
@@ -157,11 +173,36 @@ export class EarlySends {
         return true;
     }
 
+    /**
+     * The person switched account guidance off here: a message still held with some is removed and its turn fails, so the guidance
+     * is not handed to an agent after the switch said no. A message held without any is left alone, and one already handed to its
+     * session has run under the setting it was accepted with.
+     */
+    public async withdrawContext(reason: string): Promise<void> {
+        const revoked: (Promise<void> | void)[] = [];
+
+        for (const [sessionId, waiting] of this.held) {
+            const withContext = waiting.filter((entry) => entry.context !== undefined);
+
+            for (const entry of withContext) {
+                clearTimeout(entry.timer);
+                waiting.splice(waiting.indexOf(entry), 1);
+                revoked.push(this.end(entry, reason, true));
+            }
+
+            this.forgetIfEmpty(sessionId, waiting);
+        }
+
+        // The turns have failed and the entries are gone from memory by now; this says when the log no longer holds them, or why not.
+        await Promise.all(revoked);
+    }
+
     /** Ends a turn that was held and never ran; the one place that tells its stream and clears its receipt. */
-    private end(entry: HeldSend, reason: string): void {
+    private end(entry: HeldSend, reason: string, strict = false): Promise<void> | void {
         this.options.log?.(`[acp-host] a held message was not sent: ${reason}`);
         this.options.observer.turnEnded(entry.sessionId, entry.turnId, "failed", reason.slice(0, 1000));
-        this.options.finished(entry.callId);
+
+        return this.options.finished(entry.callId, strict);
     }
 
     private remember(sessionId: string, reason: string): void {
