@@ -333,6 +333,33 @@ describe("a message with account guidance", () => {
         expect(subject.finished).toEqual(["c1", "c2"]);
     });
 
+    it("tells when the log no longer holds a withdrawn message, and rejects when it could not be written", async () => {
+        const strict: (boolean | undefined)[] = [];
+        let failWrite = false;
+        const subject = rig();
+        const early = new EarlySends({
+            finished: async (_callId, asked) => {
+                strict.push(asked);
+
+                if (asked === true && failWrite) {
+                    throw new Error("the command log could not be written");
+                }
+            },
+            observer: { turnEnded: () => {}, turnHeld: () => {} },
+            send: () => {},
+            statusOf: () => "starting",
+        });
+
+        early.submit({ ...message("u1"), context: "GUIDANCE" }, call("c1"));
+        await early.withdrawContext("off");
+        expect(strict).toEqual([true]);
+
+        early.submit({ ...message("u2"), context: "GUIDANCE" }, call("c2"));
+        failWrite = true;
+        await expect(early.withdrawContext("off")).rejects.toThrow("could not be written");
+        expect(subject.sent).toEqual([]);
+    });
+
     it("leaves nothing behind for a session whose only held message was withdrawn, and fails each turn once", () => {
         const subject = rig();
 

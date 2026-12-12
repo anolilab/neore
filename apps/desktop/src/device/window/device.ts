@@ -39,6 +39,8 @@ const state: {
     countdownTimer?: ReturnType<typeof setInterval>;
     current: Prompt | null;
     expiryTimer?: ReturnType<typeof setInterval>;
+    /** The guidance switch whose last save failed (`"computer"` or a server's device id) and what was said: shown by that switch until it is saved or tried again. */
+    guidanceError?: { key: string; message: string };
     saves: Promise<void>;
     settings: SettingsView | null;
     terminalAvailable: boolean;
@@ -313,7 +315,7 @@ const listItem = (label: string, action?: string, onAction?: () => void): HTMLLI
 
 /** Asked before account guidance is switched on: the agent can run commands and write files, so it could copy the text into one. */
 const guidanceConfirmation = (where: string): string =>
-    `Let Neore send your skills and project rule files to the coding agents on ${where}, beside your messages? A coding agent can run commands and write files there, so it could copy that text into a file or a commit. Your saved messages never include it.`;
+    `Let Neore send your skills and project rule files to the coding agents on ${where}, beside your messages? Neore does not add them to your saved messages, but an agent may quote them in a reply that Neore saves, and a coding agent can run commands and write files there, so it could copy them into a file or a commit.`;
 
 /** After a failed save the controls show what the core holds: a switch the person flipped is not left looking saved. */
 const reconcileSettings = async (): Promise<void> => {
@@ -326,7 +328,7 @@ const reconcileSettings = async (): Promise<void> => {
 };
 
 // Each change is built from the settings as they stand when its turn comes, so a quick second edit cannot overwrite the first.
-const update = async (change: (latest: SettingsView) => Record<string, unknown>): Promise<void> => {
+const update = async (change: (latest: SettingsView) => Record<string, unknown>, guidanceKey?: string): Promise<void> => {
     const previous = state.saves;
 
     state.saves = (async () => {
@@ -336,12 +338,22 @@ const update = async (change: (latest: SettingsView) => Record<string, unknown>)
             return;
         }
 
+        // A guidance switch tried again no longer shows the error of the last try.
+        if (guidanceKey !== undefined && state.guidanceError?.key === guidanceKey) {
+            state.guidanceError = undefined;
+        }
+
         try {
             state.settings = await globalThis.neoreDevice.settingsUpdate(change(state.settings));
             status("Saved.");
             renderSettings();
         } catch (error) {
             status(String(error));
+
+            if (guidanceKey !== undefined) {
+                state.guidanceError = { key: guidanceKey, message: String(error) };
+            }
+
             await reconcileSettings();
         }
     })();
@@ -366,9 +378,12 @@ const removeRule = (rule: string): Promise<void> =>
 
 /** The change to one server's folders or shell policy. */
 const updateHost = (deviceId: string, change: Record<string, unknown>): Promise<void> =>
-    update(() => {
-        return { host: { deviceId, ...change } };
-    });
+    update(
+        () => {
+            return { host: { deviceId, ...change } };
+        },
+        "acpContext" in change ? deviceId : undefined,
+    );
 
 const hostAction = async <T>(work: () => Promise<T>, done: string | ((result: T) => string)): Promise<void> => {
     status("Working…");
@@ -650,6 +665,17 @@ const hostCard = (host: HostView): HTMLElement => {
     guidance.className = "check touch";
     guidance.append(guidanceBox, " Let Neore send my skills and project rules to coding agents on this server");
 
+    const guidanceFailure = document.createElement("p");
+
+    guidanceFailure.className = "error";
+    guidanceFailure.id = `host-guidance-error-${host.deviceId}`;
+    guidanceFailure.hidden = state.guidanceError?.key !== host.deviceId;
+    guidanceFailure.textContent = guidanceFailure.hidden ? "" : (state.guidanceError?.message ?? "");
+
+    if (!guidanceFailure.hidden) {
+        guidanceBox.setAttribute("aria-describedby", guidanceFailure.id);
+    }
+
     const row = document.createElement("div");
 
     row.className = "row";
@@ -662,7 +688,7 @@ const hostCard = (host: HostView): HTMLElement => {
     sharingNote.textContent = sharing ?? "";
     sharingNote.hidden = sharing === null;
 
-    card.append(heading, where, sharingNote, actions, folders, row, sandbox, network, forward, guidance, serverAgentsSection(host, { button, listItem, run: hostAction, status }));
+    card.append(heading, where, sharingNote, actions, folders, row, sandbox, network, forward, guidance, guidanceFailure, serverAgentsSection(host, { button, listItem, run: hostAction, status }));
 
     if (state.terminalAvailable && state.terminalServerReason !== null) {
         const why = document.createElement("p");
@@ -788,6 +814,12 @@ const renderSettings = (): void => {
 
     ($("require-sandbox") as HTMLInputElement).checked = view.requireShellSandbox;
     ($("acp-context") as HTMLInputElement).checked = view.acpContext;
+
+    const guidanceFailed = state.guidanceError?.key === "computer";
+
+    setText("guidance-error", guidanceFailed ? (state.guidanceError?.message ?? "") : "");
+    setHidden("guidance-error", !guidanceFailed);
+    $("acp-context").setAttribute("aria-describedby", guidanceFailed ? "guidance-help guidance-error" : "guidance-help");
     const shellNetwork = $("shell-network") as HTMLSelectElement;
 
     tierSelectState(shellNetwork, view);
@@ -1138,7 +1170,7 @@ $("acp-context").addEventListener("change", async (event) => {
 
     await update(() => {
         return { acpContext: allowed };
-    });
+    }, "computer");
 });
 
 $("shell-network").addEventListener("change", async (event) => {

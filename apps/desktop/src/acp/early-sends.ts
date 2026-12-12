@@ -45,8 +45,8 @@ interface HeldSend {
 export interface EarlySendsOptions {
     /** Whether the person's switch for account guidance is on right now for the computer or server these messages are for. */
     contextAllowed?: () => boolean;
-    /** The command's receipt can leave the log: the message was sent, or ended with an error. */
-    finished: (callId: string) => void;
+    /** The command's receipt can leave the log: the message was sent, or ended with an error. `strict`: a failed write is thrown, not left to the next one. */
+    finished: (callId: string, strict?: boolean) => Promise<void> | void;
     log?: (message: string) => void;
     now?: () => number;
     observer: Pick<SessionObserver, "turnEnded"> & { turnHeld?: (sessionId: string, turnId: string, user: string, threadId: string) => void };
@@ -176,25 +176,31 @@ export class EarlySends {
      * is not handed to an agent after the switch said no. A message held without any is left alone, and one already handed to its
      * session has run under the setting it was accepted with.
      */
-    public withdrawContext(reason: string): void {
+    public async withdrawContext(reason: string): Promise<void> {
+        const revoked: (Promise<void> | void)[] = [];
+
         for (const [sessionId, waiting] of this.held) {
             const withContext = waiting.filter((entry) => entry.context !== undefined);
 
             for (const entry of withContext) {
                 clearTimeout(entry.timer);
                 waiting.splice(waiting.indexOf(entry), 1);
-                this.end(entry, reason);
+                revoked.push(this.end(entry, reason, true));
             }
 
             this.forgetIfEmpty(sessionId, waiting);
         }
+
+        // The turns have failed and the entries are gone from memory by now; this says when the log no longer holds them, or why not.
+        await Promise.all(revoked);
     }
 
     /** Ends a turn that was held and never ran; the one place that tells its stream and clears its receipt. */
-    private end(entry: HeldSend, reason: string): void {
+    private end(entry: HeldSend, reason: string, strict = false): Promise<void> | void {
         this.options.log?.(`[acp-host] a held message was not sent: ${reason}`);
         this.options.observer.turnEnded(entry.sessionId, entry.turnId, "failed", reason.slice(0, 1000));
-        this.options.finished(entry.callId);
+
+        return this.options.finished(entry.callId, strict);
     }
 
     private remember(sessionId: string, reason: string): void {

@@ -39,6 +39,41 @@ describe("ReplayCollector", () => {
         expect(cut.result().turns).toEqual([{ reasoning: "", text: "", user: `typed ${framed.slice(0, 200)}` }]);
     });
 
+    it("gives the slot of a turn that came to nothing back, so guidance under its own ids does not use up the limit", () => {
+        const framed = frameContext("Project rule: use tabs.", () => "0123456789abcdef01234567");
+        const collector = new ReplayCollector(ID);
+        const exchanges = MAX_IMPORTED_TURNS / 2 + 100;
+
+        for (let index = 0; index < exchanges; index += 1) {
+            say(collector, "user_message_chunk", text(framed), { messageId: `g${String(index)}` });
+            say(collector, "user_message_chunk", text(`q${String(index)}`), { messageId: `u${String(index)}` });
+            say(collector, "agent_message_chunk", text(`a${String(index)}`));
+        }
+
+        const { droppedTurns, turns } = collector.result();
+
+        expect(turns).toHaveLength(exchanges);
+        expect(turns.at(-1)).toEqual({ reasoning: "", text: `a${String(exchanges - 1)}`, user: `q${String(exchanges - 1)}` });
+        expect(droppedTurns).toBe(0);
+    });
+
+    it("counts a turn past the limit only when it has something in it", () => {
+        const framed = frameContext("Project rule: use tabs.", () => "0123456789abcdef01234567");
+        const collector = new ReplayCollector(ID);
+
+        for (let index = 0; index < MAX_IMPORTED_TURNS; index += 1) {
+            say(collector, "user_message_chunk", text(`q${String(index)}`), { messageId: `u${String(index)}` });
+            say(collector, "agent_message_chunk", text("a"));
+        }
+
+        // Past the limit: a frame alone is not a turn, a message with words is one that is dropped.
+        say(collector, "user_message_chunk", text(framed), { messageId: "extra-frame" });
+        say(collector, "user_message_chunk", text("one more"), { messageId: "extra-words" });
+        say(collector, "agent_message_chunk", text("b"));
+
+        expect(collector.result().droppedTurns).toBe(1);
+    });
+
     it("leaves what the agent itself says alone, even when it quotes a frame", () => {
         const framed = frameContext("Project rule: use tabs.", () => "0123456789abcdef01234567");
         const collector = new ReplayCollector(ID);

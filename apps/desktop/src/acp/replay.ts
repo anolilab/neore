@@ -51,7 +51,11 @@ type Field = keyof ReplayedTurn;
 const LIMITS: Record<Field, number> = { reasoning: MAX_IMPORT_REASONING_CHARS, text: MAX_IMPORT_TEXT_CHARS, user: MAX_IMPORT_USER_CHARS };
 
 interface Open extends ReplayedTurn {
+    /** A discarded turn that has been counted. */
+    counted?: boolean;
     cut: Set<Field>;
+    /** Past the turn limit (or the text limit): collected into nothing, and counted in `droppedTurns` once it has content. */
+    discarded: boolean;
     /** Takes the guidance frames the desktop sent out of the person's words, however an agent cut and ordered them. */
     frames: FrameFilter;
     /** The agent has answered: the next user message is a new turn. */
@@ -163,11 +167,14 @@ export class ReplayCollector {
     }
 
     private begin(userMessageId: string | undefined): Open {
-        const turn: Open = { cut: new Set(), frames: new FrameFilter(), reasoning: "", spoke: false, text: "", user: "", userMessageId };
+        // A turn that came to nothing (the guidance frame alone, under a message id of its own) gives its slot back to this one.
+        this.reclaimEmpty();
+
+        const turn: Open = { cut: new Set(), discarded: false, frames: new FrameFilter(), reasoning: "", spoke: false, text: "", user: "", userMessageId };
 
         if (this.open.length >= MAX_IMPORTED_TURNS || this.full) {
-            // Counted, and collected into nothing: the turn after it still ends this one.
-            this.droppedTurns += 1;
+            // Collected into nothing, and counted once it has content: the turn after it still ends this one.
+            turn.discarded = true;
             this.current = turn;
 
             return turn;
@@ -177,6 +184,15 @@ export class ReplayCollector {
         this.current = turn;
 
         return turn;
+    }
+
+    /** The turn being collected holds nothing (every field empty, nothing cut) and is the newest kept one: it is taken back out. */
+    private reclaimEmpty(): void {
+        const turn = this.current;
+
+        if (turn !== undefined && this.open.at(-1) === turn && turn.user === "" && turn.text === "" && turn.reasoning === "" && turn.cut.size === 0) {
+            this.open.pop();
+        }
     }
 
     /**
@@ -198,7 +214,20 @@ export class ReplayCollector {
     private append(field: Field, chunk: string): void {
         const turn = this.current;
 
-        if (turn === undefined || chunk === "" || this.open.at(-1) !== turn) {
+        if (turn === undefined || chunk === "") {
+            return;
+        }
+
+        if (turn.discarded) {
+            if (turn.counted !== true) {
+                turn.counted = true;
+                this.droppedTurns += 1;
+            }
+
+            return;
+        }
+
+        if (this.open.at(-1) !== turn) {
             return;
         }
 

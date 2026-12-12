@@ -86,7 +86,7 @@
                 <p id="guidance-help" class="muted">
                     Off by default. When on, Neore may send the coding agents on this computer your own skills and the project's rule files beside a message,
                     as a block marked as guidance from your account, not as a request. A coding agent can run commands and write files here, so it could copy that
-                    text into a file or a commit. Your saved messages never include it. Turning this off applies to the next message; an agent that already
+                    text into a file or a commit. Neore does not add it to your saved messages, but an agent may quote it in a reply that Neore saves. Turning this off applies to the next message; an agent that already
                     has the text keeps it until its session ends, and an agent may keep it in its own saved history, so a session imported from there can
                     show it again.
                 </p>
@@ -94,6 +94,7 @@
                     <input type="checkbox" id="acp-context" aria-describedby="guidance-help" />
                     Let Neore send my skills and project rules to coding agents on this computer
                 </label>
+                <p id="guidance-error" class="error" hidden></p>
 
                 <h2 id="hosts-heading">Servers over SSH</h2>
                 <p class="muted">

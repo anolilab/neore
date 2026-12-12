@@ -37,8 +37,8 @@ export interface ServerAgentsOptions {
     /** The server's agents, as the core lists them; the plan is the core's `acpHostSpawnPlan`. */
     core: { acpHostSpawnPlan: (deviceId: string, agentKey: string, folder: string) => string; signTurn: (payload: string) => string };
     fetch?: typeof fetch;
-    /** A command's receipt can leave the log (`commands.ts`). */
-    finished: (callId: string) => void;
+    /** A command's receipt can leave the log (`commands.ts`); `strict` throws a failed write. */
+    finished: (callId: string, strict?: boolean) => Promise<void> | void;
     gate: PermissionGate;
     log?: (message: string) => void;
     onChange: () => void;
@@ -125,15 +125,13 @@ export class ServerAgents {
     }
 
     /** Fails the messages held with account guidance for a server whose switch went off; a server with no runtime holds none, and none is built. */
-    public withdrawContext(deviceId: string, reason: string): void {
-        this.runtimes.get(deviceId)?.early.withdrawContext(reason);
+    public async withdrawContext(deviceId: string, reason: string): Promise<void> {
+        await this.runtimes.get(deviceId)?.early.withdrawContext(reason);
     }
 
     /** Fails the messages held with account guidance on every server that has a runtime (a pairing resets each server's switch). */
-    public withdrawAllContext(reason: string): void {
-        for (const runtime of this.runtimes.values()) {
-            runtime.early.withdrawContext(reason);
-        }
+    public async withdrawAllContext(reason: string): Promise<void> {
+        await Promise.all(Array.from(this.runtimes.values(), async (runtime) => await runtime.early.withdrawContext(reason)));
     }
 
     /** Ends the sessions the person's approvals for a server no longer cover. */

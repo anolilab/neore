@@ -902,6 +902,59 @@ describe("coding agents on a server", () => {
             expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]);
         });
 
+        it("refuses a new guided message while an unpair is draining, never handing it to an agent, and takes one again after", async () => {
+            setSwitches(false, true);
+            core.acpPrepare.mockReturnValue(send({ callId: "held-on-server", deviceId: "srv-1", server: "build-box" }));
+            // A message held for a server makes the servers exist, so the unpair has something to drain.
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+
+            const { AcpManager } = await import("../acp/manager");
+            let draining!: () => void;
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this app's TypeScript library does not have it yet
+            const isDraining = new Promise<void>((resolve) => {
+                draining = resolve;
+            });
+            let finish!: () => void;
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this app's TypeScript library does not have it yet
+            const drained = new Promise<void>((resolve) => {
+                finish = resolve;
+            });
+            const removeAll = vi.spyOn(ServerAgents.prototype, "removeAll").mockImplementation(async () => {
+                draining();
+                await drained;
+            });
+            const toAgent = vi.spyOn(AcpManager.prototype, "send");
+
+            try {
+                // The computer's switch is still on in the core: the unpair has not reached it yet.
+                setSwitches(true, true);
+                core.settingsUpdate.mockReturnValue(JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] }));
+
+                const unpairing = invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+
+                await isDraining;
+                core.acpContextAllowed.mockClear();
+                core.acpPrepare.mockReturnValue(send({ callId: "during", deviceId: "desk-1", server: null }));
+                await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+
+                expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "context_off");
+                expect(toAgent).not.toHaveBeenCalled();
+                expect(core.acpContextAllowed).not.toHaveBeenCalled();
+
+                finish();
+                await unpairing;
+                expect(removeAll).toHaveBeenCalledTimes(1);
+
+                // The guard is gone with the unpair: a message under a switch that is on again is taken as ever.
+                core.acpPrepare.mockReturnValue(send({ callId: "after", deviceId: "desk-1", server: null }));
+                await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+                expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "accepted");
+            } finally {
+                removeAll.mockRestore();
+                toAgent.mockRestore();
+            }
+        });
+
         it("is removed, and its turn fails, on every server when the computer is paired again", async () => {
             setSwitches(false, true);
             core.acpPrepare.mockReturnValue(send({ deviceId: "srv-1", server: "build-box" }));

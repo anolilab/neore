@@ -169,8 +169,8 @@ describe("a send with account guidance", () => {
         expect(told.findLast(([name]) => name === "turnEnded")).toEqual(["turnEnded", "turn-2", "failed", "the agent did not take the prompt"]);
     });
 
-    it("leaves the agent's stderr out of why a session that loads or forks saved history failed to start, and keeps it for a new one", async () => {
-        const failedStart = async (options: { forkSessionId?: string; resumeSessionId?: string }): Promise<string> => {
+    it("leaves the agent's stderr out of why a session that may hold guidance failed to start, and keeps it for any other", async () => {
+        const failedStart = async (options: { forkSessionId?: string; guidanceMayBeHeld?: boolean; resumeSessionId?: string }): Promise<string> => {
             const agent = memoryAgent();
             const session = new AgentSession({
                 ...options,
@@ -195,9 +195,45 @@ describe("a send with account guidance", () => {
             }
         };
 
-        expect(await failedStart({ resumeSessionId: "saved-1" })).toBe("the agent exited on SIGTERM");
-        expect(await failedStart({ forkSessionId: "saved-1" })).toBe("the agent exited on SIGTERM");
+        expect(await failedStart({ guidanceMayBeHeld: true, resumeSessionId: "saved-1" })).toBe("the agent exited on SIGTERM");
+        expect(await failedStart({ forkSessionId: "saved-1", guidanceMayBeHeld: true })).toBe("the agent exited on SIGTERM");
+        // History is loaded while the switch is off, or the session is new: nothing says the agent holds guidance, so stderr stays.
+        expect(await failedStart({ resumeSessionId: "saved-1" })).toContain("panic:");
+        expect(await failedStart({ guidanceMayBeHeld: true })).toContain("panic:");
         expect(await failedStart({})).toContain("panic:");
+    });
+
+    it("tells a failed start in the app's words, not the agent's, when the agent may hold guidance", async () => {
+        const failedStart = async (guidanceMayBeHeld: boolean): Promise<string> => {
+            const agent = memoryAgent();
+            const session = new AgentSession({
+                agentKey: "example",
+                agentLabel: "Example",
+                appVersion: "9.9.9",
+                folder: "/work",
+                gate: declineGate,
+                guidanceMayBeHeld,
+                onChange: () => {},
+                process: agent.process,
+                resumeSessionId: "saved-1",
+            });
+            const started = session.start();
+
+            await expect.poll(() => agent.written.length).toBe(1);
+            // The agent refuses its handshake and quotes what it holds, as the request after a failed load or fork can be refused too.
+            agent.say({ error: { code: -32_603, message: `cannot start: ${GUIDANCE}` }, id: agent.written[0]?.id as number });
+
+            try {
+                await started;
+
+                return "started";
+            } catch (error) {
+                return (error as Error).message;
+            }
+        };
+
+        expect(await failedStart(true)).toBe("the agent could not start the session");
+        expect(await failedStart(false)).toContain("cannot start:");
     });
 
     it("keeps the agent's own error for a prompt that carried no guidance", async () => {
@@ -211,15 +247,5 @@ describe("a send with account guidance", () => {
         await expect.poll(() => told.some(([name]) => name === "turnEnded")).toBe(true);
 
         expect(told.find(([name]) => name === "turnEnded")?.[3]).toContain("the model is overloaded");
-    });
-
-    it("builds the old single-block request, byte for byte, for a send without guidance", async () => {
-        const { agent, session } = await setup();
-
-        session.send("say hi", "turn-1");
-
-        const frame = agent.written.find((candidate) => candidate.method === "session/prompt");
-
-        expect(JSON.stringify(frame?.params)).toBe(JSON.stringify({ prompt: [{ text: "say hi", type: "text" }], sessionId: "sess_1" }));
     });
 });

@@ -4,7 +4,7 @@
  * and one killed after the receipt acknowledges it without running it again. "Killed" is a fresh `HostCommands` over the same
  * file, which is all a restart leaves behind.
  */
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -671,6 +671,23 @@ describe("a send with account guidance", () => {
         expect(open()).toContain("c2");
     });
 
+    it("throws a failed write when a held send is revoked, and not when it is finished in the usual way", async () => {
+        const commands = make([], { apply: () => HELD });
+
+        await deliverHeld(commands, "c1", GUIDED);
+        await deliverHeld(commands, "c2", GUIDED);
+        // The log cannot be written any more: the temporary file's place is taken by a folder.
+        mkdirSync(`${receiptFile}.tmp`);
+
+        await expect(commands.finished("c1", true)).rejects.toThrow();
+        await expect(commands.finished("c2")).resolves.toBeUndefined();
+
+        // The envelope is out of memory either way, so the next write that works takes it out of the log for good.
+        rmSync(`${receiptFile}.tmp`, { recursive: true });
+        await deliverHeld(commands, "c3", { ...SEND, turnId: "u3" });
+        expect(open()).not.toContain("GUIDANCE-TEXT");
+    });
+
     it("answers a send that was accepted and is held from its receipt when it is delivered again after the switch went off", async () => {
         const applied: AcpCommand[] = [];
         const commands = make(applied, { apply: () => HELD });
@@ -684,8 +701,14 @@ describe("a send with account guidance", () => {
 
     it("answers a send that is still being acted on with that outcome, not with the fresh refusal", async () => {
         const release: { go?: () => void } = {};
+        let applying!: () => void;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this app's TypeScript library does not have it yet
+        const isApplying = new Promise<void>((resolve) => {
+            applying = resolve;
+        });
         const commands = make([], {
             apply: async () => {
+                applying();
                 await new Promise<void>((resolve) => {
                     release.go = resolve;
                 });
@@ -695,7 +718,8 @@ describe("a send with account guidance", () => {
         });
         const first = deliverHeld(commands, "c1", GUIDED);
 
-        await vi.waitFor(() => expect(release.go).toBeDefined());
+        // The stub says when it is running: no polling for it.
+        await isApplying;
 
         const second = redelivered(commands, "c1");
 

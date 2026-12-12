@@ -263,8 +263,11 @@ export class HostCommands {
         return JSON.parse(core.acpSign(envelope, signature, outcome)) as Signed;
     }
 
-    /** A held command has been acted on (or failed to be): its envelope leaves the log. */
-    public async finished(callId: string): Promise<void> {
+    /**
+     * A held command has been acted on (or failed to be): its envelope leaves the log. A write that fails is left to the next write,
+     * unless `strict`: a revocation (a withdrawn send) must be on disk before whoever asked for it goes on, so its failure is thrown.
+     */
+    public async finished(callId: string, strict = false): Promise<void> {
         const receipt = this.receipts.get(callId);
 
         if (receipt?.held === undefined) {
@@ -275,7 +278,11 @@ export class HostCommands {
 
         try {
             await this.persist();
-        } catch {
+        } catch (error) {
+            if (strict) {
+                throw error;
+            }
+
             // The next write carries it; at worst a restart acts on the command once more, within its expiry.
         }
     }

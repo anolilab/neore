@@ -86,6 +86,9 @@ const resolutionOf = (params: Record<string, unknown>, outcome: PermissionOutcom
     return option?.kind.startsWith("allow") === true ? "allowed" : "declined";
 };
 
+/** What a session that may hold account guidance fails to start with, whatever the agent's own error said. */
+const STARTUP_FAILED = "the agent could not start the session";
+
 /** What a prompt fails with once its session has been given account guidance, whatever the agent's own error said. */
 const GUIDED_PROMPT_FAILED = "the agent did not take the prompt";
 
@@ -188,6 +191,12 @@ export interface SessionOptions {
      */
     forkSourceBusy?: (sourceSessionId: string) => boolean;
     gate: PermissionGate;
+
+    /**
+     * The history this session loads or forks may hold account guidance an earlier process of it was sent (the person's switch for
+     * guidance is on): what the agent says or prints about it is then never reported as the agent worded it. Meaningless for a new session.
+     */
+    guidanceMayBeHeld?: boolean;
     /** What the backend shows for this session (labels only). With `observer`, opening the session makes its thread. */
     hostInfo?: HostSessionInfo;
     /** Told, without coalescing, when a turn starts or ends and when the session ends (by any path), for what must not miss one. */
@@ -366,8 +375,8 @@ export class AgentSession {
     public constructor(private readonly options: SessionOptions) {
         this.sessionId = options.sessionId ?? randomUUID();
         // A session that loads or forks saved history may be handed guidance an earlier process sent, and its agent may quote it
-        // before anything is sent here.
-        this.guidanceSent = options.resumeSessionId !== undefined || options.forkSessionId !== undefined;
+        // before anything is sent here: the caller says when that can be (the switch is on).
+        this.guidanceSent = options.guidanceMayBeHeld === true && (options.resumeSessionId !== undefined || options.forkSessionId !== undefined);
         this.children = new ChildLedger({
             emit: (spawnId, event) => this.emitChild(spawnId, event),
             log: options.log,
@@ -431,9 +440,7 @@ export class AgentSession {
             this.startupUsage = undefined;
             await this.exitStatus();
 
-            const stderr = this.guidanceSent ? "" : this.options.process.stderrTail().trim();
-            // An agent that exited has already said why (`end` ran from its exit); do not say it twice.
-            const message = this.endReason ?? `${(error as Error).message}${stderr === "" ? "" : `: ${stderr}`}`;
+            const message = this.startupFailure(error);
 
             this.end(message);
             await this.stopping;
@@ -1112,6 +1119,18 @@ export class AgentSession {
                 this.end(failure);
             }
         }
+    }
+
+    /**
+     * Why a start failed. An agent that exited has already said why (`end` ran from its exit). The agent's own error (also that of the
+     * session it opens after a failed load or fork) and its stderr can quote guidance it holds: the sign-out answer is the app's own
+     * text, and any other failure is then told in the app's words.
+     */
+    private startupFailure(error: unknown): string {
+        const stderr = this.guidanceSent ? "" : this.options.process.stderrTail().trim();
+        const reported = this.guidanceSent && !(error instanceof AgentSignedOutError) ? STARTUP_FAILED : (error as Error).message;
+
+        return this.endReason ?? `${reported}${stderr === "" ? "" : `: ${stderr}`}`;
     }
 
     private async stopProcess(): Promise<void> {
