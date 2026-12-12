@@ -75,6 +75,12 @@ export const canonicalJson = (value: unknown): string => {
  */
 export const bodyHash = async (markdown: string): Promise<string> => await sha256Hex(markdown.replaceAll(/\r\n?/gu, "\n").replace(FRONTMATTER_RE, ""));
 
+/**
+ * What a preview confirms and an install or update takes back: the body hash with the identity the header names. The body hash leaves
+ * the header out, so two files with the same body and different slugs or versions would otherwise confirm each other.
+ */
+export const confirmationHash = async (body: string, slug: string, version: string): Promise<string> => await contentHash({ body, slug, version });
+
 /** The content hash of one plugin entry, over its canonical fields. Any change to the instruction, schedule or name changes it. */
 export const contentHash = async (content: unknown): Promise<string> => await sha256Hex(canonicalJson(content));
 

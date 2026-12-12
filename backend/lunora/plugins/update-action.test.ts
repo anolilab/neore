@@ -12,7 +12,7 @@ import { registeredApi } from "../../test/registered-api";
 import { schemaWithShardedTables } from "../lib/test-schema";
 import { buildBundleMarkdown } from "../skills/bundle-format";
 import { withPluginHeader } from "./export";
-import { bodyHash } from "./logic";
+import { bodyHash, confirmationHash } from "./logic";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -102,7 +102,11 @@ const fileOf = async (slugs: string[], version: string) => {
     });
     const contentHash = await bodyHash(body);
 
-    return { contentHash, markdown: withPluginHeader(body, { contentHash, slug: SLUG, version }) };
+    return {
+        bodyHash: contentHash,
+        contentHash: await confirmationHash(contentHash, SLUG, version),
+        markdown: withPluginHeader(body, { contentHash, slug: SLUG, version }),
+    };
 };
 
 describe("plugin update action", () => {
@@ -184,7 +188,7 @@ describe("plugin update action", () => {
         const names = rows.map((row: { name: string }) => row.name);
 
         expect(names).toEqual(expect.arrayContaining(["analyst", "critic", "reviewer"]));
-        expect(await installRow()).toMatchObject({ contentHash: next.contentHash, status: "installed", version: "1.1.0" });
+        expect(await installRow()).toMatchObject({ contentHash: next.bodyHash, status: "installed", version: "1.1.0" });
     });
 
     it("removes the last skill when it is unedited, and leaves the rest alone", async () => {
@@ -326,7 +330,7 @@ describe("plugin update action", () => {
 
         const result = (await as().action(procedureAt("plugins_update", "updatePlugin"), {
             confirmDowngrade: false,
-            contentHash,
+            contentHash: await confirmationHash(contentHash, SLUG, "1.1.0"),
             expectedGeneration: 1,
             expectedInstallId: await currentInstallId(),
             expectedVersion: "1.1.0",
@@ -358,7 +362,7 @@ describe("plugin update action", () => {
 
         const result = (await as().action(procedureAt("plugins_update", "updatePlugin"), {
             confirmDowngrade: false,
-            contentHash,
+            contentHash: await confirmationHash(contentHash, SLUG, "1.1.0"),
             expectedGeneration: 1,
             expectedInstallId: await currentInstallId(),
             expectedVersion: "1.1.0",
@@ -456,7 +460,7 @@ describe("plugin update action", () => {
         const swapped = await fileOf(["analyst", "critic", "reviewer"], "1.2.0");
         const preview = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: shown.markdown } as never)) as PreviewResult;
 
-        expect(swapped.contentHash).toBe(shown.contentHash);
+        expect(swapped.bodyHash).toBe(shown.bodyHash);
 
         await expect(
             as().action(procedureAt("plugins_update", "updatePlugin"), {
@@ -549,11 +553,11 @@ describe("plugin update action", () => {
         }
 
         // The new child exists, so the old version is not declared complete.
-        expect(await installRow()).toMatchObject({ contentHash: next.contentHash, status: "needs-repair", version: "1.0.0" });
+        expect(await installRow()).toMatchObject({ contentHash: next.bodyHash, status: "needs-repair", version: "1.0.0" });
 
         // Repair with the new file detaches the child the update meant to drop, then finishes at the new version.
         const repaired = await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-            contentHash: next.contentHash,
+            contentHash: next.bodyHash,
             markdown: next.markdown,
             pluginSlug: SLUG,
         } as never);

@@ -20,7 +20,7 @@ import { assertSelectionImportable, runBundleImport } from "../skills/bundle-pla
 import { planFor } from "../skills/bundle";
 import { assertNoToolConfig, checkPluginFile } from "./install-action";
 import { childOps, importFailure } from "./install-ops";
-import { entryHash } from "./entry-hash";
+import { incomingEntryHash } from "./entry-hash";
 import { refuseUnderKillSwitch } from "./gate";
 import { heldInstall, heldInstallForShardWrite, patchInstallIf, STALE } from "./held-install";
 import { pluginSkillsByKey } from "./live-hash";
@@ -613,10 +613,11 @@ export const repairPlugin = authAction
             assertNoToolConfig(entries);
 
             // Every entry of the file, plannable or not: one that cannot be planned now (its model is gone) still gets an intent row, so
-            // repair cannot finish without it. Its hash is the hash of nothing.
+            // repair cannot finish without it. Its hash is the one an update compares (`incomingEntryHash`), so an unchanged trigger that
+            // an update carried forward past a retired model reads as matching.
             const planned = await Promise.all(
                 entries.map(async (entry) => {
-                    return { contentHash: await entryHash(entry), entryKey: entry.key, kind: entry.kind };
+                    return { contentHash: await incomingEntryHash(entry), entryKey: entry.key, kind: entry.kind };
                 }),
             );
             const begin = async () =>

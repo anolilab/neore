@@ -2,8 +2,8 @@
  * The plugin install procedures: `previewPlugin` (reads a file, writes nothing) and `installPlugin` (creates the children
  * in the import's order, each one intent-first, and links them under the install's generation).
  *
- * The file is checked twice: its header hash must match its body, and it must match the hash the preview returned, so
- * an install never runs on a file nobody previewed.
+ * The file is checked twice: its header hash must match its body, and its body, slug and version must match the hash the preview
+ * returned, so an install never runs on a file nobody previewed.
  */
 import { LunoraError, v } from "lunorash/server";
 
@@ -16,7 +16,7 @@ import { assertSelectionImportable, BundleImportError, runBundleImport } from ".
 import { entryHash } from "./entry-hash";
 import { requirePluginFeature } from "./gate";
 import { childOps, importFailure } from "./install-ops";
-import { bodyHash } from "./logic";
+import { bodyHash, confirmationHash } from "./logic";
 
 /** Ten minutes: the longest a claimed install may run before another attempt may start. */
 const INSTALL_CLAIM_TTL_MS = 10 * 60 * 1000;
@@ -52,7 +52,10 @@ export const assertNoToolConfig = (entries: ReadonlyArray<{ plan?: { create?: un
 
 const organizationRefusal = "Organization plugin installs are not available yet";
 
-/** Refuses a file that is not a plugin, or whose body no longer matches its header. Returns the hash of the body. */
+/**
+ * Refuses a file that is not a plugin, or whose body no longer matches its header. Returns the hash of the body, and `confirmHash`:
+ * the hash a preview returns and an install or update takes back, which also covers the slug and version the header names.
+ */
 export const checkPluginFile = async (markdown: string) => {
     const parsed = parseBundleMarkdown(markdown);
 
@@ -70,7 +73,9 @@ export const checkPluginFile = async (markdown: string) => {
         throw new LunoraError("BAD_REQUEST", "The file does not match its own content hash. It was changed after it was made.");
     }
 
-    return { hash, header: parsed.bundle.plugin, name: parsed.bundle.name };
+    const { plugin } = parsed.bundle;
+
+    return { confirmHash: await confirmationHash(hash, plugin.slug, plugin.version), hash, header: plugin, name: parsed.bundle.name };
 };
 
 export const previewPlugin = authAction
@@ -123,7 +128,7 @@ export const previewPlugin = authAction
 
         requirePluginFeature(ctx.user.userId, "plugins");
 
-        const { hash, header, name } = await checkPluginFile(args.markdown);
+        const { confirmHash, header, name } = await checkPluginFile(args.markdown);
         const { entries } = await planFor(ctx, args.markdown, undefined, { selectAll: true });
 
         assertNoToolConfig(entries);
@@ -131,7 +136,7 @@ export const previewPlugin = authAction
         assertSelectionImportable(entries, new Set(entries.map((entry) => entry.key)));
 
         return {
-            contentHash: hash,
+            contentHash: confirmHash,
             items: entries.map((entry) => {
                 const { group, skill, trigger } = entry.view;
 
@@ -181,9 +186,9 @@ export const installPlugin = authAction
 
         requirePluginFeature(ctx.user.userId, "plugins");
 
-        const { hash, header } = await checkPluginFile(args.markdown);
+        const { confirmHash, hash, header } = await checkPluginFile(args.markdown);
 
-        if (hash !== args.contentHash) {
+        if (confirmHash !== args.contentHash) {
             throw new LunoraError("BAD_REQUEST", "The file is not the one that was previewed. Preview it again before installing.");
         }
 

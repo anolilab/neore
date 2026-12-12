@@ -56,6 +56,26 @@ vi.mock("../skills/validators", async (importOriginal) => {
     };
 });
 
+// An owner's edit on another shard, landing right after the live hash was read.
+const afterLiveHash = vi.hoisted(() => {
+    return { write: undefined as undefined | (() => Promise<void>) };
+});
+
+vi.mock("./live-hash", async (importOriginal) => {
+    const original = await importOriginal<typeof import("./live-hash")>();
+
+    return {
+        ...original,
+        liveHashOf: async (...arguments_: Parameters<typeof original.liveHashOf>) => {
+            const result = await original.liveHashOf(...arguments_);
+
+            await afterLiveHash.write?.();
+
+            return result;
+        },
+    };
+});
+
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
 const HASH = "e".repeat(64);
@@ -711,6 +731,24 @@ describe("applying an update", () => {
         expect(after).toMatchObject({ contentHash: await skillRowHash(REVISED), pendingHash: "" });
         expect(newest).toMatchObject({ changeType: "plugin-update", instructions: REVISED.instructions });
         expect(skill.currentVersion).toBe(newest.version);
+    });
+
+    it("failUpdate does not record an edit the owner made right after the content matched as the plugin's revision", async () => {
+        const { fail, skillId } = await stoppedRewrite(REVISED.instructions);
+
+        afterLiveHash.write = async () => {
+            await run(async (context) => await context.db.patch("skills", skillId, { instructions: "Edited by hand.", updatedAt: Date.now() + 5 }));
+        };
+
+        try {
+            await fail().catch(() => undefined);
+        } finally {
+            afterLiveHash.write = undefined;
+        }
+
+        const { page } = await run(async (context) => await context.db.skillHistory.findMany({ where: { skillId } }));
+
+        expect(page.some((row: { instructions: string }) => row.instructions === "Edited by hand.")).toBe(false);
     });
 
     it("failUpdate never clears a partial mark an earlier update left", async () => {

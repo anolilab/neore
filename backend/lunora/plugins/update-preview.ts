@@ -17,6 +17,8 @@ export interface PreviewChild {
     /** A rated skill: removal always keeps it, so an update that drops it detaches it instead of deleting it. A group chat that uses it is not counted: the apply decides that. */
     keptOnRemoval: boolean;
     kind: ChildKind;
+    /** A group chat the owner shared privately: an update that drops it keeps it, as it keeps one with messages. */
+    sharedPrivately: boolean;
     timezone: string;
     title: string;
     triggerType: string;
@@ -72,8 +74,8 @@ const describeStep = (
             break;
         }
         case "delete": {
-            if (child?.kind === "group" && child.hasMessages) {
-                reasons.push("Kept and taken out of the plugin while it has messages or pins, else deleted.");
+            if (child?.kind === "group" && (child.hasMessages || child.sharedPrivately)) {
+                reasons.push("Kept and taken out of the plugin while it has messages or pins or is shared, else deleted.");
             } else if (child?.kind === "skill" && child.keptOnRemoval) {
                 reasons.push("Kept as yours and taken out of the plugin while it has ratings or a group chat uses it, else removed.");
             } else if (child?.kind === "skill" && !replaced) {

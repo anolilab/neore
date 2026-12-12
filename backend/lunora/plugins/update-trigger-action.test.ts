@@ -11,7 +11,7 @@ import { registeredApi } from "../../test/registered-api";
 import { schemaWithShardedTables } from "../lib/test-schema";
 import { buildBundleMarkdown } from "../skills/bundle-format";
 import { withPluginHeader } from "./export";
-import { bodyHash } from "./logic";
+import { bodyHash, confirmationHash } from "./logic";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -105,7 +105,11 @@ const fileOf = async (slugs: string[], version: string) => {
     });
     const contentHash = await bodyHash(body);
 
-    return { contentHash, markdown: withPluginHeader(body, { contentHash, slug: SLUG, version }) };
+    return {
+        bodyHash: contentHash,
+        contentHash: await confirmationHash(contentHash, SLUG, version),
+        markdown: withPluginHeader(body, { contentHash, slug: SLUG, version }),
+    };
 };
 
 describe("a schedule below an inserted skill, through the action path", () => {
@@ -207,7 +211,11 @@ describe("a schedule below an inserted skill, through the action path", () => {
             });
             const contentHash = await bodyHash(body);
 
-            return { contentHash, markdown: withPluginHeader(body, { contentHash, slug: "hooked", version }) };
+            return {
+                bodyHash: contentHash,
+                contentHash: await confirmationHash(contentHash, "hooked", version),
+                markdown: withPluginHeader(body, { contentHash, slug: "hooked", version }),
+            };
         };
         const first = await hookFile("1.0.0");
         const installed = (await as().action(procedureAt("plugins_install_action", "installPlugin"), {
@@ -245,7 +253,7 @@ describe("a schedule below an inserted skill, through the action path", () => {
         const preview = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown } as never)) as PreviewResult;
         const result = (await as().action(procedureAt("plugins_update", "updatePlugin"), {
             confirmDowngrade: false,
-            contentHash,
+            contentHash: await confirmationHash(contentHash, SLUG, "1.1.0"),
             expectedGeneration: preview.generation,
             expectedInstallId: preview.installId,
             expectedVersion: preview.targetVersion,
@@ -278,8 +286,14 @@ describe("a schedule below an inserted skill, through the action path", () => {
         });
         const hookHash = await bodyHash(asWebhook);
         const steps = [
-            { contentHash: changedHash, markdown: withPluginHeader(changed, { contentHash: changedHash, slug: SLUG, version: "1.1.0" }) },
-            { contentHash: hookHash, markdown: withPluginHeader(asWebhook, { contentHash: hookHash, slug: SLUG, version: "1.2.0" }) },
+            {
+                contentHash: await confirmationHash(changedHash, SLUG, "1.1.0"),
+                markdown: withPluginHeader(changed, { contentHash: changedHash, slug: SLUG, version: "1.1.0" }),
+            },
+            {
+                contentHash: await confirmationHash(hookHash, SLUG, "1.2.0"),
+                markdown: withPluginHeader(asWebhook, { contentHash: hookHash, slug: SLUG, version: "1.2.0" }),
+            },
         ];
         const apply = async (next: { contentHash: string; markdown: string }) => {
             const preview = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: next.markdown } as never)) as PreviewResult;
@@ -333,7 +347,11 @@ describe("a changed webhook trigger", () => {
         });
         const contentHash = await bodyHash(body);
 
-        return { contentHash, markdown: withPluginHeader(body, { contentHash, slug: SLUG, version }) };
+        return {
+            bodyHash: contentHash,
+            contentHash: await confirmationHash(contentHash, SLUG, version),
+            markdown: withPluginHeader(body, { contentHash, slug: SLUG, version }),
+        };
     };
 
     beforeEach(async () => {
@@ -429,7 +447,10 @@ describe("a changed webhook trigger", () => {
             name: "Daily brief",
         });
         const contentHash = await bodyHash(body);
-        const next = { contentHash, markdown: withPluginHeader(body, { contentHash, slug: SLUG, version: "1.1.0" }) };
+        const next = {
+            contentHash: await confirmationHash(contentHash, SLUG, "1.1.0"),
+            markdown: withPluginHeader(body, { contentHash, slug: SLUG, version: "1.1.0" }),
+        };
         const result = await apply(next);
         const after = await hooks();
 
@@ -481,7 +502,7 @@ describe("a changed trigger that cannot be planned", () => {
         await expect(
             as().action(procedureAt("plugins_update", "updatePlugin"), {
                 confirmDowngrade: false,
-                contentHash,
+                contentHash: await confirmationHash(contentHash, SLUG, "1.1.0"),
                 expectedGeneration: page[0].generation,
                 expectedInstallId: page[0]._id,
                 expectedVersion: "1.1.0",
@@ -512,7 +533,11 @@ describe("a webhook secret when a later step fails", () => {
         });
         const contentHash = await bodyHash(body);
 
-        return { contentHash, markdown: withPluginHeader(body, { contentHash, slug: SLUG, version }) };
+        return {
+            bodyHash: contentHash,
+            contentHash: await confirmationHash(contentHash, SLUG, version),
+            markdown: withPluginHeader(body, { contentHash, slug: SLUG, version }),
+        };
     };
 
     beforeEach(async () => {

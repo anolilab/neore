@@ -62,15 +62,16 @@ const walk = async (ctx: MutationCtx, userId: string, cursor: string | null): Pr
     return isDone ? undefined : (continueCursor ?? undefined);
 };
 
-const scheduleStep = async (ctx: MutationCtx, cursor: string): Promise<void> => {
-    await ctx.scheduler.runAfter(0, internal.chat.group.skill_index_backfill.runGroupSkillIndexStep, { cursor });
+/** The job carries the owner: with shard routing off it lands on the root shard, whose name says nobody. */
+const scheduleStep = async (ctx: MutationCtx, userId: string, cursor: string): Promise<void> => {
+    await ctx.scheduler.runAfter(0, internal.chat.group.skill_index_backfill.runGroupSkillIndexStep, { cursor, userId });
 };
 
 const step = async (ctx: MutationCtx, userId: string, cursor: string | null): Promise<void> => {
     const next = await walk(ctx, userId, cursor);
 
     if (next !== undefined) {
-        await scheduleStep(ctx, next);
+        await scheduleStep(ctx, userId, next);
     }
 };
 
@@ -101,7 +102,7 @@ export const advanceOwnerIndex = async (ctx: MutationCtx, userId: string, schedu
     }
 
     if (scheduleRest) {
-        await scheduleStep(ctx, next);
+        await scheduleStep(ctx, userId, next);
     }
 
     return false;
@@ -154,12 +155,30 @@ export const sweepGroupSkillIndex = internalMutation
         return null;
     });
 
-/** One step of the walk, scheduled by the one before it. */
+/**
+ * The owner a scheduled step walks for: the one it names, when this is that owner's shard (with shard routing off, every owner runs
+ * on `__root__`), or else the shard's own user. A step that names an owner this shard does not serve stands down.
+ */
+const stepOwner = (userId: string | undefined): string | undefined => {
+    if (userId === undefined) {
+        return currentUserShard();
+    }
+
+    try {
+        requireOwnerShard(userId, "index walk");
+    } catch {
+        return undefined;
+    }
+
+    return userId;
+};
+
+/** One step of the walk, scheduled by the one before it. `userId` is unset on a step an older build scheduled. */
 export const runGroupSkillIndexStep = internalMutation
-    .input({ cursor: v.union(v.string(), v.null()) })
+    .input({ cursor: v.union(v.string(), v.null()), userId: v.optional(v.string().max(128)) })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        const userId = currentUserShard();
+        const userId = stepOwner(args.userId);
 
         if (userId !== undefined && !(await isAccountDeletionUnderway(ctx, userId))) {
             await step(ctx, userId, args.cursor);

@@ -9,7 +9,7 @@ import { schemaWithShardedTables } from "../lib/test-schema";
 import { removeImportedItem } from "../skills/bundle";
 import { createPluginTrigger } from "../triggers/functions";
 import { liveHashOf } from "./live-hash";
-import { triggerRowHash } from "./entry-hash";
+import { skillRowHash, triggerRowHash } from "./entry-hash";
 import { createInstallRow, recordCreated, recordIntent } from "./install-steps";
 import { markerFor } from "./logic";
 import { detachSkill, patchSkillIfCurrent, setAsideSlug, slugToRestore } from "./set-aside";
@@ -20,6 +20,26 @@ vi.mock("../lib/shard-routes", async (importOriginal) => {
         ...(await importOriginal<typeof import("../lib/shard-routes")>()),
         deleteShardRoute: async () => undefined,
         setShardRoute: async () => undefined,
+    };
+});
+
+// A write conflict the store throws for the guarded skill write, instead of the refusal it returns.
+const conflict = vi.hoisted(() => {
+    return { on: false };
+});
+
+vi.mock("./set-aside", async (importOriginal) => {
+    const original = await importOriginal<typeof import("./set-aside")>();
+
+    return {
+        ...original,
+        patchSkillIfCurrent: async (...arguments_: Parameters<typeof original.patchSkillIfCurrent>) => {
+            if (conflict.on) {
+                throw new Error("write conflict");
+            }
+
+            return await original.patchSkillIfCurrent(...arguments_);
+        },
     };
 });
 
@@ -185,6 +205,69 @@ describe("plugin rollback and set-aside keeps", () => {
             expect(await rollBack(item)).toStrictEqual({ kept: true });
             expect(await threadOf(item.threadId)).not.toBeNull();
         });
+
+        it("is deleted by a rollback when its only shares were revoked or have lapsed", async () => {
+            const item = await made();
+
+            await run(async (context) => {
+                await context.db.insert("threadInvites", {
+                    expiresAt: Date.now() + 60_000,
+                    invitedBy: OWNER,
+                    invitedEmail: "a@example.com",
+                    inviteToken: "revoked-token",
+                    permission: "read",
+                    status: "revoked",
+                    threadId: item.threadId,
+                });
+                await context.db.insert("threadInvites", {
+                    expiresAt: Date.now() - 60_000,
+                    invitedBy: OWNER,
+                    invitedEmail: "b@example.com",
+                    inviteToken: "stale-token",
+                    permission: "read",
+                    status: "pending",
+                    threadId: item.threadId,
+                });
+                await context.db.insert("threadAccess", {
+                    expiresAt: Date.now() - 60_000,
+                    grantedAt: Date.now() - 120_000,
+                    grantedBy: OWNER,
+                    ownerId: OWNER,
+                    permission: "read",
+                    threadId: item.threadId,
+                    userId: "user-guest",
+                });
+                await context.db.insert("threadGuestLinks", {
+                    createdAt: Date.now() - 120_000,
+                    expiresAt: Date.now() - 60_000,
+                    linkHash: "expired-link-hash",
+                    threadId: item.threadId,
+                    userId: OWNER,
+                });
+            });
+
+            // Reaching the unregistered delete means no lapsed share kept the group.
+            await expect(rollBack(item)).rejects.toThrow(RE_UNREGISTERED);
+        });
+
+        it("is kept by a rollback while an invite is still pending", async () => {
+            const item = await made();
+
+            await run(
+                async (context) =>
+                    await context.db.insert("threadInvites", {
+                        expiresAt: Date.now() + 60_000,
+                        invitedBy: OWNER,
+                        invitedEmail: "a@example.com",
+                        inviteToken: "live-token",
+                        permission: "read",
+                        status: "pending",
+                        threadId: item.threadId,
+                    }),
+            );
+
+            expect(await rollBack(item)).toStrictEqual({ kept: true });
+        });
     });
 
     describe("a trigger", () => {
@@ -281,6 +364,38 @@ describe("plugin rollback and set-aside keeps", () => {
             await run(async (context) => await restoreSetAsideSkill(context, skill, undefined));
 
             expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }))).toMatchObject({ slug: "renamed" });
+        });
+
+        it("puts the link back when the guarded skill write throws a write conflict", async () => {
+            const { installId } = await install();
+            const { skillId } = await setAside({ pluginInstallId: installId });
+            const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
+            const linkId = await run(
+                async (context) =>
+                    await context.db.insert("pluginItems", {
+                        contentHash: await skillRowHash(skill),
+                        createdAt: Date.now(),
+                        entryKey: "skill:mine",
+                        installId,
+                        itemId: skillId,
+                        kind: "skill",
+                        state: "created",
+                        userId: OWNER,
+                    }),
+            );
+            const link = await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: linkId } }));
+
+            conflict.on = true;
+
+            try {
+                await expect(run(async (context) => await restoreSetAsideSkill(context, skill, link))).rejects.toThrow("write conflict");
+            } finally {
+                conflict.on = false;
+            }
+
+            const after = await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: linkId } }));
+
+            expect(after.pendingHash || "").toBe("");
         });
 
         it("restores from the row as it is now: an edit made after the caller read it stays", async () => {

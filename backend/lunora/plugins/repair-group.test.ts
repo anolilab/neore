@@ -10,7 +10,7 @@ import { registeredApi } from "../../test/registered-api";
 import { schemaWithShardedTables } from "../lib/test-schema";
 import { buildBundleMarkdown } from "../skills/bundle-format";
 import { withPluginHeader } from "./export";
-import { bodyHash } from "./logic";
+import { bodyHash, confirmationHash } from "./logic";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -94,7 +94,11 @@ const fileOf = async () => {
     });
     const contentHash = await bodyHash(body);
 
-    return { contentHash, markdown: withPluginHeader(body, { contentHash, slug: SLUG, version: "1.0.0" }) };
+    return {
+        bodyHash: contentHash,
+        contentHash: await confirmationHash(contentHash, SLUG, "1.0.0"),
+        markdown: withPluginHeader(body, { contentHash, slug: SLUG, version: "1.0.0" }),
+    };
 };
 
 describe("repair of a plugin group chat whose skill was deleted", () => {
@@ -152,9 +156,9 @@ describe("repair of a plugin group chat whose skill was deleted", () => {
 
         return file;
     };
-    const repair = async (file: { contentHash: string; markdown: string }) =>
+    const repair = async (file: { bodyHash: string; markdown: string }) =>
         await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-            contentHash: file.contentHash,
+            contentHash: file.bodyHash,
             markdown: file.markdown,
             pluginSlug: SLUG,
         } as never);

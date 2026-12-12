@@ -10,7 +10,7 @@ import { registeredApi } from "../../test/registered-api";
 import { schemaWithShardedTables } from "../lib/test-schema";
 import { buildBundleMarkdown } from "../skills/bundle-format";
 import { withPluginHeader } from "./export";
-import { LEASE_MS, bodyHash } from "./logic";
+import { LEASE_MS, bodyHash, confirmationHash } from "./logic";
 import { detachSkill, setAsideSlug, slugToRestore } from "./set-aside";
 import { restoreSetAsideBatch } from "./set-aside-settle";
 import { insertSkill } from "../skills/create-skill";
@@ -100,7 +100,11 @@ const fileOf = async (skills: [string, string][], version: string) => {
     });
     const contentHash = await bodyHash(body);
 
-    return { contentHash, markdown: withPluginHeader(body, { contentHash, slug: SLUG, version }) };
+    return {
+        bodyHash: contentHash,
+        contentHash: await confirmationHash(contentHash, SLUG, version),
+        markdown: withPluginHeader(body, { contentHash, slug: SLUG, version }),
+    };
 };
 
 const FIVE: [string, string][] = ["a", "b", "c", "d", "e"].map((key) => [key, key]);
@@ -109,7 +113,7 @@ const SWAPPED: [string, string][] = [...FIVE.slice(0, 4), ["e-two", "e"]];
 
 describe("plugin update: early removal", () => {
     let harness: ReturnType<typeof lunoraTest>;
-    let firstFile: { contentHash: string; markdown: string };
+    let firstFile: { bodyHash: string; contentHash: string; markdown: string };
 
     const as = () => harness.withIdentity({ userId: OWNER } as never);
     const run = async <T>(function_: (context: any) => Promise<T>): Promise<T> => await harness.run(async (context: any) => await function_(context));
@@ -390,7 +394,7 @@ describe("plugin update: early removal", () => {
         expect(await installRow()).toMatchObject({ partial: true, status: "needs-repair" });
 
         await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-            contentHash: next.contentHash,
+            contentHash: next.bodyHash,
             markdown: next.markdown,
             pluginSlug: SLUG,
         } as never);
@@ -431,7 +435,7 @@ describe("plugin update: early removal", () => {
         await run(async (context) => await context.db.patch("pluginInstalls", install._id, { leaseUntil: Date.now() - 1000 }));
 
         await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-            contentHash: firstFile.contentHash,
+            contentHash: firstFile.bodyHash,
             markdown: firstFile.markdown,
             pluginSlug: SLUG,
         } as never);
@@ -465,7 +469,7 @@ describe("plugin update: early removal", () => {
         expect(await installRow()).toMatchObject({ status: "needs-repair" });
 
         await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-            contentHash: next.contentHash,
+            contentHash: next.bodyHash,
             markdown: next.markdown,
             pluginSlug: SLUG,
         } as never);
@@ -637,7 +641,10 @@ describe("plugin update: early removal", () => {
         });
         const body = buildBundleMarkdown({ description: "", items: rewritten, name: "Daily brief" });
         const contentHash = await bodyHash(body);
-        const next = { contentHash, markdown: withPluginHeader(body, { contentHash, slug: SLUG, version: "1.1.0" }) };
+        const next = {
+            contentHash: await confirmationHash(contentHash, SLUG, "1.1.0"),
+            markdown: withPluginHeader(body, { contentHash, slug: SLUG, version: "1.1.0" }),
+        };
 
         const planned = await preview(next.markdown);
 

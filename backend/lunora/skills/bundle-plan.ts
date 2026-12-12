@@ -83,7 +83,7 @@ export type PlannedCreate = { create: GroupCreate; kind: "group" } | { create: S
 
 /** What the review screen shows for one item. */
 export interface PlanEntry {
-    /** A trigger's content as the file defines it, kept when a problem (a retired model, say) leaves it unplanned: an update compares it to what is installed. */
+    /** A trigger's or group chat's content as the file defines it, kept when a problem (a retired model, say) leaves it unplanned: an update compares it to what is installed. */
     draft?: PlannedCreate;
     /** `<kind>:<declared key>` (or `<kind>:<position>` in a plain bundle): how the client names an item in its selection. */
     key: string;
@@ -438,21 +438,19 @@ export const planBundle = (bundle: ParsedBundle, selected: ReadonlySet<string> |
             };
             const synthesizerKey = stored.synthesizerSkillId === undefined ? undefined : skillKeyBySlug.get(stored.synthesizerSkillId);
 
+            const create: GroupCreate = {
+                ...(stored.debateRounds !== undefined && { debateRounds: stored.debateRounds }),
+                mode: group.mode,
+                model: group.model,
+                participantKeys: group.participants.map((slug) => skillKeyBySlug.get(slug) ?? slug),
+                ...(synthesizerKey !== undefined && { synthesizerKey }),
+                title: group.title,
+            };
+
             entries.push({
                 ...base,
-                ...(problems.length === 0 && {
-                    plan: {
-                        create: {
-                            ...(stored.debateRounds !== undefined && { debateRounds: stored.debateRounds }),
-                            mode: group.mode,
-                            model: group.model,
-                            participantKeys: group.participants.map((slug) => skillKeyBySlug.get(slug)!),
-                            ...(synthesizerKey !== undefined && { synthesizerKey }),
-                            title: group.title,
-                        },
-                        kind: "group" as const,
-                    },
-                }),
+                draft: { create, kind: "group" as const },
+                ...(problems.length === 0 && { plan: { create, kind: "group" as const } }),
                 problems,
                 requires,
                 title: group.title,

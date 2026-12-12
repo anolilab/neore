@@ -10,7 +10,7 @@ import { registeredApi } from "../../test/registered-api";
 import { schemaWithShardedTables } from "../lib/test-schema";
 import { buildBundleMarkdown } from "../skills/bundle-format";
 import { withPluginHeader } from "./export";
-import { bodyHash } from "./logic";
+import { bodyHash, confirmationHash } from "./logic";
 import { UNINSTALL_BLOCKED_CODE } from "./uninstall";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
@@ -126,19 +126,22 @@ describe("plugin install action", () => {
             await expect(as().action(procedureAt("plugins_install_action", "previewPlugin"), { markdown } as never)).rejects.toThrow(
                 "Free accounts are limited",
             );
-            await expect(as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: bigHash, markdown } as never)).rejects.toThrow(
-                "Free accounts are limited",
-            );
+            await expect(
+                as().action(procedureAt("plugins_install_action", "installPlugin"), {
+                    contentHash: await confirmationHash(bigHash, "big-plugin", "1.0.0"),
+                    markdown,
+                } as never),
+            ).rejects.toThrow("Free accounts are limited");
             expect(await installs()).toHaveLength(0);
         } finally {
             account.plan = "premium";
         }
     });
 
-    it("previews the file and returns the hash of its body", async () => {
+    it("previews the file and returns a hash of its body, slug and version", async () => {
         const preview = await as().action(procedureAt("plugins_install_action", "previewPlugin"), { markdown: pluginFile(hash) } as never);
 
-        expect(preview).toMatchObject({ contentHash: hash, pluginSlug: "daily-brief", pluginVersion: "1.0.0" });
+        expect(preview).toMatchObject({ contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"), pluginSlug: "daily-brief", pluginVersion: "1.0.0" });
         expect(preview).toMatchObject({ items: [expect.objectContaining({ kind: "skill", title: "analyst" })] });
     });
 
@@ -201,7 +204,10 @@ describe("plugin install action", () => {
                 "not available for this account",
             );
             await expect(
-                as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: hash, markdown: pluginFile(hash) } as never),
+                as().action(procedureAt("plugins_install_action", "installPlugin"), {
+                    contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),
+                    markdown: pluginFile(hash),
+                } as never),
             ).rejects.toThrow("not available for this account");
             expect(await installs()).toHaveLength(0);
         } finally {
@@ -217,8 +223,29 @@ describe("plugin install action", () => {
         expect(await installs()).toHaveLength(0);
     });
 
+    it("refuses a file with the previewed body but another version or slug, and writes nothing", async () => {
+        const previewed = await as().action(procedureAt("plugins_install_action", "previewPlugin"), { markdown: pluginFile(hash) } as never);
+        const { contentHash } = previewed as { contentHash: string };
+
+        for (const header of [
+            { slug: "daily-brief", version: "9.9.9" },
+            { slug: "other-brief", version: "1.0.0" },
+        ]) {
+            await expect(
+                as().action(procedureAt("plugins_install_action", "installPlugin"), {
+                    contentHash,
+                    markdown: withPluginHeader(body(), { contentHash: hash, ...header }),
+                } as never),
+            ).rejects.toThrow("previewed");
+        }
+
+        expect(await installs()).toHaveLength(0);
+        await as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash, markdown: pluginFile(hash) } as never);
+        expect(await installs()).toHaveLength(1);
+    });
+
     it("installs a plugin once, and refuses a second install of it", async () => {
-        const args = { contentHash: hash, markdown: pluginFile(hash) };
+        const args = { contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"), markdown: pluginFile(hash) };
 
         await as().action(procedureAt("plugins_install_action", "installPlugin"), args as never);
 
@@ -255,7 +282,10 @@ describe("plugin install action", () => {
 
         try {
             await expect(
-                as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: hash, markdown: pluginFile(hash) } as never),
+                as().action(procedureAt("plugins_install_action", "installPlugin"), {
+                    contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),
+                    markdown: pluginFile(hash),
+                } as never),
             ).rejects.toThrow("finish failed");
         } finally {
             registry.set("plugins_install_steps:finishInstall", original);
@@ -287,7 +317,10 @@ describe("plugin install action", () => {
         );
 
         try {
-            await as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: hash, markdown: pluginFile(hash) } as never);
+            await as().action(procedureAt("plugins_install_action", "installPlugin"), {
+                contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),
+                markdown: pluginFile(hash),
+            } as never);
         } finally {
             registry.set("lib_claim_once:releaseKey", original);
         }
@@ -314,7 +347,10 @@ describe("plugin install action", () => {
             return () => registry.set(key, original);
         };
 
-        await as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: hash, markdown: pluginFile(hash) } as never);
+        await as().action(procedureAt("plugins_install_action", "installPlugin"), {
+            contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),
+            markdown: pluginFile(hash),
+        } as never);
 
         const restore = [wrap("chat_group_skill_index_backfill:advanceIndex", "advance"), wrap("plugins_uninstall_action:beginUninstall", "begin")];
 
@@ -343,7 +379,7 @@ describe("plugin install action", () => {
         const groupedHash = await bodyHash(withGroup);
 
         await as().action(procedureAt("plugins_install_action", "installPlugin"), {
-            contentHash: groupedHash,
+            contentHash: await confirmationHash(groupedHash, "grouped", "1.0.0"),
             markdown: withPluginHeader(withGroup, { contentHash: groupedHash, slug: "grouped", version: "1.0.0" }),
         } as never);
 
@@ -388,7 +424,7 @@ describe("plugin install action", () => {
         const groupedHash = await bodyHash(withGroup);
 
         await as().action(procedureAt("plugins_install_action", "installPlugin"), {
-            contentHash: groupedHash,
+            contentHash: await confirmationHash(groupedHash, "grouped", "1.0.0"),
             markdown: withPluginHeader(withGroup, { contentHash: groupedHash, slug: "grouped", version: "1.0.0" }),
         } as never);
 
@@ -416,7 +452,7 @@ describe("plugin install action", () => {
         const groupedHash = await bodyHash(withGroup);
 
         await as().action(procedureAt("plugins_install_action", "installPlugin"), {
-            contentHash: groupedHash,
+            contentHash: await confirmationHash(groupedHash, "grouped", "1.0.0"),
             markdown: withPluginHeader(withGroup, { contentHash: groupedHash, slug: "grouped", version: "1.0.0" }),
         } as never);
 
@@ -499,7 +535,10 @@ describe("plugin install action", () => {
 
         try {
             await expect(
-                as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: hash, markdown: pluginFile(hash) } as never),
+                as().action(procedureAt("plugins_install_action", "installPlugin"), {
+                    contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),
+                    markdown: pluginFile(hash),
+                } as never),
             ).rejects.toThrow("create exploded");
         } finally {
             registry.set("skills_create_skill:createPluginSkill", originalCreate);

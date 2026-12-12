@@ -1,7 +1,8 @@
 import { lunoraTest } from "@lunora/testing";
+import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { runInShard } from "../../lib/shard-context";
+import { ROOT_SHARD_KEY, runInShard } from "../../lib/shard-context";
 import { skillRowHash } from "../../plugins/entry-hash";
 import { createInstallRow, finishInstall, recordCreated, recordIntent } from "../../plugins/install-steps";
 import { markerFor } from "../../plugins/logic";
@@ -11,7 +12,15 @@ import schema from "../../schema";
 import { createPluginSkill } from "../../skills/create-skill";
 import { erasePersistentStreamsForUser } from "../gdpr";
 import { indexedGroupUsers, THREAD_READS_PER_LOOKUP } from "./skill-index";
-import { advanceIndex, advanceOwnerIndex, INDEX_STEPS_PER_ACTION, sweepGroupSkillIndex, THREADS_PER_STEP, walkIndexSteps } from "./skill-index-backfill";
+import {
+    advanceIndex,
+    advanceOwnerIndex,
+    INDEX_STEPS_PER_ACTION,
+    runGroupSkillIndexStep,
+    sweepGroupSkillIndex,
+    THREADS_PER_STEP,
+    walkIndexSteps,
+} from "./skill-index-backfill";
 
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
@@ -414,6 +423,63 @@ describe("the group-chat skill index", () => {
 
             expect(calls).toBe(INDEX_STEPS_PER_ACTION);
             expect(await complete()).toBe(false);
+        });
+
+        describe("a scheduled step", () => {
+            const stateOf = async () => await run(async (context) => await context.db.groupChatSkillIndex.findFirst({ where: { userId: OWNER } }));
+            const withRoutingOff = async (body: () => Promise<void>) => {
+                const workerEnv = env as Record<string, unknown>;
+
+                Object.assign(workerEnv, { ENVIRONMENT: "development", SHARD_ROUTING: "off" });
+
+                try {
+                    await body();
+                } finally {
+                    delete workerEnv.ENVIRONMENT;
+                    delete workerEnv.SHARD_ROUTING;
+                }
+            };
+
+            it("advances the index of the owner it names with shard routing off, where the job lands on the root shard", async () => {
+                await manyChats(THREADS_PER_STEP * 2 + 1);
+
+                await withRoutingOff(async () => {
+                    await runInShard(
+                        ROOT_SHARD_KEY,
+                        async () => await run(async (context) => await context.runMutation(runGroupSkillIndexStep, { cursor: null, userId: OWNER })),
+                    );
+                });
+
+                expect(await stateOf()).toMatchObject({ cursor: expect.any(String) });
+                expect(await stateOf()).not.toHaveProperty("completedAt", expect.any(Number));
+            });
+
+            it("stands down on the root shard when shard routing is on, where the owner's rows are not", async () => {
+                await manyChats(3);
+                await runInShard(
+                    ROOT_SHARD_KEY,
+                    async () => await run(async (context) => await context.runMutation(runGroupSkillIndexStep, { cursor: null, userId: OWNER })),
+                );
+
+                expect(await stateOf()).toBeNull();
+            });
+
+            it("stands down on another owner's shard", async () => {
+                await manyChats(3);
+                await runInShard(
+                    "someone-else",
+                    async () => await run(async (context) => await context.runMutation(runGroupSkillIndexStep, { cursor: null, userId: OWNER })),
+                );
+
+                expect(await stateOf()).toBeNull();
+            });
+
+            it("still walks for the shard's own owner when an older build scheduled it with no owner", async () => {
+                await manyChats(3);
+                await runInShard(OWNER, async () => await run(async (context) => await context.runMutation(runGroupSkillIndexStep, { cursor: null })));
+
+                expect(await stateOf()).toMatchObject({ completedAt: expect.any(Number) });
+            });
         });
 
         it("writes no index state on a shard that is not the owner's", async () => {

@@ -10,7 +10,7 @@ import { internalQuery } from "../_generated/server";
 import { schemaWithShardedTables } from "../lib/test-schema";
 import { buildBundleMarkdown, parseBundleMarkdown } from "../skills/bundle-format";
 import { withPluginHeader } from "./export";
-import { bodyHash } from "./logic";
+import { bodyHash, confirmationHash } from "./logic";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -92,7 +92,11 @@ const fileOf = async (slugs: string[]) => {
     });
     const contentHash = await bodyHash(body);
 
-    return { contentHash, markdown: withPluginHeader(body, { contentHash, slug: SLUG, version: "1.0.0" }) };
+    return {
+        bodyHash: contentHash,
+        contentHash: await confirmationHash(contentHash, SLUG, "1.0.0"),
+        markdown: withPluginHeader(body, { contentHash, slug: SLUG, version: "1.0.0" }),
+    };
 };
 
 describe("exporting an installed plugin", () => {
@@ -122,9 +126,10 @@ describe("exporting an installed plugin", () => {
         const contentHash = await bodyHash(body);
         const markdown = withPluginHeader(body, { contentHash, slug: "tuned-plugin", version: "1.0.0" });
 
-        await harness
-            .withIdentity({ userId: OWNER } as never)
-            .action(procedureAt("plugins_install_action", "installPlugin"), { contentHash, markdown } as never);
+        await harness.withIdentity({ userId: OWNER } as never).action(procedureAt("plugins_install_action", "installPlugin"), {
+            contentHash: await confirmationHash(contentHash, "tuned-plugin", "1.0.0"),
+            markdown,
+        } as never);
 
         const skillIds = await harness.run(async (context: any) => {
             const { page } = await context.db.skills.findMany({ where: { slug: "tuned", userId: OWNER } });

@@ -9,7 +9,7 @@ import { registeredApi } from "../../test/registered-api";
 import { schemaWithShardedTables } from "../lib/test-schema";
 import { buildBundleMarkdown } from "../skills/bundle-format";
 import { withPluginHeader } from "./export";
-import { bodyHash } from "./logic";
+import { bodyHash, confirmationHash } from "./logic";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 const limit = vi.hoisted(() => {
@@ -131,7 +131,10 @@ describe("a rate limit part-way through an install", () => {
 
     it("keeps the child made before the limit, leaves the install for repair, and repair creates the rest, including the entry never reached", async () => {
         await expect(
-            as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: hash, markdown: pluginFile(hash) } as never),
+            as().action(procedureAt("plugins_install_action", "installPlugin"), {
+                contentHash: await confirmationHash(hash, "pair", "1.0.0"),
+                markdown: pluginFile(hash),
+            } as never),
         ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS", message: expect.stringContaining("rate limit") });
 
         expect(await skillNames()).toEqual(["analyst"]);

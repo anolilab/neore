@@ -3,6 +3,7 @@
  * file again and creates the child back.
  */
 import { lunoraTest } from "@lunora/testing";
+import { isSelectableTextModel, MODEL_REGISTRY } from "@neore/ai/models";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { env as workerEnv } from "cloudflare:workers";
@@ -11,12 +12,22 @@ import { registeredApi } from "../../test/registered-api";
 import { schemaWithShardedTables } from "../lib/test-schema";
 import { buildBundleMarkdown } from "../skills/bundle-format";
 import { withPluginHeader } from "./export";
-import { bodyHash } from "./logic";
+import { triggerRowHash } from "./entry-hash";
+import { bodyHash, confirmationHash } from "./logic";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
+
+// The route table is `.global()` (D1), which the harness cannot store; routing is not under test here.
+vi.mock("../lib/shard-routes", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/shard-routes")>()),
+        deleteShardRoute: async () => undefined,
+        setShardRoute: async () => undefined,
+    };
+});
 
 const sessionFrom = vi.hoisted(() => async (context: { auth: { userId?: string | null } }) => {
     const { userId } = context.auth;
@@ -48,6 +59,7 @@ const MODULES = {
     plugins_repair_resume: async () => await import("./repair-resume"),
     skills_bundle: async () => await import("../skills/bundle"),
     skills_create_skill: async () => await import("../skills/create-skill"),
+    triggers_functions: async () => await import("../triggers/functions"),
 } as const;
 
 beforeAll(async () => {
@@ -70,6 +82,7 @@ const procedureAt = (module: keyof typeof MODULES, name: string): never => {
     return procedure as never;
 };
 
+const MODEL = MODEL_REGISTRY.find((definition) => isSelectableTextModel(definition))!.id;
 const OWNER = "owner-a";
 const ANALYST = { description: "Analyst skill", instructions: "Be the analyst.", name: "analyst", slug: "analyst" };
 
@@ -93,7 +106,10 @@ describe("repair through the action", () => {
     const run = async <T>(function_: (context: any) => Promise<T>): Promise<T> => await harness.run(async (context: any) => await function_(context));
 
     it("creates back a child that was lost, and finishes the install", async () => {
-        await as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: hash, markdown: pluginFile(hash) } as never);
+        await as().action(procedureAt("plugins_install_action", "installPlugin"), {
+            contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),
+            markdown: pluginFile(hash),
+        } as never);
 
         const install = await run(async (context) => {
             const { page } = await context.db.pluginInstalls.findMany({ where: { userId: OWNER } });
@@ -139,7 +155,10 @@ describe("repair through the action", () => {
     });
 
     it("finishes an install whose edited skill the rollback kept, and leaves the owner's edit alone", async () => {
-        await as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: hash, markdown: pluginFile(hash) } as never);
+        await as().action(procedureAt("plugins_install_action", "installPlugin"), {
+            contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),
+            markdown: pluginFile(hash),
+        } as never);
 
         const { page: installs } = await run(async (context) => await context.db.pluginInstalls.findMany({ where: { userId: OWNER } }));
         const install = installs[0];
@@ -164,7 +183,10 @@ describe("repair through the action", () => {
     });
 
     it("refuses a repair while the plugin kill switch is on", async () => {
-        await as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: hash, markdown: pluginFile(hash) } as never);
+        await as().action(procedureAt("plugins_install_action", "installPlugin"), {
+            contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),
+            markdown: pluginFile(hash),
+        } as never);
 
         const variables = workerEnv as Record<string, string | undefined>;
 
@@ -184,7 +206,10 @@ describe("repair through the action", () => {
     });
 
     it("refuses a repair with a file that is not the one the install came from", async () => {
-        await as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: hash, markdown: pluginFile(hash) } as never);
+        await as().action(procedureAt("plugins_install_action", "installPlugin"), {
+            contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),
+            markdown: pluginFile(hash),
+        } as never);
 
         await expect(
             as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
@@ -195,7 +220,10 @@ describe("repair through the action", () => {
         ).rejects.toThrow("not the file");
     });
     it("refuses a repair with a different file that names the same plugin, even with a valid hash of its own", async () => {
-        await as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: hash, markdown: pluginFile(hash) } as never);
+        await as().action(procedureAt("plugins_install_action", "installPlugin"), {
+            contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),
+            markdown: pluginFile(hash),
+        } as never);
 
         const otherBody = buildBundleMarkdown({
             description: "",
@@ -223,7 +251,10 @@ describe("repair through the action", () => {
     });
 
     it("refuses a repair whose file has the same body but another version in its header", async () => {
-        await as().action(procedureAt("plugins_install_action", "installPlugin"), { contentHash: hash, markdown: pluginFile(hash) } as never);
+        await as().action(procedureAt("plugins_install_action", "installPlugin"), {
+            contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),
+            markdown: pluginFile(hash),
+        } as never);
 
         // The body hash leaves the header out, so only the version check can tell this file from the installed one.
         const relabelled = withPluginHeader(body(), { contentHash: hash, slug: "daily-brief", version: "9.9.9" });
@@ -278,5 +309,72 @@ describe("repair through the action", () => {
 
         expect(after).toMatchObject({ status: "needs-repair" });
         expect(links.page).toEqual([expect.objectContaining({ entryKey: expect.stringContaining("t"), state: "intent" })]);
+    });
+
+    it("does not mark an install partial for an unchanged trigger whose model was retired since an update carried it forward", async () => {
+        const fileWith = (model: string) =>
+            buildBundleMarkdown({
+                description: "",
+                items: [
+                    { key: "analyst", kind: "skill", skill: ANALYST },
+                    { key: "t", kind: "trigger", trigger: { model, name: "On PR", type: "webhook" } },
+                ],
+                name: "Daily brief",
+            });
+        const live = fileWith(MODEL);
+        const liveHash = await bodyHash(live);
+
+        await as().action(procedureAt("plugins_install_action", "installPlugin"), {
+            contentHash: await confirmationHash(liveHash, "daily-brief", "1.0.0"),
+            markdown: withPluginHeader(live, { contentHash: liveHash, slug: "daily-brief", version: "1.0.0" }),
+        } as never);
+
+        // The model is retired: the file now names one the planner cannot plan, and the installed trigger still holds the file's content.
+        const retired = fileWith("no-such-model");
+        const retiredHash = await bodyHash(retired);
+        const install = await run(async (context) => {
+            const { page } = await context.db.pluginInstalls.findMany({ where: { userId: OWNER } });
+
+            return page[0];
+        });
+        const trigger = await run(async (context) => {
+            const { page } = await context.db.triggers.findMany({ where: { userId: OWNER } });
+
+            return page[0];
+        });
+
+        await run(async (context) => await context.db.patch("triggers", trigger._id, { model: "no-such-model" }));
+
+        const links = await run(async (context) => {
+            const { page } = await context.db.pluginItems.findMany({ where: { installId: install._id } });
+
+            return page;
+        });
+        const triggerLink = links.find((row: { kind: string }) => row.kind === "trigger");
+        const skillLink = links.find((row: { kind: string }) => row.kind === "skill");
+        const skill = await run(async (context) => {
+            const { page } = await context.db.skills.findMany({ where: { userId: OWNER } });
+
+            return page[0];
+        });
+        const patched = await run(async (context) => await context.db.triggers.findFirst({ where: { _id: trigger._id } }));
+
+        await run(async (context) => {
+            await context.db.patch("pluginItems", triggerLink._id, { contentHash: await triggerRowHash(patched) });
+            await context.db.delete("skills", skill._id);
+            await context.db.patch("pluginItems", skillLink._id, { state: "intent" });
+            await context.db.patch("pluginInstalls", install._id, { contentHash: retiredHash, status: "needs-repair" });
+        });
+
+        await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
+            contentHash: retiredHash,
+            markdown: withPluginHeader(retired, { contentHash: retiredHash, slug: "daily-brief", version: "1.0.0" }),
+            pluginSlug: "daily-brief",
+        } as never);
+
+        expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: install._id } }))).toMatchObject({
+            partial: false,
+            status: "installed",
+        });
     });
 });

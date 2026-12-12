@@ -12,6 +12,7 @@ const child = (extra: Partial<PreviewChild>): PreviewChild => {
         hasMessages: false,
         keptOnRemoval: false,
         kind: "group",
+        sharedPrivately: false,
         timezone: "",
         title: "Panel",
         triggerType: "",
@@ -29,6 +30,14 @@ describe("describeUpdate: a delete of a group whose key now holds another kind",
 
         expect(plan[0]?.reason).toContain("Kept and taken out of the plugin while it has messages or pins");
         // The messages can be gone before the update runs, so the delete is listed.
+        expect(replaces).toHaveLength(1);
+    });
+
+    it("says kept while the group is shared privately, and still lists it as replaced on a downgrade", () => {
+        const { plan, replaces } = describeUpdate([{ action: "delete", entryKey: "group:panel" }], skillAtGroupKey, [child({ sharedPrivately: true })], true);
+
+        expect(plan[0]?.reason).toContain("Kept and taken out of the plugin");
+        expect(plan[0]?.reason).toContain("shared");
         expect(replaces).toHaveLength(1);
     });
 

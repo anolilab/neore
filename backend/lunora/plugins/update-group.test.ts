@@ -12,7 +12,8 @@ import { buildBundleMarkdown } from "../skills/bundle-format";
 import { deleteAllForThreadIdAsync } from "../agent/threads";
 import { groupFingerprint } from "../chat/group/fingerprint";
 import { withPluginHeader } from "./export";
-import { bodyHash } from "./logic";
+import { groupRowHash } from "./entry-hash";
+import { bodyHash, confirmationHash } from "./logic";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -84,25 +85,26 @@ const OWNER = "owner-a";
 const SLUG = "daily-brief";
 const MODEL = MODEL_REGISTRY.find((definition) => isSelectableTextModel(definition))!.id;
 
-const skill = (slug: string) => {
-    return { description: `${slug} skill`, instructions: `Be the ${slug}.`, name: slug, slug };
+const skill = (slug: string, instructions = `Be the ${slug}.`) => {
+    return { description: `${slug} skill`, instructions, name: slug, slug };
 };
 
 interface GroupSpec {
     debateRounds?: number;
     mode?: "debate" | "parallel" | "round-robin" | "supervisor";
+    model?: string;
     participants: string[];
     synthesizer?: string;
     title: string;
 }
 
 /** A plugin file with the given skills and, optionally, one group chat under the key `panel`. */
-const fileOf = async (slugs: string[], group: GroupSpec | undefined, version: string) => {
+const fileOf = async (slugs: string[], group: GroupSpec | undefined, version: string, changed: Record<string, string> = {}) => {
     const body = buildBundleMarkdown({
         description: "",
         items: [
             ...slugs.map((slug) => {
-                return { key: slug, kind: "skill" as const, skill: skill(slug) };
+                return { key: slug, kind: "skill" as const, skill: skill(slug, changed[slug]) };
             }),
             ...(group
                 ? [
@@ -110,7 +112,7 @@ const fileOf = async (slugs: string[], group: GroupSpec | undefined, version: st
                           group: {
                               ...(group.debateRounds !== undefined && { debateRounds: group.debateRounds }),
                               mode: group.mode ?? ("round-robin" as const),
-                              model: MODEL,
+                              model: group.model ?? MODEL,
                               participants: group.participants,
                               ...(group.synthesizer !== undefined && { synthesizer: group.synthesizer }),
                               title: group.title,
@@ -125,7 +127,11 @@ const fileOf = async (slugs: string[], group: GroupSpec | undefined, version: st
     });
     const contentHash = await bodyHash(body);
 
-    return { contentHash, markdown: withPluginHeader(body, { contentHash, slug: SLUG, version }) };
+    return {
+        bodyHash: contentHash,
+        contentHash: await confirmationHash(contentHash, SLUG, version),
+        markdown: withPluginHeader(body, { contentHash, slug: SLUG, version }),
+    };
 };
 
 describe("plugin update with group chats", () => {
@@ -295,6 +301,53 @@ describe("plugin update with group chats", () => {
         await expectAllSame(next);
     });
 
+    it("updates another child while an unchanged group's model has been retired", async () => {
+        await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
+
+        const retired = "no-such-model";
+        const [group] = await groups();
+        const keyById = new Map([
+            [await skillIdOf("analyst"), "skill:analyst"],
+            [await skillIdOf("critic"), "skill:critic"],
+        ]);
+
+        // The model is retired: the installed group holds the file's definition, which the planner can no longer plan.
+        await run(async (context) => {
+            await context.db.patch("threads", group._id, { model: retired });
+
+            const stored = await context.db.threads.findFirst({ where: { _id: group._id } });
+            const { page } = await context.db.pluginItems.findMany({ where: { userId: OWNER } });
+            const link = page.find((row: { entryKey: string }) => row.entryKey === "group:panel");
+
+            await context.db.patch("pluginItems", link._id, {
+                contentHash: await groupRowHash(
+                    {
+                        debateRounds: stored.groupChat?.debateRounds,
+                        mode: stored.groupChat?.mode ?? "",
+                        model: stored.model ?? "",
+                        participants: stored.groupChat?.participants ?? [],
+                        synthesizerSkillId: stored.groupChat?.synthesizerSkillId,
+                        title: stored.title,
+                    },
+                    (skillId) => keyById.get(skillId),
+                ),
+            });
+        });
+
+        const next = await fileOf(["analyst", "critic"], { model: retired, participants: ["analyst", "critic"], title: "Panel" }, "1.1.0", {
+            analyst: "Be sharper.",
+        });
+
+        expect(await planOf(next)).toStrictEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ action: "update", entryKey: "skill:analyst" }),
+                expect.objectContaining({ action: "same", entryKey: "group:panel" }),
+            ]),
+        );
+        expect(await update(next)).toMatchObject({ skipped: [], version: "1.1.0" });
+        expect(await skillBySlug("analyst")).toMatchObject({ instructions: "Be sharper." });
+    });
+
     it("keeps a group the person edited, and reports it", async () => {
         await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
 
@@ -401,6 +454,25 @@ describe("plugin update with group chats", () => {
 
         expect(planned.downgrade).toBe(true);
         expect(planned.replaces.map((step) => step.entryKey)).toStrictEqual(expect.arrayContaining(["group:panel", "skill:analyst"]));
+    });
+
+    it("a downgrade that drops a privately shared empty group previews it as kept, and still lists it", async () => {
+        await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
+
+        const [before] = await groups();
+
+        await run(
+            async (context) =>
+                await context.db.insert("threadAccess", { grantedAt: 0, grantedBy: "owner-a", permission: "read", threadId: before._id, userId: "grantee" }),
+        );
+
+        const older = await fileOf(["critic"], undefined, "0.9.0");
+        const planned = (await as().action(procedureAt("plugins_update", "previewUpdate"), { markdown: older.markdown } as never)) as PreviewResult & {
+            replaces: { entryKey: string; reason?: string }[];
+        };
+        const step = planned.replaces.find((candidate) => candidate.entryKey === "group:panel");
+
+        expect(step?.reason).toContain("Kept and taken out of the plugin");
     });
 
     it("a downgrade that drops a skill another group chat names is described as removed unless a chat uses it, and lists it", async () => {
@@ -770,10 +842,10 @@ describe("plugin update with group chats", () => {
         }
 
         // The new skill was created before the group failed, so the install is kept for repair with the new file.
-        expect(await installRow()).toMatchObject({ contentHash: next.contentHash, status: "needs-repair" });
+        expect(await installRow()).toMatchObject({ contentHash: next.bodyHash, status: "needs-repair" });
 
         const repaired = await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-            contentHash: next.contentHash,
+            contentHash: next.bodyHash,
             markdown: next.markdown,
             pluginSlug: SLUG,
         } as never);

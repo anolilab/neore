@@ -356,19 +356,23 @@ export const failUpdate = internalMutation
             // A step that stopped between its row write and its link write left a pending hash: a child at the pending content is adopted, one
             // at the installed content or at the person's own edit is cleared, as repair does. A child that was adopted holds new content, so the install is partial.
             if (row.pendingHash && row.state === "created") {
-                const live = await liveHashOf(ctx, args.installId, row);
+                // A skill is read once: the row whose hash matched is the row `recordMissingRevision` checks for a later edit.
+                const skill =
+                    row.kind === "skill"
+                        ? await ctx.db.skills.findFirst({ consistency: "primary", where: { pluginMarker: markerFor(args.installId, row.entryKey) } })
+                        : null;
+                let live: string;
+
+                if (row.kind === "skill") {
+                    live = skill ? await skillRowHash(skill) : "missing";
+                } else {
+                    live = await liveHashOf(ctx, args.installId, row);
+                }
 
                 if (live === row.pendingHash) {
-                    if (row.kind === "skill") {
-                        // The rewrite's history row may have rolled back with the shard while its content patch stayed.
-                        const skill = await ctx.db.skills.findFirst({
-                            consistency: "primary",
-                            where: { pluginMarker: markerFor(args.installId, row.entryKey) },
-                        });
-
-                        if (skill) {
-                            await recordMissingRevision(ctx, skill);
-                        }
+                    // The rewrite's history row may have rolled back with the shard while its content patch stayed.
+                    if (skill) {
+                        await recordMissingRevision(ctx, skill);
                     }
 
                     await ctx.db.patch("pluginItems", row._id as Id<"pluginItems">, { contentHash: row.pendingHash, pendingHash: "" });

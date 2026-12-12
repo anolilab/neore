@@ -9,7 +9,7 @@ import { registeredApi } from "../../test/registered-api";
 import { schemaWithShardedTables } from "../lib/test-schema";
 import { buildBundleMarkdown } from "../skills/bundle-format";
 import { withPluginHeader } from "./export";
-import { bodyHash } from "./logic";
+import { bodyHash, confirmationHash } from "./logic";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 const session = vi.hoisted(() => {
@@ -94,7 +94,11 @@ const fileOf = async (skills: [string, string][], version: string) => {
     });
     const contentHash = await bodyHash(body);
 
-    return { contentHash, markdown: withPluginHeader(body, { contentHash, slug: SLUG, version }) };
+    return {
+        bodyHash: contentHash,
+        contentHash: await confirmationHash(contentHash, SLUG, version),
+        markdown: withPluginHeader(body, { contentHash, slug: SLUG, version }),
+    };
 };
 
 const FIVE: [string, string][] = ["a", "b", "c", "d", "e"].map((key) => [key, key]);
@@ -126,9 +130,9 @@ describe("repair: a skill the update set aside", () => {
         } as never);
     };
     const skillById = async (id: string) => await run(async (context) => await context.db.skills.findFirst({ where: { _id: id } }));
-    const repair = async (file: { contentHash: string; markdown: string }) =>
+    const repair = async (file: { bodyHash: string; markdown: string }) =>
         await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-            contentHash: file.contentHash,
+            contentHash: file.bodyHash,
             markdown: file.markdown,
             pluginSlug: SLUG,
         } as never);

@@ -49,7 +49,18 @@ export const restoreSetAsideSkill = async (ctx: Context, snapshot: Doc<"skills">
 
     await ctx.db.patch("pluginItems", linkId, { pendingHash: restored });
 
-    if (!(await patchSkillIfCurrent(ctx, skill, changes))) {
+    let written: boolean;
+
+    try {
+        written = await patchSkillIfCurrent(ctx, skill, changes);
+    } catch (error) {
+        // A write conflict thrown by the store: nothing was written to the skill, so the link goes back as it was.
+        await ctx.db.patch("pluginItems", linkId, { pendingHash: "" });
+
+        throw error;
+    }
+
+    if (!written) {
         // Nothing was written to the skill: the link goes back as it was.
         await ctx.db.patch("pluginItems", linkId, { pendingHash: "" });
 

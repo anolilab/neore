@@ -8,8 +8,8 @@ import { createPluginSkill } from "../skills/create-skill";
 import { skillRowHash } from "./entry-hash";
 import { createInstallRow, recordIntent } from "./install-steps";
 import { loadOwnSlugs } from "./repair-resume";
-import { assertUpdateApplicable, loadInstalledForUpdate } from "./update";
-import { markerFor } from "./logic";
+import { assertUpdateApplicable, loadInstalledForUpdate, unchangedKeys } from "./update";
+import { diffUpdate, markerFor } from "./logic";
 
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
@@ -229,6 +229,17 @@ describe("assertUpdateApplicable: the refusals the preview shares with the apply
 
         expect(() => assertUpdateApplicable(entries, [{ action: "create", entryKey: "trigger:t" }], [])).toThrow(RE_MODEL_GONE);
         expect(() => assertUpdateApplicable(entries, [{ action: "same", entryKey: "trigger:t" }], [])).not.toThrow();
+    });
+
+    it("lets an edited trigger through when the file leaves it as installed, but not when the file changed it", () => {
+        const entries = [entry({ key: "trigger:t", kind: "trigger", problems: ["The model is gone."], title: "T" })];
+        const installed = [{ contentHash: "old", currentHash: "edited", entryKey: "trigger:t", kind: "trigger" as const }];
+        const same = [{ contentHash: "old", entryKey: "trigger:t", kind: "trigger" as const }];
+        const changed = [{ contentHash: "new", entryKey: "trigger:t", kind: "trigger" as const }];
+
+        expect(() => assertUpdateApplicable(entries, diffUpdate(installed, same), [], unchangedKeys(installed, same))).not.toThrow();
+        expect(() => assertUpdateApplicable(entries, diffUpdate(installed, changed), [], unchangedKeys(installed, changed))).toThrow(RE_MODEL_GONE);
+        expect(() => assertUpdateApplicable(entries, diffUpdate(installed, same), [])).toThrow(RE_MODEL_GONE);
     });
 
     it("refuses a group chat that names a skill that is gone", () => {

@@ -10,6 +10,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { internalQuery } from "../_generated/server";
+import { threadSharedPrivately } from "../chat/group/shared";
 import { walkIndexSteps } from "../chat/group/skill-index-backfill";
 import { authAction, rateLimit } from "../lib/crpc";
 import { requirePluginFeature } from "./gate";
@@ -74,6 +75,8 @@ export const loadInstalledForUpdate = internalQuery
                         /** A rated skill: removal always keeps it, detached. */
                         keptOnRemoval: v.boolean(),
                         kind: vPluginItemKind,
+                        /** A group chat child the owner shared privately (a live invite, grant, organization share or guest link): an update that drops it keeps it. */
+                        sharedPrivately: v.boolean(),
                         timezone: v.string(),
                         /** The child's name as it is now (empty for a missing row), for the preview. */
                         title: v.string(),
@@ -162,6 +165,7 @@ export const loadInstalledForUpdate = internalQuery
             let title = link.kind === "skill" ? (skills.get(link.entryKey)?.name ?? "") : "";
             let webhookScheme = "";
             let hasMessages = false;
+            let sharedPrivately = false;
             let keptOnRemoval = false;
 
             // Ratings are the one reason `removeChild` always keeps a skill; a group chat's use is decided when the update runs.
@@ -203,6 +207,7 @@ export const loadInstalledForUpdate = internalQuery
                             .query("threadPins")
                             .withIndex("by_thread", (q) => q.eq("threadId", threadId))
                             .first()) !== null;
+                    sharedPrivately = await threadSharedPrivately(ctx, threadId);
                 }
             }
 
@@ -214,6 +219,7 @@ export const loadInstalledForUpdate = internalQuery
                 hasMessages,
                 keptOnRemoval,
                 kind: link.kind,
+                sharedPrivately,
                 timezone,
                 title,
                 triggerType,
@@ -229,7 +235,7 @@ export const previewUpdate = authAction
     .use(rateLimit("skills/bundle"))
     .output(
         v.object({
-            /** The hash of the verified body; `updatePlugin` takes it back as `contentHash`. */
+            /** The hash of the verified body, slug and version; `updatePlugin` takes it back as `contentHash`. */
             contentHash: v.string(),
             downgrade: v.boolean(),
             generation: v.number(),
@@ -248,7 +254,7 @@ export const previewUpdate = authAction
 
         requirePluginFeature(ctx.user.userId, "plugins");
 
-        const { hash, header } = await checkPluginFile(args.markdown);
+        const { confirmHash, header } = await checkPluginFile(args.markdown);
         const installed = await ctx.runQuery(internal.plugins.update.loadInstalledForUpdate, {
             pluginSlug: header.slug,
             userId: ctx.user.userId,
@@ -277,12 +283,12 @@ export const previewUpdate = authAction
         );
         const plan: { action: UpdateAction; entryKey: string }[] = diffUpdate(installed.children, incoming);
 
-        assertUpdateApplicable(entries, plan, installed.skillIds);
+        assertUpdateApplicable(entries, plan, installed.skillIds, unchangedKeys(installed.children, incoming));
         const downgrade = isDowngrade(installed.version, header.version);
         const described = describeUpdate(plan, entries, installed.children, downgrade);
 
         return {
-            contentHash: hash,
+            contentHash: confirmHash,
             downgrade,
             generation: installed.generation,
             installedVersion: installed.version,
@@ -293,6 +299,16 @@ export const previewUpdate = authAction
         };
     });
 
+/** The entry keys whose file entry still hashes as the installed link does: the file leaves them as they are. */
+export const unchangedKeys = (
+    children: ReadonlyArray<{ contentHash: string; entryKey: string }>,
+    incoming: ReadonlyArray<{ contentHash: string; entryKey: string }>,
+): Set<string> => {
+    const installedHash = new Map(children.map((child) => [child.entryKey, child.contentHash] as const));
+
+    return new Set(incoming.filter((entry) => installedHash.get(entry.entryKey) === entry.contentHash).map((entry) => entry.entryKey));
+};
+
 /**
  * The refusals an update makes before it writes anything, shared by the preview and the apply so the preview never promises what
  * the apply would refuse: an entry that cannot be planned, a group chat naming a skill that is gone, and a new item the planner blocked.
@@ -301,13 +317,14 @@ export const assertUpdateApplicable = (
     entries: ReadonlyArray<PlanEntry>,
     plan: ReadonlyArray<{ action: UpdateAction; entryKey: string }>,
     skillIds: ReadonlyArray<{ entryKey: string }>,
+    unchanged: ReadonlySet<string> = new Set(),
 ): void => {
     // An entry that cannot be planned (a trigger whose model is gone, for instance) has no content: any step but "same" for it would be
-    // skipped while the new version is recorded.
+    // skipped while the new version is recorded. An edited one whose file entry is as installed is left alone either way.
     const unplanned = plan.filter((step) => {
         const entry = entries.find((candidate) => candidate.key === step.entryKey);
 
-        return step.action !== "same" && entry !== undefined && entry.plan === undefined;
+        return step.action !== "same" && !(step.action === "keep-edited" && unchanged.has(step.entryKey)) && entry !== undefined && entry.plan === undefined;
     });
 
     if (unplanned.length > 0) {
@@ -400,9 +417,9 @@ export const updatePlugin = authAction
 
         requirePluginFeature(ctx.user.userId, "plugins");
 
-        const { hash, header } = await checkPluginFile(args.markdown);
+        const { confirmHash, hash, header } = await checkPluginFile(args.markdown);
 
-        if (hash !== args.contentHash) {
+        if (confirmHash !== args.contentHash) {
             throw new LunoraError("BAD_REQUEST", "The file is not the one that was previewed. Preview it again before updating.");
         }
 
@@ -443,7 +460,7 @@ export const updatePlugin = authAction
         );
         const plan = diffUpdate(installed.children, incoming);
 
-        assertUpdateApplicable(entries, plan, installed.skillIds);
+        assertUpdateApplicable(entries, plan, installed.skillIds, unchangedKeys(installed.children, incoming));
 
         const createKeys = new Set(plan.filter((step) => step.action === "create").map((step) => step.entryKey));
 
