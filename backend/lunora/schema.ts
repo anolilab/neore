@@ -1016,6 +1016,9 @@ export const schema = defineSchema({
         alertPending: v.optional(v.boolean()),
         // The desktop app's version, as the page relayed it beside the last manifest. Unsigned and display-only.
         appVersion: v.optional(v.string()),
+        // The computer's own switch for sharing account guidance with its agents, from the signed manifest (`acpContext`);
+        // unset until a build that reports it has sent one. Read through `isContextCapable`, never on its own.
+        contextPush: v.optional(v.boolean()),
         createdAt: v.number(),
         encryptedSecret: v.optional(v.string()),
         // The wire protocol the computer's signed manifest reported (`MIN_DEVICE_PROTOCOL`); unset until a build that reports it has sent one.

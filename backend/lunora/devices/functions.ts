@@ -198,6 +198,7 @@ export const listDevices = authQuery
                 updateRequired: isDeviceOutdated(device),
                 ...(device.acpOffers !== undefined && device.acpOffers.length > 0 && { acpOffers: device.acpOffers }),
                 ...(device.appVersion !== undefined && { appVersion: device.appVersion }),
+                ...(device.contextPush !== undefined && { contextPush: device.contextPush }),
                 ...(device.lastSeenAt !== undefined && { lastSeenAt: device.lastSeenAt }),
                 ...(device.projectIds !== undefined && {
                     projectIds: device.projectIds.filter((id) => liveProjects.has(id)),
@@ -395,6 +396,9 @@ const parseProtocol = (value: unknown): number | undefined => {
     return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 1000 ? value : 0;
 };
 
+/** The computer's switch for sharing guidance with its agents: a non-boolean (or an absent key) is dropped, never read as on. */
+const parseAcpContext = (value: unknown): boolean | undefined => (typeof value === "boolean" ? value : undefined);
+
 /**
  * Stores the device's tool list. The manifest is SIGNED by the device's Rust
  * core, must be fresh and newer than the stored one (no rollback to an older
@@ -449,6 +453,7 @@ export const updateDeviceManifest = authMutation
 
         // Signed with the rest: a computer that predates the field reports none, which is not "outdated".
         const protocol = parseProtocol(manifest.protocol);
+        const contextPush = parseAcpContext(manifest.acpContext);
         // Not covered by the signature: display-only, so a value that is not shaped like a version is ignored, never an error.
         const appVersion = args.appVersion !== undefined && isAppVersion(args.appVersion) ? args.appVersion : undefined;
 
@@ -456,6 +461,8 @@ export const updateDeviceManifest = authMutation
         // The app version is left out of the patch when none was reported, so the stored one stays.
         await patchRow(ctx.db, "devices", device, {
             acpOffers: offers,
+            // Like the protocol, `undefined` clears it: a manifest that stops reporting the switch is not still "on".
+            contextPush,
             hostProtocol: protocol,
             lastSeenAt: now,
             manifest: tools,

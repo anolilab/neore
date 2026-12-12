@@ -3,6 +3,7 @@
  * enforces its own copies of the size caps; the backend re-applies them and
  * never trusts the device's own count.
  */
+import { HOST_CONTEXT_MAX_BYTES } from "../../acp/lib/constants";
 
 /** A device is online while its last heartbeat is younger than this (the page beats every 30 s). */
 export const DEVICE_ONLINE_WINDOW_MS = 75_000;
@@ -68,6 +69,13 @@ export const MAX_DEVICE_OUTPUT_BYTES = 64 * 1024;
 /** A call's JSON input. */
 export const MAX_DEVICE_INPUT_BYTES = 32 * 1024;
 
+/**
+ * An `acp_send` that carries a `context` (the account's guidance for the agent) to a computer that takes one may be this large:
+ * the person's prompt and handoff keep the base cap's room, the context adds its own. Any other call, a send without a
+ * context and a send to a computer that does not take one stay at {@link MAX_DEVICE_INPUT_BYTES}.
+ */
+export const MAX_ACP_SEND_INPUT_BYTES = MAX_DEVICE_INPUT_BYTES + HOST_CONTEXT_MAX_BYTES;
+
 /** Manifest caps. */
 export const MAX_MANIFEST_TOOLS = 64;
 export const MAX_MANIFEST_DESCRIPTION_CHARS = 2000;
@@ -81,6 +89,13 @@ export const MAX_MANIFEST_BYTES = 256 * 1024;
  * `constants.test.ts` pins it at or below the Rust constant.
  */
 export const MIN_DEVICE_PROTOCOL = 3;
+
+/**
+ * The first protocol whose `acp_send` takes a `context`. Unlike {@link MIN_DEVICE_PROTOCOL}, a manifest that reports none is
+ * NOT capable: an older build accepts the call and drops the unknown key silently. `constants.test.ts` pins it at or below the
+ * Rust constant.
+ */
+export const MIN_CONTEXT_PROTOCOL = 4;
 
 /** A signed manifest or result older (or further ahead) than this is refused. */
 export const DEVICE_SIGNATURE_WINDOW_MS = 10 * 60_000;

@@ -34,10 +34,10 @@ const internals = await import("./internal");
 const { signDevicePayload, verifyDevicePayload } = await import("./lib/signing");
 const gdpr = await import("./gdpr");
 const { PAIRING_REVOCATION_RETENTION_MS, PAIRING_REVOKED_CODE } = await import("./lib/constants");
-const { MAX_DEVICES_PER_USER, MAX_OPEN_CALLS_PER_DEVICE, MIN_DEVICE_PROTOCOL } = await import("./lib/constants");
+const { MAX_DEVICES_PER_USER, MAX_OPEN_CALLS_PER_DEVICE, MIN_CONTEXT_PROTOCOL, MIN_DEVICE_PROTOCOL } = await import("./lib/constants");
 const { createAcpCall } = await import("./lib/acp-call");
 const { ACP_CLAIM_WINDOW_MS, DEVICE_CLAIM_WINDOW_MS } = await import("./lib/constants");
-const { claimWindowMs, isAcpTool, OPEN_CALL_PAGE } = await import("./lib/state");
+const { claimWindowMs, isAcpTool, isContextCapable, OPEN_CALL_PAGE } = await import("./lib/state");
 const { isDeviceInScope } = await import("./lib/scope");
 const { MACHINE_CLEAR_BATCH } = await import("../projects/machine-location");
 
@@ -446,6 +446,72 @@ describe("a computer too old for the backend", () => {
         await send(Date.now(), {});
         expect(updateRequiredOf(await listed(ownerId), deviceId)).toBe(false);
         expect(await createCall({ deviceId, threadId, userId: ownerId })).toHaveProperty("callId");
+    });
+});
+
+describe("a computer's switch for sharing guidance with its agents", () => {
+    const report = async (deviceId: string, secret: string, issuedAt: number, extra: Record<string, unknown>) =>
+        await as(ownerId).mutation(functions.updateDeviceManifest as never, (await signManifest(deviceId, secret, issuedAt, extra)) as never);
+    const stored = async (deviceId: string) =>
+        (await harness.run(async (ctx: any) => await ctx.db.devices.findFirst({ where: { _id: deviceId } }))) as {
+            contextPush?: boolean;
+            hostProtocol?: number;
+        };
+    const listedPush = async (deviceId: string) =>
+        ((await as(ownerId).query(functions.listDevices as never, {} as never)) as { _id: string; contextPush?: boolean }[]).find(
+            (device) => device._id === deviceId,
+        )?.contextPush;
+
+    it("stores the signed switch, on or off, and shows it in the device list", async () => {
+        const { deviceId, secret } = await register(ownerId);
+
+        await report(deviceId, secret, Date.now() - 2000, { acpContext: true, protocol: MIN_CONTEXT_PROTOCOL });
+        const on = await stored(deviceId);
+
+        expect(on.contextPush).toBe(true);
+        expect(await listedPush(deviceId)).toBe(true);
+        expect(isContextCapable(on)).toBe(true);
+
+        await report(deviceId, secret, Date.now(), { acpContext: false, protocol: MIN_CONTEXT_PROTOCOL });
+
+        const off = await stored(deviceId);
+
+        expect(off.contextPush).toBe(false);
+        expect(await listedPush(deviceId)).toBe(false);
+        expect(isContextCapable(off)).toBe(false);
+    });
+
+    it("drops a value that is not a boolean, and a later manifest that stops reporting it clears the old one", async () => {
+        const { deviceId, secret } = await register(ownerId);
+
+        await report(deviceId, secret, Date.now() - 3000, { acpContext: true, protocol: MIN_CONTEXT_PROTOCOL });
+
+        for (const [index, value] of ["true", 1, null, {}, []].entries()) {
+            await report(deviceId, secret, Date.now() - 2000 + index, { acpContext: value, protocol: MIN_CONTEXT_PROTOCOL });
+
+            const row = await stored(deviceId);
+
+            expect(row.contextPush, JSON.stringify(value)).toBeUndefined();
+            expect(isContextCapable(row), JSON.stringify(value)).toBe(false);
+        }
+
+        await report(deviceId, secret, Date.now() - 1000, { acpContext: true, protocol: MIN_CONTEXT_PROTOCOL });
+        await report(deviceId, secret, Date.now(), { protocol: MIN_CONTEXT_PROTOCOL });
+
+        const cleared = await stored(deviceId);
+
+        expect(cleared.contextPush).toBeUndefined();
+        expect(await listedPush(deviceId)).toBeUndefined();
+    });
+
+    it("is not capable on a build that reports the switch without a protocol that knows the key", async () => {
+        const { deviceId, secret } = await register(ownerId);
+
+        await report(deviceId, secret, Date.now() - 1000, { acpContext: true });
+        expect(isContextCapable(await stored(deviceId))).toBe(false);
+
+        await report(deviceId, secret, Date.now(), { acpContext: true, protocol: MIN_CONTEXT_PROTOCOL - 1 });
+        expect(isContextCapable(await stored(deviceId))).toBe(false);
     });
 });
 

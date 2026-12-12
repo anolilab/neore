@@ -8,13 +8,14 @@
  * Unlike the others, a cancel is not held back for an offline device: it waits for the claim window and then
  * expires like any unclaimed call, and a host that comes back within it stops the turn.
  */
-import type { Id } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
 import { decryptKey } from "../../lib/encryption";
 import {
     ACP_CLAIM_WINDOW_MS,
     DEVICE_CALL_DEADLINE_MS,
+    MAX_ACP_SEND_INPUT_BYTES,
     MAX_DEVICE_INPUT_BYTES,
     MAX_OPEN_ACP_CALLS_PER_DEVICE,
     MAX_OPEN_ACP_CANCELS_PER_DEVICE,
@@ -22,7 +23,7 @@ import {
     MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE,
 } from "./constants";
 import { signDevicePayload, utf8Length } from "./signing";
-import { countOpenCalls, isAcpTool, isDeviceOnline, isDeviceOutdated } from "./state";
+import { countOpenCalls, isAcpTool, isContextCapable, isDeviceOnline, isDeviceOutdated } from "./state";
 import type { DeviceTaintSource } from "./taint";
 import { mergeTaint } from "./taint";
 
@@ -50,6 +51,14 @@ const openBudgetOf = (kind: AcpCallKind): number => {
         }
     }
 };
+
+/**
+ * The most JSON input a call may carry: only an `acp_send` that names a `context` to a computer that takes one
+ * ({@link isContextCapable}) gets the room for it. A computer that reported protocol 3, or none, or has the switch off keeps
+ * {@link MAX_DEVICE_INPUT_BYTES}, as does every send without a context.
+ */
+const inputCapOf = (kind: AcpCallKind, input: Record<string, boolean | string>, device: Doc<"devices">): number =>
+    kind === "acp_send" && Object.hasOwn(input, "context") && isContextCapable(device) ? MAX_ACP_SEND_INPUT_BYTES : MAX_DEVICE_INPUT_BYTES;
 
 export const createAcpCall = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
@@ -86,7 +95,7 @@ export const createAcpCall = async (
 
     const input = JSON.stringify(args.input);
 
-    if (utf8Length(input) > MAX_DEVICE_INPUT_BYTES) {
+    if (utf8Length(input) > inputCapOf(kind, args.input, device)) {
         return { error: "input_too_large" };
     }
 
