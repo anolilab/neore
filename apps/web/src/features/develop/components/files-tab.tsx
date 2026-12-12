@@ -286,7 +286,8 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
     const reviewable = isHostCapabilityAvailable(context.capabilities, "review.lineComments");
     // The viewed mark is about the diff this row shows: while it is an earlier head's or another base branch's, a mark could name changes
     // the reviewer has not seen. The state already known stays readable.
-    const comparisonCurrent = context.patchSha === context.headSha && context.patchBase === context.baseBranch && context.patchBaseSha === context.baseSha;
+    const comparisonCurrent =
+        !context.stale && context.patchSha === context.headSha && context.patchBase === context.baseBranch && context.patchBaseSha === context.baseSha;
 
     return (
         <li className="border-border/50 border-b last:border-b-0" ref={row}>
@@ -561,7 +562,7 @@ const FilesTabContent = ({
     // kept apart, with the revision it was written on, until it is saved or discarded. Not judged while the pages are still arriving.
     const hostsDiff = new Set(listed.flatMap((file) => (showDiff && reviewable && file.patch !== null ? [file.path] : [])));
     // A listing that stopped on a failed page is no proof that a file has no diff: it is judged only when every page is in.
-    const incomplete = failure !== undefined || hasNextPage || isFetchingNextPage;
+    const incomplete = files.data === undefined || failure !== undefined || hasNextPage || isFetchingNextPage;
     const unhosted = incomplete ? NONE : newComments.filter((comment) => !hostsDiff.has(comment.path));
     // Only while pages are still arriving is the judgement held back: once the listing has stopped (even on a failed page) a comment
     // whose file it does not show is offered apart, though it is not detached for good until the listing is complete.
@@ -660,7 +661,7 @@ const FilesTabContent = ({
             {/* A push moved the head: the list kept on screen is the earlier revision's, until the new one has loaded. */}
             {(patchSha !== headSha || patchBase !== baseBranch || patchBaseSha !== baseSha) && (
                 <p className="text-muted-foreground font-mono text-xs" role="note">
-                    {files.isFetching || hasNextPage
+                    {files.isFetching || (hasNextPage && !failure)
                         ? t`An earlier revision is shown while the latest loads…`
                         : t`An earlier revision is shown; the latest could not be loaded.`}
                 </p>

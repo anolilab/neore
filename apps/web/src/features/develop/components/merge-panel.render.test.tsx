@@ -60,7 +60,6 @@ vi.mock("../lib/use-review-messages", () => {
     };
 });
 
-const NOTHING_MERGED = /may be out of date, so nothing was merged/u;
 const UNKNOWN_METHODS = /does not show which ways of merging/u;
 const NATIVE = { degradation: "none", supported: true };
 const capabilities = { groups: { merge: { auto: NATIVE, now: NATIVE } } } as never;
@@ -113,18 +112,23 @@ describe("MergePanel with no merge method allowed", () => {
         await vi.waitFor(() => expect(autoMerge.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ enabled: false })));
     });
 
-    it("refuses to act when the page went stale after the confirmation dialog opened", () => {
+    it("closes a confirmation that was open when the page went stale, and does not open it again when it is fresh again", () => {
         ready({ autoMergeEnabled: true });
         autoMerge.mutateAsync.mockClear();
 
         const view = render(panel(false));
 
         fireEvent.click(screen.getByRole("button", { name: "Turn off auto-merge" }));
+        expect(screen.getByRole("button", { name: "confirm:Turn off" })).toBeTruthy();
+
         // A refresh was refused while the dialog was open.
         view.rerender(panel(true));
-        fireEvent.click(screen.getByRole("button", { name: "confirm:Turn off" }));
 
+        expect(screen.queryByRole("button", { name: "confirm:Turn off" })).toBeNull();
+
+        view.rerender(panel(false));
+
+        expect(screen.queryByRole("button", { name: "confirm:Turn off" })).toBeNull();
         expect(autoMerge.mutateAsync).not.toHaveBeenCalled();
-        expect(screen.getByText(NOTHING_MERGED)).toBeTruthy();
     });
 });

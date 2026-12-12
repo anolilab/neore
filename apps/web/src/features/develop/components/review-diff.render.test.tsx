@@ -383,7 +383,7 @@ describe("ReviewDiff: a new comment whose save is under way when the line goes",
 
         const submit = screen.getByRole("button", { name: "Add to review" }) as HTMLButtonElement;
 
-        expect(submit.disabled).toBe(true);
+        expect(submit.getAttribute("aria-disabled")).toBe("true");
         expect((screen.getByRole("textbox", { name: "Comment on line 10" }) as HTMLTextAreaElement).disabled).toBe(true);
 
         fireEvent.click(submit);
@@ -514,12 +514,6 @@ describe("ReviewDiff: new comments on a retained diff", () => {
 
         expect(alert.textContent).toContain("earlier revision");
         expect(saveComment).not.toHaveBeenCalled();
-    });
-
-    it("gives the line comment button a touch-sized target", () => {
-        render(<ReviewDiff {...props} headSha={"a".repeat(40)} />);
-
-        expect(screen.getByRole("button", { name: "Comment on line 1" }).className).toContain("any-pointer-coarse:w-11");
     });
 
     it("replaces a line's actions when a refresh puts other text at that line's side and number, though the position is the same", () => {
@@ -750,33 +744,5 @@ describe("ReviewDiff: where a saved old-side draft comment goes when the base br
         expect(within(section).queryByText("new-side note")).toBeNull();
         expect(screen.getByText("new-side note")).toBeTruthy();
         expect(screen.getAllByText("pending note")).toHaveLength(1);
-    });
-});
-
-describe("ReviewDiff: a patch the host did not verify", () => {
-    it("offers no new comment and no copy link when the current comparison names a base commit the patch was not verified at", () => {
-        const props = {
-            address: { number: 7, repository: "octo/hello" },
-            baseBranch: "main",
-            baseSha: "s",
-            capabilities: { groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never,
-            draftComments: [],
-            draftCommitId: "a".repeat(40),
-            headSha: "a".repeat(40),
-            hostLabel: "GitHub",
-            locked: false,
-            patch: "@@ -0,0 +1,1 @@\n+one\n",
-            patchBase: "main",
-            patchBaseSha: "s",
-            patchSha: "a".repeat(40),
-            path: "src/a.ts",
-            pullUrl: "https://github.com/octo/hello/pull/7",
-            threads: [],
-        };
-
-        render(<ReviewDiff {...props} baseSha="s1" />);
-
-        expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
-        expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
     });
 });

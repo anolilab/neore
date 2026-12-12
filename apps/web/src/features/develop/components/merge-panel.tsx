@@ -87,6 +87,11 @@ const MergePanel = ({
     };
     const busy = actions.merge.isPending || actions.autoMerge.isPending || stale;
 
+    // A confirmation that was open when the page went stale is closed, and is not opened again by a later refresh: it is asked for anew.
+    if (stale && pending !== null) {
+        setPending(null);
+    }
+
     const run = async () => {
         const action = pending;
 

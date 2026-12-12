@@ -2,7 +2,7 @@ import { api } from "@neore/backend/api";
 import type { InboxSection } from "@neore/backend/source-control/types";
 import { LIVE_META_KEY } from "@neore/client-runtime";
 import { keepPreviousData, skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { createLunoraActionQueryOptions, useAction, useCRPC, useLunora } from "@/lib/lunora/crpc";
@@ -199,6 +199,9 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
     const deniedHere = denied?.owner === owner;
     // A coded denial leaves the read with nothing a later read could mistake for a listing, and it is not asked again until Try again.
     const keyText = JSON.stringify(queryKey);
+    const keyForRead = keyText;
+    // The comparison the first page of the read in progress was read at, for the key it belongs to.
+    const firstRead = useRef<{ baseBranch: string; baseSha: string | undefined; headSha: string; key: string } | undefined>(undefined);
     const awaitingRetry = deniedHere && denied.thrown && denied.key === keyText;
     // eslint-disable-next-line @tanstack/query/exhaustive-deps -- `queryKey` is the one key built above, and the function reads it for the cached first page
     const query = useInfiniteQuery({
@@ -220,16 +223,20 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
             }
 
             // Pages of different comparisons are never combined: a later page that is not the first page's comparison starts the read over.
-            // Only a successful page is held to this: a refusal names no comparison, and goes to the failure handling as it is.
-            const first = queryClient.getQueryData<{ pages: { baseBranch?: string; baseSha?: string; headSha?: string }[] }>(queryKey)?.pages[0];
+            // The first page is the one of this read (not the cache's, which still holds the previous list while a refetch runs). Only a
+            // successful page is held to this: a refusal names no comparison, and goes to the failure handling as it is.
+            if (page.status === "ok") {
+                const mine = { baseBranch: stamped.baseBranch, baseSha: stamped.baseSha, headSha: stamped.headSha };
 
-            if (
-                page.status === "ok" &&
-                pageParam > 1 &&
-                first !== undefined &&
-                (first.headSha !== stamped.headSha || first.baseBranch !== stamped.baseBranch || first.baseSha !== stamped.baseSha)
-            ) {
-                throw new ComparisonChangedError();
+                if (pageParam === 1 || firstRead.current?.key !== keyForRead) {
+                    firstRead.current = { key: keyForRead, ...mine };
+                } else if (
+                    firstRead.current.headSha !== mine.headSha ||
+                    firstRead.current.baseBranch !== mine.baseBranch ||
+                    firstRead.current.baseSha !== mine.baseSha
+                ) {
+                    throw new ComparisonChangedError();
+                }
             }
 
             return stamped;

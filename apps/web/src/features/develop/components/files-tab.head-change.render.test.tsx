@@ -383,6 +383,67 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
     });
 
+    it("keeps the viewed mark off while the pull request on screen is stale, though head and base match", async () => {
+        viewed.on = true;
+        setViewed.mockResolvedValue({ status: "ok" });
+        getFiles.mockResolvedValueOnce(read([file]));
+        asked.head = HEAD_A;
+        asked.base = "main";
+
+        const client = new QueryClient();
+        const view = (isStale: boolean) => (
+            <QueryClientProvider client={client}>
+                <FilesTab
+                    address={{ number: 7, repository: "octo/hello" }}
+                    baseBranch="main"
+                    baseSha="s"
+                    capabilities={
+                        {
+                            groups: {
+                                review: { lineComments: { degradation: "none", supported: true }, viewedMarks: { degradation: "none", supported: true } },
+                            },
+                        } as never
+                    }
+                    fileCount={1}
+                    fileLimit={3000}
+                    headSha={HEAD_A}
+                    hostLabel="GitHub"
+                    leftOut={0}
+                    pullUrl={PULL}
+                    showDiff
+                    stale={isStale}
+                />
+            </QueryClientProvider>
+        );
+        const { rerender } = render(view(false));
+
+        const checkbox = await screen.findByRole("checkbox", { name: "Viewed" });
+
+        expect(checkbox.getAttribute("aria-disabled")).not.toBe("true");
+
+        rerender(view(true));
+        fireEvent.click(screen.getByRole("checkbox", { name: "Viewed" }));
+
+        expect(screen.getByRole("checkbox", { name: "Viewed" }).getAttribute("aria-disabled")).toBe("true");
+        expect(setViewed).not.toHaveBeenCalled();
+    });
+
+    it("says the latest could not be loaded, not that it loads, when page one is another comparison and page two throws", async () => {
+        getFiles.mockResolvedValueOnce(read([file]));
+
+        const { rerenderAt } = await openOnHeadA();
+
+        // Page one of the new head's read names another comparison; the second page fails.
+        getFiles
+            .mockResolvedValueOnce({ ...read([file], true, 1), comparison: { baseBranch: "main", baseSha: "s", headSha: "z".repeat(40) } })
+            .mockRejectedValueOnce(new Error("page 2 failed"));
+        rerenderAt(HEAD_B);
+        await screen.findByRole("button", { name: "Try again" });
+
+        expect(screen.queryByText(EARLIER_REVISION)).toBeNull();
+        expect(screen.getByText("An earlier revision is shown; the latest could not be loaded.")).toBeTruthy();
+    });
+
     it("keeps the viewed mark off, and unwritten, while the patch on screen was compared with another base branch, and on again once the new one is in", async () => {
         const second: { resolve?: (value: unknown) => void } = {};
 
@@ -580,7 +641,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             await screen.findByRole("region", { name: EARLIER_REVISION_LIST });
 
             expect((screen.getByLabelText("Edit comment") as HTMLTextAreaElement).disabled).toBe(true);
-            expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+            expect(screen.getByRole("button", { name: "Save" }).getAttribute("aria-disabled")).toBe("true");
             expect(saveComment).toHaveBeenCalledTimes(1);
 
             await act(async () => {
@@ -849,7 +910,8 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             screen.getByRole("textbox").focus();
             fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
             // The reviewer clicks on plain content while the save runs: focus goes to the page.
-            screen.getByRole("textbox").blur();
+            // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+            (document.activeElement as HTMLElement).blur();
             await act(async () => {
                 await Promise.resolve();
             });
@@ -857,6 +919,20 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             expect(screen.queryByRole("textbox")).toBeNull();
             // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
             expect(document.activeElement).toBe(document.body);
+        });
+
+        it("keeps the comment on its line, not apart, when the new read starts with no listing yet and then loads", async () => {
+            const { rerenderAt } = await typeOnHeadA();
+
+            // The new head is denied, then the retry is read from scratch: for a moment there is no listing at all.
+            getFiles.mockResolvedValueOnce({ status: "forbidden" });
+            rerenderAt(HEAD_B);
+            await screen.findByRole("button", { name: "Try again" });
+            getFiles.mockResolvedValueOnce(read([file]));
+            fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+            fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
+
+            expect(screen.queryByText(FALLBACK_NOTE)).toBeNull();
         });
 
         it("does not let a review row with no comments in it fix the review to the earlier revision", async () => {

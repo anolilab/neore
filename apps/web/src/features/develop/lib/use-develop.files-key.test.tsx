@@ -563,4 +563,30 @@ describe("usePullRequestFiles", () => {
         expect(getFiles).toHaveBeenCalledTimes(2);
         expect(result.current.data).toBeUndefined();
     });
+
+    it("accepts a second page read at the new head when the cache still holds the earlier head's first page", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ ...page("old.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) } })
+            .mockResolvedValueOnce({ ...page("one.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "b".repeat(40) }, hasMore: true })
+            .mockResolvedValueOnce({ ...page("two.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "b".repeat(40) }, page: 2 });
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { rerender, result } = renderHook(({ headSha }: { headSha: string }) => usePullRequestFiles(address, headSha, "main", true, "s"), {
+            initialProps: { headSha: "a".repeat(40) },
+            wrapper,
+        });
+
+        await waitFor(() => expect(result.current.loadedHeadSha).toBe("a".repeat(40)));
+        rerender({ headSha: "b".repeat(40) });
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+
+        // No restart: three reads in all, the second page was accepted.
+        expect(getFiles).toHaveBeenCalledTimes(3);
+        expect(result.current.failure).toBeUndefined();
+    });
 });

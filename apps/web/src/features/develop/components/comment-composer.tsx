@@ -56,6 +56,15 @@ export const ComposerForm = ({
         latest.current = { onRelease, takeFocus };
     });
 
+    // A save that starts disables the text area: focus held there goes to Save, which stays focusable while it is disabled.
+    useLayoutEffect(() => {
+        const field = form.current?.querySelector("textarea") ?? null;
+
+        if (pending && field !== null && document.activeElement === field) {
+            form.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
+        }
+    }, [pending]);
+
     // Layout effects, not passive ones: when a box is replaced by another, the old one's cleanup runs before the new one's
     // effect, and its controls are still attached then, so "which one held focus" can still be read.
     useLayoutEffect(() => {
@@ -118,10 +127,10 @@ export const ComposerForm = ({
                 </p>
             )}
             <div className="flex gap-2">
-                <Button disabled={pending || body.trim() === ""} size="sm" type="submit">
+                <Button disabled={pending || body.trim() === ""} focusableWhenDisabled size="sm" type="submit">
                     {submitLabel}
                 </Button>
-                <Button disabled={pending} onClick={onCancel} size="sm" type="button" variant="ghost">
+                <Button disabled={pending} focusableWhenDisabled onClick={onCancel} size="sm" type="button" variant="ghost">
                     {t`Cancel`}
                 </Button>
             </div>
