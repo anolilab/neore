@@ -350,10 +350,11 @@ export class ServerAgents {
             sleepLock: options.sleepLock,
             spawn: options.remote.spawner(deviceId),
         });
+        const { guidanceEpoch } = options;
         const early = new EarlySends({
             contextAllowed: () => options.contextAllowed(deviceId),
             finished: options.finished,
-            ...options.guidanceEpoch !== undefined && { guidanceEpoch: () => options.guidanceEpoch?.(deviceId) as number },
+            ...guidanceEpoch !== undefined && { guidanceEpoch: () => guidanceEpoch(deviceId) },
             log: options.log,
             observer: poster,
             send: (sessionId, text, turnId, context) => {
