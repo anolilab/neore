@@ -1137,7 +1137,7 @@ describe("ComposerInput send and next thread", () => {
         const textbox = document.createElement("textarea");
 
         pane.dataset.paneThreadId = "thread-c";
-        parkedButton.setAttribute("data-pane-focus", "");
+        parkedButton.dataset.paneFocus = "";
         textbox.setAttribute("role", "textbox");
         pane.appendChild(parkedButton);
         document.body.appendChild(pane);
@@ -1159,6 +1159,40 @@ describe("ComposerInput send and next thread", () => {
             expect(document.activeElement).toBe(textbox);
         } finally {
             pane.remove();
+            vi.useRealTimers();
+        }
+    });
+
+    it("moves focus to the Unlock button when the destination is a locked chat, which has no composer", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        vi.useFakeTimers();
+
+        const area = document.createElement("div");
+        const unlock = document.createElement("button");
+
+        area.dataset.focusArea = "thread";
+        unlock.dataset.focusFallback = "";
+        area.appendChild(unlock);
+        document.body.appendChild(area);
+
+        try {
+            // The guarded request found no composer within its frames and gave up; the sending editor is gone, so focus is on the page.
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).toBe(unlock);
+            expect(isComposerAutofocusSuppressed()).toBe(false);
+        } finally {
+            area.remove();
             vi.useRealTimers();
         }
     });

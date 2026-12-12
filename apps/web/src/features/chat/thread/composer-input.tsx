@@ -515,7 +515,8 @@ const releaseAutofocusWhenMounted = (area: { current: HTMLElement | null }, onRe
     const deadline = Date.now() + AUTOFOCUS_RELEASE_MS;
     let frame = 0;
     const tick = (): void => {
-        const editor = area.current?.querySelector<HTMLElement>(COMPOSER_INPUT) ?? null;
+        // A destination that cannot show a composer (a locked chat) marks the control to start from, such as its Unlock button.
+        const editor = area.current?.querySelector<HTMLElement>(`${COMPOSER_INPUT}, [data-focus-fallback]`) ?? null;
 
         if (editor || Date.now() >= deadline) {
             onReleased(editor);

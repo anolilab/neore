@@ -123,7 +123,7 @@ export const LockedChatGate = ({ children, lockedExtras, threadId }: { children:
                     {t`This chat is locked`}
                 </h2>
                 <p className="text-muted-foreground max-w-md text-sm">{t`Enter its passcode to read it in this browser. Closing the tab or staying idle locks it again.`}</p>
-                <Button onClick={() => setUnlocking(true)} type="button">
+                <Button data-focus-fallback="" onClick={() => setUnlocking(true)} type="button">
                     {t`Unlock chat`}
                 </Button>
                 {unlocking && (
