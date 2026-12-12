@@ -12,7 +12,10 @@ const COMMIT_PATHS_JSON_BYTES_MAX = 20_000;
 const encoder = new TextEncoder();
 
 /** The commit message's size as the computer counts it: in UTF-8 bytes, not the UTF-16 units `maxLength` counts. */
-export const commitMessageFits = (message: string): boolean => encoder.encode(message).length <= COMMIT_MESSAGE_MAX;
+export const commitMessageFits = (message: string): boolean =>
+    encoder.encode(message).length <= COMMIT_MESSAGE_MAX &&
+    [...message].every((character) => character >= " " || character === "\n" || character === "\r" || character === "\t") &&
+    !message.includes("\u{7F}");
 
 const hasForbiddenCharacter = (path: string): boolean =>
     [...path].some((character) => character <= "\u{1F}" || character === "\u{7F}" || character === ":" || character === "\\");
