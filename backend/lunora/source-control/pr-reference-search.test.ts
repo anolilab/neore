@@ -167,6 +167,8 @@ describe("searchThreads with a pull request reference", () => {
         const result = await search("42");
 
         expect(result.page[0]).toMatchObject({ _id: linked, linkedPullRequest: { number: 42, repository: "octo/hello" } });
+        // The title matches still follow it.
+        expect(result.page.map((row: any) => row.title)).toStrictEqual(["Refactor the parser", "Ticket 42 notes"]);
     });
 
     it("searches titles as before when nothing is linked to the number", async () => {
