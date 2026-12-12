@@ -12,6 +12,7 @@ import {
 } from "./host-context";
 
 const ME = "user-me";
+const MATCHING_LIST = /matching: (\[.*\])/u;
 // Built from parts: the literal marker would trip the secret scan on this file.
 const BEGIN_KEY = ["-----BEGIN", "PRIVATE", "KEY-----"].join(" ");
 const END_KEY = ["-----END", "PRIVATE", "KEY-----"].join(" ");
@@ -150,6 +151,45 @@ describe("which skills are sent", () => {
         expect(result.text).not.toContain("\u{200B}");
     });
 
+    it("keeps a quoted placeholder-only assignment as written", async () => {
+        const instructions = "API_KEY=\"{{API_KEY}}\"\nexport TOKEN='{{TOKEN}}'";
+        const result = await compose({ skills: [skill({ instructions })] });
+
+        expect(result.text).toContain(instructions);
+        expect(result.sent[0]?.redacted).toBe(false);
+    });
+
+    it("does not hold back a whole entry when both readings replace the same secret and a placeholder stands elsewhere", async () => {
+        const literal = "abc123XYZ789secretvalue";
+        const result = await compose({ skills: [skill({ instructions: `Use {{BRANCH}} for the work.\nauthorization: Bearer ${literal}` })] });
+
+        expect(result.text).not.toContain(literal);
+        expect(result.text).not.toBe("«redacted»");
+        expect(result.text).toContain("work");
+    });
+
+    it("scans each glob pattern raw: a credential in a pattern is replaced, and the quoted list stays well formed", async () => {
+        const token = `ghp_${"a1B2c3D4e5".repeat(3)}`;
+        const result = await compose({ ruleFiles: [rule({ globs: [`src/${token}/*.ts`, "docs/*.md"], id: "g", mode: "glob" })] });
+
+        expect(result.text).not.toContain(token);
+        expect(result.sent[0]?.redacted).toBe(true);
+        expect(JSON.parse(MATCHING_LIST.exec(result.text)?.[1] ?? "null")).toHaveLength(2);
+    });
+
+    it("writes a format character inside a glob pattern as an escape, so the pattern reads as saved", async () => {
+        const result = await compose({ ruleFiles: [rule({ globs: ["a\u{200D}b/*.ts"], id: "g", mode: "glob" })] });
+
+        expect(result.text).toContain(String.raw`["a\u200db/*.ts"]`);
+    });
+
+    it("names a skill by its redacted slug in the entries it reports", async () => {
+        const token = `ghp_${"a1B2c3D4e5".repeat(3)}`;
+        const result = await compose({ skills: [skill({ slug: token })] });
+
+        expect(JSON.stringify(result.sent)).not.toContain(token);
+    });
+
     it("never carries config, variables or their defaults", async () => {
         const row = {
             ...skill({ instructions: "Plain text." }),
@@ -218,7 +258,7 @@ describe("rule files", () => {
         });
 
         expect(result.text).toContain("Use pnpm.\nNever npm.");
-        expect(result.text).toContain('applies when working on files matching: ["src/**/*.ts","*.tsx"]');
+        expect(result.text).toContain('Applies when working on files matching: ["src/**/*.ts","*.tsx"]');
         expect(result.text).toContain("Strict null checks.");
         expect(result.text).toContain("- SQL style: When writing SQL");
         expect(result.text).not.toContain("AUTO BODY");

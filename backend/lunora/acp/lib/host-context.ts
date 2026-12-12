@@ -57,7 +57,7 @@ export interface HostContextResult {
     /** Entries left out whole, because they did not fit. */
     omitted: (HostContextEntry & { reason: "size" })[];
     sent: HostContextEntry[];
-    /** A sent skill was imported (not `editor` or `official`): the send must mark the session tainted. */
+    /** A sent skill was not written in the editor (a repository import, an upload, a marketplace copy): the send must mark the session tainted. */
     tainted: boolean;
     /** What to send, or `""` when there is nothing new to say (the digest equals `previousDigest`, or nothing was ever sent and nothing is configured). */
     text: string;
@@ -85,6 +85,14 @@ const NATIVE_SOURCES: ReadonlySet<string> = new Set(["editor"]);
  */
 // eslint-disable-next-line no-control-regex -- stripping them is the point
 const CONTROL_CHARACTERS = /[\u{0}-\u{8}\v\f\u{E}-\u{1F}\u{7F}-\u{9F}\u{AD}\u{200B}-\u{200F}\u{202A}-\u{202E}\u{2060}-\u{2064}\u{FEFF}]/gu;
+
+/** A quoted value made only of placeholders and spaces, such as `"{{API_KEY}}"`. */
+const PLACEHOLDER_ONLY_QUOTED = /(["'`])(?:\s|\{\{[a-z_][\w.]*\}\})*\1/giu;
+
+const WHITESPACE = /\s+/g;
+
+/** Format characters inside a glob pattern are kept as the saved pattern spells them, as JSON escapes. */
+const FORMAT_CHARACTERS = /[\u{AD}\u{200B}-\u{200F}\u{202A}-\u{202E}\u{2060}-\u{2064}\u{FEFF}]/gu;
 
 /** A skill's `{{NAME}}` placeholder (the shape `skills/constants.ts#VARIABLE_REGEX` matches), kept as its own piece when split. */
 const PLACEHOLDER = /\{\{[a-z_][\w.]*\}\}/giu;
@@ -121,7 +129,9 @@ interface Candidate {
  */
 const clean = (raw: string): { redacted: boolean; text: string } => {
     const stripped = raw.replaceAll(CONTROL_CHARACTERS, "");
-    const [taken, spaced] = ["", " "].map((stand) => stripped.replaceAll(PLACEHOLDER, () => stand)) as [string, string];
+    // A quoted value of placeholders alone (`API_KEY="{{API_KEY}}"`) is no secret, but the detector reads any quoted value as one:
+    // it is left out of the readings (the text keeps it).
+    const [taken, spaced] = ["", " "].map((stand) => stripped.replaceAll(PLACEHOLDER_ONLY_QUOTED, "").replaceAll(PLACEHOLDER, () => stand)) as [string, string];
     const fromTaken = redactSecrets(taken);
     const fromSpaced = redactSecrets(spaced);
     const foundTaken = fromTaken !== taken;
@@ -131,7 +141,8 @@ const clean = (raw: string): { redacted: boolean; text: string } => {
         return { redacted: false, text: stripped };
     }
 
-    if (foundTaken && foundSpaced && fromTaken !== fromSpaced) {
+    // The readings differ in where a placeholder stood (nothing or a space): the same secret replaced in both is no conflict.
+    if (foundTaken && foundSpaced && fromTaken.replaceAll(WHITESPACE, "") !== fromSpaced.replaceAll(WHITESPACE, "")) {
         return { redacted: true, text: REDACTED };
     }
 
@@ -146,6 +157,28 @@ const autoLine = (file: RuleFile): Candidate => {
     return { kind: "rule_list", name: clean(oneLine(file.title)).text, redacted: line.redacted, skillTaint: false, text: line.text };
 };
 
+/**
+ * Each saved pattern is scanned on its own, from its raw text, and then written as a quoted JSON array that no later scan touches:
+ * a scan of the finished array could take its closing quote or hide a tab, and the patterns are paths the agent matches by.
+ * Format characters stay in a pattern as `\uXXXX` escapes, so it reads as saved.
+ */
+const escapeCharacter = (character: string): string => String.raw`\u${(character.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}`;
+
+const patternList = (globs: ReadonlyArray<string>): { list: string; redacted: boolean } => {
+    let redacted = false;
+    const scanned = globs.map((glob) => {
+        const safe = redactSecrets(glob);
+
+        redacted ||= safe !== glob;
+
+        return safe;
+    });
+    // Escaped after the array is written, so each reads back (JSON.parse) as the character the project saved.
+    const list = JSON.stringify(scanned).replaceAll(FORMAT_CHARACTERS, (character) => escapeCharacter(character));
+
+    return { list, redacted };
+};
+
 const wholeFile = (file: RuleFile): Candidate | undefined => {
     const title = oneLine(file.title);
     // A pattern keeps its inner spaces: a path with two in a row is a different pattern with one.
@@ -156,14 +189,22 @@ const wholeFile = (file: RuleFile): Candidate | undefined => {
         return undefined;
     }
 
-    // The patterns are quoted: a comma and a space can be part of one pattern, and the list must read back as it was saved.
-    const heading =
-        file.mode === "glob" ? `## Rule file: ${title} (applies when working on files matching: ${JSON.stringify(patterns)})` : `## Rule file: ${title}`;
     // Blank lines around the text go; the first line keeps its indentation, which can be markup or code.
     const body = file.content.replace(LEADING_BLANK_LINES, "").trimEnd();
-    const entry = clean(`${heading}\n${body}`);
+    const entry = clean(`## Rule file: ${title}\n${body}`);
+    const name = clean(title).text;
 
-    return { kind: "rule_file", name: clean(title).text, redacted: entry.redacted, skillTaint: false, text: entry.text };
+    if (file.mode !== "glob") {
+        return { kind: "rule_file", name, redacted: entry.redacted, skillTaint: false, text: entry.text };
+    }
+
+    // The applicability line goes under the heading line (or after the text, when a redaction ran the heading into it).
+    const { list, redacted } = patternList(patterns);
+    const condition = `Applies when working on files matching: ${list}`;
+    const at = entry.text.indexOf("\n");
+    const text = at === -1 ? `${entry.text}\n${condition}` : `${entry.text.slice(0, at)}\n${condition}${entry.text.slice(at)}`;
+
+    return { kind: "rule_file", name, redacted: entry.redacted || redacted, skillTaint: false, text };
 };
 
 /** Whole files first (`always`, then `glob`), then the `auto` list's lines; each in the project's order. */
@@ -197,7 +238,7 @@ const skillCandidates = (skills: ReadonlyArray<HostContextSkill>, userId: string
 
             return {
                 kind: "skill" as const,
-                name: `/${skill.slug}`,
+                name: clean(`/${skill.slug}`).text,
                 redacted: entry.redacted,
                 skillTaint: !NATIVE_SOURCES.has(skill.source.type),
                 text: entry.text,
