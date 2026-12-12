@@ -356,4 +356,17 @@ describe("PullRequestView refresh failure", () => {
 
         expect(screen.queryByText("Saved title")).toBeNull();
     });
+
+    it("keeps merging off while a refresh of the header is under way, as after a retarget the Files tab saw", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false, isFetching: false };
+
+        const view = renderView();
+
+        expect(screen.getByText("Merge enabled")).toBeTruthy();
+
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false, isFetching: true };
+        renderAgain(view);
+
+        expect(screen.getByText("Merge disabled")).toBeTruthy();
+    });
 });
