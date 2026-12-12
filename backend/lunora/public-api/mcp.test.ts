@@ -57,6 +57,8 @@ interface Fixture {
     limit?: { ok: boolean; retryAfter?: number };
     routes?: ReadonlyArray<RouteDefinition>;
     scopes?: ApiScopes;
+    /** What `stopRun` answers, or the error it throws. Default: it stopped the run. */
+    stop?: { stopped: boolean } | { throws: unknown };
     thread?: Record<string, unknown>;
     threadsFail?: unknown;
 }
@@ -84,6 +86,13 @@ const setup = (fixture: Fixture = {}) => {
                 }
 
                 return { continueCursor: "", isDone: true, page: [] };
+            }
+            case "chat_functions:stopRun": {
+                if (fixture.stop && "throws" in fixture.stop) {
+                    throw fixture.stop.throws;
+                }
+
+                return fixture.stop ?? { stopped: true };
             }
             case "chat_streaming_persistent_library:getChunksAfter": {
                 if (fixture.chunksFail) {
@@ -462,6 +471,22 @@ describe("MCP write tools", () => {
 
     const send = async (fixture: Fixture, args: Record<string, unknown>, tool = "send_message") =>
         await callTool({ scopes: WRITE_SCOPES, ...fixture }, tool, args);
+
+    it("stops a run through stop_run, with the thread and run ids as the route's path", async () => {
+        const { calls, result } = await send({}, { streamId: "s1", threadId: "t1" }, "stop_run");
+
+        expect(result?.isError).toBe(false);
+        expect(result?.structuredContent).toStrictEqual({ stopped: true, streamId: "s1" });
+        expect(calls.find((entry) => entry.name === "chat_functions:stopRun")?.args).toStrictEqual({ streamId: "s1", threadId: "t1" });
+    });
+
+    it("answers a refused stop_run as a tool error with the API's code", async () => {
+        const conflict = Object.assign(new Error("Another reply is running in this thread."), { code: "CONFLICT" });
+        const { result } = await send({ stop: { throws: conflict } }, { streamId: "s1", threadId: "t1" }, "stop_run");
+
+        expect(result?.isError).toBe(true);
+        expect(result?.structuredContent).toMatchObject({ error: { code: "conflict" } });
+    });
 
     it("lists the write tools for a chat:write key, with the right arguments", async () => {
         const { post } = setup({ scopes: WRITE_SCOPES });
