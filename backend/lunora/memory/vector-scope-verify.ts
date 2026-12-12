@@ -1,14 +1,17 @@
 /**
- * The read-back that lets retrieval filter on `memory_scope` (`vector-scope.ts`). A vector the walk patched is upserted to the
- * index after the commit, and a failed upsert is logged and not retried (`docs/agents/lunora-upstream.md`), so a finished walk
- * does not say the index holds the keys. This action reads the index itself: every page of the user's memories (a cursor, until
- * the last page), the vector ids asked of Vectorize `getByIds` in chunks, and each one the index lacks, or holds with another
- * key, is upserted again from its row (`upsertNow`, so a failure throws here and not after a commit nobody reads). The index
- * answers from a moment ago, so a run that repaired anything is not trusted: the sweep starts the next run once the lease
- * lapses, and only a whole run that finds nothing to repair, with every row already carrying its key, records `verified:<ms>`.
+ * The read-back that lets retrieval filter on `memory_scope` (`vector-scope.ts`). A vector the walk patched is upserted to the index
+ * after the commit, and a failed upsert is logged and not retried (`docs/agents/lunora-upstream.md`), so a finished walk
+ * does not say the index holds the keys. This action reads the index itself: the user's memories page by page (a cursor, until the
+ * last page), the vector ids asked of Vectorize `getByIds` in chunks, and each one the index lacks, or holds with another key,
+ * is upserted again from its row (`upsertNow`, so a failure throws here and not after a commit nobody reads).
+ *
+ * A run stays inside a worker's subrequest limit ({@link RUN_CALL_BUDGET} calls): when it is spent, the run saves its place and
+ * schedules the next (`saveMemoryVectorVerifyProgress`), so a large shard is read over many short runs. The index answers from a
+ * moment ago, so a pass that repaired anything is not trusted: a new pass starts, and only a whole pass that found nothing to
+ * repair, with every row already carrying its key, records `verified:<ms>`.
  *
  * It stands down for an account being erased, writes no verified marker for a walk restarted meanwhile (the claim fence), and
- * leaves the filter off when it cannot finish: more than {@link VERIFY_MAX_PAGES} pages, an index that cannot be read, a row
+ * leaves the filter off when it cannot finish: an index that cannot be read (the lease lapses and the sweep resumes it), a row
  * with no key. Counts only in the log, never a memory's text.
  */
 import { v } from "lunorash/server";
@@ -23,16 +26,19 @@ import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { currentUserShard } from "../lib/shard-context";
 import { MAX_LENGTH } from "../lib/validators";
 import { memoryScopeKey, rowScope } from "./retrieve-ranking";
-import { readMemoryVectorRow, recordMemoryVectorScopeVerified } from "./vector-scope";
+import { readMemoryVectorRow, saveMemoryVectorVerifyProgress } from "./vector-scope";
 
-/** Memories one page reads (a vector row each, without its values). */
-export const VERIFY_PAGE = 100;
+/** Memories one page reads (a vector row each). */
+export const VERIFY_PAGE = 20;
 
-/** Pages one run reads at most: past it (10 000 memories) the run does not verify, and the filter stays off. */
-export const VERIFY_MAX_PAGES = 100;
-
-/** Ids one `getByIds` call asks for (Vectorize's limit per call). */
+/** Ids one `getByIds` call asks for (Vectorize's limit per call): a page is one call. */
 export const GET_BY_IDS_CHUNK = 20;
+
+/**
+ * Calls (queries, mutations, index reads and writes) one run makes at most: a Worker's subrequest limit on the free plan is 50,
+ * and the run's own scheduling and marker writes come on top. A page costs three calls and one more per repair.
+ */
+export const RUN_CALL_BUDGET = 40;
 
 const INDEX_NAME = getVectorIndexName(1024);
 
@@ -127,9 +133,9 @@ export const memoryVectorValues = internalQuery
         return found;
     });
 
-/** Records that the run found the index right, unless the walk was restarted or the account is being erased since it began. */
-export const markMemoryVectorScopeVerified = internalMutation
-    .input({ claimedAt: v.number() })
+/** Saves where the run stopped, or that its pass is over (verified, or a new pass), unless the walk was restarted or the account is being erased since it began. */
+export const saveMemoryVectorVerifyProgressStep = internalMutation
+    .input({ claimedAt: v.number(), cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), dirty: v.boolean() })
     .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
         const userId = currentUserShard();
@@ -138,7 +144,13 @@ export const markMemoryVectorScopeVerified = internalMutation
             return false;
         }
 
-        return await recordMemoryVectorScopeVerified(ctx, userId, args.claimedAt, ctx.now);
+        return await saveMemoryVectorVerifyProgress(
+            ctx,
+            userId,
+            args.claimedAt,
+            { dirty: args.dirty, ...(args.cursor !== undefined && { cursor: args.cursor }) },
+            ctx.now,
+        );
     });
 
 export interface VerifyScopeResult {
@@ -160,11 +172,29 @@ const chunks = <T>(items: T[], size: number): T[][] => {
     return result;
 };
 
-/** One page's repairs: the entries the index lacks or holds with another key are upserted again. How many. */
-const repairPage = async (ctx: ActionCtx, userId: string, entries: Entry[]): Promise<number> => {
+/** What a run has spent of its call budget. */
+interface Budget {
+    calls: number;
+}
+
+const spend = (budget: Budget, calls = 1): boolean => {
+    if (budget.calls + calls > RUN_CALL_BUDGET) {
+        return false;
+    }
+
+    budget.calls += calls;
+
+    return true;
+};
+
+/** One page's repairs: the entries the index lacks or holds with another key are upserted again. How many, and whether the budget ran out first. */
+const repairPage = async (ctx: ActionCtx, userId: string, entries: Entry[], budget: Budget): Promise<{ exhausted: boolean; repaired: number }> => {
     const missing: Entry[] = [];
 
     for (const chunk of chunks(entries, GET_BY_IDS_CHUNK)) {
+        // The page was admitted with room for its reads: `chunks` of one page is one call.
+        spend(budget);
+
         const records = await ctx.vectors.getByIds(
             INDEX_NAME as Parameters<typeof ctx.vectors.getByIds>[0],
             chunk.map((entry) => entry.vectorId),
@@ -175,8 +205,10 @@ const repairPage = async (ctx: ActionCtx, userId: string, entries: Entry[]): Pro
     }
 
     if (missing.length === 0) {
-        return 0;
+        return { exhausted: false, repaired: 0 };
     }
+
+    spend(budget);
 
     const rows = await ctx.runQuery(internal.memory.vector_scope_verify.memoryVectorValues, {
         ids: missing.map((entry) => entry.vectorId as Id<"embeddings_1024">),
@@ -190,6 +222,11 @@ const repairPage = async (ctx: ActionCtx, userId: string, entries: Entry[]): Pro
 
         if (values === undefined) {
             continue;
+        }
+
+        // Out of calls: the page is read again by the next run, which finds the rest.
+        if (!spend(budget)) {
+            return { exhausted: true, repaired };
         }
 
         await ctx.vectors.upsertNow(INDEX_NAME as Parameters<typeof ctx.vectors.upsertNow>[0], {
@@ -207,18 +244,30 @@ const repairPage = async (ctx: ActionCtx, userId: string, entries: Entry[]): Pro
         repaired += 1;
     }
 
-    return repaired;
+    return { exhausted: false, repaired };
 };
 
-/** One verification run for `userId`, on the claim `claimedAt` (what the sweep armed). Exported for the tests. */
-export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string, claimedAt: number): Promise<VerifyScopeResult> => {
-    let cursor: string | undefined;
+/** A page: its read, its `getByIds` and, when something is missing, its stored vectors, before a repair is counted. */
+const PAGE_BASE_CALLS = 3;
+
+/** Where a run starts, and what the pass has found so far. */
+export interface VerifyStart {
+    cursor?: string;
+    dirty: boolean;
+}
+
+/** One verification run for `userId`, on the claim `claimedAt` (what the sweep armed), from `start`. Exported for the tests. */
+export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string, claimedAt: number, start?: VerifyStart): Promise<VerifyScopeResult> => {
+    const budget: Budget = { calls: 2 };
+    let cursor = start?.cursor;
+    let dirty = start?.dirty ?? false;
     let read = 0;
     let repaired = 0;
-    let unkeyed = 0;
     let complete = false;
 
-    for (let page = 0; page < VERIFY_MAX_PAGES; page += 1) {
+    while (budget.calls + PAGE_BASE_CALLS <= RUN_CALL_BUDGET) {
+        spend(budget);
+
         const result = await ctx.runQuery(internal.memory.vector_scope_verify.memoryVectorEntriesPage, { userId, ...(cursor !== undefined && { cursor }) });
 
         if (result.blocked) {
@@ -226,11 +275,21 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
         }
 
         read += result.entries.length;
-        unkeyed += result.unkeyed;
-        repaired += await repairPage(ctx, userId, result.entries);
+        dirty ||= result.unkeyed > 0;
+
+        const page = await repairPage(ctx, userId, result.entries, budget);
+
+        repaired += page.repaired;
+        dirty ||= page.repaired > 0 || page.exhausted;
+
+        if (page.exhausted) {
+            // The page stays the place: its remaining repairs are found again.
+            break;
+        }
 
         if (result.next === null) {
             complete = true;
+            cursor = undefined;
 
             break;
         }
@@ -238,20 +297,26 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
         cursor = result.next;
     }
 
-    const clean = complete && repaired === 0 && unkeyed === 0;
-    const verified = clean && (await ctx.runMutation(internal.memory.vector_scope_verify.markMemoryVectorScopeVerified, { claimedAt }));
+    const verified = await ctx.runMutation(internal.memory.vector_scope_verify.saveMemoryVectorVerifyProgressStep, {
+        claimedAt,
+        dirty,
+        ...(!complete && cursor !== undefined && { cursor }),
+    });
 
-    ctx.log.event("memory.vector_scope_verified", { complete, read, repaired, unkeyed, verified });
+    ctx.log.event("memory.vector_scope_verified", { complete, dirty, read, repaired, verified });
 
     return { read, repaired, verified };
 };
 
-/** Scheduled by the walk's end and by the sweep (`armMemoryVectorScopeVerify`), on the user's shard. */
+/** Scheduled by the walk's end, by the sweep and by a run that spent its budget (`armMemoryVectorScopeVerify`), on the user's shard. */
 export const verifyMemoryVectorScope = internalAction
-    .input({ claimedAt: v.number(), userId: v.string() })
+    .input({ claimedAt: v.number(), cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), dirty: v.optional(v.boolean()), userId: v.string() })
     .output(v.null())
     .action(async ({ args, ctx }) => {
-        await verifyMemoryVectorScopeRun(ctx, args.userId, args.claimedAt);
+        await verifyMemoryVectorScopeRun(ctx, args.userId, args.claimedAt, {
+            dirty: args.dirty ?? false,
+            ...(args.cursor !== undefined && { cursor: args.cursor }),
+        });
 
         return null;
     });

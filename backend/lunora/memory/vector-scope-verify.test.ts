@@ -124,11 +124,11 @@ const fakeIndex = (held: Record<string, string | undefined>, options: { failGet?
     };
 };
 
-const verify = async (index: ReturnType<typeof fakeIndex>, claimedAt: number) =>
+const verify = async (index: ReturnType<typeof fakeIndex>, claimedAt: number, start?: { cursor?: string; dirty: boolean }) =>
     await run(async (ctx) => {
         vi.spyOn(ctx.log, "event").mockImplementation(() => undefined);
 
-        return await verifyMemoryVectorScopeRun(Object.create(ctx, { vectors: { value: index.vectors } }), OWNER, claimedAt);
+        return await verifyMemoryVectorScopeRun(Object.create(ctx, { vectors: { value: index.vectors } }), OWNER, claimedAt, start);
     });
 
 const claimResult = async (scope: string): Promise<string | undefined> =>
@@ -203,6 +203,60 @@ describe("a late walk whose index upsert failed", () => {
         expect(index.calls.flat()).toHaveLength(total);
         expect(await filterOn()).toBe(false);
         expect(await verify(index, claimedAt)).toEqual({ read: total, repaired: 0, verified: true });
+        expect(await filterOn()).toBe(true);
+    });
+
+    it("reads a shard larger than one run's call budget over several runs, and marks it only after the last page", async () => {
+        const total = VERIFY_PAGE * 20;
+        const { claimedAt, ids } = await run(async (ctx) => {
+            const seeded: string[] = [];
+
+            for (let n = 0; n < total; n += 1) {
+                seeded.push(await seedMemory(ctx));
+            }
+
+            return { claimedAt: await claimWalkDone(ctx), ids: seeded };
+        });
+        // The last vector is lost: it is on the last page, beyond what one run's budget reaches.
+        const index = fakeIndex(Object.fromEntries(ids.slice(0, -1).map((id) => [id, "u"])));
+        const firstRun = await verify(index, claimedAt);
+
+        expect(firstRun.read).toBeLessThan(total);
+        expect(firstRun.verified).toBe(false);
+        expect(index.upserts).toHaveLength(0);
+
+        // The run saved its place; the next starts there, as the scheduler hands it over.
+        const saved = JSON.parse(String(await claimResult(VERIFIED_CLAIM))) as { cursor?: string; dirty: boolean };
+
+        expect(saved.cursor).toBeDefined();
+
+        let start: { cursor?: string; dirty: boolean } | undefined = saved;
+        let runs = 0;
+
+        while (start !== undefined && runs < 10) {
+            await verify(index, claimedAt, start);
+            runs += 1;
+
+            const state = JSON.parse(String(await claimResult(VERIFIED_CLAIM))) as { cursor?: string; dirty: boolean };
+
+            start = state.cursor === undefined ? undefined : state;
+        }
+
+        expect(index.upserts.map((upsert) => upsert.id)).toEqual([ids.at(-1)]);
+        // The pass that repaired is not trusted; the new pass finds nothing and marks.
+        expect(await filterOn()).toBe(false);
+
+        const state = JSON.parse(String(await claimResult(VERIFIED_CLAIM))) as { cursor?: string; dirty: boolean };
+        let again: { cursor?: string; dirty: boolean } | undefined = state;
+
+        for (let guard = 0; again !== undefined && guard < 10; guard += 1) {
+            await verify(index, claimedAt, again);
+
+            const next = await claimResult(VERIFIED_CLAIM);
+
+            again = next?.startsWith("verified:") === true ? undefined : (JSON.parse(String(next)) as { cursor?: string; dirty: boolean });
+        }
+
         expect(await filterOn()).toBe(true);
     });
 

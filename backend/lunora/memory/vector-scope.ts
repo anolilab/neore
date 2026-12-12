@@ -54,7 +54,7 @@ const DONE = "done";
  */
 export const VERIFY_LEASE_MS = 15 * 60 * 1000;
 
-/** Verification runs one shard gets in a row before it is left alone (about three days at the sweep's pace). */
+/** Verification passes (or takeovers of a dead run) one shard gets in a row that found work left, before it is left alone. */
 export const VERIFY_MAX_ATTEMPTS = 12;
 
 /** The wait between a walk's end and its first verification, for the upserts the walk's patches queued to reach the index. */
@@ -168,27 +168,54 @@ export const isMemoryVectorScopeVerified = async (ctx: Pick<QueryCtx, "db">, use
     return claim?.result?.startsWith(`${VERIFIED}:`) === true;
 };
 
-/** What a verification claim that has not verified holds: how many runs were started and until when the last is trusted. */
-const parseVerifyState = (result: string | undefined): { attempts: number; leaseUntil: number } => {
+/** What a verification claim that has not verified holds: runs started, until when the last is trusted, and the pass's place. */
+interface VerifyState {
+    attempts: number;
+    cursor?: string;
+    /** A page of this pass needed a repair or held a row without its key: the pass cannot mark the shard verified. */
+    dirty: boolean;
+    leaseUntil: number;
+}
+
+const parseVerifyState = (result: string | undefined): VerifyState => {
     try {
-        const parsed = JSON.parse(result ?? "{}") as { attempts?: unknown; leaseUntil?: unknown };
+        const parsed = JSON.parse(result ?? "{}") as { attempts?: unknown; cursor?: unknown; dirty?: unknown; leaseUntil?: unknown };
 
         return {
             attempts: typeof parsed.attempts === "number" ? parsed.attempts : 0,
+            ...(typeof parsed.cursor === "string" && { cursor: parsed.cursor }),
+            dirty: parsed.dirty === true,
             leaseUntil: typeof parsed.leaseUntil === "number" ? parsed.leaseUntil : 0,
         };
     } catch {
-        return { attempts: 0, leaseUntil: 0 };
+        return { attempts: 0, dirty: false, leaseUntil: 0 };
     }
 };
 
+/** Saves the pass's place under a fresh lease and schedules the action run that reads from it. */
+const scheduleVerify = async (
+    ctx: Pick<MutationCtx, "db" | "scheduler">,
+    userId: string,
+    claimedAt: number,
+    state: VerifyState,
+    delayMs: number,
+): Promise<void> => {
+    await recordClaimResult(ctx, VERIFIED_CLAIM, userId, claimedAt, JSON.stringify({ ...state, leaseUntil: Date.now() + delayMs + VERIFY_LEASE_MS }));
+    await runAfterOnShard(
+        ctx.scheduler,
+        delayMs,
+        internal.memory.vector_scope_verify.verifyMemoryVectorScope,
+        { claimedAt, ...(state.cursor !== undefined && { cursor: state.cursor }), dirty: state.dirty, userId },
+        userId,
+    );
+};
+
 /**
- * Starts a verification of the finished walk's vectors against the index, unless the shard is verified, one is running (its lease
- * not lapsed) or {@link VERIFY_MAX_ATTEMPTS} runs in a row found work left. The run is an action (`verifyMemoryVectorScope`): the
- * index is read and written there. It re-checks what it repaired on the next run, which a later sweep starts once the lease lapses.
+ * Starts a verification of the finished walk's vectors against the index, or takes over one whose run died (its lease lapsed)
+ * from its saved place, unless the shard is verified, one is running or {@link VERIFY_MAX_ATTEMPTS} passes or takeovers in a row
+ * found work left. The run is an action (`verifyMemoryVectorScope`): the index is read and written there.
  */
 export const armMemoryVectorScopeVerify = async (ctx: Pick<MutationCtx, "db" | "scheduler">, userId: string, delayMs: number): Promise<void> => {
-    const now = Date.now();
     const existing = await claimRow(ctx, VERIFIED_CLAIM, userId);
 
     if (existing?.result?.startsWith(`${VERIFIED}:`) === true) {
@@ -197,7 +224,7 @@ export const armMemoryVectorScopeVerify = async (ctx: Pick<MutationCtx, "db" | "
 
     const state = parseVerifyState(existing?.result);
 
-    if (state.leaseUntil > now || state.attempts >= VERIFY_MAX_ATTEMPTS) {
+    if (state.leaseUntil > Date.now() || state.attempts >= VERIFY_MAX_ATTEMPTS) {
         return;
     }
 
@@ -207,19 +234,50 @@ export const armMemoryVectorScopeVerify = async (ctx: Pick<MutationCtx, "db" | "
         return;
     }
 
-    await recordClaimResult(
-        ctx,
-        VERIFIED_CLAIM,
-        userId,
-        claimedAt,
-        JSON.stringify({ attempts: state.attempts + 1, leaseUntil: now + delayMs + VERIFY_LEASE_MS }),
-    );
-    await runAfterOnShard(ctx.scheduler, delayMs, internal.memory.vector_scope_verify.verifyMemoryVectorScope, { claimedAt, userId }, userId);
+    await scheduleVerify(ctx, userId, claimedAt, { ...state, attempts: state.attempts + 1 }, delayMs);
 };
 
-/** Records that a verification found the index right. Only for the run whose claim still holds the key: a restarted walk took it away. */
-export const recordMemoryVectorScopeVerified = async (ctx: Pick<MutationCtx, "db">, userId: string, claimedAt: number, now: number): Promise<boolean> =>
-    (await isMemoryVectorScopeDone(ctx, userId)) && (await recordClaimResult(ctx, VERIFIED_CLAIM, userId, claimedAt, `${VERIFIED}:${String(now)}`));
+/**
+ * What a verification run saved: it stopped at `cursor` with its call budget spent (the next run goes on from there), or, with no
+ * cursor, it read the last page. A finished pass that found nothing wrong records `verified:<ms>`; one that repaired something
+ * starts a new pass, which re-reads what it repaired (one attempt, up to {@link VERIFY_MAX_ATTEMPTS}). Only for the run whose
+ * claim still holds the key: a restarted walk took it away. Whether the shard is now verified.
+ */
+export const saveMemoryVectorVerifyProgress = async (
+    ctx: Pick<MutationCtx, "db" | "scheduler">,
+    userId: string,
+    claimedAt: number,
+    progress: { cursor?: string; dirty: boolean },
+    now: number,
+): Promise<boolean> => {
+    const existing = await claimRow(ctx, VERIFIED_CLAIM, userId);
+
+    if (existing?.claimedAt !== claimedAt || !(await isMemoryVectorScopeDone(ctx, userId)) || existing.result?.startsWith(`${VERIFIED}:`) === true) {
+        return false;
+    }
+
+    const state = parseVerifyState(existing.result);
+
+    if (progress.cursor !== undefined) {
+        await scheduleVerify(ctx, userId, claimedAt, { attempts: state.attempts, cursor: progress.cursor, dirty: progress.dirty, leaseUntil: 0 }, 0);
+
+        return false;
+    }
+
+    if (!progress.dirty) {
+        return await recordClaimResult(ctx, VERIFIED_CLAIM, userId, claimedAt, `${VERIFIED}:${String(now)}`);
+    }
+
+    const attempts = state.attempts + 1;
+
+    if (attempts >= VERIFY_MAX_ATTEMPTS) {
+        await recordClaimResult(ctx, VERIFIED_CLAIM, userId, claimedAt, JSON.stringify({ attempts, dirty: false, leaseUntil: 0 }));
+    } else {
+        await scheduleVerify(ctx, userId, claimedAt, { attempts, dirty: false, leaseUntil: 0 }, 0);
+    }
+
+    return false;
+};
 
 /**
  * When this shard's backfill finished, or `null` while it is running, never started, the claim is missing, or the walk finished
