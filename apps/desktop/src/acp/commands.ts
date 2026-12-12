@@ -122,6 +122,8 @@ export interface CommandOptions {
 }
 
 export const ACCEPTED = "accepted";
+/** The reason a send with account guidance is refused while the person's switch for it is off; the core refuses with the same token. */
+export const CONTEXT_OFF = "context_off";
 /** What a redelivered option change is refused with when the app went down before the agent answered it. */
 const INTERRUPTED = "the app restarted before the agent answered, so the change may or may not have been made";
 /** What a redelivered clone is refused with when the app went down before the clone ended: the new folder may be there, whole or not. */

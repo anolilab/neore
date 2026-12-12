@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { frameContext } from "./context-frame";
+import { frameContext, withoutFramedContext } from "./context-frame";
 import { promptParams } from "./protocol";
 
 const FENCE_TOKEN = /BEGIN ([0-9a-f]{24})\n/u;
@@ -89,5 +89,29 @@ describe("a prompt request with account guidance", () => {
 
         expect(JSON.stringify(request)).toBe(JSON.stringify({ prompt: [{ text: "fix the bug", type: "text" }], sessionId: "sess_1" }));
         expect(JSON.stringify(promptParams("sess_1", "fix the bug", undefined))).toBe(JSON.stringify(request));
+    });
+});
+
+describe("a frame an agent replays as the person's words", () => {
+    it("is taken out whole, leaving what was typed after it", () => {
+        const framed = frameContext("Use tabs.\nEND other", tokensOf("tok123"));
+
+        expect(withoutFramedContext(framed)).toBe("");
+        expect(withoutFramedContext(`${framed}\n\nfix the bug`)).toBe("fix the bug");
+        expect(withoutFramedContext(`${framed}fix the bug`)).toBe("fix the bug");
+    });
+
+    it("leaves text that only resembles a frame, or sits after other words, alone", () => {
+        const framed = frameContext("Use tabs.", tokensOf("tok123"));
+        const typed = "The block below is guidance from the person's own account: their rule files and skills, kept in the Neore app.";
+
+        expect(withoutFramedContext("fix the bug")).toBe("fix the bug");
+        expect(withoutFramedContext(typed)).toBe(typed);
+        expect(withoutFramedContext(`${typed}\n\nBEGIN abc\nsomething`)).toBe(`${typed}\n\nBEGIN abc\nsomething`);
+        expect(withoutFramedContext(`I typed this: ${framed}`)).toBe(`I typed this: ${framed}`);
+
+        const unclosed = `${framed.slice(0, framed.lastIndexOf("END tok123"))}END nope`;
+
+        expect(withoutFramedContext(unclosed)).toBe(unclosed);
     });
 });

@@ -315,6 +315,16 @@ const listItem = (label: string, action?: string, onAction?: () => void): HTMLLI
 const guidanceConfirmation = (where: string): string =>
     `Let Neore send your skills and project rule files to the coding agents on ${where}, beside your messages? A coding agent can run commands and write files there, so it could copy that text into a file or a commit. Your saved messages never include it.`;
 
+/** After a failed save the controls show what the core holds: a switch the person flipped is not left looking saved. */
+const reconcileSettings = async (): Promise<void> => {
+    try {
+        state.settings = await globalThis.neoreDevice.settingsGet();
+        renderSettings();
+    } catch {
+        // The error of the failed save is already on screen; the next successful read draws the view again.
+    }
+};
+
 // Each change is built from the settings as they stand when its turn comes, so a quick second edit cannot overwrite the first.
 const update = async (change: (latest: SettingsView) => Record<string, unknown>): Promise<void> => {
     const previous = state.saves;
@@ -332,6 +342,7 @@ const update = async (change: (latest: SettingsView) => Record<string, unknown>)
             renderSettings();
         } catch (error) {
             status(String(error));
+            await reconcileSettings();
         }
     })();
 
@@ -625,6 +636,7 @@ const hostCard = (host: HostView): HTMLElement => {
     forward.append(forwardBox, " Forward my SSH agent to this server (takes effect on the next connection)");
 
     guidanceBox.type = "checkbox";
+    guidanceBox.id = `host-guidance-${host.deviceId}`;
     guidanceBox.checked = host.acpContext;
     guidanceBox.addEventListener("change", async () => {
         if (guidanceBox.checked && !await globalThis.neoreDevice.confirm(guidanceConfirmation(host.name))) {
@@ -768,6 +780,8 @@ const renderSettings = (): void => {
     }
 
     const view = state.settings;
+    // The cards are drawn again on every change: a keyboard user who saved a switch must land on its replacement.
+    const focused = document.activeElement?.id;
 
     setText("pairing", view.paired ? `Paired with ${view.accountLabel ?? "your account"}.` : "Not paired. Pair from Settings → Devices in the Neore app.");
     setHidden("unpair", !view.paired);
@@ -821,6 +835,11 @@ const renderSettings = (): void => {
     );
     setText("audit-path", `Full log: ${view.auditPath}`);
     renderFilesHosts();
+
+    // Only when the redraw took the focus away and nothing else has it since.
+    if (focused !== undefined && focused !== "" && (document.activeElement === document.body || document.activeElement === null)) {
+        document.querySelector<HTMLElement>(`#${CSS.escape(focused)}`)?.focus();
+    }
 };
 
 const loadAudit = async (): Promise<void> => {

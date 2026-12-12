@@ -18,7 +18,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSave
 
 import { cloneRepo, CloneRuns } from "../acp/clone";
 import type { AcpCommand, AppliedCall } from "../acp/commands";
-import { HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
+import { CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
 import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sends";
 import { HookApprovals } from "../acp/hooks/approvals";
 import { AcpImporter } from "../acp/import";
@@ -503,6 +503,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** The clones running now, so a cancel can reach the one it names. */
     const cloneRuns = new CloneRuns();
 
+    /** Whether the person's switch for account guidance is on, as the core holds it now, for this computer (`undefined`) or one of its servers. */
+    const contextAllowed = (deviceId: string | undefined): boolean => {
+        const view = JSON.parse(requireCore().settingsGet()) as { acpContext?: unknown; hosts?: { acpContext?: unknown; deviceId?: unknown }[] };
+
+        return (deviceId === undefined ? view.acpContext : view.hosts?.find((host) => host.deviceId === deviceId)?.acpContext) === true;
+    };
+
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */
     const applyCommand = (command: AcpCommand, call: AppliedCall): "accepted" | Promise<"accepted"> | typeof HELD => {
         const core = requireCore();
@@ -551,6 +558,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 return "accepted";
             }
             case "send": {
+                // The core judged the switch when it prepared the call, and the receipt was written since: a switch turned off in
+                // between must stop guidance that no sweep of the held sends has seen yet. Nothing has been handed on at this point.
+                if (command.context !== undefined && !contextAllowed(call.deviceId)) {
+                    throw new Error(CONTEXT_OFF);
+                }
+
                 // Sent now, or held until the session opens (`acp/early-sends.ts`).
                 return (server?.early ?? requireEarly()).submit(command, call);
             }

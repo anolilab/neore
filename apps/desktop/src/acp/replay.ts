@@ -8,6 +8,8 @@
  * the user asked to hide (`scrub`), and bounded in memory: a session cannot grow it past the caps.
  */
 
+import { withoutFramedContext } from "./context-frame";
+
 /** One prompt and the reply to it. Either side may be empty (a transcript can open with the agent), never both. */
 export interface ReplayedTurn {
     reasoning: string;
@@ -122,7 +124,7 @@ export class ReplayCollector {
                     this.begin(messageId);
                 }
 
-                this.append("user", text);
+                this.append("user", withoutFramedContext(text));
                 break;
             }
             default: {

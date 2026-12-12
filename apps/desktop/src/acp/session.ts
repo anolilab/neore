@@ -86,6 +86,9 @@ const resolutionOf = (params: Record<string, unknown>, outcome: PermissionOutcom
     return option?.kind.startsWith("allow") === true ? "allowed" : "declined";
 };
 
+/** What a prompt that carried account guidance fails with, whatever the agent's own error said. */
+const GUIDED_PROMPT_FAILED = "the agent did not take the prompt";
+
 export type SendResult = { position: number; status: "queued" } | { status: "started" };
 
 /** A prompt waiting behind a running turn. `turnId` is set when the backend queued it (`acp_send`). */
@@ -1094,9 +1097,12 @@ export class AgentSession {
             if (this.status !== "ended") {
                 turn.end("failed");
                 this.current = undefined;
-                this.observeEnd(turn, this.options.process.scrub((error as Error).message));
+                // An agent may echo part of what it was sent in its error, and the guidance is not the person's to have saved or shown.
+                const failure = context === undefined ? (error as Error).message : GUIDED_PROMPT_FAILED;
+
+                this.observeEnd(turn, this.options.process.scrub(failure));
                 await this.exitStatus();
-                this.end((error as Error).message);
+                this.end(failure);
             }
         }
     }

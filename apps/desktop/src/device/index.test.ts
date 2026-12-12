@@ -799,6 +799,9 @@ describe("coding agents on a server", () => {
                 ...extra,
             });
         let posts: { events: { error?: string; kind: string; reason?: string }[]; turnId?: string }[];
+        /** What the core holds as the switches: this computer's and the server's. */
+        const switches = (computer: boolean, server: boolean): string =>
+            JSON.stringify({ ...SERVER_VIEW, acpContext: computer, hosts: [{ ...SERVER_VIEW.hosts[0], acpContext: server }] });
 
         beforeEach(() => {
             posts = [];
@@ -819,7 +822,7 @@ describe("coding agents on a server", () => {
         const turnEnds = (): { error?: string; kind: string; reason?: string }[] => posts.filter((post) => post.turnId === "u9").flatMap((post) => post.events.filter((event) => event.kind === "turn_end"));
 
         it("is removed, and its turn fails, when the switch for a server goes off, and not when it goes on", async () => {
-            core.settingsGet.mockReturnValue(JSON.stringify(SERVER_VIEW));
+            core.settingsGet.mockReturnValue(switches(false, true));
             core.acpPrepare.mockReturnValue(send({ deviceId: "srv-1", server: "build-box" }));
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
             expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "accepted");
@@ -830,6 +833,25 @@ describe("coding agents on a server", () => {
 
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { acpContext: false, deviceId: "srv-1" } });
             await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+        });
+
+        it("is refused when the switch went off between the core's check and the dispatch, for this computer and for a server, and nothing is held", async () => {
+            core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
+            // This computer's switch is off now, though the core prepared the call while it was on; the server's is on and does not count.
+            core.settingsGet.mockReturnValue(switches(false, true));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+            expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "context_off");
+
+            const serverEnvelope = JSON.stringify({ callId: "c10", threadId: "t9", tool: "acp_send" });
+
+            core.acpPrepare.mockReturnValue(send({ callId: "c10", deviceId: "srv-1", server: "build-box" }));
+            core.settingsGet.mockReturnValue(switches(true, false));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: serverEnvelope, signature: ACP_SIGNATURE });
+            expect(core.acpSign).toHaveBeenLastCalledWith(serverEnvelope, ACP_SIGNATURE, "context_off");
+
+            // Held nowhere: switching it off now has nothing to fail, and no turn was opened for either.
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false });
+            expect(posts.filter((post) => post.turnId === "u9")).toEqual([]);
         });
 
         it("builds no runtime for a server that has none when its switch goes off, and still reviews its approvals", async () => {
@@ -853,6 +875,7 @@ describe("coding agents on a server", () => {
         });
 
         it("is removed, and its turn fails, when the switch for this computer goes off", async () => {
+            core.settingsGet.mockReturnValue(switches(true, false));
             core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
             expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "accepted");

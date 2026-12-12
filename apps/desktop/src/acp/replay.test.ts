@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { frameContext } from "./context-frame";
 import { MAX_IMPORT_TEXT_CHARS, MAX_IMPORTED_TURNS, ReplayCollector } from "./replay";
 
 const ID = "native-1";
@@ -10,6 +11,16 @@ const say = (collector: ReplayCollector, sessionUpdate: string, content: unknown
     collector.update({ sessionId, update: { content, sessionUpdate, ...extra } });
 
 describe("ReplayCollector", () => {
+    it("does not save the guidance block the desktop sent beside a prompt as something the person said", () => {
+        const collector = new ReplayCollector(ID);
+
+        say(collector, "user_message_chunk", text(frameContext("Project rule: use tabs.")), { messageId: "m1" });
+        say(collector, "user_message_chunk", text("fix the bug"), { messageId: "m1" });
+        say(collector, "agent_message_chunk", text("Done."));
+
+        expect(collector.result().turns).toEqual([{ reasoning: "", text: "Done.", user: "fix the bug" }]);
+    });
+
     it("makes a turn of each user message and the agent's words that follow", () => {
         const collector = new ReplayCollector(ID);
 

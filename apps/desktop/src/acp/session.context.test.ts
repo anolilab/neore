@@ -112,6 +112,34 @@ describe("a send with account guidance", () => {
         expect(second?.prompt[1]).toEqual({ text: "second", type: "text" });
     });
 
+    it("tells the observer a fixed reason, not the agent's error, when a prompt that carried guidance fails", async () => {
+        const { agent, session, told } = await setup();
+
+        session.send("say hi", "turn-1", undefined, undefined, undefined, undefined, GUIDANCE);
+
+        const prompt = agent.written.find((frame) => frame.method === "session/prompt");
+
+        // An agent that echoes what it was sent in its error.
+        agent.say({ error: { code: -32_603, message: `cannot read: ${GUIDANCE}` }, id: prompt?.id as number });
+        await expect.poll(() => told.some(([name]) => name === "turnEnded")).toBe(true);
+
+        expect(JSON.stringify(told)).not.toContain("tabs");
+        expect(told.find(([name]) => name === "turnEnded")).toEqual(["turnEnded", "turn-1", "failed", "the agent did not take the prompt"]);
+    });
+
+    it("keeps the agent's own error for a prompt that carried no guidance", async () => {
+        const { agent, session, told } = await setup();
+
+        session.send("say hi", "turn-1");
+
+        const prompt = agent.written.find((frame) => frame.method === "session/prompt");
+
+        agent.say({ error: { code: -32_603, message: "the model is overloaded" }, id: prompt?.id as number });
+        await expect.poll(() => told.some(([name]) => name === "turnEnded")).toBe(true);
+
+        expect(told.find(([name]) => name === "turnEnded")?.[3]).toContain("the model is overloaded");
+    });
+
     it("builds the old single-block request, byte for byte, for a send without guidance", async () => {
         const { agent, session } = await setup();
 
