@@ -1228,9 +1228,6 @@ describe("ComposerInput send and next thread", () => {
         document.body.appendChild(area);
 
         try {
-            act(() => {
-                harness.focusComposer.mock.calls[0]?.[1]?.(false);
-            });
             // The person tabs to a sidebar control, then away again: focus is back on the page, where a late editor would take it.
             act(() => {
                 document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Tab" }));
@@ -1245,9 +1242,55 @@ describe("ComposerInput send and next thread", () => {
 
             // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
             expect(document.activeElement).not.toBe(textbox);
+            // The cancelled retry still lets autofocus come back once the composer is there.
+            expect(isComposerAutofocusSuppressed()).toBe(false);
         } finally {
             area.remove();
             other.remove();
+            vi.useRealTimers();
+        }
+    });
+
+    it("does not start the focus retry when the person pressed a key while the navigation was pending, and still lifts the hold when the composer mounts", async () => {
+        const navigation = deferredSend();
+
+        harness.navigate.mockReturnValueOnce(navigation.promise);
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        const area = document.createElement("div");
+        const textbox = document.createElement("textarea");
+
+        area.dataset.focusArea = "thread";
+        textbox.setAttribute("role", "textbox");
+        document.body.appendChild(area);
+
+        vi.useFakeTimers();
+
+        try {
+            // The person tabs somewhere while the route is still changing.
+            act(() => {
+                document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Tab" }));
+            });
+            await act(async () => {
+                navigation.resolve({ refused: false, started: true });
+                await Promise.resolve();
+            });
+
+            expect(harness.focusComposer).not.toHaveBeenCalled();
+            expect(isComposerAutofocusSuppressed()).toBe(true);
+            area.appendChild(textbox);
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).not.toBe(textbox);
+            expect(isComposerAutofocusSuppressed()).toBe(false);
+        } finally {
+            area.remove();
             vi.useRealTimers();
         }
     });

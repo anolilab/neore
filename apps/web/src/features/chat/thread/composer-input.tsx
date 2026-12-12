@@ -652,15 +652,30 @@ const openNextThread = async (
                 editor.focus();
             }
         };
-        const cancelFocus = focusComposerWhenMounted(
-            area,
-            () => {
-                cancelRelease = releaseAutofocusWhenMounted(area, finish);
-            },
-            focusedAtPress,
-        );
+        let releasing = false;
+        // The bounded wait for the next composer, which lifts the autofocus hold when it mounts (or the wait runs out).
+        const startRelease = (): void => {
+            if (releasing || finished) {
+                return;
+            }
 
-        stopFocusRetry = cancelFocus;
+            releasing = true;
+            cancelRelease = releaseAutofocusWhenMounted(area, finish);
+        };
+        let cancelFocus = (): void => {};
+
+        // A person who pressed a key or button while the navigation was pending has chosen where focus is: no retry, only the wait.
+        if (interacted) {
+            startRelease();
+        } else {
+            cancelFocus = focusComposerWhenMounted(area, startRelease, focusedAtPress);
+        }
+
+        // From here an interaction ends the retry but still starts the wait, so the hold is not left on.
+        stopFocusRetry = () => {
+            cancelFocus();
+            startRelease();
+        };
 
         if (!finished) {
             unsubscribe = router.subscribe("onBeforeNavigate", () => {
