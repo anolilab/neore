@@ -221,3 +221,26 @@ describe("loadOptimizerModel", () => {
         ).resolves.toStrictEqual({ model: DEFAULT_PROMPT_IMPROVEMENT_MODEL, modelFilterRules: {} });
     });
 });
+
+describe("an optimizer that continues a thread", () => {
+    // The thread's idle notes are read in the run's space when the thread has none of its own.
+    it("opens it in the organization the route read from the caller's session", async () => {
+        let seen: unknown = "never opened";
+        const threadId = await harness.run(
+            async (ctx: any) => await ctx.db.insert("threads", { createdAt: 1, status: "active", title: "T", updatedAt: 1, userId: USER }),
+        );
+
+        getAgent.mockResolvedValue({
+            continueThread: async (context: { organizationId?: string | null }) => {
+                seen = context.organizationId;
+
+                return { thread: { generateObject, threadId } };
+            },
+            options: { languageModel: { id: "model" } },
+        });
+
+        await run(improvePrompt, { organizationId: "org-9", prompt: "write a poem", threadId });
+
+        expect(seen).toBe("org-9");
+    });
+});

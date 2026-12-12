@@ -110,6 +110,8 @@ export const getOrganizationPolicy = authQuery
     .output(
         v.union(
             v.object({
+                /** The organization the policy is of, so a reader that asked for another one (a session switched elsewhere meanwhile) can tell. */
+                organizationId: v.string(),
                 policy: v.object({
                     models: v.optional(v.object({ allowed: v.array(v.string()) })),
                     permissionCap: v.optional(v.union(v.literal("off"), v.literal("ask"), v.literal("auto"))),
@@ -144,7 +146,7 @@ export const getOrganizationPolicy = authQuery
             throw new LunoraError("INTERNAL", "The organization policy could not be read");
         }
 
-        return { policy: parsed.policy, revision: row.revision, updatedAt: row.updatedAt };
+        return { organizationId, policy: parsed.policy, revision: row.revision, updatedAt: row.updatedAt };
     });
 
 /**

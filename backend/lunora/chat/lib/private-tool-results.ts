@@ -158,15 +158,19 @@ const outputIsSafe = (saved: SavedPart, rule: Rule): boolean => {
     return typeof value === "object" && value !== null && !rule.holdsPrivateText(value as Record<string, unknown>);
 };
 
+/** A result's output as a chat it is no longer private to may hold it: as the tool returned it when it holds no private text, else the tool's refusal. */
+const withheldOutput = (saved: SavedPart, rule: Rule, why: Refusal): SavedPart["output"] =>
+    outputIsSafe(saved, rule) ? saved.output : { type: "json", value: rule.refusal(saved.output?.type === "json" ? saved.output.value : undefined, why) };
+
 /** A call or result as a chat it is no longer private to may store it: its input cut, an unsafe output its tool's refusal. */
 const withheldPart = (saved: SavedPart, rule: Rule, why: Refusal): SavedPart => {
     const input = rule.input(saved.input);
 
-    if (saved.type === "tool-call" || outputIsSafe(saved, rule)) {
+    if (saved.type === "tool-call") {
         return { ...saved, input };
     }
 
-    return { ...saved, input, output: { type: "json", value: rule.refusal(saved.output?.type === "json" ? saved.output.value : undefined, why) } };
+    return { ...saved, input, output: withheldOutput(saved, rule, why) };
 };
 
 /**
@@ -179,6 +183,47 @@ export const withholdPrivateToolPartFromReader = <P>(part: P): P => {
 
     return rule ? (withheldPart(part as SavedPart, rule, "shared") as P) : part;
 };
+
+const modelContentOf = (message: unknown): unknown[] => {
+    const { content } = (message ?? {}) as { content?: unknown };
+
+    return Array.isArray(content) ? content : [];
+};
+
+/** Whether any of the model's `messages` carries a call or result of a private-chat-only tool. */
+export const carriesPrivateTool = (messages: ReadonlyArray<unknown>): boolean =>
+    messages.some((message) => modelContentOf(message).some((part) => ruleOf(part) !== undefined));
+
+/**
+ * The model's `messages` for a replay that may not carry what a private chat holds. `chat`: the chat is still the person's alone;
+ * `memory`: and memory is on. A chat that is not theirs alone cuts a follow-up call's input (the person's own prompt, as a save
+ * cuts it); memory off, or that, cuts a memory tool's result as a save cuts it in such a chat (`withheldOutput`), so a count of
+ * what was written or deleted and the tool's own refusal stay and only what holds memory text is replaced, and its call keeps only
+ * the input form such a chat may store (`RULES`). A follow-up with memory off in a chat that is still theirs alone stays as it
+ * was. Every part stays, so no call is left without a result.
+ */
+export const withholdPrivateReplay = (messages: ReadonlyArray<unknown>, readable: { chat: boolean; memory: boolean }): unknown[] =>
+    messages.map((message) =>
+        modelContentOf(message).some((part) => ruleOf(part) !== undefined)
+            ? {
+                  ...(message as object),
+                  content: modelContentOf(message).map((part) => {
+                      const saved = part as SavedPart;
+                      const rule = ruleOf(part);
+                      const allowed = saved.toolName === "scheduleFollowUp" ? readable.chat : readable.chat && readable.memory;
+
+                      if (!rule || allowed) {
+                          return part;
+                      }
+
+                      // A stored result repeats its call's input: it is cut alike, when it carries one.
+                      return saved.type === "tool-call"
+                          ? { ...saved, input: rule.input(saved.input) }
+                          : { ...saved, ...("input" in saved && { input: rule.input(saved.input) }), output: withheldOutput(saved, rule, "not_private") };
+                  }),
+              }
+            : message,
+    );
 
 const contentOf = (entry: { message: { content?: unknown } }): unknown[] => (Array.isArray(entry.message.content) ? entry.message.content : []);
 

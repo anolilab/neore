@@ -150,4 +150,29 @@ describe("createSummarizeChat, which never shows the caller's profile", () => {
 
         expect(getAgent).toHaveBeenCalled();
     });
+
+    // The idle notes a thread's context holds are read in the run's space when the thread has none of its own.
+    it.each([
+        ["the caller's organization the job was scheduled with", "org-9", "org-9"],
+        ["none when it was scheduled with none", undefined, null],
+    ])("opens the thread's context in %s", async (_name, organizationId, expected) => {
+        let seen: unknown = "never opened";
+
+        getAgent.mockResolvedValue({
+            continueThread: async (context: { organizationId?: string | null }) => {
+                seen = context.organizationId;
+
+                throw new Error(REACHED);
+            },
+        });
+
+        await harness
+            .action(
+                async (context: any) =>
+                    await context.runAction(createSummarizeChat, { threadId, userId: COLLABORATOR, ...(organizationId && { organizationId }) }),
+            )
+            .catch(() => undefined);
+
+        expect(seen).toBe(expected);
+    });
 });
