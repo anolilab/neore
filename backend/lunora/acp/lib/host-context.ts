@@ -6,7 +6,7 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { sha256Hex } from "../../lib/crypto";
-import { redactSecrets } from "../../lib/secret-redaction";
+import { REDACTED, redactSecrets } from "../../lib/secret-redaction";
 import { oneLine, type RuleFile } from "../../projects/rule-files";
 import { HOST_CONTEXT_MAX_BYTES } from "./constants";
 
@@ -101,21 +101,29 @@ interface Candidate {
 }
 
 /**
- * Control characters out, then the secret scan. A `{{NAME}}` placeholder is not a value (`token={{API_TOKEN}}` must stay), so the
- * scan first reads the entry with every placeholder removed: a literal secret there, even one that shares a quoted value with a
- * placeholder, sends the WHOLE entry through the scan as written, and the value goes with its placeholder. Nothing is split.
+ * Control characters out, then the secret scan. A `{{NAME}}` placeholder is not a value (`token={{API_TOKEN}}` must stay), and
+ * the scan cannot read through one (`ghp_{{X}}abc` is no token to it, and taking one out can join two words it tells apart). So
+ * the entry is read twice, with each placeholder taken out and with each read as a space. No secret in either: the text stays,
+ * placeholders and all. One reading finds one: that reading's redaction is the text (its placeholders go with it). Both do and
+ * they disagree about what to replace: the whole entry is held back. A secret that spans lines is found as it is in any scan.
  */
 const clean = (raw: string): { redacted: boolean; text: string } => {
     const stripped = raw.replaceAll(CONTROL_CHARACTERS, "");
-    const withoutPlaceholders = stripped.replaceAll(PLACEHOLDER, "");
+    const [taken, spaced] = ["", " "].map((stand) => stripped.replaceAll(PLACEHOLDER, () => stand)) as [string, string];
+    const fromTaken = redactSecrets(taken);
+    const fromSpaced = redactSecrets(spaced);
+    const foundTaken = fromTaken !== taken;
+    const foundSpaced = fromSpaced !== spaced;
 
-    if (redactSecrets(withoutPlaceholders) === withoutPlaceholders) {
+    if (!foundTaken && !foundSpaced) {
         return { redacted: false, text: stripped };
     }
 
-    const text = redactSecrets(stripped);
+    if (foundTaken && foundSpaced && fromTaken !== fromSpaced) {
+        return { redacted: true, text: REDACTED };
+    }
 
-    return { redacted: text !== stripped, text };
+    return { redacted: true, text: foundTaken ? fromTaken : fromSpaced };
 };
 
 const autoLine = (file: RuleFile): Candidate => {

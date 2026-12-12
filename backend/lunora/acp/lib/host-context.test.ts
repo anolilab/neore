@@ -104,6 +104,26 @@ describe("which skills are sent", () => {
         expect(result.sent.every((entry) => entry.redacted)).toBe(true);
     });
 
+    it("finds a secret that only shows with the placeholder read as a space, and one that only shows with it taken out", async () => {
+        const literal = "abc123XYZ789secretvalue";
+
+        for (const instructions of [`Bearer{{X}}${literal}`, `ghp_{{X}}${literal}`]) {
+            const result = await compose({ skills: [skill({ instructions })] });
+
+            expect(result.text, instructions).not.toContain(literal);
+            expect(result.sent[0]?.redacted, instructions).toBe(true);
+        }
+    });
+
+    it("redacts a key block that spans lines, beside a placeholder that stays", async () => {
+        const body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC";
+        const instructions = `token={{API_TOKEN}}\n-----BEGIN PRIVATE KEY-----\n${body}\n-----END PRIVATE KEY-----`;
+        const result = await compose({ skills: [skill({ instructions })] });
+
+        expect(result.text).not.toContain(body);
+        expect(result.sent[0]?.redacted).toBe(true);
+    });
+
     it("never carries config, variables or their defaults", async () => {
         const row = {
             ...skill({ instructions: "Plain text." }),
