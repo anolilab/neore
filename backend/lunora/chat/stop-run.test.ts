@@ -123,19 +123,18 @@ describe("stopRun", () => {
         expect(await fieldOf(threadId, "status")).toBe("running");
     });
 
-    it("refuses a run while another reply is live in the thread, on any message, and stops neither", async () => {
+    // Settling a stop finds the pending row by turn order, which a steered run can share with a run on another message.
+    it.each([
+        ["the same message", "m1"],
+        ["another message", "m2"],
+    ])("refuses a run while another reply on %s is live in the thread, and stops neither", async (_label, otherMessageId) => {
         const threadId = await runningThread();
-        // Settling a stop finds the pending row by turn order, which a steered run can share with a run on another message.
-        const first = await insertStream(threadId, "streaming");
-        const sameMessage = await insertStream(threadId, "streaming");
-        const otherMessage = await insertStream(threadId, "streaming", { messageId: "m2" });
+        const named = await insertStream(threadId, "streaming");
+        const other = await insertStream(threadId, "streaming", { messageId: otherMessageId });
 
-        await expect(stopAs(OWNER, { streamId: first, threadId })).rejects.toMatchObject({ code: "CONFLICT" });
-
-        for (const id of [first, sameMessage, otherMessage]) {
-            expect(await fieldOf(id, "status")).toBe("streaming");
-        }
-
+        await expect(stopAs(OWNER, { streamId: named, threadId })).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await fieldOf(named, "status")).toBe("streaming");
+        expect(await fieldOf(other, "status")).toBe("streaming");
         expect(await fieldOf(threadId, "status")).toBe("running");
     });
 
