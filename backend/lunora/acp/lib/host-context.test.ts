@@ -190,6 +190,15 @@ describe("which skills are sent", () => {
         expect(JSON.stringify(result.sent)).not.toContain(token);
     });
 
+    it("does not read a look-alike letter as a placeholder name, so a quoted value stays a value", async () => {
+        // U+212A (Kelvin sign) folds to `k` under a Unicode-aware case-insensitive match; the skill matcher does not.
+        const instructions = 'API_KEY="{{\u{212A}EY}}"';
+        const result = await compose({ skills: [skill({ instructions })] });
+
+        expect(result.text).not.toContain("{{\u{212A}EY}}");
+        expect(result.sent[0]?.redacted).toBe(true);
+    });
+
     it("never carries config, variables or their defaults", async () => {
         const row = {
             ...skill({ instructions: "Plain text." }),

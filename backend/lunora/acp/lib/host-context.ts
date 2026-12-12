@@ -87,7 +87,7 @@ const NATIVE_SOURCES: ReadonlySet<string> = new Set(["editor"]);
 const CONTROL_CHARACTERS = /[\u{0}-\u{8}\v\f\u{E}-\u{1F}\u{7F}-\u{9F}\u{AD}\u{200B}-\u{200F}\u{202A}-\u{202E}\u{2060}-\u{2064}\u{FEFF}]/gu;
 
 /** A quoted value made only of placeholders and spaces, such as `"{{API_KEY}}"`. */
-const PLACEHOLDER_ONLY_QUOTED = /(["'`])(?:\s|\{\{[a-z_][\w.]*\}\})*\1/giu;
+const PLACEHOLDER_ONLY_QUOTED = /(["'`])(?:\s|\{\{[a-z_][\w.]*\}\})*\1/gi;
 
 const WHITESPACE = /\s+/g;
 
@@ -95,7 +95,7 @@ const WHITESPACE = /\s+/g;
 const FORMAT_CHARACTERS = /[\u{AD}\u{200B}-\u{200F}\u{202A}-\u{202E}\u{2060}-\u{2064}\u{FEFF}]/gu;
 
 /** A skill's `{{NAME}}` placeholder (the shape `skills/constants.ts#VARIABLE_REGEX` matches). */
-const PLACEHOLDER = /\{\{[a-z_][\w.]*\}\}/giu;
+const PLACEHOLDER = /\{\{[a-z_][\w.]*\}\}/gi;
 
 /** Blank lines before a rule's text (not the indentation of its first line). */
 const LEADING_BLANK_LINES = /^(?:[\t ]*\r?\n)+/;
