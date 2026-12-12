@@ -23,10 +23,10 @@ const SNOOZE_CHOICES: ReadonlyArray<{ choice: SnoozeChoice; label: string }> = [
     { choice: "nextWeek", label: "Next week" },
 ];
 
-const BarButton = ({ disabled, label, onPress }: { disabled: boolean; label: string; onPress: () => void }) => (
+const BarButton = ({ disabled, expanded, label, onPress }: { disabled: boolean; expanded?: boolean; label: string; onPress: () => void }) => (
     <Pressable
         accessibilityRole="button"
-        accessibilityState={{ disabled }}
+        accessibilityState={{ disabled, expanded }}
         disabled={disabled}
         onPress={onPress}
         style={{ justifyContent: "center", minHeight: 44, minWidth: 44, opacity: disabled ? 0.5 : 1, paddingHorizontal: 12 }}
@@ -63,7 +63,7 @@ export const ThreadSelectionBar = ({ count, disabled, onAction, onCancel, onSele
             <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
                 <BarButton disabled={disabled} label="Pin" onPress={() => onAction({ kind: "pin" })} />
                 <BarButton disabled={disabled} label="Unpin" onPress={() => onAction({ kind: "unpin" })} />
-                <BarButton disabled={disabled} label="Snooze" onPress={() => setIsChoosingSnooze(!isChoosingSnooze)} />
+                <BarButton disabled={disabled} expanded={isChoosingSnooze && !disabled} label="Snooze" onPress={() => setIsChoosingSnooze(!isChoosingSnooze)} />
                 <BarButton disabled={disabled} label="Wake" onPress={() => onAction({ kind: "unsnooze" })} />
                 <BarButton disabled={disabled} label="Archive" onPress={() => onAction({ kind: "archive" })} />
                 <BarButton disabled={disabled} label="Delete" onPress={() => onAction({ kind: "delete" })} />

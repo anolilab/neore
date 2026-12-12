@@ -19,8 +19,18 @@ vi.mock(
         ({
             AccessibilityInfo: { announceForAccessibility },
             Platform: { OS: "ios" },
-            Pressable: ({ children, disabled, onPress }: { children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
-                <button disabled={disabled} onClick={onPress} type="button">
+            Pressable: ({
+                accessibilityState,
+                children,
+                disabled,
+                onPress,
+            }: {
+                accessibilityState?: { expanded?: boolean };
+                children: ReactNode;
+                disabled?: boolean;
+                onPress?: () => void;
+            }) => (
+                <button aria-expanded={accessibilityState?.expanded} disabled={disabled} onClick={onPress} type="button">
                     {children}
                 </button>
             ),
@@ -114,6 +124,21 @@ describe(ThreadSelectionBar, () => {
 
         expect(onAction).toHaveBeenCalledWith({ choice: "tomorrow", kind: "snooze" });
         expect(container.textContent).not.toContain("Next week");
+    });
+
+    it("tells assistive technology whether the snooze choices are shown", () => {
+        const { container } = mount();
+        const snooze = () => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent === "Snooze");
+
+        expect(snooze()?.getAttribute("aria-expanded")).toBe("false");
+
+        press(container, "Snooze");
+
+        expect(snooze()?.getAttribute("aria-expanded")).toBe("true");
+
+        press(container, "Snooze");
+
+        expect(snooze()?.getAttribute("aria-expanded")).toBe("false");
     });
 
     it("turns the actions off with the reason while offline, and still lets the person leave selection", () => {

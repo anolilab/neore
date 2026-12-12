@@ -18,7 +18,7 @@ import { getClient } from "@/lib/lunora";
 import { listReady } from "@/lib/splash-gate";
 import { isNetworkFailure } from "@/offline/connectivity";
 import { displayStatus } from "@/offline/labels";
-import { mergeRows } from "@/offline/merge";
+import { isAtLeastAsNew, mergeRows } from "@/offline/merge";
 import { OfflineBanner } from "@/offline/offline-banner";
 import { useOffline, useWriteControl } from "@/offline/offline-context";
 import type { ThreadPage } from "@/offline/thread-list";
@@ -263,20 +263,24 @@ const ThreadList = () => {
                 const updated = current.map((thread) => {
                     const fresh = incoming.get(thread.id);
 
-                    return fresh && fresh.syncedAt >= thread.syncedAt ? fresh : thread;
+                    return fresh && isAtLeastAsNew(fresh, thread) ? fresh : thread;
                 });
                 const known = new Set(current.map((thread) => thread.id));
 
                 return [...updated, ...page.rows.filter((thread) => !known.has(thread.id))];
             });
-            // A chat the newer status hid is no longer picked.
-            setPicked((current) => without(current, page.rows.filter((thread) => !isListed(thread)).map((thread) => thread.id)));
+
             setCursor(page.continueCursor);
             setIsDone(page.isDone);
             // A later page says nothing about the threads of the pages before it: it saves, and never prunes.
             persistThreadPage(cache, page, { isComplete: false, startedAt });
         };
         const showFailure = (error_: unknown) => {
+            // A page from before the list was read again says nothing about the connection now.
+            if (readNumber !== listRead.current) {
+                return;
+            }
+
             if (isNetworkFailure(error_)) {
                 // The rows already on screen stay; the offline banner says why more did not load.
                 reportRead("failed");
@@ -395,6 +399,18 @@ const ThreadList = () => {
         runAction(action);
     };
 
+    // The running batch settles against the picks it started with, so they stay put until it ends.
+    const cancelSelection = () => {
+        if (!isActing) {
+            setPicked(NO_SELECTION);
+        }
+    };
+    const selectEvery = () => {
+        if (!isActing) {
+            setPicked(selectAll(listed.map((thread) => thread.id)));
+        }
+    };
+
     const isSelecting = selection.size > 0;
     const syncedAt = listed.length === 0 ? undefined : Math.max(...listed.map((thread) => thread.syncedAt));
     const notice = listNotice({ cacheChecked, isOffline, loadError, rowCount: listed.length });
@@ -414,8 +430,8 @@ const ThreadList = () => {
                     count={selection.size}
                     disabled={manageChats.disabled || isActing}
                     onAction={onBarAction}
-                    onCancel={() => setPicked(NO_SELECTION)}
-                    onSelectAll={() => setPicked(selectAll(listed.map((thread) => thread.id)))}
+                    onCancel={cancelSelection}
+                    onSelectAll={selectEvery}
                     reason={manageChats.reason}
                 />
                 )
@@ -466,6 +482,11 @@ const ThreadList = () => {
                     isSelected={selection.has(item.id)}
                     isSelecting={isSelecting}
                     onToggle={() => {
+                        // The running batch settles against the picks it started with, so they stay put until it ends.
+                        if (isActing) {
+                            return;
+                        }
+
                         hasPicked.current = true;
                         setPicked((current) => toggleSelected(current, item.id));
                     }}
