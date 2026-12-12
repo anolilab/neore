@@ -3,7 +3,7 @@ import { api } from "@neore/backend/api";
 
 import type { LunoraFixture } from "../lunora";
 import { lunora, onStoryReset } from "../lunora";
-import { getActivePersona } from "../session";
+import { getActivePersona, ORGANIZATION } from "../session";
 import { toggleSkipped } from "@/features/onboarding/lib/setup-steps";
 
 import { OWNER, ownedBy } from "./owner";
@@ -68,8 +68,11 @@ export const userFixtures = (
     return [
         lunora(api.auth.functions.getAIUserPreferences, () => ownedBy(preferencesRow)),
         lunora(api.auth.functions.getUserSettings, () => ownedBy(settingsRow)),
-        // No organization policy: the settings switches show the stored values.
-        lunora(api.auth.organization_policy.getOrganizationPolicy, null),
+        // No organization policy, in the space the persona is in: the settings switches show the stored values. An answer for another
+        // space than the page's would keep them read-only.
+        lunora(api.auth.organization_policy.getOrganizationPolicy, () => {
+            return { organizationId: getActivePersona() === "org-member" ? ORGANIZATION.id : null, policy: null };
+        }),
         // Unless a story says otherwise, these follow the persona.
         lunora(api.auth.admin.isCurrentUserAdmin, () => {
             return { isAdmin: options.isAdmin ?? getActivePersona() === "admin" };

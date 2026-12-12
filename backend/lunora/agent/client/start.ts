@@ -14,6 +14,7 @@ import { internal } from "../../_generated/internal";
 import type { Id } from "../../_generated/dataModel";
 import { applyLateCompression } from "../../chat/lib/auto-continue";
 import { FallbackLanguageModel } from "../../chat/lib/fallback-language-model";
+import { guardMemoryReplay } from "../../chat/lib/memory-replay-guard";
 import { toUserFacingError } from "../../chat/lib/user-facing-error";
 import { omit } from "../../lib/collections";
 import { assert } from "../../lib/error-helpers";
@@ -262,10 +263,12 @@ const startGeneration = async <T, Tools extends ToolSet = ToolSet, CustomContext
             : undefined;
         // In local dev a view's signed screenshot URL points at localhost, which no provider can reach: its bytes are inlined, as
         // `fetchContextWithPrompt` inlines the messages' own files.
-        const modelMessages =
+        const readableMessages =
             approvedMessages !== undefined && isLocalOrigin(process.env.PUBLIC_ORIGIN)
                 ? await inlineToolResultImages(approvedMessages)
                 : (approvedMessages ?? context.messages);
+        // A resumed run's memory-tool results go out only while its guard lets them: before compression, which would copy them into text.
+        const modelMessages = await guardMemoryReplay(context_, readableMessages);
         // A backup that would be skipped for this call (tools, images or documents it cannot take, including an approved
         // result's screenshot) does not size this prompt.
         const hasTools = Object.keys(args.tools ?? {}).length > 0;

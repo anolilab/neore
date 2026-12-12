@@ -6,7 +6,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getUserPreferencesQuery } from "../functions";
+import { getManagedPreferencesQuery, getUserPreferencesQuery } from "../functions";
 import { summariesOptedIn } from "../../agent/thread-summaries";
 import { getLowRiskApprovalContext } from "../../chat/tool-permissions";
 import { isMemoryEnabled, readMemoryEnabled } from "../../memory/functions";
@@ -475,5 +475,93 @@ describe("the per-user jobs", () => {
         await setPolicy(policy({ dailyBriefEnabled: { locked: true, value: false }, memoryEnabled: { locked: true, value: false } }));
 
         expect(await run(async (ctx) => await readMemoryEnabled(ctx, USER))).toBe(true);
+    });
+});
+
+const MANAGED_KEYS: ReadonlySet<string> = new Set(["memoryEnabled", "resumeInterruptedRuns", "threadSummariesEnabled"]);
+
+describe("the narrow read of the managed settings", () => {
+    const THREAD_SETUP = async () =>
+        await run(async (ctx) => await ctx.db.insert("threads", { organizationId: ORG, status: "regular", title: "Filed", userId: USER }));
+
+    // Each scenario seeds what the stored settings and the policy are, and names the arguments both queries are asked with.
+    const scenarios: [string, () => Promise<Record<string, unknown>>][] = [
+        [
+            "a lock over what the person stored",
+            async () => {
+                await run(async (ctx) => await ctx.db.insert("userSettings", { memoryEnabled: true, threadSummariesEnabled: true, userId: USER }));
+                await setPolicy(policy({ memoryEnabled: { locked: true, value: false }, threadSummariesEnabled: { locked: true, value: false } }));
+
+                return { organizationId: ORG, userId: USER };
+            },
+        ],
+        [
+            "a default for what the person never chose",
+            async () => {
+                await setPolicy(policy({ memoryEnabled: { locked: false, value: true }, resumeInterruptedRuns: { locked: false, value: false } }));
+
+                return { organizationId: ORG, userId: USER };
+            },
+        ],
+        [
+            "the person's own values in the personal space",
+            async () => {
+                await run(
+                    async (ctx) =>
+                        await ctx.db.insert("userSettings", { memoryEnabled: true, resumeInterruptedRuns: false, threadSummariesEnabled: true, userId: USER }),
+                );
+
+                return { userId: USER };
+            },
+        ],
+        [
+            "a collaborator on someone else's thread, whose row lives elsewhere: the locks and no default",
+            async () => {
+                await setPolicy(policy({ memoryEnabled: { locked: false, value: true }, resumeInterruptedRuns: { locked: true, value: false } }));
+
+                return { threadId: await THREAD_SETUP(), userId: "collaborator" };
+            },
+        ],
+        [
+            "the thread's owner naming the policy when the read cannot see the thread",
+            async () => {
+                await run(async (ctx) => await ctx.db.insert("userSettings", { memoryEnabled: true, userId: "collaborator" }));
+                await setPolicy(policy({ memoryEnabled: { locked: true, value: false } }));
+
+                return { organizationId: ORG, policyUserId: USER, userId: "collaborator" };
+            },
+        ],
+        [
+            "a policy that no longer parses",
+            async () => {
+                await run(async (ctx) => await ctx.db.insert("userSettings", { memoryEnabled: true, userId: USER }));
+                await setPolicy("{ not a policy");
+
+                return { organizationId: ORG, userId: USER };
+            },
+        ],
+    ];
+
+    it.each(scenarios)("answers what the full preferences answer for the three settings: %s", async (_name, seed) => {
+        const args = await seed();
+        const full = await run(async (ctx) => await ctx.runQuery(getUserPreferencesQuery, args));
+        const narrow = await run(async (ctx) => await ctx.runQuery(getManagedPreferencesQuery, args));
+
+        expect(narrow).toEqual({
+            memoryEnabled: full.memoryEnabled,
+            resumeInterruptedRuns: full.resumeInterruptedRuns,
+            threadSummariesEnabled: full.threadSummariesEnabled,
+        });
+    });
+
+    it("answers nothing of the person's personalization", async () => {
+        await run(
+            async (ctx) => await ctx.db.insert("userSettings", { aboutMe: "private note", customInstructions: "private", nickname: "Nick", userId: USER }),
+        );
+
+        const narrow = await run(async (ctx) => await ctx.runQuery(getManagedPreferencesQuery, { userId: USER }));
+
+        // `resumeInterruptedRuns` is left out when nobody chose it: the answer holds these keys at most, and no other.
+        expect(Object.keys(narrow).filter((key) => !MANAGED_KEYS.has(key))).toEqual([]);
     });
 });

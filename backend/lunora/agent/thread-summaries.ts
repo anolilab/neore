@@ -686,7 +686,7 @@ export const runThreadSummary = internalAction
 /** The summary a reply is sent for older turns (`getThreadSummaryForContext`), read under the same policy, path and reset checks wherever the reply's size is asked. */
 export const readSummaryForContext = async (
     ctx: Reader,
-    args: { organizationId?: string; promptMessageId?: Id<"messages">; threadId: Id<"threads"> },
+    args: { organizationId?: string; promptMessageId?: Id<"messages">; sessionOrganizationUnknown?: boolean; threadId: Id<"threads"> },
 ): Promise<{ boundary?: CompactionBoundary; branched: boolean; summary: string } | null> => {
     const summaries = await summariesOf(ctx, args.threadId);
 
@@ -701,7 +701,10 @@ export const readSummaryForContext = async (
         return null;
     }
 
-    const optedIn = await summariesOptedIn(ctx, thread, args.organizationId);
+    // A caller whose space could not be confirmed cannot rule out a lock on idle notes there: a thread with an organization of its
+    // own is judged by that one (it stays authoritative), any other goes without them. Compaction summaries are not idle notes.
+    const withoutIdleNotes = args.sessionOrganizationUnknown === true && policyOrganizationOf(thread, null) === null;
+    const optedIn = !withoutIdleNotes && (await summariesOptedIn(ctx, thread, args.organizationId));
     const usable = summaries.filter((row) => row.kind === "compact" || optedIn);
 
     if (usable.length === 0) {
@@ -762,6 +765,8 @@ export const getThreadSummaryForContext = internalQuery
         /** The organization the run started in: the space of a chat with none of its own, as the job that made the summary read it. */
         organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         promptMessageId: v.optional(v.id("messages")),
+        /** The caller's space could not be confirmed: a thread with no organization of its own is read without its idle notes. */
+        sessionOrganizationUnknown: v.optional(v.boolean()),
         threadId: v.id("threads"),
     })
     .output(

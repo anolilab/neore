@@ -846,12 +846,14 @@ const readOlderSummary = async (
         return null;
     }
 
-    const { organizationId } = context as { organizationId?: string | null };
+    const { organizationId, sessionOrganizationUnknown } = context as { organizationId?: string | null; sessionOrganizationUnknown?: boolean };
 
     try {
         return await context.runQuery(internal.agent.thread_summaries.getThreadSummaryForContext, {
             // The run's space (`setRunOrganizationId`), for a chat with none of its own: the job that made the summary read it too.
             ...(organizationId && { organizationId }),
+            // The caller's space could not be confirmed: the thread's idle notes are left out unless the thread has an organization of its own.
+            ...(sessionOrganizationUnknown && { sessionOrganizationUnknown: true }),
             ...(args.promptMessageId && { promptMessageId: args.promptMessageId as Id<"messages"> }),
             threadId: args.threadId as Id<"threads">,
         });

@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { ReturnOf } from "@lunora/react";
 import type { api } from "@neore/backend/api";
 import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -13,7 +14,32 @@ type OrganizationPolicy = ReturnOf<typeof api.auth.organization_policy.getOrgani
 /** The policy is a `.global()` row written from other shards: it is read again each minute and on focus, never subscribed to. */
 const POLICY_REFRESH_MS = 60_000;
 
-const entryOf = (policy: OrganizationPolicy | null | undefined, key: string) => policy?.policy.settings?.[key];
+const entryOf = (policy: OrganizationPolicy | null | undefined, key: string) => policy?.policy?.settings?.[key];
+
+/** The refresh each organization lookup is running now, so every mounted switch that finds its answer stale joins one read. */
+const refreshes = new WeakMap<object, Promise<void>>();
+
+/**
+ * Asks the organization lookup to refresh, once at a time per lookup: better-auth's `refetch` starts a request on every call and
+ * takes no option to join one that is running, so the join is made here.
+ */
+const refreshOnce = async (refetch: () => Promise<void>): Promise<void> => {
+    const running = refreshes.get(refetch);
+
+    if (running) {
+        return await running;
+    }
+
+    const started = Promise.resolve(refetch())
+        .catch(() => undefined)
+        .finally(() => {
+            refreshes.delete(refetch);
+        });
+
+    refreshes.set(refetch, started);
+
+    return await started;
+};
 
 /**
  * The value a run of the active organization reads for a setting the organization manages (`effectiveSetting` in the
@@ -43,7 +69,7 @@ export const useEffectiveSetting = () => {
     const crpc = useCRPC();
     const { t } = useLingui();
     const { data: session } = useAuthSession();
-    const { data: organization, error: organizationError, isPending: organizationPending } = useAuthActiveOrganization();
+    const { data: organization, error: organizationError, isPending: organizationPending, refetch: refetchOrganization } = useAuthActiveOrganization();
     const userId = session?.user?.id ?? null;
     const organizationId = organization?.id ?? null;
     // Only a signed-in member has a workspace to look up: a signed-out or anonymous visitor is in personal space at once.
@@ -52,7 +78,8 @@ export const useEffectiveSetting = () => {
     const organizationUnknown = memberLookup && organizationId === null && (organizationPending === true || organizationError != null);
     const options = crpc.auth.organization_policy.getOrganizationPolicy.queryOptions({});
     const {
-        data: policy,
+        data: answer,
+        dataUpdatedAt,
         isError,
         isPending,
     } = useQuery({
@@ -63,9 +90,23 @@ export const useEffectiveSetting = () => {
         refetchOnWindowFocus: "always",
         staleTime: 0,
     });
+    // The server answers for the session's active organization, which another tab may have switched since this one asked: an answer
+    // that names another space than the one asked for (another organization, or the personal space) is not this one's, whether it
+    // holds a policy or none, so it is no answer yet and is never applied.
+    const answeredForAnother = answer != null && answer.organizationId !== organizationId;
+    const policy = answeredForAnother ? undefined : answer;
+
+    // The lookup this page keyed the answer by is stale: it is asked to refresh, again with each answer that still disagrees with it,
+    // so a switch does not stay read-only until something else happens to refresh the lookup.
+    useEffect(() => {
+        if (answeredForAnother && refetchOrganization) {
+            void refreshOnce(refetchOrganization);
+        }
+    }, [answeredForAnother, dataUpdatedAt, refetchOrganization]);
+
     const unavailable = (organizationId !== null && isError) || (organizationUnknown && organizationPending !== true);
     // The first answer has not arrived: a lock may be there, so nothing is offered for edit yet.
-    const pending = (organizationId !== null && isPending && !isError) || (organizationUnknown && organizationPending === true);
+    const pending = (organizationId !== null && (isPending || answeredForAnother) && !isError) || (organizationUnknown && organizationPending === true);
 
     return {
         locked: (key: string): boolean => isSettingLocked(policy, key),
