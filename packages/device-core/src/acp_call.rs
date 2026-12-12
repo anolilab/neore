@@ -950,25 +950,26 @@ mod tests {
         // One byte over the cap, and under it in characters: the cap counts bytes.
         let over = format!("{}x", "\u{e9}".repeat(HOST_CONTEXT_MAX_BYTES / 2));
 
-        for context in [
-            json!(over),
-            json!("x".repeat(HOST_CONTEXT_MAX_BYTES + 1)),
-            json!("a\0b"),
-            json!("a\u{1b}[31mb"),
-            json!("a\u{7f}b"),
-            json!("a\u{85}b"),
-            json!(7),
-            json!(true),
-            json!(["a"]),
-            json!({ "text": "a" }),
+        let too_long = "a send's guidance is too long";
+        let control = "a send's guidance holds a control character";
+        let not_text = "a send's guidance is not text";
+
+        for (context, expected) in [
+            (json!(over), too_long),
+            (json!("x".repeat(HOST_CONTEXT_MAX_BYTES + 1)), too_long),
+            (json!("a\0b"), control),
+            (json!("a\u{1b}[31mb"), control),
+            (json!("a\u{7f}b"), control),
+            (json!("a\u{85}b"), control),
+            (json!(7), not_text),
+            (json!(true), not_text),
+            (json!(["a"]), not_text),
+            (json!({ "text": "a" }), not_text),
         ] {
             let reason = send_refusal(&state, send_input(context.clone()));
 
-            // One of three fixed phrases: a reason never quotes the context.
-            assert!(
-                reason.is_some_and(|reason| reason.starts_with("a send's guidance ")),
-                "{context}"
-            );
+            // One of three fixed phrases, whole: a reason never quotes the context.
+            assert_eq!(reason.as_deref(), Some(expected), "{context}");
         }
     }
 
@@ -1029,11 +1030,14 @@ mod tests {
     fn the_prompt_is_still_checked_when_a_context_is_valid() {
         let (state, _dir, _) = state_with_context("context-text", true);
 
-        assert!(send_refusal(
-            &state,
-            json!({ "sessionId": "s1", "turnId": "u1", "text": "  ", "context": "guidance" })
-        )
-        .is_some());
+        assert_eq!(
+            send_refusal(
+                &state,
+                json!({ "sessionId": "s1", "turnId": "u1", "text": "  ", "context": "guidance" })
+            )
+            .as_deref(),
+            Some("a send names a session and a turn and carries a prompt")
+        );
     }
 
     #[test]
