@@ -172,6 +172,15 @@ describe(applyThreadAction, () => {
         expect(result.isLimited).toBe(true);
     });
 
+    it("still asks for the list to be read again when the server deleted none, as the chats may be gone already", async () => {
+        const { client } = fakeClient({ mutation: answers({ deletedCount: 0, success: true }) });
+
+        const result = await applyThreadAction(client, { kind: "delete" }, ["a"]);
+
+        expect(result.deletedCount).toBe(0);
+        expect(result.failed).toStrictEqual(["a"]);
+    });
+
     it("confirms none of them when the server deleted fewer than it was asked to, as it does not say which", async () => {
         const { client } = fakeClient({ mutation: answers({ deletedCount: 1, success: true }) });
 
@@ -222,6 +231,12 @@ describe(describeResult, () => {
         );
         expect(describeResult({ kind: "pin" }, { done: [], failed: ["a"], isLimited: true, skipped: [], unsent: [] })).toBe(
             "1 could not be changed. Too many changes at once. Try again in a minute.",
+        );
+    });
+
+    it("adds the request limit to a delete that removed fewer than asked", () => {
+        expect(describeResult({ kind: "delete" }, { deletedCount: 25, done: ["a"], failed: ["b"], isLimited: true, skipped: [], unsent: ["c", "d"] })).toBe(
+            "Deleted 25 of 4 chats. Too many changes at once: 2 not sent. Try again in a minute. The list is being read again to show which remain.",
         );
     });
 

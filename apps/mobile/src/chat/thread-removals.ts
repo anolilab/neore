@@ -24,9 +24,7 @@ export const splitRemoved = (rows: ThreadRow[], removedAt: ReadonlyMap<string, n
 };
 
 /** Notes that the chats were removed now, so a read that started earlier does not bring them back. */
-export const markRemoved = (removedAt: Map<string, number>, ids: Iterable<string>): void => {
-    const now = Date.now();
-
+export const markRemoved = (removedAt: Map<string, number>, ids: Iterable<string>, now: number = Date.now()): void => {
     for (const id of ids) {
         removedAt.set(id, now);
     }

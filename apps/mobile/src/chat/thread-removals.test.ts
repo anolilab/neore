@@ -39,12 +39,12 @@ describe(isListed, () => {
 describe(markRemoved, () => {
     it("stamps every chat with the time of the removal", () => {
         const removedAt = new Map<string, number>();
-        const before = Date.now();
 
-        markRemoved(removedAt, ["a", "b"]);
+        markRemoved(removedAt, ["a", "b"], 1_700_000_000_000);
 
-        expect([...removedAt].map(([id]) => id)).toStrictEqual(["a", "b"]);
-        expect(removedAt.get("a")).toBeGreaterThanOrEqual(before);
-        expect(removedAt.get("b")).toBe(removedAt.get("a"));
+        expect([...removedAt]).toStrictEqual([
+            ["a", 1_700_000_000_000],
+            ["b", 1_700_000_000_000],
+        ]);
     });
 });

@@ -115,6 +115,7 @@ const DELETE_CHUNK = 25;
 const deleteInChunks = async (client: ThreadActionClient, threadIds: ReadonlyArray<string>): Promise<ActionResult> => {
     const result: ActionResult = { done: [], failed: [], skipped: [], unsent: [] };
     let partlyDeleted = 0;
+    let hasShortAnswer = false;
 
     for (let start = 0; start < threadIds.length; start += DELETE_CHUNK) {
         const chunk = threadIds.slice(start, start + DELETE_CHUNK);
@@ -129,6 +130,7 @@ const deleteInChunks = async (client: ThreadActionClient, threadIds: ReadonlyArr
                 result.failed.push(...chunk);
 
                 if (answer.success) {
+                    hasShortAnswer = true;
                     partlyDeleted += answer.deletedCount;
                 }
             }
@@ -144,7 +146,7 @@ const deleteInChunks = async (client: ThreadActionClient, threadIds: ReadonlyArr
         }
     }
 
-    if (partlyDeleted > 0) {
+    if (hasShortAnswer) {
         result.deletedCount = result.done.length + partlyDeleted;
     }
 
@@ -201,12 +203,23 @@ const PAST: Record<ThreadAction["kind"], string> = {
 
 const chats = (count: number): string => `${String(count)} ${count === 1 ? "chat" : "chats"}`;
 
+/** The note for a batch the server's request limit stopped, with how many chats it never sent. */
+const limitNote = (unsent: number): string => `Too many changes at once${unsent > 0 ? `: ${String(unsent)} not sent` : ""}. Try again in a minute.`;
+
 /** What to tell the person once an action ran, such as that 2 of 3 chats were pinned and 1 was not. */
 export const describeResult = (action: ThreadAction, result: ActionResult): string => {
     const total = result.done.length + result.failed.length + result.skipped.length + result.unsent.length;
 
     if (result.deletedCount !== undefined) {
-        return `Deleted ${String(result.deletedCount)} of ${chats(total)}. The list is being read again to show which remain.`;
+        const parts = [`Deleted ${String(result.deletedCount)} of ${chats(total)}.`];
+
+        if (result.isLimited) {
+            parts.push(limitNote(result.unsent.length));
+        }
+
+        parts.push("The list is being read again to show which remain.");
+
+        return parts.join(" ");
     }
 
     if (result.done.length === 0 && result.skipped.length === 0 && !result.isLimited) {
@@ -228,7 +241,7 @@ export const describeResult = (action: ThreadAction, result: ActionResult): stri
     }
 
     if (result.isLimited) {
-        parts.push(`Too many changes at once${result.unsent.length > 0 ? `: ${String(result.unsent.length)} not sent` : ""}. Try again in a minute.`);
+        parts.push(limitNote(result.unsent.length));
     }
 
     return parts.join(" ");

@@ -258,10 +258,19 @@ const ThreadList = () => {
             const page = { ...read, rows: splitRemoved(read.rows, removedAt.current).shown };
 
             setThreads((current) => {
+                const incoming = new Map(page.rows.map((thread) => [thread.id, thread]));
+                // A row the list holds is replaced by the page's when that read is newer: a chat archived elsewhere shows as it now is.
+                const updated = current.map((thread) => {
+                    const fresh = incoming.get(thread.id);
+
+                    return fresh && fresh.syncedAt >= thread.syncedAt ? fresh : thread;
+                });
                 const known = new Set(current.map((thread) => thread.id));
 
-                return [...current, ...page.rows.filter((thread) => !known.has(thread.id))];
+                return [...updated, ...page.rows.filter((thread) => !known.has(thread.id))];
             });
+            // A chat the newer status hid is no longer picked.
+            setPicked((current) => without(current, page.rows.filter((thread) => !isListed(thread)).map((thread) => thread.id)));
             setCursor(page.continueCursor);
             setIsDone(page.isDone);
             // A later page says nothing about the threads of the pages before it: it saves, and never prunes.
@@ -394,7 +403,7 @@ const ThreadList = () => {
         <View style={{ flex: 1 }}>
             {actionNotice
                 ? (
-                <Text accessibilityRole="alert" style={{ padding: 16 }}>
+                <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ padding: 16 }}>
                     {actionNotice}
                 </Text>
                 )
