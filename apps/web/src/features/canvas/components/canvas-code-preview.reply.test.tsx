@@ -86,6 +86,21 @@ describe("a reply from the preview page", () => {
         expect(prefillComposer).not.toHaveBeenCalled();
     });
 
+    it("holds back the repeats of a held Enter once it has taken a reply", () => {
+        const { frameWindow } = mount();
+        let reached = false;
+        const listener = () => {
+            reached = true;
+        };
+
+        deliver(frameWindow, reply("Option B"));
+        document.addEventListener("keydown", listener);
+        document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter", repeat: true }));
+        document.removeEventListener("keydown", listener);
+
+        expect(reached).toBe(false);
+    });
+
     it("is ignored when the person has not just acted on the page", () => {
         const { frameWindow } = mount();
 
