@@ -12,6 +12,9 @@ import { usePullRequestCommits } from "../lib/use-develop";
 import CopyLinkButton from "./copy-link-button";
 import FailureNotice from "./failure-notice";
 
+/** Failures of a commits read that say the account may not read them. */
+const DENIED: ReadonlySet<string> = new Set(["forbidden", "needs_reconnect", "not_connected", "not_found", "signed_out"]);
+
 const CommitsTab = ({
     address,
     baseBranch,
@@ -44,12 +47,24 @@ const CommitsTab = ({
     }
 
     const pages = commits.data?.pages ?? [];
-    const listed = pages.flatMap((page) => (page.status === "ok" ? page.commits : []));
     const failure = pages.find((page) => page.status !== "ok")?.status ?? (commits.isError ? "host_error" : undefined);
+    // A refusal that says access is gone leaves no commit on screen to act on, whichever page it came on.
+    const denied = failure !== undefined && DENIED.has(failure);
+    const listed = denied ? [] : pages.flatMap((page) => (page.status === "ok" ? page.commits : []));
+    const retry = (
+        <Button disabled={commits.isFetching} onClick={() => commits.refetch()} variant="outline">
+            {t`Try again`}
+        </Button>
+    );
 
     // A later page that fails leaves the earlier ones on screen, with the failure below them.
     if (failure && listed.length === 0) {
-        return <FailureNotice label={hostLabel} status={failure} />;
+        return (
+            <div className="space-y-3">
+                <FailureNotice label={hostLabel} status={failure} />
+                {retry}
+            </div>
+        );
     }
 
     return (
@@ -77,9 +92,7 @@ const CommitsTab = ({
                 <>
                     <FailureNotice label={hostLabel} status={failure} />
                     {/* The pages read are asked for again, each held to the comparison of the first, so a list that went stale is not kept. */}
-                    <Button disabled={commits.isFetching} onClick={() => commits.refetch()} variant="outline">
-                        {t`Try again`}
-                    </Button>
+                    {retry}
                 </>
             )}
             {commits.hasNextPage && !failure && (

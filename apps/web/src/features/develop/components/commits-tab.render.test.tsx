@@ -25,14 +25,22 @@ vi.mock("@lingui/core/macro", () => {
     return { plural: (count: number, forms: { one: string; other: string }) => (count === 1 ? forms.one : forms.other) };
 });
 
+const { read } = vi.hoisted(() => {
+    return { read: { pages: undefined as unknown[] | undefined } };
+});
+
 vi.mock("../lib/use-develop", () => {
     return {
         usePullRequestCommits: () => {
             return {
-                data: { pages: [{ commits: [{ authorName: "Ada", committedAt: 0, message: "Fix it\n\nBody", sha: SHA }], status: "ok" }] },
+                data: {
+                    pages: read.pages ?? [{ commits: [{ authorName: "Ada", committedAt: 0, message: "Fix it\n\nBody", sha: SHA }], status: "ok" }],
+                },
                 hasNextPage: false,
                 isError: false,
+                isFetching: false,
                 isPending: false,
+                refetch: vi.fn(),
             };
         },
     };
@@ -102,5 +110,30 @@ describe("CommitsTab copy link", () => {
         );
 
         expect(screen.queryByRole("button", { name: COPY_LINK })).toBeNull();
+    });
+
+    it("offers no copy action, and keeps no commit row, when a later page was refused for access", () => {
+        read.pages = [{ commits: [{ authorName: "Ada", committedAt: 0, message: "Fix it", sha: SHA }], status: "ok" }, { status: "forbidden" }];
+
+        try {
+            renderTab();
+
+            expect(screen.queryByRole("button", COPY_COMMIT)).toBeNull();
+            expect(screen.queryByText("Fix it")).toBeNull();
+        } finally {
+            read.pages = undefined;
+        }
+    });
+
+    it("offers Try again when the first page failed and no commit is listed", () => {
+        read.pages = [{ status: "host_error" }];
+
+        try {
+            renderTab();
+
+            expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+        } finally {
+            read.pages = undefined;
+        }
     });
 });

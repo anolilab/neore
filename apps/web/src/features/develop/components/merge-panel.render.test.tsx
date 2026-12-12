@@ -160,4 +160,16 @@ describe("MergePanel with no merge method allowed", () => {
 
         expect(screen.getByText(WAITS)).toBeTruthy();
     });
+
+    it("moves keyboard focus to the panel when a refresh closes the confirmation that was open", () => {
+        ready({ methods: ["squash"] });
+
+        const view = render(panel(false));
+
+        fireEvent.click(screen.getByRole("button", { name: "Merge when ready" }));
+        view.rerender(panel(true));
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Merge" }).closest("section"));
+    });
 });

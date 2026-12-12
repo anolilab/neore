@@ -110,4 +110,15 @@ describe("createDraftEditStore", () => {
 
         expect(store.takeFocus(KEY)).toBe("save");
     });
+
+    it("keeps no listener entry for a key once its last listener is gone", () => {
+        const store = createDraftEditStore();
+        const stop = store.subscribe(KEY, () => {});
+
+        expect(store.watchedKeys()).toBe(1);
+
+        stop();
+
+        expect(store.watchedKeys()).toBe(0);
+    });
 });

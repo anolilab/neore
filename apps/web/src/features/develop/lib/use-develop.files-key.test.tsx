@@ -814,4 +814,43 @@ describe("usePullRequestFiles", () => {
         await waitFor(() => expect(result.current).not.toBe(before));
         other.close();
     });
+
+    it("drops what the files read cached under a key when a page reported another comparison than the key names, once the key is left", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce({ ...page("other.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "z".repeat(40) } });
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result, unmount } = renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.loadedHeadSha).toBe("z".repeat(40)));
+
+        const key = ["develop", "user", "files", address, "a".repeat(40), "main", "s"];
+
+        expect(client.getQueryData(key)).toBeDefined();
+
+        unmount();
+
+        // The list for the key was another comparison's: it is not there to be served when the pull request comes back to the key.
+        expect(client.getQueryData(key)).toBeUndefined();
+    });
+
+    it("purges what this tab cached of Develop when another tab ends the grant", async () => {
+        const { usePullRequest } = await import("./use-develop");
+        const client = new QueryClient();
+
+        client.setQueryData(["develop", "user", "pull", address], { status: "ok" });
+
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        renderHook(() => usePullRequest(undefined), { wrapper });
+
+        const other = new BroadcastChannel("neore-develop-grant");
+
+        act(() => {
+            other.postMessage({ from: "another-tab" });
+        });
+        await waitFor(() => expect(client.getQueryData(["develop", "user", "pull", address])).toBeUndefined());
+        other.close();
+    });
 });

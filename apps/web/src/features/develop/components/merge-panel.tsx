@@ -8,7 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert"
 import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { methodToUse } from "../lib/merge";
 import type { PullRequestAddress } from "../lib/use-develop";
@@ -51,6 +51,18 @@ const MergePanel = ({
     const [chosen, setChosen] = useState<MergeMethod | null>(null);
     const [pending, setPending] = useState<Pending | null>(null);
     const [feedback, setFeedback] = useState<Feedback | null>(null);
+
+    const panel = useRef<HTMLElement>(null);
+    const hadConfirmation = useRef(false);
+
+    // A refresh that starts while a confirmation is open closes it and disables the button that opened it: focus goes to the panel.
+    useEffect(() => {
+        if (stale && hadConfirmation.current) {
+            panel.current?.focus();
+        }
+
+        hadConfirmation.current = pending !== null && pending !== "autoOff";
+    }, [pending, stale]);
 
     if ((!canMerge && !canAutoMerge) || status.isPending) {
         return null;
@@ -153,7 +165,7 @@ const MergePanel = ({
     const dialog = pending === null ? null : dialogs[pending];
 
     return (
-        <section aria-labelledby={titleId} className="surface-raised space-y-3 rounded-xl p-4">
+        <section aria-labelledby={titleId} className="surface-raised space-y-3 rounded-xl p-4" ref={panel} tabIndex={-1}>
             <h3 className="text-[15px] font-semibold" id={titleId}>
                 {t`Merge`}
             </h3>

@@ -59,8 +59,24 @@ export const useInbox = (section: InboxSection | undefined) => {
 
 export const usePullRequest = (address: PullRequestAddress | undefined) => {
     const client = useLunora();
+    const queryClient = useQueryClient();
     const userId = useDevelopUser();
     const options = createLunoraActionQueryOptions(client, api.source_control.functions.getPullRequest, address as PullRequestAddress);
+
+    // Another tab ended the grant: what this tab cached of Develop goes, so a later plain failure cannot show it again.
+    useEffect(() => {
+        // eslint-disable-next-line @typescript-eslint/no-use-before-define -- the set is declared with the grant it belongs to, and read when a tab message arrives
+        remotePurges.add(purgeDevelopCache);
+
+        function purgeDevelopCache() {
+            queryClient.removeQueries({ queryKey: [DEVELOP_QUERY_ROOT] });
+        }
+
+        return () => {
+            // eslint-disable-next-line @typescript-eslint/no-use-before-define -- as above
+            remotePurges.delete(purgeDevelopCache);
+        };
+    }, [queryClient]);
 
     return useQuery({
         ...READ,
@@ -169,6 +185,8 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
 /** Which grant of the host's access the cached reads were made under; a disconnect starts a new one. */
 const grantState = { epoch: 0 };
 const grantTab: { channel: BroadcastChannel | undefined } = { channel: undefined };
+/** What each mounted Develop query client does when another tab ends the grant: drops the Develop reads it holds. */
+const remotePurges = new Set<() => void>();
 const grantListeners = new Set<() => void>();
 const subscribeGrant = (listener: () => void) => {
     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration, hoisted; it opens the channel on first use
@@ -204,9 +222,16 @@ export const useDevelopGrant = (): number => useSyncExternalStore(subscribeGrant
 /** Another tab of this browser ends the grant too (a disconnect, a sign-out): what this tab keeps of it goes as well. */
 const tabId = Math.random().toString(36).slice(2);
 
-const bumpGrant = (): void => {
+const bumpGrant = (remote = false): void => {
     grantState.epoch += 1;
     deniedPulls.clear();
+
+    // Another tab ended it: what this tab cached under the grant goes too, since the denials it just forgot were what hid it.
+    if (remote) {
+        for (const purge of remotePurges) {
+            purge();
+        }
+    }
 
     for (const listener of grantListeners) {
         listener();
@@ -220,7 +245,7 @@ function channel(): BroadcastChannel | undefined {
         (grantTab.channel as { unref?: () => void }).unref?.();
         grantTab.channel.addEventListener("message", (event: MessageEvent<{ from?: string }>) => {
             if (event.data?.from !== tabId) {
-                bumpGrant();
+                bumpGrant(true);
             }
         });
     }
@@ -398,6 +423,23 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
             firstReads.current.delete(keyText);
         }
     }, [dataUpdatedAt, errorUpdatedAt, keyText, reading]);
+
+    // A page the host reported at another comparison than the key names is cached under that key only for as long as the key is the
+    // one in use: a list that is not the key's must not be served when the pull request comes back to it.
+    useEffect(
+        () => () => {
+            const first = queryClient.getQueryData<{ pages: { baseBranch?: string; baseSha?: string; headSha?: string }[] }>(JSON.parse(keyText) as unknown[])
+                ?.pages[0];
+
+            if (
+                first?.headSha !== undefined &&
+                (first.headSha !== headSha || first.baseBranch !== baseBranch || (baseSha !== "" && first.baseSha !== baseSha))
+            ) {
+                queryClient.removeQueries({ exact: true, queryKey: JSON.parse(keyText) as unknown[] });
+            }
+        },
+        [baseBranch, baseSha, headSha, keyText, queryClient],
+    );
 
     const comparisonChanged = query.isError && query.error instanceof ComparisonChangedError;
 

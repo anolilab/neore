@@ -56,6 +56,8 @@ export const createDraftEditStore = () => {
             }
         },
         get: (key: string): DraftEdit | undefined => edits.get(key),
+        /** How many keys still have a listener. */
+        watchedKeys: (): number => listeners.size,
         /** Marks that the editor which held focus (on `control`) is going, so the one that replaces it takes focus on the same control. */
         keepFocus: (key: string, control: ComposerControl) => {
             if (edits.has(key)) {
@@ -115,6 +117,11 @@ export const createDraftEditStore = () => {
 
             return () => {
                 forKey.delete(listener);
+
+                // A key nobody watches keeps no entry: cards that come and go under new keys must not pile them up.
+                if (forKey.size === 0 && listeners.get(key) === forKey) {
+                    listeners.delete(key);
+                }
             };
         },
 
