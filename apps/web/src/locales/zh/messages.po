@@ -30953,6 +30953,10 @@ msgstr "保存已学习的流程"
 msgid "Save login"
 msgstr "保存登录信息"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "Save or discard your earlier comment on this file before you start another."
+msgstr "开始新评论前,请先保存或放弃你在此文件上的上一条评论。"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "Save or discard your rule file changes first."
 msgstr "请先保存或放弃你对规则文件的更改。"
@@ -41711,8 +41715,8 @@ msgid "Write"
 msgstr "写入"
 
 #: src/features/develop/components/comment-composer.tsx
-msgid "Write a comment to add it to the review."
-msgstr "写下评论后即可将其添加到评审中。"
+msgid "Write some text first: the button stays off while the box is empty."
+msgstr "请先输入内容:输入框为空时此按钮不可用。"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Write a compelling product description for an e-commerce site"
@@ -41981,6 +41985,10 @@ msgstr "你已离线。请重新连接后重试。"
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "You are offline. Try again when the connection returns."
 msgstr "你已离线。网络恢复后请重试。"
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "You are offline. This comment is kept only until you reload the page."
+msgstr "你已离线。此评论仅保留到你重新加载页面为止。"
 
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx

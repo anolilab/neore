@@ -30953,6 +30953,10 @@ msgstr "Enregistrer les procédures apprises"
 msgid "Save login"
 msgstr "Enregistrer l’identifiant"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "Save or discard your earlier comment on this file before you start another."
+msgstr "Enregistrez ou supprimez votre commentaire précédent sur ce fichier avant d'en commencer un autre."
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "Save or discard your rule file changes first."
 msgstr "Enregistrez ou abandonnez d’abord les modifications de vos fichiers de règles."
@@ -41711,8 +41715,8 @@ msgid "Write"
 msgstr "Écriture"
 
 #: src/features/develop/components/comment-composer.tsx
-msgid "Write a comment to add it to the review."
-msgstr "Écrivez un commentaire pour l'ajouter à la revue."
+msgid "Write some text first: the button stays off while the box is empty."
+msgstr "Écrivez d'abord quelque chose : le bouton reste inactif tant que la zone est vide."
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Write a compelling product description for an e-commerce site"
@@ -41981,6 +41985,10 @@ msgstr "Vous êtes hors ligne. Reconnectez-vous et réessayez."
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "You are offline. Try again when the connection returns."
 msgstr "Vous êtes hors ligne. Réessayez au retour de la connexion."
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "You are offline. This comment is kept only until you reload the page."
+msgstr "Vous êtes hors ligne. Ce commentaire n'est conservé que jusqu'au rechargement de la page."
 
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx

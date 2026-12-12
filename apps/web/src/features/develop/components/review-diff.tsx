@@ -344,9 +344,11 @@ const ReviewDiff = ({
     const [own] = useState(createNewCommentStore);
     const store = shared ?? own;
     const session = useNewCommentPlace(store, path);
+    // A click that opened nothing (a comment kept apart still holds text) says so, until the next click that does open one.
+    const [openRefused, setOpenRefused] = useState(false);
     const openComposer = useCallback(
         (target: { line: number; side: DiffSide }, lineText: string) => {
-            store.open(path, patchSha, patchBase, target.side, target.line, lineText, patchBaseSha);
+            setOpenRefused(!store.open(path, patchSha, patchBase, target.side, target.line, lineText, patchBaseSha));
         },
         [patchBase, patchBaseSha, patchSha, path, store],
     );
@@ -451,6 +453,11 @@ const ReviewDiff = ({
     return (
         <div className="overflow-x-auto font-mono text-xs leading-5">
             <CopyLinkStatus outcome={outcome} />
+            {openRefused && session !== undefined && (
+                <p className="text-muted-foreground px-4 py-1 font-sans text-xs" role="status">
+                    {t`Save or discard your earlier comment on this file before you start another.`}
+                </p>
+            )}
             {lines.map((line, index) => {
                 const target = diffLineTarget(line);
                 const key = target === null ? null : lineKey(target.side, target.line);

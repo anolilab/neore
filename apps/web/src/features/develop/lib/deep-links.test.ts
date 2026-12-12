@@ -60,4 +60,10 @@ describe("diffLineUrl", () => {
     it("uses L for the old side", () => {
         expect(diffLineUrl(fileLink, "old", 3)).toBe(`${fileLink}L3`);
     });
+
+    it("builds no link from an address whose /pull/N is in the query or the fragment, not the path", () => {
+        expect(commitUrl("https://github.com/team/repo?next=/pull/7", SHA)).toBeUndefined();
+        expect(commitUrl("https://github.com/team/repo#/pull/7", SHA)).toBeUndefined();
+        expect(diffFileLink("https://github.com/team/repo?next=/pull/7", "diff-abc")).toBeUndefined();
+    });
 });

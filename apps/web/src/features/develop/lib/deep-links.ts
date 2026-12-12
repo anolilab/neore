@@ -9,9 +9,21 @@ const TRAILING_SLASH = /\/$/;
 
 const pullPage = (pullUrl: string | null | undefined): { base: string; page: string } | undefined => {
     const safe = safeExternalUrl(pullUrl);
-    const base = safe === undefined ? undefined : PULL_PAGE.exec(safe)?.[1];
 
-    return safe === undefined || base === undefined ? undefined : { base, page: safe.replace(TRAILING_SLASH, "") };
+    if (safe === undefined) {
+        return undefined;
+    }
+
+    // The pull page is the path: a `/pull/7` inside a query or a fragment is no page, and a link built on it would not open one.
+    const parsed = new URL(safe);
+
+    if (parsed.search !== "" || parsed.hash !== "") {
+        return undefined;
+    }
+
+    const base = PULL_PAGE.exec(`${parsed.origin}${parsed.pathname}`)?.[1];
+
+    return base === undefined ? undefined : { base, page: `${parsed.origin}${parsed.pathname}`.replace(TRAILING_SLASH, "") };
 };
 
 /** The host's page for one commit, built from the pull request's own address; `undefined` when that address has no known shape. */

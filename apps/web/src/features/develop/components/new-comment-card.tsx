@@ -9,6 +9,18 @@ import { useReviewMessages } from "../lib/use-review-messages";
 import { ComposerForm, useSaveFailedMessage } from "./comment-composer";
 import type { NewCommentStore } from "./new-comment-session";
 
+const subscribeOnline = (listener: () => void) => {
+    globalThis.addEventListener("online", listener);
+    globalThis.addEventListener("offline", listener);
+
+    return () => {
+        globalThis.removeEventListener("online", listener);
+        globalThis.removeEventListener("offline", listener);
+    };
+};
+
+const readOnline = (): boolean => navigator.onLine;
+
 /** The new comment being written on one file, `undefined` while there is none. */
 export const useNewComment = (store: NewCommentStore, path: string) => {
     const read = useCallback(() => store.get(path), [store, path]);
@@ -77,6 +89,7 @@ const NewCommentCard = ({
     const messages = useReviewMessages(hostLabel);
     const { mutateAsync: saveComment } = useDraftMutations().saveComment;
     const session = useNewComment(store, path);
+    const online = useSyncExternalStore(subscribeOnline, readOnline, () => true);
     // Set once Cancel has handed focus on, so the editor going does not do it a second time.
     const dismissed = useRef(false);
 
@@ -87,64 +100,71 @@ const NewCommentCard = ({
     const { line, side } = session;
 
     return (
-        <ComposerForm
-            body={session.text}
-            error={session.error}
-            label={label}
-            onBodyChange={(next) => {
-                store.change(path, next);
-            }}
-            onCancel={() => {
-                store.close(path);
-                dismissed.current = true;
-                onDismiss?.();
-            }}
-            onRelease={(control) => {
-                store.keepFocus(path, control);
-
-                // The editor went (saved or cancelled) while it held focus: only then does focus go to a control that stays.
-                if (store.get(path) === undefined && !dismissed.current) {
+        <>
+            {!online && (
+                <p className="text-muted-foreground mb-1 text-xs" role="status">
+                    {t`You are offline. This comment is kept only until you reload the page.`}
+                </p>
+            )}
+            <ComposerForm
+                body={session.text}
+                error={session.error}
+                label={label}
+                onBodyChange={(next) => {
+                    store.change(path, next);
+                }}
+                onCancel={() => {
+                    store.close(path);
+                    dismissed.current = true;
                     onDismiss?.();
-                }
-            }}
-            onSubmit={() => {
-                void store.submit(
-                    path,
-                    async (body) => {
-                        // A page that may be out of date is not a place to pin the review to a commit, nor to save a line number from.
-                        if (stale) {
-                            return t`This page may be out of date, so the comment was not added. Reload it and try again.`;
-                        }
+                }}
+                onRelease={(control) => {
+                    store.keepFocus(path, control);
 
-                        // The first comment of a draft fixes its commit, and the host then refuses comments on any other: a comment from an
-                        // earlier revision must not become that first comment while the current head is another one.
-                        if (commitId !== currentHead && draftCommitId !== commitId) {
-                            return t`This comment was written on an earlier revision, and your review is on another one. Copy its text and comment again on the current diff.`;
-                        }
+                    // The editor went (saved or cancelled) while it held focus: only then does focus go to a control that stays.
+                    if (store.get(path) === undefined && !dismissed.current) {
+                        onDismiss?.();
+                    }
+                }}
+                onSubmit={() => {
+                    void store.submit(
+                        path,
+                        async (body) => {
+                            // A page that may be out of date is not a place to pin the review to a commit, nor to save a line number from.
+                            if (stale) {
+                                return t`This page may be out of date, so the comment was not added. Reload it and try again.`;
+                            }
 
-                        // The host takes a line number and a commit, not a base branch: after a retarget an old-side number could land on other code.
-                        if (side === "old" && (base !== currentBase || baseSha !== currentBaseSha)) {
-                            return t`This comment is on a line of the old file under another base branch, so it cannot be added here. Copy its text and comment again on the current diff.`;
-                        }
+                            // The first comment of a draft fixes its commit, and the host then refuses comments on any other: a comment from an
+                            // earlier revision must not become that first comment while the current head is another one.
+                            if (commitId !== currentHead && draftCommitId !== commitId) {
+                                return t`This comment was written on an earlier revision, and your review is on another one. Copy its text and comment again on the current diff.`;
+                            }
 
-                        const outcome = await saveComment({ ...address, body, commitId, line, path, side, startLine: null });
+                            // The host takes a line number and a commit, not a base branch: after a retarget an old-side number could land on other code.
+                            if (side === "old" && (base !== currentBase || baseSha !== currentBaseSha)) {
+                                return t`This comment is on a line of the old file under another base branch, so it cannot be added here. Copy its text and comment again on the current diff.`;
+                            }
 
-                        if (outcome.status !== "ok") {
-                            return messages.edit(outcome.status);
-                        }
+                            const outcome = await saveComment({ ...address, body, commitId, line, path, side, startLine: null });
 
-                        // The comment is known by the id the host gave it, with the base it was written against.
-                        store.recordSaved(outcome.commentId, base, baseSha);
+                            if (outcome.status !== "ok") {
+                                return messages.edit(outcome.status);
+                            }
 
-                        return null;
-                    },
-                    failedMessage,
-                );
-            }}
-            pending={session.pending}
-            submitLabel={submitLabel}
-            takeFocus={() => store.takeFocus(path)}
-        />
+                            // The comment is known by the id the host gave it, with the base it was written against.
+                            store.recordSaved(outcome.commentId, base, baseSha);
+
+                            return null;
+                        },
+                        failedMessage,
+                    );
+                }}
+                pending={session.pending}
+                submitLabel={submitLabel}
+                takeFocus={() => store.takeFocus(path)}
+            />
+        </>
     );
 };
 

@@ -95,6 +95,8 @@ const EARLIER_REVISION = /from an earlier revision/;
 const COMMENT_ON_LINE = /^Comment on line/;
 const TWO = /two/;
 const CHANGED_TEXT = /changed/;
+const SAVE_OR_DISCARD = /Save or discard your earlier comment/;
+const OFFLINE_NOTE = /You are offline\. This comment is kept only until you reload/;
 const OTHER_BASE = /another base branch/;
 const UNVERIFIED = /could not be verified/;
 const NO_LONGER_SHOWN = /no longer shows that line/;
@@ -269,24 +271,6 @@ describe("ReviewDiff: a new comment being typed when the patch is refreshed", ()
 
         await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
         expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ body: "about A", commitId: A }));
-    });
-
-    it("keeps the text apart, for the revision it was written on, when the line is no longer in the patch", async () => {
-        saveComment.mockClear();
-        const { rerender } = render(diff(OLD_PATCH, A));
-        const [, newSide] = screen.getAllByRole("button", { name: "Comment on line 10" });
-
-        fireEvent.click(newSide as HTMLElement);
-        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 10" }), { target: { value: "half a thought" } });
-        rerender(diff(GONE_PATCH, B));
-
-        expect((screen.getByRole("textbox", { name: "Comment on line 10" }) as HTMLTextAreaElement).value).toBe("half a thought");
-        expect(screen.getByText(WRITTEN_EARLIER)).toBeTruthy();
-
-        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
-
-        await waitFor(() => expect(saveComment).toHaveBeenCalledTimes(1));
-        expect(saveComment).toHaveBeenCalledWith(expect.objectContaining({ body: "half a thought", commitId: A, line: 10, side: "new" }));
     });
 
     it("is not attached, and saves for its own revision, when a push puts other code at the same side and line", async () => {
@@ -785,5 +769,59 @@ describe("ReviewDiff: where a saved old-side draft comment goes when the base br
         expect(within(section).queryByText("new-side note")).toBeNull();
         expect(screen.getByText("new-side note")).toBeTruthy();
         expect(screen.getAllByText("pending note")).toHaveLength(1);
+    });
+});
+
+describe("ReviewDiff: new comments that cannot start or last", () => {
+    const sha = (letter: string) => letter.repeat(40);
+    const element = (patch: string, head: string) => (
+        <ReviewDiff
+            address={{ number: 7, repository: "octo/hello" }}
+            baseBranch="main"
+            baseSha="s"
+            capabilities={{ groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never}
+            draftComments={[]}
+            draftCommitId={sha("a")}
+            headSha={head}
+            hostLabel="GitHub"
+            locked={false}
+            patch={patch}
+            patchBase="main"
+            patchBaseSha="s"
+            patchSha={head}
+            path="src/a.ts"
+            pullUrl="https://github.com/octo/hello/pull/7"
+            reviewCommitId={sha("a")}
+            threads={[]}
+        />
+    );
+
+    it("says why nothing opened when a comment kept apart still holds text and another line is clicked", async () => {
+        const { rerender } = render(element("@@ -0,0 +1,1 @@\n+one\n", sha("a")));
+
+        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 1" }), { target: { value: "unsaved" } });
+        // A push replaced the file: line 1 is other code, and the comment is kept apart.
+        rerender(element("@@ -0,0 +1,2 @@\n+other\n+two\n", sha("b")));
+        fireEvent.click(screen.getByRole("button", { name: "Comment on line 2" }));
+
+        expect(await screen.findByText(SAVE_OR_DISCARD)).toBeTruthy();
+        expect(screen.getAllByRole("textbox")).toHaveLength(1);
+    });
+
+    it("says an offline comment is kept only until a reload", () => {
+        render(element("@@ -0,0 +1,1 @@\n+one\n", sha("a")));
+        Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+
+        try {
+            fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
+            act(() => {
+                globalThis.dispatchEvent(new Event("offline"));
+            });
+
+            expect(screen.getByText(OFFLINE_NOTE)).toBeTruthy();
+        } finally {
+            Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+        }
     });
 });

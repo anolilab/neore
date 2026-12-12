@@ -73,7 +73,15 @@ const CommitsTab = ({
                     );
                 })}
             </ol>
-            {failure && <FailureNotice label={hostLabel} status={failure} />}
+            {failure && (
+                <>
+                    <FailureNotice label={hostLabel} status={failure} />
+                    {/* The pages read are asked for again, each held to the comparison of the first, so a list that went stale is not kept. */}
+                    <Button disabled={commits.isFetching} onClick={() => commits.refetch()} variant="outline">
+                        {t`Try again`}
+                    </Button>
+                </>
+            )}
             {commits.hasNextPage && !failure && (
                 <Button disabled={commits.isFetchingNextPage} onClick={() => commits.fetchNextPage()} variant="outline">
                     {t`Load more commits`}

@@ -110,6 +110,16 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
             const baseline = pageParam > 1 ? (firstReads.current.get(keyText) ?? firstPage?.comparison) : undefined;
             const page = await getCommits({ ...(address as PullRequestAddress), ...(baseline !== undefined && { expected: baseline }), page: pageParam });
 
+            // A page read under another account than the session's is nothing to cache under this account.
+            if (page.status === "ok" && page.readAs !== undefined && userId !== undefined && page.readAs !== userId) {
+                throw new Error("The commits were read under another account than the session's");
+            }
+
+            // A later page the host refused (it also answers a comparison that changed that way) means the header may be behind: read it again.
+            if (pageParam > 1 && page.status === "host_error") {
+                void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+            }
+
             if (page.status === "ok" && page.comparison !== undefined) {
                 // A page read at another comparison than the header names is not cached under the header's key: the header is read again.
                 if (
@@ -158,8 +168,11 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
 
 /** Which grant of the host's access the cached reads were made under; a disconnect starts a new one. */
 const grantState = { epoch: 0 };
+const grantTab: { channel: BroadcastChannel | undefined } = { channel: undefined };
 const grantListeners = new Set<() => void>();
 const subscribeGrant = (listener: () => void) => {
+    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration, hoisted; it opens the channel on first use
+    channel();
     grantListeners.add(listener);
 
     return () => {
@@ -188,17 +201,40 @@ export const pullDenialOf = (owner: string, dataUpdatedAt: number): "forbidden" 
 /** The grant the Develop reads were made under: it changes when a connector that backs Develop is disconnected. */
 export const useDevelopGrant = (): number => useSyncExternalStore(subscribeGrant, readGrant, readGrant);
 
-/**
- * Ends the grant every mounted Develop read was made under: the lists they keep on screen (the pages kept while a newer revision
- * loads) belong to it and stop showing at once, instead of lingering after the cache is purged.
- */
-export const endDevelopGrant = (): void => {
+/** Another tab of this browser ends the grant too (a disconnect, a sign-out): what this tab keeps of it goes as well. */
+const tabId = Math.random().toString(36).slice(2);
+
+const bumpGrant = (): void => {
     grantState.epoch += 1;
     deniedPulls.clear();
 
     for (const listener of grantListeners) {
         listener();
     }
+};
+
+/** The channel the tabs tell each other on, opened when first needed. A channel that listens must not keep a Node process alive. */
+function channel(): BroadcastChannel | undefined {
+    if (grantTab.channel === undefined && typeof BroadcastChannel !== "undefined") {
+        grantTab.channel = new BroadcastChannel("neore-develop-grant");
+        (grantTab.channel as { unref?: () => void }).unref?.();
+        grantTab.channel.addEventListener("message", (event: MessageEvent<{ from?: string }>) => {
+            if (event.data?.from !== tabId) {
+                bumpGrant();
+            }
+        });
+    }
+
+    return grantTab.channel;
+}
+
+/**
+ * Ends the grant every mounted Develop read was made under: the lists they keep on screen (the pages kept while a newer revision
+ * loads) belong to it and stop showing at once, instead of lingering after the cache is purged.
+ */
+export const endDevelopGrant = (): void => {
+    channel()?.postMessage({ from: tabId });
+    bumpGrant();
 };
 
 /** Identifies the account, pull request and grant a file list belongs to. */

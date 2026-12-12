@@ -236,6 +236,8 @@ export const getPullRequestCommits = authAction
                 comparison: v.optional(v.object({ baseBranch: v.string(), baseSha: v.string(), headSha: v.string() })),
                 hasMore: v.boolean(),
                 page: v.number(),
+                // The account the read was made under, so a page can tell it is not another account's; an older client ignores it.
+                readAs: v.optional(v.string()),
                 status: v.literal("ok"),
             }),
             vFailed,
@@ -243,7 +245,12 @@ export const getPullRequestCommits = authAction
     )
     .action(async ({ args, ctx }) => {
         const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, (request) => readCommitsPage(DEVELOP_DRIVER, request, args, args.page ?? 1, args.expected));
+        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
+            return {
+                ...(await readCommitsPage(DEVELOP_DRIVER, request, args, args.page ?? 1, args.expected)),
+                readAs: ctx.user.userId,
+            };
+        });
 
         ctx.log.event("source_control.get_commits", { status: outcome.status });
 

@@ -763,4 +763,55 @@ describe("usePullRequestFiles", () => {
 
         expect(result.current.denied).toBe(true);
     });
+
+    it("does not cache a commits page that was read under another account than the session's", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce({ commits: [{ sha: "c1" }], hasMore: false, page: 1, readAs: "someone-else", status: "ok" });
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.isError).toBe(true));
+
+        expect(result.current.data).toBeUndefined();
+    });
+
+    it("asks for the pull request header again when a later commits page is refused, since the comparison may have moved", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({
+                commits: [{ sha: "c1" }],
+                comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) },
+                hasMore: true,
+                page: 1,
+                status: "ok",
+            })
+            .mockResolvedValueOnce({ status: "host_error" });
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
+    });
+
+    it("drops what this tab keeps of the grant when another tab ends it", async () => {
+        const { useDevelopGrant } = await import("./use-develop");
+        const { result } = renderHook(() => useDevelopGrant());
+        const before = result.current;
+        const other = new BroadcastChannel("neore-develop-grant");
+
+        act(() => {
+            other.postMessage({ from: "another-tab" });
+        });
+        await waitFor(() => expect(result.current).not.toBe(before));
+        other.close();
+    });
 });

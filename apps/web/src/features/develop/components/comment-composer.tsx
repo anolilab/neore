@@ -124,7 +124,7 @@ export const ComposerForm = ({
             />
             {body.trim() === "" && !pending && (
                 <p className="text-muted-foreground text-xs" id={hintId}>
-                    {t`Write a comment to add it to the review.`}
+                    {t`Write some text first: the button stays off while the box is empty.`}
                 </p>
             )}
             {error !== null && (

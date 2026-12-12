@@ -135,11 +135,11 @@ export const createNewCommentStore = () => {
             }
         },
         /** Opens a comment on a line of a file's diff: the same line again keeps what was typed, another line starts a new one. */
-        open: (path: string, sha: string, base: string, side: DiffSide, line: number, lineText: string, baseSha?: string) => {
+        open: (path: string, sha: string, base: string, side: DiffSide, line: number, lineText: string, baseSha?: string): boolean => {
             const current = sessions.get(path);
 
             if (current?.pending === true) {
-                return;
+                return false;
             }
 
             // An editor is the open one for this click only while it is on the displayed comparison and not kept apart from the diff.
@@ -147,17 +147,20 @@ export const createNewCommentStore = () => {
 
             // Text that is not on the displayed diff (kept apart, or from another comparison) is not replaced by a click: it is saved or
             // discarded first. An empty one is just replaced.
+            // It answers `false` so the page can say why nothing opened.
             if (current !== undefined && !onDisplayed && current.text.trim() !== "") {
-                return;
+                return false;
             }
 
             if (onDisplayed && current.side === side && current.line === line) {
-                return;
+                return true;
             }
 
             focusWanted.set(path, "textarea");
             lastToken += 1;
             publish(path, { base, baseSha, detached: false, error: null, line, lineText, path, pending: false, sha, side, text: "", token: lastToken });
+
+            return true;
         },
 
         /**

@@ -30953,6 +30953,10 @@ msgstr "学習した手順を保存"
 msgid "Save login"
 msgstr "ログインを保存"
 
+#: src/features/develop/components/review-diff.tsx
+msgid "Save or discard your earlier comment on this file before you start another."
+msgstr "別のコメントを始める前に、このファイルへの前のコメントを保存するか破棄してください。"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "Save or discard your rule file changes first."
 msgstr "先にルールファイルの変更を保存または破棄してください。"
@@ -41711,8 +41715,8 @@ msgid "Write"
 msgstr "書き込み"
 
 #: src/features/develop/components/comment-composer.tsx
-msgid "Write a comment to add it to the review."
-msgstr "コメントを書くと、レビューに追加できます。"
+msgid "Write some text first: the button stays off while the box is empty."
+msgstr "先に何か入力してください。入力欄が空の間、このボタンは使えません。"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Write a compelling product description for an e-commerce site"
@@ -41981,6 +41985,10 @@ msgstr "オフラインです。再接続してからもう一度お試しくだ
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "You are offline. Try again when the connection returns."
 msgstr "オフラインです。接続が戻ったらもう一度お試しください。"
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "You are offline. This comment is kept only until you reload the page."
+msgstr "オフラインです。このコメントはページを再読み込みするまでしか保持されません。"
 
 #: src/features/chat/thread/composer-input.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx

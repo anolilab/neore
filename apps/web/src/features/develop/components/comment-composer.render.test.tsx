@@ -72,12 +72,12 @@ describe("ComposerForm", () => {
         const { rerender } = render(form({ body: "" }));
         const save = screen.getByRole("button", { name: "Save" });
 
-        expect(screen.getByText("Write a comment to add it to the review.")).toBeTruthy();
+        expect(screen.getByText("Write some text first: the button stays off while the box is empty.")).toBeTruthy();
         expect(save.getAttribute("aria-disabled")).toBe("true");
-        expect(save.getAttribute("aria-describedby")).toBe(screen.getByText("Write a comment to add it to the review.").id);
+        expect(save.getAttribute("aria-describedby")).toBe(screen.getByText("Write some text first: the button stays off while the box is empty.").id);
 
         rerender(form({ body: "text" }));
 
-        expect(screen.queryByText("Write a comment to add it to the review.")).toBeNull();
+        expect(screen.queryByText("Write some text first: the button stays off while the box is empty.")).toBeNull();
     });
 });
