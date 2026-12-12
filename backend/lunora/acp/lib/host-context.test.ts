@@ -253,11 +253,20 @@ describe("which skills are sent", () => {
     });
 
     it("replaces a provider key that follows an underscore inside a placeholder name", async () => {
-        const token = `ghp_${"a1B2c3D4e5".repeat(3)}`;
+        // A 20-character body: the whole name stays under the generic length threshold, so only the tail after the underscore is a provider key.
+        const token = `ghp_${"a1B2c3D4e5".repeat(2)}`;
         const result = await compose({ skills: [skill({ instructions: `Use {{deploy_${token}}}.` })] });
 
         expect(result.text).not.toContain(token);
+        expect(result.text).toContain("Use «redacted».");
         expect(result.sent[0]?.redacted).toBe(true);
+    });
+
+    it("keeps an ordinary variable whose name reads like a sentence once its underscores are spaces", async () => {
+        const result = await compose({ skills: [skill({ instructions: "Check {{PASSWORD_IS_CORRECT}} and {{PASSWORD_IS_MANDATORY}}." })] });
+
+        expect(result.text).toContain("Check {{PASSWORD_IS_CORRECT}} and {{PASSWORD_IS_MANDATORY}}.");
+        expect(result.sent[0]?.redacted).toBe(false);
     });
 
     it("holds the entry back when a secret-shaped placeholder name sits beside another secret a reading found", async () => {
@@ -267,8 +276,7 @@ describe("which skills are sent", () => {
             skills: [skill({ instructions: `Use {{${token.slice(0, 10)}\u{200B}${token.slice(10)}}} then Authorization: Bearer ${credential}` })],
         });
 
-        expect(result.text).not.toContain(credential);
-        expect(result.text).not.toContain(token.slice(10));
+        expect(result.text).toBe("«redacted»\n\nSecret-shaped text was replaced in 1 sent entry.");
         expect(result.sent[0]?.redacted).toBe(true);
     });
 

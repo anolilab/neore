@@ -133,13 +133,24 @@ interface Candidate {
  */
 /**
  * Whether a placeholder's name is a secret written in the placeholder's shape (`{{ghp_...}}`). The detector wants a word boundary
- * before a provider prefix, and an underscore is a word character, so a name is also read with its underscores as spaces
- * (`{{deploy_ghp_...}}`).
+ * before a provider prefix, and an underscore is a word character, so each tail of the name that starts after an underscore is
+ * read too (`{{deploy_ghp_...}}`). The name itself is never rewritten into prose: `{{PASSWORD_IS_CORRECT}}` is a variable, not a
+ * password statement.
  */
 const nameIsSecret = (name: string): boolean => {
-    const spaced = name.replaceAll("_", " ");
+    if (redactSecrets(name) !== name) {
+        return true;
+    }
 
-    return redactSecrets(name) !== name || redactSecrets(spaced) !== spaced;
+    for (let at = name.indexOf("_"); at !== -1; at = name.indexOf("_", at + 1)) {
+        const tail = name.slice(at + 1);
+
+        if (tail.length > 0 && redactSecrets(tail) !== tail) {
+            return true;
+        }
+    }
+
+    return false;
 };
 
 const clean = (raw: string): { redacted: boolean; text: string } => {
