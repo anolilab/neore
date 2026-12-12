@@ -83,7 +83,7 @@ const RunLine: FC<RunLineProps> = ({ onStopped, openChat, rootThreadId, run, sta
                 <Button
                     aria-disabled={stop.isPending}
                     aria-label={t`Stop ${name}`}
-                    className="aria-disabled:opacity-50"
+                    className="aria-disabled:opacity-50 any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
                     onClick={() => {
                         // Not `disabled`: a disabled button drops keyboard focus, which a failed Stop would then have lost.
                         if (!stop.isPending) {
@@ -188,7 +188,7 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
                 aria-controls={isOpen ? listId : undefined}
                 aria-describedby={statusId}
                 aria-expanded={isOpen}
-                className="mb-1 h-7 gap-1 px-2 text-xs"
+                className="mb-1 h-7 gap-1 px-2 text-xs any-pointer-coarse:min-h-11"
                 onClick={() => setExpanded(!isOpen)}
                 size="sm"
                 type="button"

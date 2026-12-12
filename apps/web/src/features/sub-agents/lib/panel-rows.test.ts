@@ -67,7 +67,7 @@ describe(buildPanelRows, () => {
         expect(rows.map((row) => row.run.runId)).toStrictEqual(["old", "new-done"]);
     });
 
-    it("drops a run whose parent is not shown, and a queued run with no child thread starts no nesting", () => {
+    it("drops a run whose parent is not shown", () => {
         const rows = buildPanelRows([run({ runId: "a" }), run({ parentThreadId: "elsewhere", runId: "stray" })], "lead");
 
         expect(rows.map((row) => row.run.runId)).toStrictEqual(["a"]);

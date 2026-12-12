@@ -157,6 +157,13 @@ describe("listThreadSubAgentRuns", () => {
         expect(await list()).toStrictEqual([]);
     });
 
+    it("shows nothing for a chat in the trash", async () => {
+        await addRun(leadId);
+        await run(async (context) => await context.db.patch("threads", leadId, { deleted: true }));
+
+        expect(await list()).toStrictEqual([]);
+    });
+
     it("hides a locked child's title and does not read its own runs", async () => {
         const child = await newThread(OWNER, { title: "Secret plan" });
         const grandchild = await newThread(OWNER, { title: "Hidden" });

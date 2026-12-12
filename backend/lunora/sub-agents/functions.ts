@@ -3274,6 +3274,13 @@ export const listThreadSubAgentRuns = authQuery
             return [];
         }
 
+        // A chat in the trash shows nothing, as its own read does: the gate lets its owner through.
+        const lead = await ctx.db.get("threads", args.threadId);
+
+        if (!lead || lead.deleted) {
+            return [];
+        }
+
         // A run still going or waiting comes first, so the cut never drops the one the owner may have to answer.
         const readRuns = async (parentThreadId: string, perStatus: number, max: number): Promise<RunDoc[]> => {
             const found = await Promise.all(
