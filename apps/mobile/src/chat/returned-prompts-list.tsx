@@ -37,7 +37,7 @@ const PromptText = ({ prompt }: { prompt: string }) => {
             >
                 <Text style={{ textDecorationLine: "underline" }}>View full message</Text>
             </Pressable>
-            <Modal animationType="slide" onRequestClose={close} visible={isOpen}>
+            <Modal animationType="none" onRequestClose={close} visible={isOpen}>
                 <View style={{ flex: 1, gap: 12, padding: 16, paddingTop: 48 }}>
                     <ScrollView accessibilityLabel="Full message" style={{ flex: 1 }}>
                         <Text selectable>{prompt}</Text>
@@ -85,7 +85,7 @@ export const ReturnedPromptList = ({ isResendBlocked, items, onDiscard, onResend
                             accessibilityState={{ disabled: isSettling }}
                             disabled={isSettling}
                             onPress={() => onDiscard(item.id)}
-                            style={{ alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44, paddingHorizontal: 12 }}
+                            style={{ alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44, opacity: isSettling ? 0.4 : 1, paddingHorizontal: 12 }}
                         >
                             <Text>Discard</Text>
                         </Pressable>
@@ -95,7 +95,7 @@ export const ReturnedPromptList = ({ isResendBlocked, items, onDiscard, onResend
                             accessibilityState={{ disabled: isResendBlocked || isSettling }}
                             disabled={isResendBlocked || isSettling}
                             onPress={() => onResend(item)}
-                            style={{ alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44, paddingHorizontal: 12 }}
+                            style={{ alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44, opacity: isResendBlocked || isSettling ? 0.4 : 1, paddingHorizontal: 12 }}
                         >
                             <Text style={{ fontWeight: "600" }}>Resend</Text>
                         </Pressable>

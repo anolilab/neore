@@ -352,11 +352,12 @@ const ThreadList = () => {
             if (action.kind === "delete") {
                 await withCatch(
                     async () => {
-                        await cache?.forgetThreads(result.done);
-
+                        // Refused first: a cache write that fails must not leave the deleted chat's prompts to reopen.
                         for (const deletedId of result.done) {
                             returnedPrompts.forget(deletedId);
                         }
+
+                        await cache?.forgetThreads(result.done);
                     },
                     () => undefined,
                 );

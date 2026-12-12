@@ -435,10 +435,10 @@ const workerThreadResponse = (): Response =>
     Response.json({ error: "This is a worker's thread. Message the worker from its thread instead of starting a chat turn here." }, { status: 400 });
 
 /** The answer to a request that writes into a locked thread without a valid proof. */
+const threadLockedResponse = (): Response => Response.json({ code: THREAD_LOCKED_CODE, error: "This chat is locked." }, { status: 403 });
+
 /** The code of a 404 for a thread the caller may not reach, so a client tells it from an endpoint that does not exist. */
 const THREAD_NOT_FOUND_CODE = "THREAD_NOT_FOUND";
-
-const threadLockedResponse = (): Response => Response.json({ code: THREAD_LOCKED_CODE, error: "This chat is locked." }, { status: 403 });
 
 /** The answer to an attach whose safe window closed before its save: a conflict the client can retry, not a server error. */
 const attachWindowExpiredResponse = (): Response => Response.json({ error: ATTACH_WINDOW_EXPIRED_MESSAGE }, { status: 409 });
@@ -1307,8 +1307,19 @@ const runChatStartOnShard = async (
                   clientMessageId: body.clientMessageId,
                   fingerprint: startFingerprint,
                   streams: contentType === "text",
+                  ...(body.unlockProof !== undefined && { unlockProof: body.unlockProof }),
                   userId,
+                  ...(validThreadId === undefined && { withoutThread: true }),
               });
+
+    // A saved send of a new chat (it named no thread) whose chat no longer takes the sender's write: nothing was taken over.
+    if (startOutcome?.outcome === "locked") {
+        return threadLockedResponse();
+    }
+
+    if (startOutcome?.outcome === "denied") {
+        return Response.json({ code: THREAD_NOT_FOUND_CODE, error: "Thread not found" }, { status: 404 });
+    }
 
     if (startOutcome?.outcome === "mismatch") {
         return startMismatchResponse();
@@ -1331,25 +1342,6 @@ const runChatStartOnShard = async (
             .catch((error: unknown) => chatLogger.error("[chat] Could not release a resend's claim; it lapses on its own", error));
 
         return Response.json({ error: "CHAT_START_RETRY", message: "This message must be sent again." }, { status: 409 });
-    }
-
-    // A resend of a new chat's send names no thread, so the write gate above never saw the one its first try saved into: the
-    // chat may be locked, or no longer the sender's, by now. A saved send is answered or resumed only through that gate.
-    if (validThreadId === undefined && (startOutcome?.outcome === "duplicate" || startOutcome?.outcome === "resume")) {
-        const savedAccess = await context.runQuery(internal.chat.functions.gateThreadAction, {
-            level: "write",
-            threadId: startOutcome.threadId as Id<"threads">,
-            unlockProof: body.unlockProof,
-            userId,
-        });
-
-        if (savedAccess.outcome === "locked") {
-            return threadLockedResponse();
-        }
-
-        if (savedAccess.outcome !== "ok") {
-            return Response.json({ code: THREAD_NOT_FOUND_CODE, error: "Thread not found" }, { status: 404 });
-        }
     }
 
     // A resend runs on the model its first try saved the prompt with: the thread's agent may have been switched since.
@@ -1871,6 +1863,7 @@ const runChatStartOnShard = async (
                 ...(startClaim !== undefined && { startClaim }),
                 streamingConfig,
                 threadId,
+                ...(body.unlockProof !== undefined && { unlockProof: body.unlockProof }),
                 userId,
             });
 

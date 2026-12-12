@@ -115,11 +115,25 @@ describe(createReturnedPrompts, () => {
         store.forget("t1");
         expect(store.isRefused("t1")).toBe(true);
 
-        store.allow("t1");
+        store.allow("t1", Date.now() + 1);
         expect(store.isRefused("t1")).toBe(false);
 
         store.forget("t1");
         store.clear();
+        expect(store.isRefused("t1")).toBe(false);
+    });
+
+    it("lets a refused chat hold items again only for a read that began after the refusal", () => {
+        const store = createReturnedPrompts();
+
+        store.forget("t1");
+
+        const refusedAt = Date.now();
+
+        store.allow("t1", refusedAt - 1);
+        expect(store.isRefused("t1")).toBe(true);
+
+        store.allow("t1", refusedAt + 1);
         expect(store.isRefused("t1")).toBe(false);
     });
 

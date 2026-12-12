@@ -8,6 +8,8 @@ import { useCallback, useSyncExternalStore } from "react";
 export interface ReturnedPrompt {
     clientMessageId: string | null;
     id: string;
+    /** Some attempt of this prompt got as far as a request, so the server may hold it: kept across every later attempt. */
+    mayHaveBeenSent?: boolean;
     prompt: string;
     /** Why the send failed, and whether it may have reached the server. */
     reason: string;
@@ -22,8 +24,12 @@ export interface ReturnedPrompt {
 export interface ReturnedPrompts {
     /** Adds an item to the end of the chat's list, and returns its id. */
     add: (chat: string, item: Omit<ReturnedPrompt, "id">) => string;
-    /** Lets a chat the server refused hold items again: an authorized read of it succeeded. */
-    allow: (chat: string) => void;
+
+    /**
+     * Lets a chat the server refused hold items again: a read of it that BEGAN after the refusal succeeded. An older read that
+     * lands late says nothing about the refusal.
+     */
+    allow: (chat: string, readStartedAt: number) => void;
     /** Drops every item: sign-out. */
     clear: () => void;
     /** Drops a chat's items: the server refused the chat, so none of them can be resent. */
@@ -57,7 +63,7 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
     const chats = new Map<string, ReadonlyArray<ReturnedPrompt>>();
     const listeners = new Set<() => void>();
     let counter = 0;
-    const refused = new Set<string>();
+    const refused = new Map<string, number>();
     let resendingIds: ReadonlySet<string> = new Set();
 
     const notify = (): void => {
@@ -95,8 +101,10 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
 
             return id;
         },
-        allow: (chat) => {
-            refused.delete(chat);
+        allow: (chat, readStartedAt) => {
+            if ((refused.get(chat) ?? -Infinity) < readStartedAt) {
+                refused.delete(chat);
+            }
         },
         clear: () => {
             chats.clear();
@@ -105,7 +113,7 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
             notify();
         },
         forget: (chat) => {
-            refused.add(chat);
+            refused.set(chat, Date.now());
             replace(chat, []);
         },
         isRefused: (chat) => refused.has(chat),

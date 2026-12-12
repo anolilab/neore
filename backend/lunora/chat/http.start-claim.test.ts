@@ -305,6 +305,8 @@ afterEach(() => {
     harness.close();
 });
 
+const LOCKED_ERROR = /locked/iu;
+
 describe("/chat/start with clientMessageId", () => {
     it("saves a resend into an existing thread once and answers it with the first send's ids and a token for its stream", async () => {
         const first = await send({ clientMessageId: "send-1", threadId });
@@ -815,6 +817,68 @@ describe("/chat/start with clientMessageId", () => {
 
         expect(resent.status).toBe(403);
         expect(await countRows("persistentStreams")).toBe(0);
+    });
+
+    it("takes nothing over for a refused resend, so an unlock right after is not told the send is in progress", async () => {
+        state.streamFails = true;
+
+        await expect(send({ clientMessageId: "locked-lease" })).rejects.toThrow();
+
+        const created = await run(async (ctx) => {
+            const row = (await ctx.db.query("threads").collect()).find((thread: { _id: string }) => thread._id !== threadId);
+
+            await ctx.db.patch("threads", row._id, { lockedAt: Date.now() });
+
+            return row._id;
+        });
+
+        vi.setSystemTime(Date.now() + CHAT_START_LEASE_MS);
+        expect((await send({ clientMessageId: "locked-lease" })).status).toBe(403);
+
+        // The owner unlocks at once: the refused resend left no lease behind.
+        await run(async (ctx) => {
+            await ctx.db.patch("threads", created, { lockedAt: null });
+        });
+
+        expect((await send({ clientMessageId: "locked-lease" })).status).toBe(200);
+    });
+
+    it("refuses a resend of a new chat's saved send once that chat is in the trash", async () => {
+        state.streamFails = true;
+
+        await expect(send({ clientMessageId: "trashed" })).rejects.toThrow();
+        await run(async (ctx) => {
+            const row = (await ctx.db.query("threads").collect()).find((thread: { _id: string }) => thread._id !== threadId);
+
+            await ctx.db.patch("threads", row._id, { deleted: true, deletedAt: Date.now() });
+        });
+        vi.setSystemTime(Date.now() + CHAT_START_LEASE_MS);
+
+        expect((await send({ clientMessageId: "trashed" })).status).toBe(404);
+        expect(await countRows("persistentStreams")).toBe(0);
+    });
+
+    it("refuses to make a stream for a claimed send when a lock landed after its gate passed", async () => {
+        const first = await send({ clientMessageId: "lock-race", threadId });
+        const claim = { claimedAt: 1, key: "unused" };
+
+        await run(async (ctx) => {
+            await ctx.db.patch("threads", threadId, { lockedAt: Date.now() });
+        });
+
+        await expect(
+            run(
+                async (ctx) =>
+                    await (createStreamWithMessage as any).handler(withoutNestedMutations(ctx), {
+                        messageId: first.json.messageId,
+                        startClaim: claim,
+                        streamingConfig: { contentType: "text", model: MODEL },
+                        threadId,
+                        userId: OWNER,
+                    }),
+            ),
+        ).rejects.toThrow(LOCKED_ERROR);
+        expect(await countRows("persistentStreams")).toBe(1);
     });
 
     it("answers a late resend of a saved send with no stream when its stream row is gone, so the client reads the saved reply", async () => {

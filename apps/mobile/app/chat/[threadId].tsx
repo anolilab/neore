@@ -48,7 +48,7 @@ import { abortableSleep, afterStart, clientMessageIdFor, replyStreamOf, startWit
 import type { StreamDelta } from "@/chat/stream";
 import { relayReply } from "@/chat/stream";
 import type { SendStage } from "@/chat/unsent-send";
-import { failedSendAnnouncement, failedSendMessage, failedSendOutcome, shouldKeepClientMessageId, withoutUnsentRows } from "@/chat/unsent-send";
+import { failedSendAnnouncement, failedSendMessage, failedSendOutcome, MAY_HAVE_BEEN_SENT_NOTICE, shouldKeepClientMessageId, withoutUnsentRows } from "@/chat/unsent-send";
 import { useIsAppActive } from "@/chat/use-app-active";
 import { useReplyConfirmation } from "@/chat/use-reply-confirmation";
 import { loadConfig } from "@/lib/config";
@@ -374,6 +374,8 @@ const Chat = () => {
     // "Load older messages" fetches the rest one page at a time.
     const loadMessages = useCallback(
         async (id: string) => {
+            // When this read began: a refusal recorded after that moment is not undone by its answer (`returnedPrompts.allow`).
+            const readBeganAt = Date.now();
             const result = await readThreadMessages({
                 cache,
                 // A page is oldest first inside (`toUIMessages` sorts it ascending), so its rows read oldest first.
@@ -399,7 +401,7 @@ const Chat = () => {
                 }
                 case "rows": {
                     isRefused.current = false;
-                    returnedPrompts.allow(id);
+                    returnedPrompts.allow(id, readBeganAt);
                     hasLiveRows.current = true;
 
                     // Older rows on screen stay (loaded ones, and the saved ones the cache painted); a hole below the
@@ -585,7 +587,15 @@ const Chat = () => {
             return;
         }
 
-        const kept = { clientMessageId: shouldKeepClientMessageId(failure) ? clientMessageId : null, reason: failedSendMessage(failure, stage, isAborted) };
+        // An earlier attempt may have reached the server: a later one stopped before its request does not erase that.
+        const isRefusal = failure instanceof ChatError && failure.isRefusal;
+        const isMayHaveBeenSent = held?.mayHaveBeenSent === true || (stage === "requested" && !isRefusal);
+        const reason = failedSendMessage(failure, stage, isAborted);
+        const kept = {
+            clientMessageId: shouldKeepClientMessageId(failure) ? clientMessageId : null,
+            ...isMayHaveBeenSent && { mayHaveBeenSent: isMayHaveBeenSent },
+            reason: !isRefusal && isMayHaveBeenSent && !reason.includes(MAY_HAVE_BEEN_SENT_NOTICE) ? `${reason} ${MAY_HAVE_BEEN_SENT_NOTICE}` : reason,
+        };
 
         if (held) {
             returnedPrompts.update(held.id, kept);
@@ -636,7 +646,8 @@ const Chat = () => {
             fillEpoch.current += 1;
             historyRef.current = { olderCursor: undefined };
             hasLiveRows.current = false;
-            writeRows((current) => current.filter((row) => row.id === userId || row.id === assistantId));
+            writeRows((current) =>
+                current.filter((row) => row.id === userId || row.id === assistantId).map((row) => { return { ...row, threadId: started.threadId }; }));
             setCanLoadOlder(false);
         }
 
@@ -780,7 +791,8 @@ const Chat = () => {
             if (replyStream === undefined) {
                 writeRows((current) => withoutUnsentRows(current, [assistantId]));
                 addConfirmation({ holdsSend: false, messageId: started.messageId, steers: 0, threadId: started.threadId });
-                AccessibilityInfo.announceForAccessibility("Reply finished");
+                // Its reply is read from the chat afterwards, and may not exist: only the message is known to be saved.
+                AccessibilityInfo.announceForAccessibility("Message sent");
 
                 return;
             }
@@ -865,6 +877,20 @@ const Chat = () => {
             // A send sign-out stopped belongs to the account that left: its prompt is not kept, and sign-out clears the list.
             if (sendSession.isSignedOut()) {
                 writeRows((current) => withoutUnsentRows(current, [userId, assistantId]));
+
+                return;
+            }
+
+            // A resend of a new chat's send names no thread, yet the server refuses it for the chat the first try saved into: that chat
+            // cannot take the prompt either, so it is dropped, not given back.
+            if (target === undefined && isThreadRefusal(error_)) {
+                writeRows((current) => withoutUnsentRows(current, [userId, assistantId]));
+
+                if (resent) {
+                    returnedPrompts.remove(resent.id);
+                }
+
+                setError(REFUSED_MESSAGE);
 
                 return;
             }

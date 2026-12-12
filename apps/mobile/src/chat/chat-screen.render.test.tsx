@@ -17,6 +17,9 @@ import ChatScreen from "../../app/chat/[threadId]";
 
 const harness = vi.hoisted(() => {
     return {
+        /** Answers a read of an older page; each test that has older history sets it. */
+        /** What the screen asked a screen reader to say, in order. */
+        announcements: [] as string[],
         /** The reply stream's end, settled by the test. */
         finishReply: undefined as ((outcome: string) => void) | undefined,
         /** Frames requested by the screen, run by the test. */
@@ -40,7 +43,6 @@ const harness = vi.hoisted(() => {
         startedIds: [] as string[],
         /** The `threadId` each start named, in order: none for a new chat. */
         startedTargets: [] as (string | undefined)[],
-        /** Answers a read of an older page; each test that has older history sets it. */
         /** The thread every start answers with. */
         startedThreadId: "t1",
         /** What each `Text` rendered: a row skipped by its memo adds nothing. */
@@ -87,7 +89,11 @@ const stable = vi.hoisted(() => {
 // The native primitives as plain DOM elements: `Text` records what it rendered.
 // eslint-disable-next-line no-restricted-syntax -- react-native cannot load in Node; the screen imports it directly
 vi.mock(import("react-native"), () => ({
-    AccessibilityInfo: { announceForAccessibility: () => {} },
+    AccessibilityInfo: {
+        announceForAccessibility: (message: string) => {
+            harness.announcements.push(message);
+        },
+    },
     // The app is in the front (`useIsAppActive`).
     AppState: {
         addEventListener: () => {
@@ -385,6 +391,7 @@ describe("the chat screen's composer", () => {
         harness.settleStart = undefined;
         harness.holdStart = true;
         harness.startedIds = [];
+        harness.announcements = [];
         harness.startedTargets = [];
         harness.startedThreadId = "t1";
         harness.uuids = 0;
@@ -601,14 +608,41 @@ describe("the chat screen's composer", () => {
 
         await act(async () => {
             harness.settleStart?.(new ChatError("The message was refused.", { isRefusal: true }));
-            // The failed send settles on the next turns of the event loop.
-            await new Promise((resolve) => {
-                setTimeout(resolve, 50);
+            // Recovery announces last: the failed send has settled once it has.
+            await vi.waitFor(() => {
+                expect(harness.announcements.some((message) => message.startsWith("Message not sent"))).toBe(true);
             });
         });
 
         expect(returnedPrompts.list("t1")).toStrictEqual([]);
         expect(buttonNamed("Resend")).toBeUndefined();
+    });
+
+    it("drops, not gives back, a new chat's resend the server refuses for the chat its first try saved into", async () => {
+        const { ChatError } = await import("@/chat/chat-api");
+
+        harness.routeThreadId = "new";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("First try");
+
+        await act(async () => {
+            harness.settleStart = undefined;
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(harness.settleStart).toBeDefined();
+            });
+        });
+        await act(async () => {
+            harness.settleStart?.(new ChatError("This chat is locked.", { code: "thread_locked", isRefusal: true, status: 403 }));
+            await vi.waitFor(() => {
+                expect(returnedPrompts.list("new")).toStrictEqual([]);
+            });
+        });
+
+        expect(buttonNamed("Resend")).toBeUndefined();
+        expect(mounted.container?.textContent).toContain("no longer available");
     });
 
     it("treats a start the server refuses for the chat like a refused read: no item is kept or given back", async () => {

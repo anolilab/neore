@@ -30,6 +30,7 @@ import { sha256Hex } from "../lib/crypto";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
 import { savePromptInTransaction } from "./lib/save-prompt";
+import { threadGateOutcome } from "./lib/thread-gate";
 import type { StartTitleJob } from "./lib/start-title-jobs";
 import { startTitleJobs } from "./lib/start-title-jobs";
 import { canClaimStreamRun } from "./streaming/persistent/library";
@@ -141,6 +142,9 @@ const vClaimOutcome = v.union(
     v.object({ outcome: v.literal("in_progress") }),
     // The id was used for a different send.
     v.object({ outcome: v.literal("mismatch") }),
+    // A saved send's chat refuses the sender's write now (locked without a proof, gone, or in the trash): nothing was taken over.
+    v.object({ outcome: v.literal("locked") }),
+    v.object({ outcome: v.literal("denied") }),
     // The send's goal was refused after its save: the caller answers with the same 400, and makes no stream or run.
     v.object({ error: v.string(), outcome: v.literal("refused") }),
     v.object({
@@ -207,10 +211,17 @@ export const claimChatStart = internalMutation
         clientMessageId: v.string().max(MAX_LENGTH.id),
         fingerprint: v.string().max(MAX_LENGTH.short),
         streams: v.boolean(),
+        /**
+         * Set by a request that named no thread (a new chat's resend): the write gate never saw the chat its first try saved into,
+         * so a saved send is answered or taken over only while that chat still takes the sender's write, decided in this same
+         * transaction as the takeover.
+         */
+        unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
         userId: v.string().max(MAX_LENGTH.id),
+        withoutThread: v.optional(v.boolean()),
     })
     .output(vClaimOutcome)
-    .mutation(async ({ args: { clientMessageId, fingerprint, streams, userId }, ctx }) => {
+    .mutation(async ({ args: { clientMessageId, fingerprint, streams, unlockProof, userId, withoutThread }, ctx }) => {
         const key = startKey(userId, clientMessageId);
         const existing = await claimRow(ctx, CHAT_START_SCOPE, key);
         const record = recordOf(existing?.result);
@@ -221,6 +232,18 @@ export const claimChatStart = internalMutation
 
         if (record?.refused !== undefined) {
             return { error: record.refused.error, outcome: "refused" as const };
+        }
+
+        if (withoutThread === true && isSaved(record)) {
+            const thread = await ctx.db.get("threads", record.threadId as Id<"threads">);
+            const outcome =
+                thread === null || thread.deleted === true || thread.deletingAt !== undefined
+                    ? "denied"
+                    : await threadGateOutcome(ctx, { level: "write", threadId: record.threadId as Id<"threads">, unlockProof, userId });
+
+            if (outcome !== "ok") {
+                return { outcome };
+            }
         }
 
         if (isSaved(record) && (!streams || record.streamId !== undefined)) {
