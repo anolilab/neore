@@ -102,11 +102,57 @@ export const acceptPreviewReply = ({
 };
 
 /**
- * Whether the person has just clicked or pressed a key on the page (a click inside the frame counts for the app window too).
- * A browser without the API cannot say, so the cap alone limits what a page sends.
+ * Whether the person has just clicked or pressed a key somewhere in the app. A browser without the API cannot say, so the
+ * cap alone limits what a page sends. It does not say WHERE the action was: `isFrameFocused` does.
  */
 export const hasRecentUserAction = (): boolean => {
     const activation = (globalThis.navigator as { userActivation?: { isActive: boolean } } | undefined)?.userActivation;
 
     return activation?.isActive ?? true;
+};
+
+/**
+ * Whether the preview frame holds the keyboard focus. A click or key press inside a frame puts the focus there; one elsewhere in
+ * the app does not, and a frame still loading behind the visible one is never focused.
+ */
+export const isFrameFocused = (frame: Element | undefined): boolean => frame !== undefined && globalThis.document.activeElement === frame;
+
+/** How long after a reply a repeated Enter key is held back from the composer that just took the focus. */
+export const HELD_ENTER_GUARD_MS = 1000;
+
+/**
+ * A reply moves the focus to the composer. If the person is holding Enter on a control of the page, the key's repeats would land
+ * there and send the draft, so repeats of Enter are stopped before they reach it until the key is let go or `HELD_ENTER_GUARD_MS`
+ * has passed.
+ */
+export const guardHeldEnter = (): void => {
+    const guard = new AbortController();
+    const release = (): void => {
+        guard.abort();
+    };
+    // Letting go of another key (Shift, say) does not end the hold: the repeats of Enter go on.
+    const releaseOnEnter = (event: KeyboardEvent): void => {
+        if (event.key === "Enter") {
+            release();
+        }
+    };
+    const stopRepeat = (event: KeyboardEvent): void => {
+        if (event.key !== "Enter") {
+            return;
+        }
+
+        if (!event.repeat) {
+            // A new press of Enter: the hold the guard was for is over, and the repeats of this one are the person's.
+            release();
+
+            return;
+        }
+
+        event.stopImmediatePropagation();
+        event.preventDefault();
+    };
+
+    globalThis.addEventListener("keydown", stopRepeat, { capture: true, signal: guard.signal });
+    globalThis.addEventListener("keyup", releaseOnEnter, { capture: true, signal: guard.signal });
+    setTimeout(release, HELD_ENTER_GUARD_MS);
 };

@@ -1,6 +1,15 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { acceptPreviewReply, createReplyGate, parsePreviewReply, PREVIEW_REPLY_MAX_LENGTH, PREVIEW_REPLY_MAX_PER_FRAME } from "./preview-reply";
+import {
+    acceptPreviewReply,
+    createReplyGate,
+    guardHeldEnter,
+    HELD_ENTER_GUARD_MS,
+    parsePreviewReply,
+    PREVIEW_REPLY_MAX_LENGTH,
+    PREVIEW_REPLY_MAX_PER_FRAME,
+} from "./preview-reply";
 import { PREVIEW_MESSAGE_SOURCE } from "./preview-srcdoc";
 
 const reply = (text: unknown, overrides: Record<string, unknown> = {}) => {
@@ -82,5 +91,73 @@ describe(acceptPreviewReply, () => {
         expect(acceptPreviewReply({ ...base, gate })).toBe("Yes");
         expect(acceptPreviewReply({ ...base, gate })).toBe("Yes");
         expect(acceptPreviewReply({ ...base, gate })).toBeUndefined();
+    });
+});
+
+describe(guardHeldEnter, () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    /** A key event on the document, as a composer in focus would get it; true if it got through the window's capture. */
+    const reaches = (init: KeyboardEventInit): boolean => {
+        let reached = false;
+        const listener = () => {
+            reached = true;
+        };
+
+        document.addEventListener("keydown", listener);
+        document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+        document.removeEventListener("keydown", listener);
+
+        return reached;
+    };
+
+    it("stops only the repeats of a held Enter, then lets a new press of Enter and its repeats through, as a held Shift+Enter makes line breaks", () => {
+        vi.useFakeTimers();
+        guardHeldEnter();
+
+        expect(reaches({ key: "Enter", repeat: true })).toBe(false);
+        expect(reaches({ key: "a", repeat: true })).toBe(true);
+        expect(reaches({ key: "Enter" })).toBe(true);
+        expect(reaches({ key: "Enter", repeat: true })).toBe(true);
+    });
+
+    it("also cancels the repeat's own action, as a new paragraph in the editor", () => {
+        vi.useFakeTimers();
+        guardHeldEnter();
+
+        const held = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter", repeat: true });
+        const fresh = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter" });
+
+        document.dispatchEvent(held);
+        document.dispatchEvent(fresh);
+
+        expect(held.defaultPrevented).toBe(true);
+        expect(fresh.defaultPrevented).toBe(false);
+    });
+
+    it("keeps stopping Enter's repeats when another key is let go, and lets everything through once Enter is", () => {
+        vi.useFakeTimers();
+        guardHeldEnter();
+        document.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: "Shift" }));
+
+        expect(reaches({ key: "Enter", repeat: true })).toBe(false);
+
+        document.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: "Enter" }));
+
+        expect(reaches({ key: "Enter", repeat: true })).toBe(true);
+    });
+
+    it("holds until its time is up, then lets everything through", () => {
+        vi.useFakeTimers();
+        guardHeldEnter();
+        vi.advanceTimersByTime(HELD_ENTER_GUARD_MS - 1);
+
+        expect(reaches({ key: "Enter", repeat: true })).toBe(false);
+
+        vi.advanceTimersByTime(1);
+
+        expect(reaches({ key: "Enter", repeat: true })).toBe(true);
     });
 });
