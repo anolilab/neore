@@ -175,6 +175,19 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
         staleTime: MINUTE_MS,
     });
     const restart = query.isError && query.error instanceof ComparisonChangedError;
+    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module constant, read when the effect runs
+    const refused = query.data?.pages.some((read) => ACCESS_REFUSALS.has(read.status)) === true || (query.isError && codedDenial(query.error) !== undefined);
+
+    // An account that may not read the commits is shown none of them: what was cached for this pull request under other comparisons goes
+    // too, so a pull request that returns to one of them does not bring a denied commit back.
+    useEffect(() => {
+        if (refused) {
+            queryClient.removeQueries({
+                predicate: (cached) => JSON.stringify(cached.queryKey) !== keyText,
+                queryKey: [DEVELOP_QUERY_ROOT, userId, "commits", address],
+            });
+        }
+    }, [address, keyText, queryClient, refused, userId]);
     const { dataUpdatedAt, errorUpdatedAt, isFetching } = query;
 
     useEffect(() => {
@@ -230,22 +243,38 @@ export const useDevelopGrant = (): number => useSyncExternalStore(subscribeGrant
 /** Another tab of this browser ends the grant too (a disconnect, a sign-out): what this tab keeps of it goes as well. */
 const tabId = Math.random().toString(36).slice(2);
 
-const bumpGrant = (remote = false): void => {
-    grantState.epoch += 1;
-    deniedPulls.clear();
-
-    // Another tab ended it: what this tab cached under the grant goes too, since the denials it just forgot were what hid it.
+const bumpGrant = (remote = false, accounts?: ReadonlyArray<string>): void => {
+    // Another tab ended it: what this tab cached under the grant goes too, since the denials it just forgot were what hid it. A grant
+    // that ended for named accounts leaves every other account's reads alone, and is no news here when none of them is held.
     if (remote) {
-        for (const ref of watchedClients) {
-            const held = ref.deref();
+        let held = accounts === undefined;
 
-            if (held === undefined) {
+        for (const ref of watchedClients) {
+            const client = ref.deref();
+
+            if (client === undefined) {
                 watchedClients.delete(ref);
-            } else {
-                held.removeQueries({ queryKey: [DEVELOP_QUERY_ROOT] });
+
+                continue;
+            }
+
+            const named = accounts ?? [undefined];
+
+            for (const account of named) {
+                const queryKey = account === undefined ? [DEVELOP_QUERY_ROOT] : [DEVELOP_QUERY_ROOT, account];
+
+                held ||= client.getQueryCache().findAll({ queryKey }).length > 0;
+                client.removeQueries({ queryKey });
             }
         }
+
+        if (!held) {
+            return;
+        }
     }
+
+    grantState.epoch += 1;
+    deniedPulls.clear();
 
     for (const listener of grantListeners) {
         listener();
@@ -257,9 +286,9 @@ function channel(): BroadcastChannel | undefined {
     if (grantTab.channel === undefined && typeof BroadcastChannel !== "undefined") {
         grantTab.channel = new BroadcastChannel("neore-develop-grant");
         (grantTab.channel as { unref?: () => void }).unref?.();
-        grantTab.channel.addEventListener("message", (event: MessageEvent<{ from?: string }>) => {
+        grantTab.channel.addEventListener("message", (event: MessageEvent<{ accounts?: string[]; from?: string }>) => {
             if (event.data?.from !== tabId) {
-                bumpGrant(true);
+                bumpGrant(true, Array.isArray(event.data?.accounts) && event.data.accounts.length > 0 ? event.data.accounts : undefined);
             }
         });
     }
@@ -267,17 +296,17 @@ function channel(): BroadcastChannel | undefined {
     return grantTab.channel;
 }
 
-/** Tells the other tabs of this browser that the grant ended, without touching this tab's own reads. */
-export const announceDevelopGrantEnd = (): void => {
-    channel()?.postMessage({ from: tabId });
+/** Tells the other tabs of this browser that the grant ended (for the named accounts, or for every one when none is named), without touching this tab's own reads. */
+export const announceDevelopGrantEnd = (accounts?: ReadonlyArray<string>): void => {
+    channel()?.postMessage({ ...(accounts !== undefined && accounts.length > 0 && { accounts }), from: tabId });
 };
 
 /**
  * Ends the grant every mounted Develop read was made under: the lists they keep on screen (the pages kept while a newer revision
  * loads) belong to it and stop showing at once, instead of lingering after the cache is purged.
  */
-export const endDevelopGrant = (): void => {
-    announceDevelopGrantEnd();
+export const endDevelopGrant = (accounts?: ReadonlyArray<string>): void => {
+    announceDevelopGrantEnd(accounts);
     bumpGrant();
 };
 
@@ -385,6 +414,11 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
                 ...(first?.baseSha !== undefined && { expected: { baseBranch: first.baseBranch, baseSha: first.baseSha, headSha: first.headSha } }),
                 page: pageParam,
             });
+
+            // A later page the host refused (it also answers a comparison that changed that way) means the header may be behind: read it again.
+            if (pageParam > 1 && page.status === "host_error") {
+                void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+            }
 
             // The host says which comparison it read the page at (its head and base, checked around the read). Without that (an older
             // backend) the page is taken to be the comparison asked for. A page stamped with another comparison is not a current patch:

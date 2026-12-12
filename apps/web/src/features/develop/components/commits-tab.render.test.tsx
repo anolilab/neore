@@ -2,7 +2,7 @@
  * Each commit row offers a copy-link action that puts the host's own commit page on the clipboard.
  */
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import CommitsTab from "./commits-tab";
@@ -26,7 +26,7 @@ vi.mock("@lingui/core/macro", () => {
 });
 
 const { read } = vi.hoisted(() => {
-    return { read: { error: undefined as unknown, pages: undefined as unknown[] | undefined } };
+    return { read: { error: undefined as unknown, pending: false, pages: undefined as unknown[] | undefined } };
 });
 
 vi.mock("../lib/use-develop", () => {
@@ -41,7 +41,7 @@ vi.mock("../lib/use-develop", () => {
                 hasNextPage: false,
                 isError: read.error !== undefined,
                 isFetching: false,
-                isPending: false,
+                isPending: read.pending,
                 refetch: vi.fn(),
             };
         },
@@ -150,6 +150,38 @@ describe("CommitsTab copy link", () => {
             expect(screen.queryByText("Fix it")).toBeNull();
         } finally {
             read.error = undefined;
+        }
+    });
+
+    it("moves focus to the commits panel when the list is replaced by a loading state while a copy button holds it", () => {
+        const { rerender } = renderTab();
+
+        screen.getByRole("button", COPY_COMMIT).focus();
+
+        // eslint-disable-next-line testing-library/no-node-access -- where focus is, is what is asserted
+        expect(document.activeElement).toBe(screen.getByRole("button", COPY_COMMIT));
+
+        read.pending = true;
+
+        try {
+            rerender(
+                <CommitsTab
+                    address={{ number: 7, repository: "octo/hello" }}
+                    baseBranch="main"
+                    commitLimit={250}
+                    headSha={"b".repeat(40)}
+                    hostLabel="GitHub"
+                    leftOut={0}
+                    pullUrl="https://github.com/octo/hello/pull/7"
+                />,
+            );
+
+            /* eslint-disable testing-library/no-node-access -- where focus is, is what is asserted */
+            expect(document.activeElement).not.toBe(document.body);
+            expect(within(document.activeElement as HTMLElement).getByRole("status")).toBeTruthy();
+            /* eslint-enable testing-library/no-node-access */
+        } finally {
+            read.pending = false;
         }
     });
 });

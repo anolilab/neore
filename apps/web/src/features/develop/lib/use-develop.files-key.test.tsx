@@ -822,6 +822,59 @@ describe("usePullRequestFiles", () => {
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
     });
 
+    it("asks for the pull request header again when a later files page is refused, since the comparison may have moved", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ ...page("one.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) }, hasMore: true })
+            .mockResolvedValueOnce({ status: "host_error" });
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result } = renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
+    });
+
+    it("purges only the accounts a grant ended for in another tab, and leaves another account's reads", async () => {
+        const { usePullRequest } = await import("./use-develop");
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        renderHook(() => usePullRequest(undefined), { wrapper });
+        client.setQueryData(["develop", "account-a", "pull", address], { status: "ok" });
+        client.setQueryData(["develop", "account-b", "pull", address], { status: "ok" });
+
+        const other = new BroadcastChannel("neore-develop-grant");
+
+        act(() => {
+            other.postMessage({ accounts: ["account-a"], from: "another-tab" });
+        });
+        await waitFor(() => expect(client.getQueryData(["develop", "account-a", "pull", address])).toBeUndefined());
+
+        expect(client.getQueryData(["develop", "account-b", "pull", address])).toBeDefined();
+        other.close();
+    });
+
+    it("drops the commits cached under other comparisons when the current comparison's read is refused for access", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce({ status: "forbidden" });
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const other = ["develop", "user", "commits", address, "b".repeat(40), "main", "s"];
+
+        client.setQueryData(other, { pageParams: [1], pages: [{ commits: [{ sha: "c1" }], page: 1, status: "ok" }] });
+        renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(client.getQueryData(other)).toBeUndefined());
+    });
+
     it("drops what this tab keeps of the grant when another tab ends it", async () => {
         const { useDevelopGrant } = await import("./use-develop");
         const { result } = renderHook(() => useDevelopGrant());

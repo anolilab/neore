@@ -72,10 +72,10 @@ const useConnectorActions = () => {
                 // Mounted lists keep their own copy of what they showed: ending the grant drops those too, at once, unless another account is
                 // on screen by now, whose connector this disconnect did not touch.
                 if (activeUser.current === undefined || accounts.includes(activeUser.current)) {
-                    endDevelopGrant();
+                    endDevelopGrant(accounts);
                 } else {
                     // The other tabs held reads under the grant that just ended whoever is on screen here: they are told all the same.
-                    announceDevelopGrantEnd();
+                    announceDevelopGrantEnd(accounts);
                 }
 
                 // With no account known at all, everything Develop cached goes.

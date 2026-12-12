@@ -147,7 +147,7 @@ describe("useConnectorActions: disconnect", () => {
         rerender();
         await pending;
 
-        expect(announceDevelopGrantEnd).toHaveBeenCalledTimes(1);
+        expect(announceDevelopGrantEnd).toHaveBeenCalledWith(["user"]);
     });
 
     it("purges the account Lunora authenticated the disconnect under when the session read is still pending", async () => {

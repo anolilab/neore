@@ -4,6 +4,8 @@ import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
+import type { ReactNode } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import { commitUrl } from "../lib/deep-links";
 import { commitSubject, shortSha } from "../lib/format";
@@ -42,8 +44,36 @@ const CommitsTab = ({
     const { t } = useLingui();
     const commits = usePullRequestCommits(address, headSha, baseBranch, true, baseSha ?? "");
 
-    if (commits.isPending) {
-        return <Skeleton aria-label={t`Loading commits`} className="h-24 w-full rounded-xl" role="status" />;
+    // The panel stays mounted across loading and list states. A copy button that held focus goes with the list when another comparison
+    // starts loading: focus then moves to the panel instead of falling back to the document.
+    const panel = useRef<HTMLDivElement>(null);
+    const focusInside = useRef(false);
+    const { isPending } = commits;
+
+    useLayoutEffect(() => {
+        if (isPending && focusInside.current && (document.activeElement === null || document.activeElement === document.body)) {
+            panel.current?.focus();
+        }
+    }, [isPending]);
+
+    const inPanel = (content: ReactNode) => (
+        <div
+            className="outline-none"
+            onBlur={() => {
+                focusInside.current = false;
+            }}
+            onFocus={() => {
+                focusInside.current = true;
+            }}
+            ref={panel}
+            tabIndex={-1}
+        >
+            {content}
+        </div>
+    );
+
+    if (isPending) {
+        return inPanel(<Skeleton aria-label={t`Loading commits`} className="h-24 w-full rounded-xl" role="status" />);
     }
 
     const pages = commits.data?.pages ?? [];
@@ -59,15 +89,15 @@ const CommitsTab = ({
 
     // A later page that fails leaves the earlier ones on screen, with the failure below them.
     if (failure && listed.length === 0) {
-        return (
+        return inPanel(
             <div className="space-y-3">
                 <FailureNotice label={hostLabel} status={failure} />
                 {retry}
-            </div>
+            </div>,
         );
     }
 
-    return (
+    return inPanel(
         <div className="space-y-3">
             {leftOut > 0 && (
                 <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="note">
@@ -100,7 +130,7 @@ const CommitsTab = ({
                     {t`Load more commits`}
                 </Button>
             )}
-        </div>
+        </div>,
     );
 };
 
