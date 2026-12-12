@@ -798,6 +798,38 @@ describe("/chat/start with clientMessageId", () => {
         expect(await countRows("threads")).toBe(2);
     });
 
+    it("refuses a resend of a new chat's saved send once that chat is locked, and makes no stream for it", async () => {
+        state.streamFails = true;
+
+        await expect(send({ clientMessageId: "locked-later" })).rejects.toThrow();
+
+        // The new chat is the thread the first try saved its prompt in; the owner locks it before the resend.
+        await run(async (ctx) => {
+            const created = (await ctx.db.query("threads").collect()).find((thread: { _id: string }) => thread._id !== threadId);
+
+            await ctx.db.patch("threads", created._id, { lockedAt: Date.now() });
+        });
+        vi.setSystemTime(Date.now() + CHAT_START_LEASE_MS);
+
+        const resent = await send({ clientMessageId: "locked-later" });
+
+        expect(resent.status).toBe(403);
+        expect(await countRows("persistentStreams")).toBe(0);
+    });
+
+    it("answers a late resend of a saved send with no stream when its stream row is gone, so the client reads the saved reply", async () => {
+        const first = await send({ clientMessageId: "purged", threadId });
+
+        await run(async (ctx) => {
+            await ctx.db.delete("persistentStreams", first.json.streamId);
+        });
+
+        const again = await send({ clientMessageId: "purged", threadId });
+
+        expect(again.json).toMatchObject({ duplicate: true, messageId: first.json.messageId, streamId: null, streaming: false });
+        expect(again.json).not.toHaveProperty("streamToken");
+    });
+
     it("stamps a new chat's prompt with the agent that runs it: the model, a custom endpoint's id, or the fallback for a model outside the registry", async () => {
         for (const [model, agentName] of [
             [MODEL, MODEL],

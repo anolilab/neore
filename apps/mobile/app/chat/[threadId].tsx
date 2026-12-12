@@ -48,7 +48,7 @@ import { abortableSleep, afterStart, clientMessageIdFor, replyStreamOf, startWit
 import type { StreamDelta } from "@/chat/stream";
 import { relayReply } from "@/chat/stream";
 import type { SendStage } from "@/chat/unsent-send";
-import { failedSendMessage, failedSendOutcome, shouldKeepClientMessageId, withoutUnsentRows } from "@/chat/unsent-send";
+import { failedSendAnnouncement, failedSendMessage, failedSendOutcome, shouldKeepClientMessageId, withoutUnsentRows } from "@/chat/unsent-send";
 import { useIsAppActive } from "@/chat/use-app-active";
 import { useReplyConfirmation } from "@/chat/use-reply-confirmation";
 import { loadConfig } from "@/lib/config";
@@ -276,6 +276,7 @@ const Chat = () => {
             setError(REFUSED_MESSAGE);
             // Its returned prompts may be saved messages of it: none stays to read or resend.
             returnedPrompts.forget(refusedThreadId);
+
             // A chat the server refuses is not reopened on launch, and only this account's record of it is forgotten.
             settleQuietly(accountId ? forgetLastThread({ threadId: refusedThreadId, userId: accountId }) : undefined);
         },
@@ -615,7 +616,30 @@ const Chat = () => {
     };
 
     // A start accepted: its chat is this screen's, the prompt is complete, and a new chat's screen moves to it.
-    const acceptStart = ({ controller, sender, started, userId }: { controller: AbortController; sender: string | undefined; started: StartedChat; userId: string }) => {
+    const acceptStart = ({
+        assistantId,
+        controller,
+        sender,
+        started,
+        userId,
+    }: {
+        assistantId: string;
+        controller: AbortController;
+        sender: string | undefined;
+        started: StartedChat;
+        userId: string;
+    }) => {
+        // A resend the server answered with another chat (the one the prompt first reached): the rows, cursor and reads of the chat
+        // this screen showed are not that chat's. Only this send's own two rows go along.
+        if (threadId !== undefined && started.threadId !== threadId) {
+            readGate.current.invalidate();
+            fillEpoch.current += 1;
+            historyRef.current = { olderCursor: undefined };
+            hasLiveRows.current = false;
+            writeRows((current) => current.filter((row) => row.id === userId || row.id === assistantId));
+            setCanLoadOlder(false);
+        }
+
         // A new chat's other returned prompts follow it to its thread, before the screen reads that thread's list.
         if (threadId === undefined) {
             returnedPrompts.move(NEW_THREAD, started.threadId);
@@ -657,6 +681,12 @@ const Chat = () => {
         // Typed text is a resend only in a chat that exists, and of an item that named it: two new chats never share a send.
         const typed = threadId === undefined ? undefined : returnedPrompts.withPrompt(chatKey, prompt);
         const resent = from ?? (typed?.threadId === threadId ? typed : undefined);
+
+        // Another screen is already resending this item: its answer settles it, and no second request starts beside it.
+        if (resent && returnedPrompts.resending().has(resent.id)) {
+            return;
+        }
+
         // The target the send names: a resent item keeps its own, whichever chat it is shown in now.
         const target = resent === undefined ? threadId : resent.threadId;
         const controller = new AbortController();
@@ -741,7 +771,7 @@ const Chat = () => {
             }
 
             progress.stage = "accepted";
-            acceptStart({ controller, sender, started, userId });
+            acceptStart({ assistantId, controller, sender, started, userId });
 
             const replyStream = replyStreamOf(started);
 
@@ -843,6 +873,8 @@ const Chat = () => {
             if (target !== undefined && isThreadRefusal(error_)) {
                 writeRows((current) => withoutUnsentRows(current, [userId, assistantId]));
                 showRefused(target);
+                // A read's refusal drops the chat's saved copy itself; this one was learned from a send, and nothing of the chat may stay to reopen.
+                settleQuietly(cache?.forgetThreads([target]));
 
                 return;
             }
@@ -861,7 +893,7 @@ const Chat = () => {
 
             // The failure is on the item, which a screen reader does not reach by itself: say where it is.
             if (!controller.signal.aborted && failedSendOutcome(progress.stage) !== "accepted") {
-                AccessibilityInfo.announceForAccessibility("Message not sent. Resend or discard it above the message box.");
+                AccessibilityInfo.announceForAccessibility(failedSendAnnouncement(error_, progress.stage));
             }
 
             // A failure that kept its prompt says why on the item; the notice is for one that has no item (the reply failed).

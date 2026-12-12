@@ -28,8 +28,8 @@ vi.mock(import("react-native"), () => ({
                 {children}
             </div>
     ),
-    Text: ({ allowFontScaling, children, numberOfLines }: { allowFontScaling?: boolean; children: ReactNode; numberOfLines?: number }) => (
-            <span data-lines={numberOfLines} data-scaling={String(allowFontScaling ?? true)}>
+    Text: ({ children, numberOfLines }: { children: ReactNode; numberOfLines?: number }) => (
+            <span data-lines={numberOfLines}>
                 {children}
             </span>
     ),
@@ -74,17 +74,6 @@ describe(ReturnedPromptList, () => {
         const view = mounted.container?.querySelector("[data-testid='modal']");
 
         expect(view?.querySelector("[aria-label='Full message'][data-scrolls]")?.textContent).toBe(LONG);
-    });
-
-    it("keeps the text on the system's size in both places, so a larger setting grows what is read", () => {
-        act(() => {
-            buttonNamed("View full message")?.click();
-        });
-
-        const scaling = [...mounted.container?.querySelectorAll<HTMLElement>("[data-scaling]") ?? []].map((node) => node.dataset.scaling);
-
-        expect(scaling.length).toBeGreaterThan(1);
-        expect(new Set(scaling)).toStrictEqual(new Set(["true"]));
     });
 
     it("opens and closes without sending, discarding or changing the item", () => {

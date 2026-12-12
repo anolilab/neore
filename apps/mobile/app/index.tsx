@@ -6,6 +6,7 @@ import { AccessibilityInfo, Alert, FlatList, Platform, Pressable, Text, View } f
 import { useAuth } from "@/auth/auth-state";
 import { forgetLastThread, lastChatToReopen } from "@/chat/last-thread-store";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
+import { returnedPrompts } from "@/chat/returned-prompts";
 import type { ThreadAction } from "@/chat/thread-actions";
 import { applyThreadAction, describeResult, shouldDropFromList, snoozeUntil } from "@/chat/thread-actions";
 import { ThreadListRow } from "@/chat/thread-list-row";
@@ -352,6 +353,10 @@ const ThreadList = () => {
                 await withCatch(
                     async () => {
                         await cache?.forgetThreads(result.done);
+
+                        for (const deletedId of result.done) {
+                            returnedPrompts.forget(deletedId);
+                        }
                     },
                     () => undefined,
                 );

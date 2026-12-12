@@ -184,10 +184,6 @@ const recordOf = (result: string | undefined): StartRecord | undefined => (resul
 
 const isSaved = (record: StartRecord | undefined): record is SavedRecord => record?.messageId !== undefined && record.threadId !== undefined;
 
-/** Whether a stream recorded on a claim still waits for its run. */
-const streamUnclaimed = async (ctx: Pick<MutationCtx, "db">, streamId: string): Promise<boolean> =>
-    canClaimStreamRun(await ctx.db.get("persistentStreams", streamId as Id<"persistentStreams">));
-
 /**
  * Takes the send, or says why not: `mismatch` when the id was used for a different send, `duplicate` with what the first
  * send recorded, `in_progress` while the first send is within its lease and has not finished (saved, and for a text turn
@@ -229,7 +225,10 @@ export const claimChatStart = internalMutation
 
         if (isSaved(record) && (!streams || record.streamId !== undefined)) {
             const { messageId, model, newThread, streamId, threadId } = record;
-            const unclaimed = streamId !== undefined && (await streamUnclaimed(ctx, streamId));
+            // A stream row the retention sweep has removed is gone, not unstarted: the reply is read from the thread.
+            const streamRow = streamId === undefined ? null : await ctx.db.get("persistentStreams", streamId as Id<"persistentStreams">);
+            const liveStreamId = streamRow === null ? undefined : streamId;
+            const unclaimed = streamRow !== null && canClaimStreamRun(streamRow);
             // A text turn's title jobs that no try recorded scheduled: whatever became of the run, a try that died or failed to
             // schedule one leaves it to the next resend.
             const scheduled = record.titleJobsScheduled ?? [];
@@ -241,7 +240,7 @@ export const claimChatStart = internalMutation
                 ...(existing !== null &&
                     pendingTitleJobs.length > 0 && { titleJobs: { claim: { claimedAt: existing.claimedAt, key }, jobs: pendingTitleJobs } }),
                 outcome: "duplicate" as const,
-                ...(streamId !== undefined && { streamId, ...(unclaimed && { streamUnclaimed: true }) }),
+                ...(liveStreamId !== undefined && { streamId: liveStreamId, ...(unclaimed && { streamUnclaimed: true }) }),
                 threadId,
             };
         }

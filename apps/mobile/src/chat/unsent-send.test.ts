@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ChatError } from "./chat-api";
 import type { SendStage } from "./unsent-send";
 import {
+    failedSendAnnouncement,
     failedSendMessage,
     failedSendOutcome,
     MAY_HAVE_BEEN_SENT_NOTICE,
@@ -41,6 +42,17 @@ describe(shouldKeepClientMessageId, () => {
 
     it("drops an id the server says belongs to a different request", () => {
         expect(shouldKeepClientMessageId(new ChatError("Used for another message", { code: "client_message_id_reused", isRefusal: true }))).toBe(false);
+    });
+});
+
+describe(failedSendAnnouncement, () => {
+    it("says a refusal, or a send that never went out, was not sent", () => {
+        expect(failedSendAnnouncement(new ChatError("Rate limited", { isRefusal: true }), "requested")).toContain("Message not sent");
+        expect(failedSendAnnouncement(new ChatError("Your sign-in expired."), "before-request")).toContain("Message not sent");
+    });
+
+    it("does not claim a try with no answer was not sent", () => {
+        expect(failedSendAnnouncement(new ChatError("The gateway did not answer in time."), "requested")).toContain("Could not confirm");
     });
 });
 

@@ -1,3 +1,4 @@
+import { returnedPrompts } from "../chat/returned-prompts";
 import type { ScopedCache } from "./cache";
 import { isNetworkFailure } from "./connectivity";
 import { mergeRows } from "./merge";
@@ -41,6 +42,11 @@ export const loadCachedThreads = async (cache: ScopedCache | undefined): Promise
 export const persistThreadPage = (cache: ScopedCache | undefined, page: ThreadPage, { isComplete, startedAt }: { isComplete: boolean; startedAt: number }): void => {
     settleQuietly(cache?.saveThreads(page.rows.filter((thread) => !page.lockedIds.has(thread.id)), { syncedAt: startedAt }));
     settleQuietly(cache?.forgetThreads([...page.lockedIds]));
+
+    // A locked chat shows no content, and a prompt kept for it is content: it goes too, until a read of the chat succeeds.
+    for (const lockedId of page.lockedIds) {
+        returnedPrompts.forget(lockedId);
+    }
 
     if (isComplete) {
         settleQuietly(cache?.pruneThreads(page.rows.map((thread) => thread.id), { readStartedAt: startedAt }));

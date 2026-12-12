@@ -35,6 +35,15 @@ export const STOPPED_BEFORE_SENDING_MESSAGE = "The send was stopped before it wa
 /** The start of the reason of a send stopped after a try went out. */
 export const STOPPED_MESSAGE = "The send was stopped.";
 
+/** What a screen reader is told when a send did not go through: certain only when the server refused it or no try went out. */
+export const failedSendAnnouncement = (error: unknown, stage: SendStage): string => {
+    const isCertain = stage !== "requested" || (error instanceof ChatError && error.isRefusal);
+
+    return isCertain
+        ? "Message not sent. Resend or discard it above the message box."
+        : "Could not confirm the message was sent. Resend or discard it above the message box.";
+};
+
 /**
  * The reason shown for a failed send. One that may have reached the server says whether resending is safe: it is, since
  * the prompt keeps its `clientMessageId`, unless the request was refused.

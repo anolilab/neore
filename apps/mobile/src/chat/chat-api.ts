@@ -48,11 +48,18 @@ export class ChatError extends Error {
     }
 }
 
-/** The thread code of a locked chat, lower-cased as `ChatError.code` holds it. */
-const THREAD_LOCKED_CODE = "thread_locked";
+/** The codes of a locked chat and of one the caller may not reach, lower-cased as `ChatError.code` holds them. */
+const THREAD_REFUSAL_CODES = new Set(["thread_locked", "thread_not_found"]);
 
-/** A start into an existing chat the server will not take: it is gone, no longer shared (404) or locked. A rate limit is neither. */
-export const isThreadRefusal = (error: unknown): boolean => error instanceof ChatError && (error.status === 404 || error.code === THREAD_LOCKED_CODE);
+/** What a backend that does not send `THREAD_NOT_FOUND` yet answers for a chat the caller may not reach. */
+const LEGACY_THREAD_NOT_FOUND = "Thread not found";
+
+/**
+ * A start into an existing chat the server will not take: it is locked, gone or no longer shared. Another 404 (an endpoint
+ * that does not exist) and a rate limit are not: the prompt stays a returned prompt.
+ */
+export const isThreadRefusal = (error: unknown): boolean =>
+    error instanceof ChatError && (THREAD_REFUSAL_CODES.has(error.code ?? "") || (error.status === 404 && error.message === LEGACY_THREAD_NOT_FOUND));
 
 /** The send's first try is still being saved: the same send, sent again shortly, gets its ids. */
 export const isStartInProgress = (error: unknown): boolean => error instanceof ChatError && error.code === START_IN_PROGRESS_CODE;

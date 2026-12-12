@@ -32,7 +32,6 @@ const harness = vi.hoisted(() => {
         olderPage: async (_cursor: string): Promise<unknown> => { throw new Error("This test has no older page."); },
         /** The delta handler the screen gave the stream. */
         onDelta: undefined as ((delta: { reasoning: string; text: string }) => void) | undefined,
-        /** Answers a read of an older page; each test that has older history sets it. */
         /** The route's thread id: `new` opens a chat that has none yet. */
         routeThreadId: "t1",
         /** Settles a held start, as the gateway would. */
@@ -41,6 +40,9 @@ const harness = vi.hoisted(() => {
         startedIds: [] as string[],
         /** The `threadId` each start named, in order: none for a new chat. */
         startedTargets: [] as (string | undefined)[],
+        /** Answers a read of an older page; each test that has older history sets it. */
+        /** The thread every start answers with. */
+        startedThreadId: "t1",
         /** What each `Text` rendered: a row skipped by its memo adds nothing. */
         textRenders: [] as string[],
         /** How many ids the screen has asked for: each is new. */
@@ -203,7 +205,7 @@ vi.mock(import("@/chat/chat-api"), async (importOriginal) => {
             harness.startedTargets.push(body.threadId);
 
             if (!harness.holdStart) {
-                return started;
+                return { ...started, threadId: harness.startedThreadId };
             }
 
             return await new Promise((_resolve, reject) => {
@@ -384,6 +386,7 @@ describe("the chat screen's composer", () => {
         harness.holdStart = true;
         harness.startedIds = [];
         harness.startedTargets = [];
+        harness.startedThreadId = "t1";
         harness.uuids = 0;
         harness.routeThreadId = "t1";
         returnedPrompts.clear();
@@ -518,6 +521,47 @@ describe("the chat screen's composer", () => {
         });
     });
 
+    it("shows none of the chat it was in when a resend is answered with another chat", async () => {
+        await openChat();
+        act(() => {
+            returnedPrompts.add("t1", { clientMessageId: "first-id", prompt: "From elsewhere", reason: "x" });
+        });
+        harness.startedThreadId = "t9";
+        harness.holdStart = false;
+
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(1);
+            });
+        });
+        await vi.waitFor(() => {
+            expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        });
+
+        expect(mounted.container?.textContent).not.toContain("An earlier answer");
+    });
+
+    it("starts no second resend from the composer while the item is being resent elsewhere", async () => {
+        await openChat();
+        await sendAndRefuse("Go on");
+
+        const item = returnedPrompts.list("t1")[0] as { id: string };
+
+        act(() => {
+            returnedPrompts.setResending(item.id, true);
+        });
+        typeInto("Go on");
+        harness.holdStart = false;
+
+        await act(async () => {
+            buttonNamed("Send")?.click();
+        });
+
+        expect(harness.startedIds).toHaveLength(1);
+        expect(messageBox().value).toBe("Go on");
+    });
+
     it("never sends typed text under an earlier send's id in a new chat: only the item's own Resend does", async () => {
         harness.routeThreadId = "new";
         act(() => {
@@ -569,6 +613,14 @@ describe("the chat screen's composer", () => {
 
     it("treats a start the server refuses for the chat like a refused read: no item is kept or given back", async () => {
         const { ChatError } = await import("@/chat/chat-api");
+        const forgotten: string[][] = [];
+
+        stable.offline.cache = {
+            forgetThreads: async (ids: string[]) => {
+                forgotten.push(ids);
+            },
+            saveMessages: async () => {},
+        } as never;
 
         await openChat();
         typeInto("Go on");
@@ -580,11 +632,15 @@ describe("the chat screen's composer", () => {
             });
         });
         await act(async () => {
-            harness.settleStart?.(new ChatError("Thread not found", { isRefusal: true, status: 404 }));
+            harness.settleStart?.(new ChatError("Thread not found", { code: "thread_not_found", isRefusal: true, status: 404 }));
             await vi.waitFor(() => {
                 expect(returnedPrompts.isRefused("t1")).toBe(true);
             });
         });
+
+        // Nothing of the chat stays on the device to reopen offline.
+        expect(forgotten).toContainEqual(["t1"]);
+        stable.offline.cache = undefined;
 
         expect(returnedPrompts.list("t1")).toStrictEqual([]);
         expect(buttonNamed("Resend")).toBeUndefined();
