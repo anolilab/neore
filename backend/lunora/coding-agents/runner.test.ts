@@ -300,6 +300,22 @@ describe("pollRun", () => {
         expect(waiting.files.has(AGENT_KEY_STAGE_PATH)).toBe(false);
     });
 
+    it("reports the id of a setup script the run skipped for lack of approval, only from the script's own line", async () => {
+        const sha = "e".repeat(40);
+        const skipped = fakeSandbox(() => pollOutput("", `repository setup skipped: the setup script ${sha} has not been approved for this repository\n`));
+        const result = await pollRun(skipped, { agent: "codex", offset: 0, secrets });
+
+        expect(result.setupApprovalSha).toBe(sha);
+
+        const quoted = fakeSandbox(() =>
+            pollOutput("", `agent> repository setup skipped: the setup script ${sha} has not been approved for this repository\n`),
+        );
+
+        const quotedResult = await pollRun(quoted, { agent: "codex", offset: 0, secrets });
+
+        expect(quotedResult.setupApprovalSha).toBeUndefined();
+    });
+
     it("says when the key hand-over failed, without the key, and tries again next poll", async () => {
         const sandbox = fakeSandbox((command) =>
             command === buildKeyPublishCommand() ? { exitCode: 1, stderr: PROVIDER_KEY, stdout: "" } : pollOutput("", "setup done\n", true),

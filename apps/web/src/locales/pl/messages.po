@@ -4411,6 +4411,10 @@ msgstr "Zatwierdź kod"
 msgid "Approve runs the call once and the reply continues from its result. Deny sends a denial back to the model, which carries on without that tool."
 msgstr "Zatwierdź uruchamia wywołanie jednorazowo, a odpowiedź kontynuuje na podstawie jego wyniku. Odmów wysyła odmowę do modelu, który kontynuuje bez tego narzędzia."
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Approve setup"
+msgstr "Zatwierdź konfigurację"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Approve the request in the desktop app on {name}."
 msgstr "Zatwierdź żądanie w aplikacji desktopowej na {name}."
@@ -9172,6 +9176,10 @@ msgstr "Nie udało się odpowiedzieć. Spróbuj ponownie."
 #: src/features/pages/components/page-agent-dialog.tsx
 msgid "Could not apply the changes"
 msgstr "Nie udało się zastosować zmian"
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Could not approve the setup script."
+msgstr "Nie udało się zatwierdzić skryptu konfiguracji."
 
 #. placeholder {0}: failed.join(", ")
 #: src/features/chat/thread/use-ask-user-attachments.ts
@@ -31707,6 +31715,14 @@ msgstr "Wyniki wyszukiwania w ustawieniach"
 msgid "Settings:"
 msgstr "Ustawienia:"
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup {shortId} approved. Start a new run to use it; this run has already started without it."
+msgstr "Konfiguracja {shortId} zatwierdzona. Rozpocznij nowe uruchomienie, aby jej użyć; to uruchomienie już wystartowało bez niej."
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup approved — start a new run to use it"
+msgstr "Konfiguracja zatwierdzona — rozpocznij nowe uruchomienie, aby jej użyć"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Setup guide: Ollama and LM Studio"
 msgstr "Przewodnik konfiguracji: Ollama i LM Studio"
@@ -31714,6 +31730,10 @@ msgstr "Przewodnik konfiguracji: Ollama i LM Studio"
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 msgid "Setup required"
 msgstr "Wymagana konfiguracja"
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup was skipped: its script ({shortId}) is not approved for this repository."
+msgstr "Pominięto konfigurację: jej skrypt ({shortId}) nie jest zatwierdzony dla tego repozytorium."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Several agents in one chat"

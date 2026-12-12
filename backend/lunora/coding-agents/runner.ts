@@ -215,6 +215,8 @@ export interface PollResult {
     keyRequested?: boolean;
     /** Byte offset to resume from next time. */
     offset: number;
+    /** The id of a setup script this chunk of log says was skipped for lack of approval. */
+    setupApprovalSha?: string;
     /** Set once the script has written its status. */
     status?: RunStatus;
     /** Claude's final `result` text, when this chunk carried it. */
@@ -247,6 +249,9 @@ const formatClaudeChunk = (chunk: string): { summary?: string; text: string } =>
 
     return { ...(summary !== undefined && { summary }), text: lines.length > 0 ? `${lines.join("\n")}\n` : "" };
 };
+
+/** The log line the script prints when it skips a setup script nobody approved (`APPROVED_SETUP_PATH`). */
+const SETUP_UNAPPROVED = /^repository setup skipped: the setup script ([\da-f]{40}) has not been approved for this repository$/mu;
 
 /** The first line of `text`, and what follows it. */
 const splitLine = (text: string): [string, string] => {
@@ -299,8 +304,11 @@ export const pollRun = async (
     const redacted = redactSecrets(consumed, input.secrets);
     const rendered = input.agent === "claude_code" ? formatClaudeChunk(redacted) : { text: redacted };
 
+    const setupApprovalSha = SETUP_UNAPPROVED.exec(redacted)?.[1];
+
     return {
         offset: input.offset + utf8Length(consumed),
+        ...(setupApprovalSha !== undefined && { setupApprovalSha }),
         ...(keyRequested && { keyRequested }),
         ...(status && { status }),
         ...rendered,

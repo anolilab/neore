@@ -63,5 +63,6 @@
   server-written). `startRun` writes the approved ids of the run's repository to
   `APPROVED_SETUP_PATH`; the script hashes `.neore/setup` and skips setup, with a
   run-log reason naming the id, when the id is not listed. No file means none
-  approved. The web app has no "Approve setup" action yet: it needs the id from the
-  run log line.
+  approved. A poll that sees the skip line stores the id on the run (`setupApprovalSha`); the run view
+  carries it as `setupApprovalNeeded`, the setup card shows "Approve setup", and the approval
+  clears it. The run it is shown on has already started without setup.

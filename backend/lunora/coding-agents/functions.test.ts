@@ -17,6 +17,7 @@ import {
     recordPoll,
     setCodingAgentCommitIdentity,
     approveRepoSetup,
+    getRun as getRunView,
     getSetupApprovals,
     MAX_SETUP_APPROVALS,
     setPullRequestSandbox,
@@ -371,6 +372,39 @@ describe("setup approval", () => {
 
         expect(await approvals(USER, "https://github.com/Acme/App")).toEqual([sha, "b".repeat(40)]);
         expect(await approvals("user-b", "https://github.com/Acme/App")).toEqual([]);
+    });
+
+    it("shows an unapproved setup on its run until it is approved, and only the owner's approval clears it", async () => {
+        const runId = await harness.run(async (ctx: any) => {
+            const id = await ctx.db.insert("codingAgentRuns", {
+                agent: "claude_code",
+                createdAt: 1,
+                log: "",
+                openPr: false,
+                prompt: "p",
+                repoUrl: "https://github.com/Acme/App",
+                setupApprovalSha: sha,
+                status: "succeeded",
+                updatedAt: 1,
+                userId: USER,
+            });
+
+            return id;
+        });
+
+        const view = async (userId: string) => await as(userId).query(getRunView as never, { runId } as never);
+
+        expect(await view(USER)).toMatchObject({ setupApprovalNeeded: { repoUrl: "https://github.com/Acme/App", setupSha: sha } });
+
+        // Another script id, or another user, leaves the prompt as it was.
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", runId, setupSha: "f".repeat(40) } as never);
+        await as("user-b").mutation(approveRepoSetup as never, { repoUrl: "Acme/App", runId, setupSha: sha } as never);
+
+        expect(await view(USER)).toMatchObject({ setupApprovalNeeded: { setupSha: sha } });
+
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", runId, setupSha: sha } as never);
+
+        expect(await view(USER)).toMatchObject({ setupApprovalNeeded: null });
     });
 
     it("refuses what is not a git object id or a repository", async () => {

@@ -68,6 +68,8 @@ const vRunView = v.object({
     prPending: v.boolean(),
     prUrl: v.union(v.string(), v.null()),
     repoUrl: v.string(),
+    // The repository and script id of a setup this run skipped for lack of approval, until it is approved.
+    setupApprovalNeeded: v.union(v.object({ repoUrl: v.string(), setupSha: v.string() }), v.null()),
     // The prepared "Fix setup" task, while one may be started from this run.
     setupFix: v.union(v.object({ prompt: v.string(), step: v.string() }), v.null()),
     // False once the failed run has used its attempts, so the view stops offering a fix (startSetupFix refuses it anyway).
@@ -167,6 +169,7 @@ const toView = (run: RunDoc) => {
         prPending: run.prStatus === "pending",
         prUrl: run.prUrl ?? null,
         repoUrl: run.repoUrl,
+        setupApprovalNeeded: run.setupApprovalSha === undefined ? null : { repoUrl: run.repoUrl, setupSha: run.setupApprovalSha },
         setupFix: setupFixView(run),
         setupFixAllowed: (run.setupFixRunIds?.length ?? 0) < MAX_SETUP_FIX_ATTEMPTS,
         setupFixRunId: run.setupFixRunId ?? null,
@@ -732,6 +735,8 @@ export const recordPoll = internalMutation
     .input({
         offset: v.number(),
         runId: v.id("codingAgentRuns"),
+        // The script id this poll's log said was skipped for lack of approval.
+        setupApprovalSha: v.optional(v.string()),
         // The poll that saw `setup-failed:<step>`: the end of the log is kept with the step, for "Fix setup".
         setupFailedStep: v.optional(v.string()),
         // That log's end, read from the sandbox itself: the poll's own chunk may stop short of it (see `readSetupLogTail`).
@@ -757,6 +762,7 @@ export const recordPoll = internalMutation
                     step: args.setupFailedStep.slice(0, SETUP_STEP_MAX),
                 },
             }),
+            ...(args.setupApprovalSha !== undefined && isSetupSha(args.setupApprovalSha) && { setupApprovalSha: args.setupApprovalSha }),
             logOffset: args.offset,
             ...(args.summary !== undefined && { summary: args.summary.slice(0, 20_000) }),
             updatedAt: ctx.now,
@@ -907,7 +913,7 @@ export const MAX_SETUP_APPROVALS = 200;
  */
 export const approveRepoSetup = authMutation
     .use(rateLimit("chat/update"))
-    .input({ repoUrl: v.string(), setupSha: v.string() })
+    .input({ repoUrl: v.string(), runId: v.optional(v.id("codingAgentRuns")), setupSha: v.string() })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         if (await isAccountDeletionUnderway(ctx, ctx.user.userId)) {
@@ -931,6 +937,13 @@ export const approveRepoSetup = authMutation
             .withIndex("by_userId", (q) => q.eq("userId", ctx.user.userId))
             .unique();
         const approvals = prefs?.codingAgentSetupApprovals ?? [];
+
+        // The run that asked: its prompt for approval is answered, whether this approval is new or already stored.
+        const run = args.runId === undefined ? null : await ctx.db.get("codingAgentRuns", args.runId);
+
+        if (run && run.userId === ctx.user.userId && run.setupApprovalSha === args.setupSha) {
+            await patchById(ctx.db, "codingAgentRuns", run._id, { setupApprovalSha: undefined });
+        }
 
         if (approvals.some((entry) => entry.repoUrl === repoUrl && entry.setupSha === args.setupSha)) {
             return null;

@@ -31,7 +31,8 @@ npm run build
 
 - **Approval.** Setup runs only for a script you approved. An approval names the repository and the exact content of
   `.neore/setup` (its git object id), so any change to the file needs a new approval. Until then the run log says
-  `the setup script <id> has not been approved for this repository` and the agent starts without setup.
+  `the setup script <id> has not been approved for this repository`, the agent starts without setup, and the run shows an
+  **Approve setup** button. Approving applies to the next run; start a new one to use it.
 - **How it runs.** If the file is executable it is run directly, otherwise with `bash`. Its working directory is the
   repository root.
 - **Time limit.** Setup gets 5 minutes, which count toward the run's 20. Output goes to `/tmp/neore-setup.log`, and

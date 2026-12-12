@@ -1,0 +1,73 @@
+"use client";
+
+/**
+ * "Approve setup" on a run whose repository setup (`.neore/setup`) was skipped because that exact script was not
+ * approved. It records the approval for the repository and the script's id, so the next run executes it; the run it
+ * is shown on has already started its agent without setup and is not changed.
+ */
+
+import { useLingui } from "@lingui/react/macro";
+import type { Id } from "@neore/backend/dataModel";
+import { Button } from "@neore/ui/components/button";
+import { useMutation } from "@tanstack/react-query";
+import { Loader2, ShieldCheck } from "lucide-react";
+import type { FC } from "react";
+import { useState } from "react";
+
+import { useCRPC } from "@/lib/lunora/crpc";
+import { showError, showSuccess } from "@/lib/toast";
+
+/** The script id as the run log prints it, shortened for reading. */
+const SHORT_ID_LENGTH = 12;
+
+interface SetupApprovalButtonProps {
+    approval: { repoUrl: string; setupSha: string } | null;
+    runId: Id<"codingAgentRuns">;
+}
+
+const SetupApprovalButton: FC<SetupApprovalButtonProps> = ({ approval, runId }) => {
+    const { t } = useLingui();
+    const crpc = useCRPC();
+    const [approved, setApproved] = useState(false);
+    const approve = useMutation(crpc.coding_agents.functions.approveRepoSetup.mutationOptions());
+
+    if (!approval) {
+        return null;
+    }
+
+    const { repoUrl, setupSha } = approval;
+    const shortId = setupSha.slice(0, SHORT_ID_LENGTH);
+
+    if (approved) {
+        return (
+            <span className="text-muted-foreground text-xs" role="status">
+                {t`Setup ${shortId} approved. Start a new run to use it; this run has already started without it.`}
+            </span>
+        );
+    }
+
+    const submit = () => {
+        approve.mutate(
+            { repoUrl, runId, setupSha },
+            {
+                onError: (error: unknown) => showError(error instanceof Error ? error : t`Could not approve the setup script.`),
+                onSuccess: () => {
+                    setApproved(true);
+                    showSuccess(t`Setup approved — start a new run to use it`);
+                },
+            },
+        );
+    };
+
+    return (
+        <>
+            <span className="text-muted-foreground text-xs">{t`Setup was skipped: its script (${shortId}) is not approved for this repository.`}</span>
+            <Button disabled={approve.isPending} onClick={submit} size="sm" variant="outline">
+                {approve.isPending ? <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <ShieldCheck aria-hidden="true" />}
+                {t`Approve setup`}
+            </Button>
+        </>
+    );
+};
+
+export default SetupApprovalButton;

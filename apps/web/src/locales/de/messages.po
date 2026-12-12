@@ -4411,6 +4411,10 @@ msgstr "Code genehmigen"
 msgid "Approve runs the call once and the reply continues from its result. Deny sends a denial back to the model, which carries on without that tool."
 msgstr "Genehmigen führt den Aufruf einmal aus, und die Antwort geht von dessen Ergebnis aus weiter. Ablehnen schickt eine Ablehnung an das Modell, das ohne dieses Tool weitermacht."
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Approve setup"
+msgstr "Einrichtung genehmigen"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Approve the request in the desktop app on {name}."
 msgstr "Bestätige die Anfrage in der Desktop-App auf {name}."
@@ -9172,6 +9176,10 @@ msgstr "Antwort nicht möglich. Bitte versuche es erneut."
 #: src/features/pages/components/page-agent-dialog.tsx
 msgid "Could not apply the changes"
 msgstr "Die Änderungen konnten nicht übernommen werden"
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Could not approve the setup script."
+msgstr "Das Einrichtungsskript konnte nicht genehmigt werden."
 
 #. placeholder {0}: failed.join(", ")
 #: src/features/chat/thread/use-ask-user-attachments.ts
@@ -31707,6 +31715,14 @@ msgstr "Suchergebnisse in den Einstellungen"
 msgid "Settings:"
 msgstr "Einstellungen:"
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup {shortId} approved. Start a new run to use it; this run has already started without it."
+msgstr "Einrichtung {shortId} genehmigt. Starte einen neuen Lauf, um sie zu nutzen; dieser Lauf wurde bereits ohne sie gestartet."
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup approved — start a new run to use it"
+msgstr "Einrichtung genehmigt — starte einen neuen Lauf, um sie zu nutzen"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Setup guide: Ollama and LM Studio"
 msgstr "Einrichtungsanleitung: Ollama und LM Studio"
@@ -31714,6 +31730,10 @@ msgstr "Einrichtungsanleitung: Ollama und LM Studio"
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 msgid "Setup required"
 msgstr "Einrichtung erforderlich"
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup was skipped: its script ({shortId}) is not approved for this repository."
+msgstr "Einrichtung übersprungen: Ihr Skript ({shortId}) ist für dieses Repository nicht genehmigt."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Several agents in one chat"

@@ -503,6 +503,7 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         `  echo ${shellQuote(`$ ${REPO_SETUP_FILE} (repository setup as ${SETUP_USER}, without secrets, up to ${String(SETUP_TIMEOUT_S / 60)} min)`)}`,
         "  git_id=$(stat -c %i:%u .git 2>/dev/null)",
         // What would run, by its exact bytes (no line-ending or filter conversion): an approval names this id, so a changed script needs a new one.
+        `  setup_link=; [ -L ${REPO_SETUP_FILE} ] && setup_link=1`,
         `  setup_sha=$(git hash-object --no-filters -- ${REPO_SETUP_FILE} 2>/dev/null)`,
         // What setup may use: the run's budget less what hand-back, the key and the agent still need.
         `  setup_s=$((${String(budgetSeconds)} - SECONDS - ${String(SETUP_RESERVE_S)}))`,
@@ -512,6 +513,8 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         "  skip_reason=",
         `  if [ -z "$git_id" ]; then skip_reason='the .git directory could not be read'`,
         `  elif [ "$setup_s" -lt ${String(MIN_SETUP_S)} ]; then skip_reason='not enough time was left in the run'`,
+        // A link would be hashed as the link, but run as what it points at: not the bytes an approval names.
+        `  elif [ -n "$setup_link" ]; then skip_reason='the setup script is a symbolic link'`,
         // Repository code runs only once a person approved this exact script for this repository; no list means none.
         `  elif ! { [ -n "$setup_sha" ] && grep -qx "$setup_sha" ${APPROVED_SETUP_PATH}; } 2>/dev/null; then skip_reason="the setup script $setup_sha has not been approved for this repository"`,
         `  elif ! { sudo -n true && command -v pkill && command -v pgrep && ${scannerWorks} && { id -u ${SETUP_USER} || sudo -n useradd -m -s /bin/bash ${SETUP_USER}; } && chmod o+x /home/user && ${distinctIdentity}; } >/dev/null 2>&1; then skip_reason='this sandbox cannot run it as a separate user'`,

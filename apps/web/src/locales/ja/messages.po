@@ -4411,6 +4411,10 @@ msgstr "コードを承認"
 msgid "Approve runs the call once and the reply continues from its result. Deny sends a denial back to the model, which carries on without that tool."
 msgstr "承認すると、呼び出しを 1 回実行し、その結果から返信が続きます。拒否すると、拒否の結果がモデルに返され、そのツールを使わずに処理が続けられます。"
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Approve setup"
+msgstr "セットアップを承認"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Approve the request in the desktop app on {name}."
 msgstr "{name} のデスクトップアプリでリクエストを承認してください。"
@@ -9172,6 +9176,10 @@ msgstr "回答できませんでした。もう一度お試しください。"
 #: src/features/pages/components/page-agent-dialog.tsx
 msgid "Could not apply the changes"
 msgstr "変更を適用できませんでした"
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Could not approve the setup script."
+msgstr "セットアップスクリプトを承認できませんでした。"
 
 #. placeholder {0}: failed.join(", ")
 #: src/features/chat/thread/use-ask-user-attachments.ts
@@ -31707,6 +31715,14 @@ msgstr "設定の検索結果"
 msgid "Settings:"
 msgstr "設定："
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup {shortId} approved. Start a new run to use it; this run has already started without it."
+msgstr "セットアップ {shortId} を承認しました。使うには新しい実行を開始してください。この実行はすでにセットアップなしで開始されています。"
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup approved — start a new run to use it"
+msgstr "セットアップを承認しました — 使うには新しい実行を開始してください"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Setup guide: Ollama and LM Studio"
 msgstr "セットアップガイド：Ollama と LM Studio"
@@ -31714,6 +31730,10 @@ msgstr "セットアップガイド：Ollama と LM Studio"
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 msgid "Setup required"
 msgstr "セットアップが必要です"
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup was skipped: its script ({shortId}) is not approved for this repository."
+msgstr "セットアップをスキップしました: スクリプト ({shortId}) はこのリポジトリで承認されていません。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Several agents in one chat"

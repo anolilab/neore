@@ -4411,6 +4411,10 @@ msgstr "批准验证码"
 msgid "Approve runs the call once and the reply continues from its result. Deny sends a denial back to the model, which carries on without that tool."
 msgstr "批准会运行该调用一次，回复基于其结果继续。拒绝会将拒绝结果返回给模型，模型将在没有该工具的情况下继续。"
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Approve setup"
+msgstr "批准设置"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Approve the request in the desktop app on {name}."
 msgstr "请在 {name} 上的桌面应用中批准此请求。"
@@ -9172,6 +9176,10 @@ msgstr "无法回答。请重试。"
 #: src/features/pages/components/page-agent-dialog.tsx
 msgid "Could not apply the changes"
 msgstr "无法应用更改"
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Could not approve the setup script."
+msgstr "无法批准设置脚本。"
 
 #. placeholder {0}: failed.join(", ")
 #: src/features/chat/thread/use-ask-user-attachments.ts
@@ -31707,6 +31715,14 @@ msgstr "设置搜索结果"
 msgid "Settings:"
 msgstr "设置："
 
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup {shortId} approved. Start a new run to use it; this run has already started without it."
+msgstr "设置 {shortId} 已批准。请开始新的运行来使用它；本次运行已在没有它的情况下启动。"
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup approved — start a new run to use it"
+msgstr "设置已批准 — 开始新的运行来使用它"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Setup guide: Ollama and LM Studio"
 msgstr "设置指南：Ollama 和 LM Studio"
@@ -31714,6 +31730,10 @@ msgstr "设置指南：Ollama 和 LM Studio"
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 msgid "Setup required"
 msgstr "需要设置"
+
+#: src/features/coding-agents/components/setup-approval-button.tsx
+msgid "Setup was skipped: its script ({shortId}) is not approved for this repository."
+msgstr "已跳过设置：其脚本 ({shortId}) 尚未获准用于此仓库。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Several agents in one chat"

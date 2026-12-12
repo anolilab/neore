@@ -6152,6 +6152,12 @@
           "optional": true,
           "unique": false
         },
+        "setupApprovalSha": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "setupFailure": {
           "kind": "object",
           "nullable": false,

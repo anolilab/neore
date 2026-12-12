@@ -28,6 +28,7 @@ import { showError, showSuccess } from "@/lib/toast";
 
 import type { DiffLineKind } from "../lib/diff-lines";
 import { DIFF_PREVIEW_LINES, diffFiles, parseDiff } from "../lib/diff-lines";
+import SetupApprovalButton from "./setup-approval-button";
 import SetupFixButton from "./setup-fix-dialog";
 
 export type CodingAgentRun = NonNullable<ReturnOf<typeof api.coding_agents.functions.getRun>>;
@@ -268,6 +269,7 @@ const CodingAgentRunView: FC<CodingAgentRunViewProps> = ({ className, run }) => 
                         step={run.setupFix.step}
                     />
                 )}
+                <SetupApprovalButton approval={run.setupApprovalNeeded} runId={run._id} />
                 {run.prUrl?.startsWith("https://github.com/") && (
                     <a className={buttonVariants({ size: "sm", variant: "outline" })} href={run.prUrl} rel="noopener noreferrer" target="_blank">
                         <ExternalLink aria-hidden="true" />

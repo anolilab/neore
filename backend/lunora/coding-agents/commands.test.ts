@@ -667,6 +667,12 @@ describe("buildRunScript", () => {
         }
     });
 
+    it("does not run a setup script that is a symbolic link, which would be hashed as the link and run as its target", () => {
+        expect(script).toContain("setup_link=; [ -L .neore/setup ] && setup_link=1");
+        expect(script).toContain(`elif [ -n "$setup_link" ]; then skip_reason='the setup script is a symbolic link'`);
+        expect(script.indexOf("the setup script is a symbolic link")).toBeLessThan(script.indexOf("has not been approved"));
+    });
+
     /** Runs the approval gate against an approved-list file with `approved` lines (or none), for a setup file of `sha`. */
     const gateResult = (sha: string, approved: string[] | undefined): string => {
         const directory = mkdtempSync(join(tmpdir(), "neore-approval-"));
