@@ -69,6 +69,7 @@ vi.mock("./message-list", () => {
 });
 
 const { default: ThreadMinimap } = await import("./thread-minimap");
+const { default: formatMessageTime } = await import("./format-message-time");
 
 const HOUR = 60 * 60 * 1000;
 const BASE_TIME = Date.UTC(2026, 11, 1, 9, 0, 0);
@@ -78,6 +79,7 @@ const ANY_JUMP = /^Jump to prompt/;
 const FIRST_JUMP = /^Jump to prompt 1: /;
 const SECOND_JUMP = /^Jump to prompt 2/;
 const THIRD_JUMP = /^Jump to prompt 3: /;
+const TIME_OF_SECOND_PROMPT = formatMessageTime(Date.UTC(2026, 11, 1, 12, 0, 0), "en");
 const GAP_JUMP = /^Jump to prompt 2, .* after the previous prompt: Second question$/;
 
 const prompt = (id: string, text: string, hoursAfterStart = 0) => {
@@ -176,6 +178,19 @@ describe("ThreadMinimap", () => {
             { id: "p2", options: { threadId: "thread-1" } },
             { id: "p2", options: { threadId: "thread-1" } },
         ]);
+    });
+
+    it("previews the prompt, its send time and the pause before it in a card on keyboard focus", async () => {
+        const user = userEvent.setup();
+
+        renderRail();
+
+        await user.tab();
+        await user.tab();
+
+        expect(await screen.findByText("Second question")).toBeTruthy();
+        expect(screen.getByText("3h after the previous prompt")).toBeTruthy();
+        expect(screen.getByText(TIME_OF_SECOND_PROMPT)).toBeTruthy();
     });
 
     describe("active prompt", () => {

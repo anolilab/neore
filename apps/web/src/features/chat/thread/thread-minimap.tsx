@@ -68,7 +68,7 @@ const MinimapRail: FC<MinimapRailProps> = ({ className, items, threadId }) => {
         // The ticks are direct children of the rail: the hover falloff reads their siblings.
         <ChatMinimap
             aria-label={t`Prompts in this conversation`}
-            className={cn("not-prose max-h-[60vh] w-14 shrink-0 overflow-y-auto", className)}
+            className={cn("not-prose max-h-[60vh] w-10 shrink-0 overflow-y-auto", className)}
             ref={navRef}
             side="left"
         >
