@@ -42,6 +42,7 @@ import { readPasscodeRow } from "./thread-passcode";
 import { clearAwaitingInput, patchThread } from "./table-writes";
 import { deleteMcpEventsOfThread, hasMcpEventsOfThread } from "../public-api/events-log";
 import { runAfterOnShard } from "../lib/shard-scheduler";
+import { leaseLapsed } from "../plugins/held-install";
 import { deletePullRequestLinksOfThread, setLinksThreadDeleted } from "../source-control/pr-thread-links";
 import { refuseWhileWaking, wakeLeaseHeld } from "../source-control/pr-watch-wake-lease";
 import { deleteThreadSummaries } from "./thread-summaries";
@@ -557,7 +558,7 @@ export const deleteAllForThreadIdAsync = internalMutation
 
                 // Before any write, the keeping of a busy group included (it clears the marker and detaches skills): a caller that lost the
                 // install writes nothing, and the action that took it over decides this group.
-                if (!install || install.generation !== args.pluginGeneration) {
+                if (!install || install.generation !== args.pluginGeneration || leaseLapsed(install)) {
                     return { isDone: true, kept: true };
                 }
 

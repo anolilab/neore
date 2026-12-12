@@ -649,6 +649,22 @@ describe("plugin update with group chats", () => {
         expect(await installRow()).toMatchObject({ status: "installed", version: "1.1.0" });
     });
 
+    it("keeps the install for repair when a deleted group's link cannot be dropped, instead of returning it to the old version", async () => {
+        await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
+
+        const drop = procedureAt("plugins_update_apply", "dropGroupLink") as { handler: (...args: unknown[]) => unknown };
+        const dropSpy = vi.spyOn(drop, "handler").mockRejectedValueOnce(new Error("link delete failed"));
+
+        try {
+            await expect(update(await fileOf(["analyst"], undefined, "1.1.0"))).rejects.toThrow();
+        } finally {
+            dropSpy.mockRestore();
+        }
+
+        expect(await groups()).toHaveLength(0);
+        expect(await installRow()).toMatchObject({ partial: true, status: "needs-repair" });
+    });
+
     it("refuses before it writes when a group names a skill that is gone", async () => {
         await install(["analyst", "critic"]);
 

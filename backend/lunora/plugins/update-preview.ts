@@ -73,9 +73,9 @@ const describeStep = (
         }
         case "delete": {
             if (child?.kind === "group" && child.hasMessages) {
-                reasons.push("Kept and taken out of the plugin: it has messages or pins.");
+                reasons.push("Kept and taken out of the plugin while it has messages or pins, else deleted.");
             } else if (child?.kind === "skill" && child.keptOnRemoval) {
-                reasons.push("Kept as yours and taken out of the plugin: it has ratings.");
+                reasons.push("Kept as yours and taken out of the plugin while it has ratings or a group chat uses it, else removed.");
             } else if (child?.kind === "skill" && !replaced) {
                 reasons.push("Removed, unless a group chat still uses it then.");
             } else if (replaced) {
@@ -161,15 +161,11 @@ export const describeUpdate = (
     downgrade: boolean,
 ): { plan: PreviewStep[]; replaces: PreviewStep[] } => {
     const steps = plan.map((step) => describeStep(step, entries, installed));
-    // A group with messages or pins, or a rated skill, is kept by a delete step, so a downgrade does not replace it.
-    const kept = (step: PreviewStep): boolean =>
-        installed.some(
-            (child) => child.entryKey === step.entryKey && (child.kind === "group" ? child.hasMessages : child.kind === "skill" && child.keptOnRemoval),
-        );
 
     return {
         plan: steps,
-        replaces: downgrade ? steps.filter((step) => step.action === "update" || (step.action === "delete" && !kept(step))) : [],
+        // Every delete is listed: what keeps a child (messages, pins, ratings, a chat using a skill) can change before the update runs.
+        replaces: downgrade ? steps.filter((step) => step.action === "update" || step.action === "delete") : [],
     };
 };
 

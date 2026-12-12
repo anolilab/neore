@@ -13,6 +13,13 @@ export const STALE = "STALE_LEASE: this install was taken over by another action
 
 const LEASED = new Set(["installing", "updating"]);
 
+/** Statuses whose action works under a lease, an uninstall included (it has no `heldInstall` step of its own). */
+const WORKING = new Set(["installing", "uninstalling", "updating"]);
+
+/** Whether the lease an action started under has run out: the clock, not `ctx.now` (see {@link heldInstall}). */
+export const leaseLapsed = (install: { leaseUntil?: number; status: string }): boolean =>
+    WORKING.has(install.status) && install.leaseUntil !== undefined && install.leaseUntil <= Date.now();
+
 /** The install row, after checking that the caller still holds the lease it started under. */
 export const heldInstall = async (ctx: Pick<MutationCtx, "db">, installId: Id<"pluginInstalls">, generation: number) => {
     const install = await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { _id: installId } });

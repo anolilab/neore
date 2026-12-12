@@ -2395,6 +2395,70 @@ describe("reassignGlobalRows", () => {
         }
     });
 
+    it("does not wait on a future lease left on an install that is not busy, and still waits on a busy one", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            const base = { contentHash: "a".repeat(64), createdAt: 0, generation: 1, updatedAt: 0, version: "1.0.0" };
+            const { idle, installing } = await harness.run(async (context: any) => {
+                const idleId = await context.db.insert("pluginInstalls", {
+                    ...base,
+                    leaseUntil: context.now + 60_000,
+                    pluginSlug: "idle",
+                    status: "installed",
+                    userId: "guest",
+                });
+                const installingId = await context.db.insert("pluginInstalls", {
+                    ...base,
+                    leaseUntil: context.now + 60_000,
+                    pluginSlug: "busy",
+                    status: "installing",
+                    userId: "guest",
+                });
+
+                return { idle: idleId, installing: installingId };
+            });
+
+            const first = await harness.run(async (context: any) => await mergePluginInstallsPage(context, "guest", "user"));
+            const rows = await harness.run(async (context: any) => await context.db.pluginInstalls.findMany({}));
+
+            expect(first).toMatchObject({ busy: true, done: false });
+            expect(rows.page.find((row: any) => row._id === idle)).toMatchObject({ userId: "user" });
+            expect(rows.page.find((row: any) => row._id === installing)).toMatchObject({ userId: "guest" });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("does not defer the merge for a future lease on an installed install", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                await context.db.insert("usageOrganizationContributors", { cohort: 1, createdAt: 1, organizationId: "org-1", userId: "guest" });
+                await context.db.insert("pluginInstalls", {
+                    contentHash: "a".repeat(64),
+                    createdAt: 0,
+                    generation: 1,
+                    leaseUntil: context.now + 60_000,
+                    pluginSlug: "idle",
+                    status: "installed",
+                    updatedAt: 0,
+                    userId: "guest",
+                    version: "1.0.0",
+                });
+            });
+
+            expect(await beginRunOf(harness)).toMatchObject({ stopped: false });
+            expect(await harness.run(async (context: any) => await asLeaseHolder(context, handOverOrganizationContributors))).toStrictEqual({
+                done: true,
+                fenced: false,
+            });
+        } finally {
+            harness.close();
+        }
+    });
+
     it("defers the merge before any row is handed over while an action holds one of the guest's plugin installs", async () => {
         const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
 

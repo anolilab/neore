@@ -116,4 +116,27 @@ describe("reading a set-aside skill", () => {
         expect(got).not.toHaveProperty("pluginSetAsideSlug");
         expect(got).not.toHaveProperty("pluginInstallId");
     });
+
+    it("leaves the plugin fields out of another person's skill in the list, and keeps them on the owner's", async () => {
+        const skillId = await seed("public");
+
+        await harness.run(async (context: any) => {
+            await context.db.insert("userSkills", { enabled: true, skillId, userId: OTHER });
+        });
+
+        const listOf = async (userId: string) =>
+            (await harness.withIdentity({ userId } as never).action(procedureAt("skills_functions", "getSkills"), { fresh: true } as never)) as Record<
+                string,
+                unknown
+            >[];
+        const own = await listOf(OWNER);
+        const installed = await listOf(OTHER);
+
+        expect(own[0]).toMatchObject({ pluginInstallId: "install-1", pluginMarker: "install-1:skill:analyst", pluginSetAsideAt: 1234 });
+        expect(installed[0]).toMatchObject({ isInstalled: true });
+        expect(installed[0]).not.toHaveProperty("pluginInstallId");
+        expect(installed[0]).not.toHaveProperty("pluginMarker");
+        expect(installed[0]).not.toHaveProperty("pluginSetAsideAt");
+        expect(installed[0]).not.toHaveProperty("pluginSetAsideSlug");
+    });
 });

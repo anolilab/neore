@@ -2255,9 +2255,15 @@ export const firstTableWithGuestRows = async (ctx: { db: unknown }, guestId: str
     return null;
 };
 
+/** The install statuses an action works under a lease in; a lease left on any other status is a stale stamp, not a holder. */
+const BUSY_INSTALL_STATUSES = ["installing", "updating", "uninstalling"] as const;
+
 /** Whether an action holds one of the guest's plugin installs right now (a live lease). */
 const guestInstallHeld = async (ctx: MutationCtx, from: string): Promise<boolean> =>
-    (await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { leaseUntil: { gt: ctx.now }, userId: from } })) !== null;
+    (await ctx.db.pluginInstalls.findFirst({
+        consistency: "primary",
+        where: { leaseUntil: { gt: ctx.now }, status: { in: [...BUSY_INSTALL_STATUSES] }, userId: from },
+    })) !== null;
 
 /** Organization contributor entries one {@link handOverOrganizationContributors} call decides. */
 const HAND_OVER_BATCH = 50;
@@ -2371,7 +2377,7 @@ export const mergePluginInstallsPage = async (ctx: MutationCtx, from: string, to
     for (const install of page.slice(0, PLUGIN_MERGE_INSTALLS)) {
         // An action holding the install (a live lease) is using its rows: left alone this page, and found again by a later one. Checked
         // before the ceiling, so a held install behind the ceiling still reports `busy` and is not taken for done.
-        if (install.leaseUntil !== undefined && install.leaseUntil > ctx.now) {
+        if (install.leaseUntil !== undefined && install.leaseUntil > ctx.now && (BUSY_INSTALL_STATUSES as ReadonlyArray<string>).includes(install.status)) {
             busy = true;
 
             continue;

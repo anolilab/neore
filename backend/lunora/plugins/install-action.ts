@@ -75,6 +75,7 @@ export const checkPluginFile = async (markdown: string) => {
 
 export const previewPlugin = authAction
     .input({ markdown: v.string().max(MAX_LENGTH.document) })
+    .use(rateLimit("skills/bundle"))
     .output(
         v.object({
             contentHash: v.string(),

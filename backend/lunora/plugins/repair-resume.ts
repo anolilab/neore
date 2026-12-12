@@ -121,7 +121,8 @@ export const beginRepairRows = async (
         throw new LunoraError("CONFLICT", "This is not the file the plugin was installed from. Preview it again to repair it.");
     }
 
-    refuseUnrepairable(install, pluginSlug, ctx.now);
+    // The lease is written from the clock (`Date.now()`), so it is read against the clock too, not the action's start time.
+    refuseUnrepairable(install, pluginSlug, Date.now());
 
     const installId = install._id as string;
 
@@ -284,6 +285,7 @@ export const finishRepair = internalMutation
         const version = install.targetVersion ?? install.version;
 
         await patchInstallIf(ctx, args.installId as Id<"pluginInstalls">, args.generation, {
+            leaseUntil: Date.now(),
             partial: args.partial,
             status: "installed",
             ...(install.targetVersion !== undefined && { targetVersion: version }),

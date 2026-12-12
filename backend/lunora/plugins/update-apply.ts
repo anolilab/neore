@@ -261,6 +261,8 @@ export const finishUpdate = internalMutation
 
         await patchInstallIf(ctx, args.installId as Id<"pluginInstalls">, args.generation, {
             contentHash: args.contentHash,
+            // Released: a finished update holds nothing, and a merge waits only on a live lease.
+            leaseUntil: Date.now(),
             partial: args.partial,
             status: "installed",
             updatedAt: ctx.now,
@@ -395,6 +397,7 @@ export const failUpdate = internalMutation
         }
 
         await patchInstallIf(ctx, args.installId as Id<"pluginInstalls">, args.generation, {
+            leaseUntil: Date.now(),
             partial,
             status: "installed",
             // Back at its old version: the failed target no longer shows as pending (same as the value repair writes).

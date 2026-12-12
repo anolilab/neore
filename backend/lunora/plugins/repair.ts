@@ -368,7 +368,7 @@ export const repairRows = async (
     }
 
     if (held === undefined) {
-        refuseUnrepairable(install, pluginSlug, ctx.now);
+        refuseUnrepairable(install, pluginSlug, Date.now());
     } else if (install.generation !== held) {
         throw new LunoraError("CONFLICT", STALE);
     }

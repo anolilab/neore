@@ -23,7 +23,7 @@ import { skillVisibility } from "../skills/access";
 import { releaseInstallSlot } from "./install-slots";
 import { refuseWhileMerging, releaseWhileMerging, requireOwnerShard } from "./owner-shard";
 import { skillRowHash, triggerRowHash } from "./entry-hash";
-import { patchInstallIf, STALE } from "./held-install";
+import { leaseLapsed, patchInstallIf, STALE } from "./held-install";
 import { LEASE_MS, parseMarker } from "./logic";
 import { deleteSkillRows } from "../skills/functions";
 import { deleteTriggerRows } from "../triggers/functions";
@@ -255,7 +255,7 @@ export const detachKeptGroup = async (ctx: MutationCtx, threadId: string, instal
 export const claimGroupForDelete = async (ctx: MutationCtx, installId: string, generation: number, threadId: string): Promise<boolean> => {
     const install = await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { _id: installId as Id<"pluginInstalls"> } });
 
-    if (!install || install.generation !== generation) {
+    if (!install || install.generation !== generation || leaseLapsed(install)) {
         throw new LunoraError("CONFLICT", "STALE_LEASE: this uninstall was taken over by another action");
     }
 
@@ -357,7 +357,7 @@ export const finishUninstallRows = async (
 ): Promise<UninstallFinished> => {
     const install = await ctx.db.pluginInstalls.findFirst({ consistency: "primary", where: { _id: installId as Id<"pluginInstalls"> } });
 
-    if (!install || install.generation !== generation || install.status !== "uninstalling") {
+    if (!install || install.generation !== generation || install.status !== "uninstalling" || leaseLapsed(install)) {
         throw new LunoraError("CONFLICT", "STALE_LEASE: this uninstall was taken over by another action");
     }
 

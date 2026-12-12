@@ -226,6 +226,7 @@ export const loadInstalledForUpdate = internalQuery
 
 export const previewUpdate = authAction
     .input({ markdown: v.string().max(MAX_LENGTH.document) })
+    .use(rateLimit("skills/bundle"))
     .output(
         v.object({
             /** The hash of the verified body; `updatePlugin` takes it back as `contentHash`. */
@@ -460,6 +461,8 @@ export const updatePlugin = authAction
         const applied: string[] = [];
         const webhookSecrets: { entryKey: string; id: string; secret: string }[] = [];
         let importDone = false;
+        // A group chat is deleted and its link is not dropped yet: a failure now cannot go back to the old version, whose link names a gone chat.
+        let groupDeletedLinked = false;
         // Dropped skills set aside before any create because a create needs their place or slug: they keep their row, id and history, and the normal
         // removal after the creates deletes them. A failed update puts them back.
         let setAside = false;
@@ -685,7 +688,9 @@ export const updatePlugin = authAction
                     }
 
                     // A message that landed after the check keeps the group (the delete detaches it, as at uninstall): reported, not applied.
+                    groupDeletedLinked = !kept;
                     await ctx.runMutation(internal.plugins.update_apply.dropGroupLink, { entryKey: step.entryKey, generation, installId: installed.installId });
+                    groupDeletedLinked = false;
 
                     if (kept) {
                         skipped.push(step);
@@ -757,7 +762,8 @@ export const updatePlugin = authAction
             // Each child step is one mutation, so what was done stays done and running the update again finishes the rest. A rate limit
             // or a rollback that left rows behind keeps the install for repair, with the new file's hash so repair takes the new file.
             // Once the new children are committed, a later failure must not declare the old version complete: the install is kept for repair with the new file.
-            const keepForRepair = importDone || (error instanceof BundleImportError && (error.resumable || error.leftBehind.length > 0));
+            // Repair drops the link of a dropped group whose chat is gone, so a deleted group with its link left keeps the install for it too.
+            const keepForRepair = importDone || groupDeletedLinked || (error instanceof BundleImportError && (error.resumable || error.leftBehind.length > 0));
 
             // The creates did not commit: the skills set aside go back, a few a call. Otherwise they stay set aside and the repair that finishes
             // the update removes them. Not tied to a live lease (see `restoreSetAside`); a failure here leaves them for repair.

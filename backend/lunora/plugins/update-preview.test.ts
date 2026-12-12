@@ -24,12 +24,12 @@ const child = (extra: Partial<PreviewChild>): PreviewChild => {
 const skillAtGroupKey = [{ key: "group:panel", kind: "skill", title: "Panel skill", warnings: [] }] as unknown as PlanEntry[];
 
 describe("describeUpdate: a delete of a group whose key now holds another kind", () => {
-    it("says kept when the group has messages or pins, and does not list it as replaced on a downgrade", () => {
+    it("says kept while the group has messages or pins, and still lists it as replaced on a downgrade", () => {
         const { plan, replaces } = describeUpdate([{ action: "delete", entryKey: "group:panel" }], skillAtGroupKey, [child({ hasMessages: true })], true);
 
-        expect(plan[0]?.reason).toContain("Kept and taken out of the plugin");
-        expect(plan[0]?.reason).not.toContain("Removed");
-        expect(replaces).toStrictEqual([]);
+        expect(plan[0]?.reason).toContain("Kept and taken out of the plugin while it has messages or pins");
+        // The messages can be gone before the update runs, so the delete is listed.
+        expect(replaces).toHaveLength(1);
     });
 
     it("says removed when the group is empty, and lists it as replaced on a downgrade", () => {
@@ -43,11 +43,12 @@ describe("describeUpdate: a delete of a group whose key now holds another kind",
 describe("describeUpdate: a dropped skill", () => {
     const skill = child({ entryKey: "skill:a", keptOnRemoval: true, kind: "skill" });
 
-    it("says kept and does not list a rated skill as replaced on a downgrade", () => {
+    it("says kept while a skill is rated, and still lists it as replaced on a downgrade", () => {
         const { plan, replaces } = describeUpdate([{ action: "delete", entryKey: "skill:a" }], [], [skill], true);
 
-        expect(plan[0]?.reason).toContain("Kept as yours");
-        expect(replaces).toStrictEqual([]);
+        expect(plan[0]?.reason).toContain("Kept as yours and taken out of the plugin while it has ratings");
+        // The ratings can be gone before the update runs, so the delete is listed.
+        expect(replaces).toHaveLength(1);
     });
 
     it("says removed unless a group chat uses it, and lists an unrated skill", () => {

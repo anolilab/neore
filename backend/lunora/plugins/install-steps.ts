@@ -134,6 +134,7 @@ export const finishInstall = internalMutation
 
         await patchInstallIf(ctx, args.installId as Id<"pluginInstalls">, args.generation, {
             // A finished install or repair has every child its file holds, so an earlier partial update no longer applies.
+            leaseUntil: Date.now(),
             partial: false,
             status: "installed",
             ...(install.targetVersion !== undefined && { targetVersion: version }),

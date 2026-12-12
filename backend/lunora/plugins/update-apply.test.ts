@@ -1063,4 +1063,18 @@ describe("applying an update", () => {
         );
         expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }))).toMatchObject({ partial: false });
     });
+
+    it("finishUpdate releases the lease, so a merge does not wait on a finished update", async () => {
+        const { installId } = await installed();
+        const generation = await run(
+            async (context) => await context.runMutation(beginUpdate, { expectedGeneration: 1, installId, targetVersion: "1.1.0", userId: OWNER }),
+        );
+
+        await run(async (context) => await context.runMutation(finishUpdate, { contentHash: HASH, generation, installId, partial: false, version: "1.1.0" }));
+
+        const row = await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }));
+
+        expect(row.status).toBe("installed");
+        expect(row.leaseUntil).toBeLessThanOrEqual(Date.now());
+    });
 });

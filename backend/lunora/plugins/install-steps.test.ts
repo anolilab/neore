@@ -291,4 +291,19 @@ describe("install steps", () => {
         expect(install).toBeNull();
         expect(links).toHaveLength(0);
     });
+
+    it("finishInstall releases the lease, so a merge does not wait on a finished install", async () => {
+        const { generation, installId } = await run(async (context) => await context.runMutation(createInstallRow, start));
+
+        const created = await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }));
+
+        expect(created.leaseUntil).toBeGreaterThan(Date.now());
+
+        await run(async (context) => await context.runMutation(finishInstall, { generation, installId }));
+
+        const row = await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }));
+
+        expect(row.status).toBe("installed");
+        expect(row.leaseUntil).toBeLessThanOrEqual(Date.now());
+    });
 });

@@ -38,7 +38,8 @@ export const groupChatGone = internalQuery
 
 /**
  * A page call of the group-chat deletion that rejected. The scheduler hand-off runs after the commit, so it can fail once the thread
- * row is already gone: then the delete is done and the caller goes on. A thread that is still there rethrows `error`.
+ * row is already gone: then the delete is done and the caller goes on. A thread that is still there rethrows `error`. The continuation
+ * for what the thread left (streams, pins) is buffered in the same transaction, and a failed hand-off keeps it in the outbox for a retry.
  */
 export const rethrowUnlessGone = async (ctx: Pick<ActionCtx, "runQuery">, threadId: string, error: unknown): Promise<void> => {
     if (!(await ctx.runQuery(internal.plugins.uninstall_action.groupChatGone, { threadId }))) {

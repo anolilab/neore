@@ -92,6 +92,9 @@ export const getSkillsByIdsInternal = internalQuery
         return storedRows(skills.filter((skill): skill is Doc<"skills"> => skill !== null));
     });
 
+/** The plugin fields only the owner of a skill reads (`getSkill` leaves them out for anyone else). */
+const PLUGIN_ONLY_FIELDS = ["pluginInstallId", "pluginMarker", "pluginSetAsideAt", "pluginSetAsideSlug"] as const;
+
 export const calculateSkills = internalAction
     .input({
         category: v.optional(v.union(v.string(), v.null())),
@@ -159,7 +162,8 @@ export const calculateSkills = internalAction
         // Add enabled state to each skill
         return filteredSkills.map((skill) => {
             return {
-                ...skill,
+                // Another person's skill (installed or organization-shared) carries no plugin install ids, as `getSkill` returns it.
+                ...(isSkillOwner(skill, { userId }) ? skill : omit(skill, PLUGIN_ONLY_FIELDS)),
                 // Owner, or an admin of the organization it is shared with.
                 canEdit: canWriteSkill(skill, { organizationId, organizationRole, userId }),
                 // No `userSkills` row: off, own skill or not. The chat run reads the
