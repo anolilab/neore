@@ -243,6 +243,82 @@ describe("which skills are sent", () => {
         expect(again.tainted).toBe(true);
     });
 
+    it("replaces a provider key written in the shape of a placeholder name, and keeps an ordinary placeholder", async () => {
+        const token = `ghp_${"a1B2c3D4e5".repeat(3)}`;
+        const result = await compose({ skills: [skill({ instructions: `Use {{${token}}} and {{BRANCH}}.` })] });
+
+        expect(result.text).not.toContain(token);
+        expect(result.text).toContain("Use «redacted» and {{BRANCH}}.");
+        expect(result.sent[0]?.redacted).toBe(true);
+    });
+
+    it("replaces a provider key that follows an underscore inside a placeholder name", async () => {
+        // A 20-character body: the whole name stays under the generic length threshold, so only the tail after the underscore is a provider key.
+        const token = `ghp_${"a1B2c3D4e5".repeat(2)}`;
+        const result = await compose({ skills: [skill({ instructions: `Use {{deploy_${token}}}.` })] });
+
+        expect(result.text).not.toContain(token);
+        expect(result.text).toContain("Use «redacted».");
+        expect(result.sent[0]?.redacted).toBe(true);
+    });
+
+    it("keeps an ordinary variable whose name reads like a sentence once its underscores are spaces", async () => {
+        const result = await compose({ skills: [skill({ instructions: "Check {{PASSWORD_IS_CORRECT}} and {{PASSWORD_IS_MANDATORY}}." })] });
+
+        expect(result.text).toContain("Check {{PASSWORD_IS_CORRECT}} and {{PASSWORD_IS_MANDATORY}}.");
+        expect(result.sent[0]?.redacted).toBe(false);
+    });
+
+    it("answers a very long underscore-heavy placeholder name quickly, replacing it instead of scanning every tail", async () => {
+        const name = "a_".repeat(50_000);
+        const started = Date.now();
+        const result = await compose({ skills: [skill({ instructions: `Use {{${name}}} and {{BRANCH}}.` })] });
+
+        expect(Date.now() - started).toBeLessThan(2000);
+        expect(result.text).toContain("Use «redacted» and {{BRANCH}}.");
+        expect(result.sent[0]?.redacted).toBe(true);
+    });
+
+    it("keeps a placeholder name just under the length bound that is not a secret", async () => {
+        const name = `${"a_".repeat(99)}b`;
+        const result = await compose({ skills: [skill({ instructions: `Use {{${name}}}.` })] });
+
+        expect(result.text).toContain(`Use {{${name}}}.`);
+        expect(result.sent[0]?.redacted).toBe(false);
+    });
+
+    it("holds the entry back when a secret-shaped placeholder name sits beside another secret a reading found", async () => {
+        const token = `ghp_${"a1B2c3D4e5".repeat(3)}`;
+        const credential = ["dXNlcjpw", "YXNzd29y", "ZHZhbHVl"].join("");
+        const result = await compose({
+            skills: [skill({ instructions: `Use {{${token.slice(0, 10)}\u{200B}${token.slice(10)}}} then Authorization: Bearer ${credential}` })],
+        });
+
+        expect(result.text).toBe("«redacted»\n\nSecret-shaped text was replaced in 1 sent entry.");
+        expect(result.sent[0]?.redacted).toBe(true);
+    });
+
+    it("replaces a provider key a control character splits inside a placeholder name", async () => {
+        const token = `ghp_${"a1B2c3D4e5".repeat(3)}`;
+        const split = `${token.slice(0, 12)}\u{200B}${token.slice(12)}`;
+        const result = await compose({ skills: [skill({ instructions: `Use {{${split}}}.` })] });
+
+        expect(result.text).not.toContain(token);
+        expect(result.text).not.toContain(token.slice(0, 12));
+        expect(result.sent[0]?.redacted).toBe(true);
+    });
+
+    it("redacts a credential after Bearer even with a secret-shaped placeholder between them", async () => {
+        const token = `ghp_${"a1B2c3D4e5".repeat(3)}`;
+        // Built from parts: the literal would trip the secret scan on this file.
+        const credential = ["dXNlcjpw", "YXNzd29y", "ZHZhbHVl"].join("");
+        const result = await compose({ skills: [skill({ instructions: `Authorization: Bearer {{${token}}} ${credential}` })] });
+
+        expect(result.text).not.toContain(credential);
+        expect(result.text).not.toContain(token);
+        expect(result.sent[0]?.redacted).toBe(true);
+    });
+
     it("never carries config, variables or their defaults", async () => {
         const row = {
             ...skill({ instructions: "Plain text." }),

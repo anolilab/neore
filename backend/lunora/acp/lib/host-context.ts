@@ -97,6 +97,7 @@ const FORMAT_CHARACTERS = /[\u{7F}-\u{9F}\u{AD}\u{200B}-\u{200F}\u{202A}-\u{202E
 
 /** A skill's `{{NAME}}` placeholder (the shape `skills/constants.ts#VARIABLE_REGEX` matches). */
 const PLACEHOLDER = /\{\{[a-z_][\w.]*\}\}/gi;
+const MAX_PLACEHOLDER_NAME = 200;
 
 /** Blank lines before a rule's text (not the indentation of its first line). */
 const LEADING_BLANK_LINES = /^(?:[\t ]*\r?\n)+/;
@@ -131,8 +132,49 @@ interface Candidate {
  * finds one: its redaction is the text (its placeholders go with it). Readings that find one and disagree about what to replace:
  * the whole entry is held back. A secret that spans lines is found as it is in any scan.
  */
+/**
+ * Whether a placeholder's name is a secret written in the placeholder's shape (`{{ghp_...}}`). The detector wants a word boundary
+ * before a provider prefix, and an underscore is a word character, so each tail of the name that starts after an underscore is
+ * read too (`{{deploy_ghp_...}}`). The name itself is never rewritten into prose: `{{PASSWORD_IS_CORRECT}}` is a variable, not a
+ * password statement.
+ */
+const nameIsSecret = (name: string): boolean => {
+    // The longest provider key is under 100 characters; a name past the bound is no variable anyone wrote, and each tail below
+    // is a full scan, so the work is bounded here and the name is read as secret-shaped rather than left unchecked.
+    if (name.length > MAX_PLACEHOLDER_NAME) {
+        return true;
+    }
+
+    if (redactSecrets(name) !== name) {
+        return true;
+    }
+
+    for (let at = name.indexOf("_"); at !== -1; at = name.indexOf("_", at + 1)) {
+        const tail = name.slice(at + 1);
+
+        if (tail.length > 0 && redactSecrets(tail) !== tail) {
+            return true;
+        }
+    }
+
+    return false;
+};
+
 const clean = (raw: string): { redacted: boolean; text: string } => {
     const stripped = raw.replaceAll(CONTROL_CHARACTERS, "");
+    // Each distinct name is read once, and only when an answer needs it.
+    const verdicts = new Map<string, boolean>();
+    const nameSecret = (placeholder: string): boolean => {
+        const name = placeholder.slice(2, -2);
+        let verdict = verdicts.get(name);
+
+        if (verdict === undefined) {
+            verdict = nameIsSecret(name);
+            verdicts.set(name, verdict);
+        }
+
+        return verdict;
+    };
     const found: string[] = [];
 
     for (const controlStand of ["", " "]) {
@@ -151,7 +193,20 @@ const clean = (raw: string): { redacted: boolean; text: string } => {
     }
 
     if (found.length === 0) {
-        return { redacted: false, text: stripped };
+        // The readings drop every placeholder whole, so a literal secret written in the shape of a placeholder name (`{{ghp_...}}`)
+        // is in none of them. A name that is itself secret-shaped is replaced here, on the control-stripped text (a control can
+        // split a key inside the braces, and the placeholder only forms once it is gone).
+        const named = stripped.replaceAll(PLACEHOLDER, (placeholder) => (nameSecret(placeholder) ? REDACTED : placeholder));
+
+        return { redacted: named !== stripped, text: named };
+    }
+
+    // A secret-shaped name beside a secret a reading did find: the reading's text can still carry the name's fragments (a control
+    // read as a space leaves a key split but whole), so the entry is held back rather than returned.
+    for (const [placeholder] of stripped.matchAll(PLACEHOLDER)) {
+        if (nameSecret(placeholder)) {
+            return { redacted: true, text: REDACTED };
+        }
     }
 
     // The readings differ only in where a stand-in stood (nothing or a space): the same secret replaced in all is no conflict.
