@@ -746,7 +746,10 @@ mod tests {
             Some("context_off")
         );
         assert_eq!(manifest(host)["acpContext"], false);
-        assert_eq!(manifest(host)["protocol"], 4);
+        assert_eq!(
+            manifest(host)["protocol"],
+            crate::envelope::BACKEND_PROTOCOL_VERSION
+        );
 
         // The computer's own switch says nothing about a server.
         state
@@ -774,6 +777,20 @@ mod tests {
             Some(AcpCommand::Send { context: Some(ref context), .. }) if context == "guidance"
         ));
         assert_eq!(manifest(host)["acpContext"], true);
+
+        // And the server's switch needs nothing of the computer's: with the computer's off, the server still takes it.
+        state
+            .settings_update(serde_json::from_value(json!({ "acpContext": false })).unwrap())
+            .unwrap();
+
+        assert!(matches!(
+            send(HOST_SECRET, host).command,
+            Some(AcpCommand::Send { context: Some(ref context), .. }) if context == "guidance"
+        ));
+        assert_eq!(
+            send(DESKTOP_SECRET, desk).refusal.as_deref(),
+            Some("context_off")
+        );
     }
 
     #[test]

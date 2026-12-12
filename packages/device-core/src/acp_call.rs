@@ -346,16 +346,20 @@ impl DeviceState {
     /// no NUL or control character but `\n`, `\r` and `\t`, and arrives only while this computer's (or this
     /// server's) `acp_context` switch is on. Validated here, composed by the backend, framed by the desktop.
     fn send_context(&self, input: &Value, host: Option<&Host>) -> Result<Option<String>, String> {
-        let context = match input.get("context") {
+        let value = match input.get("context") {
             None | Some(Value::Null) => return Ok(None),
-            Some(Value::String(context)) => context,
-            Some(_) => return Err("a send's guidance is not text".into()),
+            Some(value) => value,
         };
         let allowed = host.map_or_else(|| self.settings().acp_context, |host| host.acp_context);
 
+        // The opt-in comes first: a computer that did not turn guidance on answers `context_off` to anything sent, whatever its type.
         if !allowed {
             return Err(CONTEXT_OFF.into());
         }
+
+        let Value::String(context) = value else {
+            return Err("a send's guidance is not text".into());
+        };
 
         if context.len() > HOST_CONTEXT_MAX_BYTES {
             return Err("a send's guidance is too long".into());
@@ -932,16 +936,18 @@ mod tests {
         let longest = "\u{e9}".repeat(HOST_CONTEXT_MAX_BYTES / 2);
 
         assert_eq!(longest.len(), HOST_CONTEXT_MAX_BYTES);
-        assert!(matches!(
+        assert_eq!(
             state
-                .acp_prepare(&call("acp_send", send_input(json!(longest))))
+                .acp_prepare(&call("acp_send", send_input(json!(longest.clone()))))
                 .unwrap()
                 .command,
             Some(AcpCommand::Send {
-                context: Some(_),
-                ..
+                context: Some(longest),
+                session_id: "s1".into(),
+                text: "hi".into(),
+                turn_id: "u1".into(),
             })
-        ));
+        );
     }
 
     #[test]
@@ -977,7 +983,7 @@ mod tests {
     fn a_context_is_refused_with_a_fixed_reason_while_the_switch_is_off() {
         let (state, _dir, _) = state("context-off");
 
-        for context in [json!("guidance"), json!("")] {
+        for context in [json!("guidance"), json!(""), json!(7), json!(["a"])] {
             assert_eq!(
                 send_refusal(&state, send_input(context)).as_deref(),
                 Some(CONTEXT_OFF)
@@ -1049,7 +1055,6 @@ mod tests {
 
         let manifest = report(&state);
 
-        assert_eq!(manifest["protocol"], 4);
         assert_eq!(
             manifest["protocol"],
             crate::envelope::BACKEND_PROTOCOL_VERSION
