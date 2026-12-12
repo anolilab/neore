@@ -321,6 +321,14 @@ describe("createAcpCall input cap", () => {
             expect(await call("acp_send", { ...prompt, context: true })).toEqual({ error: "input_too_large" });
         });
 
+        it("refuses a context with a control character the computer refuses, and takes tab, line feed and carriage return", async () => {
+            for (const bad of ["a\u{0000}b", "a\u{0007}b", "a\u{001B}b", "a\u{007F}b", "a\u{0085}b", "a\u{009F}b"]) {
+                expect(await call("acp_send", { ...prompt, context: bad }), JSON.stringify(bad)).toEqual({ error: "context_unsupported" });
+            }
+
+            expect(await call("acp_send", { ...prompt, context: "one\ttwo\nthree\r\nfour \u{00A0} \u{2028} end" })).toHaveProperty("callId");
+        });
+
         it("gives the extra room to an acp_send alone: any other kind that names a context stays at the base cap", async () => {
             expect(await call("acp_start", { context: "c".repeat(MAX_DEVICE_INPUT_BYTES) })).toEqual({ error: "input_too_large" });
             expect(await call("acp_cancel", { context: "c".repeat(MAX_DEVICE_INPUT_BYTES), sessionId: "s", turnId: "t" })).toEqual({

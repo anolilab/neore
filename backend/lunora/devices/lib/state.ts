@@ -18,6 +18,19 @@ export const isDeviceOutdated = (device: Pick<Doc<"devices">, "hostProtocol">): 
 export const isContextCapable = (device: Pick<Doc<"devices">, "contextPush" | "hostProtocol">): boolean =>
     device.hostProtocol !== undefined && device.hostProtocol >= MIN_CONTEXT_PROTOCOL && device.contextPush === true;
 
+/** Whether a queued call is an `acp_send` that names a `context`: the one call whose delivery needs the computer's consent as it stands then. */
+export const carriesContext = (call: Pick<Doc<"deviceCalls">, "input" | "toolName">): boolean => {
+    if (call.toolName !== "acp_send" || !call.input.includes('"context"')) {
+        return false;
+    }
+
+    try {
+        return Object.hasOwn(JSON.parse(call.input) as object, "context");
+    } catch {
+        return false;
+    }
+};
+
 export const isDeviceOnline = (device: Pick<Doc<"devices">, "lastSeenAt">, now: number): boolean =>
     device.lastSeenAt !== undefined && now - device.lastSeenAt <= DEVICE_ONLINE_WINDOW_MS;
 

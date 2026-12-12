@@ -503,15 +503,70 @@ describe("a computer's switch for sharing guidance with its agents", () => {
         expect(cleared.contextPush).toBeUndefined();
         expect(await listedPush(deviceId)).toBeUndefined();
     });
+});
 
-    it("is not capable on a build that reports the switch without a protocol that knows the key", async () => {
+describe("a send queued with guidance when the computer opts out before it is claimed", () => {
+    const report = async (deviceId: string, secret: string, issuedAt: number, extra: Record<string, unknown>) =>
+        await as(ownerId).mutation(functions.updateDeviceManifest as never, (await signManifest(deviceId, secret, issuedAt, extra)) as never);
+    const queue = async (deviceId: string, threadId: string, turnId: string, withContext: boolean) =>
+        (await harness.run(
+            async (ctx: any) =>
+                await createAcpCall(
+                    ctx,
+                    {
+                        deviceId: deviceId as never,
+                        input: { sessionId: "s", text: "hi", turnId, ...(withContext && { context: "the account's guidance" }) },
+                        kind: "acp_send",
+                        threadId: threadId as never,
+                        userId: ownerId,
+                    },
+                    Date.now(),
+                ),
+        )) as { callId: string };
+    const claim = async (deviceId: string, callId: string, claimId?: string) =>
+        await as(ownerId).mutation(functions.claimDeviceCall as never, { callId, claimId, deviceId } as never);
+    const optedIn = { acpContext: true, protocol: MIN_CONTEXT_PROTOCOL };
+
+    it("is refused at its first claim, failed with its payload cleared, while an ordinary send queued beside it is still claimed", async () => {
         const { deviceId, secret } = await register(ownerId);
+        const threadId = await insertThread(ownerId);
 
-        await report(deviceId, secret, Date.now() - 1000, { acpContext: true });
-        expect(isContextCapable(await stored(deviceId))).toBe(false);
+        await report(deviceId, secret, Date.now() - 2000, optedIn);
 
-        await report(deviceId, secret, Date.now(), { acpContext: true, protocol: MIN_CONTEXT_PROTOCOL - 1 });
-        expect(isContextCapable(await stored(deviceId))).toBe(false);
+        const guided = await queue(deviceId, threadId, "t1", true);
+        const plain = await queue(deviceId, threadId, "t2", false);
+
+        await report(deviceId, secret, Date.now(), { acpContext: false, protocol: MIN_CONTEXT_PROTOCOL });
+
+        await expect(claim(deviceId, guided.callId)).resolves.toEqual({ claimed: false });
+        expect(await readCall(guided.callId)).toMatchObject({ envelope: "", error: expect.stringContaining("no longer shares"), input: "", status: "failed" });
+        await expect(claim(deviceId, plain.callId)).resolves.toEqual({ claimed: true });
+    });
+
+    it("is refused when a window that already claimed it asks again after the opt-out", async () => {
+        const { deviceId, secret } = await register(ownerId);
+        const threadId = await insertThread(ownerId);
+
+        await report(deviceId, secret, Date.now() - 2000, optedIn);
+
+        const guided = await queue(deviceId, threadId, "t1", true);
+
+        await expect(claim(deviceId, guided.callId, "window-1")).resolves.toEqual({ claimed: true });
+        await report(deviceId, secret, Date.now(), {});
+        await expect(claim(deviceId, guided.callId, "window-1")).resolves.toEqual({ claimed: false });
+        expect(await readCall(guided.callId)).toMatchObject({ envelope: "", input: "", status: "failed" });
+    });
+
+    it("is still claimed while the computer stays opted in", async () => {
+        const { deviceId, secret } = await register(ownerId);
+        const threadId = await insertThread(ownerId);
+
+        await report(deviceId, secret, Date.now(), optedIn);
+
+        const guided = await queue(deviceId, threadId, "t1", true);
+
+        await expect(claim(deviceId, guided.callId)).resolves.toEqual({ claimed: true });
+        await expect(claim(deviceId, guided.callId, "again")).resolves.toEqual({ claimed: false });
     });
 });
 

@@ -15,7 +15,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { ACP_CLEARED } from "../acp/lib/constants";
 import { onAcpCallEnded, recordRemovedDeviceOptions } from "../acp/lib/calls";
-import { OUTDATED_NOTICE } from "../acp/lib/start";
+import { CONTEXT_OFF_NOTICE, OUTDATED_NOTICE } from "../acp/lib/start";
 import { endHostSessionsOfDevice } from "../acp/lib/revoke";
 import { internal } from "../_generated/internal";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
@@ -40,7 +40,7 @@ import { noteShardActivity } from "../lib/shard-housekeeping";
 import { announceNewDevice, assertRoomForDevice, insertDevice } from "./lib/register";
 import { parseAcpOffers, parseManifestTools } from "./lib/manifest";
 import { filterOwnProjectIds, ownProjectTitles } from "./lib/scope";
-import { claimWindowMs, expireOpenCalls, isAcpTool, isDeviceOutdated, isForwardPhase } from "./lib/state";
+import { carriesContext, claimWindowMs, expireOpenCalls, isAcpTool, isContextCapable, isDeviceOutdated, isForwardPhase } from "./lib/state";
 import { capUtf8, clockSkewData, clockSkewMessage, isFreshTimestamp, parseSignedPayload, verifyDevicePayload } from "./lib/signing";
 import { vDeviceCallView, vDevicePlatform, vDeviceView, vDeviceCallStatusView } from "./validators";
 
@@ -515,6 +515,17 @@ export const listPendingDeviceCalls = authQuery
             });
     });
 
+/** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
+const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: string, now: number): Promise<void> => {
+    await ctx.db.patch("deviceCalls", call._id, {
+        completedAt: now,
+        error: notice,
+        status: "failed",
+        ...(isAcpTool(call.toolName) && ACP_CLEARED),
+    });
+    await onAcpCallEnded(ctx, call, { error: notice, status: "failed" }, now);
+};
+
 /**
  * Claim-once: the first relay to claim a call runs it; a second window, a
  * stale page or a late claim past the claim window gets `claimed: false`.
@@ -539,13 +550,14 @@ export const claimDeviceCall = authMutation
 
             // It fell below the minimum protocol since the first claim: the retry must not run it. A stop is always let through.
             if (call.toolName !== "acp_cancel" && isDeviceOutdated(holder)) {
-                await ctx.db.patch("deviceCalls", call._id, {
-                    completedAt: now,
-                    error: OUTDATED_NOTICE,
-                    status: "failed",
-                    ...(isAcpTool(call.toolName) && ACP_CLEARED),
-                });
-                await onAcpCallEnded(ctx, call, { error: OUTDATED_NOTICE, status: "failed" }, now);
+                await refuseClaim(ctx, call, OUTDATED_NOTICE, now);
+
+                return { claimed: false };
+            }
+
+            // The computer reported its switch off (or an app that cannot take guidance) after the first claim: the retry must not run it.
+            if (carriesContext(call) && !isContextCapable(holder)) {
+                await refuseClaim(ctx, call, CONTEXT_OFF_NOTICE, now);
 
                 return { claimed: false };
             }
@@ -568,13 +580,15 @@ export const claimDeviceCall = authMutation
 
         // The computer was marked outdated after this call was queued: it would fail the call, so say why instead. A stop is always let through.
         if (call.toolName !== "acp_cancel" && isDeviceOutdated(device)) {
-            await ctx.db.patch("deviceCalls", call._id, {
-                completedAt: now,
-                error: OUTDATED_NOTICE,
-                status: "failed",
-                ...(isAcpTool(call.toolName) && ACP_CLEARED),
-            });
-            await onAcpCallEnded(ctx, call, { error: OUTDATED_NOTICE, status: "failed" }, now);
+            await refuseClaim(ctx, call, OUTDATED_NOTICE, now);
+
+            return { claimed: false };
+        }
+
+        // Consent is the computer's as it stands now, not as it stood when the send was queued: a guidance-bearing send is never
+        // handed out once the computer reported its switch off. An ordinary send is unaffected.
+        if (carriesContext(call) && !isContextCapable(device)) {
+            await refuseClaim(ctx, call, CONTEXT_OFF_NOTICE, now);
 
             return { claimed: false };
         }

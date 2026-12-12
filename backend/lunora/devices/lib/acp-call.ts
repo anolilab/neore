@@ -58,8 +58,17 @@ const openBudgetOf = (kind: AcpCallKind): number => {
  * that takes one ({@link isContextCapable}): an older build would accept it and drop the key silently, and a computer whose
  * owner switched sharing off must never be handed the text, whatever its size. The context is held to its own cap and the rest of
  * the input to the base cap, so the host never gets a part it refuses; the whole stays under {@link MAX_ACP_SEND_INPUT_BYTES}
- * (escaping and the keys count). Every other call keeps {@link MAX_DEVICE_INPUT_BYTES}.
+ * (escaping and the keys count). A context holding a control character the computer refuses is `context_unsupported` too.
+ * Every other call keeps {@link MAX_DEVICE_INPUT_BYTES}.
  */
+/** Whether `text` holds a Unicode control character the computer refuses in guidance (`send_context` in `acp_call.rs`): tab, line feed and carriage return are let through. */
+const hasForbiddenControl = (text: string): boolean =>
+    [...text].some((char) => {
+        const code = char.codePointAt(0) ?? 0;
+
+        return (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) && code !== 0x09 && code !== 0x0a && code !== 0x0d;
+    });
+
 const inputRefusal = (
     kind: AcpCallKind,
     input: Record<string, boolean | string>,
@@ -81,7 +90,12 @@ const inputRefusal = (
         utf8Length(JSON.stringify(rest)) <= MAX_DEVICE_INPUT_BYTES &&
         utf8Length(json) <= MAX_ACP_SEND_INPUT_BYTES;
 
-    return fits ? undefined : "input_too_large";
+    if (!fits) {
+        return "input_too_large";
+    }
+
+    // A context the computer would refuse for its content fails the whole turn there, the person's prompt with it: never signed.
+    return hasForbiddenControl(context as string) ? "context_unsupported" : undefined;
 };
 
 export const createAcpCall = async (

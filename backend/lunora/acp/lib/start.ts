@@ -36,6 +36,9 @@ export const webSessionId = async (
 /** What a person is told when their computer runs a Neore build older than this backend serves. */
 export const OUTDATED_NOTICE = "The Neore app on that computer is out of date. Update it, then try again.";
 
+/** What a turn says when its computer stopped sharing account guidance after the send was queued: the prompt itself is the saved message, so sending again loses nothing. */
+export const CONTEXT_OFF_NOTICE = "This computer no longer shares account guidance with its agents. Send again.";
+
 /**
  * `error.data.code` of a start refused because the computer is limited to some projects and the start is in none of them
  * (`remote.ts#startHostSessionFor`), so a caller can tell it from a busy or offline computer.
