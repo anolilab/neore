@@ -260,6 +260,68 @@ describe("the direct commit dialog", () => {
         expect(hook.open).toHaveBeenCalledExactlyOnceWith({ body: "What and why.", title: "Fix a thing" });
     });
 
+    it("keeps an over-long commit message editable, says why it cannot be sent, and sends nothing until it is shortened", () => {
+        openDialog();
+
+        const field = screen.getByLabelText("Commit message") as HTMLTextAreaElement;
+
+        fireEvent.change(field, { target: { value: "€".repeat(1400) } });
+
+        expect(field.value).toHaveLength(1400);
+        expect(field.getAttribute("aria-invalid")).toBe("true");
+        expect(screen.getByRole("alert").textContent).toContain("Shorten it.");
+        expect((screen.getByRole("button", { name: "Commit and push" }) as HTMLButtonElement).disabled).toBe(true);
+
+        fireEvent.change(field, { target: { value: "fix: a" } });
+
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect((screen.getByRole("button", { name: "Commit and push" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("says the pull request needs a title when the commit is made and the title is blank", () => {
+        setState({
+            commit: { branch: "feature", canOpenPullRequest: true, repository: "https://github.com/a/b.git", sha: "0123456789abcdef0123456789abcdef01234567" },
+            kind: "done",
+        });
+        openDialog();
+
+        expect(screen.getByRole("alert").textContent).toBe("Enter a title for the pull request.");
+        expect(screen.getByLabelText("Pull request title").getAttribute("aria-describedby")).toBe(screen.getByRole("alert").getAttribute("id"));
+
+        fireEvent.change(screen.getByLabelText("Pull request title"), { target: { value: "Fix a thing" } });
+
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("moves focus to Close when Stop is pressed, so it is not lost when the Stop button goes away", () => {
+        setState({ callId: "c1", kind: "running" });
+        openDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+
+        const closes = screen.getAllByRole("button", { name: "Close" });
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus is a document property, not a node of the dialog
+        expect(closes).toContain(document.activeElement);
+    });
+
+    it("tells the hourly limit apart from another failure to open the pull request", () => {
+        setState(
+            {
+                commit: {
+                    branch: "feature",
+                    canOpenPullRequest: true,
+                    repository: "https://github.com/a/b.git",
+                    sha: "0123456789abcdef0123456789abcdef01234567",
+                },
+                kind: "done",
+            },
+            { kind: "error", message: "", rateLimited: true },
+        );
+        openDialog();
+
+        expect(screen.getByText("Too many pull requests were opened lately. The branch is pushed; try again in a while.")).toBeTruthy();
+    });
+
     it("lets the person start another commit once one is made", () => {
         setState({
             commit: { branch: "feature", canOpenPullRequest: true, repository: "https://github.com/a/b.git", sha: "0123456789abcdef0123456789abcdef01234567" },

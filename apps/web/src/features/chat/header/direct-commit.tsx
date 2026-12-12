@@ -8,7 +8,7 @@ import { Label } from "@neore/ui/components/label";
 import { Textarea } from "@neore/ui/components/textarea";
 import { AlertTriangle, Check, GitPullRequestArrow, Loader2 } from "lucide-react";
 import type { FC } from "react";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 
 import { useChatMessages } from "@/features/chat/core/context/chat-context";
 import useHostSendErrorMessages from "@/features/chat/host/host-send-errors";
@@ -17,7 +17,8 @@ import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 
 import type { CommitDraft } from "./commit-draft";
 import { buildDraftPrompt, changedPathsOf, commitMessageFits, lastDraftOf, PULL_REQUEST_BODY_MAX, PULL_REQUEST_TITLE_MAX } from "./commit-draft";
-import type { CommitRefusal, HostCommitState } from "./use-host-commit";
+import { commitReasonText } from "./commit-reasons";
+import type { CommitRefusal, HostCommitState, PullRequestState } from "./use-host-commit";
 import useHostCommit from "./use-host-commit";
 
 /** The states in which the person can start again. */
@@ -52,17 +53,16 @@ interface Status {
 }
 
 /** What to say about the commit as it stands: nothing while it has not been asked for. */
-const statusOf = (
-    state: HostCommitState,
-    refusals: Record<CommitRefusal, string>,
-    t: (strings: TemplateStringsArray, ...values: unknown[]) => string,
-): Status | undefined => {
+const useStatusOf = (state: HostCommitState): Status | undefined => {
+    const { i18n, t } = useLingui();
+    const refusals = useRefusalTexts();
+
     switch (state.kind) {
         case "done": {
             return { text: t`Pushed ${state.commit.branch} as ${state.commit.sha.slice(0, 8)}.`, tone: "ok" };
         }
         case "failed": {
-            return { text: state.reason ?? t`The commit could not be made.`, tone: "failed" };
+            return { text: state.reason === undefined ? t`The commit could not be made.` : commitReasonText(i18n, state.reason), tone: "failed" };
         }
         case "refused": {
             return { text: state.reason === undefined ? t`The commit could not be started.` : refusals[state.reason], tone: "failed" };
@@ -83,6 +83,21 @@ const statusOf = (
     }
 };
 
+/** What to say when the pull request could not be opened: the limit, the backend's own words, or a general line; nothing otherwise. */
+const usePullRequestError = (pullRequest: PullRequestState): string => {
+    const { t } = useLingui();
+
+    if (pullRequest.kind !== "error") {
+        return "";
+    }
+
+    if (pullRequest.rateLimited === true) {
+        return t`Too many pull requests were opened lately. The branch is pushed; try again in a while.`;
+    }
+
+    return pullRequest.message === "" ? t`The pull request could not be opened.` : pullRequest.message;
+};
+
 interface DirectCommitDialogProps {
     commit: ReturnType<typeof useHostCommit>;
     draft: CommitDraft;
@@ -98,17 +113,23 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
     const { cancel, open, pullRequest, reset, start, state, stopFailed } = commit;
     // The older messages load as the chat is scrolled: the files their turns changed are not listed until they are.
     const olderUnloaded = messagesStatus === "CanLoadMore" || messagesStatus === "LoadingMore";
-    const refusals = useRefusalTexts();
     const paths = useMemo(() => changedPathsOf(messages), [messages]);
     const agentDraft = useMemo(() => lastDraftOf(messages), [messages]);
-    const ids = { body: useId(), commit: useId(), title: useId() };
+    const closeButton = useRef<HTMLButtonElement>(null);
+    const ids = { body: useId(), commit: useId(), commitHint: useId(), title: useId(), titleHint: useId() };
     const busy = state.kind === "sending" || state.kind === "running";
     const made = state.kind === "done";
-    const canStart = !busy && !made && paths.length > 0 && draft.commit.trim() !== "" && commitMessageFits(draft.commit);
+    const commitFits = commitMessageFits(draft.commit);
+    const canStart = !busy && !made && paths.length > 0 && draft.commit.trim() !== "" && commitFits;
     const canOpenPullRequest =
         made && state.commit.canOpenPullRequest && draft.title.trim() !== "" && pullRequest.kind !== "opening" && pullRequest.kind !== "opened";
 
-    const status = statusOf(state, refusals, t);
+    const pullRequestError = usePullRequestError(pullRequest);
+
+    // The commit is made and the title is blank: the pull request cannot be opened until it is filled.
+    const titleBlocks = made && state.commit.canOpenPullRequest && draft.title.trim() === "" && pullRequest.kind !== "opened";
+
+    const status = useStatusOf(state);
 
     return (
         <>
@@ -157,22 +178,25 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     <Trans>Commit message</Trans>
                 </Label>
                 <Textarea
+                    aria-describedby={commitFits ? undefined : ids.commitHint}
+                    aria-invalid={!commitFits}
                     disabled={busy || made}
                     id={ids.commit}
-                    onChange={(event) => {
-                        // Over the computer's size in bytes: kept out, as `maxLength` would, but counted in UTF-8.
-                        if (commitMessageFits(event.target.value)) {
-                            onDraft({ ...draft, commit: event.target.value });
-                        }
-                    }}
+                    onChange={(event) => onDraft({ ...draft, commit: event.target.value })}
                     required
                     rows={4}
                     value={draft.commit}
                 />
+                {!commitFits && (
+                    <p className="text-destructive text-sm" id={ids.commitHint} role="alert">
+                        <Trans>The commit message is over 4096 bytes or holds a character the computer refuses. Shorten it.</Trans>
+                    </p>
+                )}
                 <Label className="text-sm font-medium" htmlFor={ids.title}>
                     <Trans>Pull request title</Trans>
                 </Label>
                 <Input
+                    aria-describedby={titleBlocks ? ids.titleHint : undefined}
                     disabled={pullRequest.kind === "opened"}
                     id={ids.title}
                     maxLength={PULL_REQUEST_TITLE_MAX}
@@ -180,6 +204,11 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     required
                     value={draft.title}
                 />
+                {titleBlocks && (
+                    <p className="text-destructive text-sm" id={ids.titleHint} role="alert">
+                        <Trans>Enter a title for the pull request.</Trans>
+                    </p>
+                )}
                 <Label className="text-sm font-medium" htmlFor={ids.body}>
                     <Trans>Pull request description</Trans>
                 </Label>
@@ -222,16 +251,19 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                             </a>
                         </p>
                     )}
-                    {pullRequest.kind === "error" && (
-                        <p className="text-destructive text-sm">
-                            {pullRequest.message === "" ? t`The pull request could not be opened.` : pullRequest.message}
-                        </p>
-                    )}
+                    {pullRequest.kind === "error" && <p className="text-destructive text-sm">{pullRequestError}</p>}
                 </div>
             </DialogPanel>
             <DialogFooter>
                 {state.kind === "running" && (
-                    <Button onClick={cancel} variant="outline">
+                    <Button
+                        onClick={() => {
+                            cancel();
+                            // The Stop button goes away when the call ends: focus moves to a button that stays.
+                            closeButton.current?.focus();
+                        }}
+                        variant="outline"
+                    >
                         <Trans>Stop</Trans>
                     </Button>
                 )}
@@ -240,7 +272,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                         <Trans>Try again</Trans>
                     </Button>
                 )}
-                <Button onClick={onClose} variant="outline">
+                <Button onClick={onClose} ref={closeButton} variant="outline">
                     <Trans>Close</Trans>
                 </Button>
                 {made && (

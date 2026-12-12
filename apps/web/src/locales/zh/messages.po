@@ -2083,6 +2083,34 @@ msgstr "编程智能体需要一个代码仓库来工作"
 msgid "A coding-agent chat runs on your computer and cannot be shared."
 msgstr "编码代理聊天在你的电脑上运行，无法共享。"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit has a message."
+msgstr "提交需要一条提交信息。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit message is plain text."
+msgstr "提交信息是纯文本。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit names a folder."
+msgstr "提交需要指定一个文件夹。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit names the files it stages."
+msgstr "提交需要指定要暂存的文件。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit names too many files."
+msgstr "提交指定的文件太多。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit runs on this computer, not on a server."
+msgstr "提交在这台电脑上进行，而不是在服务器上。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit stages plain paths inside the repository."
+msgstr "提交只会暂存仓库内的普通路径。"
+
 #: src/routes/(public)/thread/$token.tsx
 msgid "A conversation shared from Neore Chat."
 msgstr "来自 Neore Chat 的分享对话。"
@@ -2119,6 +2147,10 @@ msgstr "先回答几个问题"
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A file applied when files match needs at least one pattern."
 msgstr "“文件匹配时”应用的规则文件至少需要一个模式。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A file of this chat is staged in part, and staging it again would replace what was staged."
+msgstr "此聊天的某个文件只暂存了一部分，再次暂存会替换已暂存的内容。"
 
 #: src/features/auth/components/device-code-parts.tsx
 msgid "A file only its owner can read (no keychain available)"
@@ -2159,6 +2191,10 @@ msgstr "访客的消息只能通过托管模型发送。请选择一个模型后
 #: src/features/develop/components/guide-tab.tsx
 msgid "A guide for this {requestNoun} is already being written."
 msgstr "此{requestNoun}的指南已在撰写中。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer."
+msgstr "钩子改变了提交的内容，因此没有推送；该提交保留在这台电脑上。"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "A JSON Schema the answer must satisfy"
@@ -7920,8 +7956,8 @@ msgid "Commits are made under your name and email, with Neore Agent listed as co
 msgstr "提交将使用你的姓名和电子邮件，并将 Neore Agent 列为共同作者。关闭时由智能体担任作者；如果账户没有姓名或未验证的电子邮件，也是如此。"
 
 #: src/features/chat/header/direct-commit.tsx
-#~ msgid "Committing and pushing…"
-#~ msgstr "正在提交并推送…"
+msgid "Committing and pushing…"
+msgstr "正在提交并推送…"
 
 #: src/features/settings/connectors/connector-category.ts
 #: src/features/skills/components/skill-form-dialog.tsx
@@ -9549,6 +9585,7 @@ msgstr "无法拉取 {0}：{1}"
 msgid "Could not reach the server to start generating. Check your connection and try again."
 msgstr "无法连接服务器以开始生成。请检查网络连接后重试。"
 
+#: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-send-errors.ts
 msgid "Could not reach the server. Try again."
 msgstr "无法连接服务器。请重试。"
@@ -13118,6 +13155,10 @@ msgstr "为你的 API 密钥输入名称"
 msgid "Enter a reason for the ban..."
 msgstr "输入封禁原因..."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Enter a title for the pull request."
+msgstr "请输入拉取请求的标题。"
+
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "Enter a title to save."
 msgstr "请输入标题后保存。"
@@ -16634,6 +16675,22 @@ msgstr "幽灵文本"
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "GIF image"
 msgstr "GIF 图像"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Git could not make the commit (a hook or signing may have refused it)."
+msgstr "Git 无法创建提交（可能被钩子或签名拒绝）。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Git could not stage this chat's files."
+msgstr "Git 无法暂存此聊天的文件。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Git did not finish in time."
+msgstr "Git 未能在规定时间内完成。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Git is not installed on this computer."
+msgstr "这台电脑上没有安装 Git。"
 
 #: src/features/appearance/components/appearance-controls.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
@@ -24164,6 +24221,10 @@ msgstr "无（顶级任务）"
 msgid "None active"
 msgstr "没有活跃的"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "None of this chat's files has a change to commit."
+msgstr "此聊天的文件都没有可提交的更改。"
+
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #~ msgid "None running"
 #~ msgstr "没有运行中的"
@@ -24199,6 +24260,10 @@ msgstr "挪威语（挪威）"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Not approved"
 msgstr "未批准"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Not approved on this computer."
+msgstr "尚未在这台电脑上批准。"
 
 #: src/features/chat/thread/sandbox-files.tsx
 msgid "Not attached:"
@@ -25540,6 +25605,7 @@ msgstr "正在创建拉取请求——进度见日志"
 msgid "Opening a thread…"
 msgstr "正在打开对话…"
 
+#: src/features/chat/header/direct-commit.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "Opening pull request…"
 msgstr "正在创建拉取请求…"
@@ -25839,6 +25905,10 @@ msgstr "其他对话"
 #: src/features/evals/components/case-fields.tsx
 msgid "Other file names"
 msgstr "其他文件名"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Other files are already staged in this repository."
+msgstr "此仓库中已暂存了其他文件。"
 
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Other image models"
@@ -28049,8 +28119,8 @@ msgstr "此浏览器上的推送通知"
 #. placeholder {0}: state.commit.branch
 #. placeholder {1}: state.commit.sha.slice(0, 8)
 #: src/features/chat/header/direct-commit.tsx
-#~ msgid "Pushed {0} as {1}."
-#~ msgstr "已将 {0} 推送为 {1}。"
+msgid "Pushed {0} as {1}."
+msgstr "已将 {0} 推送为 {1}。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Put several agents with their own roles in one thread. A review panel can check a change from security and performance angles, and a debate can argue both sides before a synthesis."
@@ -35114,6 +35184,10 @@ msgstr "该命令会使消息过长，无法发送。"
 msgid "That comment is already gone."
 msgstr "该评论已不存在。"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "That commit message is too long."
+msgstr "该提交信息太长。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "That computer is busy. Try again in a moment."
 msgstr "那台电脑正忙。请稍后重试。"
@@ -35149,6 +35223,10 @@ msgstr "该文件夹已与此服务器共享。"
 #: src/features/develop/components/guide-tab.tsx
 msgid "That folder is not offered for this repository on that computer."
 msgstr "那台电脑上未提供该文件夹用于此仓库。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "That folder is not the top of a git repository."
+msgstr "该文件夹不是 git 仓库的根目录。"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "That folder is the server's home folder or a folder above it. Choose a folder inside it."
@@ -35408,9 +35486,17 @@ msgstr "AI 将无法再访问 {0}，并会尽可能在提供商处撤销访问�
 msgid "The AI will start learning fresh from your next conversation."
 msgstr "AI 将从你的下一次对话开始重新学习。"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "The app on that computer is out of date; update it, then try again."
+msgstr "那台电脑上的应用已过期；请更新后重试。"
+
 #: src/features/chat/host/host-options.tsx
 msgid "the app restarted before the agent answered, so the change may or may not have been made"
 msgstr "应用在智能体回复前重启，因此无法确定更改是否已生效"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The app restarted before the commit finished, so the commit or the push may or may not have been made."
+msgstr "应用在提交完成前重启了，因此提交或推送可能已完成，也可能没有。"
 
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "The archive contains an unsafe file path."
@@ -35459,6 +35545,10 @@ msgstr "已保存机器人的技能和主项目"
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "The bot's tools were saved"
 msgstr "已保存机器人的工具"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The branch name is not one this app can report."
+msgstr "该分支名称无法由此应用报告。"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "The browser cannot be taken over right now. Ask the agent to look at the page again if it is still needed."
@@ -35578,12 +35668,24 @@ msgid "The command line was not signed in. You can close this tab."
 msgstr "命令行未登录。你可以关闭此标签页。"
 
 #: src/features/chat/header/direct-commit.tsx
-#~ msgid "The commit could not be made."
-#~ msgstr "无法创建提交。"
+msgid "The commit could not be made."
+msgstr "无法创建提交。"
 
 #: src/features/chat/header/direct-commit.tsx
-#~ msgid "The commit could not be started."
-#~ msgstr "无法开始提交。"
+msgid "The commit could not be started."
+msgstr "无法开始提交。"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "The commit message is over 4096 bytes or holds a character the computer refuses. Shorten it."
+msgstr "提交信息超过 4096 字节，或包含电脑拒绝的字符。请缩短它。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The commit was cancelled."
+msgstr "提交已取消。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The commit was made here, but the push was refused or failed, and nothing was forced."
+msgstr "提交已在此处完成，但推送被拒绝或失败，并且没有强制推送。"
 
 #: src/features/evals/components/model-comparison.tsx
 msgid "The comparison could not be loaded."
@@ -35593,9 +35695,17 @@ msgstr "无法加载对比结果。"
 msgid "The composer was locked before the paste was ready, so it was not inserted."
 msgstr "粘贴准备好之前输入框已被锁定，因此未插入。"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "The computer could not commit and push."
+msgstr "电脑无法完成提交和推送。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The computer did not answer."
+msgstr "电脑没有响应。"
+
 #: src/features/chat/header/direct-commit.tsx
-#~ msgid "The computer did not answer. Check the repository there before trying again."
-#~ msgstr "电脑没有响应。请先在那台电脑上检查仓库，再重试。"
+msgid "The computer did not answer. Check the repository there before trying again."
+msgstr "电脑没有响应。请先在那台电脑上检查仓库，再重试。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
@@ -36192,6 +36302,22 @@ msgstr "回复已停止，但停止指令未能到达电脑，代理可能仍在
 msgid "The repository could not be read."
 msgstr "无法读取该仓库。"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository does not say which branch is its default, so this app cannot tell."
+msgstr "仓库没有说明默认分支是哪一个，因此此应用无法判断。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository has no commits yet."
+msgstr "仓库还没有任何提交。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository has no origin to push to."
+msgstr "仓库没有可推送的 origin。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository is on no branch; check out a branch first."
+msgstr "仓库不在任何分支上；请先检出一个分支。"
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The repository or its branch was not found."
 msgstr "找不到该仓库或其分支。"
@@ -36199,6 +36325,10 @@ msgstr "找不到该仓库或其分支。"
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The repository's listing took too long to read. Try again; if it keeps happening, give the project the repository's current address, or add the file directly with Import files."
 msgstr "读取仓库的文件列表耗时过长。请重试；如果一直出现这种情况，请为项目填写仓库的当前地址，或通过“导入文件”直接添加文件。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository's origin is not an https address this app will push to."
+msgstr "仓库的 origin 不是此应用会推送到的 https 地址。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "The request could not be sent."
@@ -36557,6 +36687,10 @@ msgstr "此机器人的工具已在其他地方更改。请关闭此对话框并
 msgid "This bot's tools were changed elsewhere. They are shown as saved now; make your change again."
 msgstr "此机器人的工具已在其他地方更改。现在显示的是已保存的内容，请重新进行更改。"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "This branch has commits that are not on a remote yet, and only a commit from this chat is pushed here."
+msgstr "此分支有尚未推送到远程的提交，而这里只推送此聊天的提交。"
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "This branch has conflicts with its base branch."
 msgstr "此分支与其基础分支有冲突。"
@@ -36656,6 +36790,10 @@ msgstr "此聊天不属于任何组织。"
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat is too long to compact."
 msgstr "此聊天过长，无法压缩。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "This chat was locked or removed before the computer took the commit."
+msgstr "在电脑接收该提交之前，此聊天已被锁定或删除。"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat was not found."
@@ -36940,6 +37078,10 @@ msgstr "内容超过 {maxPasteChars} 个字符。请分段粘贴并分别导入�
 msgid "This is not a valid branch name."
 msgstr "这不是有效的分支名称。"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "This is the default branch; start a branch for this work first."
+msgstr "这是默认分支；请先为这项工作创建一个分支。"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This is too long: up to {valueMax} characters."
 msgstr "内容过长：最多 {valueMax} 个字符。"
@@ -37152,6 +37294,10 @@ msgstr "此仓库 URL 过长。"
 #: src/features/develop/components/watched-repositories.tsx
 msgid "This repository was not found."
 msgstr "找不到此仓库。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "This repository's own git settings are not ones this app will run git under."
+msgstr "此仓库自身的 git 设置不是此应用会用来运行 git 的设置。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
@@ -37771,6 +37917,10 @@ msgstr "消息太多。请稍后再试。"
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Too many new contexts in a short while. Try again in a minute."
 msgstr "短时间内开始的新上下文过多，请一分钟后重试。"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Too many pull requests were opened lately. The branch is pushed; try again in a while."
+msgstr "最近打开的拉取请求太多。分支已推送；请稍后再试。"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Too many requests right now. Try again in a moment."

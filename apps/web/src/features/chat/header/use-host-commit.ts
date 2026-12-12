@@ -33,7 +33,12 @@ export type HostCommitState =
     /** The computer never answered, or the backend no longer knows the call. */
     | { kind: "unknown" };
 
-export type PullRequestState = { kind: "idle" } | { kind: "opening" } | { kind: "opened"; url: string } | { kind: "error"; message: string };
+export type PullRequestState =
+    | { kind: "idle" }
+    | { kind: "opening" }
+    | { kind: "opened"; url: string }
+    /** `message` is the backend's own words, or none; `rateLimited` is the hourly limit of opening pull requests. */
+    | { kind: "error"; message: string; rateLimited?: boolean };
 
 /** What a mutation error says: a refusal the backend raised, which a retry will not change, or `undefined` for a failure with no answer. */
 const refusalOf = (error: unknown): { reason?: CommitRefusal } | undefined => {
@@ -175,9 +180,9 @@ const useHostCommit = (threadId: string) => {
             if (generation.current === mine) {
                 setPullRequest("url" in result ? { kind: "opened", url: result.url } : { kind: "error", message: result.error });
             }
-        } catch {
+        } catch (error) {
             if (generation.current === mine) {
-                setPullRequest({ kind: "error", message: "" });
+                setPullRequest({ kind: "error", message: "", ...(refusalOf(error)?.reason === "rate_limited" && { rateLimited: true }) });
             }
         }
     };

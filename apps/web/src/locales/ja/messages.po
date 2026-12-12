@@ -2083,6 +2083,34 @@ msgstr "コーディングエージェントには作業対象のリポジトリ
 msgid "A coding-agent chat runs on your computer and cannot be shared."
 msgstr "コーディングエージェントのチャットはお使いのコンピューターで実行されるため、共有できません。"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit has a message."
+msgstr "コミットにはメッセージが必要です。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit message is plain text."
+msgstr "コミットメッセージはプレーンテキストです。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit names a folder."
+msgstr "コミットにはフォルダの指定が必要です。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit names the files it stages."
+msgstr "コミットにはステージするファイルの指定が必要です。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit names too many files."
+msgstr "コミットで指定されたファイルが多すぎます。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit runs on this computer, not on a server."
+msgstr "コミットはサーバーではなく、このコンピューターで実行されます。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A commit stages plain paths inside the repository."
+msgstr "コミットがステージできるのは、リポジトリ内の通常のパスだけです。"
+
 #: src/routes/(public)/thread/$token.tsx
 msgid "A conversation shared from Neore Chat."
 msgstr "Neore Chat から共有された会話です。"
@@ -2119,6 +2147,10 @@ msgstr "まずはいくつか質問させてください"
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A file applied when files match needs at least one pattern."
 msgstr "「ファイルが一致したとき」に適用するファイルには、パターンが 1 つ以上必要です。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A file of this chat is staged in part, and staging it again would replace what was staged."
+msgstr "このチャットのファイルが一部だけステージされています。再度ステージすると、ステージ済みの内容が置き換わります。"
 
 #: src/features/auth/components/device-code-parts.tsx
 msgid "A file only its owner can read (no keychain available)"
@@ -2159,6 +2191,10 @@ msgstr "ゲストのメッセージはホスト型モデルでのみ送信され
 #: src/features/develop/components/guide-tab.tsx
 msgid "A guide for this {requestNoun} is already being written."
 msgstr "この{requestNoun}のガイドはすでに作成中です。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer."
+msgstr "フックがコミットの内容を変更したため、プッシュしませんでした。コミットはこのコンピューターに残っています。"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "A JSON Schema the answer must satisfy"
@@ -7920,8 +7956,8 @@ msgid "Commits are made under your name and email, with Neore Agent listed as co
 msgstr "コミットはあなたの名前とメールアドレスで作成され、Neore Agent は共同作成者として記載されます。オフの場合、またはアカウントに名前や確認済みのメールアドレスがない場合は、エージェントが作成者のままになります。"
 
 #: src/features/chat/header/direct-commit.tsx
-#~ msgid "Committing and pushing…"
-#~ msgstr "コミットとプッシュ中…"
+msgid "Committing and pushing…"
+msgstr "コミットとプッシュ中…"
 
 #: src/features/settings/connectors/connector-category.ts
 #: src/features/skills/components/skill-form-dialog.tsx
@@ -9549,6 +9585,7 @@ msgstr "{0} を取得できませんでした：{1}"
 msgid "Could not reach the server to start generating. Check your connection and try again."
 msgstr "生成を開始するためにサーバーに接続できませんでした。接続を確認して、もう一度お試しください。"
 
+#: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-send-errors.ts
 msgid "Could not reach the server. Try again."
 msgstr "サーバーに接続できませんでした。もう一度お試しください。"
@@ -13118,6 +13155,10 @@ msgstr "API キーの名前を入力"
 msgid "Enter a reason for the ban..."
 msgstr "利用停止の理由を入力..."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Enter a title for the pull request."
+msgstr "プルリクエストのタイトルを入力してください。"
+
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "Enter a title to save."
 msgstr "保存するにはタイトルを入力してください。"
@@ -16634,6 +16675,22 @@ msgstr "ゴーストテキスト"
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "GIF image"
 msgstr "GIF 画像"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Git could not make the commit (a hook or signing may have refused it)."
+msgstr "Git がコミットを作成できませんでした（フックまたは署名が拒否した可能性があります）。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Git could not stage this chat's files."
+msgstr "Git がこのチャットのファイルをステージできませんでした。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Git did not finish in time."
+msgstr "Git が時間内に完了しませんでした。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Git is not installed on this computer."
+msgstr "このコンピューターに Git がインストールされていません。"
 
 #: src/features/appearance/components/appearance-controls.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
@@ -24164,6 +24221,10 @@ msgstr "なし（最上位のタスク）"
 msgid "None active"
 msgstr "アクティブなし"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "None of this chat's files has a change to commit."
+msgstr "このチャットのファイルには、コミットする変更がありません。"
+
 #: src/features/sub-agents/components/sub-agents-panel.tsx
 #~ msgid "None running"
 #~ msgstr "実行中なし"
@@ -24199,6 +24260,10 @@ msgstr "ノルウェー語（ノルウェー）"
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Not approved"
 msgstr "承認されませんでした"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Not approved on this computer."
+msgstr "このコンピューターでは承認されていません。"
 
 #: src/features/chat/thread/sandbox-files.tsx
 msgid "Not attached:"
@@ -25540,6 +25605,7 @@ msgstr "プルリクエストを作成しています — 進捗はログで確�
 msgid "Opening a thread…"
 msgstr "スレッドを開いています…"
 
+#: src/features/chat/header/direct-commit.tsx
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "Opening pull request…"
 msgstr "プルリクエストを作成しています…"
@@ -25839,6 +25905,10 @@ msgstr "その他の会話"
 #: src/features/evals/components/case-fields.tsx
 msgid "Other file names"
 msgstr "その他のファイル名"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Other files are already staged in this repository."
+msgstr "このリポジトリでは、すでに他のファイルがステージされています。"
 
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Other image models"
@@ -28049,8 +28119,8 @@ msgstr "このブラウザーでのプッシュ通知"
 #. placeholder {0}: state.commit.branch
 #. placeholder {1}: state.commit.sha.slice(0, 8)
 #: src/features/chat/header/direct-commit.tsx
-#~ msgid "Pushed {0} as {1}."
-#~ msgstr "{0} を {1} としてプッシュしました。"
+msgid "Pushed {0} as {1}."
+msgstr "{0} を {1} としてプッシュしました。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Put several agents with their own roles in one thread. A review panel can check a change from security and performance angles, and a debate can argue both sides before a synthesis."
@@ -35114,6 +35184,10 @@ msgstr "そのコマンドを実行すると、メッセージが長すぎて送
 msgid "That comment is already gone."
 msgstr "そのコメントはすでに存在しません。"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "That commit message is too long."
+msgstr "そのコミットメッセージは長すぎます。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "That computer is busy. Try again in a moment."
 msgstr "そのコンピュータはビジー状態です。しばらくしてからもう一度お試しください。"
@@ -35149,6 +35223,10 @@ msgstr "そのフォルダーは、このサーバーとすでに共有されて
 #: src/features/develop/components/guide-tab.tsx
 msgid "That folder is not offered for this repository on that computer."
 msgstr "そのフォルダは、そのコンピュータのこのリポジトリには提供されていません。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "That folder is not the top of a git repository."
+msgstr "そのフォルダは git リポジトリの最上位ではありません。"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "That folder is the server's home folder or a folder above it. Choose a folder inside it."
@@ -35408,9 +35486,17 @@ msgstr "AI は {0} にアクセスできなくなり、可能な場合はプロ�
 msgid "The AI will start learning fresh from your next conversation."
 msgstr "AI は次の会話から改めて学習を始めます。"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "The app on that computer is out of date; update it, then try again."
+msgstr "そのコンピューターのアプリが古くなっています。更新してからもう一度お試しください。"
+
 #: src/features/chat/host/host-options.tsx
 msgid "the app restarted before the agent answered, so the change may or may not have been made"
 msgstr "エージェントが応答する前にアプリが再起動したため、変更が行われたかどうかは不明です"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The app restarted before the commit finished, so the commit or the push may or may not have been made."
+msgstr "コミットが完了する前にアプリが再起動したため、コミットまたはプッシュが行われたかどうかは不明です。"
 
 #: src/features/workflow/hooks/use-workflow-transfer.ts
 msgid "The archive contains an unsafe file path."
@@ -35459,6 +35545,10 @@ msgstr "ボットのスキルとホームプロジェクトを保存しました
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "The bot's tools were saved"
 msgstr "ボットのツールを保存しました"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The branch name is not one this app can report."
+msgstr "このブランチ名は、アプリが報告できないものです。"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "The browser cannot be taken over right now. Ask the agent to look at the page again if it is still needed."
@@ -35578,12 +35668,24 @@ msgid "The command line was not signed in. You can close this tab."
 msgstr "コマンドラインにはサインインされませんでした。このタブは閉じて構いません。"
 
 #: src/features/chat/header/direct-commit.tsx
-#~ msgid "The commit could not be made."
-#~ msgstr "コミットを作成できませんでした。"
+msgid "The commit could not be made."
+msgstr "コミットを作成できませんでした。"
 
 #: src/features/chat/header/direct-commit.tsx
-#~ msgid "The commit could not be started."
-#~ msgstr "コミットを開始できませんでした。"
+msgid "The commit could not be started."
+msgstr "コミットを開始できませんでした。"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "The commit message is over 4096 bytes or holds a character the computer refuses. Shorten it."
+msgstr "コミットメッセージが 4096 バイトを超えているか、コンピューターが受け付けない文字を含んでいます。短くしてください。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The commit was cancelled."
+msgstr "コミットはキャンセルされました。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The commit was made here, but the push was refused or failed, and nothing was forced."
+msgstr "コミットはここで作成されましたが、プッシュは拒否または失敗しました。強制プッシュはしていません。"
 
 #: src/features/evals/components/model-comparison.tsx
 msgid "The comparison could not be loaded."
@@ -35593,9 +35695,17 @@ msgstr "比較を読み込めませんでした。"
 msgid "The composer was locked before the paste was ready, so it was not inserted."
 msgstr "貼り付けの準備ができる前に入力欄がロックされたため、挿入されませんでした。"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "The computer could not commit and push."
+msgstr "コンピューターはコミットとプッシュを行えませんでした。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The computer did not answer."
+msgstr "コンピューターから応答がありませんでした。"
+
 #: src/features/chat/header/direct-commit.tsx
-#~ msgid "The computer did not answer. Check the repository there before trying again."
-#~ msgstr "コンピューターが応答しませんでした。再試行する前に、そのコンピューターのリポジトリを確認してください。"
+msgid "The computer did not answer. Check the repository there before trying again."
+msgstr "コンピューターが応答しませんでした。再試行する前に、そのコンピューターのリポジトリを確認してください。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
@@ -36192,6 +36302,22 @@ msgstr "返信は停止しましたが、停止がコンピューターに届か
 msgid "The repository could not be read."
 msgstr "リポジトリを読み込めませんでした。"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository does not say which branch is its default, so this app cannot tell."
+msgstr "リポジトリが既定のブランチを示していないため、このアプリでは判断できません。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository has no commits yet."
+msgstr "リポジトリにはまだコミットがありません。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository has no origin to push to."
+msgstr "リポジトリにプッシュ先の origin がありません。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository is on no branch; check out a branch first."
+msgstr "リポジトリはどのブランチにもありません。先にブランチをチェックアウトしてください。"
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The repository or its branch was not found."
 msgstr "リポジトリまたはそのブランチが見つかりませんでした。"
@@ -36199,6 +36325,10 @@ msgstr "リポジトリまたはそのブランチが見つかりませんでし
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The repository's listing took too long to read. Try again; if it keeps happening, give the project the repository's current address, or add the file directly with Import files."
 msgstr "リポジトリの一覧の読み込みに時間がかかりすぎました。もう一度お試しください。繰り返し起きる場合は、プロジェクトにリポジトリの現在のアドレスを設定するか、「ファイルをインポート」でファイルを直接追加してください。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "The repository's origin is not an https address this app will push to."
+msgstr "リポジトリの origin は、このアプリがプッシュする https アドレスではありません。"
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "The request could not be sent."
@@ -36557,6 +36687,10 @@ msgstr "このボットのツールは別の場所で変更されました。こ
 msgid "This bot's tools were changed elsewhere. They are shown as saved now; make your change again."
 msgstr "このボットのツールは別の場所で変更されました。保存済みの内容を表示しています。もう一度変更してください。"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "This branch has commits that are not on a remote yet, and only a commit from this chat is pushed here."
+msgstr "このブランチには、まだリモートにないコミットがあります。ここでプッシュされるのは、このチャットのコミットだけです。"
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "This branch has conflicts with its base branch."
 msgstr "このブランチはベースブランチとコンフリクトしています。"
@@ -36656,6 +36790,10 @@ msgstr "このチャットはどの組織にも属していません。"
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat is too long to compact."
 msgstr "このチャットは長すぎて圧縮できません。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "This chat was locked or removed before the computer took the commit."
+msgstr "コンピューターがコミットを受け取る前に、このチャットがロックまたは削除されました。"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat was not found."
@@ -36940,6 +37078,10 @@ msgstr "{maxPasteChars} 文字を超えています。複数回に分けて貼�
 msgid "This is not a valid branch name."
 msgstr "有効なブランチ名ではありません。"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "This is the default branch; start a branch for this work first."
+msgstr "これは既定のブランチです。先にこの作業用のブランチを作成してください。"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This is too long: up to {valueMax} characters."
 msgstr "長すぎます。{valueMax} 文字以内にしてください。"
@@ -37152,6 +37294,10 @@ msgstr "このリポジトリの URL は長すぎます。"
 #: src/features/develop/components/watched-repositories.tsx
 msgid "This repository was not found."
 msgstr "このリポジトリが見つかりませんでした。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "This repository's own git settings are not ones this app will run git under."
+msgstr "このリポジトリ独自の git 設定は、このアプリが git を実行できるものではありません。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
@@ -37771,6 +37917,10 @@ msgstr "メッセージが多すぎます。後でもう一度お試しくださ
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Too many new contexts in a short while. Try again in a minute."
 msgstr "短時間に新しいコンテキストを開始しすぎました。1分後にもう一度お試しください。"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "Too many pull requests were opened lately. The branch is pushed; try again in a while."
+msgstr "最近開かれたプルリクエストが多すぎます。ブランチはプッシュ済みです。しばらくしてからもう一度お試しください。"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Too many requests right now. Try again in a moment."
