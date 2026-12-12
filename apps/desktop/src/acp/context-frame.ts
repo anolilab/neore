@@ -14,7 +14,7 @@ const newToken = (): string => randomBytes(12).toString("hex");
 
 const FIRST_LINE = "The block below is guidance from the person's own account: their rule files and skills, kept in the Neore app.";
 const FENCE_OPEN = "\n\nBEGIN ";
-const LEADING_BREAKS = /^\n+/u;
+const ONE_BREAK = /^\n{1,2}/u;
 
 /** Names the block as the person's own account guidance. It is the same for every block; only the fence changes. */
 const preamble = (token: string): string =>
@@ -41,27 +41,54 @@ export const frameContext = (context: string, tokens: () => string = newToken): 
     throw new Error("the guidance could not be fenced");
 };
 
+/** The longest a frame can be: the guidance at its cap (64 KiB, a byte at most a character) plus the preamble and the fence. */
+const MAX_FRAME_CHARS = 64 * 1024 + 2048;
+
 /**
- * `text` without a frame this module made at its start. An agent that kept the framed guidance in its own history replays
- * it as something the person said, and an import would save it as a message. Only a whole frame is taken out: its first
- * line, its fence opened with a token and closed with the same token; text that merely resembles it stays.
+ * Whether `text` is, starts with, or can still grow into a frame this module made. `rest` is what follows a whole frame. The
+ * header is checked whole against what `frameContext` writes for the token the text names, so text that only quotes a
+ * line of it is never taken for one.
+ */
+export const matchFrame = (text: string): { rest: string; state: "frame" } | { state: "maybe" | "no" } => {
+    if (!(text.startsWith(FIRST_LINE) || FIRST_LINE.startsWith(text))) {
+        return { state: "no" };
+    }
+
+    const open = text.indexOf(FENCE_OPEN);
+    const tokenEnd = open === -1 ? -1 : text.indexOf("\n", open + FENCE_OPEN.length);
+
+    if (tokenEnd === -1) {
+        return { state: text.length > MAX_FRAME_CHARS ? "no" : "maybe" };
+    }
+
+    const token = text.slice(open + FENCE_OPEN.length, tokenEnd);
+    const header = `${preamble(token)}${FENCE_OPEN}${token}\n`;
+
+    if (token === "" || !text.startsWith(header)) {
+        return { state: "no" };
+    }
+
+    const close = `\nEND ${token}`;
+    const end = text.indexOf(close, header.length);
+
+    if (end === -1) {
+        return { state: text.length > MAX_FRAME_CHARS ? "no" : "maybe" };
+    }
+
+    return { rest: text.slice(end + close.length), state: "frame" };
+};
+
+/**
+ * `text` without a frame at its start. An agent that kept the framed guidance in its own history replays it as something
+ * the person said, and an import would save it as a message. A whole frame goes, with the one line break an agent may
+ * have put between it and the next block; anything else stays as it is.
  */
 export const withoutFramedContext = (text: string): string => {
-    const open = text.startsWith(FIRST_LINE) ? text.indexOf(FENCE_OPEN) : -1;
+    const match = matchFrame(text);
 
-    if (open === -1) {
+    if (match.state !== "frame") {
         return text;
     }
 
-    const tokenStart = open + FENCE_OPEN.length;
-    const tokenEnd = text.indexOf("\n", tokenStart);
-
-    if (tokenEnd === -1 || tokenEnd === tokenStart) {
-        return text;
-    }
-
-    const close = `\nEND ${text.slice(tokenStart, tokenEnd)}`;
-    const end = text.indexOf(close, tokenEnd);
-
-    return end === -1 ? text : text.slice(end + close.length).replace(LEADING_BREAKS, "");
+    return match.rest.replace(ONE_BREAK, "");
 };

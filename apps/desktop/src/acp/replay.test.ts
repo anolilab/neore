@@ -11,6 +11,46 @@ const say = (collector: ReplayCollector, sessionUpdate: string, content: unknown
     collector.update({ sessionId, update: { content, sessionUpdate, ...extra } });
 
 describe("ReplayCollector", () => {
+    it("drops the guidance frame an agent replays in pieces, however it is cut, and keeps what was typed", () => {
+        const framed = frameContext("Project rule: use tabs.", () => "0123456789abcdef01234567");
+        const cuts = [[20], [framed.indexOf("BEGIN") + 3], [framed.length - 4], [10, framed.length - 12, framed.length]];
+
+        for (const at of cuts) {
+            const collector = new ReplayCollector(ID);
+            let from = 0;
+
+            for (const to of at) {
+                say(collector, "user_message_chunk", text(framed.slice(from, to)), { messageId: "m1" });
+                from = to;
+            }
+
+            say(collector, "user_message_chunk", text(framed.slice(from)), { messageId: "m1" });
+            say(collector, "user_message_chunk", text("fix the bug"), { messageId: "m1" });
+            say(collector, "agent_message_chunk", text("Done."));
+
+            expect(collector.result().turns).toEqual([{ reasoning: "", text: "Done.", user: "fix the bug" }]);
+        }
+    });
+
+    it("keeps a message that only starts like the frame, whole, whether or not more of it comes", () => {
+        const collector = new ReplayCollector(ID);
+
+        say(collector, "user_message_chunk", text("The block"), { messageId: "m1" });
+        say(collector, "agent_message_chunk", text("Which block?"));
+        say(collector, "user_message_chunk", text("The block below is guidance from the person's own account: their rule files and skills, kept in the Neore app."), {
+            messageId: "m2",
+        });
+        say(collector, "user_message_chunk", text("\n\nBEGIN abc\nmy notes\nEND abc\nand more"), { messageId: "m2" });
+        say(collector, "agent_message_chunk", text("Ok."));
+        say(collector, "user_message_chunk", text("The block"), { messageId: "m3" });
+
+        expect(collector.result().turns.map((turn) => turn.user)).toEqual([
+            "The block",
+            "The block below is guidance from the person's own account: their rule files and skills, kept in the Neore app.\n\nBEGIN abc\nmy notes\nEND abc\nand more",
+            "The block",
+        ]);
+    });
+
     it("does not save the guidance block the desktop sent beside a prompt as something the person said", () => {
         const collector = new ReplayCollector(ID);
 

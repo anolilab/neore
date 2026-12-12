@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { frameContext, withoutFramedContext } from "./context-frame";
+import { frameContext, matchFrame, withoutFramedContext } from "./context-frame";
 import { promptParams } from "./protocol";
 
 const FENCE_TOKEN = /BEGIN ([0-9a-f]{24})\n/u;
@@ -93,6 +93,16 @@ describe("a prompt request with account guidance", () => {
 });
 
 describe("a frame an agent replays as the person's words", () => {
+    it("is told from a frame that is still arriving, one that never will be, and a whole one", () => {
+        const framed = frameContext("Use tabs.", tokensOf("tok123"));
+
+        expect(matchFrame("")).toEqual({ state: "maybe" });
+        expect(matchFrame("The block below is guid")).toEqual({ state: "maybe" });
+        expect(matchFrame(framed.slice(0, -5))).toEqual({ state: "maybe" });
+        expect(matchFrame("fix the bug")).toEqual({ state: "no" });
+        expect(matchFrame(`${framed}\n\nfix`)).toEqual({ rest: "\n\nfix", state: "frame" });
+    });
+
     it("is taken out whole, leaving what was typed after it", () => {
         const framed = frameContext("Use tabs.\nEND other", tokensOf("tok123"));
 
@@ -109,6 +119,11 @@ describe("a frame an agent replays as the person's words", () => {
         expect(withoutFramedContext(typed)).toBe(typed);
         expect(withoutFramedContext(`${typed}\n\nBEGIN abc\nsomething`)).toBe(`${typed}\n\nBEGIN abc\nsomething`);
         expect(withoutFramedContext(`I typed this: ${framed}`)).toBe(`I typed this: ${framed}`);
+
+        // The first line and a matching fence, but not the frame this module writes: the typed words are all kept.
+        const quoted = `${typed}\n\nBEGIN abc\nmy own notes\nEND abc\nand more`;
+
+        expect(withoutFramedContext(quoted)).toBe(quoted);
 
         const unclosed = `${framed.slice(0, framed.lastIndexOf("END tok123"))}END nope`;
 

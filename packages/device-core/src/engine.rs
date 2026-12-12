@@ -389,6 +389,8 @@ impl DeviceState {
                 secret: secret.to_owned(),
             });
             settings.allow_rules.clear();
+            // Consent to send an account's skills and rules to local agents is that account's: the next one is asked again.
+            settings.acp_context = false;
 
             Ok(())
         })?;
@@ -560,6 +562,7 @@ impl DeviceState {
                 settings.pairing = None;
                 settings.hosts.clear();
                 settings.allow_rules.clear();
+                settings.acp_context = false;
             }
 
             Ok(())
@@ -3046,6 +3049,7 @@ mod tests {
         store::save(
             &dir.join("device.json"),
             &Settings {
+                acp_context: true,
                 allow_rules: vec!["fs_read".to_owned()],
                 pairing: Some(old.clone()),
                 roots: vec![root.to_string_lossy().into_owned()],
@@ -3080,10 +3084,29 @@ mod tests {
         assert!(worker.join().unwrap().unwrap());
 
         // Prompted and rule-approved calls both stop, and the new pairing starts without rules.
+        assert!(!state.settings().acp_context);
         assert_ne!(state.generation.load(Ordering::SeqCst), planned);
         assert!(!state.approval_holds(planned, ("fs_read", &input, false), &action, false, &old));
         assert!(!state.approval_holds(planned, ("fs_read", &input, false), &action, true, &old));
         assert!(state.settings().allow_rules.is_empty());
+    }
+
+    /// Consent for account guidance is the paired account's: unpairing takes it back, so the next account is asked.
+    #[test]
+    fn unpairing_switches_account_guidance_off() {
+        let (state, _dir, _) = paired_state_as("unpair-guidance", "dev-unpair-guidance");
+
+        state
+            .settings_update(serde_json::from_value(json!({ "acpContext": true })).unwrap())
+            .unwrap();
+        assert!(state.settings().acp_context);
+
+        state
+            .settings_update(serde_json::from_value(json!({ "unpair": true })).unwrap())
+            .unwrap();
+
+        assert!(!state.settings().acp_context);
+        assert!(!state.settings_view().acp_context);
     }
 
     /// Adding a server must not cancel a pending call to another one: only the changed servers lose their tools.

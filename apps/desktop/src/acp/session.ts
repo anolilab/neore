@@ -281,6 +281,9 @@ export class AgentSession {
 
     private cancelRequested = false;
 
+    /** A prompt of this session carried account guidance: what the agent printed since may quote it, so its stderr is not reported. */
+    private guidanceSent = false;
+
     private current: Turn | undefined;
 
     private endReason: string | undefined;
@@ -1067,6 +1070,7 @@ export class AgentSession {
         });
         onTurn?.(turn.id);
         this.options.onChange();
+        this.guidanceSent ||= context !== undefined;
         this.prompt(turn, context);
     }
 
@@ -1984,7 +1988,7 @@ export class AgentSession {
     private async watchExit(): Promise<void> {
         const { code, signal } = await this.options.process.exited;
         const how = signal === null ? `with code ${String(code)}` : `on ${signal}`;
-        const stderr = this.options.process.stderrTail().trim();
+        const stderr = this.guidanceSent ? "" : this.options.process.stderrTail().trim();
 
         this.end(`the agent exited ${how}${stderr === "" ? "" : `: ${stderr}`}`);
     }

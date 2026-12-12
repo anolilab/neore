@@ -12,7 +12,7 @@ import { acpSchema, memoryAgent, readTranscript, transcriptPlayer } from "./test
 
 const GUIDANCE = "Project rule: use tabs.\nSkill /ship: run the tests first.";
 
-const setup = async () => {
+const setup = async (stderr = "") => {
     const told: unknown[][] = [];
     const record =
         (name: string) =>
@@ -41,7 +41,7 @@ const setup = async () => {
         hostInfo: { agentKey: "example", agentLabel: "Example", folderId: "f1", folderLabel: "neore" },
         observer,
         onChange: () => {},
-        process: agent.process,
+        process: { ...agent.process, stderrTail: () => stderr },
     });
     const steps = readTranscript("handshake-and-prompt");
 
@@ -125,6 +125,26 @@ describe("a send with account guidance", () => {
 
         expect(JSON.stringify(told)).not.toContain("tabs");
         expect(told.find(([name]) => name === "turnEnded")).toEqual(["turnEnded", "turn-1", "failed", "the agent did not take the prompt"]);
+    });
+
+    it("leaves the agent's stderr out of why a session that received guidance ended, and keeps it for one that did not", async () => {
+        const echoed = `panic while reading: ${GUIDANCE}`;
+        const guided = await setup(echoed);
+
+        guided.session.send("say hi", "turn-1", undefined, undefined, undefined, undefined, GUIDANCE);
+        await guided.agent.process.stop();
+        await expect.poll(() => guided.told.some(([name]) => name === "turnEnded")).toBe(true);
+
+        expect(JSON.stringify(guided.told)).not.toContain("tabs");
+        expect(guided.told.find(([name]) => name === "turnEnded")?.[3]).toBe("the agent exited on SIGTERM");
+
+        const plain = await setup(echoed);
+
+        plain.session.send("say hi", "turn-1");
+        await plain.agent.process.stop();
+        await expect.poll(() => plain.told.some(([name]) => name === "turnEnded")).toBe(true);
+
+        expect(plain.told.find(([name]) => name === "turnEnded")?.[3]).toContain("panic while reading");
     });
 
     it("keeps the agent's own error for a prompt that carried no guidance", async () => {
