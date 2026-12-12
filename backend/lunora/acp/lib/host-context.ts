@@ -131,8 +131,20 @@ interface Candidate {
  * finds one: its redaction is the text (its placeholders go with it). Readings that find one and disagree about what to replace:
  * the whole entry is held back. A secret that spans lines is found as it is in any scan.
  */
+/**
+ * Whether a placeholder's name is a secret written in the placeholder's shape (`{{ghp_...}}`). The detector wants a word boundary
+ * before a provider prefix, and an underscore is a word character, so a name is also read with its underscores as spaces
+ * (`{{deploy_ghp_...}}`).
+ */
+const nameIsSecret = (name: string): boolean => {
+    const spaced = name.replaceAll("_", " ");
+
+    return redactSecrets(name) !== name || redactSecrets(spaced) !== spaced;
+};
+
 const clean = (raw: string): { redacted: boolean; text: string } => {
     const stripped = raw.replaceAll(CONTROL_CHARACTERS, "");
+    const namesSecret = [...stripped.matchAll(PLACEHOLDER)].some(([placeholder]) => nameIsSecret(placeholder.slice(2, -2)));
     const found: string[] = [];
 
     for (const controlStand of ["", " "]) {
@@ -154,13 +166,15 @@ const clean = (raw: string): { redacted: boolean; text: string } => {
         // The readings drop every placeholder whole, so a literal secret written in the shape of a placeholder name (`{{ghp_...}}`)
         // is in none of them. A name that is itself secret-shaped is replaced here, on the control-stripped text (a control can
         // split a key inside the braces, and the placeholder only forms once it is gone).
-        const named = stripped.replaceAll(PLACEHOLDER, (placeholder) => {
-            const name = placeholder.slice(2, -2);
-
-            return redactSecrets(name) === name ? placeholder : REDACTED;
-        });
+        const named = stripped.replaceAll(PLACEHOLDER, (placeholder) => (nameIsSecret(placeholder.slice(2, -2)) ? REDACTED : placeholder));
 
         return { redacted: named !== stripped, text: named };
+    }
+
+    // A secret-shaped name beside a secret a reading did find: the reading's text can still carry the name's fragments (a control
+    // read as a space leaves a key split but whole), so the entry is held back rather than returned.
+    if (namesSecret) {
+        return { redacted: true, text: REDACTED };
     }
 
     // The readings differ only in where a stand-in stood (nothing or a space): the same secret replaced in all is no conflict.

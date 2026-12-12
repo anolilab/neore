@@ -248,7 +248,27 @@ describe("which skills are sent", () => {
         const result = await compose({ skills: [skill({ instructions: `Use {{${token}}} and {{BRANCH}}.` })] });
 
         expect(result.text).not.toContain(token);
-        expect(result.text).toContain("{{BRANCH}}");
+        expect(result.text).toContain("Use «redacted» and {{BRANCH}}.");
+        expect(result.sent[0]?.redacted).toBe(true);
+    });
+
+    it("replaces a provider key that follows an underscore inside a placeholder name", async () => {
+        const token = `ghp_${"a1B2c3D4e5".repeat(3)}`;
+        const result = await compose({ skills: [skill({ instructions: `Use {{deploy_${token}}}.` })] });
+
+        expect(result.text).not.toContain(token);
+        expect(result.sent[0]?.redacted).toBe(true);
+    });
+
+    it("holds the entry back when a secret-shaped placeholder name sits beside another secret a reading found", async () => {
+        const token = `ghp_${"a1B2c3D4e5".repeat(3)}`;
+        const credential = ["dXNlcjpw", "YXNzd29y", "ZHZhbHVl"].join("");
+        const result = await compose({
+            skills: [skill({ instructions: `Use {{${token.slice(0, 10)}\u{200B}${token.slice(10)}}} then Authorization: Bearer ${credential}` })],
+        });
+
+        expect(result.text).not.toContain(credential);
+        expect(result.text).not.toContain(token.slice(10));
         expect(result.sent[0]?.redacted).toBe(true);
     });
 
