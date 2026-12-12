@@ -299,7 +299,10 @@ describe("buildRunScript", () => {
             "mkfifo -m 600 /home/user/.neore-run/setup.fifo && { tail -c 1048576 /home/user/.neore-run/setup.fifo > /tmp/neore-setup.log & collector=$!; }",
         );
         expect(script).toContain('wait "$collector"');
-        expect(script).toContain("setup_s=$((1080 - SECONDS - 360))");
+        // Computed before the hand-over (a gate) and again after it, so the hand-over's own time is not setup's.
+        expect(script.match(/setup_s=\$\(\(1080 - SECONDS - 360\)\)/gu)).toHaveLength(2);
+        expect(script).toContain("no time left to run the repository setup");
+        expect(script.indexOf("no time left to run")).toBeGreaterThan(script.indexOf("sudo -n chown -R neore-setup:"));
         expect(script).toContain('[ "$((1080 - SECONDS))" -lt 90 ] && finish agent:124');
         expect(script.indexOf('[ "$((1080 - SECONDS))" -lt 90 ]')).toBeLessThan(script.indexOf(`touch ${KEY_WANTED_PATH}`));
     });

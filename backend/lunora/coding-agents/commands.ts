@@ -402,7 +402,13 @@ const PGREP_SOME_EXIT = 43;
 const PGREP_NONE_SCRIPT = `pgrep -u "$1" >/dev/null; r=$?; [ "$r" -eq 1 ] && exit ${String(PGREP_NONE_EXIT)}; [ "$r" -eq 0 ] && exit ${String(PGREP_SOME_EXIT)}; exit 1`;
 /** Setup's output is kept to its last bytes here, so a noisy script cannot fill the sandbox disk. */
 const SETUP_LOG_MAX_BYTES = 1_048_576;
-/** What hand-back, the key request and the agent's minimum still need after setup. */
+/** Each ownership transfer, and each process kill or scan, is bounded; the loop below tries five times. */
+const CHOWN_TIMEOUT_S = 60;
+const SCAN_TIMEOUT_S = 10;
+/**
+ * Kept free after setup: the -k 10 grace, five rounds of kill + 1 s + scan, one ownership transfer back (about 175 s,
+ * all of it bounded above) plus the key wait and the agent's minimum, with room to spare for the terminal status.
+ */
 const SETUP_RESERVE_S = 360;
 /** Setup is skipped when the budget leaves it less than this. */
 const MIN_SETUP_S = 30;
@@ -485,19 +491,26 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         `    sudo -n -u ${SETUP_USER} env HOME=/home/${SETUP_USER} git config --global --add safe.directory ${REPO_DIR} >/dev/null 2>&1`,
         // Setup's output goes through a collector that keeps its last SETUP_LOG_MAX_BYTES: a noisy script cannot fill the disk.
         `    collector=; rm -f ${SETUP_FIFO_PATH}; mkfifo -m 600 ${SETUP_FIFO_PATH} && { tail -c ${String(SETUP_LOG_MAX_BYTES)} ${SETUP_FIFO_PATH} > ${SETUP_LOG_PATH} & collector=$!; }`,
-        `    if timeout 60 sudo -n chown -R ${SETUP_USER}: ${REPO_DIR} && timeout 60 sudo -n chown -R ${owner} ${REPO_DIR}/.git; then`,
-        `      timeout -k 10 "$setup_s" sudo -n -u ${SETUP_USER} -- ${env} bash -c ${shellQuote(run)} > ${SETUP_FIFO_PATH} 2>&1 < /dev/null`,
-        "      setup_exit=$?",
+        `    if timeout ${String(CHOWN_TIMEOUT_S)} sudo -n chown -R ${SETUP_USER}: ${REPO_DIR} && timeout ${String(CHOWN_TIMEOUT_S)} sudo -n chown -R ${owner} ${REPO_DIR}/.git; then`,
+        // The hand-over above took time of its own: what setup gets is what is left after it, less the reserve.
+        `      setup_s=$((${String(budgetSeconds)} - SECONDS - ${String(SETUP_RESERVE_S)}))`,
+        `      [ "$setup_s" -gt ${String(SETUP_TIMEOUT_S)} ] && setup_s=${String(SETUP_TIMEOUT_S)}`,
+        `      if [ "$setup_s" -ge ${String(MIN_SETUP_S)} ]; then`,
+        `        timeout -k 10 "$setup_s" sudo -n -u ${SETUP_USER} -- ${env} bash -c ${shellQuote(run)} > ${SETUP_FIFO_PATH} 2>&1 < /dev/null`,
+        "        setup_exit=$?",
+        "      else",
+        `        setup_exit=1; echo 'no time left to run the repository setup' > ${SETUP_FIFO_PATH}`,
+        "      fi",
         "    else",
         `      setup_exit=1; echo 'could not hand the working tree to the setup user' > ${SETUP_FIFO_PATH}`,
         "    fi",
         // `sudo` itself exits 1 on a denial, as pgrep does for "no match", so the check answers with an exit code of its own:
         // a failure, a denial, a surviving process or a timeout is never "no processes left".
         "    setup_gone=0",
-        `    for _ in 1 2 3 4 5; do timeout 10 sudo -n pkill -KILL -u ${SETUP_USER}; sleep 1; timeout 10 sudo -n bash -c ${shellQuote(PGREP_NONE_SCRIPT)} _ ${SETUP_USER}; [ "$?" -eq ${String(PGREP_NONE_EXIT)} ] && { setup_gone=1; break; }; done`,
+        `    for _ in 1 2 3 4 5; do timeout ${String(SCAN_TIMEOUT_S)} sudo -n pkill -KILL -u ${SETUP_USER}; sleep 1; timeout ${String(SCAN_TIMEOUT_S)} sudo -n bash -c ${shellQuote(PGREP_NONE_SCRIPT)} _ ${SETUP_USER}; [ "$?" -eq ${String(PGREP_NONE_EXIT)} ] && { setup_gone=1; break; }; done`,
         `    [ "$setup_gone" -eq 1 ] || ${takeBack("could not confirm that its processes ended")}`,
         `    [ -z "$collector" ] || wait "$collector"`,
-        `    timeout 60 sudo -n chown -R ${owner} ${REPO_DIR} || ${takeBack("could not take the working tree back")}`,
+        `    timeout ${String(CHOWN_TIMEOUT_S)} sudo -n chown -R ${owner} ${REPO_DIR} || ${takeBack("could not take the working tree back")}`,
         "    git_after=$(stat -c %i:%u .git 2>/dev/null)",
         `    [ -n "$git_after" ] && [ "$git_after" = "$git_id" ] || ${takeBack("the .git directory changed or could not be checked")}`,
         '    case "$setup_exit" in',
