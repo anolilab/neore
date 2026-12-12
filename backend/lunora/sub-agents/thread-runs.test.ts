@@ -157,6 +157,12 @@ describe("listThreadSubAgentRuns", () => {
         expect(await list()).toStrictEqual([]);
     });
 
+    it("names a run by the first line of its task that has text, not a blank first line", async () => {
+        await addRun(leadId, { status: "queued", task: "\n  Check the build\nthen report" });
+
+        expect(await list()).toMatchObject([{ childThreadId: null, name: "Check the build" }]);
+    });
+
     it("names a run by its task when the child thread's title was saved blank", async () => {
         const child = await newThread(OWNER, { title: " ".repeat(3) });
 

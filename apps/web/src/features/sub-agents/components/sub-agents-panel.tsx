@@ -29,10 +29,11 @@ interface StopButtonProps {
     name: string;
     onStopped: () => void;
     runId: string;
+    toggleRef: RefObject<HTMLButtonElement | null>;
 }
 
 /** Stops one run. It goes when the run ends; focus it held then moves to the run's line, whether the stop's answer or the list's update comes first. */
-const StopButton: FC<StopButtonProps> = ({ lineRef, name, onStopped, runId }) => {
+const StopButton: FC<StopButtonProps> = ({ lineRef, name, onStopped, runId, toggleRef }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const buttonRef = useRef<HTMLButtonElement>(null);
@@ -53,11 +54,11 @@ const StopButton: FC<StopButtonProps> = ({ lineRef, name, onStopped, runId }) =>
                 // After the commit: the stopped run may move below the live ones, and moving a row drops the focus inside it.
                 queueMicrotask(() => {
                     // eslint-disable-next-line react-hooks/exhaustive-deps -- the line is the parent element and outlives this button; its ref is set after this effect first runs, so only the latest node is the one to focus
-                    lineRef.current?.focus();
+                    (lineRef.current ?? toggleRef.current)?.focus();
                 });
             }
         };
-    }, [lineRef]);
+    }, [lineRef, toggleRef]);
 
     return (
         <Button
@@ -86,9 +87,10 @@ interface RunLineProps {
     rootThreadId: string;
     run: PanelRun;
     statusLabel: string;
+    toggleRef: RefObject<HTMLButtonElement | null>;
 }
 
-const RunLine: FC<RunLineProps> = ({ onStopped, openChat, rootThreadId, run, statusLabel }) => {
+const RunLine: FC<RunLineProps> = ({ onStopped, openChat, rootThreadId, run, statusLabel, toggleRef }) => {
     const { t } = useLingui();
     const lineRef = useRef<HTMLDivElement>(null);
     const { childThreadId } = run;
@@ -129,7 +131,7 @@ const RunLine: FC<RunLineProps> = ({ onStopped, openChat, rootThreadId, run, sta
                 </Link>
             )}
             <Badge variant={run.state === "failed" ? "destructive" : "secondary"}>{statusLabel}</Badge>
-            {isRunActive(run.state) && <StopButton lineRef={lineRef} name={name} onStopped={onStopped} runId={run.runId} />}
+            {isRunActive(run.state) && <StopButton lineRef={lineRef} name={name} onStopped={onStopped} runId={run.runId} toggleRef={toggleRef} />}
         </div>
     );
 };
@@ -140,21 +142,36 @@ interface PanelItemProps {
     rootThreadId: string;
     row: PanelRow;
     statusLabels: Record<PanelRunState, string>;
+    toggleRef: RefObject<HTMLButtonElement | null>;
 }
 
 /**
  * A run and, in a list of its own, the runs its child thread started, so assistive technology hears which run they belong to.
  * A styled list loses its list semantics in some browsers, so both lists say their role out loud.
  */
-const PanelItem: FC<PanelItemProps> = ({ onStopped, openChat, rootThreadId, row, statusLabels }) => (
+const PanelItem: FC<PanelItemProps> = ({ onStopped, openChat, rootThreadId, row, statusLabels, toggleRef }) => (
     <li>
-        <RunLine onStopped={onStopped} openChat={openChat} rootThreadId={rootThreadId} run={row.run} statusLabel={statusLabels[row.run.state]} />
+        <RunLine
+            onStopped={onStopped}
+            openChat={openChat}
+            rootThreadId={rootThreadId}
+            run={row.run}
+            statusLabel={statusLabels[row.run.state]}
+            toggleRef={toggleRef}
+        />
         {row.nested.length > 0 && (
             // eslint-disable-next-line jsx-a11y/no-redundant-roles
             <ul className="mt-1 ml-6 flex flex-col gap-1" role="list">
                 {row.nested.map((nested) => (
                     <li key={nested.runId}>
-                        <RunLine onStopped={onStopped} openChat={openChat} rootThreadId={rootThreadId} run={nested} statusLabel={statusLabels[nested.state]} />
+                        <RunLine
+                            onStopped={onStopped}
+                            openChat={openChat}
+                            rootThreadId={rootThreadId}
+                            run={nested}
+                            statusLabel={statusLabels[nested.state]}
+                            toggleRef={toggleRef}
+                        />
                     </li>
                 ))}
             </ul>
@@ -169,6 +186,7 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
     const openChat = useOpenChatClick();
     const unlockProof = useUnlockProof(threadId ?? "");
     const listId = useId();
+    const toggleRef = useRef<HTMLButtonElement>(null);
     const statusId = useId();
     // Left unset until the person toggles it, or a run is seen going: the panel then stays open, so it does not close under a
     // keyboard user when the last run ends.
@@ -214,6 +232,7 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
                 aria-expanded={isOpen}
                 className="mb-1 h-7 gap-1 px-2 text-xs any-pointer-coarse:min-h-11"
                 onClick={() => setExpanded(!isOpen)}
+                ref={toggleRef}
                 size="sm"
                 type="button"
                 variant="ghost"
@@ -239,6 +258,7 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
                             rootThreadId={threadId}
                             row={row}
                             statusLabels={statusLabels}
+                            toggleRef={toggleRef}
                         />
                     ))}
                 </ul>

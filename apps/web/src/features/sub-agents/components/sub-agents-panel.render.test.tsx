@@ -234,6 +234,25 @@ describe("sub-agents panel", () => {
         await vi.waitFor(() => expect(harness.cancel).toHaveBeenCalledWith({ runId: "gone" }));
     });
 
+    it("moves focus to the panel toggle when the stopped run leaves the list altogether", async () => {
+        harness.cancel.mockReturnValue(new Promise(() => {}));
+
+        const gone = run({ name: "", runId: "gone" });
+        const other = run({ createdAt: 9, name: "Other", runId: "other", state: "succeeded" });
+        const { queryClient } = mount([gone, other]);
+        const stop = await screen.findByRole("button", { name: "Stop Deleted chat" });
+
+        stop.focus();
+        act(() => {
+            // The finished run of a gone chat is not listed, so its row and its Stop button both go.
+            queryClient.setQueryData(["listThreadSubAgentRuns"], [other]);
+        });
+
+        await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Stop Deleted chat" })).toBeNull());
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: PANEL_TOGGLE }));
+    });
+
     it("keeps Stop focusable and ignores a second press while the stop is pending", async () => {
         harness.cancel.mockReturnValue(new Promise(() => {}));
         mount([run({ name: "Live", runId: "live" })]);

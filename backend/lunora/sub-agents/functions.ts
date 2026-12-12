@@ -3327,7 +3327,8 @@ export const listThreadSubAgentRuns = authQuery
             openChildren.map(async (child) => await withThread(await readRuns(child._id, THREAD_RUNS_NESTED_PER_STATUS, THREAD_RUNS_NESTED_MAX))),
         );
 
-        const headline = (run: RunDoc): string => run.task.split("\n", 1)[0]!.slice(0, WORKER_NAME_MAX);
+        // The first line with text in it: a task that opens with a blank line would otherwise come out nameless, which the panel reads as a gone chat.
+        const headline = (run: RunDoc): string => run.task.trim().split("\n", 1)[0]!.trim().slice(0, WORKER_NAME_MAX);
 
         const nameOf = (run: RunDoc, thread: Doc<"threads"> | null): string => {
             if (thread === null) {
