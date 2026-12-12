@@ -88,6 +88,9 @@ const archiveName = (serverPath: string): string => {
 
 /** Stopping idle MCP servers runs once a minute. */
 const REAP_INTERVAL_MS = 60_000;
+/** How long the ends of turns that were withdrawn on an unpair get to reach the backend, and how often that is looked at. */
+const HOST_FLUSH_MS = 3000;
+const HOST_FLUSH_POLL_MS = 25;
 const WINDOW_DIR = path.join(__dirname, "device-window");
 const LOCAL_PAGE = path.join(WINDOW_DIR, "device.html");
 const LOCAL_PRELOAD = path.join(WINDOW_DIR, "preload.cjs");
@@ -414,6 +417,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const core = requireCore();
 
         state.early ??= new EarlySends({
+            contextAllowed: () => contextAllowed(undefined),
             finished: (callId) => {
                 state.commands?.finished(callId);
             },
@@ -436,6 +440,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         state.servers ??= new ServerAgents({
             appVersion: app.getVersion(),
             backendOrigin: () => new URL(backendOrigin()),
+            contextAllowed: (deviceId) => contextAllowed(deviceId),
             core,
             finished: (callId) => {
                 state.commands?.finished(callId);
@@ -503,12 +508,20 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** The clones running now, so a cancel can reach the one it names. */
     const cloneRuns = new CloneRuns();
 
-    /** Whether the person's switch for account guidance is on, as the core holds it now, for this computer (`undefined`) or one of its servers. */
-    const contextAllowed = (deviceId: string | undefined): boolean => {
-        const view = JSON.parse(requireCore().settingsGet()) as { acpContext?: unknown; hosts?: { acpContext?: unknown; deviceId?: unknown }[] };
+    /** Gives the posts the local poster has queued (the ends of withdrawn turns) a bounded time to reach the backend, before the pairing that signs them goes. */
+    const flushHost = async (): Promise<void> => {
+        const deadline = Date.now() + HOST_FLUSH_MS;
 
-        return (deviceId === undefined ? view.acpContext : view.hosts?.find((host) => host.deviceId === deviceId)?.acpContext) === true;
+        while (state.host?.busy === true && Date.now() < deadline) {
+            // eslint-disable-next-line no-await-in-loop -- the posts go out on timers of their own; this only waits for them
+            await new Promise((resolve) => {
+                setTimeout(resolve, HOST_FLUSH_POLL_MS);
+            });
+        }
     };
+
+    /** Whether the person's switch for account guidance is on, as the core holds it now, for this computer (`undefined`) or one of its servers. */
+    const contextAllowed = (deviceId: string | undefined): boolean => requireCore().acpContextAllowed(deviceId);
 
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */
     const applyCommand = (command: AcpCommand, call: AppliedCall): "accepted" | Promise<"accepted"> | typeof HELD => {
@@ -667,8 +680,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // Sessions opened before pairing stayed on this computer; they open on the backend now.
         // A declined pairing keeps the existing one: nothing to open.
         if (paired) {
-            // A pairing resets the consent for account guidance: what was held under the last one is not handed over.
+            // A pairing resets the consent for account guidance, for this computer and for the servers it keeps: what was held under the
+            // last one is not handed over.
             state.early?.withdrawContext(CONTEXT_SWITCHED_OFF);
+            state.servers?.withdrawAllContext(CONTEXT_SWITCHED_OFF);
             state.host?.paired();
         }
 
@@ -855,9 +870,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const json = readSettingsUpdate(update);
         const { unpair } = JSON.parse(json) as { unpair?: unknown };
 
-        // Unpairing forgets every server and its secret: their sessions end first, while the end of each turn can be signed.
+        // Unpairing forgets every server and its secret: their sessions end first, while the end of each turn can be signed. Messages held
+        // with guidance fail first of all, so their ends are queued while the posters can still sign them, and get time to go out.
         if (unpair === true) {
+            state.early?.withdrawContext(CONTEXT_SWITCHED_OFF);
+            state.servers?.withdrawAllContext(CONTEXT_SWITCHED_OFF);
             await state.servers?.removeAll();
+            await flushHost();
         }
 
         // The core emits `changed` itself, so the site resends its manifest (this computer's and each server's, which reports `acpContext`).

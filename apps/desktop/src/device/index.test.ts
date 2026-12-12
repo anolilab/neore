@@ -220,6 +220,7 @@ const invoke = (channel: string, event: IpcEvent, ...args: unknown[]): unknown =
 
 const makeCore = () => {
     return {
+        acpContextAllowed: vi.fn((_deviceId?: string) => false),
         acpHostSpawnPlan: vi.fn((_deviceId: string, _agentKey: string, folder: string): string =>
             JSON.stringify({ args: ["--acp"], command: "/opt/agent", cwd: folder, env: {}, scratch: false, secretNames: [] }),
         ),
@@ -802,6 +803,11 @@ describe("coding agents on a server", () => {
         /** What the core holds as the switches: this computer's and the server's. */
         const switches = (computer: boolean, server: boolean): string =>
             JSON.stringify({ ...SERVER_VIEW, acpContext: computer, hosts: [{ ...SERVER_VIEW.hosts[0], acpContext: server }] });
+        /** The switches as the core holds them right now: what the settings view says, and what the dispatch check asks. */
+        const setSwitches = (computer: boolean, server: boolean): void => {
+            core.settingsGet.mockReturnValue(switches(computer, server));
+            core.acpContextAllowed.mockImplementation((deviceId?: string) => (deviceId === undefined ? computer : server));
+        };
 
         beforeEach(() => {
             posts = [];
@@ -822,7 +828,7 @@ describe("coding agents on a server", () => {
         const turnEnds = (): { error?: string; kind: string; reason?: string }[] => posts.filter((post) => post.turnId === "u9").flatMap((post) => post.events.filter((event) => event.kind === "turn_end"));
 
         it("is removed, and its turn fails, when the switch for a server goes off, and not when it goes on", async () => {
-            core.settingsGet.mockReturnValue(switches(false, true));
+            setSwitches(false, true);
             core.acpPrepare.mockReturnValue(send({ deviceId: "srv-1", server: "build-box" }));
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
             expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "accepted");
@@ -841,14 +847,14 @@ describe("coding agents on a server", () => {
         it("is refused when the switch went off between the core's check and the dispatch, for this computer and for a server, and nothing is held", async () => {
             core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
             // This computer's switch is off now, though the core prepared the call while it was on; the server's is on and does not count.
-            core.settingsGet.mockReturnValue(switches(false, true));
+            setSwitches(false, true);
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
             expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "context_off");
 
             const serverEnvelope = JSON.stringify({ callId: "c10", threadId: "t9", tool: "acp_send" });
 
             core.acpPrepare.mockReturnValue(send({ callId: "c10", deviceId: "srv-1", server: "build-box" }));
-            core.settingsGet.mockReturnValue(switches(true, false));
+            setSwitches(true, false);
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: serverEnvelope, signature: ACP_SIGNATURE });
             expect(core.acpSign).toHaveBeenLastCalledWith(serverEnvelope, ACP_SIGNATURE, "context_off");
 
@@ -877,8 +883,50 @@ describe("coding agents on a server", () => {
             }
         });
 
+        it("fails while the pairing that signs its end is still there, when the computer is unpaired", async () => {
+            setSwitches(true, false);
+            core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+
+            let endsWhenUnpaired = -1;
+
+            core.settingsUpdate.mockImplementation(() => {
+                endsWhenUnpaired = turnEnds().length;
+
+                return JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] });
+            });
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+
+            // The end of the turn had gone to the backend before the core dropped the pairing, not after.
+            expect(endsWhenUnpaired).toBe(1);
+            expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]);
+        });
+
+        it("is removed, and its turn fails, on every server when the computer is paired again", async () => {
+            setSwitches(false, true);
+            core.acpPrepare.mockReturnValue(send({ deviceId: "srv-1", server: "build-box" }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+            expect(turnEnds()).toEqual([]);
+
+            // The same device pairs again: it keeps its servers, and the core asks each one again.
+            core.pair.mockResolvedValue(true);
+            await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "desk-1", secret: "a".repeat(64) });
+            await vi.waitFor(() => expect(turnEnds()).toEqual([{ error: CONTEXT_SWITCHED_OFF, kind: "turn_end", reason: "failed" }]));
+        });
+
+        it("asks the core for the switch alone when it checks before dispatch, never for the whole settings view", async () => {
+            setSwitches(true, false);
+            core.settingsGet.mockClear();
+            core.acpContextAllowed.mockClear();
+            core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+
+            expect(core.acpContextAllowed).toHaveBeenCalledWith(undefined);
+            expect(core.settingsGet).not.toHaveBeenCalled();
+        });
+
         it("is removed, and its turn fails, when the computer is unpaired, though the update never names the switch", async () => {
-            core.settingsGet.mockReturnValue(switches(true, false));
+            setSwitches(true, false);
             core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
             expect(turnEnds()).toEqual([]);
@@ -890,7 +938,7 @@ describe("coding agents on a server", () => {
         });
 
         it("is removed, and its turn fails, when the computer is paired again", async () => {
-            core.settingsGet.mockReturnValue(switches(true, false));
+            setSwitches(true, false);
             core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
             expect(turnEnds()).toEqual([]);
@@ -901,7 +949,7 @@ describe("coding agents on a server", () => {
         });
 
         it("is removed, and its turn fails, when the switch for this computer goes off", async () => {
-            core.settingsGet.mockReturnValue(switches(true, false));
+            setSwitches(true, false);
             core.acpPrepare.mockReturnValue(send({ deviceId: "desk-1", server: null }));
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
             expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "accepted");

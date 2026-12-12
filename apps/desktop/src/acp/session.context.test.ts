@@ -169,6 +169,37 @@ describe("a send with account guidance", () => {
         expect(told.findLast(([name]) => name === "turnEnded")).toEqual(["turnEnded", "turn-2", "failed", "the agent did not take the prompt"]);
     });
 
+    it("leaves the agent's stderr out of why a session that loads or forks saved history failed to start, and keeps it for a new one", async () => {
+        const failedStart = async (options: { forkSessionId?: string; resumeSessionId?: string }): Promise<string> => {
+            const agent = memoryAgent();
+            const session = new AgentSession({
+                ...options,
+                agentKey: "example",
+                agentLabel: "Example",
+                appVersion: "9.9.9",
+                folder: "/work",
+                gate: declineGate,
+                onChange: () => {},
+                process: { ...agent.process, stderrTail: () => `panic: ${GUIDANCE}` },
+            });
+            const started = session.start();
+
+            await agent.process.stop();
+
+            try {
+                await started;
+
+                return "started";
+            } catch (error) {
+                return (error as Error).message;
+            }
+        };
+
+        expect(await failedStart({ resumeSessionId: "saved-1" })).toBe("the agent exited on SIGTERM");
+        expect(await failedStart({ forkSessionId: "saved-1" })).toBe("the agent exited on SIGTERM");
+        expect(await failedStart({})).toContain("panic:");
+    });
+
     it("keeps the agent's own error for a prompt that carried no guidance", async () => {
         const { agent, session, told } = await setup();
 

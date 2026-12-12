@@ -8,7 +8,7 @@
  * the user asked to hide (`scrub`), and bounded in memory: a session cannot grow it past the caps.
  */
 
-import { matchFrame, withoutFramedContext } from "./context-frame";
+import { FrameFilter } from "./context-frame";
 
 /** One prompt and the reply to it. Either side may be empty (a transcript can open with the agent), never both. */
 export interface ReplayedTurn {
@@ -52,8 +52,8 @@ const LIMITS: Record<Field, number> = { reasoning: MAX_IMPORT_REASONING_CHARS, t
 
 interface Open extends ReplayedTurn {
     cut: Set<Field>;
-    /** The start of the user message, kept back while it could still be the guidance frame the desktop sent (`undefined`: settled). */
-    held: string | undefined;
+    /** Takes the guidance frames the desktop sent out of the person's words, however an agent cut and ordered them. */
+    frames: FrameFilter;
     /** The agent has answered: the next user message is a new turn. */
     spoke: boolean;
     /** The agent's id of the user message being collected; a different one starts the next turn. */
@@ -163,7 +163,7 @@ export class ReplayCollector {
     }
 
     private begin(userMessageId: string | undefined): Open {
-        const turn: Open = { cut: new Set(), held: "", reasoning: "", spoke: false, text: "", user: "", userMessageId };
+        const turn: Open = { cut: new Set(), frames: new FrameFilter(), reasoning: "", spoke: false, text: "", user: "", userMessageId };
 
         if (this.open.length >= MAX_IMPORTED_TURNS || this.full) {
             // Counted, and collected into nothing: the turn after it still ends this one.
@@ -180,50 +180,19 @@ export class ReplayCollector {
     }
 
     /**
-     * The person's words. The first of them are kept back while they could be the frame around guidance the desktop sent beside
-     * the prompt (an agent that kept it replays it as the person's own message, possibly in several pieces): a whole frame is
-     * dropped and the rest kept, anything else is kept as it came.
+     * The person's words, with the guidance frames the desktop sent beside the prompt taken out (an agent that kept them replays
+     * them as the person's own message: in one piece or several, first or later in the turn, one or more). A turn can hold
+     * several prompts when the agent gives no message ids, so the filter looks for a frame all through it.
      */
     private appendUser(chunk: string): void {
-        const turn = this.current;
+        const kept = this.current?.frames.feed(chunk);
 
-        if (turn === undefined) {
-            return;
-        }
-
-        if (turn.held === undefined) {
-            this.append("user", chunk);
-
-            return;
-        }
-
-        const held = turn.held + chunk;
-
-        if (matchFrame(held).state === "maybe") {
-            turn.held = held;
-
-            return;
-        }
-
-        turn.held = undefined;
-        this.append("user", withoutFramedContext(held));
+        this.append("user", kept ?? "");
     }
 
-    /**
-     * The user message ended (the agent spoke, another began, or the history is over) with its start still held: it is kept as it
-     * came. An update that says nothing about the message (usage, a mode) is no end: the frame can still go on after it.
-     */
+    /** The user message ended (the agent spoke, another began, or the history is over): what the filter kept back is not a frame, and is kept as it came. */
     private settleHeld(): void {
-        const turn = this.current;
-
-        if (turn?.held === undefined) {
-            return;
-        }
-
-        const { held } = turn;
-
-        turn.held = undefined;
-        this.append("user", held);
+        this.append("user", this.current?.frames.end() ?? "");
     }
 
     private append(field: Field, chunk: string): void {

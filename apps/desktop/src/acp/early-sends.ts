@@ -43,6 +43,8 @@ interface HeldSend {
 }
 
 export interface EarlySendsOptions {
+    /** Whether the person's switch for account guidance is on right now for the computer or server these messages are for. */
+    contextAllowed?: () => boolean;
     /** The command's receipt can leave the log: the message was sent, or ended with an error. */
     finished: (callId: string) => void;
     log?: (message: string) => void;
@@ -118,6 +120,13 @@ export class EarlySends {
 
             if (this.now() >= entry.expiresAt) {
                 this.end(entry, NEVER_OPENED);
+
+                continue;
+            }
+
+            // Judged again as it is released: a pairing or a switch that changed meanwhile must stop guidance held under the old one.
+            if (entry.context !== undefined && this.options.contextAllowed?.() === false) {
+                this.end(entry, CONTEXT_SWITCHED_OFF);
 
                 continue;
             }

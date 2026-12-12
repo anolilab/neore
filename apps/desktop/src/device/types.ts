@@ -232,6 +232,8 @@ export type CoreEvent
 
 /** The surface of the native `DeviceCore` class. */
 export interface DeviceCore {
+    /** Whether account guidance is switched on for this computer (no id) or the named server, from the saved settings; no folder is touched. */
+    acpContextAllowed: (deviceId?: string) => boolean;
     /** What to start for an approved agent on a server (JSON): only the user's variables, the server builds the rest. */
     acpHostSpawnPlan: (deviceId: string, agentKey: string, folder: string) => string;
     acpInstall: (request: string) => string;

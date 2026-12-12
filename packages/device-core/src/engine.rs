@@ -389,14 +389,35 @@ impl DeviceState {
                 secret: secret.to_owned(),
             });
             settings.allow_rules.clear();
-            // Consent to send an account's skills and rules to local agents is that account's: the next one is asked again.
+            // Consent to send an account's skills and rules to local agents is that account's: a new pairing asks again, for
+            // this computer and for the servers it keeps (a re-pair of the same device keeps them).
             settings.acp_context = false;
+
+            for host in &mut settings.hosts {
+                host.acp_context = false;
+            }
 
             Ok(())
         })?;
         self.drop_stale_connections();
+        // The window shows the switch off, and the site sends its manifest again.
+        self.emit(Event::Changed);
 
         Ok(true)
+    }
+
+    /// Whether the person has switched account guidance on for this computer (`None`) or one of its servers, as saved now.
+    /// Reads the settings in memory only, unlike [`Self::settings_view`], which also resolves the shared folders.
+    pub fn acp_context_allowed(&self, host: Option<&str>) -> bool {
+        let settings = self.settings();
+
+        match host {
+            None => settings.acp_context,
+            Some(device_id) => settings
+                .hosts
+                .iter()
+                .any(|host| host.device_id == device_id && host.acp_context),
+        }
     }
 
     pub fn settings_view(&self) -> SettingsView {
@@ -3051,6 +3072,22 @@ mod tests {
             &Settings {
                 acp_context: true,
                 allow_rules: vec!["fs_read".to_owned()],
+                hosts: vec![Host {
+                    acp_agents: Vec::new(),
+                    acp_consents: Vec::new(),
+                    acp_context: true,
+                    address: "build.example.com".into(),
+                    allow_shell_network: false,
+                    allow_unsandboxed_shell: false,
+                    device_id: "dev-repair-host".into(),
+                    forward_agent: false,
+                    identity_file: None,
+                    name: "build-box".into(),
+                    port: 22,
+                    roots: Vec::new(),
+                    secret: "c".repeat(64),
+                    user: "deploy".into(),
+                }],
                 pairing: Some(old.clone()),
                 roots: vec![root.to_string_lossy().into_owned()],
                 ..Settings::default()
@@ -3085,6 +3122,14 @@ mod tests {
 
         // Prompted and rule-approved calls both stop, and the new pairing starts without rules.
         assert!(!state.settings().acp_context);
+        // The same device keeps its servers, and each is asked again too; the window and the site are told.
+        assert_eq!(state.settings().hosts.len(), 1);
+        assert!(!state.settings().hosts[0].acp_context);
+        assert!(!state.acp_context_allowed(None));
+        assert!(!state.acp_context_allowed(Some("dev-repair-host")));
+        assert!(received
+            .try_iter()
+            .any(|event| matches!(event, Event::Changed)));
         assert_ne!(state.generation.load(Ordering::SeqCst), planned);
         assert!(!state.approval_holds(planned, ("fs_read", &input, false), &action, false, &old));
         assert!(!state.approval_holds(planned, ("fs_read", &input, false), &action, true, &old));

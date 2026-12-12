@@ -11,6 +11,44 @@ const say = (collector: ReplayCollector, sessionUpdate: string, content: unknown
     collector.update({ sessionId, update: { content, sessionUpdate, ...extra } });
 
 describe("ReplayCollector", () => {
+    it("drops a guidance frame wherever the agent replays it in a turn: later prompts without message ids, other ids, never closed", () => {
+        const framed = frameContext("Project rule: use tabs.", () => "0123456789abcdef01234567");
+
+        // Two prompts replayed one after the other with no id and nothing from the agent between (after a cancelled prompt).
+        const merged = new ReplayCollector(ID);
+
+        for (const chunk of [framed, "first", framed.slice(0, 50), framed.slice(50), "second"]) {
+            say(merged, "user_message_chunk", text(chunk));
+        }
+
+        say(merged, "agent_message_chunk", text("Done."));
+        expect(merged.result().turns).toEqual([{ reasoning: "", text: "Done.", user: "firstsecond" }]);
+
+        // The frame and the typed words under two ids: the frame is a turn of nothing and is left out.
+        const ids = new ReplayCollector(ID);
+
+        say(ids, "user_message_chunk", text(framed), { messageId: "m1" });
+        say(ids, "user_message_chunk", text("fix the bug"), { messageId: "m2" });
+        say(ids, "agent_message_chunk", text("Done."));
+        expect(ids.result().turns).toEqual([{ reasoning: "", text: "Done.", user: "fix the bug" }]);
+
+        // A frame the history ends in the middle of is the person's, as it came.
+        const cut = new ReplayCollector(ID);
+
+        say(cut, "user_message_chunk", text(`typed ${framed.slice(0, 200)}`));
+        expect(cut.result().turns).toEqual([{ reasoning: "", text: "", user: `typed ${framed.slice(0, 200)}` }]);
+    });
+
+    it("leaves what the agent itself says alone, even when it quotes a frame", () => {
+        const framed = frameContext("Project rule: use tabs.", () => "0123456789abcdef01234567");
+        const collector = new ReplayCollector(ID);
+
+        say(collector, "user_message_chunk", text("what were you told?"));
+        say(collector, "agent_message_chunk", text(`I was told: ${framed}`));
+
+        expect(collector.result().turns).toEqual([{ reasoning: "", text: `I was told: ${framed}`, user: "what were you told?" }]);
+    });
+
     it("drops the guidance frame an agent replays in pieces, however it is cut, and keeps what was typed", () => {
         const framed = frameContext("Project rule: use tabs.", () => "0123456789abcdef01234567");
         const cuts = [[20], [framed.indexOf("BEGIN") + 3], [framed.length - 4], [10, framed.length - 12, framed.length]];

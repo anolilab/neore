@@ -105,6 +105,11 @@ export declare class DeviceCore {
   denyPrompts(): void
   /** The shared folders, rules, servers and sandbox setting (JSON). */
   settingsGet(): string
+  /**
+   * Whether account guidance is switched on for this computer (no id) or the named server, from the saved settings.
+   * No folder is touched, so it is cheap enough to ask right before a message is handed to an agent.
+   */
+  acpContextAllowed(deviceId?: string | undefined | null): boolean
   /** Applies a `SettingsUpdate` (JSON). Validation is in Rust. */
   settingsUpdate(update: string): string
   /** The registered coding agents and the names of their environment variables, never the values (JSON). */

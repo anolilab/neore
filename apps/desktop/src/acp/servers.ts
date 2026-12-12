@@ -32,6 +32,8 @@ export interface ServerRecord {
 export interface ServerAgentsOptions {
     appVersion: string;
     backendOrigin: () => URL;
+    /** Whether the person's switch for account guidance is on right now for this server. */
+    contextAllowed: (deviceId: string) => boolean;
     /** The server's agents, as the core lists them; the plan is the core's `acpHostSpawnPlan`. */
     core: { acpHostSpawnPlan: (deviceId: string, agentKey: string, folder: string) => string; signTurn: (payload: string) => string };
     fetch?: typeof fetch;
@@ -125,6 +127,13 @@ export class ServerAgents {
     /** Fails the messages held with account guidance for a server whose switch went off; a server with no runtime holds none, and none is built. */
     public withdrawContext(deviceId: string, reason: string): void {
         this.runtimes.get(deviceId)?.early.withdrawContext(reason);
+    }
+
+    /** Fails the messages held with account guidance on every server that has a runtime (a pairing resets each server's switch). */
+    public withdrawAllContext(reason: string): void {
+        for (const runtime of this.runtimes.values()) {
+            runtime.early.withdrawContext(reason);
+        }
     }
 
     /** Ends the sessions the person's approvals for a server no longer cover. */
@@ -336,6 +345,7 @@ export class ServerAgents {
             spawn: options.remote.spawner(deviceId),
         });
         const early = new EarlySends({
+            contextAllowed: () => options.contextAllowed(deviceId),
             finished: options.finished,
             log: options.log,
             observer: poster,

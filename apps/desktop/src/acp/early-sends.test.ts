@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HELD } from "./commands";
-import { EarlySends, NEVER_OPENED, NOT_OPEN_HERE, UNKNOWN_SESSION_WAIT_MS } from "./early-sends";
+import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED, NOT_OPEN_HERE, UNKNOWN_SESSION_WAIT_MS } from "./early-sends";
 import type { SessionStatus } from "./types";
 
 interface Rig {
@@ -18,7 +18,7 @@ interface Rig {
     setStatus: (sessionId: string, status: SessionStatus | undefined) => void;
 }
 
-const rig = (overrides: { sendFails?: boolean } = {}): Rig => {
+const rig = (overrides: { contextAllowed?: () => boolean; sendFails?: boolean } = {}): Rig => {
     const statuses = new Map<string, SessionStatus>();
     const result: Rig = {
         early: undefined as unknown as EarlySends,
@@ -36,6 +36,7 @@ const rig = (overrides: { sendFails?: boolean } = {}): Rig => {
     };
 
     result.early = new EarlySends({
+        contextAllowed: overrides.contextAllowed,
         finished: (callId) => {
             result.finished.push(callId);
         },
@@ -344,5 +345,40 @@ describe("a message with account guidance", () => {
 
         expect(subject.ended).toHaveLength(1);
         expect(subject.sent).toEqual([]);
+    });
+});
+
+describe("a held message with account guidance, when its session opens", () => {
+    it("is handed over only while the switch is still on, judged as it is released", () => {
+        let allowed = true;
+        const subject = rig({ contextAllowed: () => allowed });
+
+        subject.setStatus("s1", "starting");
+        subject.early.submit({ ...message("u1"), context: "GUIDANCE" }, call("c1"));
+        subject.early.submit({ ...message("u2"), context: "GUIDANCE" }, call("c2"));
+        subject.early.submit(message("u3"), call("c3"));
+
+        // The switch went off (or a pairing reset it) after the messages were held and before the session opened.
+        allowed = false;
+        subject.early.opened("s1");
+
+        expect(subject.sent).toEqual([message("u3")]);
+        expect(subject.ended.map(({ error, turnId }) => [turnId, error])).toEqual([
+            ["u1", CONTEXT_SWITCHED_OFF],
+            ["u2", CONTEXT_SWITCHED_OFF],
+        ]);
+        expect(subject.finished).toEqual(["c1", "c2", "c3"]);
+    });
+
+    it("is handed over when the switch is on, and when nothing says otherwise", () => {
+        for (const contextAllowed of [() => true, undefined]) {
+            const subject = rig({ contextAllowed });
+
+            subject.setStatus("s1", "starting");
+            subject.early.submit({ ...message("u1"), context: "GUIDANCE" }, call("c1"));
+            subject.early.opened("s1");
+
+            expect(subject.sent).toEqual([{ context: "GUIDANCE", sessionId: "s1", text: "fix it", turnId: "u1" }]);
+        }
     });
 });

@@ -101,6 +101,7 @@ const setup = (): { remote: RemoteAgents; servers: ServerAgents } => {
     const servers = new ServerAgents({
         appVersion: "9.9.9",
         backendOrigin: () => new URL("https://backend.example/"),
+        contextAllowed: () => true,
         core: {
             acpHostSpawnPlan: (deviceId, agentKey, folder) => {
                 if (deviceId !== SERVER || agentKey !== "fake" || folder !== scratch.work) {

@@ -678,6 +678,13 @@ impl DeviceCore {
         to_json(&self.state.settings_view())
     }
 
+    /// Whether account guidance is switched on for this computer (no id) or the named server, from the saved settings.
+    /// No folder is touched, so it is cheap enough to ask right before a message is handed to an agent.
+    #[napi]
+    pub fn acp_context_allowed(&self, device_id: Option<String>) -> bool {
+        self.state.acp_context_allowed(device_id.as_deref())
+    }
+
     /// Applies a `SettingsUpdate` (JSON). Validation is in Rust.
     #[napi]
     pub fn settings_update(&self, update: String) -> Result<String> {

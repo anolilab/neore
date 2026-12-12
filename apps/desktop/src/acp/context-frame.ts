@@ -42,48 +42,130 @@ export const frameContext = (context: string, tokens: () => string = newToken): 
 
 /** The longest a frame can be: the guidance at its cap (64 KiB, a byte at most a character) plus the preamble and the fence. */
 const MAX_FRAME_CHARS = 64 * 1024 + 2048;
+/** The longest the header (preamble and opening fence) is: its fixed lines plus a token; a longer start is not one. */
+const MAX_HEADER_CHARS = 2048;
 
-/**
- * Whether `text` is, starts with, or can still grow into a frame this module made. `rest` is what follows a whole frame. The
- * header is checked whole against what `frameContext` writes for the token the text names, so text that only quotes a
- * line of it is never taken for one.
- */
-export const matchFrame = (text: string): { rest: string; state: "frame" } | { state: "maybe" | "no" } => {
-    if (!(text.startsWith(FIRST_LINE) || FIRST_LINE.startsWith(text))) {
-        return { state: "no" };
+/** How much of the end of `text` could be the start of `FIRST_LINE`: the longest suffix that is a proper prefix of it. */
+const startOfFirstLine = (text: string): number => {
+    for (let length = Math.min(FIRST_LINE.length - 1, text.length); length > 0; length -= 1) {
+        if (FIRST_LINE.startsWith(text.slice(-length))) {
+            return length;
+        }
     }
 
+    return 0;
+};
+
+/** The header the text starts with: its length and closing line, `"maybe"` while it may still arrive, `"no"` when it is not one. */
+const headerOf = (text: string): "maybe" | "no" | { close: string; length: number } => {
     const open = text.indexOf(FENCE_OPEN);
     const tokenEnd = open === -1 ? -1 : text.indexOf("\n", open + FENCE_OPEN.length);
 
     if (tokenEnd === -1) {
-        return { state: text.length > MAX_FRAME_CHARS ? "no" : "maybe" };
+        return text.length > MAX_HEADER_CHARS ? "no" : "maybe";
     }
 
     const token = text.slice(open + FENCE_OPEN.length, tokenEnd);
     const header = `${preamble(token)}${FENCE_OPEN}${token}\n`;
 
-    if (token === "" || !text.startsWith(header)) {
-        return { state: "no" };
-    }
-
-    const close = `\nEND ${token}`;
-    const end = text.indexOf(close, header.length);
-
-    if (end === -1) {
-        return { state: text.length > MAX_FRAME_CHARS ? "no" : "maybe" };
-    }
-
-    return { rest: text.slice(end + close.length), state: "frame" };
+    return token !== "" && text.startsWith(header) ? { close: `\nEND ${token}`, length: header.length } : "no";
 };
 
 /**
- * `text` without a frame at its start. An agent that kept the framed guidance in its own history replays it as something
- * the person said, and an import would save it as a message. A whole frame goes and what follows it stays exactly as it
- * came, so the same text gives the same result however the agent cut it into pieces; anything else stays as it is.
+ * Takes the guidance frames this module writes out of text that arrives in pieces. An agent that kept the framed guidance
+ * in its own history replays it as something the person said, and an import would save it as a message: the frame can
+ * start anywhere in what is replayed, be cut at any point (even inside its first line), and come more than once. A frame
+ * is taken out only whole: the first line, then a header that is exactly what `frameContext` writes for the token the text
+ * names, then the closing line for that token. Everything else comes out as it went in.
+ *
+ * Work is bounded: the header is checked once, the closing line is looked for only in text not looked at yet, and a frame
+ * that is not closed within its largest size is given back as the text it is.
  */
-export const withoutFramedContext = (text: string): string => {
-    const match = matchFrame(text);
+export class FrameFilter {
+    /** Text kept back: the start of a frame that is not whole yet, or a tail that could be the start of one. */
+    private held = "";
 
-    return match.state === "frame" ? match.rest : text;
+    /** Set once `held` starts with a valid header: the closing line to look for, where the search goes on, and where it may start at the earliest. */
+    private open: { close: string; floor: number; from: number } | undefined;
+
+    /** The next piece; returns what is certain not to be part of a frame. */
+    public feed(chunk: string): string {
+        let buffer = this.held + chunk;
+        let out = "";
+
+        this.held = "";
+
+        for (;;) {
+            if (this.open !== undefined) {
+                const end = buffer.indexOf(this.open.close, this.open.from);
+
+                if (end !== -1) {
+                    buffer = buffer.slice(end + this.open.close.length);
+                    this.open = undefined;
+
+                    continue;
+                }
+
+                if (buffer.length > MAX_FRAME_CHARS) {
+                    // Never closed: it was not a frame of ours, and what it holds is the person's.
+                    this.open = undefined;
+
+                    return out + buffer;
+                }
+
+                this.open.from = Math.max(this.open.floor, buffer.length - this.open.close.length + 1);
+                this.held = buffer;
+
+                return out;
+            }
+
+            const start = buffer.indexOf(FIRST_LINE);
+
+            if (start === -1) {
+                const kept = startOfFirstLine(buffer);
+
+                this.held = buffer.slice(buffer.length - kept);
+
+                return out + buffer.slice(0, buffer.length - kept);
+            }
+
+            out += buffer.slice(0, start);
+            buffer = buffer.slice(start);
+
+            const header = headerOf(buffer);
+
+            if (header === "maybe") {
+                this.held = buffer;
+
+                return out;
+            }
+
+            if (header === "no") {
+                // Only quotes the line: its first character is the person's, and the rest is looked at again.
+                out += buffer.slice(0, 1);
+                buffer = buffer.slice(1);
+
+                continue;
+            }
+
+            this.open = { close: header.close, floor: header.length, from: header.length };
+        }
+    }
+
+    /** The text has ended (or the message has): what was kept back is not a frame, and comes out as it is. */
+    public end(): string {
+        const rest = this.held;
+
+        this.held = "";
+        this.open = undefined;
+
+        return rest;
+    }
+}
+
+/** `text` without the frames in it, as {@link FrameFilter} takes them out of text that arrives whole. */
+export const withoutFramedContext = (text: string): string => {
+    const filter = new FrameFilter();
+
+    return filter.feed(text) + filter.end();
 };

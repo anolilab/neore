@@ -747,6 +747,8 @@ mod tests {
         );
         assert_eq!(manifest(host)["acpContext"], false);
         assert_eq!(manifest(host)["protocol"], 4);
+        assert!(!state.acp_context_allowed(None));
+        assert!(!state.acp_context_allowed(Some(host)));
 
         // The computer's own switch says nothing about a server.
         state
@@ -759,6 +761,9 @@ mod tests {
         );
         assert_eq!(manifest(host)["acpContext"], false);
         assert!(send(DESKTOP_SECRET, desk).refusal.is_none());
+        assert!(state.acp_context_allowed(None));
+        assert!(!state.acp_context_allowed(Some(host)));
+        assert!(!state.acp_context_allowed(Some("not-a-server")));
 
         state
             .settings_update(
@@ -774,6 +779,7 @@ mod tests {
             Some(AcpCommand::Send { context: Some(ref context), .. }) if context == "guidance"
         ));
         assert_eq!(manifest(host)["acpContext"], true);
+        assert!(state.acp_context_allowed(Some(host)));
     }
 
     #[test]

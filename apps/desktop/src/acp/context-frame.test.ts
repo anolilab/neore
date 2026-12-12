@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { frameContext, matchFrame, withoutFramedContext } from "./context-frame";
+import { frameContext, FrameFilter, withoutFramedContext } from "./context-frame";
 import { promptParams } from "./protocol";
 
 const FENCE_TOKEN = /BEGIN ([0-9a-f]{24})\n/u;
@@ -92,18 +92,19 @@ describe("a prompt request with account guidance", () => {
     });
 });
 
+const TOKEN = "0123456789abcdef01234567";
+const CLOSING_LINE = /\nEND [0-9a-f]+$/u;
+const FIRST = "The block below is guidance from the person's own account: their rule files and skills, kept in the Neore app.";
+
+/** What the filter keeps of `pieces`, pushed one after the other and then ended. */
+const filtered = (pieces: string[]): string => {
+    const filter = new FrameFilter();
+
+    return pieces.map((piece) => filter.feed(piece)).join("") + filter.end();
+};
+
 describe("a frame an agent replays as the person's words", () => {
-    it("is told from a frame that is still arriving, one that never will be, and a whole one", () => {
-        const framed = frameContext("Use tabs.", tokensOf("tok123"));
-
-        expect(matchFrame("")).toEqual({ state: "maybe" });
-        expect(matchFrame("The block below is guid")).toEqual({ state: "maybe" });
-        expect(matchFrame(framed.slice(0, -5))).toEqual({ state: "maybe" });
-        expect(matchFrame("fix the bug")).toEqual({ state: "no" });
-        expect(matchFrame(`${framed}\n\nfix`)).toEqual({ rest: "\n\nfix", state: "frame" });
-    });
-
-    it("is taken out whole, leaving what follows it exactly as it came", () => {
+    it("is taken out whole, and what follows it stays exactly as it came", () => {
         const framed = frameContext("Use tabs.\nEND other", tokensOf("tok123"));
 
         expect(withoutFramedContext(framed)).toBe("");
@@ -111,22 +112,50 @@ describe("a frame an agent replays as the person's words", () => {
         expect(withoutFramedContext(`${framed}fix the bug`)).toBe("fix the bug");
     });
 
-    it("leaves text that only resembles a frame, or sits after other words, alone", () => {
-        const framed = frameContext("Use tabs.", tokensOf("tok123"));
-        const typed = "The block below is guidance from the person's own account: their rule files and skills, kept in the Neore app.";
+    it("is taken out wherever it starts and however often it comes, and the words around it are kept", () => {
+        const framed = frameContext("Rule one.", () => TOKEN);
+        const other = frameContext("Rule two.", () => "fedcba98765432100123456f");
 
-        expect(withoutFramedContext("fix the bug")).toBe("fix the bug");
-        expect(withoutFramedContext(typed)).toBe(typed);
-        expect(withoutFramedContext(`${typed}\n\nBEGIN abc\nsomething`)).toBe(`${typed}\n\nBEGIN abc\nsomething`);
-        expect(withoutFramedContext(`I typed this: ${framed}`)).toBe(`I typed this: ${framed}`);
+        expect(withoutFramedContext(`first prompt${framed}second prompt`)).toBe("first promptsecond prompt");
+        expect(withoutFramedContext(`${framed}first${other}second`)).toBe("firstsecond");
+        // An empty piece of guidance is a frame too.
+        expect(withoutFramedContext(`a${frameContext("", () => TOKEN)}b`)).toBe("ab");
+    });
 
-        // The first line and a matching fence, but not the frame this module writes: the typed words are all kept.
-        const quoted = `${typed}\n\nBEGIN abc\nmy own notes\nEND abc\nand more`;
+    it("gives the same text however it is cut into pieces, one character at a time included", () => {
+        const framed = frameContext("Use tabs.\nUse them.", () => TOKEN);
+        const text = `typed ${framed}${framed}\n\nmore, ${FIRST.slice(0, 20)} but not it`;
+        const whole = withoutFramedContext(text);
 
-        expect(withoutFramedContext(quoted)).toBe(quoted);
+        expect(whole).toBe(`typed \n\nmore, ${FIRST.slice(0, 20)} but not it`);
+        expect(filtered([...text])).toBe(whole);
+        expect(filtered([text.slice(0, 50), text.slice(50, 700), text.slice(700)])).toBe(whole);
+    });
 
-        const unclosed = `${framed.slice(0, framed.lastIndexOf("END tok123"))}END nope`;
+    it("keeps text that only resembles a frame, or ends inside the start of one, exactly", () => {
+        const framed = frameContext("Use tabs.", () => TOKEN);
+        const unclosed = `${framed.slice(0, framed.lastIndexOf("END"))}END nope`;
+        const quoted = `${FIRST}\n\nBEGIN abc\nmy own notes\nEND abc\nand more`;
 
-        expect(withoutFramedContext(unclosed)).toBe(unclosed);
+        for (const text of ["fix the bug", "", "The", FIRST, quoted, unclosed, `${FIRST}\n\nBEGIN `, "The block below is guidance fr"]) {
+            expect(withoutFramedContext(text)).toBe(text);
+            expect(filtered([...text])).toBe(text);
+        }
+    });
+
+    it("takes a frame of the largest size out of small pieces and keeps what the person typed around it", () => {
+        const framed = frameContext("x".repeat(64 * 1024), () => TOKEN);
+        const pieces = [`typed `, ...Array.from({ length: Math.ceil(framed.length / 100) }, (_, index) => framed.slice(index * 100, (index + 1) * 100)), " after"];
+
+        expect(filtered(pieces)).toBe("typed  after");
+    });
+
+    it("gives back a frame that is never closed once it is longer than a frame can be", () => {
+        const opened = frameContext("x", () => TOKEN).replace(CLOSING_LINE, "");
+        const filter = new FrameFilter();
+        const text = `${opened}\n${"y".repeat(70 * 1024)}`;
+        const kept = filter.feed(text.slice(0, 1000)) + filter.feed(text.slice(1000)) + filter.end();
+
+        expect(kept).toBe(text);
     });
 });

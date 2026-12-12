@@ -281,8 +281,8 @@ export class AgentSession {
 
     private cancelRequested = false;
 
-    /** A prompt of this session carried account guidance: what the agent says or prints from then on may quote it, so no failure of it is reported as the agent worded it. */
-    private guidanceSent = false;
+    /** The agent holds account guidance (a prompt of this session carried it, or the history it loads may): what it says or prints from then on may quote it, so no failure of it is reported as the agent worded it. */
+    private guidanceSent: boolean;
 
     private current: Turn | undefined;
 
@@ -365,6 +365,9 @@ export class AgentSession {
 
     public constructor(private readonly options: SessionOptions) {
         this.sessionId = options.sessionId ?? randomUUID();
+        // A session that loads or forks saved history may be handed guidance an earlier process sent, and its agent may quote it
+        // before anything is sent here.
+        this.guidanceSent = options.resumeSessionId !== undefined || options.forkSessionId !== undefined;
         this.children = new ChildLedger({
             emit: (spawnId, event) => this.emitChild(spawnId, event),
             log: options.log,
@@ -428,7 +431,7 @@ export class AgentSession {
             this.startupUsage = undefined;
             await this.exitStatus();
 
-            const stderr = this.options.process.stderrTail().trim();
+            const stderr = this.guidanceSent ? "" : this.options.process.stderrTail().trim();
             // An agent that exited has already said why (`end` ran from its exit); do not say it twice.
             const message = this.endReason ?? `${(error as Error).message}${stderr === "" ? "" : `: ${stderr}`}`;
 
