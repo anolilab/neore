@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, waitFor, within } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 
 import { PhotonImageEditor } from "./photon-image-editor";
 
@@ -46,7 +46,7 @@ export const Default: Story = {
                 .filter((animation) => animation instanceof CSSTransition)
                 .map(async (animation) => await animation.finished),
         );
-        await waitFor(() => expect(canvasElement.querySelector("canvas")).toBeVisible());
+        await expect(await within(canvasElement).findByRole("img", { name: "Gradient" })).toBeVisible();
     },
 };
 
