@@ -290,6 +290,7 @@ export const getOwnedConnectorGrant = internalQuery
     .output(
         v.union(
             v.object({
+                connectorSlug: v.optional(v.string()),
                 encryptedTokens: v.optional(v.string()),
                 oauthClient: v.optional(vOAuthClientRecord),
             }),
@@ -303,7 +304,13 @@ export const getOwnedConnectorGrant = internalQuery
             return null;
         }
 
-        return { ...(row.encryptedTokens && { encryptedTokens: row.encryptedTokens }), ...(row.oauthClient && { oauthClient: row.oauthClient }) };
+        const definition = await ctx.db.connectorDefinitions.findFirst({ where: { _id: row.connectorDefinitionId } });
+
+        return {
+            ...(definition && { connectorSlug: definition.slug }),
+            ...(row.encryptedTokens && { encryptedTokens: row.encryptedTokens }),
+            ...(row.oauthClient && { oauthClient: row.oauthClient }),
+        };
     });
 
 /** Every grant a user holds — connectors and their own MCP servers — for GDPR revocation. */

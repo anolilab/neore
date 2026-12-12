@@ -10,6 +10,7 @@ import { LunoraError, v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { Doc } from "../_generated/dataModel";
 import { authAction, authQuery, rateLimit } from "../lib/crpc";
+import { DEVELOP_DRIVER } from "../source-control/develop-driver";
 import { MAX_CONNECTORS } from "../lib/read-limits";
 import { isConnectorConfigured } from "./lib/client-config";
 import { revokeStoredGrant } from "./lib/grant-runtime";
@@ -118,7 +119,7 @@ export const listConnectorCatalog = authQuery
 export const disconnectConnector = authAction
     .use(rateLimit("connectors/oauth"))
     .input({ connectorId: v.id("userConnectors") })
-    .output(v.object({ ownerId: v.optional(v.string()), revoked: v.boolean(), success: v.boolean() }))
+    .output(v.object({ backsDevelop: v.boolean(), ownerId: v.optional(v.string()), revoked: v.boolean(), success: v.boolean() }))
     .action(async ({ args: { connectorId }, ctx }) => {
         const grant = await ctx.runQuery(internal.connectors.store.getOwnedConnectorGrant, { connectorId, userId: ctx.user.userId });
 
@@ -133,5 +134,6 @@ export const disconnectConnector = authAction
         ctx.log.event("connectors.disconnect_connector", { revoked });
 
         // The account the disconnect was authenticated under, so a page can drop what it cached for that account whatever its own session says.
-        return { ownerId: ctx.user.userId, revoked, success: true };
+        // And whether the connector is the one Develop reads its host through, so a page purges what it cached for that host only.
+        return { backsDevelop: grant.connectorSlug === DEVELOP_DRIVER.view.connectorSlug, ownerId: ctx.user.userId, revoked, success: true };
     });

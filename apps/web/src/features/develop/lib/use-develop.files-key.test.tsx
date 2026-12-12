@@ -280,6 +280,33 @@ describe("usePullRequestFiles", () => {
         expect(result.current.data).toBeUndefined();
     });
 
+    it("reads again from page one, not the next page, when Try again follows a refresh of a partly loaded list that threw", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ ...page("first.ts"), hasMore: true })
+            .mockRejectedValueOnce(new Error("refresh failed"))
+            .mockResolvedValueOnce(page("fresh.ts"));
+
+        const { result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "first.ts" }] }));
+        expect(result.current.hasNextPage).toBe(true);
+
+        await act(async () => {
+            await result.current.refetch();
+        });
+        await waitFor(() => expect(result.current.isError).toBe(true));
+
+        await act(async () => {
+            await result.current.retry();
+        });
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "fresh.ts" }] }));
+
+        expect(getFiles).toHaveBeenCalledTimes(3);
+        expect(getFiles.mock.calls[2]?.[0]).toMatchObject({ page: 1 });
+        expect(result.current.data?.pages).toHaveLength(1);
+    });
+
     it("keeps the earlier list when the new head's read throws something that is not a denial", async () => {
         getFiles.mockReset();
         getFiles.mockResolvedValueOnce(page("old.ts")).mockRejectedValueOnce(Object.assign(new Error("slow"), { code: "INTERNAL_SERVER_ERROR" }));

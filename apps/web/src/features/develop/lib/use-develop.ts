@@ -637,9 +637,9 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
                 return;
             }
 
-            // A throw with every loaded page ok and no page left to ask for is a refresh of the whole list that failed, not a next page:
-            // asking for the next page would read nothing, so the list is read again from page one.
-            if (query.isError && !query.hasNextPage && query.data !== undefined && !query.isPlaceholderData && !hasFailedPage(query.data)) {
+            // A throw with every loaded page ok that did not come from asking for a next page is a refresh of the whole list that failed
+            // (whether or not the list was fully loaded): appending a next page to the old list would keep it, so it is read again from page one.
+            if (query.isError && !query.isFetchNextPageError && query.data !== undefined && !query.isPlaceholderData && !hasFailedPage(query.data)) {
                 await queryClient.resetQueries({ queryKey });
 
                 return;

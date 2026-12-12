@@ -85,7 +85,7 @@ const ConnectorCard: FC<{ entry: ConnectorCatalogEntry }> = ({ entry }) => {
             return;
         }
 
-        await disconnect(connection.id, entry.slug);
+        await disconnect(connection.id);
         setConfirmOpen(false);
     };
 

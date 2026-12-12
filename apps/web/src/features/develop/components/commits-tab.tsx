@@ -59,7 +59,7 @@ const CommitsTab = ({
 
     const inPanel = (content: ReactNode) => (
         <div
-            className="outline-none"
+            className="focus-visible:ring-ring rounded-sm outline-none focus-visible:ring-2"
             onBlur={() => {
                 focusInside.current = false;
             }}

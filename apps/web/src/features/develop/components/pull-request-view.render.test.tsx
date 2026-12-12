@@ -5,10 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import PullRequestView from "./pull-request-view";
 
-const { account, denials, grant, pull } = vi.hoisted(() => {
+const { account, capability, denials, filesStores, grant, pull } = vi.hoisted(() => {
     return {
         account: { current: "user" },
+        capability: { on: false },
         denials: new Map<string, { at: number; status: string }>(),
+        filesStores: { seen: [] as unknown[] },
         grant: { current: 0 },
         pull: { current: {} as Record<string, unknown> },
     };
@@ -29,7 +31,7 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 vi.mock("@neore/backend/source-control/capabilities", () => {
-    return { isHostCapabilityAvailable: () => false };
+    return { isHostCapabilityAvailable: () => capability.on };
 });
 
 vi.mock("../lib/use-develop", () => {
@@ -68,7 +70,13 @@ vi.mock("./commits-tab", () => {
 });
 
 vi.mock("./files-tab", () => {
-    return { default: () => null };
+    return {
+        default: ({ stores }: { stores: unknown }) => {
+            filesStores.seen.push(stores);
+
+            return null;
+        },
+    };
 });
 
 vi.mock("./guide-tab", () => {
@@ -132,8 +140,102 @@ const renderAgain = (view: ReturnType<typeof renderView>) =>
         />,
     );
 
+const renderOnTab = (view: ReturnType<typeof renderView> | undefined, tab: "commits" | "files", head = "abc") => {
+    const element = (
+        <PullRequestView
+            host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+            number={7}
+            onTabChange={() => {}}
+            repository="octo/hello"
+            tab={tab}
+        />
+    );
+
+    pull.current = { data: { detail: { ...detail, headSha: head }, leftOut: [], status: "ok" }, isError: false };
+
+    return view === undefined ? render(element) : (view.rerender(element), view);
+};
+
+const lastStores = () => filesStores.seen.at(-1);
+
+describe("PullRequestView: the text in progress in the Files tab", () => {
+    beforeEach(() => {
+        denials.clear();
+        account.current = "user";
+        grant.current = 0;
+        capability.on = true;
+        filesStores.seen = [];
+        vi.stubGlobal(
+            "ResizeObserver",
+            /* eslint-disable class-methods-use-this, @stylistic/lines-between-class-members */
+            class {
+                disconnect() {}
+                observe() {}
+                unobserve() {}
+            },
+            /* eslint-enable class-methods-use-this, @stylistic/lines-between-class-members */
+        );
+    });
+
+    it("keeps the stores across a visit to another tab and a new revision", () => {
+        const view = renderOnTab(undefined, "files");
+        const first = lastStores();
+
+        expect(first).toBeDefined();
+
+        renderOnTab(view, "commits");
+        renderOnTab(view, "files", "def");
+
+        expect(lastStores()).toBe(first);
+    });
+
+    it("starts with fresh stores for another account", () => {
+        const view = renderOnTab(undefined, "files");
+        const first = lastStores();
+
+        account.current = "other";
+        renderOnTab(view, "files");
+
+        expect(lastStores()).not.toBe(first);
+    });
+
+    it("starts with fresh stores after the access grant ended", () => {
+        const view = renderOnTab(undefined, "files");
+        const first = lastStores();
+
+        grant.current = 1;
+        renderOnTab(view, "files");
+
+        expect(lastStores()).not.toBe(first);
+    });
+
+    it("starts with fresh stores when access to the pull request was denied and comes back", () => {
+        const view = renderOnTab(undefined, "files");
+        const first = lastStores();
+
+        renderOnTab(view, "files");
+        pull.current = { data: { status: "forbidden" }, isError: false };
+        view.rerender(
+            <PullRequestView
+                host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+                number={7}
+                onTabChange={() => {}}
+                repository="octo/hello"
+                tab="files"
+            />,
+        );
+
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+
+        renderOnTab(view, "files");
+
+        expect(lastStores()).not.toBe(first);
+    });
+});
+
 describe("PullRequestView refresh failure", () => {
     beforeEach(() => {
+        capability.on = false;
         denials.clear();
     });
 

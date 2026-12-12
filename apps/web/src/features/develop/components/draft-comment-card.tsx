@@ -90,6 +90,13 @@ const DraftCommentCard = ({
                         edits.close(editKey);
                     }}
                     onRelease={(control) => {
+                        // A saved edit is gone from the store already, so no editor follows to take the focus: the Edit button does.
+                        if (edits.get(editKey) === undefined) {
+                            refocusEdit.current = true;
+
+                            return;
+                        }
+
                         edits.keepFocus(editKey, control);
                     }}
                     onSubmit={() => {

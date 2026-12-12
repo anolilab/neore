@@ -125,6 +125,42 @@ describe("grant lifecycle", () => {
         expect(row.lastError).toBeUndefined();
     });
 
+    it("names the connector's slug beside its grant, so a disconnect can say which connector it ended", async () => {
+        const definitionId = await harness.run(
+            async (context: any) =>
+                await context.db.insert("connectorDefinitions", {
+                    capabilities: [],
+                    category: "dev",
+                    description: "d",
+                    isBuiltIn: true,
+                    isPremium: false,
+                    mcpProtocol: "http",
+                    mcpWorkerUrl: "https://mcp.example.com",
+                    name: "Example",
+                    oauthProvider: "example",
+                    oauthScopes: [],
+                    requiresOAuth: true,
+                    slug: "example",
+                    status: "active",
+                    toolCategories: [],
+                }),
+        );
+        const connectorId = await harness.run(
+            async (context: any) =>
+                await context.db.insert("userConnectors", {
+                    connectedAt: 1,
+                    connectorDefinitionId: definitionId,
+                    encryptedTokens: "c1:first",
+                    oauthClient,
+                    scopes: [],
+                    status: "connected",
+                    userId: "alice",
+                }),
+        );
+
+        await expect(read(harness, getOwnedConnectorGrant, { connectorId, userId: "alice" })).resolves.toMatchObject({ connectorSlug: "example" });
+    });
+
     it("disconnect drops every secret, and only for the owner", async () => {
         const connectorId = await seedGrant();
 

@@ -5,7 +5,7 @@ const { announceDevelopGrantEnd, endDevelopGrant, order, removeQueries, state } 
     const calls: string[] = [];
 
     return {
-        state: { cached: [] as unknown[], owner: undefined as string | undefined, user: "user" },
+        state: { backsDevelop: true, owner: undefined as string | undefined, user: "user" },
         announceDevelopGrantEnd: vi.fn(),
         endDevelopGrant: vi.fn(() => {
             calls.push("endDevelopGrant");
@@ -38,7 +38,6 @@ vi.mock("@tanstack/react-query", () => {
         },
         useQueryClient: () => {
             return {
-                getQueriesData: (filter: { queryKey: unknown[] }) => (state.cached as [unknown[], unknown][]).filter(([key]) => key[1] === filter.queryKey[1]),
                 invalidateQueries: vi.fn(async () => {}),
                 removeQueries,
             };
@@ -56,7 +55,7 @@ vi.mock("@/lib/lunora/crpc", () => {
         useLunoraActionOptions: () => {
             return {
                 mutationFn: async () => {
-                    return { ownerId: state.owner, revoked: true };
+                    return { backsDevelop: state.backsDevelop, ownerId: state.owner, revoked: true };
                 },
             };
         },
@@ -73,7 +72,7 @@ describe("useConnectorActions: disconnect", () => {
         removeQueries.mockClear();
         state.user = "user";
         state.owner = undefined;
-        state.cached = [[["develop", "user", "host"], { host: { connectorSlug: "github" } }]];
+        state.backsDevelop = true;
     });
 
     it("ends the Develop grant, so mounted lists drop what they kept, before it purges the cache", async () => {
@@ -87,41 +86,18 @@ describe("useConnectorActions: disconnect", () => {
     it("ends the Develop grant when the connector that is disconnected is the one Develop reads from", async () => {
         const { result } = renderHook(() => useConnectorActions());
 
-        await result.current.disconnect("connector-1", "github");
+        await result.current.disconnect("connector-1");
 
         expect(endDevelopGrant).toHaveBeenCalledTimes(1);
         expect(removeQueries).toHaveBeenCalledTimes(1);
     });
 
-    it("ends the Develop grant when the cached host read has no answer to name its connector", async () => {
-        state.cached = [[["develop", "user", "host"], undefined]];
+    it("leaves what Develop keeps on screen alone when the backend says the connector does not back Develop", async () => {
+        state.backsDevelop = false;
 
         const { result } = renderHook(() => useConnectorActions());
 
-        await result.current.disconnect("connector-2", "slack");
-
-        expect(endDevelopGrant).toHaveBeenCalledTimes(1);
-        expect(removeQueries).toHaveBeenCalledTimes(1);
-    });
-
-    it("looks only at the host the asking account has read, not another account's, to tell whether the connector backs Develop", async () => {
-        state.cached = [
-            [["develop", "user", "host"], { host: { connectorSlug: "github" } }],
-            [["develop", "other", "host"], { host: { connectorSlug: "slack" } }],
-        ];
-
-        const { result } = renderHook(() => useConnectorActions());
-
-        await result.current.disconnect("connector-2", "slack");
-
-        expect(endDevelopGrant).not.toHaveBeenCalled();
-        expect(removeQueries).not.toHaveBeenCalled();
-    });
-
-    it("leaves what Develop keeps on screen alone when another provider's connector is disconnected", async () => {
-        const { result } = renderHook(() => useConnectorActions());
-
-        await result.current.disconnect("connector-2", "slack");
+        await result.current.disconnect("connector-2");
 
         expect(endDevelopGrant).not.toHaveBeenCalled();
         expect(removeQueries).not.toHaveBeenCalled();
@@ -129,7 +105,7 @@ describe("useConnectorActions: disconnect", () => {
 
     it("purges only the account that asked, and leaves the grant alone, when another account is signed in by the time the disconnect ends", async () => {
         const { rerender, result } = renderHook(() => useConnectorActions());
-        const pending = result.current.disconnect("connector-1", "github");
+        const pending = result.current.disconnect("connector-1");
 
         state.user = "other";
         rerender();
@@ -141,7 +117,7 @@ describe("useConnectorActions: disconnect", () => {
 
     it("still tells the other tabs the grant ended when another account is on screen by the time the disconnect ends", async () => {
         const { rerender, result } = renderHook(() => useConnectorActions());
-        const pending = result.current.disconnect("connector-1", "github");
+        const pending = result.current.disconnect("connector-1");
 
         state.user = "other";
         rerender();
@@ -156,7 +132,7 @@ describe("useConnectorActions: disconnect", () => {
 
         const { result } = renderHook(() => useConnectorActions());
 
-        await result.current.disconnect("connector-1", "github");
+        await result.current.disconnect("connector-1");
 
         expect(removeQueries).toHaveBeenCalledWith({ queryKey: ["develop", "owner"] });
     });
@@ -166,7 +142,7 @@ describe("useConnectorActions: disconnect", () => {
 
         const { result } = renderHook(() => useConnectorActions());
 
-        await result.current.disconnect("connector-1", "github");
+        await result.current.disconnect("connector-1");
 
         expect(removeQueries).toHaveBeenCalledWith({ queryKey: ["develop", "user"] });
         expect(removeQueries).toHaveBeenCalledWith({ queryKey: ["develop", "owner"] });

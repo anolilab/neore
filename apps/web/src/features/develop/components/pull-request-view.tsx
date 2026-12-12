@@ -17,12 +17,14 @@ import { codedDenial, pullDenialOf, rememberPullDenial, useDevelopGrant, useDeve
 import { useRequestNoun } from "../lib/use-request-noun";
 import ChecksTab from "./checks-tab";
 import CommitsTab from "./commits-tab";
+import { createDraftEditStore } from "./draft-edits";
 import type { ReadFailureStatus } from "./failure-notice";
 import FailureNotice from "./failure-notice";
 import FilesTab from "./files-tab";
 import GuideTab from "./guide-tab";
 import type { HostInfo } from "./host-info";
 import MergePanel from "./merge-panel";
+import { createNewCommentStore } from "./new-comment-session";
 import PullRequestActionsPanel from "./pull-request-actions-panel";
 import ReviewPanel from "./review-panel";
 import WorkOnPullRequest from "./work-on-pull-request";
@@ -36,6 +38,10 @@ const TAB_CAPABILITY: Record<DevelopTab, HostCapabilityKey> = {
     description: "pullRequest.description",
     files: "pullRequest.files",
     guide: "pullRequest.guide",
+};
+
+const createStores = () => {
+    return { draftEdits: createDraftEditStore(), newComments: createNewCommentStore() };
 };
 
 const PullRequestView = ({
@@ -74,6 +80,21 @@ const PullRequestView = ({
     const heldAt = pull.dataUpdatedAt;
     const remembered = pullDenialOf(owner, heldAt);
 
+    // A response that names the account it was read under is shown only to that account: the session the page holds can have moved on.
+    const foreign = pull.data?.status === "ok" && pull.data.readAs !== undefined && userId !== undefined && pull.data.readAs !== userId;
+    const refusedAccess = pull.data !== undefined && pull.data.status !== "ok" && !TRANSIENT.has(pull.data.status);
+    const denied = thrownDenial !== undefined || remembered !== undefined || foreign || refusedAccess;
+    // The text in progress in the Files tab (comments being written or edited) outlives a switch of tab and a new revision of the pull
+    // request, but not the account, the pull request, the access grant, or a denial of access: none of it is kept for the next one.
+    const scopeKey = `${owner}|${denied ? "denied" : "open"}`;
+    const [scope, setScope] = useState(() => {
+        return { key: scopeKey, stores: createStores() };
+    });
+
+    if (scope.key !== scopeKey) {
+        setScope({ key: scopeKey, stores: createStores() });
+    }
+
     useEffect(() => {
         if (thrownDenial !== undefined) {
             rememberPullDenial(owner, heldAt, thrownDenial);
@@ -87,9 +108,6 @@ const PullRequestView = ({
 
         return <FailureNotice label={host.label} status={thrownDenial ?? (remembered as "forbidden" | "signed_out")} />;
     }
-
-    // A response that names the account it was read under is shown only to that account: the session the page holds can have moved on.
-    const foreign = pull.data?.status === "ok" && pull.data.readAs !== undefined && userId !== undefined && pull.data.readAs !== userId;
 
     if (foreign) {
         return <FailureNotice label={host.label} status="host_error" />;
@@ -244,6 +262,7 @@ const PullRequestView = ({
                                 refreshing={pull.isFetching || pull.fetchStatus === "paused"}
                                 showDiff={isHostCapabilityAvailable(host.capabilities, "pullRequest.diff")}
                                 stale={refreshRefused || pull.isError}
+                                stores={scope.stores}
                             />
                         )}
                     </TabsContent>

@@ -42,33 +42,20 @@ const useConnectorActions = () => {
         }
     };
 
-    /**
-     * Whether the connector backs the host Develop reads from, going by the host a Develop view has read. With no host known, or no
-     * slug, it is taken to: what Develop cached is then dropped rather than kept past a grant that may be its own.
-     */
-    const backsDevelop = (connectorSlug: string | undefined, account: string | undefined): boolean => {
-        const hosts = queryClient
-            .getQueriesData<{ host?: { connectorSlug?: string } }>({ queryKey: [DEVELOP_QUERY_ROOT, account] })
-            .filter(([key]) => key[2] === "host")
-            .map(([, data]) => data?.host?.connectorSlug);
-
-        // A host read that is still pending, or failed with nothing to show, says nothing about its connector: it is taken to be this one.
-        return connectorSlug === undefined || hosts.length === 0 || hosts.includes(undefined) || hosts.includes(connectorSlug);
-    };
-
-    const disconnect = async (connectorId: string, connectorSlug?: string) => {
+    const disconnect = async (connectorId: string) => {
         // The account that asked: what is purged is that account's, whoever is signed in when the disconnect ends.
         const askedBy = userId;
 
         try {
-            const { ownerId, revoked } = await disconnectMutation.mutateAsync({ connectorId: connectorId as Id<"userConnectors"> });
+            const { backsDevelop, ownerId, revoked } = await disconnectMutation.mutateAsync({ connectorId: connectorId as Id<"userConnectors"> });
             // Lunora authenticated the disconnect as the connector's owner, which the session read may not name (it can be pending, or
             // have moved to another account): both are purged.
             const accounts = [...new Set([askedBy, ownerId].filter((account): account is string => account !== undefined))];
 
             // Develop caches the host's pulls per account for minutes; they must not outlive the grant. Only the connector Develop reads
-            // from owns them: another provider's disconnect leaves them, and what a mounted view keeps on screen, alone.
-            if (backsDevelop(connectorSlug, askedBy)) {
+            // from owns them, which the backend says (the page does not tell hosts apart): another provider's disconnect leaves them, and
+            // what a mounted view keeps on screen, alone.
+            if (backsDevelop) {
                 // Mounted lists keep their own copy of what they showed: ending the grant drops those too, at once, unless another account is
                 // on screen by now, whose connector this disconnect did not touch.
                 if (activeUser.current === undefined || accounts.includes(activeUser.current)) {

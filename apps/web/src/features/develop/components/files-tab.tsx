@@ -20,10 +20,12 @@ import { useReviewActions, useReviewDraft, useReviewThreads, useViewedFiles } fr
 import type { WriteResult } from "../lib/use-review-messages";
 import { useReviewMessages } from "../lib/use-review-messages";
 import DiffView from "./diff-view";
+import type { DraftEditStore } from "./draft-edits";
 import { createDraftEditStore, DraftEditsContext } from "./draft-edits";
 import type { ReadFailureStatus } from "./failure-notice";
 import FailureNotice from "./failure-notice";
 import NewCommentCard, { useNewComments } from "./new-comment-card";
+import type { NewCommentStore } from "./new-comment-session";
 import { createNewCommentStore, NewCommentsContext } from "./new-comment-session";
 import type { DraftCommentEntry } from "./review-diff";
 import ReviewDiff, { DraftComment } from "./review-diff";
@@ -748,15 +750,33 @@ const FilesTabContent = ({
     );
 };
 
+/** The stores a files list keeps its text in progress in: the pending comments being edited and the new comments being written. */
+export interface FilesTabStores {
+    draftEdits: DraftEditStore;
+    newComments: NewCommentStore;
+}
+
+const createFilesTabStores = (): FilesTabStores => {
+    return { draftEdits: createDraftEditStore(), newComments: createNewCommentStore() };
+};
+
+type FilesTabProps = Omit<ComponentProps<typeof FilesTabContent>, "newCommentStore"> & {
+    /**
+     * Kept by the owner of the tabs, so that leaving the Files tab and coming back finds the text in progress: without them the tab
+     * keeps its own, which go with it.
+     */
+    stores?: FilesTabStores;
+};
+
 /**
  * The pending comments being edited and the new comments being written are kept above the list: a push can move a card to another
  * place in it (under its line, or apart as an earlier revision's), or drop the file's diff, which mounts the card again or removes it: the
  * text in progress (and a save under way and its result) is read from here. They belong to one account and pull request, so another
  * one starts with none.
  */
-const FilesTabScope = (props: Omit<ComponentProps<typeof FilesTabContent>, "newCommentStore">) => {
-    const [draftEdits] = useState(createDraftEditStore);
-    const [newComments] = useState(createNewCommentStore);
+const FilesTabScope = ({ stores, ...props }: FilesTabProps) => {
+    const [own] = useState(createFilesTabStores);
+    const { draftEdits, newComments } = stores ?? own;
 
     return (
         <DraftEditsContext value={draftEdits}>
@@ -767,7 +787,7 @@ const FilesTabScope = (props: Omit<ComponentProps<typeof FilesTabContent>, "newC
     );
 };
 
-const FilesTab = ({ address, ...props }: Omit<ComponentProps<typeof FilesTabContent>, "newCommentStore">) => {
+const FilesTab = ({ address, ...props }: FilesTabProps) => {
     const userId = useDevelopUser();
 
     return <FilesTabScope address={address} key={JSON.stringify([userId, address])} {...props} />;
