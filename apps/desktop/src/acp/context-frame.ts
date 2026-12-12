@@ -45,10 +45,16 @@ export const frameContext = (context: string, tokens: () => string = newToken): 
 
 /** The most guidance a send carries, in UTF-8 bytes: the cap the backend and the core enforce (`HOST_CONTEXT_MAX_BYTES`). */
 const HOST_CONTEXT_MAX_BYTES = 64 * 1024;
-/** The longest a frame can be in UTF-16 units: the guidance at its cap (a unit is at least a byte) plus the preamble and the fence. */
-const MAX_FRAME_CHARS = HOST_CONTEXT_MAX_BYTES + 2048;
-/** The longest the header (preamble and opening fence) is: its fixed lines plus a token; a longer start is not one. */
-const MAX_HEADER_CHARS = 2048;
+const TOKEN_LENGTH = 24;
+/** Stands for the token while the header's fixed layout is worked out: it is in no line of the preamble. */
+const MARK = "\u{1}".repeat(TOKEN_LENGTH);
+const TEMPLATE = preamble(MARK);
+/** Where the token starts in a header, and how long a header is: both fixed, since a token has one length. */
+const TOKEN_AT = TEMPLATE.indexOf(MARK);
+const HEADER_LENGTH = TEMPLATE.length + FENCE_OPEN.length + TOKEN_LENGTH + 1;
+
+/** Told how many characters a search or a check of the filter looked at, for a test to count the work. */
+export type Examined = (characters: number) => void;
 
 /** How much of the end of `text` could be the start of `FIRST_LINE`: the longest suffix that is a proper prefix of it. */
 const startOfFirstLine = (text: string): number => {
@@ -78,37 +84,52 @@ interface OpenFrame {
 }
 
 /**
- * The header the text starts with, `"maybe"` while it may still arrive, `"no"` when it is not one. Only the start of the text is looked
- * at (the longest a header is), so a text that holds the first line many times costs each time the same bounded look.
+ * The header the text starts with, `"maybe"` while it may still arrive, `"no"` when it is not one. A header has one length and its
+ * token one place, so the look is at most a header long, however long the text is and however often it holds the first line.
  */
-const headerOf = (text: string): "maybe" | "no" | OpenFrame => {
-    const head = text.length > MAX_HEADER_CHARS ? text.slice(0, MAX_HEADER_CHARS) : text;
-    const open = head.indexOf(FENCE_OPEN);
-    const tokenEnd = open === -1 ? -1 : head.indexOf("\n", open + FENCE_OPEN.length);
+const headerOf = (text: string, examined: Examined | undefined): "maybe" | "no" | OpenFrame => {
+    examined?.(Math.min(text.length, HEADER_LENGTH));
 
-    if (tokenEnd === -1) {
-        return text.length > MAX_HEADER_CHARS ? "no" : "maybe";
+    if (text.length < TOKEN_AT + TOKEN_LENGTH) {
+        const known = Math.min(text.length, TOKEN_AT);
+
+        return text.slice(0, known) === TEMPLATE.slice(0, known) ? "maybe" : "no";
     }
 
-    const token = head.slice(open + FENCE_OPEN.length, tokenEnd);
+    const token = text.slice(TOKEN_AT, TOKEN_AT + TOKEN_LENGTH);
+
+    if (!TOKEN_SHAPE.test(token)) {
+        return "no";
+    }
+
     const header = `${preamble(token)}${FENCE_OPEN}${token}\n`;
 
-    return TOKEN_SHAPE.test(token) && text.startsWith(header) ? { close: `\nEND ${token}`, floor: header.length, from: header.length, token } : "no";
+    if (text.length < header.length) {
+        return header.startsWith(text) ? "maybe" : "no";
+    }
+
+    return text.startsWith(header) ? { close: `\nEND ${token}`, floor: header.length, from: header.length, token } : "no";
 };
 
 /**
  * Where a frame whose header is `open` ends in `buffer` (the offset after its closing line), `"reject"` when it cannot be one of ours
- * (its guidance holds its own token, is longer than a send carries, in bytes as the sender counts them, or the line does not close it
- * within the size a frame has), `"wait"` while the closing line may still come.
+ * (its guidance holds its own token, is longer than a send carries, in bytes as the sender counts them, or no closing line comes
+ * within that), `"wait"` while the closing line may still come. The search covers no more than a frame can be long, whatever follows.
  */
-const closing = (buffer: string, open: OpenFrame): "reject" | "wait" | number => {
-    const end = buffer.indexOf(open.close, open.from);
+const closing = (buffer: string, open: OpenFrame, examined: Examined | undefined): "reject" | "wait" | number => {
+    const limit = open.floor + HOST_CONTEXT_MAX_BYTES + open.close.length;
+    const window = buffer.length > limit ? buffer.slice(0, limit) : buffer;
+    const end = window.indexOf(open.close, open.from);
+
+    examined?.(Math.max(0, window.length - open.from));
 
     if (end === -1) {
-        return buffer.length > MAX_FRAME_CHARS ? "reject" : "wait";
+        return buffer.length >= limit ? "reject" : "wait";
     }
 
     const guidance = buffer.slice(open.floor, end);
+
+    examined?.(guidance.length);
 
     return guidance.includes(open.token) || Buffer.byteLength(guidance) > HOST_CONTEXT_MAX_BYTES ? "reject" : end + open.close.length;
 };
@@ -131,6 +152,9 @@ export class FrameFilter {
 
     /** Set once `held` starts with a valid header. */
     private open: OpenFrame | undefined;
+
+    /** `examined`, when given, is told what the filter looks at: a test's way to see that it does not grow with the text around a candidate. */
+    public constructor(private readonly examined?: Examined) {}
 
     /** The next piece; returns what is certain not to be part of a frame. */
     public feed(chunk: string): string {
@@ -188,7 +212,7 @@ export class FrameFilter {
         }
 
         const candidate = buffer.slice(start);
-        const header = headerOf(candidate);
+        const header = headerOf(candidate, this.examined);
 
         if (header === "maybe") {
             this.held = final ? "" : candidate;
@@ -212,7 +236,7 @@ export class FrameFilter {
      */
     private settleOpen(buffer: string, final: boolean): Step {
         const open = this.open as OpenFrame;
-        const closed = closing(buffer, open);
+        const closed = closing(buffer, open, this.examined);
 
         if (typeof closed === "number") {
             this.open = undefined;
@@ -234,8 +258,8 @@ export class FrameFilter {
 }
 
 /** `text` without the frames in it, as {@link FrameFilter} takes them out of text that arrives whole. */
-export const withoutFramedContext = (text: string): string => {
-    const filter = new FrameFilter();
+export const withoutFramedContext = (text: string, examined?: Examined): string => {
+    const filter = new FrameFilter(examined);
 
     return filter.feed(text) + filter.end();
 };

@@ -106,9 +106,10 @@ pub struct DeviceState {
     /// Bumped by every pairing (a re-pair of the same device included) and every unpair, under the save lock. What the person
     /// confirmed while one pairing was in force carries it, so a confirmation is never applied under another.
     pairing_epoch: AtomicU64,
-    /// Bumped, under the save lock, by every pairing and unpair and by every change of a guidance switch (the computer's or a
-    /// server's), so a call remembers it when it is prepared and sees at dispatch that the consent it was judged under is gone.
-    guidance_epoch: AtomicU64,
+    /// One counter per target of guidance (`""`: this computer, else a server's device id), bumped, under the save lock and once the
+    /// change is saved, when that target's switch changes. With `pairing_epoch` it is what a call remembers when it is prepared, so it
+    /// sees at dispatch that the consent it was judged under is gone, and a change of another target's does not refuse it.
+    consent_epochs: Mutex<HashMap<String, u64>>,
     prompts: Arc<Prompts>,
     settings: Mutex<Settings>,
     settings_path: PathBuf,
@@ -185,7 +186,7 @@ impl DeviceState {
             save_lock: Mutex::default(),
             generation: AtomicU64::new(0),
             pairing_epoch: AtomicU64::new(0),
-            guidance_epoch: AtomicU64::new(0),
+            consent_epochs: Mutex::default(),
             nonces: Mutex::new(NonceSet::persisted(
                 &data_dir.join("device-nonces.json"),
                 now_ms(),
@@ -251,6 +252,17 @@ impl DeviceState {
         bump: bool,
         change: impl FnOnce(&mut Settings) -> Result<T, String>,
     ) -> Result<T, String> {
+        self.change_settings_committed(bump, change, |_| {})
+    }
+
+    /// [`Self::change_settings_counted`], running `committed` with the change's value once it is saved, still under the lock: what
+    /// must move only when the settings did (the epochs) is not moved by a change that fails.
+    fn change_settings_committed<T>(
+        &self,
+        bump: bool,
+        change: impl FnOnce(&mut Settings) -> Result<T, String>,
+        committed: impl FnOnce(&T),
+    ) -> Result<T, String> {
         let _guard = self.save_lock.lock().unwrap();
         let mut settings = self.settings();
         let value = change(&mut settings)?;
@@ -260,6 +272,8 @@ impl DeviceState {
         if bump {
             self.generation.fetch_add(1, Ordering::SeqCst);
         }
+
+        committed(&value);
 
         Ok(value)
     }
@@ -381,34 +395,38 @@ impl DeviceState {
         }
 
         // Counted: a call approved under the previous pairing must not run under this one.
-        self.change_settings_counted(true, |settings| {
-            // The servers belong to the pairing that registered them; another device id cannot speak for them.
-            if settings
-                .pairing
-                .as_ref()
-                .is_none_or(|current| current.device_id != device_id)
-            {
-                settings.hosts.clear();
-            }
+        self.change_settings_committed(
+            true,
+            |settings| {
+                // The servers belong to the pairing that registered them; another device id cannot speak for them.
+                if settings
+                    .pairing
+                    .as_ref()
+                    .is_none_or(|current| current.device_id != device_id)
+                {
+                    settings.hosts.clear();
+                }
 
-            settings.pairing = Some(Pairing {
-                account_label,
-                device_id: device_id.to_owned(),
-                secret: secret.to_owned(),
-            });
-            settings.allow_rules.clear();
-            self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
-            self.guidance_epoch.fetch_add(1, Ordering::SeqCst);
-            // Consent to send an account's skills and rules to local agents is that account's: a new pairing asks again, for
-            // this computer and for the servers it keeps (a re-pair of the same device keeps them).
-            settings.acp_context = false;
+                settings.pairing = Some(Pairing {
+                    account_label,
+                    device_id: device_id.to_owned(),
+                    secret: secret.to_owned(),
+                });
+                settings.allow_rules.clear();
+                // Consent to send an account's skills and rules to local agents is that account's: a new pairing asks again, for
+                // this computer and for the servers it keeps (a re-pair of the same device keeps them).
+                settings.acp_context = false;
 
-            for host in &mut settings.hosts {
-                host.acp_context = false;
-            }
+                for host in &mut settings.hosts {
+                    host.acp_context = false;
+                }
 
-            Ok(())
-        })?;
+                Ok(())
+            },
+            |()| {
+                self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
+            },
+        )?;
         self.drop_stale_connections();
         // The window shows the switch off, and the site sends its manifest again.
         self.emit(Event::Changed);
@@ -430,9 +448,27 @@ impl DeviceState {
         }
     }
 
-    /// The epoch of the guidance consent as saved now. A call prepared under an older one was judged under consent that has gone.
-    pub fn guidance_epoch(&self) -> u64 {
-        self.guidance_epoch.load(Ordering::SeqCst)
+    /// The epoch of the guidance consent for this computer (`None`) or one of its servers, as saved now: the pairing's and the
+    /// target's own. A call prepared under an older one was judged under consent that has gone; another target's change is not one.
+    pub fn guidance_epoch(&self, target: Option<&str>) -> u64 {
+        let own = self
+            .consent_epochs
+            .lock()
+            .unwrap()
+            .get(target.unwrap_or(""))
+            .copied()
+            .unwrap_or(0);
+
+        self.pairing_epoch.load(Ordering::SeqCst) + own
+    }
+
+    /// Moves the epoch of every target whose switch changed. Called once the change is saved, under the save lock.
+    fn consent_changed(&self, targets: &[String]) {
+        let mut epochs = self.consent_epochs.lock().unwrap();
+
+        for target in targets {
+            *epochs.entry(target.clone()).or_insert(0) += 1;
+        }
     }
 
     pub fn settings_view(&self) -> SettingsView {
@@ -547,8 +583,11 @@ impl DeviceState {
     pub fn settings_update(&self, update: SettingsUpdate) -> Result<SettingsView, String> {
         // Filled by the change below and acted on once it is saved: a save that fails deletes nothing.
         let mut wipe: Vec<String> = Vec::new();
+        let unpair = update.unpair;
 
-        self.change_settings_counted(true, |settings| {
+        self.change_settings_committed(
+            true,
+            |settings| {
             // Guidance confirmed in the window while one pairing was in force is not switched on under another: the update
             // names the epoch the window read before it asked, and a pairing or unpair since has moved it.
             let enabling = update.acp_context == Some(true)
@@ -628,15 +667,18 @@ impl DeviceState {
                 settings.hosts.clear();
                 settings.allow_rules.clear();
                 settings.acp_context = false;
-                self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
             }
 
-            if consent_of(settings) != consent_before {
-                self.guidance_epoch.fetch_add(1, Ordering::SeqCst);
-            }
+            Ok(consent_changes(&consent_before, &consent_of(settings)))
+            },
+            |changed| {
+                if unpair {
+                    self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
+                }
 
-            Ok(())
-        })?;
+                self.consent_changed(changed);
+            },
+        )?;
         self.mcp.forget(&wipe);
         self.drop_stale_connections();
 
@@ -1520,6 +1562,38 @@ fn consent_of(settings: &Settings) -> (bool, Vec<(String, bool)>) {
             .map(|host| (host.device_id.clone(), host.acp_context))
             .collect(),
     )
+}
+
+/// The targets whose guidance switch differs between two snapshots: `""` for this computer, else a server's device id.
+fn consent_changes(
+    before: &(bool, Vec<(String, bool)>),
+    after: &(bool, Vec<(String, bool)>),
+) -> Vec<String> {
+    let mut changed = Vec::new();
+
+    if before.0 != after.0 {
+        changed.push(String::new());
+    }
+
+    for (device_id, on) in &after.1 {
+        let was = before
+            .1
+            .iter()
+            .find(|(id, _)| id == device_id)
+            .map(|(_, on)| *on);
+
+        if was != Some(*on) {
+            changed.push(device_id.clone());
+        }
+    }
+
+    for (device_id, _) in &before.1 {
+        if !after.1.iter().any(|(id, _)| id == device_id) {
+            changed.push(device_id.clone());
+        }
+    }
+
+    changed
 }
 
 /// Validates a new folder list: existing folders, canonical, never a filesystem root
@@ -3169,7 +3243,7 @@ mod tests {
             }),
         ));
         let epoch_before = state.settings_view().pairing_epoch;
-        let guidance_before = state.guidance_epoch();
+        let guidance_before = state.guidance_epoch(None);
         let input = json!({ "path": "a.txt" });
         let settings = state.settings();
         let old = settings.pairing.clone().unwrap();
@@ -3193,7 +3267,7 @@ mod tests {
         // A confirmation read before this pairing is not good for it, though the device is the same.
         assert!(state.settings_view().pairing_epoch > epoch_before);
         // A call prepared before the pairing is judged under consent that has gone, though the device is the same.
-        assert!(state.guidance_epoch() > guidance_before);
+        assert!(state.guidance_epoch(None) > guidance_before);
         // The same device keeps its servers, and each is asked again too; the window and the site are told.
         assert_eq!(state.settings().hosts.len(), 1);
         assert!(!state.settings().hosts[0].acp_context);
@@ -3244,26 +3318,52 @@ mod tests {
                 .settings_update(serde_json::from_value(json!({ "acpContext": on })).unwrap())
                 .unwrap();
         };
-        let start = state.guidance_epoch();
+        let start = state.guidance_epoch(None);
 
         set(true);
-        let on = state.guidance_epoch();
+        let on = state.guidance_epoch(None);
         assert!(on > start);
 
         // The same value again is no change.
         set(true);
-        assert_eq!(state.guidance_epoch(), on);
+        assert_eq!(state.guidance_epoch(None), on);
 
         set(false);
         set(true);
-        assert!(state.guidance_epoch() > on + 1);
+        assert!(state.guidance_epoch(None) > on + 1);
 
-        let before_unpair = state.guidance_epoch();
+        let before_unpair = state.guidance_epoch(None);
 
         state
             .settings_update(serde_json::from_value(json!({ "unpair": true })).unwrap())
             .unwrap();
-        assert!(state.guidance_epoch() > before_unpair);
+        assert!(state.guidance_epoch(None) > before_unpair);
+    }
+
+    /// A change that cannot be saved moves nothing: the epochs a prepared call carries stay valid, and the settings stay as they were.
+    #[test]
+    fn a_failed_save_leaves_the_epochs_as_they_were() {
+        let (state, _dir, _) = paired_state_as("epoch-failed-save", "dev-epoch-failed-save");
+        let (pairing, guidance) = (
+            state.settings_view().pairing_epoch,
+            state.guidance_epoch(None),
+        );
+
+        // The settings file's place is taken by a folder, so the save cannot be made.
+        std::fs::remove_file(&state.settings_path).unwrap();
+        std::fs::create_dir(&state.settings_path).unwrap();
+
+        assert!(state
+            .settings_update(serde_json::from_value(json!({ "acpContext": true })).unwrap())
+            .is_err());
+        assert!(state
+            .settings_update(serde_json::from_value(json!({ "unpair": true })).unwrap())
+            .is_err());
+
+        assert_eq!(state.settings_view().pairing_epoch, pairing);
+        assert_eq!(state.guidance_epoch(None), guidance);
+        assert!(!state.acp_context_allowed(None));
+        assert!(state.settings().pairing.is_some());
     }
 
     /// What the person confirmed while one pairing was in force is not applied under another: an update that switches guidance on

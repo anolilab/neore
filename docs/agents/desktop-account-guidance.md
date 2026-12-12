@@ -16,8 +16,8 @@ can close the frame. The same shape is what an import accepts.
 - The only copy on disk is the held send's signed envelope, gone once the command is acted on. A call whose first outcome is known is
   answered from its receipt before the core's fresh refusal: the switch judges new work only.
 - Two counters in the core: `pairingEpoch` (moves with every pairing, a re-pair of the same device included, and every unpair) is what a
-  confirmation in the window is given under, so it is never applied under another pairing; `guidanceEpoch` (the same, and every change of
-  a guidance switch) is what a prepared call carries, so a call whose receipt write stalled across an off and on again, a pairing or an
+  confirmation in the window is given under, so it is never applied under another pairing; `guidanceEpoch` (the pairing's, plus a count of
+  the call's own target: this computer or that server) is what a prepared call carries, so a call whose receipt write stalled across an off and on again, a pairing or an
   unpair is dropped at dispatch with `context_off`.
 - Pairing and unpair go through one chain (`exclusive` in `device/index.ts`): an unpair that started draining cannot clear the pairing
   that lands meanwhile, and a switch that is being turned on waits for both. While an unpair runs, `contextAllowed` refuses every guided

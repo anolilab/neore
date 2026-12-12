@@ -992,19 +992,93 @@ describe("coding agents on a server", () => {
             }
         });
 
-        it("drops a guided send at dispatch when the consent it was prepared under has changed, though the switch is on", async () => {
-            setSwitches(true, false);
-            core.guidanceEpoch.mockReturnValue(4);
-            // Prepared under epoch 3; the switch went off and on again, or the computer was paired again, while its receipt was written.
-            core.acpPrepare.mockReturnValue(send({ callId: "stale", deviceId: "desk-1", guidanceEpoch: 3, server: null }));
-            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
-            expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "context_off");
-            expect(turnEnds()).toEqual([]);
+        it("drops a guided send at dispatch when its own target's consent changed since it was prepared, and not for another target's", async () => {
+            setSwitches(true, true);
+            // The computer's consent is at epoch 3 and the server's moved to 9 (its switch went off and on, or the computer was paired again).
+            core.guidanceEpoch.mockImplementation((deviceId?: string) => (deviceId === undefined ? 3 : 9));
 
-            // Prepared under the epoch that is current, it is taken as ever.
-            core.acpPrepare.mockReturnValue(send({ callId: "current", deviceId: "desk-1", guidanceEpoch: 4, server: null }));
+            // The computer's send was prepared under 3: the server's change does not refuse it.
+            core.acpPrepare.mockReturnValue(send({ callId: "computer-current", deviceId: "desk-1", guidanceEpoch: 3, server: null }));
             await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
             expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "accepted");
+
+            // The server's send was prepared under 2: its own consent has moved since, so it is dropped though its switch is on.
+            core.acpPrepare.mockReturnValue(send({ callId: "server-stale", deviceId: "srv-1", guidanceEpoch: 2, server: "build-box" }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+            expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "context_off");
+            expect(core.guidanceEpoch).toHaveBeenCalledWith("srv-1");
+
+            // Prepared under the epoch that is current for the server, it is taken as ever.
+            core.acpPrepare.mockReturnValue(send({ callId: "server-current", deviceId: "srv-1", guidanceEpoch: 9, server: "build-box" }));
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: HELD_ENVELOPE, signature: ACP_SIGNATURE });
+            expect(core.acpSign).toHaveBeenLastCalledWith(HELD_ENVELOPE, ACP_SIGNATURE, "accepted");
+        });
+
+        it("does not switch guidance on before the startup recovery of the command log has finished, so a held message is not delivered", async () => {
+            const { HostPoster } = await import("../acp/ingest");
+            const replayed: { events: { kind: string; reason?: string }[]; turnId?: string }[] = [];
+
+            vi.stubGlobal(
+                "fetch",
+                vi.fn(async (_url: unknown, init?: { body?: string }) => {
+                    const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+
+                    replayed.push(JSON.parse(payload) as (typeof replayed)[number]);
+
+                    return Response.json({ ended: false, next: 0, threadId: "thread-1" });
+                }),
+            );
+            // The last run left a guided message held in the command log, received but not acted on.
+            const firstFolder = fake.userData;
+
+            fake.userData = mkdtempSync(path.join(tmpdir(), "neore-device-index-"));
+            rmSync(firstFolder, { force: true, recursive: true });
+
+            const envelope = JSON.stringify({ callId: "c2", input: { context: "GUIDANCE", sessionId: "s2", text: "go", turnId: "t2" }, threadId: "thread-2", tool: "acp_send" });
+
+            writeFileSync(path.join(fake.userData, "acp-host-receipts.json"), JSON.stringify({ receipts: [["c2", Date.now() + 60_000, null, envelope, "sig"]] }));
+            core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "dev1", platform: "macos" }));
+            core.acpPrepare.mockReturnValue(
+                JSON.stringify({
+                    callId: "c2",
+                    command: { context: "GUIDANCE", kind: "send", sessionId: "s2", text: "go", turnId: "t2" },
+                    expiresAt: Date.now() + 60_000,
+                    refusal: null,
+                }),
+            );
+
+            // The recovery has not finished: the read of what the last run left running waits.
+            let release!: () => void;
+            const waiting = new Promise<[]>((resolve) => {
+                release = () => resolve([]);
+            });
+            const read = vi.spyOn(HostPoster.prototype, "readLeftovers").mockReturnValue(waiting);
+
+            try {
+                fake.handlers.clear();
+                fake.windows.length = 0;
+                registerDeviceIpc(options);
+                invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+                core.settingsUpdate.mockReturnValue(JSON.stringify({ acpContext: true, hosts: [], paired: true, roots: [] }));
+
+                const enabling = invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: true }) as Promise<unknown>;
+
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 0);
+                });
+                // Not switched on, and the held message not replayed, while the recovery waits.
+                expect(core.settingsUpdate).not.toHaveBeenCalled();
+                expect(replayed).toEqual([]);
+
+                release();
+                await enabling;
+                // The held message was dealt with by the recovery before the switch went on: it was ended, not delivered to an agent.
+                await vi.waitFor(() => expect(replayed.find((post) => post.turnId === "t2")?.events).toEqual([{ kind: "turn_end", reason: "interrupted" }]));
+                expect(core.settingsUpdate).toHaveBeenCalledTimes(1);
+                expect(core.hostAgentStart).not.toHaveBeenCalled();
+            } finally {
+                read.mockRestore();
+            }
         });
 
         it("refuses a new guided message while an unpair is draining, never handing it to an agent, and takes one again after", async () => {

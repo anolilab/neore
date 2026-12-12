@@ -212,9 +212,11 @@ impl DeviceState {
     /// Step 1: checks the call and the command in it. A command Rust will not allow comes back as `refusal`, to be
     /// signed by step 3; a call that is not valid at all (signature, device, expiry) is an `Err` and gets no result.
     pub fn acp_prepare(&self, signed: &Signed) -> Result<AcpPrepared, String> {
-        // Read first: a switch that changes while the command is judged leaves the call with the older epoch, which fails safe.
-        let guidance_epoch = self.guidance_epoch();
         let (call, signer) = self.verified_acp_call(signed)?;
+        // Read before the command is judged: a switch that changes meanwhile leaves the call with the older epoch, which fails safe.
+        // The epoch is that of the target the call is for, this computer or the server it names.
+        let guidance_epoch =
+            self.guidance_epoch(signer.host.as_ref().map(|host| host.device_id.as_str()));
         let (command, refusal) = match self.acp_command(&call, signer.host.as_ref()) {
             Ok(command) => (Some(command), None),
             Err(reason) => (None, Some(reason)),
@@ -1255,7 +1257,7 @@ mod tests {
         let signed = call("acp_send", send_input(json!("guidance")));
         let first = state.acp_prepare(&signed).unwrap();
 
-        assert_eq!(first.guidance_epoch, state.guidance_epoch());
+        assert_eq!(first.guidance_epoch, state.guidance_epoch(None));
 
         // Off and on again: the same switch value, a new epoch. A call prepared before it can tell at dispatch.
         for on in [false, true] {
@@ -1268,7 +1270,7 @@ mod tests {
 
         assert!(again.guidance_epoch > first.guidance_epoch);
         assert!(again.command.is_some());
-        assert_eq!(again.guidance_epoch, state.guidance_epoch());
+        assert_eq!(again.guidance_epoch, state.guidance_epoch(None));
     }
 
     #[test]

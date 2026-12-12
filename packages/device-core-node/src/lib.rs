@@ -685,11 +685,12 @@ impl DeviceCore {
         self.state.acp_context_allowed(device_id.as_deref())
     }
 
-    /// The epoch of the guidance consent as saved now: it moves with every pairing, unpair and change of a guidance switch.
-    /// A prepared call carries the one it was judged under (`acpPrepare`), and is dropped at dispatch if this is another.
+    /// The epoch of the guidance consent for this computer (no id) or the named server, as saved now: it moves with every pairing
+    /// and unpair and with a change of that target's own switch, not another's. A prepared call carries the one it was judged
+    /// under (`acpPrepare`), and is dropped at dispatch if this is another.
     #[napi]
-    pub fn guidance_epoch(&self) -> f64 {
-        self.state.guidance_epoch() as f64
+    pub fn guidance_epoch(&self, device_id: Option<String>) -> f64 {
+        self.state.guidance_epoch(device_id.as_deref()) as f64
     }
 
     /// Applies a `SettingsUpdate` (JSON). Validation is in Rust.

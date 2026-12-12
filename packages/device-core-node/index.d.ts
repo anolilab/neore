@@ -111,10 +111,11 @@ export declare class DeviceCore {
    */
   acpContextAllowed(deviceId?: string | undefined | null): boolean
   /**
-   * The epoch of the guidance consent as saved now: it moves with every pairing, unpair and change of a guidance switch.
-   * A prepared call carries the one it was judged under (`acpPrepare`), and is dropped at dispatch if this is another.
+   * The epoch of the guidance consent for this computer (no id) or the named server, as saved now: it moves with every pairing
+   * and unpair and with a change of that target's own switch, not another's. A prepared call carries the one it was judged
+   * under (`acpPrepare`), and is dropped at dispatch if this is another.
    */
-  guidanceEpoch(): number
+  guidanceEpoch(deviceId?: string | undefined | null): number
   /** Applies a `SettingsUpdate` (JSON). Validation is in Rust. */
   settingsUpdate(update: string): string
   /** The registered coding agents and the names of their environment variables, never the values (JSON). */

@@ -768,12 +768,19 @@ mod tests {
         assert!(!state.acp_context_allowed(Some(host)));
         assert!(!state.acp_context_allowed(Some("not-a-server")));
 
+        // Each target has an epoch of its own: the server's switch moves the server's and not the computer's.
+        let (computer_epoch, server_epoch) =
+            (state.guidance_epoch(None), state.guidance_epoch(Some(host)));
+
         state
             .settings_update(
                 serde_json::from_value(json!({ "host": { "deviceId": host, "acpContext": true } }))
                     .unwrap(),
             )
             .unwrap();
+
+        assert_eq!(state.guidance_epoch(None), computer_epoch);
+        assert!(state.guidance_epoch(Some(host)) > server_epoch);
 
         let prepared = send(HOST_SECRET, host);
 
@@ -785,9 +792,16 @@ mod tests {
         assert!(state.acp_context_allowed(Some(host)));
 
         // And the server's switch needs nothing of the computer's: with the computer's off, the server still takes it.
+        let (computer_epoch, server_epoch) =
+            (state.guidance_epoch(None), state.guidance_epoch(Some(host)));
+
         state
             .settings_update(serde_json::from_value(json!({ "acpContext": false })).unwrap())
             .unwrap();
+
+        // The computer's switch moves the computer's epoch, and a call for the server is not refused for it.
+        assert!(state.guidance_epoch(None) > computer_epoch);
+        assert_eq!(state.guidance_epoch(Some(host)), server_epoch);
 
         assert!(matches!(
             send(HOST_SECRET, host).command,

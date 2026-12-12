@@ -548,10 +548,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /**
      * Whether guidance may still go with a call: the switch is on, and the consent it was prepared under has not changed since (an off and
-     * on again, a pairing or an unpair while its receipt was written is a new consent, which the call was not judged under).
+     * on again of its own target, a pairing or an unpair while its receipt was written is a new consent, which the call was not judged
+     * under; another target's switch is not).
      */
     const guidanceStillAllowed = (call: AppliedCall): boolean =>
-        contextAllowed(call.deviceId) && (call.guidanceEpoch === undefined || requireCore().guidanceEpoch() === call.guidanceEpoch);
+        contextAllowed(call.deviceId) && (call.guidanceEpoch === undefined || requireCore().guidanceEpoch(call.deviceId) === call.guidanceEpoch);
 
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */
     const applyCommand = (command: AcpCommand, call: AppliedCall): "accepted" | Promise<"accepted"> | typeof HELD => {
@@ -683,9 +684,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         await requireServers().recover(await serversRead);
     };
 
-    if (state.core !== undefined) {
-        recoverFromRestart(state.core);
-    }
+    // What the start found left over (the command log, the turns running) is dealt with before guidance can be switched on: a held message
+    // replayed under a switch turned on meanwhile would be delivered.
+    const recovery: Promise<void> | undefined = state.core === undefined ? undefined : recoverFromRestart(state.core);
 
     const reap = setInterval(() => {
         state.transport?.reapIdleServers();
@@ -961,9 +962,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // written is written again first, and the check and the switch run in turn with the pairings, an unpair and the other switches.
         const enable = async (): Promise<SettingsView> => {
             try {
+                await recovery;
                 await state.commands?.settleRevocations();
             } catch (error) {
-                throw new Error(`guidance stays off until a message that was withdrawn is removed from the command log: ${(error as Error).message}`, { cause: error });
+                throw new Error(`guidance stays off until the command log has been recovered and a message that was withdrawn is removed from it: ${(error as Error).message}`, {
+                    cause: error,
+                });
             }
 
             return await apply();

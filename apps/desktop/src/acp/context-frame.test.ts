@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import type { Examined } from "./context-frame";
 import { frameContext, FrameFilter, withoutFramedContext } from "./context-frame";
 import { promptParams } from "./protocol";
 
@@ -106,8 +107,8 @@ const CLOSING_LINE = /\nEND [0-9a-f]+$/u;
 const FIRST = "The block below is guidance from the person's own account: their rule files and skills, kept in the Neore app.";
 
 /** What the filter keeps of `pieces`, pushed one after the other and then ended. */
-const filtered = (pieces: string[]): string => {
-    const filter = new FrameFilter();
+const filtered = (pieces: string[], examined?: Examined): string => {
+    const filter = new FrameFilter(examined);
 
     return pieces.map((piece) => filter.feed(piece)).join("") + filter.end();
 };
@@ -186,17 +187,41 @@ describe("a frame an agent replays as the person's words", () => {
         expect(filtered([text.slice(0, unclosed.length + 20), text.slice(unclosed.length + 20)])).toBe(expected);
     });
 
-    it("looks at the start of a candidate only, so a text that holds the first line over and over costs no more for each", () => {
-        const repeated = `${FIRST}\n`.repeat(20_000);
-        const withFence = `${FIRST}\n\nBEGIN not-a-token\n`.repeat(3000);
-        const started = performance.now();
+    it("looks at a header's length for each candidate, so the work grows with the text and not with the text after each candidate", () => {
+        const examined = (lines: number, cut?: number): number => {
+            let total = 0;
+            const count: Examined = (characters) => {
+                total += characters;
+            };
+            const text = `${FIRST}\n`.repeat(lines);
+            const kept = cut === undefined ? withoutFramedContext(text, count) : filtered(Array.from({ length: Math.ceil(text.length / cut) }, (_, index) => text.slice(index * cut, (index + 1) * cut)), count);
 
-        expect(withoutFramedContext(repeated)).toBe(repeated);
-        expect(withoutFramedContext(withFence)).toBe(withFence);
-        const pieces = Array.from({ length: Math.ceil(repeated.length / 1000) }, (_, index) => repeated.slice(index * 1000, (index + 1) * 1000));
+            expect(kept).toBe(text);
 
-        expect(filtered(pieces)).toBe(repeated);
-        expect(performance.now() - started).toBeLessThan(3000);
+            return total;
+        };
+
+        // Doubling the text doubles the work (a quadratic scan would quadruple it), in one piece and in many.
+        expect(examined(4000) / examined(2000)).toBeLessThan(2.2);
+        expect(examined(4000, 1000) / examined(2000, 1000)).toBeLessThan(2.2);
+        // And no candidate costs more than a header: the text holds one per line.
+        expect(examined(4000)).toBeLessThan(4000 * 1000);
+    });
+
+    it("searches for a closing line no further than a frame can reach, however many candidates have none", () => {
+        const unclosed = frameContext("x", () => TOKEN).replace(CLOSING_LINE, "");
+        let total = 0;
+        const candidates = 1500;
+        const text = `${unclosed}\n`.repeat(candidates);
+
+        expect(
+            withoutFramedContext(text, (characters) => {
+                total += characters;
+            }),
+        ).toBe(text);
+        // Each candidate looked through at most the guidance a send carries (64 KiB) and its own fence, not through all the text after it.
+        expect(total).toBeLessThan(candidates * (64 * 1024 + 2000));
+        expect(text.length * candidates).toBeGreaterThan(total * 2);
     });
 
     it("takes a frame only with a token of the exact shape, and only when its guidance does not hold that token", () => {
