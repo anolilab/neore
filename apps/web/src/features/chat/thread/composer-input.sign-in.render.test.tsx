@@ -1730,6 +1730,33 @@ describe("ComposerInput send and next thread", () => {
         expect(harness.navigate).not.toHaveBeenCalled();
     });
 
+    it("does not advance when a follow-up was queued before the first send was acknowledged", async () => {
+        const send = deferredSend();
+
+        harness.sendMessage.mockReturnValueOnce(send.promise as never);
+        renderComposer();
+        press();
+        expect(harness.sendMessage).toHaveBeenCalledOnce();
+
+        // The gateway has not answered yet: the send is still starting, and the person queues a follow-up with the same key.
+        markSendStarting("thread-b");
+        useChatUIStore.getState().setComposerText("and this too");
+
+        try {
+            press();
+            await act(async () => {
+                send.resolve({ refused: false, started: true });
+                await send.promise;
+            });
+
+            expect(harness.sendMessage).toHaveBeenCalledOnce();
+            expect(harness.navigate).not.toHaveBeenCalled();
+            expect(harness.router.listeners.size).toBe(0);
+        } finally {
+            clearSendStarting("thread-b");
+        }
+    });
+
     it("queues the draft while a reply is running and stays in the thread", () => {
         harness.isStreaming = true;
         harness.sseStreamState = "stream-1";

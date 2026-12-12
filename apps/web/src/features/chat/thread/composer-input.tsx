@@ -1778,6 +1778,10 @@ const ComposerInput = ({
         }
 
         if (isStreaming || isSendStarting(threadId)) {
+            // A follow-up queued while an earlier press's send is still unacknowledged is a plain send: that press's watch ends, so its
+            // outcome cannot move on to the next chat after the follow-up is queued.
+            navigationSinceSendRef.current?.stop();
+            navigationSinceSendRef.current = null;
             handleSubmit(false);
 
             return;
