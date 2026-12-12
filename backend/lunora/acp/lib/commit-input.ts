@@ -1,0 +1,124 @@
+/**
+ * The plain rules of a commit call (`acp_commit`, `device-core/src/acp_commit.rs`, `apps/desktop/src/acp/commit.ts`), kept in step with
+ * the computer's own: the backend refuses what the computer would, so a bad request costs no call, and it reads the computer's signed
+ * answer as untrusted text.
+ */
+import type { Doc } from "../../_generated/dataModel";
+import { REFUSAL_PREFIX } from "./calls";
+import { parseCloneRepo } from "./clone-repo";
+
+/** The longest commit message, in bytes, and the most files and the longest path (`acp_commit.rs`). */
+export const COMMIT_MESSAGE_MAX_BYTES = 4096;
+export const COMMIT_PATHS_MAX = 200;
+export const COMMIT_PATH_MAX_BYTES = 512;
+
+const encoder = new TextEncoder();
+const byteLength = (text: string): number => encoder.encode(text).length;
+
+/** A control character other than tab, line feed and carriage return: refused in a message. */
+const CONTROL_IN_MESSAGE = /(?![\t\n\r])[\p{Cc}\p{Cs}]/u;
+const CONTROL_ANYWHERE = /[\p{Cc}\p{Cs}\\:]/u;
+
+/** A relative path of the repository: no escape, no `.git` segment, no pathspec syntax (`acp_commit.rs#paths`). */
+const isPlainPath = (path: string): boolean =>
+    path !== "" &&
+    byteLength(path) <= COMMIT_PATH_MAX_BYTES &&
+    !path.startsWith("/") &&
+    !path.startsWith("-") &&
+    !CONTROL_ANYWHERE.test(path) &&
+    path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== ".." && segment.toLowerCase() !== ".git");
+
+/** The message and the paths as the computer will take them, or `undefined` when it would refuse either. Paths are kept once each. */
+export const checkCommitInput = (input: { message: string; paths: ReadonlyArray<string> }): { message: string; paths: string[] } | undefined => {
+    const message = input.message.trimEnd();
+
+    if (
+        message.trim() === "" ||
+        byteLength(input.message) > COMMIT_MESSAGE_MAX_BYTES ||
+        CONTROL_IN_MESSAGE.test(input.message) ||
+        input.paths.length === 0 ||
+        input.paths.length > COMMIT_PATHS_MAX ||
+        input.paths.some((path) => !isPlainPath(path))
+    ) {
+        return undefined;
+    }
+
+    return { message, paths: [...new Set(input.paths)] };
+};
+
+const BRANCH = /^[\w./+-]{1,200}$/u;
+const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
+
+export interface CommitDetail {
+    branch: string;
+    /** Whether a pull request can be opened for it from here: only a GitHub address. */
+    canOpenPullRequest: boolean;
+    /** `https://<host>/<owner>/<name>.git` */
+    repository: string;
+    sha: string;
+}
+
+/** What the computer signed back for a commit that was made (`branch<TAB>commit<TAB>address`), judged here as untrusted text. */
+export const parseCommitDetail = (output: string | undefined): CommitDetail | undefined => {
+    const parts = (output ?? "").split("\t");
+
+    if (parts.length !== 3) {
+        return undefined;
+    }
+
+    const [branch = "", sha = "", address = ""] = parts;
+    const repo = parseCloneRepo(address);
+
+    if (!BRANCH.test(branch) || branch.startsWith("-") || branch.includes("..") || !COMMIT_ID.test(sha) || !repo) {
+        return undefined;
+    }
+
+    return { branch, canOpenPullRequest: repo.url.startsWith("https://github.com/"), repository: repo.url, sha };
+};
+
+/**
+ * The only phrases a failed commit shows: the computer signs one of these (`apps/desktop/src/acp/commit.ts`, `acp_commit.rs`). What else a
+ * failed call carries can quote git's output or a local path, so it is never shown, and neither is the call's input.
+ */
+export const COMMIT_REASONS: ReadonlySet<string> = new Set([
+    "a commit has a message",
+    "a commit message is plain text",
+    "a commit names a folder",
+    "a commit names the files it stages",
+    "a commit names too many files",
+    "a commit runs on this computer, not on a server",
+    "a commit stages plain paths inside the repository",
+    "git could not make the commit (a hook or signing may have refused it)",
+    "git could not stage this chat's files",
+    "git did not finish in time",
+    "git is not installed on this computer",
+    "none of this chat's files has a change to commit",
+    "not approved on this computer",
+    "other files are already staged in this repository",
+    "that commit message is too long",
+    "that folder is not the top of a git repository",
+    "the app restarted before the commit finished, so the commit or the push may or may not have been made",
+    "the commit was cancelled",
+    "the commit was made here, but the push was refused or failed, and nothing was forced",
+    "the repository's origin is not an https address this app will push to",
+    "the repository has no commits yet",
+    "the repository has no origin to push to",
+    "the repository is on no branch; check out a branch first",
+    "the request was too close to its end to commit in time",
+    "this branch has commits that are not on a remote yet, and only a commit from this chat is pushed here",
+    "this is the default branch; start a branch for this work first",
+    "this repository's own git settings are not ones this app will run git under",
+]);
+
+const OTHER_COMMIT_REASON = "The computer could not commit and push.";
+
+/** The phrase to show for a call that did not complete. */
+export const commitReasonOf = (call: Pick<Doc<"deviceCalls">, "error" | "status">): string => {
+    if (call.status === "expired") {
+        return "The computer did not answer.";
+    }
+
+    const signed = (call.error ?? "").replace(REFUSAL_PREFIX, "").trim();
+
+    return COMMIT_REASONS.has(signed) ? `${signed.charAt(0).toUpperCase()}${signed.slice(1)}.` : OTHER_COMMIT_REASON;
+};
