@@ -406,6 +406,7 @@ impl DeviceState {
                 .pairing
                 .as_ref()
                 .map(|pairing| pairing.account_label.clone()),
+            acp_context: settings.acp_context,
             allow_rules: settings.allow_rules.clone(),
             allow_shell_network: settings.shell_network_tier() == NetworkTier::On,
             audit_path: self.audit_path.to_string_lossy().into_owned(),
@@ -525,6 +526,10 @@ impl DeviceState {
                     .lock()
                     .unwrap()
                     .retain(|_, tool| !changed.contains(&tool.server));
+            }
+
+            if let Some(allowed) = update.acp_context {
+                settings.acp_context = allowed;
             }
 
             if let Some(required) = update.require_shell_sandbox {
@@ -961,6 +966,8 @@ impl DeviceState {
                 "protocol": crate::envelope::BACKEND_PROTOCOL_VERSION,
                 // The pairs the user approved for coding agents, so the web and the phone can offer them.
                 "acpOffers": self.acp_offers(),
+                // Whether the person lets the backend send this computer's agents account guidance with a prompt.
+                "acpContext": self.settings().acp_context,
             }),
         ))
     }
@@ -1371,6 +1378,7 @@ fn valid_pairing(device_id: &str, secret: &str, account_label: &str) -> bool {
 #[serde(rename_all = "camelCase")]
 pub struct SettingsView {
     pub account_label: Option<String>,
+    pub acp_context: bool,
     pub allow_rules: Vec<String>,
     /// `shell_network == On`; kept for a window that predates the tiers.
     pub allow_shell_network: bool,
@@ -1408,6 +1416,9 @@ pub struct McpServerStatus {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsUpdate {
+    /// Lets the backend hand this computer's agents a block of account guidance with a prompt. Only the local
+    /// window sends a settings update.
+    pub acp_context: Option<bool>,
     pub allow_rules: Option<Vec<String>>,
     /// The legacy switch: `true` is `On`, `false` is `Off`. `shell_network` wins when both are given.
     pub allow_shell_network: Option<bool>,

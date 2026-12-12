@@ -1361,6 +1361,7 @@ impl Desktop {
                 hosts: vec![Host {
                     acp_agents: Vec::new(),
                     acp_consents: Vec::new(),
+                    acp_context: false,
                     address: target.address.clone(),
                     allow_shell_network: false,
                     allow_unsandboxed_shell: false,
