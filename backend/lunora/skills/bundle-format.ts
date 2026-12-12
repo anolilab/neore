@@ -612,7 +612,14 @@ const readEntry = (raw: RawSection, seenSlugs: Set<string>): BundleEntry => {
 
 /** Reads the plugin header of a `bundle: 2` file, refusing a value that is not a slug, a version or a SHA-256 hex digest. */
 const readPluginHeader = (frontmatter: Record<string, unknown>): { header: PluginHeader; ok: true } | { errors: string[]; ok: false } => {
-    const header = { contentHash: String(frontmatter.contentHash), slug: String(frontmatter.plugin), version: String(frontmatter.pluginVersion) };
+    const { contentHash, plugin, pluginVersion } = frontmatter;
+
+    // A YAML value can be a map or a list: only a string is read, so nothing is coerced (and nothing can throw).
+    const header = {
+        contentHash: typeof contentHash === "string" ? contentHash : "",
+        slug: typeof plugin === "string" ? plugin : "",
+        version: typeof pluginVersion === "string" ? pluginVersion : "",
+    };
     const errors: string[] = [];
 
     if (!PLUGIN_SLUG_RE.test(header.slug)) {

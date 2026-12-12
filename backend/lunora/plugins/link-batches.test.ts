@@ -97,7 +97,8 @@ describe("links deleted a few at a time", () => {
             expect(await installRow(installId)).not.toBeNull();
         }
 
-        expect(answers).toEqual([true, true, false]);
+        // Pages of links, then a call of its own for the slot and the install.
+        expect(answers).toEqual([true, true, true, false]);
         expect(await linksLeft(installId)).toBe(0);
         expect(await installRow(installId)).toBeNull();
     });

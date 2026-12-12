@@ -221,6 +221,22 @@ describe("refusals", () => {
         expect(parseBundleMarkdown(header(long)).ok).toBe(false);
     });
 
+    it("refuses a plugin header field that is not a string, instead of throwing", () => {
+        const file = (extra: string) => `---\nbundle: 2\n${extra}\nname: x\n---\n`;
+        const hash = `contentHash: ${"a".repeat(64)}`;
+
+        for (const text of [
+            file(`plugin:\n  toString: x\npluginVersion: 1.2.3\n${hash}`),
+            file(`plugin: daily-brief\npluginVersion:\n  - 1\n${hash}`),
+            file("plugin: daily-brief\npluginVersion: 1.2.3\ncontentHash:\n  a: b"),
+        ]) {
+            const parsed = parseBundleMarkdown(text);
+
+            expect(parsed.ok).toBe(false);
+            expect(!parsed.ok && parsed.errors.length > 0).toBe(true);
+        }
+    });
+
     it("rejects a file that is not a bundle", () => {
         expect(parseBundleMarkdown("---\nname: a-skill\ndescription: d\n---\nbody").ok).toBe(false);
         expect(parseBundleMarkdown("just text").ok).toBe(false);

@@ -16,15 +16,24 @@ type Context = Pick<MutationCtx, "db">;
 /** Skills restored, dropped or detached per call: each costs about nine global statements, and a call stays far inside the budget. */
 export const SET_ASIDE_PER_CALL = 3;
 
-/** The slug a set-aside skill holds meanwhile. Cut at 40 characters with trailing hyphens removed, so it stays a valid slug (`SLUG_REGEX`). */
-export const setAsideSlug = (slug: string, now: number): string => {
+/**
+ * The slug a set-aside skill holds meanwhile. Cut at 40 characters with trailing hyphens removed, so it stays a valid slug
+ * (`SLUG_REGEX`, at most 64 characters), and ended with a few characters of the skill's id so two skills that share a 40-character
+ * prefix do not collide.
+ */
+export const setAsideSlug = (slug: string, now: number, skillId: string): string => {
     let end = Math.min(slug.length, 40);
 
     while (end > 0 && slug[end - 1] === "-") {
         end -= 1;
     }
 
-    return `${slug.slice(0, end)}-aside-${now.toString(36)}`;
+    const unique = skillId
+        .toLowerCase()
+        .replaceAll(/[^a-z0-9]/g, "")
+        .slice(-6);
+
+    return `${slug.slice(0, end)}-aside-${now.toString(36)}${unique ? `-${unique}` : ""}`;
 };
 
 /** The slug a skill goes back to: the one it held before it was set aside when that is free, else the one it has. */
@@ -34,7 +43,7 @@ export const slugToRestore = async (ctx: Context, skill: Doc<"skills">): Promise
     }
 
     // Only while the skill still holds the moved slug: an owner rename since then stays.
-    if (skill.slug !== setAsideSlug(skill.pluginSetAsideSlug, skill.pluginSetAsideAt)) {
+    if (skill.slug !== setAsideSlug(skill.pluginSetAsideSlug, skill.pluginSetAsideAt, skill._id)) {
         return skill.slug;
     }
 

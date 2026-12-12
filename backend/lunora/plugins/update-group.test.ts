@@ -312,6 +312,24 @@ describe("plugin update with group chats", () => {
         expect(await firstGroup()).toMatchObject({ pluginMarker: before.pluginMarker, title: "My own title" });
     });
 
+    it("previews a group with a custom system prompt as kept, and the apply does not abort", async () => {
+        await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
+
+        const [before] = await groups();
+
+        await run(async (context) => await context.db.patch("threads", before._id, { customSystemPrompt: "Answer in French." }));
+
+        const next = await fileOf(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Renamed" }, "1.1.0");
+
+        expect(await planOf(next)).toContainEqual(expect.objectContaining({ action: "keep-edited", entryKey: "group:panel" }));
+
+        const result = await update(next);
+
+        expect(result.version).toBe("1.1.0");
+        expect(result.skipped).toContainEqual({ action: "keep-edited", entryKey: "group:panel" });
+        expect(await firstGroup()).toMatchObject({ customSystemPrompt: "Answer in French.", title: "Panel" });
+    });
+
     it("keeps and detaches a dropped group whose owner set a custom system prompt, with no message sent", async () => {
         await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
 

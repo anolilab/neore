@@ -592,7 +592,7 @@ export const setAsideChild = internalMutation
             return false;
         }
 
-        const slug = setAsideSlug(skill.slug, ctx.now);
+        const slug = setAsideSlug(skill.slug, ctx.now, skill._id);
         const moved = await skillRowHash({ ...skill, slug });
         const linkId = link._id as Id<"pluginItems">;
 

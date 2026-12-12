@@ -54,8 +54,9 @@ export const planWithNeededRemovals = async (
     const createsIn = (entries: PlanEntry[]) =>
         entries.filter((entry) => entry.kind === "skill" && entry.plan !== undefined && childKind.get(entry.key) !== "skill");
     // The apply path's refusal, raised up front: the update would otherwise rewrite earlier skills and then fail on the new one's insert.
+    // An update that creates no skill passes even when the account is over its limit.
     const assertFits = (creates: number, freedCount: number): void => {
-        if (base.env.skillLimit !== undefined && base.env.existingSkillCount - freedCount + creates > base.env.skillLimit) {
+        if (creates > 0 && base.env.skillLimit !== undefined && base.env.existingSkillCount - freedCount + creates > base.env.skillLimit) {
             throw new LunoraError("UNPROCESSABLE", "Free accounts are limited to 5 skills. Upgrade to Pro for unlimited skills.");
         }
     };
@@ -82,7 +83,7 @@ export const planWithNeededRemovals = async (
     }
 
     // (b) The account is at its skill limit and the creates need the places.
-    if (base.env.skillLimit !== undefined) {
+    if (base.env.skillLimit !== undefined && creates.length > 0) {
         const deficit = base.env.existingSkillCount + creates.length - base.env.skillLimit;
 
         for (const skill of candidates) {

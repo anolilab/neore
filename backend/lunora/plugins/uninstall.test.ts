@@ -80,10 +80,11 @@ describe("uninstall", () => {
             const begun = await uninstallRows(context, OWNER, SLUG);
 
             const finished = await finishUninstallRows(context, begun.installId, begun.generation, { pendingSkills: begun.pendingSkills });
-            // The links and the install go in a call of their own, after the skills.
+            // The links, then the slot and the install, go in calls of their own, after the skills.
+            const links = await finishUninstallRows(context, begun.installId, begun.generation, { pendingSkills: [], settled: true });
             const last = await finishUninstallRows(context, begun.installId, begun.generation, { pendingSkills: [], settled: true });
 
-            expect([finished.hasMore, last.hasMore]).toEqual([true, false]);
+            expect([finished.hasMore, links.hasMore, last.hasMore]).toEqual([true, true, false]);
 
             return { kept: begun.kept, removed: finished.removed };
         });
@@ -957,8 +958,8 @@ describe("uninstall", () => {
             expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }))).not.toBeNull();
         }
 
-        // Three calls of three skills, then one for the links and the install.
-        expect(answers).toEqual([true, true, true, false]);
+        // Three calls of three skills, one for the links, then one for the slot and the install.
+        expect(answers).toEqual([true, true, true, true, false]);
         expect(removed).toBe(9);
 
         for (const skillId of skillIds) {

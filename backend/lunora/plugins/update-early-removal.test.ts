@@ -11,7 +11,7 @@ import { schemaWithShardedTables } from "../lib/test-schema";
 import { buildBundleMarkdown } from "../skills/bundle-format";
 import { withPluginHeader } from "./export";
 import { LEASE_MS, bodyHash } from "./logic";
-import { detachSkill, setAsideSlug } from "./set-aside";
+import { detachSkill, setAsideSlug, slugToRestore } from "./set-aside";
 import { restoreSetAsideBatch } from "./set-aside-settle";
 import { insertSkill } from "../skills/create-skill";
 
@@ -482,7 +482,7 @@ describe("plugin update: early removal", () => {
     it("restoreSetAside refuses after a takeover bumped the generation, and changes no skill", async () => {
         const before = (await rowE())!;
         const install = (await installRow()) as { _id: string; generation: number };
-        const moved = setAsideSlug("e", 1);
+        const moved = setAsideSlug("e", 1, before._id);
 
         await run(async (context) => await context.db.patch("skills", before._id, { pluginSetAsideAt: 1, pluginSetAsideSlug: "e", slug: moved }));
         await run(async (context) => await context.db.patch("pluginInstalls", install._id, { generation: install.generation + 1, status: "updating" }));
@@ -496,7 +496,7 @@ describe("plugin update: early removal", () => {
     it("restoreSetAside's fence is a conditional write: a read that still shows the old generation does not let a takeover through", async () => {
         const before = (await rowE())!;
         const install = (await installRow()) as { _id: string; generation: number };
-        const moved = setAsideSlug("e", 1);
+        const moved = setAsideSlug("e", 1, before._id);
 
         await run(async (context) => await context.db.patch("skills", before._id, { pluginSetAsideAt: 1, pluginSetAsideSlug: "e", slug: moved }));
         await run(async (context) => await context.db.patch("pluginInstalls", install._id, { generation: install.generation + 1, status: "updating" }));
@@ -536,7 +536,7 @@ describe("plugin update: early removal", () => {
 
     it("detaching a set-aside skill clears the mark and gives its old slug back when free, else keeps the moved one", async () => {
         const before = (await rowE())!;
-        const moved = setAsideSlug("e", 1);
+        const moved = setAsideSlug("e", 1, before._id);
 
         await run(async (context) => await context.db.patch("skills", before._id, { pluginSetAsideAt: 1, pluginSetAsideSlug: "e", slug: moved }));
         await run(async (context) => {
@@ -583,10 +583,67 @@ describe("plugin update: early removal", () => {
 
     it("the moved slug never ends in a hyphen before the suffix, so it stays a valid slug", () => {
         const slug = `${"a".repeat(39)}-bcd`;
-        const moved = setAsideSlug(slug, 123_456);
+        const moved = setAsideSlug(slug, 123_456, "01HZABCDEF123456");
 
         expect(moved).not.toContain("--");
         expect(moved).toMatch(SLUG_SHAPE);
         expect(moved.length).toBeLessThanOrEqual(64);
+    });
+
+    it("gives two skills that share a 40-character prefix different moved slugs, and the restore still recognises each", async () => {
+        const prefix = "a".repeat(40);
+        const [first, second] = [`${prefix}-one`, `${prefix}-two`];
+        const [one, two] = [setAsideSlug(first, 123_456, "skill-id-aaaaaa"), setAsideSlug(second, 123_456, "skill-id-bbbbbb")];
+
+        expect(one).not.toBe(two);
+        expect(one).toMatch(SLUG_SHAPE);
+        expect(one.length).toBeLessThanOrEqual(64);
+
+        const rows = await run(async (context) => {
+            const { page } = await context.db.skills.findMany({ where: { userId: OWNER } });
+
+            return page.slice(0, 2);
+        });
+        const moves = [first, second].map((slug, index) => {
+            return { id: rows[index]._id as string, moved: setAsideSlug(slug, 123_456, rows[index]._id as string), slug };
+        });
+
+        expect(moves[0]!.moved).not.toBe(moves[1]!.moved);
+
+        for (const move of moves) {
+            await run(
+                async (context) => await context.db.patch("skills", move.id, { pluginSetAsideAt: 123_456, pluginSetAsideSlug: move.slug, slug: move.moved }),
+            );
+        }
+
+        for (const move of moves) {
+            const row = await run(async (context) => await context.db.skills.findFirst({ where: { _id: move.id } }));
+
+            expect(await run(async (context) => await slugToRestore(context, row))).toBe(move.slug);
+        }
+    });
+
+    it("an update that creates no skill passes for a free account over its skill limit", async () => {
+        // Seven skills against a limit of five, as after a lapsed subscription; the update only rewrites a skill the plugin has.
+        await run(async (context) => {
+            for (const slug of ["mine-1", "mine-2"]) {
+                await context.db.insert("skills", { ...skill(slug), enabled: true, source: { type: "editor" }, userId: OWNER, visibility: "private" });
+            }
+        });
+        await completeIndex();
+
+        const rewritten = FIVE.map(([key, slug]) => {
+            return { key, kind: "skill" as const, skill: key === "a" ? { ...skill(slug), instructions: "Be sharper." } : skill(slug) };
+        });
+        const body = buildBundleMarkdown({ description: "", items: rewritten, name: "Daily brief" });
+        const contentHash = await bodyHash(body);
+        const next = { contentHash, markdown: withPluginHeader(body, { contentHash, slug: SLUG, version: "1.1.0" }) };
+
+        const planned = await preview(next.markdown);
+
+        expect(planned.plan).toContainEqual(expect.objectContaining({ action: "update", entryKey: "skill:a" }));
+        await expect(apply(next)).resolves.toMatchObject({ skipped: [] });
+        expect(await installRow()).toMatchObject({ status: "installed", version: "1.1.0" });
+        expect(await skillSlugs()).toHaveLength(7);
     });
 });

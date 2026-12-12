@@ -7,8 +7,8 @@
  *      The plugin's own empty group chats are returned for deletion.
  *   2. The action deletes those empty group chats, in pages (`deleteAllForThreadIdAsync`, which is only callable from an action).
  *   3. `finishUninstallRows` deletes the held-back skills, then the plugin's triggers a few a call (an unedited one goes with its
- *      runs and webhook route; an edited one is kept, detached and off), then removes the links and the install. The links go
- *      last because the edited check reads their hashes.
+ *      runs and webhook route; an edited one is kept, detached and off), then the links, a page a call, and last the slot and the
+ *      install. The links go after the triggers because the edited check reads their hashes.
  *
  * Cleared fields are "" rather than absent: the schema cannot clear an optional field with a patch.
  */
@@ -302,7 +302,7 @@ const LINKS_PER_CALL = 10;
 /**
  * Handles up to `TRIGGERS_PER_CALL` triggers still attached to the install. An unedited one is deleted with its webhook route
  * and one batch of its runs (`deleteTriggerRows` schedules the rest); an edited one (or one without a link) is kept, detached
- * and off, and reported. Returns true while triggers are left.
+ * and off, and reported. Returns true when it handled any.
  */
 const finishTriggers = async (ctx: MutationCtx, installId: string, userId: string, result: Omit<UninstallFinished, "hasMore">): Promise<boolean> => {
     const triggers = await ctx.db
@@ -330,7 +330,8 @@ const finishTriggers = async (ctx: MutationCtx, installId: string, userId: strin
         result.removed += 1;
     }
 
-    return triggers.length > TRIGGERS_PER_CALL;
+    // True after any trigger was handled: the links wait for a call of their own, past the triggers' shard deletes.
+    return true;
 };
 
 /**
@@ -441,24 +442,21 @@ export const finishUninstallRows = async (
         return { ...result, hasMore: true };
     }
 
-    const { page: links } = await ctx.db.pluginItems.findMany({ consistency: "primary", limit: LINKS_PER_CALL + 1, where: { installId } });
-    const last = links.length <= LINKS_PER_CALL;
+    // Links go in calls of their own, with no shard delete beside them: a link delete is not rolled back with the shard
+    // transaction, and a link gone while a trigger delete rolls back makes the retry read that trigger as edited.
+    const { page: links } = await ctx.db.pluginItems.findMany({ consistency: "primary", limit: LINKS_PER_CALL, where: { installId } });
 
-    // The final call does its shard work (slot, install row) before the global link deletes: a link delete is not rolled back with the
-    // shard transaction, and a link gone while this call's trigger delete rolls back makes the retry read the trigger as edited.
-    // A link left behind would name an install that no longer exists, so the install goes with the last of them.
-    if (last) {
-        await releaseInstallSlot(ctx, installId);
-        await ctx.db.delete("pluginInstalls", install._id as Id<"pluginInstalls">);
-    }
+    if (links.length > 0) {
+        for (const link of links) {
+            await ctx.db.delete("pluginItems", link._id as Id<"pluginItems">);
+        }
 
-    for (const link of links.slice(0, LINKS_PER_CALL)) {
-        await ctx.db.delete("pluginItems", link._id as Id<"pluginItems">);
-    }
-
-    if (!last) {
         return { ...result, hasMore: true };
     }
+
+    // The slot and the install go last, once no link is left: a failed link delete leaves the install for a retry by slug.
+    await releaseInstallSlot(ctx, installId);
+    await ctx.db.delete("pluginInstalls", install._id as Id<"pluginInstalls">);
 
     return { ...result, hasMore: false };
 };

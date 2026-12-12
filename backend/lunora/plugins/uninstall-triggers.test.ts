@@ -171,24 +171,74 @@ describe("uninstall of triggers", () => {
         const { installId, triggerIds } = await installed(1);
         const begun = await run(async (context) => await uninstallRows(context, OWNER, SLUG));
 
+        // The trigger and the links go in calls before the slot release, so the slot fails on the final call only.
+        const first = await run(async (context) => await finishUninstallRows(context, installId, begun.generation, { pendingSkills: [] }));
+
+        expect(first).toMatchObject({ hasMore: true, removed: 1 });
+
         slotFailure.fail = true;
 
         try {
-            await expect(run(async (context) => await finishUninstallRows(context, installId, begun.generation, { pendingSkills: [] }))).rejects.toThrow(
-                "slot release failed",
-            );
+            await expect(
+                (async () => {
+                    for (let call = 0; call < 5; call += 1) {
+                        await run(async (context) => await finishUninstallRows(context, installId, begun.generation, { pendingSkills: [], settled: true }));
+                    }
+                })(),
+            ).rejects.toThrow("slot release failed");
         } finally {
             slotFailure.fail = false;
         }
 
-        const { page: links } = await run(async (context) => await context.db.pluginItems.findMany({ where: { installId } }));
-
-        expect(links).toHaveLength(1);
+        expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }))).not.toBeNull();
 
         const result = await finishAll(installId, begun.generation);
 
-        expect(result).toMatchObject({ kept: [], removed: 1 });
+        expect(result).toMatchObject({ kept: [] });
         expect(await run(async (context) => await context.db.triggers.findFirst({ where: { _id: triggerIds[0] } }))).toBeNull();
+        expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }))).toBeNull();
+    });
+
+    it("keeps the install when a link delete fails, so a retry finishes the clean-up", async () => {
+        const { installId } = await installed(2);
+        const begun = await run(async (context) => await uninstallRows(context, OWNER, SLUG));
+
+        // The triggers first, one a call.
+        for (let call = 0; call < 2; call += 1) {
+            await run(async (context) => await finishUninstallRows(context, installId, begun.generation, { pendingSkills: [], settled: call > 0 }));
+        }
+
+        const failing = async (context: any) => {
+            const db = new Proxy(context.db, {
+                get: (target, key, receiver) => {
+                    if (key === "delete") {
+                        return async (table: string, id: string) => {
+                            if (table === "pluginItems") {
+                                throw new Error("link delete failed");
+                            }
+
+                            return await target.delete(table, id);
+                        };
+                    }
+
+                    return Reflect.get(target, key, receiver);
+                },
+            });
+
+            return await finishUninstallRows({ ...context, db }, installId, begun.generation, { pendingSkills: [], settled: true });
+        };
+
+        await expect(run(failing)).rejects.toThrow("link delete failed");
+        expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }))).not.toBeNull();
+
+        // The install row is still there for a retry to find, and the retry finishes the clean-up.
+        await finishAll(installId, begun.generation);
+
+        expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: installId } }))).toBeNull();
+
+        const { page: links } = await run(async (context) => await context.db.pluginItems.findMany({ where: { installId } }));
+
+        expect(links).toHaveLength(0);
     });
 
     it("keeps an edited trigger, switched off and detached, and reports it by name", async () => {
@@ -292,6 +342,9 @@ describe("uninstall of triggers", () => {
         }
 
         expect(await left()).toBe(0);
+
+        await finishAll(begun.installId, begun.generation);
+
         expect(await run(async (context) => await context.db.pluginInstalls.findFirst({ where: { _id: begun.installId } }))).toBeNull();
     });
 });

@@ -1679,8 +1679,39 @@ describe("deleteTrigger", () => {
         expect(await runs()).toBe(0);
     });
 
-    it("deletes a batch small enough to read whole when every run holds a body near 1 MiB", () => {
-        expect(TRIGGER_RUN_BATCH * 1024 * 1024).toBeLessThan(32 * 1024 * 1024);
+    it("reads and deletes one batch of runs per call, small enough to read whole when every run holds a body near 1 MiB", async () => {
+        const triggerId = await seed(0);
+        const total = 60;
+
+        await harness.run(async (ctx: any) => {
+            for (let n = 0; n < total; n += 1) {
+                await ctx.db.insert("triggerExecutions", { startedAt: 10 + n, status: "completed", triggerId });
+            }
+        });
+
+        const count = async (): Promise<number> => {
+            const rows = await harness.run(
+                async (ctx: any) =>
+                    await ctx.db
+                        .query("triggerExecutions")
+                        .withIndex("by_triggerId_startedAt", (q: any) => q.eq("triggerId", triggerId))
+                        .collect(),
+            );
+
+            return rows.length;
+        };
+
+        const before = await count();
+
+        expect(before).toBeGreaterThanOrEqual(total);
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(purgeTriggerExecutions, { triggerId }));
+
+        const deleted = before - (await count());
+
+        expect(deleted).toBe(TRIGGER_RUN_BATCH);
+        // A batch is read whole: a run near 1 MiB times the batch must stay under the shard's 32 MiB read limit.
+        expect(deleted * 1024 * 1024).toBeLessThan(32 * 1024 * 1024);
     });
 
     it("schedules the run purge with a retry that never gives up, from the delete and from the purge itself", async () => {

@@ -147,10 +147,12 @@ describe("plugin rollback and set-aside keeps", () => {
                         ...SKILL,
                         pluginSetAsideAt: at,
                         pluginSetAsideSlug: "mine",
-                        slug: setAsideSlug("mine", at),
-                        ...extra,
+                        slug: "mine",
                     }),
             );
+
+            // The moved slug names the skill's id, known only after the insert.
+            await run(async (context) => await context.db.patch("skills", skillId, { slug: setAsideSlug("mine", at, skillId), ...extra }));
 
             return { at, skillId };
         };
