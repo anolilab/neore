@@ -1,0 +1,396 @@
+/**
+ * Carries out `acp_commit`: commits the files one chat changed and pushes the branch, from a repository inside a folder the
+ * person shared.
+ *
+ * The core decided what may be asked (`device-core/src/acp_commit.rs`): the folder path is the person's own approval, the message
+ * is plain text and the paths are plain relative names. Everything else is judged HERE, from the repository itself, and never
+ * from the call: which branch, where it is pushed, and whether the repository's own settings are ones to run git under.
+ *
+ * Nothing here can ask for a secret and git's own output never leaves: every failure is a fixed phrase, since the signed answer is
+ * stored by the backend and git's lines can quote a local path. The steps are fixed and in this order, each a refusal of its own:
+ * a repository at the top of the shared folder; its own settings on a short allowlist (a repository the agent can write could
+ * otherwise set a program for git to run or an address to push to); a branch that is not the default one; an `origin` that is an
+ * https address on a short host list; no commit that is not already on a remote (so the push carries nothing but this commit);
+ * nothing staged but this chat's files; then add, commit (hooks and signing run, nothing is skipped) and a plain push of that
+ * branch to the address that was checked. Never a force, never tags.
+ */
+import { execFile } from "node:child_process";
+import { realpath } from "node:fs/promises";
+
+import { gitEnvironment, SIGN_MARGIN_MS } from "./clone";
+
+/** The longest a commit and push may take, whatever the call allows. */
+export const COMMIT_TIMEOUT_MS = 4 * 60_000;
+/** The longest one git step may take. */
+const STEP_TIMEOUT_MS = 90_000;
+/** The most output read from one git step: a list of staged paths. */
+const MAX_OUTPUT_BYTES = 1024 * 1024;
+
+export const GIT_MISSING = "git is not installed on this computer";
+export const NOT_A_REPOSITORY = "that folder is not the top of a git repository";
+export const NO_HISTORY = "the repository has no commits yet";
+export const SETTINGS_REFUSED = "this repository's own git settings are not ones this app will run git under";
+export const DETACHED = "the repository is on no branch; check out a branch first";
+export const DEFAULT_BRANCH = "this is the default branch; start a branch for this work first";
+export const NO_REMOTE = "the repository has no origin to push to";
+export const REMOTE_REFUSED = "the repository's origin is not an https address this app will push to";
+export const LOCAL_COMMITS = "this branch has commits that are not on a remote yet, and only a commit from this chat is pushed here";
+export const OTHER_STAGED = "other files are already staged in this repository";
+export const STAGE_FAILED = "git could not stage this chat's files";
+export const NOTHING_TO_COMMIT = "none of this chat's files has a change to commit";
+export const COMMIT_FAILED = "git could not make the commit (a hook or signing may have refused it)";
+export const PUSH_FAILED = "the commit was made here, but the push was refused or failed, and nothing was forced";
+export const TIMED_OUT = "git did not finish in time";
+export const CANCELLED = "the commit was cancelled";
+export const COMMIT_INTERRUPTED = "the app restarted before the commit finished, so the commit or the push may or may not have been made";
+
+/** Branches never committed to from here, besides the one the repository itself names as its default. */
+const DEFAULT_BRANCH_NAMES = new Set(["dev", "develop", "development", "main", "master", "production", "release", "trunk"]);
+
+/** Hosts a push may go to: the same short list a clone may name, over https, without credentials, port or query. */
+const REMOTE_HOSTS = new Set(["bitbucket.org", "codeberg.org", "github.com", "gitlab.com"]);
+const SEGMENT = /^[\w.-]{1,100}$/u;
+const ORIGIN_PREFIX = /^origin\//u;
+
+export interface GitResult {
+    code: number;
+    stdout: string;
+}
+
+export interface GitOptions {
+    cwd: string;
+    env: NodeJS.ProcessEnv;
+    signal?: AbortSignal;
+    timeoutMs: number;
+}
+
+/**
+ * Runs git with these arguments. A non-zero exit is a result, not an error; a missing git, a timeout and a cancel reject with a
+ * fixed phrase. Tests swap it.
+ */
+export type Git = (args: ReadonlyArray<string>, options: GitOptions) => Promise<GitResult>;
+
+export interface CommitRequest {
+    /** When the signed call expires, in epoch milliseconds: the commit ends before it, or it is not started. */
+    expiresAt: number;
+    /** The shared folder, from the person's approval. */
+    folderPath: string;
+    /** The commit message, already checked by the core. */
+    message: string;
+    /** The files this chat changed, relative, already checked by the core. */
+    paths: ReadonlyArray<string>;
+    /** Aborted when the person cancels: git is stopped. A commit already made, or a push already sent, is not undone. */
+    signal?: AbortSignal;
+}
+
+export interface CommitResult {
+    branch: string;
+    /** `https://<host>/<owner>/<name>.git`, the address that was pushed to. */
+    remote: string;
+    sha: string;
+}
+
+/** Flags every step runs with: a repository's config cannot turn a monitor, a redirect or another protocol on. */
+const SAFE_FLAGS = [
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "protocol.allow=never",
+    "-c",
+    "protocol.https.allow=always",
+    "-c",
+    "http.followRedirects=false",
+    "-c",
+    "advice.detachedHead=false",
+    "--literal-pathspecs",
+];
+
+/** The real git, run with `execFile` (no shell): the arguments are fixed flags and values this file checked. */
+export const runGitCommand: Git = async (args, { cwd, env, signal, timeoutMs }) =>
+    await new Promise<GitResult>((resolve, reject) => {
+        // `git` is the person's own, found on their PATH like the agents they run.
+        execFile(
+            // eslint-disable-next-line sonarjs/no-os-command-from-path -- see above
+            "git",
+            [...args],
+            { cwd, env, killSignal: "SIGKILL", maxBuffer: MAX_OUTPUT_BYTES, signal, timeout: timeoutMs, windowsHide: true },
+            (error, stdout) => {
+                if (error === null) {
+                    resolve({ code: 0, stdout });
+
+                    return;
+                }
+
+                if (signal?.aborted === true) {
+                    reject(new Error(CANCELLED));
+
+                    return;
+                }
+
+                if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+                    reject(new Error(GIT_MISSING));
+
+                    return;
+                }
+
+                if ((error as { killed?: boolean }).killed === true) {
+                    reject(new Error(TIMED_OUT));
+
+                    return;
+                }
+
+                const { code } = error as { code?: unknown };
+
+                resolve({ code: typeof code === "number" ? code : 1, stdout: typeof stdout === "string" ? stdout : "" });
+            },
+        );
+    });
+
+/**
+ * The https address a push goes to, or `undefined` when it is not one this app will push to: the host is on the short list, the
+ * address has no credential, port, query or fragment, and names exactly an owner and a repository.
+ */
+export const pushAddress = (raw: string): string | undefined => {
+    const address = raw.trim();
+
+    if (address.length > 300 || [...address].some((character) => (character.codePointAt(0) ?? 0) < 32)) {
+        return undefined;
+    }
+
+    const rest = address.startsWith("https://") ? address.slice("https://".length) : undefined;
+    const [host, ...segments] = rest?.split("/") ?? [];
+
+    if (host === undefined || !REMOTE_HOSTS.has(host)) {
+        return undefined;
+    }
+
+    const parts = segments.at(-1) === "" ? segments.slice(0, -1) : segments;
+
+    if (parts.length !== 2 || parts.some((part) => !(SEGMENT.test(part) && !part.startsWith(".")))) {
+        return undefined;
+    }
+
+    const [owner, repo] = parts as [string, string];
+    const name = repo.endsWith(".git") ? repo.slice(0, -".git".length) : repo;
+
+    return name === "" || name.startsWith(".") ? undefined : `https://${host}/${owner}/${name}.git`;
+};
+
+/** The settings a repository may hold: what git itself writes, and nothing that names a program or moves where git writes or pushes. */
+const PLAIN_KEYS: ReadonlyArray<RegExp> = [
+    /^core\.(?:autocrlf|bare|eol|filemode|ignorecase|logallrefupdates|longpaths|precomposeunicode|repositoryformatversion|safecrlf|symlinks|untrackedcache)$/u,
+    /^branch\..+\.(?:description|merge|rebase|remote|vscode-merge-base)$/u,
+    /^remote\..+\.(?:fetch|partialclonefilter|promisor|pushurl|tagopt|url)$/u,
+    /^submodule\..+\.(?:active|url)$/u,
+    /^extensions\.(?:objectformat|worktreeconfig)$/u,
+    /^(?:commit|tag)\.gpgsign$/u,
+    /^user\.(?:email|name|signingkey)$/u,
+    /^(?:fetch\.prune|init\.defaultbranch|lfs\.repositoryformatversion|pull\.(?:ff|rebase)|push\.default|rebase\.autostash)$/u,
+];
+/** The values git-lfs itself writes for its filter: any other program there is the repository's own. */
+const LFS_FILTER = new Map([
+    ["filter.lfs.clean", "git-lfs clean -- %f"],
+    ["filter.lfs.process", "git-lfs filter-process"],
+    ["filter.lfs.required", "true"],
+    ["filter.lfs.smudge", "git-lfs smudge -- %f"],
+]);
+
+const isPlainSetting = (entry: string): boolean => {
+    const [key = "", ...value] = entry.split("\n");
+    const lowered = key.toLowerCase();
+    const lfs = LFS_FILTER.get(lowered);
+
+    return lfs === undefined ? PLAIN_KEYS.some((pattern) => pattern.test(lowered)) : value.join("\n") === lfs;
+};
+
+/**
+ * Whether the repository's own config (`git config --local --list -z`) holds only settings that cannot run a program or move
+ * where git writes or pushes: a short allowlist, and anything else (a hooks path, a filter, a signing program, an ssh command, a
+ * credential helper, an include, a URL rewrite, an alias) makes it not plain. A push address in it is judged separately.
+ */
+export const settingsArePlain = (listing: string): boolean =>
+    listing
+        .split("\0")
+        .filter((entry) => entry !== "")
+        .every((entry) => isPlainSetting(entry));
+
+type Run = (args: ReadonlyArray<string>) => Promise<GitResult>;
+
+/** The exit code of one git step. */
+const exitOf = async (run: Run, args: ReadonlyArray<string>): Promise<number> => {
+    const result = await run(args);
+
+    return result.code;
+};
+
+const realpathOrEmpty = async (target: string): Promise<string> => {
+    try {
+        return await realpath(target);
+    } catch {
+        return "";
+    }
+};
+
+/** The repository is the shared folder itself, and its own settings are plain. */
+const requireRepo = async (run: Run, folder: string): Promise<void> => {
+    const top = await run(["rev-parse", "--show-toplevel"]);
+    const topReal = top.code === 0 ? await realpathOrEmpty(top.stdout.trim()) : "";
+
+    if (topReal === "" || topReal !== folder) {
+        throw new Error(NOT_A_REPOSITORY);
+    }
+
+    const settings = await run(["config", "--local", "--list", "-z"]);
+
+    if (settings.code !== 0 || !settingsArePlain(settings.stdout)) {
+        throw new Error(SETTINGS_REFUSED);
+    }
+};
+
+/** The branch the commit goes on: a real one, and not the repository's default. */
+const requireBranch = async (run: Run): Promise<string> => {
+    const head = await run(["symbolic-ref", "--short", "-q", "HEAD"]);
+    const branch = head.stdout.trim();
+
+    if (branch === "" || branch.startsWith("-") || head.code !== 0) {
+        throw new Error(DETACHED);
+    }
+
+    if ((await exitOf(run, ["check-ref-format", "--branch", branch])) !== 0) {
+        throw new Error(DETACHED);
+    }
+
+    const named = await run(["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"]);
+    const defaultBranch = named.code === 0 ? named.stdout.trim().replace(ORIGIN_PREFIX, "") : undefined;
+
+    if (branch === defaultBranch || DEFAULT_BRANCH_NAMES.has(branch)) {
+        throw new Error(DEFAULT_BRANCH);
+    }
+
+    return branch;
+};
+
+/** Where the push goes: the address of `origin`, checked. */
+const requireRemote = async (run: Run): Promise<string> => {
+    const origin = await run(["remote", "get-url", "--push", "origin"]);
+
+    if (origin.code !== 0 || origin.stdout.trim() === "") {
+        throw new Error(NO_REMOTE);
+    }
+
+    const remote = pushAddress(origin.stdout);
+
+    if (remote === undefined) {
+        throw new Error(REMOTE_REFUSED);
+    }
+
+    return remote;
+};
+
+/** Nothing but this commit goes with the push: no commit that is on no remote, and nothing else staged. */
+const requireOnlyThisChat = async (run: Run, paths: ReadonlyArray<string>): Promise<void> => {
+    const unpushed = await run(["rev-list", "--count", "HEAD", "--not", "--remotes"]);
+
+    if (unpushed.code !== 0) {
+        throw new Error(NO_HISTORY);
+    }
+
+    if (Number(unpushed.stdout.trim()) > 0) {
+        throw new Error(LOCAL_COMMITS);
+    }
+
+    const chosen = new Set(paths);
+    const staged = await run(["diff", "--cached", "--name-only", "-z"]);
+
+    if (staged.code !== 0 || staged.stdout.split("\0").some((name) => name !== "" && !chosen.has(name))) {
+        throw new Error(OTHER_STAGED);
+    }
+};
+
+/** Stages the chat's files and commits them, as the person's own git setup has hooks and signing; returns the new commit's id. */
+const stageAndCommit = async (run: Run, request: CommitRequest): Promise<string> => {
+    if ((await exitOf(run, ["add", "--", ...request.paths])) !== 0) {
+        throw new Error(STAGE_FAILED);
+    }
+
+    // Exit 0 means no difference: none of the chat's files changed anything.
+    if ((await exitOf(run, ["diff", "--cached", "--quiet", "--", ...request.paths])) === 0) {
+        throw new Error(NOTHING_TO_COMMIT);
+    }
+
+    // `--only` commits these paths and leaves any other staged change; nothing is skipped (`--no-verify` is never passed).
+    if ((await exitOf(run, ["commit", "--only", "-m", request.message, "--", ...request.paths])) !== 0) {
+        throw new Error(COMMIT_FAILED);
+    }
+
+    const head = await run(["rev-parse", "HEAD"]);
+
+    return head.stdout.trim();
+};
+
+/** Commits and pushes the chat's files. Resolves the branch, the commit and the address; rejects with a fixed phrase. */
+export const commitAndPush = async (request: CommitRequest, git: Git = runGitCommand, now: () => number = Date.now): Promise<CommitResult> => {
+    const deadline = Math.min(request.expiresAt - SIGN_MARGIN_MS, now() + COMMIT_TIMEOUT_MS);
+    const env = gitEnvironment(process.env);
+    const folder = await realpathOrEmpty(request.folderPath);
+
+    if (folder === "") {
+        throw new Error(NOT_A_REPOSITORY);
+    }
+
+    const run: Run = async (args) => {
+        const remaining = deadline - now();
+
+        if (remaining <= 0) {
+            throw new Error(TIMED_OUT);
+        }
+
+        if (request.signal?.aborted === true) {
+            throw new Error(CANCELLED);
+        }
+
+        return await git([...SAFE_FLAGS, ...args], { cwd: folder, env, signal: request.signal, timeoutMs: Math.min(STEP_TIMEOUT_MS, remaining) });
+    };
+
+    await requireRepo(run, folder);
+
+    const branch = await requireBranch(run);
+    const remote = await requireRemote(run);
+
+    await requireOnlyThisChat(run, request.paths);
+
+    const sha = await stageAndCommit(run, request);
+
+    // To the address that was checked, as a literal, and not to the name `origin`: a plain push of this branch, no force, no tags.
+    const pushed = await run(["push", "--no-follow-tags", "--", remote, `HEAD:refs/heads/${branch}`]);
+
+    if (pushed.code !== 0) {
+        throw new Error(PUSH_FAILED);
+    }
+
+    return { branch, remote, sha };
+};
+
+/** The one line the computer signs back: branch, commit id and address, tab separated (`acp_commit.rs#detail`). */
+export const detailOf = (result: CommitResult): string => `${result.branch}\t${result.sha}\t${result.remote}`;
+
+/** The registry of commits running, so a cancel by call id can stop one (as `CloneRuns` does for a clone). */
+export class CommitRuns {
+    private readonly running = new Map<string, AbortController>();
+
+    public begin(callId: string): AbortSignal {
+        const controller = new AbortController();
+
+        this.running.set(callId, controller);
+
+        return controller.signal;
+    }
+
+    public end(callId: string): void {
+        this.running.delete(callId);
+    }
+
+    public cancel(callId: string): void {
+        this.running.get(callId)?.abort();
+    }
+}

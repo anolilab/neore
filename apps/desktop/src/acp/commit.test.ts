@@ -1,0 +1,391 @@
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { CommitRequest, Git, GitResult } from "./commit";
+import {
+    CANCELLED,
+    COMMIT_FAILED,
+    commitAndPush,
+    CommitRuns,
+    DEFAULT_BRANCH,
+    DETACHED,
+    detailOf,
+    LOCAL_COMMITS,
+    NO_REMOTE,
+    NOT_A_REPOSITORY,
+    NOTHING_TO_COMMIT,
+    OTHER_STAGED,
+    PUSH_FAILED,
+    pushAddress,
+    REMOTE_REFUSED,
+    runGitCommand,
+    SETTINGS_REFUSED,
+    settingsArePlain,
+    TIMED_OUT,
+} from "./commit";
+
+const REMOTE = "https://github.com/acme/app.git";
+// Not a literal: a lint autofix would turn a plain-http address into https, and these are the ones that must be refused.
+const PLAIN_HTTP = "http";
+const FORCE_OR_TAGS = /--force|-f |\+HEAD|--tags/u;
+const folders: string[] = [];
+
+afterEach(async () => {
+    const made = [...folders];
+
+    folders.length = 0;
+    await Promise.all(made.map(async (folder) => await rm(folder, { force: true, recursive: true })));
+});
+
+const git = (cwd: string, ...args: string[]): string =>
+    // eslint-disable-next-line sonarjs/no-os-command-from-path -- the person's own git, run in a temp folder of the test
+    execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
+
+/**
+ * A repository on branch `feature` whose only commit is also on a remote branch, with origin set to a github address, one tracked
+ * file and a folder of another.
+ */
+const makeRepo = async (options: { branch?: string; origin?: string } = {}): Promise<string> => {
+    const made = await mkdtemp(path.join(tmpdir(), "commit-"));
+    const folder = await realpath(made);
+
+    folders.push(folder);
+    git(folder, "init", "-q", "-b", "main");
+    git(folder, "config", "user.name", "Test");
+    git(folder, "config", "user.email", "test@example.com");
+    git(folder, "config", "commit.gpgsign", "false");
+    await writeFile(path.join(folder, "a.txt"), "one\n");
+    await mkdir(path.join(folder, "src"));
+    await writeFile(path.join(folder, "src", "b.txt"), "two\n");
+    git(folder, "add", "-A");
+    git(folder, "commit", "-q", "-m", "first");
+
+    if (options.origin !== "none") {
+        git(folder, "remote", "add", "origin", options.origin ?? REMOTE);
+    }
+
+    git(folder, "update-ref", "refs/remotes/origin/main", "HEAD");
+    const branch = options.branch ?? "feature";
+
+    if (branch !== "main") {
+        git(folder, "checkout", "-q", "-b", branch);
+    }
+
+    return folder;
+};
+
+interface Pushes {
+    calls: ReadonlyArray<string>[];
+}
+
+/** The real git for every step but the push, which is recorded and answered with `code`: nothing leaves the machine. */
+const withPush = (pushes: Pushes, code = 0): Git => async (args, options): Promise<GitResult> => {
+    if (args.includes("push")) {
+        pushes.calls.push(args);
+
+        return { code, stdout: "" };
+    }
+
+    return await runGitCommand(args, options);
+};
+
+const request = (folderPath: string, overrides: Partial<CommitRequest> = {}): CommitRequest => {
+    return { expiresAt: Date.now() + 120_000, folderPath, message: "fix: change a", paths: ["a.txt"], ...overrides };
+};
+
+describe(commitAndPush, () => {
+    it("commits the chat's files only and pushes that branch to the checked address, as a literal and with no force", async () => {
+        const folder = await makeRepo();
+        const pushes: Pushes = { calls: [] };
+
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+        await writeFile(path.join(folder, "src", "b.txt"), "also changed, but not by this chat\n");
+
+        const result = await commitAndPush(request(folder), withPush(pushes));
+
+        expect(result).toStrictEqual({ branch: "feature", remote: REMOTE, sha: git(folder, "rev-parse", "HEAD").trim() });
+        expect(git(folder, "log", "-1", "--format=%s")).toBe("fix: change a\n");
+        expect(git(folder, "show", "--name-only", "--format=", "HEAD")).toBe("a.txt\n");
+        // The person's other edit is still theirs, unstaged.
+        expect(git(folder, "status", "--porcelain")).toBe(" M src/b.txt\n");
+
+        const [push] = pushes.calls;
+
+        expect(push?.slice(push.indexOf("push"))).toStrictEqual(["push", "--no-follow-tags", "--", REMOTE, "HEAD:refs/heads/feature"]);
+        expect(push?.join(" ")).not.toMatch(FORCE_OR_TAGS);
+        expect(detailOf(result)).toBe(`feature\t${result.sha}\t${REMOTE}`);
+    });
+
+    it("commits a new file and a deleted one", async () => {
+        const folder = await makeRepo();
+
+        await writeFile(path.join(folder, "new.txt"), "new\n");
+        await rm(path.join(folder, "a.txt"));
+
+        await commitAndPush(request(folder, { paths: ["new.txt", "a.txt"] }), withPush({ calls: [] }));
+
+        const shown = git(folder, "show", "--name-status", "--format=", "HEAD").split("\n");
+
+        expect(shown.toSorted((first, second) => first.localeCompare(second))).toStrictEqual(["", "A\tnew.txt", "D\ta.txt"]);
+    });
+
+    it("is refused on the default branch, and nothing is committed", async () => {
+        for (const branch of ["main", "master"]) {
+            // eslint-disable-next-line no-await-in-loop -- one repository at a time
+            const folder = await makeRepo({ branch });
+            const pushes: Pushes = { calls: [] };
+
+            // eslint-disable-next-line no-await-in-loop -- see above
+            await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+            // eslint-disable-next-line no-await-in-loop -- see above
+            await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(DEFAULT_BRANCH);
+            expect(git(folder, "log", "--oneline")).toBe(`${git(folder, "rev-parse", "--short", "HEAD").trim()} first\n`);
+            expect(pushes.calls).toHaveLength(0);
+        }
+    });
+
+    it("is refused on the branch the repository itself names as its default", async () => {
+        const folder = await makeRepo({ branch: "trunk-x" });
+
+        git(folder, "update-ref", "refs/remotes/origin/trunk-x", "HEAD");
+        git(folder, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk-x");
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(folder), withPush({ calls: [] }))).rejects.toThrow(DEFAULT_BRANCH);
+    });
+
+    it("is refused with no branch checked out", async () => {
+        const folder = await makeRepo();
+
+        git(folder, "checkout", "-q", "--detach");
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(folder), withPush({ calls: [] }))).rejects.toThrow(DETACHED);
+    });
+
+    it("is refused when the shared folder is not the top of a repository", async () => {
+        const folder = await makeRepo();
+
+        const sub = request(path.join(folder, "src"));
+        const missing = request(path.join(folder, "missing"));
+
+        await expect(commitAndPush(sub, withPush({ calls: [] }))).rejects.toThrow(NOT_A_REPOSITORY);
+        await expect(commitAndPush(missing, withPush({ calls: [] }))).rejects.toThrow(NOT_A_REPOSITORY);
+    });
+
+    it("is refused without an origin, and with one that is not a plain https address on a listed host", async () => {
+        const bare = await makeRepo({ origin: "none" });
+
+        await expect(commitAndPush(request(bare), withPush({ calls: [] }))).rejects.toThrow(NO_REMOTE);
+
+        for (const origin of ["git@github.com:acme/app.git", `${PLAIN_HTTP}://github.com/acme/app`, "https://example.com/acme/app", "https://user@github.com/acme/app", "/opt/elsewhere"]) {
+            // eslint-disable-next-line no-await-in-loop -- one repository at a time
+            const folder = await makeRepo({ origin });
+
+            // eslint-disable-next-line no-await-in-loop -- see above
+            await expect(commitAndPush(request(folder), withPush({ calls: [] }))).rejects.toThrow(REMOTE_REFUSED);
+        }
+    });
+
+    it("is refused when the repository's own settings can run a program or move the push", async () => {
+        for (const [key, value] of [
+            ["core.hooksPath", "/opt/hooks"],
+            ["core.fsmonitor", "/opt/monitor"],
+            ["core.sshCommand", "/opt/ssh"],
+            ["credential.helper", "!/opt/helper"],
+            ["gpg.program", "/opt/gpg"],
+            ["filter.x.clean", "/opt/clean"],
+            ["url.https://github.com/other/.pushInsteadOf", "https://github.com/acme/"],
+            ["alias.commit", "!/opt/alias"],
+        ] as const) {
+            // eslint-disable-next-line no-await-in-loop -- one repository at a time
+            const folder = await makeRepo();
+            const pushes: Pushes = { calls: [] };
+
+            git(folder, "config", "--local", key, value);
+
+            // eslint-disable-next-line no-await-in-loop -- see above
+            await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(SETTINGS_REFUSED);
+            expect(pushes.calls).toHaveLength(0);
+        }
+    });
+
+    it("is refused when the branch holds a commit that is on no remote", async () => {
+        const folder = await makeRepo();
+
+        await writeFile(path.join(folder, "a.txt"), "earlier\n");
+        git(folder, "commit", "-q", "-am", "made elsewhere");
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(folder), withPush({ calls: [] }))).rejects.toThrow(LOCAL_COMMITS);
+    });
+
+    it("is refused when other files are already staged, and leaves them staged", async () => {
+        const folder = await makeRepo();
+
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+        await writeFile(path.join(folder, "src", "b.txt"), "staged by the person\n");
+        git(folder, "add", "src/b.txt");
+
+        await expect(commitAndPush(request(folder), withPush({ calls: [] }))).rejects.toThrow(OTHER_STAGED);
+        expect(git(folder, "diff", "--cached", "--name-only")).toBe("src/b.txt\n");
+    });
+
+    it("is refused when none of the chat's files has a change", async () => {
+        const folder = await makeRepo();
+        const pushes: Pushes = { calls: [] };
+
+        await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(NOTHING_TO_COMMIT);
+        expect(pushes.calls).toHaveLength(0);
+    });
+
+    it("stages nothing for a path that is not a file of the repository, and never reads pathspec syntax", async () => {
+        const folder = await makeRepo();
+
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(folder, { paths: ["*.txt"] }), withPush({ calls: [] }))).rejects.toThrow();
+        expect(git(folder, "diff", "--cached", "--name-only")).toBe("");
+    });
+
+    it("says the commit was made when the push is refused, and does not force", async () => {
+        const folder = await makeRepo();
+        const pushes: Pushes = { calls: [] };
+
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(folder), withPush(pushes, 1))).rejects.toThrow(PUSH_FAILED);
+        expect(git(folder, "log", "-1", "--format=%s")).toBe("fix: change a\n");
+        expect(pushes.calls).toHaveLength(1);
+    });
+
+    it("runs a hook the repository has, and a hook that refuses stops the commit", async () => {
+        const folder = await makeRepo();
+        const hook = path.join(folder, ".git", "hooks", "pre-commit");
+
+        await writeFile(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        const pushes: Pushes = { calls: [] };
+
+        await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(COMMIT_FAILED);
+        expect(pushes.calls).toHaveLength(0);
+    });
+
+    it("is cancelled before git runs when the person has cancelled, and does not start past the call's expiry", async () => {
+        const folder = await makeRepo();
+        const controller = new AbortController();
+
+        controller.abort();
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(folder, { signal: controller.signal }), withPush({ calls: [] }))).rejects.toThrow(CANCELLED);
+        const late = request(folder, { expiresAt: Date.now() + 1000 });
+
+        await expect(commitAndPush(late, withPush({ calls: [] }))).rejects.toThrow(TIMED_OUT);
+    });
+});
+
+describe(pushAddress, () => {
+    it("gives the one https form for a listed host", () => {
+        for (const address of ["https://github.com/acme/app", "https://github.com/acme/app.git", "https://github.com/acme/app/", " https://github.com/acme/app.git\n"]) {
+            expect(pushAddress(address)).toBe(REMOTE);
+        }
+
+        expect(pushAddress("https://gitlab.com/group/some-repo_2.x")).toBe("https://gitlab.com/group/some-repo_2.x.git");
+    });
+
+    it("refuses everything else", () => {
+        for (const address of [
+            "",
+            `${PLAIN_HTTP}://github.com/a/b`,
+            "git@github.com:a/b.git",
+            "ssh://git@github.com/a/b",
+            "file:///opt/x",
+            "/opt/x",
+            "https://user@github.com/a/b",
+            "https://github.com:8443/a/b",
+            "https://github.com.evil.example/a/b",
+            "https://example.com/a/b",
+            "https://github.com/a",
+            "https://github.com/a/b/c",
+            "https://github.com/a/b?x=1",
+            "https://github.com/a/b#x",
+            "https://github.com/../b",
+            "https://github.com/a/.hidden",
+            "https://github.com//b",
+            "https://github.com/a/b\u{0}",
+            `https://github.com/a/${"b".repeat(400)}`,
+        ]) {
+            expect(pushAddress(address), address).toBeUndefined();
+        }
+    });
+});
+
+describe(settingsArePlain, () => {
+    const listing = (...entries: string[]): string => entries.map((entry) => `${entry}\0`).join("");
+
+    it("accepts what git itself writes for a repository, and git-lfs's own filter", () => {
+        expect(
+            settingsArePlain(
+                listing(
+                    "core.repositoryformatversion\n0",
+                    "core.filemode\ntrue",
+                    "remote.origin.url\nhttps://github.com/a/b.git",
+                    "remote.origin.fetch\n+refs/heads/*:refs/remotes/origin/*",
+                    "branch.feature.remote\norigin",
+                    "branch.feature.merge\nrefs/heads/feature",
+                    "user.name\nTest",
+                    "commit.gpgsign\nfalse",
+                    "filter.lfs.clean\ngit-lfs clean -- %f",
+                    "filter.lfs.smudge\ngit-lfs smudge -- %f",
+                    "filter.lfs.process\ngit-lfs filter-process",
+                    "filter.lfs.required\ntrue",
+                    "lfs.repositoryformatversion\n0",
+                ),
+            ),
+        ).toBe(true);
+        expect(settingsArePlain("")).toBe(true);
+    });
+
+    it("refuses a setting that runs a program or moves where git writes or pushes", () => {
+        for (const entry of [
+            "core.hooksPath\n/opt/h",
+            "core.worktree\n/etc",
+            "core.fsmonitor\n/opt/m",
+            "core.editor\n/opt/e",
+            "filter.lfs.clean\n/opt/evil",
+            "filter.x.smudge\ncat",
+            "include.path\n/opt/more",
+            "includeIf.gitdir:/.path\n/opt/more",
+            "credential.helper\n!x",
+            "url.https://github.com/o/.insteadOf\nhttps://github.com/a/",
+            "alias.st\n!x",
+            "http.proxy\nhttp://x",
+            "lfs.url\nhttps://elsewhere/",
+        ]) {
+            expect(settingsArePlain(listing(entry)), entry).toBe(false);
+        }
+    });
+});
+
+describe(CommitRuns, () => {
+    it("stops the commit named by its call id, and only that one", () => {
+        const runs = new CommitRuns();
+        const first = runs.begin("call-1");
+        const second = runs.begin("call-2");
+
+        runs.cancel("call-1");
+
+        expect(first.aborted).toBe(true);
+        expect(second.aborted).toBe(false);
+
+        runs.end("call-1");
+        runs.cancel("call-1");
+    });
+});

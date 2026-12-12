@@ -18,7 +18,8 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSave
 
 import { cloneRepo, CloneRuns } from "../acp/clone";
 import type { AcpCommand, AppliedCall } from "../acp/commands";
-import { CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
+import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
+import { commitAndPush, CommitRuns, detailOf } from "../acp/commit";
 import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sends";
 import { HookApprovals } from "../acp/hooks/approvals";
 import { AcpImporter } from "../acp/import";
@@ -508,6 +509,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /** The clones running now, so a cancel can reach the one it names. */
     const cloneRuns = new CloneRuns();
+    const commitRuns = new CommitRuns();
 
     /** Gives the posts the local poster has queued (the ends of withdrawn turns) a bounded time to reach the backend, before the pairing that signs them goes. */
     const flushHost = async (): Promise<void> => {
@@ -558,7 +560,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         contextAllowed(call.deviceId) && (call.guidanceEpoch === undefined || requireCore().guidanceEpoch(call.deviceId) === call.guidanceEpoch);
 
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */
-    const applyCommand = (command: AcpCommand, call: AppliedCall): "accepted" | Promise<"accepted"> | typeof HELD => {
+    const applyCommand = (command: AcpCommand, call: AppliedCall): string | Promise<string> | typeof HELD => {
         // The core judged the switch when it prepared the call, and the receipt was written since: a switch turned off in between, or an
         // unpair that began, must stop guidance that no sweep of the held sends has seen yet. Before anything is acquired for the send:
         // a server's runtime is not made for a message that is refused.
@@ -580,6 +582,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // A running clone has no turn: the backend names it by its call id, in the turn's place. Clones run on this computer only.
                 if (server === undefined) {
                     cloneRuns.cancel(command.turnId);
+                    commitRuns.cancel(command.turnId);
                 }
 
                 return "accepted";
@@ -604,6 +607,26 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     }
 
                     return "accepted" as const;
+                })();
+            }
+            case "commit": {
+                // Like a clone, the call stays open until git ends (the receipt says it was cut off until then): the signed detail is the answer.
+                return (async () => {
+                    const signal = commitRuns.begin(call.callId);
+
+                    try {
+                        const result = await commitAndPush({
+                            expiresAt: call.expiresAt,
+                            folderPath: command.folderPath,
+                            message: command.message,
+                            paths: command.paths,
+                            signal,
+                        });
+
+                        return acceptedWith(detailOf(result));
+                    } finally {
+                        commitRuns.end(call.callId);
+                    }
                 })();
             }
             case "permissionAnswer": {

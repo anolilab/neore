@@ -11,7 +11,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AcpCommand, AppliedCall, Held } from "./commands";
-import { HELD, HostCommands, isAcpEnvelope } from "./commands";
+import { acceptedWith, HELD, HostCommands, isAcpEnvelope } from "./commands";
+import { COMMIT_INTERRUPTED } from "./commit";
 
 const SEND: AcpCommand = { kind: "send", sessionId: "s1", text: "fix it", turnId: "u1" };
 
@@ -25,6 +26,12 @@ const fakeCore = (prepared: Record<string, unknown>) => {
             JSON.stringify({ expiresAt: Date.now() + 60_000, refusal: null, ...(JSON.parse(envelope) as object), ...prepared }),
         acpSign: (envelope: string, _signature: string, outcome: string): string =>
             JSON.stringify({ payload: JSON.stringify({ callId: (JSON.parse(envelope) as { callId: string }).callId, outcome }), signature: "signed" }),
+        // A carried-out commit is signed with its detail, recorded as `detail` beside an `accepted` outcome.
+        acpSignDetail: (envelope: string, _signature: string, detail: string): string =>
+            JSON.stringify({
+                payload: JSON.stringify({ callId: (JSON.parse(envelope) as { callId: string }).callId, detail, outcome: "accepted" }),
+                signature: "signed",
+            }),
     };
 };
 
@@ -431,6 +438,7 @@ describe("a command held until its session opens", () => {
                     return fakeCore({}).acpPrepare(envelope);
                 },
                 acpSign: fakeCore({}).acpSign,
+                acpSignDetail: fakeCore({}).acpSignDetail,
             },
             log: (message) => {
                 logs.push(message);
@@ -510,6 +518,7 @@ describe("a command held until its session opens", () => {
                     return refusal === undefined ? fakeCore({}).acpPrepare(envelope) : fakeCore({ command: null, refusal }).acpPrepare(envelope);
                 },
                 acpSign: fakeCore({}).acpSign,
+                acpSignDetail: fakeCore({}).acpSignDetail,
             },
             log: () => undefined,
             receiptFile,
@@ -826,6 +835,7 @@ describe("a send with account guidance", () => {
                     return callId === "send" ? fakeCore({ command: null, refusal: "context_off" }).acpPrepare(envelope) : fakeCore({}).acpPrepare(envelope);
                 },
                 acpSign: fakeCore({}).acpSign,
+                acpSignDetail: fakeCore({}).acpSignDetail,
             },
             log: () => undefined,
             receiptFile,
@@ -854,6 +864,7 @@ describe("a send with account guidance", () => {
                     return callId === "send" ? fakeCore({ command: null, refusal: "context_off" }).acpPrepare(envelope) : fakeCore({}).acpPrepare(envelope);
                 },
                 acpSign: fakeCore({}).acpSign,
+                acpSignDetail: fakeCore({}).acpSignDetail,
             },
             log: () => undefined,
             receiptFile,
@@ -893,6 +904,7 @@ describe("a send with account guidance", () => {
                     return callId === "send" ? fakeCore({ command: null, refusal: "context_off" }).acpPrepare(envelope) : fakeCore({}).acpPrepare(envelope);
                 },
                 acpSign: fakeCore({}).acpSign,
+                acpSignDetail: fakeCore({}).acpSignDetail,
             },
             log: () => undefined,
             receiptFile,
@@ -1026,6 +1038,82 @@ describe("a clone", () => {
         const again = await restarted.execute(clone("k2"), "sig");
 
         expect(outcomeOf(again)).toBe("the app restarted before the clone finished, so the folder may or may not be there");
+        expect(applied).toEqual([]);
+    });
+});
+
+describe("a commit", () => {
+    const COMMIT: AcpCommand = { folderId: "f1", folderLabel: "neore", folderPath: "/home/me/work", kind: "commit", message: "fix: a", paths: ["a.txt"] };
+    const commit = (callId: string): string => JSON.stringify({ callId, command: COMMIT, refusal: null, tool: "acp_commit" });
+    const detailOf = (signed: { payload: string }): string | undefined => (JSON.parse(signed.payload) as { detail?: string }).detail;
+    const LINE = "feature\tabc123\thttps://github.com/acme/app.git";
+
+    it("is signed with the detail it made, and a redelivery after a lost answer signs the same detail without acting again", async () => {
+        let attempts = 0;
+        const commands = make([], {
+            apply: () => {
+                attempts += 1;
+
+                return acceptedWith(LINE);
+            },
+        });
+
+        const first = await commands.execute(commit("m1"), "sig");
+        const again = await commands.execute(commit("m1"), "sig");
+
+        expect(outcomeOf(first)).toBe("accepted");
+        expect(detailOf(first)).toBe(LINE);
+        expect(detailOf(again)).toBe(LINE);
+        expect(attempts).toBe(1);
+    });
+
+    it("keeps the detail across a restart, so a late redelivery still carries it", async () => {
+        const first = make([], { apply: () => acceptedWith(LINE) });
+
+        await first.execute(commit("m2"), "sig");
+
+        const restarted = make([]);
+
+        await restarted.recover();
+
+        const late = await restarted.execute(commit("m2"), "sig");
+
+        expect(detailOf(late)).toBe(LINE);
+    });
+
+    it("is signed with the phrase when it was refused, and refused the same way on a redelivery", async () => {
+        let attempts = 0;
+        const commands = make([], {
+            apply: () => {
+                attempts += 1;
+
+                throw new Error("this is the default branch; start a branch for this work first");
+            },
+        });
+
+        const first = await commands.execute(commit("m3"), "sig");
+        const again = await commands.execute(commit("m3"), "sig");
+
+        expect(outcomeOf(first)).toBe("this is the default branch; start a branch for this work first");
+        expect(detailOf(first)).toBeUndefined();
+        expect(outcomeOf(again)).toBe(outcomeOf(first));
+        expect(attempts).toBe(1);
+    });
+
+    it("is refused, not acknowledged, when it comes back after the app went down mid-commit, and is not replayed", async () => {
+        const first = make([], { apply: killedInside });
+
+        first.execute(commit("m4"), "sig");
+        await vi.waitFor(() => expect(open()).toContain("m4"), { timeout: 20_000 });
+
+        const applied: AcpCommand[] = [];
+        const restarted = make(applied);
+
+        await restarted.recover();
+
+        const again = await restarted.execute(commit("m4"), "sig");
+
+        expect(outcomeOf(again)).toBe(COMMIT_INTERRUPTED);
         expect(applied).toEqual([]);
     });
 });
