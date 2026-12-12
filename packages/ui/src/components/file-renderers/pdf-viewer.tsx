@@ -15,7 +15,8 @@ import "react-pdf/dist/Page/TextLayer.css";
 import { useLingui } from "@lingui/react/macro";
 import { isFetchableUrl, useFetchableOrigins } from "@ui/hooks/use-fetchable-origins";
 import cn from "@ui/utils/cn";
-import { ChevronLeft, ChevronRight, Minus, Plus, ZoomIn } from "lucide-react";
+import { safeImageDownloadUrl, saveOnClick } from "@ui/utils/save-from-url";
+import { ChevronLeft, ChevronRight, Download, Minus, Plus, ZoomIn } from "lucide-react";
 import type { FC } from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Document, Page } from "react-pdf";
@@ -28,10 +29,32 @@ export interface PdfViewerProps {
     filename?: string;
     /** Takes the height its parent gives it, instead of a 600px document area. */
     fill?: boolean;
+    /** Leaves out the save link, for a host that has its own download action (the side panel). */
+    hideSave?: boolean;
     url: string;
 }
 
-const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, url }) => {
+/** A `data:` URL of a PDF is a valid save target; any other `data:` type (HTML, SVG) would save as an attacker-chosen file. */
+const PDF_DATA_URL = /^data:application\/pdf[;,]/iu;
+const DATA_URL = /^data:/iu;
+
+/**
+ * The `href` of the save link: a PDF data URL, or an http(s) or `blob:` URL. Any other `data:` URL is refused, even a
+ * raster image, since a download would save its bytes under the PDF's name. `undefined` means no link.
+ */
+const pdfSaveHref = (url: string): string | undefined => {
+    const trimmed = url.trim();
+
+    if (PDF_DATA_URL.test(trimmed)) {
+        return trimmed;
+    }
+
+    return DATA_URL.test(trimmed) ? undefined : safeImageDownloadUrl(trimmed);
+};
+
+const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSave, url: rawUrl }) => {
+    // Every use below takes the trimmed address, so the preview, the origin check and the save link agree on one URL.
+    const url = rawUrl.trim();
     const { t } = useLingui();
     const [numberPages, setNumberPages] = useState<number>(0);
     const [loadState, setLoadState] = useState<"failed" | "loaded" | "loading">("loading");
@@ -42,6 +65,12 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, url }) 
     // A URL the page may not fetch is refused before any request, as the thumbnail refuses it.
     const origins = useFetchableOrigins();
     const refused = !isFetchableUrl(url, origins);
+    // Like the panel's own links, the save link is offered only for a URL the page may fetch. The check runs on the
+    // trimmed href the link actually navigates to, not the raw prop: whitespace the URL parser keeps can make the raw
+    // string look same-origin while the link goes elsewhere.
+    const saveHref = pdfSaveHref(url);
+    // The link's destination and its click both use this one value, so an ordinary click saves what the link points at.
+    const saveTarget = !hideSave && !refused && saveHref !== undefined && isFetchableUrl(saveHref, origins) ? saveHref : undefined;
     // The shared pdf.js worker, taken after commit and only for a document that will load: it renders once it is there.
     const pdfOptions = useSharedPdfOptions(loadState !== "failed" && !refused);
 
@@ -173,7 +202,24 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, url }) 
                     </button>
                 </div>
 
-                {filename && <span className="text-muted-foreground max-w-[120px] truncate text-xs">{filename}</span>}
+                {(filename || saveTarget !== undefined) && (
+                    <div className="flex min-w-0 items-center gap-2">
+                        {filename && <span className="text-muted-foreground max-w-[120px] truncate text-xs">{filename}</span>}
+                        {saveTarget !== undefined && (
+                            <a
+                                aria-label={filename ? t`Download ${filename}` : t`Download`}
+                                className="hover:bg-accent inline-flex shrink-0 items-center justify-center rounded p-1 pointer-coarse:size-11"
+                                download={filename}
+                                href={saveTarget}
+                                onClick={saveOnClick(saveTarget, filename, "document.pdf", { headersDeadlineMs: PDF_LOAD_TIMEOUT_MS })}
+                                rel="noopener noreferrer"
+                                target="_blank"
+                            >
+                                <Download aria-hidden="true" className="size-4" />
+                            </a>
+                        )}
+                    </div>
+                )}
             </div>
 
             {/* PDF Content */}

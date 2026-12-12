@@ -1,0 +1,179 @@
+// @vitest-environment jsdom
+
+import { FetchableOriginsProvider } from "@ui/components/file-renderers/fetchable-origins-provider";
+import { originsOf } from "@ui/hooks/use-fetchable-origins";
+import type { ReactElement } from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import PdfViewer from "./pdf-viewer";
+
+const ORIGIN = "https://files.example";
+const PDF_URL = `${ORIGIN}/report.pdf?sig=1`;
+
+// eslint-disable-next-line no-restricted-syntax -- the unit-test transform does not emit the worker asset
+vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => {
+    return { default: "/pdf.worker.min.mjs" };
+});
+
+// eslint-disable-next-line no-restricted-syntax -- a stand-in for react-pdf: the toolbar is under test, not a rendered page
+vi.mock("react-pdf", () => {
+    return {
+        Document: () => null,
+        Page: () => null,
+        pdfjs: {
+            GlobalWorkerOptions: { workerSrc: "" },
+            PDFWorker: function pdfWorker() {
+                return { destroyed: false };
+            },
+        },
+    };
+});
+
+// eslint-disable-next-line no-restricted-syntax -- vi.mock is hoisted; no macro transform in this package's vitest
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+        },
+    };
+});
+
+// The viewer measures its width with a ResizeObserver; jsdom has none.
+vi.stubGlobal(
+    "ResizeObserver",
+    class {
+        public disconnect() {}
+
+        public observe() {}
+    },
+);
+
+// React only batches updates inside `act` when this flag is set.
+vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+
+const host = document.createElement("div");
+
+document.body.append(host);
+
+const root = createRoot(host);
+
+const render = (element: ReactElement): void => {
+    act(() => root.render(<FetchableOriginsProvider origins={originsOf(ORIGIN)}>{element}</FetchableOriginsProvider>));
+};
+
+const saveLink = (): HTMLAnchorElement | null => host.querySelector<HTMLAnchorElement>("a[download]");
+
+afterEach(() => {
+    act(() => root.render(<></>));
+    vi.restoreAllMocks();
+});
+
+describe("pdf viewer save link", () => {
+    it("saves the file under its own name", () => {
+        render(<PdfViewer filename="report.pdf" url={PDF_URL} />);
+
+        const link = saveLink();
+
+        expect(link).not.toBeNull();
+        expect(link?.getAttribute("download")).toBe("report.pdf");
+        expect(link?.getAttribute("href")).toBe(PDF_URL);
+        expect(link?.getAttribute("aria-label")).toBe("Download report.pdf");
+    });
+
+    it("keeps the link, with a plain name, for a file with no name", () => {
+        render(<PdfViewer url={PDF_URL} />);
+
+        const link = host.querySelector<HTMLAnchorElement>("a[href]");
+
+        expect(link?.getAttribute("aria-label")).toBe("Download");
+        expect(link?.getAttribute("href")).toBe(PDF_URL);
+    });
+
+    it("leaves the link out for a host with its own download action", () => {
+        render(<PdfViewer filename="report.pdf" hideSave url={PDF_URL} />);
+
+        expect(host.querySelector("a")).toBeNull();
+    });
+
+    it("leaves the link out for a URL the page may not fetch", () => {
+        render(<PdfViewer filename="report.pdf" url="https://elsewhere.example/report.pdf" />);
+
+        expect(host.querySelector("a")).toBeNull();
+    });
+
+    // The last case: a non-breaking space survives the URL parser, so the raw string resolves same-origin; trimmed, it is external.
+    it.each([
+        ["an HTML data URL, which would save as an attacker-chosen file", "data:text/html;base64,PGgxPmhpPC9oMT4="],
+        ["a raster data URL, which would save as a broken PDF", "data:image/png;base64,iVBORw0KGgo="],
+        ["a URL whose trimmed form leaves the page's origin", "\u{A0}https://elsewhere.example/report.pdf"],
+    ])("leaves the link out for %s", (_label, url) => {
+        render(<PdfViewer filename="report.pdf" url={url} />);
+
+        expect(saveLink()).toBeNull();
+    });
+
+    it("saves the link's own href under the file's name when it is clicked", async () => {
+        // The click is the save: the fetch goes to the link's href, and the saved file carries the file's name.
+        const fetchMock = vi.fn(async () => new Response("%PDF", { headers: { "content-type": "application/pdf" } }));
+        const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+        vi.stubGlobal("fetch", fetchMock);
+        Object.assign(URL, { createObjectURL: () => "blob:https://files.example/1", revokeObjectURL: () => {} });
+        // A leading space: the raw prop differs from the href, so a click that used the prop would fetch the wrong address.
+        render(<PdfViewer filename="report.pdf" url={` ${PDF_URL}`} />);
+
+        act(() => {
+            saveLink()?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+        });
+
+        expect(fetchMock).toHaveBeenCalledWith(PDF_URL, expect.anything());
+        await vi.waitFor(() => {
+            expect((clickSpy.mock.contexts as HTMLAnchorElement[]).map((anchor) => anchor.download)).toEqual(["report.pdf"]);
+        });
+    });
+
+    it("holds a slow save open past the one-second default, then saves the file under its name", async () => {
+        vi.useFakeTimers();
+        const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+        const held: { answer: (response: Response) => void; signal: AbortSignal | null | undefined } = {
+            answer: () => {},
+            signal: undefined,
+        };
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn((_url: string, init?: RequestInit) => {
+                held.signal = init?.signal;
+
+                return new Promise<Response>((resolve) => {
+                    held.answer = resolve;
+                });
+            }),
+        );
+        Object.assign(URL, { createObjectURL: () => "blob:https://files.example/1", revokeObjectURL: () => {} });
+        render(<PdfViewer filename="report.pdf" url={PDF_URL} />);
+
+        act(() => {
+            saveLink()?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+        });
+        vi.advanceTimersByTime(2000);
+
+        expect(held.signal?.aborted).toBe(false);
+        vi.useRealTimers();
+        held.answer(new Response("%PDF", { headers: { "content-type": "application/pdf" } }));
+
+        await vi.waitFor(() => {
+            expect((clickSpy.mock.contexts as HTMLAnchorElement[]).map((anchor) => anchor.download)).toEqual(["report.pdf"]);
+        });
+    });
+
+    it("keeps the link for a PDF data URL", () => {
+        const pdfData = "data:application/pdf;base64,JVBERi0=";
+
+        render(<PdfViewer filename="report.pdf" url={pdfData} />);
+
+        expect(saveLink()?.getAttribute("href")).toBe(pdfData);
+    });
+});
