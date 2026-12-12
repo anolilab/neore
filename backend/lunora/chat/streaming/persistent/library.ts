@@ -50,18 +50,25 @@ const LIVE_STREAM_PAGE = 50;
 export const insertPersistentStream = async (
     ctx: MutationCtx,
     {
+        continuesStreamId,
         messageId,
         streamingConfig,
         threadId,
         userId,
     }: {
+        /** The paused run this stream continues (a tool-approval continuation): one run to a stop by id, so it keeps that run's number. */
+        continuesStreamId?: string;
         messageId: string;
         streamingConfig: Omit<Doc<"persistentStreams">["streamingConfig"], "researchDepth"> & { researchDepth?: string };
         threadId: string;
         userId: string;
     },
 ): Promise<Id<"persistentStreams">> => {
-    const runSeq = await takeThreadRunSeq(ctx.db, threadId as Id<"threads">);
+    const continued =
+        continuesStreamId === undefined
+            ? null
+            : await ctx.db.persistentStreams.findFirst({ where: { _id: continuesStreamId as Id<"persistentStreams">, threadId } });
+    const runSeq = continued?.runSeq ?? (await takeThreadRunSeq(ctx.db, threadId as Id<"threads">));
     const streamId = (await ctx.db.insert("persistentStreams", {
         expiresAt: ctx.now + STREAM_TTL_MS,
         messageId,
@@ -103,6 +110,7 @@ const endSupersededManualWaits = async (ctx: MutationCtx, threadId: string, newS
 
 export const createStream = internalMutation
     .input({
+        continuesStreamId: v.optional(v.string().max(MAX_LENGTH.id)),
         messageId: v.string(),
         streamingConfig: v.object({
             contentType: v.string(),

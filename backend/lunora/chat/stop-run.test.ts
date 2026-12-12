@@ -240,6 +240,24 @@ describe("stopRun", () => {
         await expect(stopAs(OWNER, { streamId: earlier, threadId })).resolves.toStrictEqual({ outcome: "superseded", status: "done", stopped: false });
     });
 
+    it("keeps a run the thread's latest when its own tool-approval continuation starts, not superseded by it", async () => {
+        const threadId = await runningThread();
+        const paused = await insertStream(threadId, "done");
+
+        // What `resumeClaimedRun` does once the person answers: a new stream that continues the paused run.
+        await run(async (context) => {
+            await insertPersistentStream(context, {
+                continuesStreamId: paused,
+                messageId: "approval-1",
+                streamingConfig: { contentType: "text", model: "m" },
+                threadId,
+                userId: OWNER,
+            });
+        });
+
+        await expect(stopAs(OWNER, { streamId: paused, threadId })).resolves.toStrictEqual({ outcome: "finished", status: "done", stopped: false });
+    });
+
     it("answers superseded once an app edit has started a newer reply", async () => {
         const threadId = await runningThread();
         const ended = await insertStream(threadId, "done");

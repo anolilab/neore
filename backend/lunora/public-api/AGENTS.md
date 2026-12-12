@@ -30,7 +30,8 @@
 - **`POST /threads/{threadId}/runs/{streamId}/stop`** (`stop_run`) — calls `chat_functions.stopRun`, whose live check and stop are one
   transaction (`stopActiveForThread`). A run that is not live stops nothing; `readRunStopOutcome` says why, and the route answers 200 with
   the final `status` for the thread's latest ended run (a retry reads the same), 409 `run_superseded` when a newer run or app edit has started since (`threads.runSeq` past the run's own, which every
-  stream insert and edit save takes in `takeThreadRunSeq`, so a purged replacement still counts), and 404
+  stream insert and edit save takes in `takeThreadRunSeq`, so a purged replacement still counts; a tool-approval continuation
+  keeps its paused run's number via `continuesStreamId`, and headless replies take none), and 404
   for an id that is no run of the thread. `stopRun` takes `streamId` as a bounded string, never `v.id`, so an id that passes the route's path check but names no run answers 404, not a validation 500; one the path check refuses (`idParameter`) answers 400.
   Ended streams are purged after `STREAM_RETENTION_MS`, after which their id answers 404. A run that failed reads `error`
   (`runFailed`, set with its last chunk) though that chunk closed the stream as `done`.
