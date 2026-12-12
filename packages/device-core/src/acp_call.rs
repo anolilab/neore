@@ -29,6 +29,12 @@ const ID_MAX: usize = 128;
 /// The longest prompt one command carries. The backend caps a call's whole input at 32 KiB; this is the same
 /// limit on the prompt alone, in characters, with room to spare for the rest of the input.
 const TEXT_MAX: usize = 32 * 1024;
+/// The longest block of account guidance one `acp_send` carries, in UTF-8 bytes. The backend keeps the same number
+/// (`HOST_CONTEXT_MAX_BYTES` in `backend/lunora/acp/lib/constants.ts`) and cuts at an entry boundary before it sends.
+pub const HOST_CONTEXT_MAX_BYTES: usize = 64 * 1024;
+/// The fixed reason of a context that arrives while the person has not switched it on. The backend matches it, so
+/// it is a token, not a sentence.
+pub const CONTEXT_OFF: &str = "context_off";
 /// `acp_start` offers at most this many pairs in the manifest.
 pub const MAX_OFFERS: usize = 50;
 
@@ -77,6 +83,10 @@ pub enum AcpCommand {
         session_id: String,
     },
     Send {
+        /// Account guidance the backend sends beside the person's prompt, validated here and framed by the desktop.
+        /// Never part of `text`, so the saved prompt stays what the person typed.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        context: Option<String>,
         session_id: String,
         text: String,
         turn_id: String,
@@ -296,7 +306,12 @@ impl DeviceState {
                     (Some(session_id), Some(turn_id))
                         if !text.trim().is_empty() && text.chars().count() <= TEXT_MAX =>
                     {
+                        // A refused context fails the call: running the text without the block would hide that
+                        // the agent never got the guidance the person turned on.
+                        let context = self.send_context(input, host)?;
+
                         Ok(AcpCommand::Send {
+                            context,
                             session_id,
                             text: text.to_owned(),
                             turn_id,
@@ -325,6 +340,35 @@ impl DeviceState {
             }
             _ => self.acp_start_command(input, host),
         }
+    }
+
+    /// The `context` of a send: absent (or null) is `None`; anything else must be a string within the cap that holds
+    /// no NUL or control character but `\n`, `\r` and `\t`, and arrives only while this computer's (or this
+    /// server's) `acp_context` switch is on. Validated here, composed by the backend, framed by the desktop.
+    fn send_context(&self, input: &Value, host: Option<&Host>) -> Result<Option<String>, String> {
+        let context = match input.get("context") {
+            None | Some(Value::Null) => return Ok(None),
+            Some(Value::String(context)) => context,
+            Some(_) => return Err("a send's guidance is not text".into()),
+        };
+        let allowed = host.map_or_else(|| self.settings().acp_context, |host| host.acp_context);
+
+        if !allowed {
+            return Err(CONTEXT_OFF.into());
+        }
+
+        if context.len() > HOST_CONTEXT_MAX_BYTES {
+            return Err("a send's guidance is too long".into());
+        }
+
+        if context
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+        {
+            return Err("a send's guidance holds a control character".into());
+        }
+
+        Ok(Some(context.clone()))
     }
 
     /// The consent check. The pair must be one the user approved in the local window, by the ids the offers
@@ -441,6 +485,10 @@ mod tests {
     type Events = Arc<Mutex<Vec<Event>>>;
 
     fn state(name: &str) -> (DeviceState, TestDir, Events) {
+        state_with_context(name, false)
+    }
+
+    fn state_with_context(name: &str, acp_context: bool) -> (DeviceState, TestDir, Events) {
         crate::store::test_keychain::install();
         let dir = TestDir::at(&format!("acp-call-{name}"));
         std::fs::create_dir_all(&dir).unwrap();
@@ -461,6 +509,7 @@ mod tests {
                     folder_label: "neore".into(),
                     folder_path: "/home/me/neore".into(),
                 }],
+                acp_context,
                 pairing: Some(Pairing {
                     account_label: "me".into(),
                     device_id: "dev1".into(),
@@ -845,6 +894,199 @@ mod tests {
 
         forged.signature = "0".repeat(64);
         assert!(state.acp_prepare(&forged).is_err());
+    }
+
+    fn send_input(context: Value) -> Value {
+        json!({ "sessionId": "s1", "turnId": "u1", "text": "hi", "context": context })
+    }
+
+    fn send_refusal(state: &DeviceState, input: Value) -> Option<String> {
+        let prepared = state.acp_prepare(&call("acp_send", input)).unwrap();
+
+        if prepared.refusal.is_some() {
+            assert!(prepared.command.is_none());
+        }
+
+        prepared.refusal
+    }
+
+    #[test]
+    fn a_send_carries_a_valid_context_beside_its_text_when_the_switch_is_on() {
+        let (state, _dir, _) = state_with_context("context", true);
+        let context = "Rules\n\tuse tabs\r\n\u{e9}".to_owned();
+        let prepared = state
+            .acp_prepare(&call("acp_send", send_input(json!(context))))
+            .unwrap();
+
+        assert_eq!(
+            prepared.command,
+            Some(AcpCommand::Send {
+                context: Some(context),
+                session_id: "s1".into(),
+                text: "hi".into(),
+                turn_id: "u1".into(),
+            })
+        );
+
+        // Exactly the cap, counted in UTF-8 bytes (32,768 two-byte characters), is kept as sent.
+        let longest = "\u{e9}".repeat(HOST_CONTEXT_MAX_BYTES / 2);
+
+        assert_eq!(longest.len(), HOST_CONTEXT_MAX_BYTES);
+        assert!(matches!(
+            state
+                .acp_prepare(&call("acp_send", send_input(json!(longest))))
+                .unwrap()
+                .command,
+            Some(AcpCommand::Send {
+                context: Some(_),
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn a_context_that_is_too_long_holds_a_control_character_or_is_not_text_is_refused() {
+        let (state, _dir, _) = state_with_context("context-refused", true);
+        // One byte over the cap, and under it in characters: the cap counts bytes.
+        let over = format!("{}x", "\u{e9}".repeat(HOST_CONTEXT_MAX_BYTES / 2));
+
+        let too_long = "a send's guidance is too long";
+        let control = "a send's guidance holds a control character";
+        let not_text = "a send's guidance is not text";
+
+        for (context, expected) in [
+            (json!(over), too_long),
+            (json!("x".repeat(HOST_CONTEXT_MAX_BYTES + 1)), too_long),
+            (json!("a\0b"), control),
+            (json!("a\u{1b}[31mb"), control),
+            (json!("a\u{7f}b"), control),
+            (json!("a\u{85}b"), control),
+            (json!(7), not_text),
+            (json!(true), not_text),
+            (json!(["a"]), not_text),
+            (json!({ "text": "a" }), not_text),
+        ] {
+            let reason = send_refusal(&state, send_input(context.clone()));
+
+            // One of three fixed phrases, whole: a reason never quotes the context.
+            assert_eq!(reason.as_deref(), Some(expected), "{context}");
+        }
+    }
+
+    #[test]
+    fn a_context_is_refused_with_a_fixed_reason_while_the_switch_is_off() {
+        let (state, _dir, _) = state("context-off");
+
+        for context in [json!("guidance"), json!("")] {
+            assert_eq!(
+                send_refusal(&state, send_input(context)).as_deref(),
+                Some(CONTEXT_OFF)
+            );
+        }
+
+        // The refusal is signed like any other and fails the call visibly.
+        let signed = call("acp_send", send_input(json!("guidance")));
+        let result = result_of(&state.acp_sign(&signed, CONTEXT_OFF).unwrap());
+
+        assert_eq!(result["status"], "failed");
+        assert_eq!(result["error"], "refused: context_off");
+    }
+
+    #[test]
+    fn a_send_without_a_context_is_unchanged_whatever_the_switch_says() {
+        for on in [false, true] {
+            let (state, _dir, _) = state_with_context(&format!("no-context-{on}"), on);
+
+            for input in [
+                json!({ "sessionId": "s1", "turnId": "u1", "text": "hi" }),
+                json!({ "sessionId": "s1", "turnId": "u1", "text": "hi", "context": null }),
+            ] {
+                assert_eq!(
+                    state.acp_prepare(&call("acp_send", input)).unwrap().command,
+                    Some(AcpCommand::Send {
+                        context: None,
+                        session_id: "s1".into(),
+                        text: "hi".into(),
+                        turn_id: "u1".into(),
+                    })
+                );
+            }
+        }
+
+        // Nothing is added to the command a main process reads.
+        assert_eq!(
+            serde_json::to_value(AcpCommand::Send {
+                context: None,
+                session_id: "s1".into(),
+                text: "hi".into(),
+                turn_id: "u1".into(),
+            })
+            .unwrap(),
+            json!({ "kind": "send", "sessionId": "s1", "text": "hi", "turnId": "u1" })
+        );
+    }
+
+    #[test]
+    fn the_prompt_is_still_checked_when_a_context_is_valid() {
+        let (state, _dir, _) = state_with_context("context-text", true);
+
+        assert_eq!(
+            send_refusal(
+                &state,
+                json!({ "sessionId": "s1", "turnId": "u1", "text": "  ", "context": "guidance" })
+            )
+            .as_deref(),
+            Some("a send names a session and a turn and carries a prompt")
+        );
+    }
+
+    #[test]
+    fn only_the_local_window_can_switch_context_on_and_the_manifest_reports_it() {
+        let (state, _dir, _) = state("context-manifest");
+        let report = |state: &DeviceState| -> Value {
+            serde_json::from_str(&state.manifest().unwrap().payload).unwrap()
+        };
+
+        let manifest = report(&state);
+
+        assert_eq!(manifest["protocol"], 4);
+        assert_eq!(
+            manifest["protocol"],
+            crate::envelope::BACKEND_PROTOCOL_VERSION
+        );
+        assert_eq!(manifest["acpContext"], false);
+        assert!(!state.settings_view().acp_context);
+
+        state
+            .settings_update(serde_json::from_value(json!({ "acpContext": true })).unwrap())
+            .unwrap();
+
+        assert_eq!(report(&state)["acpContext"], true);
+        assert!(state.settings_view().acp_context);
+        assert!(state.settings().acp_context);
+        // A context is now accepted; a call cannot have changed the setting by carrying one.
+        assert!(send_refusal(&state, send_input(json!("guidance"))).is_none());
+
+        state
+            .settings_update(serde_json::from_value(json!({ "acpContext": false })).unwrap())
+            .unwrap();
+
+        assert_eq!(report(&state)["acpContext"], false);
+        assert_eq!(
+            send_refusal(&state, send_input(json!("guidance"))).as_deref(),
+            Some(CONTEXT_OFF)
+        );
+    }
+
+    #[test]
+    fn an_update_that_leaves_the_switch_out_keeps_it() {
+        let (state, _dir, _) = state_with_context("context-kept", true);
+
+        state
+            .settings_update(serde_json::from_value(json!({ "allowRules": [] })).unwrap())
+            .unwrap();
+
+        assert!(state.settings().acp_context);
     }
 
     #[test]
