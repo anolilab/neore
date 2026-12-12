@@ -510,6 +510,27 @@ export const backfillPullRequestWatchActive = defineMigration({
 });
 
 /**
+ * `threads.isGroupChat` is no longer in the schema. A group chat's shape is `groupChat` now. No deployed build has written
+ * the flag (`main` never had it), so this only clears it from rows written by a development build of this branch. A row
+ * without the flag is skipped.
+ */
+export const dropThreadIsGroupChat = defineMigration({
+    id: "drop-thread-is-group-chat",
+    table: "threads",
+    up: (document) => {
+        if (!("isGroupChat" in document)) {
+            return undefined;
+        }
+
+        const row: Record<string, unknown> = { ...document };
+
+        delete row.isGroupChat;
+
+        return row as typeof document;
+    },
+});
+
+/**
  * `memories.retiredAt` (with `retiredReason`) is set by `supersedeMemory` since Memory settings lists retired rows by it
  * (`memory/retired.ts`, `by_userId_retiredAt`). A row retired before has `supersededBy` and no `retiredAt`, so the list
  * could not reach it. This sets `retiredAt` to the row's last write (`updatedAt`, which the retirement stamped, else its

@@ -36,7 +36,9 @@ const runExport = async (fillerBytes: number, pages: unknown[][]) => {
                 feedback: [],
                 follows: [],
                 ids: [],
+                installs: [],
                 isDone: true,
+                items: [],
                 next: undefined,
                 page: [],
                 projects: [],
@@ -46,6 +48,7 @@ const runExport = async (fillerBytes: number, pages: unknown[][]) => {
                 runs: [],
                 sessions: [],
                 shares: [],
+                slots: [],
                 triggers: [],
             };
         },

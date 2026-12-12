@@ -16,6 +16,25 @@ import { gdprLogger } from "../lib/logger";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
 import { deleteSkillRatings } from "./rating-cascade";
 
+/** Revisions one erasure call deletes; a revision keeps the instructions and may be near 1 MiB, and a shard reads at most 32 MiB per transaction. */
+const USER_HISTORY_PAGE = 10;
+
+/**
+ * Deletes a page of the revisions the user wrote, through no skill, and returns whether more remain. A revision whose skill went
+ * without it (a failed removal) is reached by no skill, so erasure finds it by its author, in its own step
+ * (`gdpr/steps/deletion-steps.ts#deleteUserSkillHistory`) so a page never shares a mutation with the owned skills' history scan.
+ */
+export const deleteUserHistoryPage = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<boolean> => {
+    const page = await ctx.db
+        .query("skillHistory")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .take(USER_HISTORY_PAGE + 1);
+
+    await Promise.all(page.slice(0, USER_HISTORY_PAGE).map((row) => ctx.db.delete("skillHistory", row._id)));
+
+    return page.length > USER_HISTORY_PAGE;
+};
+
 /**
  * The user's skills and everything they hang off, plus the skills' own
  * bookkeeping. Children first, parents only once every child delete has landed
@@ -24,7 +43,7 @@ import { deleteSkillRatings } from "./rating-cascade";
 export const eraseSkillsForUser = async (ctx: MutationCtx, userId: string): Promise<void> => {
     // Direct userId tables
     const [skills, userSkills, invocations, learned] = await Promise.all([
-        ctx.db.skills.findMany({ where: { userId } }).then((result) => result.page),
+        ctx.db.skills.findMany({ consistency: "primary", where: { userId } }).then((result) => result.page),
         ctx.db
             .query("userSkills")
             .withIndex("by_user_and_skill", (q) => q.eq("userId", userId))
@@ -84,6 +103,7 @@ export const eraseSkillsForUser = async (ctx: MutationCtx, userId: string): Prom
         ...allStats.flat().map((s) => ctx.db.delete("skillStats", s._id)),
         ...flatFiles.map((f) => ctx.db.delete("skillFiles", f._id)),
     ]);
+
     await Promise.all([
         ...skills.map((s) => ctx.db.delete("skills", s._id)),
         ...userSkills.map((us) => ctx.db.delete("userSkills", us._id)),
