@@ -637,10 +637,34 @@ describe("buildRunScript", () => {
         const gate = script.split("\n").find((line) => line.includes("has not been approved")) ?? "";
 
         expect(gate).toContain(`grep -qx "$setup_sha" ${APPROVED_SETUP_PATH}`);
-        expect(script).toContain("setup_sha=$(git hash-object .neore/setup");
+        expect(script).toContain("setup_sha=$(git hash-object --no-filters -- .neore/setup");
         // Checked before anything is handed to the setup user, and before the account is even created.
         expect(script.indexOf("has not been approved")).toBeLessThan(script.indexOf("useradd"));
         expect(script.indexOf("has not been approved")).toBeLessThan(script.indexOf("chown -h neore-setup:"));
+    });
+
+    const HAS_GIT = ["/usr/bin/git", "/bin/git", "/usr/local/bin/git"].some((path) => existsSync(path));
+
+    it.skipIf(NO_BASH || !HAS_GIT)("hashes the exact bytes that will run, not what a line-ending rule or a clean filter would turn them into", () => {
+        const directory = mkdtempSync(join(tmpdir(), "neore-hash-"));
+
+        try {
+            const bytes = Buffer.from("#!/bin/sh\r\necho hi\r\n");
+            const line = (script.split("\n").find((candidate) => candidate.includes("setup_sha=$(")) ?? "").trim();
+
+            execFileSync("/bin/bash", ["-c", String.raw`cd ${directory} && git init -q && mkdir .neore && printf '* text eol=lf\n' > .gitattributes`]);
+            writeFileSync(join(directory, ".neore", "setup"), bytes);
+
+            const run = (command: string): string => execFileSync("/bin/bash", ["-c", `cd ${directory} && ${command}`], { encoding: "utf8" }).trim();
+            // What git calls this blob when it applies the repository's own rules: the CRLF bytes become LF, so another id.
+            const converted = run("git hash-object .neore/setup");
+            const raw = run("git hash-object --no-filters .neore/setup");
+
+            expect(converted).not.toBe(raw);
+            expect(run(`${line}; echo "$setup_sha"`)).toBe(raw);
+        } finally {
+            rmSync(directory, { force: true, recursive: true });
+        }
     });
 
     /** Runs the approval gate against an approved-list file with `approved` lines (or none), for a setup file of `sha`. */

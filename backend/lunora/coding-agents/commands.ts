@@ -389,7 +389,7 @@ export const REPO_SETUP_FILE = ".neore/setup";
  */
 export const APPROVED_SETUP_PATH = `${RUN_DIR}/approved-setup`;
 
-/** A git object id: what an approval names, and what `git hash-object` prints. */
+/** A git object id: what an approval names, and what `git hash-object --no-filters` prints. */
 export const isSetupSha = (value: string): boolean => SETUP_SHA.test(value);
 
 const SETUP_SHA = /^[\da-f]{40}$/u;
@@ -502,8 +502,8 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         `if [ -f ${REPO_SETUP_FILE} ]; then`,
         `  echo ${shellQuote(`$ ${REPO_SETUP_FILE} (repository setup as ${SETUP_USER}, without secrets, up to ${String(SETUP_TIMEOUT_S / 60)} min)`)}`,
         "  git_id=$(stat -c %i:%u .git 2>/dev/null)",
-        // What would run, by content: an approval names this id, so a changed script needs a new one.
-        `  setup_sha=$(git hash-object ${REPO_SETUP_FILE} 2>/dev/null)`,
+        // What would run, by its exact bytes (no line-ending or filter conversion): an approval names this id, so a changed script needs a new one.
+        `  setup_sha=$(git hash-object --no-filters -- ${REPO_SETUP_FILE} 2>/dev/null)`,
         // What setup may use: the run's budget less what hand-back, the key and the agent still need.
         `  setup_s=$((${String(budgetSeconds)} - SECONDS - ${String(SETUP_RESERVE_S)}))`,
         `  [ "$setup_s" -gt ${String(SETUP_TIMEOUT_S)} ] && setup_s=${String(SETUP_TIMEOUT_S)}`,
