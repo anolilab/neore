@@ -31,7 +31,7 @@ import { paginationOptionsValidator, MAX_LENGTH } from "../lib/validators";
 import { endHostThread, restoreHostThread } from "../acp/lib/thread-removed";
 import { settleOwedMergesOf } from "../source-control/pr-thread-links";
 import { groupFingerprint } from "../chat/group/fingerprint";
-import { threadSharedPrivately } from "../chat/group/shared";
+import { threadOwnerCustomized, threadSharedPrivately } from "../chat/group/shared";
 import { deleteMessage } from "./messages";
 import { deleteChatFileLinksForThread } from "./files";
 import { deleteStreamsPageForThreadId } from "./streams";
@@ -569,7 +569,10 @@ export const deleteAllForThreadIdAsync = internalMutation
                     !message &&
                     !pin &&
                     args.expectedGroupFingerprint !== undefined &&
-                    (groupFingerprint(group) !== args.expectedGroupFingerprint || (await threadSharedPrivately(ctx, args.threadId)));
+                    (groupFingerprint(group) !== args.expectedGroupFingerprint || (await threadSharedPrivately(ctx, args.threadId, group)));
+
+                // An uninstall (no fingerprint) keeps a chat the owner customized between its claim and this delete.
+                fenced ||= !message && !pin && args.expectedGroupFingerprint === undefined && (await threadOwnerCustomized(ctx, args.threadId, group));
             }
 
             if (message || pin || fenced) {

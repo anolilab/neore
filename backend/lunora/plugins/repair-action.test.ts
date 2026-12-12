@@ -134,7 +134,7 @@ describe("repair through the action", () => {
         await run(async (context) => await context.db.patch("pluginInstalls", install._id, { status: "needs-repair" }));
 
         const result = await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-            contentHash: hash,
+            contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),
             markdown: pluginFile(hash),
             pluginSlug: "daily-brief",
         } as never);
@@ -170,7 +170,7 @@ describe("repair through the action", () => {
         await run(async (context) => await context.db.patch("pluginInstalls", install._id, { status: "needs-repair" }));
 
         const result = await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-            contentHash: hash,
+            contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),
             markdown: pluginFile(hash),
             pluginSlug: "daily-brief",
         } as never);
@@ -195,7 +195,7 @@ describe("repair through the action", () => {
         try {
             await expect(
                 as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-                    contentHash: hash,
+                    contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),
                     markdown: pluginFile(hash),
                     pluginSlug: "daily-brief",
                 } as never),
@@ -203,6 +203,29 @@ describe("repair through the action", () => {
         } finally {
             delete variables.PLUGINS_KILL_SWITCH;
         }
+    });
+
+    it("repairs with the token a preview returns", async () => {
+        await as().action(procedureAt("plugins_install_action", "installPlugin"), {
+            contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),
+            markdown: pluginFile(hash),
+        } as never);
+
+        await run(async (context) => {
+            const install = await context.db.pluginInstalls.findFirst({ where: { userId: OWNER } });
+
+            await context.db.patch("pluginInstalls", install._id, { status: "needs-repair" });
+        });
+
+        const previewed = await as().action(procedureAt("plugins_install_action", "previewPlugin"), { markdown: pluginFile(hash) } as never);
+
+        await expect(
+            as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
+                contentHash: (previewed as { contentHash: string }).contentHash,
+                markdown: pluginFile(hash),
+                pluginSlug: "daily-brief",
+            } as never),
+        ).resolves.toMatchObject({ status: "installed" });
     });
 
     it("refuses a repair with a file that is not the one the install came from", async () => {
@@ -235,7 +258,7 @@ describe("repair through the action", () => {
 
         await expect(
             as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-                contentHash: otherHash,
+                contentHash: await confirmationHash(otherHash, "daily-brief", "1.0.0"),
                 markdown: otherFile,
                 pluginSlug: "daily-brief",
             } as never),
@@ -261,7 +284,7 @@ describe("repair through the action", () => {
 
         await expect(
             as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-                contentHash: hash,
+                contentHash: await confirmationHash(hash, "daily-brief", "1.0.0"),
                 markdown: relabelled,
                 pluginSlug: "daily-brief",
             } as never),
@@ -298,7 +321,7 @@ describe("repair through the action", () => {
 
         await expect(
             as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-                contentHash: unplannableHash,
+                contentHash: await confirmationHash(unplannableHash, "daily-brief", "1.0.0"),
                 markdown: file,
                 pluginSlug: "daily-brief",
             } as never),
@@ -367,7 +390,7 @@ describe("repair through the action", () => {
         });
 
         await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-            contentHash: retiredHash,
+            contentHash: await confirmationHash(retiredHash, "daily-brief", "1.0.0"),
             markdown: withPluginHeader(retired, { contentHash: retiredHash, slug: "daily-brief", version: "1.0.0" }),
             pluginSlug: "daily-brief",
         } as never);

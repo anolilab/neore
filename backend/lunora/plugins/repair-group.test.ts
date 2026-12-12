@@ -156,9 +156,9 @@ describe("repair of a plugin group chat whose skill was deleted", () => {
 
         return file;
     };
-    const repair = async (file: { bodyHash: string; markdown: string }) =>
+    const repair = async (file: { contentHash: string; markdown: string }) =>
         await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-            contentHash: file.bodyHash,
+            contentHash: file.contentHash,
             markdown: file.markdown,
             pluginSlug: SLUG,
         } as never);

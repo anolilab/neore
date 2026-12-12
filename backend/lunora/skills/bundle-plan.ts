@@ -449,7 +449,9 @@ export const planBundle = (bundle: ParsedBundle, selected: ReadonlySet<string> |
 
             entries.push({
                 ...base,
-                draft: { create, kind: "group" as const },
+                // Only an unavailable model carries forward as a draft. A group whose options are rejected has none: it hashes as nothing,
+                // so it never reads as the installed one and needs a plan, which it cannot get.
+                ...(!("error" in optionsError) && { draft: { create, kind: "group" as const } }),
                 ...(problems.length === 0 && { plan: { create, kind: "group" as const } }),
                 problems,
                 requires,

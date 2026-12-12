@@ -557,7 +557,7 @@ describe("plugin update action", () => {
 
         // Repair with the new file detaches the child the update meant to drop, then finishes at the new version.
         const repaired = await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-            contentHash: next.bodyHash,
+            contentHash: next.contentHash,
             markdown: next.markdown,
             pluginSlug: SLUG,
         } as never);

@@ -600,9 +600,9 @@ export const repairPlugin = authAction
 
             refuseUnderKillSwitch();
 
-            const { hash, header } = await checkPluginFile(args.markdown);
+            const { confirmHash, hash, header } = await checkPluginFile(args.markdown);
 
-            if (header.slug !== args.pluginSlug || hash !== args.contentHash) {
+            if (header.slug !== args.pluginSlug || confirmHash !== args.contentHash) {
                 throw new LunoraError("BAD_REQUEST", "This is not the file the plugin was installed from. Preview it again to repair it.");
             }
 

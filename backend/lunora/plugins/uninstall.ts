@@ -25,6 +25,7 @@ import { refuseWhileMerging, releaseWhileMerging, requireOwnerShard } from "./ow
 import { skillRowHash, triggerRowHash } from "./entry-hash";
 import { leaseLapsed, patchInstallIf, STALE } from "./held-install";
 import { LEASE_MS, parseMarker } from "./logic";
+import { threadOwnerCustomized } from "../chat/group/shared";
 import { deleteSkillRows } from "../skills/functions";
 import { deleteTriggerRows } from "../triggers/functions";
 import { detachSkill, hasRatings } from "./set-aside";
@@ -278,7 +279,8 @@ export const claimGroupForDelete = async (ctx: MutationCtx, installId: string, g
               .withIndex("by_thread", (q) => q.eq("threadId", threadId as Id<"threads">))
               .first();
 
-    if (message || pin) {
+    // The owner's custom prompt, publishing or private share is theirs to lose: uninstall has no file to compare, so those keep the chat.
+    if (message || pin || (await threadOwnerCustomized(ctx, threadId as Id<"threads">, thread))) {
         await detachKeptGroup(ctx, threadId, installId);
 
         return false;

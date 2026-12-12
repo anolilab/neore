@@ -348,6 +348,19 @@ describe("plugin update with group chats", () => {
         expect(await skillBySlug("analyst")).toMatchObject({ instructions: "Be sharper." });
     });
 
+    it("refuses an update that adds a synthesizer who is not a participant to an unchanged group", async () => {
+        await install(["analyst", "critic", "outsider"], { mode: "parallel", participants: ["analyst", "critic"], title: "Panel" });
+
+        const next = await fileOf(
+            ["analyst", "critic", "outsider"],
+            { mode: "parallel", participants: ["analyst", "critic"], synthesizer: "outsider", title: "Panel" },
+            "1.1.0",
+        );
+
+        await expect(update(next)).rejects.toThrow();
+        expect(await installRow()).toMatchObject({ version: "1.0.0" });
+    });
+
     it("keeps a group the person edited, and reports it", async () => {
         await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
 
@@ -845,7 +858,7 @@ describe("plugin update with group chats", () => {
         expect(await installRow()).toMatchObject({ contentHash: next.bodyHash, status: "needs-repair" });
 
         const repaired = await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-            contentHash: next.bodyHash,
+            contentHash: next.contentHash,
             markdown: next.markdown,
             pluginSlug: SLUG,
         } as never);

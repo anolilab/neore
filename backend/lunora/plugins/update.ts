@@ -207,7 +207,7 @@ export const loadInstalledForUpdate = internalQuery
                             .query("threadPins")
                             .withIndex("by_thread", (q) => q.eq("threadId", threadId))
                             .first()) !== null;
-                    sharedPrivately = await threadSharedPrivately(ctx, threadId);
+                    sharedPrivately = await threadSharedPrivately(ctx, threadId, thread);
                 }
             }
 

@@ -33,6 +33,7 @@ import { LunoraError, v } from "lunorash/server";
 import { api } from "../_generated/api";
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
+import type { ActionCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { threadSharedPrivately } from "../chat/group/shared";
 import { authAction, authQuery, rateLimit } from "../lib/crpc";
@@ -409,103 +410,115 @@ const assertWithin = (count: number, limit: number, what: string): void => {
     }
 };
 
+/** The picks every bundle export takes, the plugin export included. */
+export const exportInput = {
+    description: v.optional(v.string().max(MAX_LENGTH.long)),
+    // Bounded before anything reads them: the distinct-count checks below run only after a dedupe.
+    groupChatIds: v.array(v.id("threads")).max(BUNDLE_LIMITS.groupChats),
+    name: v.string().max(MAX_LENGTH.short),
+    skillIds: v.array(v.id("skills")).max(BUNDLE_LIMITS.skills),
+    triggerIds: v.array(v.id("triggers")).max(BUNDLE_LIMITS.triggers),
+};
+
+export const exportOutput = v.object({ filename: v.string(), itemCount: v.number(), markdown: v.string() });
+
 /**
  * The picked items as one Markdown file. Secrets never reach it: only
  * whitelisted fields are read (`loadBundleSources`, then the builders in
  * `bundle-format.ts`). A group chat brings its participants along, read through
- * `getSkill`'s access check and referenced by slug.
+ * `getSkill`'s access check and referenced by slug. Always a plain bundle: the
+ * plugin file is `exportPlugin` (`plugins/export-action.ts`), because a plugin file
+ * is refused by the bundle import.
  */
 export const exportBundle = authAction
     .use(rateLimit("skills/bundle"))
-    .input({
-        description: v.optional(v.string().max(MAX_LENGTH.long)),
-        // Bounded before anything reads them: the distinct-count checks below run only after a dedupe.
-        groupChatIds: v.array(v.id("threads")).max(BUNDLE_LIMITS.groupChats),
-        name: v.string().max(MAX_LENGTH.short),
-        skillIds: v.array(v.id("skills")).max(BUNDLE_LIMITS.skills),
-        triggerIds: v.array(v.id("triggers")).max(BUNDLE_LIMITS.triggers),
-    })
-    .output(v.object({ filename: v.string(), itemCount: v.number(), markdown: v.string() }))
-    .action(async ({ args, ctx }) => {
-        const { userId } = ctx.user;
-        const skillIds = [...new Set(args.skillIds)];
-        const triggerIds = [...new Set(args.triggerIds)];
-        const groupChatIds = [...new Set(args.groupChatIds)];
+    .input(exportInput)
+    .output(exportOutput)
+    .action(async ({ args, ctx }) => await runBundleExport(ctx, args, false));
 
-        assertWithin(skillIds.length, BUNDLE_LIMITS.skills, "skills");
-        assertWithin(triggerIds.length, BUNDLE_LIMITS.triggers, "triggers");
-        assertWithin(groupChatIds.length, BUNDLE_LIMITS.groupChats, "group chats");
+/** The export both actions share. With `asPlugin`, a selection that is exactly one installed plugin is written as that plugin's file. */
+export const runBundleExport = async (
+    ctx: ActionCtx & { user: { userId: string } },
+    args: { description?: string; groupChatIds: string[]; name: string; skillIds: string[]; triggerIds: string[] },
+    asPlugin: boolean,
+): Promise<{ filename: string; itemCount: number; markdown: string }> => {
+    const { userId } = ctx.user;
+    const skillIds = [...new Set(args.skillIds)];
+    const triggerIds = [...new Set(args.triggerIds)];
+    const groupChatIds = [...new Set(args.groupChatIds)];
 
-        if (skillIds.length + triggerIds.length + groupChatIds.length === 0) {
-            throw new LunoraError("BAD_REQUEST", "Pick at least one item to export");
-        }
+    assertWithin(skillIds.length, BUNDLE_LIMITS.skills, "skills");
+    assertWithin(triggerIds.length, BUNDLE_LIMITS.triggers, "triggers");
+    assertWithin(groupChatIds.length, BUNDLE_LIMITS.groupChats, "group chats");
 
-        const sources = await ctx.runQuery(internal.skills.bundle.loadBundleSources, { groupChatIds, skillIds, triggerIds, userId });
-        const knownTools = knownToolNames();
-        const isKnownTool = (name: string): boolean => knownTools.has(name);
+    if (skillIds.length + triggerIds.length + groupChatIds.length === 0) {
+        throw new LunoraError("BAD_REQUEST", "Pick at least one item to export");
+    }
 
-        // The skills the file carries: the picked ones, then the participants of the group chats.
-        const skillSources = new Map<string, SkillSource>(sources.skills.map((skill) => [skill.id, skill]));
+    const sources = await ctx.runQuery(internal.skills.bundle.loadBundleSources, { groupChatIds, skillIds, triggerIds, userId });
+    const knownTools = knownToolNames();
+    const isKnownTool = (name: string): boolean => knownTools.has(name);
 
-        for (const group of sources.groupChats) {
-            const wanted = [
-                ...group.groupChat.participants.map((participant) => participant.skillId),
-                ...(group.groupChat.synthesizerSkillId ? [group.groupChat.synthesizerSkillId] : []),
-            ];
+    // The skills the file carries: the picked ones, then the participants of the group chats.
+    const skillSources = new Map<string, SkillSource>(sources.skills.map((skill) => [skill.id, skill]));
 
-            for (const skillId of wanted) {
-                if (skillSources.has(skillId)) {
-                    continue;
+    for (const group of sources.groupChats) {
+        const wanted = [
+            ...group.groupChat.participants.map((participant) => participant.skillId),
+            ...(group.groupChat.synthesizerSkillId ? [group.groupChat.synthesizerSkillId] : []),
+        ];
+
+        for (const skillId of wanted) {
+            if (skillSources.has(skillId)) {
+                continue;
+            }
+
+            // `getSkill` is the access check: it returns null or throws FORBIDDEN for a skill the caller may not read.
+            const skill = await ctx.runQuery(api.skills.functions.getSkill, { skillId: skillId as Id<"skills"> }).catch((error: unknown) => {
+                if (isSkillUnavailable(error)) {
+                    return null;
                 }
 
-                // `getSkill` is the access check: it returns null or throws FORBIDDEN for a skill the caller may not read.
-                const skill = await ctx.runQuery(api.skills.functions.getSkill, { skillId: skillId as Id<"skills"> }).catch((error: unknown) => {
-                    if (isSkillUnavailable(error)) {
-                        return null;
-                    }
+                // A transient failure is not "not available to you": surface it instead of hiding it.
+                throw error;
+            });
 
-                    // A transient failure is not "not available to you": surface it instead of hiding it.
-                    throw error;
-                });
-
-                if (!skill) {
-                    throw new LunoraError(
-                        "BAD_REQUEST",
-                        `A participant of "${group.title ?? "a group chat"}" is not available to you, so it cannot be exported.`,
-                    );
-                }
-
-                skillSources.set(skillId, skill);
+            if (!skill) {
+                throw new LunoraError("BAD_REQUEST", `A participant of "${group.title ?? "a group chat"}" is not available to you, so it cannot be exported.`);
             }
+
+            skillSources.set(skillId, skill);
         }
+    }
 
-        assertWithin(skillSources.size, BUNDLE_LIMITS.skills, "skills (the participants of the group chats count)");
+    assertWithin(skillSources.size, BUNDLE_LIMITS.skills, "skills (the participants of the group chats count)");
 
-        // A slug is the key group chats use for their participants, so it is unique in the file.
-        const takenSlugs = new Set<string>();
-        const slugById = new Map<string, string>();
+    // A slug is the key group chats use for their participants, so it is unique in the file.
+    const takenSlugs = new Set<string>();
+    const slugById = new Map<string, string>();
 
-        for (const [skillId, skill] of skillSources) {
-            const slug = pickFreeSlug(skill.slug, takenSlugs);
+    for (const [skillId, skill] of skillSources) {
+        const slug = pickFreeSlug(skill.slug, takenSlugs);
 
-            takenSlugs.add(slug);
-            slugById.set(skillId, slug);
+        takenSlugs.add(slug);
+        slugById.set(skillId, slug);
+    }
+
+    // A plugin export: a selection that is exactly one installed plugin's unedited children is that plugin's own file, with each
+    // item under the key its install gave it. The lookup runs first, because a plugin file's body carries the keys.
+    // A skill's custom model is left out of every file (another account has no such endpoint), so a selection that holds one is not
+    // the plugin's own content any more: it is exported as a plain bundle, never as that plugin at its version.
+    let dropsCustomModel = false;
+
+    for (const skill of skillSources.values()) {
+        if (skill.config?.preferredModel !== undefined && isCustomModel(skill.config.preferredModel)) {
+            dropsCustomModel = true;
+            break;
         }
+    }
 
-        // A selection that is exactly one installed plugin's unedited children is exported as that plugin's own file, with each
-        // item under the key its install gave it. The lookup runs first, because a plugin file's body carries the keys.
-        // A skill's custom model is left out of every file (another account has no such endpoint), so a selection that holds one is not
-        // the plugin's own content any more: it is exported as a plain bundle, never as that plugin at its version.
-        let dropsCustomModel = false;
-
-        for (const skill of skillSources.values()) {
-            if (skill.config?.preferredModel !== undefined && isCustomModel(skill.config.preferredModel)) {
-                dropsCustomModel = true;
-                break;
-            }
-        }
-
-        const plugin = dropsCustomModel
+    const plugin =
+        dropsCustomModel || !asPlugin
             ? null
             : await ctx.runQuery(internal.plugins.export.pluginForSelection, {
                   groupChatIds,
@@ -515,82 +528,80 @@ export const exportBundle = authAction
                   userId,
               });
 
-        // The version and the unedited verdict come from a later read than the content. They describe the content only if it did not move
-        // in between: it is read again, and a file whose items differ is refused instead of written under the plugin's name and version.
-        if (plugin) {
-            const again = await ctx.runQuery(internal.skills.bundle.loadBundleSources, {
-                groupChatIds,
-                skillIds: [...skillSources.keys()] as Id<"skills">[],
-                triggerIds,
-                userId,
+    // The version and the unedited verdict come from a later read than the content. They describe the content only if it did not move
+    // in between: it is read again, and a file whose items differ is refused instead of written under the plugin's name and version.
+    if (plugin) {
+        const again = await ctx.runQuery(internal.skills.bundle.loadBundleSources, {
+            groupChatIds,
+            skillIds: [...skillSources.keys()] as Id<"skills">[],
+            triggerIds,
+            userId,
+        });
+        const skillOf = (source: SkillSource, id: string): string => JSON.stringify(skillItemOf(source, { isKnownTool, slug: slugById.get(id) }));
+        const unchanged =
+            JSON.stringify(again.triggers) === JSON.stringify(sources.triggers) &&
+            JSON.stringify(again.groupChats) === JSON.stringify(sources.groupChats) &&
+            again.skills.every((skill) => {
+                const first = skillSources.get(skill.id);
+
+                // `skillOf` renders both reads with the first read's slug map, so a slug-only change is compared here.
+                return first !== undefined && first.slug === skill.slug && skillOf(skill, skill.id) === skillOf(first, skill.id);
             });
-            const skillOf = (source: SkillSource, id: string): string => JSON.stringify(skillItemOf(source, { isKnownTool, slug: slugById.get(id) }));
-            const unchanged =
-                JSON.stringify(again.triggers) === JSON.stringify(sources.triggers) &&
-                JSON.stringify(again.groupChats) === JSON.stringify(sources.groupChats) &&
-                again.skills.every((skill) => {
-                    const first = skillSources.get(skill.id);
 
-                    // `skillOf` renders both reads with the first read's slug map, so a slug-only change is compared here.
-                    return first !== undefined && first.slug === skill.slug && skillOf(skill, skill.id) === skillOf(first, skill.id);
-                });
+        if (!unchanged) {
+            throw new LunoraError("CONFLICT", "The plugin changed while it was being exported. Export it again.");
+        }
+    }
 
-            if (!unchanged) {
-                throw new LunoraError("CONFLICT", "The plugin changed while it was being exported. Export it again.");
-            }
+    const keyById = new Map((plugin?.keys ?? []).map((child) => [child.id, child.key] as const));
+    const keyed = <T extends BundleItem>(item: T, id: string): T => {
+        const key = keyById.get(id);
+
+        return key === undefined ? item : { ...item, key };
+    };
+
+    const items: BundleItem[] = [...skillSources].map(([skillId, skill]) => keyed(skillItemOf(skill, { isKnownTool, slug: slugById.get(skillId) }), skillId));
+
+    for (const trigger of sources.triggers) {
+        const result = triggerItemOf(trigger);
+
+        if (!result.ok) {
+            throw new LunoraError("BAD_REQUEST", `"${trigger.name}" cannot be exported. ${result.reason}`);
         }
 
-        const keyById = new Map((plugin?.keys ?? []).map((child) => [child.id, child.key] as const));
-        const keyed = <T extends BundleItem>(item: T, id: string): T => {
-            const key = keyById.get(id);
+        items.push(keyed(result.item, trigger.id));
+    }
 
-            return key === undefined ? item : { ...item, key };
-        };
+    for (const group of sources.groupChats) {
+        const result = groupItemOf(group, (skillId) => slugById.get(skillId));
 
-        const items: BundleItem[] = [...skillSources].map(([skillId, skill]) =>
-            keyed(skillItemOf(skill, { isKnownTool, slug: slugById.get(skillId) }), skillId),
-        );
-
-        for (const trigger of sources.triggers) {
-            const result = triggerItemOf(trigger);
-
-            if (!result.ok) {
-                throw new LunoraError("BAD_REQUEST", `"${trigger.name}" cannot be exported. ${result.reason}`);
-            }
-
-            items.push(keyed(result.item, trigger.id));
+        if (!result.ok) {
+            throw new LunoraError("BAD_REQUEST", `"${group.title ?? "A group chat"}" cannot be exported. ${result.reason}`);
         }
 
-        for (const group of sources.groupChats) {
-            const result = groupItemOf(group, (skillId) => slugById.get(skillId));
+        items.push(keyed(result.item, group.id));
+    }
 
-            if (!result.ok) {
-                throw new LunoraError("BAD_REQUEST", `"${group.title ?? "A group chat"}" cannot be exported. ${result.reason}`);
-            }
+    const name = args.name.trim() || "Team bundle";
+    const built = buildBundleMarkdown({ description: args.description ?? "", items, name });
+    const markdown = plugin ? withPluginHeader(built, { contentHash: await bodyHash(built), slug: plugin.slug, version: plugin.version }) : built;
+    // The check reads the file that is returned, so a plugin file is checked with its header and its keys.
+    const check = parseBundleMarkdown(markdown);
 
-            items.push(keyed(result.item, group.id));
-        }
+    if (!check.ok) {
+        throw new LunoraError("BAD_REQUEST", check.errors.join("; "));
+    }
 
-        const name = args.name.trim() || "Team bundle";
-        const built = buildBundleMarkdown({ description: args.description ?? "", items, name });
-        const markdown = plugin ? withPluginHeader(built, { contentHash: await bodyHash(built), slug: plugin.slug, version: plugin.version }) : built;
-        // The check reads the file that is returned, so a plugin file is checked with its header and its keys.
-        const check = parseBundleMarkdown(markdown);
+    const unreadable = check.bundle.entries.find((entry) => entry.problems.length > 0);
 
-        if (!check.ok) {
-            throw new LunoraError("BAD_REQUEST", check.errors.join("; "));
-        }
+    if (unreadable) {
+        throw new LunoraError("BAD_REQUEST", `"${unreadable.label}" cannot be exported: ${unreadable.problems.join(" ")}`);
+    }
 
-        const unreadable = check.bundle.entries.find((entry) => entry.problems.length > 0);
+    ctx.log.event("skills.bundle_export", { groupChats: sources.groupChats.length, skills: skillSources.size, triggers: sources.triggers.length });
 
-        if (unreadable) {
-            throw new LunoraError("BAD_REQUEST", `"${unreadable.label}" cannot be exported: ${unreadable.problems.join(" ")}`);
-        }
-
-        ctx.log.event("skills.bundle_export", { groupChats: sources.groupChats.length, skills: skillSources.size, triggers: sources.triggers.length });
-
-        return { filename: `${toSkillSlug(name) || "bundle"}.bundle.md`, itemCount: items.length, markdown };
-    });
+    return { filename: `${toSkillSlug(name) || "bundle"}.bundle.md`, itemCount: items.length, markdown };
+};
 
 // ─── Import ─────────────────────────────────────────────────────────────────
 
@@ -690,7 +701,7 @@ export const removeImportedItem = internalMutation
 
                 // A plugin rollback keeps a group the owner shared since it was created (an invite, a grant, an organization share or a
                 // guest link, with any notes guests left): its delete would revoke them.
-                if (lease && (await threadSharedPrivately(ctx, thread._id))) {
+                if (lease && (await threadSharedPrivately(ctx, thread._id, thread))) {
                     return { kept: true };
                 }
 

@@ -130,9 +130,9 @@ describe("repair: a skill the update set aside", () => {
         } as never);
     };
     const skillById = async (id: string) => await run(async (context) => await context.db.skills.findFirst({ where: { _id: id } }));
-    const repair = async (file: { bodyHash: string; markdown: string }) =>
+    const repair = async (file: { contentHash: string; markdown: string }) =>
         await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-            contentHash: file.bodyHash,
+            contentHash: file.contentHash,
             markdown: file.markdown,
             pluginSlug: SLUG,
         } as never);

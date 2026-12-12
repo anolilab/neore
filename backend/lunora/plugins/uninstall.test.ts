@@ -563,6 +563,108 @@ describe("uninstall", () => {
         expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: secondSkillId } }))).not.toBeNull();
     });
 
+    /** A second skill of the install, so a group chat has the two participants it needs. */
+    const secondSkillOf = async (installId: string): Promise<string> =>
+        await run(
+            async (context) =>
+                await context.runMutation(createPluginSkill, {
+                    description: "Critic",
+                    instructions: "Critique.",
+                    isPremium: true,
+                    name: "Critic",
+                    plan: "premium",
+                    pluginInstallId: installId,
+                    pluginMarker: markerFor(installId, "skill:critic"),
+                    slug: "critic",
+                    source: { type: "plugin" as const, version: "1.0.0" },
+                    userId: OWNER,
+                }),
+        );
+
+    it.each([
+        ["a custom system prompt", { customSystemPrompt: "Always answer in rhyme." }],
+        ["publishing", { isPublic: true }],
+    ])("keeps and detaches an empty plugin chat the owner gave %s, at the claim and at the delete", async (_label, change) => {
+        const { installId, skillId } = await installed();
+        const secondSkill = await secondSkillOf(installId);
+        const { threadId } = await run(
+            async (context) =>
+                await context.runMutation(createPluginGroupChat, {
+                    mode: "round-robin",
+                    model: "claude-haiku-5-5",
+                    plan: "premium",
+                    pluginInstallId: installId,
+                    pluginMarker: markerFor(installId, "group:mine"),
+                    skillIds: [skillId, secondSkill],
+                    title: "Mine",
+                    userId: OWNER,
+                }),
+        );
+        const begun = await run(async (context) => await uninstallRows(context, OWNER, SLUG));
+
+        expect(begun.groups).toEqual([threadId]);
+
+        // Customized after the claim of the first call: the delete step itself keeps it.
+        await run(async (context) => await context.db.patch("threads", threadId, change));
+
+        const page = await run(
+            async (context) =>
+                await context.runMutation(deleteAllForThreadIdAsync, { pluginGeneration: begun.generation, pluginInstallId: begun.installId, threadId }),
+        );
+
+        expect(page).toMatchObject({ isDone: true, kept: true });
+        expect(await run(async (context) => await context.db.threads.findFirst({ where: { _id: threadId } }))).toMatchObject({
+            ...change,
+            pluginInstallId: "",
+            pluginMarker: "",
+        });
+    });
+
+    it("claims an empty plugin chat with a custom prompt or a live private share as kept, and one with neither for deletion", async () => {
+        const { installId, skillId } = await installed();
+        const secondSkill = await secondSkillOf(installId);
+        const make = async (key: string): Promise<string> => {
+            const created = await run(
+                async (context) =>
+                    await context.runMutation(createPluginGroupChat, {
+                        mode: "round-robin",
+                        model: "claude-haiku-5-5",
+                        plan: "premium",
+                        pluginInstallId: installId,
+                        pluginMarker: markerFor(installId, `group:${key}`),
+                        skillIds: [skillId, secondSkill],
+                        title: key,
+                        userId: OWNER,
+                    }),
+            );
+
+            return created.threadId;
+        };
+        const plain = await make("plain");
+        const prompted = await make("prompted");
+        const shared = await make("shared");
+        const begun = await run(async (context) => await uninstallRows(context, OWNER, SLUG));
+        const claim = async (threadId: string) => await run(async (context) => await claimGroupForDelete(context, begun.installId, begun.generation, threadId));
+
+        await run(async (context) => {
+            await context.db.patch("threads", prompted, { customSystemPrompt: "Be terse." });
+            await context.db.insert("threadInvites", {
+                createdBy: OWNER,
+                expiresAt: Date.now() + 60_000,
+                status: "pending",
+                threadId: shared,
+            } as never);
+        });
+
+        expect(await claim(plain)).toBe(true);
+        expect(await claim(prompted)).toBe(false);
+        expect(await claim(shared)).toBe(false);
+        expect(await run(async (context) => await context.db.threads.findFirst({ where: { _id: prompted } }))).toMatchObject({
+            customSystemPrompt: "Be terse.",
+            pluginInstallId: "",
+        });
+    });
+
     it("deletes a skill that only a deleted group named, in the finish step", async () => {
         const { installId, skillId } = await installed();
         const secondSkillId = await run(

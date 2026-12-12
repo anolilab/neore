@@ -49,7 +49,7 @@ import { liveHashOf } from "./live-hash";
 import { recordMissingRevision } from "./pending-history";
 import { LEASE_MS, markerFor, parseMarker } from "./logic";
 import { refuseWhileErasing, refuseWhileMerging, releaseWhileMerging } from "./owner-shard";
-import { detachSkill, hasRatings, setAsideSlug } from "./set-aside";
+import { currentSkill, detachSkill, hasRatings, patchSkillIfCurrent, setAsideSlug } from "./set-aside";
 import { groupUsing, restoreSetAsideBatch } from "./set-aside-settle";
 
 export const beginUpdate = internalMutation
@@ -604,12 +604,26 @@ export const setAsideChild = internalMutation
             return false;
         }
 
-        const slug = setAsideSlug(skill.slug, ctx.now, skill._id);
-        const moved = await skillRowHash({ ...skill, slug });
+        // The checks above took a while on the plugin's shard: the slugs come from the row as it is now, and an owner edit since the first
+        // read refuses the move instead of being replaced by it.
+        const fresh = await currentSkill(ctx, skill);
+
+        if (fresh === null || fresh.updatedAt !== skill.updatedAt) {
+            throw new LunoraError("CONFLICT", "The skill changed while it was set aside. Preview the update again.");
+        }
+
+        const slug = setAsideSlug(fresh.slug, ctx.now, fresh._id);
+        const moved = await skillRowHash({ ...fresh, slug });
         const linkId = link._id as Id<"pluginItems">;
 
         await ctx.db.patch("pluginItems", linkId, { pendingHash: moved });
-        await patchRow(ctx.db, "skills", skill, { pluginSetAsideAt: ctx.now, pluginSetAsideSlug: skill.slug, slug });
+
+        if (!(await patchSkillIfCurrent(ctx, fresh, { pluginSetAsideAt: ctx.now, pluginSetAsideSlug: fresh.slug, slug }))) {
+            await ctx.db.patch("pluginItems", linkId, { pendingHash: "" });
+
+            throw new LunoraError("CONFLICT", "The skill changed while it was set aside. Preview the update again.");
+        }
+
         await ctx.db.patch("pluginItems", linkId, { contentHash: moved, pendingHash: "" });
         await invalidateSkillsCache(ctx, skill.userId);
 
@@ -1017,7 +1031,7 @@ export const retireGroupChild = internalMutation
             const { keyById } = await pluginSkillMaps(ctx, args.installId, args.userId);
 
             // A private share is the owner's change as publishing is: deleting the chat would revoke it.
-            edited = (await groupThreadEdited(thread, link, keyById)) || (await threadSharedPrivately(ctx, thread._id));
+            edited = (await groupThreadEdited(thread, link, keyById)) || (await threadSharedPrivately(ctx, thread._id, thread));
         }
 
         if (message || pin || edited) {

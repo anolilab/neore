@@ -152,7 +152,7 @@ describe("a rate limit part-way through an install", () => {
         limit.calls = 0;
 
         const result = await as().action(procedureAt("plugins_repair_resume", "repairPlugin"), {
-            contentHash: hash,
+            contentHash: await confirmationHash(hash, "pair", "1.0.0"),
             markdown: pluginFile(hash),
             pluginSlug: "pair",
         } as never);

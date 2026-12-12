@@ -43,10 +43,12 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 const MODULES = {
     lib_claim_once: async () => await import("../lib/claim-once"),
     plugins_export: async () => await import("./export"),
+    plugins_export_action: async () => await import("./export-action"),
     plugins_install_action: async () => await import("./install-action"),
     plugins_install_steps: async () => await import("./install-steps"),
     skills_bundle: async () => await import("../skills/bundle"),
     skills_create_skill: async () => await import("../skills/create-skill"),
+    skills_functions: async () => await import("../skills/functions"),
 } as const;
 
 beforeAll(async () => {
@@ -74,6 +76,7 @@ const procedureAt = (module: keyof typeof MODULES, name: string): never => {
     return procedure as never;
 };
 
+const PLAIN_HEADER_RE = /^bundle: 1$/m;
 const OWNER = "owner-a";
 const SLUG = "daily-brief";
 
@@ -143,7 +146,7 @@ describe("exporting an installed plugin", () => {
 
         expect(skillIds).toHaveLength(1);
 
-        const exported = (await harness.withIdentity({ userId: OWNER } as never).action(procedureAt("skills_bundle", "exportBundle"), {
+        const exported = (await harness.withIdentity({ userId: OWNER } as never).action(procedureAt("plugins_export_action", "exportPlugin"), {
             groupChatIds: [],
             name: "Tuned",
             skillIds,
@@ -179,7 +182,7 @@ describe("exporting an installed plugin", () => {
 
         try {
             await expect(
-                harness.withIdentity({ userId: OWNER } as never).action(procedureAt("skills_bundle", "exportBundle"), {
+                harness.withIdentity({ userId: OWNER } as never).action(procedureAt("plugins_export_action", "exportPlugin"), {
                     groupChatIds: [],
                     name: "Daily brief",
                     skillIds,
@@ -218,7 +221,7 @@ describe("exporting an installed plugin", () => {
 
         try {
             await expect(
-                harness.withIdentity({ userId: OWNER } as never).action(procedureAt("skills_bundle", "exportBundle"), {
+                harness.withIdentity({ userId: OWNER } as never).action(procedureAt("plugins_export_action", "exportPlugin"), {
                     groupChatIds: [],
                     name: "Daily brief",
                     skillIds,
@@ -231,6 +234,35 @@ describe("exporting an installed plugin", () => {
         }
     });
 
+    it("exports a whole install through the ordinary bundle export as a plain bundle that the bundle import accepts", async () => {
+        const skillIds = await harness.run(async (context: any) => {
+            const { page } = await context.db.skills.findMany({ where: { userId: OWNER } });
+
+            return page.map((row: { _id: string }) => row._id);
+        });
+        const { markdown } = (await harness.withIdentity({ userId: OWNER } as never).action(procedureAt("skills_bundle", "exportBundle"), {
+            groupChatIds: [],
+            name: "Daily brief",
+            skillIds,
+            triggerIds: [],
+        } as never)) as { markdown: string };
+
+        expect(markdown).toMatch(PLAIN_HEADER_RE);
+        expect(markdown).not.toContain("plugin:");
+
+        const parsed = parseBundleMarkdown(markdown);
+
+        expect(parsed.ok).toBe(true);
+
+        const imported = (await harness.withIdentity({ userId: "owner-b" } as never).action(procedureAt("skills_bundle", "importBundle"), {
+            importId: crypto.randomUUID(),
+            markdown,
+            selected: skillIds.map((_id: string, index: number) => `skill:${String(index)}`),
+        } as never)) as { items: unknown[] };
+
+        expect(imported.items).toHaveLength(skillIds.length);
+    });
+
     it("writes the installed skills under their declared keys, and the file reads back with the same keys", async () => {
         const skillIds = await harness.run(async (context: any) => {
             const { page } = await context.db.skills.findMany({ where: { userId: OWNER } });
@@ -238,7 +270,7 @@ describe("exporting an installed plugin", () => {
             return page.map((row: { _id: string }) => row._id);
         });
 
-        const { markdown } = (await harness.withIdentity({ userId: OWNER } as never).action(procedureAt("skills_bundle", "exportBundle"), {
+        const { markdown } = (await harness.withIdentity({ userId: OWNER } as never).action(procedureAt("plugins_export_action", "exportPlugin"), {
             groupChatIds: [],
             name: "Daily brief",
             skillIds,
