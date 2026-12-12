@@ -6,7 +6,7 @@
  */
 
 import { QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -74,6 +74,8 @@ const { default: formatMessageTime } = await import("./format-message-time");
 const HOUR = 60 * 60 * 1000;
 const BASE_TIME = Date.UTC(2026, 11, 1, 9, 0, 0);
 const VIEWPORT = 800;
+/** A little over the card's open delay in the component. */
+const CARD_OPEN_DELAY_MS = 100;
 
 const ANY_JUMP = /^Jump to prompt/;
 const FIRST_JUMP = /^Jump to prompt 1: /;
@@ -123,6 +125,7 @@ describe("ThreadMinimap", () => {
 
     afterEach(() => {
         vi.unstubAllGlobals();
+        vi.useRealTimers();
     });
 
     it("lists one control per user prompt, inside a labelled navigation", () => {
@@ -180,15 +183,20 @@ describe("ThreadMinimap", () => {
         ]);
     });
 
-    it("previews the prompt, its send time and the pause before it in a card on keyboard focus", async () => {
-        const user = userEvent.setup();
+    it("previews the prompt, its send time and the pause before it in a card on focus", () => {
+        // Only the timers the card's delay uses: the floating layer's frame loop and the clock stay real.
+        vi.useFakeTimers({ toFake: ["clearTimeout", "setTimeout"] });
 
         renderRail();
+        act(() => {
+            jumpButton(SECOND_JUMP).focus();
+        });
+        // The card opens after its hover delay.
+        act(() => {
+            vi.advanceTimersByTime(CARD_OPEN_DELAY_MS);
+        });
 
-        await user.tab();
-        await user.tab();
-
-        expect(await screen.findByText("Second question")).toBeTruthy();
+        expect(screen.getByText("Second question")).toBeTruthy();
         expect(screen.getByText("3h after the previous prompt")).toBeTruthy();
         expect(screen.getByText(TIME_OF_SECOND_PROMPT)).toBeTruthy();
     });

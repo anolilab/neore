@@ -26,7 +26,7 @@ const Rail = ({ active, side }: { active: number; side: ChatMinimapSide }) => (
     </ChatMinimap>
 );
 
-const meta: Meta<typeof Rail> = {
+const meta = {
     args: { active: 2, side: "left" },
     argTypes: { side: { control: "inline-radio", options: ["left", "right"] } },
     component: Rail,
@@ -38,7 +38,7 @@ const meta: Meta<typeof Rail> = {
         ),
     ],
     title: "UI/Chat minimap",
-};
+} satisfies Meta<typeof Rail>;
 
 export default meta;
 

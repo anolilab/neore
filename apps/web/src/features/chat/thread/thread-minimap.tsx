@@ -68,14 +68,14 @@ const MinimapRail: FC<MinimapRailProps> = ({ className, items, threadId }) => {
         // The ticks are direct children of the rail: the hover falloff reads their siblings.
         <ChatMinimap
             aria-label={t`Prompts in this conversation`}
-            className={cn("not-prose max-h-[60vh] w-10 shrink-0 overflow-y-auto", className)}
+            className={cn("not-prose max-h-[60vh] w-10 shrink-0 overflow-y-auto px-0.5 py-1", className)}
             ref={navRef}
             side="left"
         >
             {items.map((item, index) => {
                 const promptNumber = index + 1;
                 const preview = item.preview || t`Attachment only`;
-                // Labels the time since the previous prompt, so a long pause between sends is visible on the rail.
+                // The time since the previous prompt, so a long pause between sends is visible: in the card and in the tick's name.
                 const gap = minimapGapLabel(items[index - 1]?.createdAt, item.createdAt, (value, unit) => formatters[unit].format(value));
                 const time = item.createdAt === undefined ? undefined : formatMessageTime(item.createdAt, i18n.locale);
 

@@ -71,7 +71,7 @@ export const ChatMinimap = ({ children, className, side = "right", ...props }: C
                     <HoverCardContent align="center" className="w-64" side={side} sideOffset={8}>
                         {isChatMinimapPayload(payload) ? (
                             <div className="flex flex-col gap-0.5" data-slot="chat-minimap-card">
-                                <p className="text-popover-foreground truncate text-sm font-medium">{payload.title}</p>
+                                <p className="text-popover-foreground line-clamp-2 text-sm font-medium break-words">{payload.title}</p>
                                 {payload.description ? (
                                     <p className="text-muted-foreground line-clamp-2 text-xs leading-relaxed">{payload.description}</p>
                                 ) : null}
@@ -97,7 +97,7 @@ export const ChatMinimapItem = ({ active = false, className, description, title,
                 <Button
                     aria-current={active ? "location" : undefined}
                     className={cn(
-                        "text-muted-foreground/40 hover:text-foreground data-active:text-foreground data-popup-open:text-foreground h-2 w-8 rounded-none px-1 transition-colors hover:bg-transparent dark:hover:bg-transparent",
+                        "text-muted-foreground/40 hover:text-foreground data-active:text-foreground! data-popup-open:text-foreground h-2 w-8 rounded-none px-1 transition-colors hover:bg-transparent dark:hover:bg-transparent",
                         ITEM_FALLOFF_CLASS_NAME,
                         side === "left" ? "justify-end" : "justify-start",
                         className,
