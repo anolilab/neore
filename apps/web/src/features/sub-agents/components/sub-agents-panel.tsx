@@ -14,24 +14,23 @@ import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Bot, ChevronDownIcon, ChevronRightIcon, SquareIcon } from "lucide-react";
 import type { FC } from "react";
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { useOpenChatClick } from "@/features/chat/split/use-open-chat";
-import type { PanelRun, PanelRunState } from "@/features/sub-agents/lib/panel-rows";
+import type { PanelRow, PanelRun, PanelRunState } from "@/features/sub-agents/lib/panel-rows";
 import { buildPanelRows, countActiveRuns, isRunActive } from "@/features/sub-agents/lib/panel-rows";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
-interface PanelRowProps {
-    indent: 0 | 1;
+interface RunLineProps {
     openChat: ReturnType<typeof useOpenChatClick>;
     rootThreadId: string;
     run: PanelRun;
     statusLabel: string;
 }
 
-const PanelRowItem: FC<PanelRowProps> = ({ indent, openChat, rootThreadId, run, statusLabel }) => {
+const RunLine: FC<RunLineProps> = ({ openChat, rootThreadId, run, statusLabel }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const stop = useMutation(
@@ -42,7 +41,7 @@ const PanelRowItem: FC<PanelRowProps> = ({ indent, openChat, rootThreadId, run, 
     const { childThreadId, name } = run;
 
     return (
-        <li className={`flex items-center gap-2 rounded-md border px-3 py-2 text-sm ${indent === 1 ? "ml-6" : ""}`}>
+        <div className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
             <Bot aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
             {childThreadId === null ? (
                 <span className="min-w-0 flex-1 truncate">{name}</span>
@@ -87,9 +86,32 @@ const PanelRowItem: FC<PanelRowProps> = ({ indent, openChat, rootThreadId, run, 
                     <SquareIcon aria-hidden="true" />
                 </Button>
             )}
-        </li>
+        </div>
     );
 };
+
+interface PanelItemProps {
+    openChat: ReturnType<typeof useOpenChatClick>;
+    rootThreadId: string;
+    row: PanelRow;
+    statusLabels: Record<PanelRunState, string>;
+}
+
+/** A run and, in a list of its own, the runs its child thread started, so assistive technology hears which run they belong to. */
+const PanelItem: FC<PanelItemProps> = ({ openChat, rootThreadId, row, statusLabels }) => (
+    <li>
+        <RunLine openChat={openChat} rootThreadId={rootThreadId} run={row.run} statusLabel={statusLabels[row.run.state]} />
+        {row.nested.length > 0 && (
+            <ul className="mt-1 ml-6 flex flex-col gap-1">
+                {row.nested.map((nested) => (
+                    <li key={nested.runId}>
+                        <RunLine openChat={openChat} rootThreadId={rootThreadId} run={nested} statusLabel={statusLabels[nested.state]} />
+                    </li>
+                ))}
+            </ul>
+        )}
+    </li>
+);
 
 const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> = ({ className, threadId }) => {
     const { t } = useLingui();
@@ -97,7 +119,9 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
     const afterFirstPaint = useAfterFirstPaint();
     const openChat = useOpenChatClick();
     const unlockProof = useUnlockProof(threadId ?? "");
-    // Left unset until the person toggles it: the panel is open while something runs, and closed once everything has ended.
+    const listId = useId();
+    // Left unset until the person toggles it, or a run is seen going: the panel then stays open, so it does not close under a
+    // keyboard user when the last run ends.
     const [expanded, setExpanded] = useState<boolean | undefined>(undefined);
     const { data: runs } = useQuery(
         crpc.sub_agents.functions.listThreadSubAgentRuns.queryOptions(
@@ -105,11 +129,18 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
         ),
     );
 
+    const activeCount = runs ? countActiveRuns(runs) : 0;
+
+    useEffect(() => {
+        if (activeCount > 0) {
+            setExpanded((current) => current ?? true);
+        }
+    }, [activeCount]);
+
     if (!threadId || !runs || runs.length === 0) {
         return null;
     }
 
-    const activeCount = countActiveRuns(runs);
     const isOpen = expanded ?? activeCount > 0;
     const runningLabel = activeCount > 0 ? t`${activeCount} running` : t`None running`;
     const rows = buildPanelRows(runs, threadId);
@@ -125,7 +156,15 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
 
     return (
         <section aria-label={t`Sub-agents`} className={className}>
-            <Button aria-expanded={isOpen} className="mb-1 h-7 gap-1 px-2 text-xs" onClick={() => setExpanded(!isOpen)} size="sm" type="button" variant="ghost">
+            <Button
+                aria-controls={isOpen ? listId : undefined}
+                aria-expanded={isOpen}
+                className="mb-1 h-7 gap-1 px-2 text-xs"
+                onClick={() => setExpanded(!isOpen)}
+                size="sm"
+                type="button"
+                variant="ghost"
+            >
                 {isOpen ? <ChevronDownIcon aria-hidden="true" className="size-3.5" /> : <ChevronRightIcon aria-hidden="true" className="size-3.5" />}
                 {t`Sub-agents`}
                 <span aria-hidden="true">{runningLabel}</span>
@@ -135,16 +174,9 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
                 {runningLabel}
             </span>
             {isOpen && (
-                <ul className="flex flex-col gap-1">
+                <ul className="flex flex-col gap-1" id={listId}>
                     {rows.map((row) => (
-                        <PanelRowItem
-                            indent={row.indent}
-                            key={row.run.runId}
-                            openChat={openChat}
-                            rootThreadId={threadId}
-                            run={row.run}
-                            statusLabel={statusLabels[row.run.state]}
-                        />
+                        <PanelItem key={row.run.runId} openChat={openChat} rootThreadId={threadId} row={row} statusLabels={statusLabels} />
                     ))}
                 </ul>
             )}

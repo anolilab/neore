@@ -353,7 +353,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                                         viewer with a cached suggestion (the owner's setting decides that), so the room does not depend on the viewer's setting. */}
                                     <MessageList className={isStreaming ? "pb-6" : "pb-[190px]"} editComposerComponent={EditComposer} maxWidth={maxWidth} />
                                     <div className="flex-1" />
-                                    {hasSubAgents && <SubAgentsPanel className="mb-2 w-full" threadId={threadId} />}
+                                    {hasSubAgents && <SubAgentsPanel className="mb-2 w-full" key={threadId} threadId={threadId} />}
                                     {hasSubAgents && <WorkerList className="mb-4 w-full" threadId={threadId} />}
                                 </div>
                                 {/* Sticky within the scroll viewport, so it stays in view while the thread scrolls. */}

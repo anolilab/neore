@@ -3,7 +3,7 @@
  * only a run that is still going. It stays out of the way when the thread has no runs.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { createElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -117,10 +117,12 @@ describe("sub-agents panel", () => {
         expect(screen.getAllByText("2 running")).toHaveLength(2);
         expect(screen.getByRole("status").textContent).toBe("2 running");
 
-        const names = screen.getAllByRole("listitem").map((item) => item.textContent ?? "");
+        // The nested run is in a list inside its parent's item, so assistive technology hears whose run it is.
+        const parent = screen.getAllByRole("listitem")[0]!;
 
-        expect(names[0]).toContain("Read the docs");
-        expect(names[1]).toContain("Check the API");
+        expect(within(parent).getByText("Read the docs")).toBeTruthy();
+        expect(within(parent).getByText("Check the API")).toBeTruthy();
+        expect(within(parent).getAllByRole("list")).toHaveLength(1);
     });
 
     it("stops a live run, and offers no Stop on a finished one", async () => {
@@ -148,8 +150,28 @@ describe("sub-agents panel", () => {
         expect(toggle.getAttribute("aria-expanded")).toBe("false");
         expect(screen.queryByText("Old job")).toBeNull();
 
+        expect(toggle.getAttribute("aria-controls")).toBeNull();
+
         fireEvent.click(toggle);
 
         expect(screen.getByText("Old job")).toBeTruthy();
+        expect(toggle.getAttribute("aria-controls")).toBe(screen.getByRole("list").id);
+    });
+
+    it("stays open when the last live run ends, so a focused link is not removed", async () => {
+        const { queryClient } = mount([run({ name: "Live", runId: "live" })]);
+
+        await screen.findByText("Live");
+
+        const finished = [run({ name: "Live", runId: "live", state: "succeeded" })];
+
+        harness.runs = finished;
+        act(() => {
+            queryClient.setQueryData(["listThreadSubAgentRuns"], finished);
+        });
+
+        expect(await screen.findByText("Done")).toBeTruthy();
+        expect(screen.getByText("Live")).toBeTruthy();
+        expect(screen.getByRole("button", { name: PANEL_TOGGLE }).getAttribute("aria-expanded")).toBe("true");
     });
 });

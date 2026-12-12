@@ -11,8 +11,8 @@ export interface PanelRun {
 }
 
 export interface PanelRow {
-    /** 0 for a run the thread started, 1 for a run one of those children started. */
-    indent: 0 | 1;
+    /** The runs this run's child thread started. */
+    nested: PanelRun[];
     run: PanelRun;
 }
 
@@ -27,28 +27,14 @@ export const countActiveRuns = (runs: ReadonlyArray<PanelRun>): number => runs.f
 const byActivityThenNewest = (a: PanelRun, b: PanelRun): number => Number(isRunActive(b.state)) - Number(isRunActive(a.state)) || b.createdAt - a.createdAt;
 
 /**
- * The panel's rows: the runs `rootThreadId` started, each followed by the runs its child thread started. A run whose parent
+ * The panel's rows: the runs `rootThreadId` started, each with the runs its child thread started. A run whose parent
  * is neither the thread nor one of its listed children is not shown.
  */
 export const buildPanelRows = (runs: ReadonlyArray<PanelRun>, rootThreadId: string): PanelRow[] => {
-    const rows: PanelRow[] = [];
-
     const startedBy = (parentThreadId: string): PanelRun[] =>
         runs.filter((candidate) => candidate.parentThreadId === parentThreadId).toSorted(byActivityThenNewest);
 
-    for (const run of startedBy(rootThreadId)) {
-        rows.push({ indent: 0, run });
-
-        if (run.childThreadId === null) {
-            continue;
-        }
-
-        const nestedRuns = startedBy(run.childThreadId);
-
-        for (const nested of nestedRuns) {
-            rows.push({ indent: 1, run: nested });
-        }
-    }
-
-    return rows;
+    return startedBy(rootThreadId).map((run) => {
+        return { nested: run.childThreadId === null ? [] : startedBy(run.childThreadId), run };
+    });
 };

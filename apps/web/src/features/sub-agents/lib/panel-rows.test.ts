@@ -38,7 +38,7 @@ describe(buildPanelRows, () => {
         expect(rows.map((row) => row.run.runId)).toStrictEqual(["new-running", "old-running", "new-done", "old-done"]);
     });
 
-    it("indents the runs a child started under that child's run", () => {
+    it("groups the runs a child started under that child's run", () => {
         const rows = buildPanelRows(
             [
                 run({ childThreadId: "child-a", createdAt: 3, runId: "a" }),
@@ -48,10 +48,9 @@ describe(buildPanelRows, () => {
             "lead",
         );
 
-        expect(rows.map((row) => [row.run.runId, row.indent])).toStrictEqual([
-            ["a", 0],
-            ["a-1", 1],
-            ["b", 0],
+        expect(rows.map((row) => [row.run.runId, row.nested.map((nested) => nested.runId)])).toStrictEqual([
+            ["a", ["a-1"]],
+            ["b", []],
         ]);
     });
 
