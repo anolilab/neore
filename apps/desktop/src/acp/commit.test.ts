@@ -325,6 +325,28 @@ describe(commitAndPush, () => {
         expect(pushes.calls).toHaveLength(0);
     });
 
+    it("does not let a replacement of the parent hide a changed file from the checks", async () => {
+        const folder = await makeRepo();
+        const original = git(folder, "rev-parse", "HEAD").trim();
+
+        git(folder, "checkout", "-q", "-b", "scratch");
+        await writeFile(path.join(folder, "src", "b.txt"), "changed locally\n");
+        git(folder, "commit", "-q", "-a", "-m", "replacement");
+
+        const replacement = git(folder, "rev-parse", "HEAD").trim();
+
+        git(folder, "checkout", "-q", "feature");
+        git(folder, "replace", original, replacement);
+        await writeFile(path.join(folder, "src", "b.txt"), "changed locally\n");
+        git(folder, "add", "src/b.txt");
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        const pushes: Pushes = { calls: [] };
+
+        await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(OTHER_STAGED);
+        expect(pushes.calls).toHaveLength(0);
+    });
+
     it("refuses a chosen file that is staged in part, so staging it again does not replace what was staged", async () => {
         const folder = await makeRepo();
 

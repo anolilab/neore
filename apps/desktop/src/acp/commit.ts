@@ -113,6 +113,8 @@ const SAFE_FLAGS = [
     "-c",
     "advice.detachedHead=false",
     "--literal-pathspecs",
+    // A replacement ref in the repository could show the checks a parent other than the one the remote has.
+    "--no-replace-objects",
 ];
 
 /** The real git, run with `execFile` (no shell): the arguments are fixed flags and values this file checked. */
