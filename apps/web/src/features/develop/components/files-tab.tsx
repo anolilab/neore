@@ -62,6 +62,8 @@ interface ReviewContext {
     pullUrl: string;
     /** The commit the review is fixed at once it holds comments, `undefined` before. */
     reviewCommitId: string | undefined;
+    /** The pull request on screen is the last one the host confirmed, and a refresh was refused. */
+    stale: boolean;
 }
 
 /** Everything the review adds to one file's row. Each is stable while its own data is, so a row is drawn again only when it changed. */
@@ -354,6 +356,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         path={file.path}
                         pullUrl={context.pullUrl}
                         reviewCommitId={context.reviewCommitId}
+                        stale={context.stale}
                         threads={review.threads}
                     />
                 )}
@@ -369,6 +372,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
                         patchSha={context.patchSha}
                         path={file.path}
                         pullUrl={context.pullUrl}
+                        stale={context.stale}
                     />
                 )}
                 {open &&
@@ -419,6 +423,7 @@ const FilesTabContent = ({
     newCommentStore,
     pullUrl,
     showDiff,
+    stale = false,
 }: {
     address: PullRequestAddress;
     /** The branch the pull request merges into: the patches are read, and a line link is valid, per head and base. */
@@ -438,6 +443,8 @@ const FilesTabContent = ({
     /** The pull request's own page on the host, which a diff line's link is built from. */
     pullUrl: string;
     showDiff: boolean;
+    /** The pull request on screen is the last one the host confirmed, and a refresh was refused: no line action is offered. */
+    stale?: boolean;
 }) => {
     const { t } = useLingui();
     const messages = useReviewMessages(hostLabel);
@@ -513,8 +520,24 @@ const FilesTabContent = ({
             patchSha,
             pullUrl,
             reviewCommitId,
+            stale,
         };
-    }, [address, baseBranch, baseSha, capabilities, draftCommitId, focusList, headSha, hostLabel, patchBase, patchBaseSha, patchSha, pullUrl, reviewCommitId]);
+    }, [
+        address,
+        baseBranch,
+        baseSha,
+        capabilities,
+        draftCommitId,
+        focusList,
+        headSha,
+        hostLabel,
+        patchBase,
+        patchBaseSha,
+        patchSha,
+        pullUrl,
+        reviewCommitId,
+        stale,
+    ]);
     const { mutateAsync: setViewedMark } = actions.setViewed;
     const onToggleViewed = useCallback(
         (path: string, next: boolean) => {

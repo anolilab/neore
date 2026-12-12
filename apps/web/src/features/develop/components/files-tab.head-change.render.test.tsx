@@ -346,6 +346,43 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         expect(document.activeElement).not.toBe(document.body);
     });
 
+    it("offers no copy link and no new comment on the retained diff once the pull request on screen is stale", async () => {
+        getFiles.mockResolvedValueOnce(read([file]));
+        asked.head = HEAD_A;
+        asked.base = "main";
+
+        const client = new QueryClient();
+        const stale = (isStale: boolean) => (
+            <QueryClientProvider client={client}>
+                <FilesTab
+                    address={{ number: 7, repository: "octo/hello" }}
+                    baseBranch="main"
+                    baseSha="s"
+                    capabilities={{ groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never}
+                    fileCount={1}
+                    fileLimit={3000}
+                    headSha={HEAD_A}
+                    hostLabel="GitHub"
+                    leftOut={0}
+                    pullUrl={PULL}
+                    showDiff
+                    stale={isStale}
+                />
+            </QueryClientProvider>
+        );
+        const view = render(stale(false));
+
+        fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
+        await screen.findByRole("button", { name: "Copy link to the new file, line 1" });
+        expect(screen.getByRole("button", { name: "Comment on line 1" })).toBeTruthy();
+
+        // A refresh of the pull request was refused: what is on screen is the last confirmed page.
+        view.rerender(stale(true));
+
+        expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
+    });
+
     it("keeps the viewed mark off, and unwritten, while the patch on screen was compared with another base branch, and on again once the new one is in", async () => {
         const second: { resolve?: (value: unknown) => void } = {};
 

@@ -45,9 +45,9 @@ export const usePathAnchor = (path: string): string | undefined => {
  * an earlier revision's (another head, or another base branch than the pull request has now): the host's files page shows the
  * current comparison, so a line number of the older patch can name another line there, or none.
  */
-export const useDiffFileLink = (path: string, pullUrl: string, patch: DiffRevision, current: DiffRevision): string | undefined => {
+export const useDiffFileLink = (path: string, pullUrl: string, patch: DiffRevision, current: DiffRevision, stale = false): string | undefined => {
     const anchor = usePathAnchor(path);
-    const same = patch.sha === current.sha && patch.base === current.base && patch.baseSha !== undefined && patch.baseSha === current.baseSha;
+    const same = !stale && patch.sha === current.sha && patch.base === current.base && patch.baseSha !== undefined && patch.baseSha === current.baseSha;
 
     return useMemo(() => (anchor === undefined || !same ? undefined : diffFileLink(pullUrl, anchor)), [anchor, same, pullUrl]);
 };
