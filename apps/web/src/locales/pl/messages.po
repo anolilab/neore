@@ -7887,6 +7887,10 @@ msgstr "Commituj jako ja"
 msgid "Commit message"
 msgstr "Komunikat commita"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Commit more changes"
+msgstr "Zatwierdź kolejne zmiany"
+
 #: src/features/chat/header/commit-prompt.ts
 msgid "Commit the changes you made in this chat and push them. Work through these steps and stop at the first one that fails or that you cannot do with certainty.\n"
 "1. Find the repository your changes are in: this chat's folder, or the folder you cloned in this chat. Run git status there, and list any commits not yet pushed. If nothing has changed and no commit of this chat is waiting to be pushed, go to step 7, but only on a branch this chat created or whose pull request it opened; if you cannot tell, stop and ask me. In that case only, if the branch already has an open pull request, give its link and stop.\n"

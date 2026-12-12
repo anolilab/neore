@@ -260,6 +260,17 @@ describe("the direct commit dialog", () => {
         expect(hook.open).toHaveBeenCalledExactlyOnceWith({ body: "What and why.", title: "Fix a thing" });
     });
 
+    it("lets the person start another commit once one is made", () => {
+        setState({
+            commit: { branch: "feature", canOpenPullRequest: true, repository: "https://github.com/a/b.git", sha: "0123456789abcdef0123456789abcdef01234567" },
+            kind: "done",
+        });
+        openDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Commit more changes" }));
+
+        expect(hook.reset).toHaveBeenCalledOnce();
+    });
+
     it("says a host other than GitHub cannot open a pull request from here, and the branch is pushed", () => {
         setState({
             commit: { branch: "feature", canOpenPullRequest: false, repository: "https://gitlab.com/g/a.git", sha: "0123456789abcdef0123456789abcdef01234567" },

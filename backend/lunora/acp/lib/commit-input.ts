@@ -103,7 +103,7 @@ export const COMMIT_REASONS: ReadonlySet<string> = new Set([
     "that commit message is too long",
     "that folder is not the top of a git repository",
     "the app restarted before the commit finished, so the commit or the push may or may not have been made",
-    "the branch name is too long for this app to report",
+    "the branch name is not one this app can report",
     "the commit was cancelled",
     "the commit was made here, but the push was refused or failed, and nothing was forced",
     "the repository's origin is not an https address this app will push to",

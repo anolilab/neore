@@ -15,7 +15,8 @@
  * branch to the address that was checked. Never a force, never tags.
  */
 import { execFile } from "node:child_process";
-import { realpath } from "node:fs/promises";
+import { access, lstat, realpath } from "node:fs/promises";
+import path from "node:path";
 
 import { gitEnvironment, SIGN_MARGIN_MS } from "./clone";
 
@@ -34,7 +35,7 @@ export const NO_HISTORY = "the repository has no commits yet";
 export const SETTINGS_REFUSED = "this repository's own git settings are not ones this app will run git under";
 export const DETACHED = "the repository is on no branch; check out a branch first";
 export const DEFAULT_BRANCH = "this is the default branch; start a branch for this work first";
-export const BRANCH_TOO_LONG = "the branch name is too long for this app to report";
+export const BRANCH_UNREPORTABLE = "the branch name is not one this app can report";
 export const DEFAULT_UNKNOWN = "the repository does not say which branch is its default, so this app cannot tell";
 export const NO_REMOTE = "the repository has no origin to push to";
 export const REMOTE_REFUSED = "the repository's origin is not an https address this app will push to";
@@ -236,6 +237,16 @@ const exitOf = async (run: Run, args: ReadonlyArray<string>, options?: { untilDe
     return result.code;
 };
 
+const exists = async (target: string): Promise<boolean> => {
+    try {
+        await access(target);
+
+        return true;
+    } catch {
+        return false;
+    }
+};
+
 const realpathOrEmpty = async (target: string): Promise<string> => {
     try {
         return await realpath(target);
@@ -253,11 +264,28 @@ const requireRepo = async (run: Run, folder: string): Promise<void> => {
         throw new Error(NOT_A_REPOSITORY);
     }
 
+    // The git directory and the common one are the folder's own `.git`: a linked worktree or a redirected git directory would have the commit
+    // write objects and refs, and read hooks, outside the folder the person shared.
+    const own = await realpathOrEmpty(path.join(folder, ".git"));
+    const absolute = await run(["rev-parse", "--absolute-git-dir"]);
+    const common = await run(["rev-parse", "--git-common-dir"]);
+
+    if (own === "" || absolute.code !== 0 || common.code !== 0 || (await realpathOrEmpty(absolute.stdout.trim())) !== own || (await realpathOrEmpty(path.resolve(folder, common.stdout.trim()))) !== own) {
+        throw new Error(NOT_A_REPOSITORY);
+    }
+
     const settings = await run(["config", "--local", "--list", "-z"]);
 
-    if (settings.code !== 0 || !settingsArePlain(settings.stdout)) {
+    // `.lfsconfig` is read from the working tree, so what it names for large files is the repository's own say, which the allowlist cannot see.
+    if (settings.code !== 0 || !settingsArePlain(settings.stdout) || (await exists(path.join(folder, ".lfsconfig")))) {
         throw new Error(SETTINGS_REFUSED);
     }
+};
+
+const hasControl = (character: string): boolean => {
+    const code = character.codePointAt(0) ?? 0;
+
+    return code < 0x20 || (code >= 0x7f && code <= 0x9f);
 };
 
 /** The branch the commit goes on: a real one, and not the repository's default. */
@@ -275,7 +303,12 @@ const requireBranch = async (run: Run): Promise<string> => {
 
     // The detail the computer signs back names the branch, and that line is held to a size: a branch too long for it is refused before anything is made.
     if (new TextEncoder().encode(branch).length > BRANCH_MAX_BYTES) {
-        throw new Error(BRANCH_TOO_LONG);
+        throw new Error(BRANCH_UNREPORTABLE);
+    }
+
+    // The signed line is read as plain text on the other side: a control character, whatever git allows, would fail it after the push.
+    if ([...branch].some((character) => hasControl(character))) {
+        throw new Error(BRANCH_UNREPORTABLE);
     }
 
     const named = await run(["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"]);
@@ -294,8 +327,8 @@ const requireBranch = async (run: Run): Promise<string> => {
     return branch;
 };
 
-/** Where the push goes: the address of `origin`, checked. */
-const requireRemote = async (run: Run): Promise<string> => {
+/** Where the push goes: the address of `origin`'s push URL, checked, and whether the remote's fetch URL is that same address. */
+const requireRemote = async (run: Run): Promise<{ remote: string; tracked: boolean }> => {
     const origin = await run(["remote", "get-url", "--push", "origin"]);
 
     if (origin.code !== 0 || origin.stdout.trim() === "") {
@@ -308,7 +341,10 @@ const requireRemote = async (run: Run): Promise<string> => {
         throw new Error(REMOTE_REFUSED);
     }
 
-    return remote;
+    // The remote-tracking branches are for what is fetched from `origin`: a push to another address (a fork) is not recorded on them.
+    const fetched = await run(["remote", "get-url", "origin"]);
+
+    return { remote, tracked: pushAddress(fetched.stdout) === remote };
 };
 
 /** Nothing but this commit goes with the push: no commit that is on no remote, and nothing else staged. */
@@ -324,7 +360,8 @@ const requireOnlyThisChat = async (run: Run, paths: ReadonlyArray<string>): Prom
     }
 
     const chosen = new Set(paths);
-    const staged = await run(["diff", "--cached", "--name-only", "-z"]);
+    // `--no-renames`: a rename's source is listed too, so a staged removal of a file that is not the chat's cannot hide behind its new name.
+    const staged = await run(["diff", "--cached", "--name-only", "--no-renames", "-z"]);
 
     if (staged.code !== 0 || staged.stdout.split("\0").some((name) => name !== "" && !chosen.has(name))) {
         throw new Error(OTHER_STAGED);
@@ -338,46 +375,86 @@ interface Changes {
     toAdd: string[];
 }
 
+interface StatusEntry {
+    /** Whether the working copy differs from the index (`Y` is not blank). */
+    isUnstaged: boolean;
+    name: string;
+    /** The path a rename or copy came from. */
+    source?: string;
+}
+
+/** The entries of `git status --porcelain=v1 -z`: `XY path`, and after a rename or copy the path it came from. */
+const statusEntries = (output: string): StatusEntry[] => {
+    const fields = output.split("\0").filter((field) => field !== "");
+    const entries: StatusEntry[] = [];
+
+    for (let index = 0; index < fields.length; index += 1) {
+        const field = fields[index] ?? "";
+        const isMove = field[0] === "R" || field[0] === "C";
+        const source = isMove ? fields[index + 1] : undefined;
+
+        entries.push({ isUnstaged: field[1] !== " ", name: field.slice(3), ...(source !== undefined && { source }) });
+        index += isMove ? 1 : 0;
+    }
+
+    return entries;
+};
+
+/** Whether a path of the working tree is a directory: `add` and `commit` take everything under one named. */
+const isDirectory = async (folder: string, name: string): Promise<boolean> => {
+    try {
+        const found = await lstat(path.join(folder, name));
+
+        return found.isDirectory();
+    } catch {
+        return false;
+    }
+};
+
 /**
  * The chat's files that git sees a change in: modified, added, deleted, renamed or untracked. A file that was made and removed again, one
- * that is ignored and one that did not change are left out, so they do not fail the whole `add`.
+ * that is ignored and one that did not change are left out, so they do not fail the whole `add`. Nothing the chat did not name is taken,
+ * and a named path that is now a directory is refused: git would take what is under it.
  */
-const changedAmong = async (run: Run, paths: ReadonlyArray<string>): Promise<Changes> => {
+const changedAmong = async (run: Run, folder: string, paths: ReadonlyArray<string>): Promise<Changes> => {
     const status = await run(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ...paths]);
+
+    // A failed read is not "nothing changed".
+    if (status.code !== 0) {
+        throw new Error(STAGE_FAILED);
+    }
+
+    const chosen = new Set(paths);
     const changes: Changes = { all: [], toAdd: [] };
 
-    if (status.code !== 0) {
-        return changes;
-    }
-
-    const entries = status.stdout.split("\0").filter((entry) => entry !== "");
-
-    for (let index = 0; index < entries.length; index += 1) {
-        const entry = entries[index] ?? "";
-        const name = entry.slice(3);
-
-        changes.all.push(name);
-
-        // `Y` is the working copy against the index: a blank means everything is already staged.
-        if (entry[1] !== " ") {
-            changes.toAdd.push(name);
+    for (const entry of statusEntries(status.stdout)) {
+        if (!chosen.has(entry.name)) {
+            continue;
         }
 
-        // A rename or copy is followed by the path it came from, which is committed but has nothing to add.
-        if (entry[0] === "R" || entry[0] === "C") {
-            index += 1;
-            changes.all.push(entries[index] ?? "");
+        // A rename whose source is not the chat's would commit the removal of a file that is not.
+        if (entry.source !== undefined && !chosen.has(entry.source)) {
+            throw new Error(OTHER_STAGED);
+        }
+
+        // eslint-disable-next-line no-await-in-loop -- a few paths, one stat each
+        if (await isDirectory(folder, entry.name)) {
+            throw new Error(STAGE_FAILED);
+        }
+
+        changes.all.push(entry.name, ...(entry.source === undefined ? [] : [entry.source]));
+
+        if (entry.isUnstaged) {
+            changes.toAdd.push(entry.name);
         }
     }
-
-    changes.all = changes.all.filter((name) => name !== "");
 
     return changes;
 };
 
 /** Stages the chat's files that changed and commits them, as the person's own git setup has hooks and signing; returns the new commit's id. */
-const stageAndCommit = async (run: Run, request: CommitRequest): Promise<string> => {
-    const changes = await changedAmong(run, request.paths);
+const stageAndCommit = async (run: Run, folder: string, request: CommitRequest): Promise<string> => {
+    const changes = await changedAmong(run, folder, request.paths);
 
     if (changes.all.length === 0) {
         throw new Error(NOTHING_TO_COMMIT);
@@ -433,11 +510,11 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
     await requireRepo(run, folder);
 
     const branch = await requireBranch(run);
-    const remote = await requireRemote(run);
+    const { remote, tracked } = await requireRemote(run);
 
     await requireOnlyThisChat(run, request.paths);
 
-    const sha = await stageAndCommit(run, request);
+    const sha = await stageAndCommit(run, folder, request);
 
     // To the address that was checked, as a literal, and not to the name `origin`: a plain push of this branch, no force, no tags.
     const pushed = await run(["push", "--no-follow-tags", "--", remote, `HEAD:refs/heads/${branch}`], { untilDeadline: true });
@@ -448,7 +525,9 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
 
     // A push to an address records the branch on the remote only when the address is the one the remote is named by, spelled the same. This
     // one was normalised, so it is recorded here: the next commit on the branch must not see this one as a commit that is on no remote.
-    await recordPushed(git, { branch, cwd: folder, env, sha });
+    if (tracked) {
+        await recordPushed(git, { branch, cwd: folder, env, sha });
+    }
 
     return { branch, remote, sha };
 };

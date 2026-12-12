@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { CommitRequest, Git, GitResult } from "./commit";
 import {
-    BRANCH_TOO_LONG,
+    BRANCH_UNREPORTABLE,
     CANCELLED,
     COMMIT_FAILED,
     commitAndPush,
@@ -26,6 +26,7 @@ import {
     runGitCommand,
     SETTINGS_REFUSED,
     settingsArePlain,
+    STAGE_FAILED,
     TIMED_OUT,
 } from "./commit";
 
@@ -310,6 +311,82 @@ describe(commitAndPush, () => {
     });
 });
 
+describe("what the repository can make the commit take", () => {
+    it("takes nothing that is under a named directory, or under a file that became one", async () => {
+        const folder = await makeRepo();
+
+        await rm(path.join(folder, "a.txt"));
+        await mkdir(path.join(folder, "a.txt"));
+        await writeFile(path.join(folder, "a.txt", "inside.txt"), "not the chat's\n");
+
+        await expect(commitAndPush(request(folder, { paths: ["a.txt"] }), withPush({ calls: [] }))).rejects.toThrow(STAGE_FAILED);
+        expect(git(folder, "log", "--oneline")).not.toContain("fix: change a");
+        expect(git(folder, "diff", "--cached", "--name-only")).not.toContain("inside.txt");
+    });
+
+    it("is refused when a staged rename of the chat's file moves a file that is not the chat's", async () => {
+        const folder = await makeRepo();
+
+        git(folder, "mv", "a.txt", "renamed.txt");
+
+        await expect(commitAndPush(request(folder, { paths: ["renamed.txt"] }), withPush({ calls: [] }))).rejects.toThrow(OTHER_STAGED);
+        expect(git(folder, "log", "--oneline")).not.toContain("fix: change a");
+    });
+
+    it("says it could not read the status, never that nothing changed", async () => {
+        const folder = await makeRepo();
+
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        const failing: Git = async (args, options) => (args.includes("status") ? { code: 128, stdout: "" } : await runGitCommand(args, options));
+
+        await expect(commitAndPush(request(folder), failing)).rejects.toThrow(STAGE_FAILED);
+    });
+
+    it("is refused in a linked worktree, whose git directory is outside the shared folder", async () => {
+        const main = await makeRepo();
+        const linked = `${main}-linked`;
+
+        folders.push(linked);
+        git(main, "worktree", "add", "-q", "-b", "other", linked);
+        git(linked, "config", "user.name", "Test");
+
+        await writeFile(path.join(linked, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(linked), withPush({ calls: [] }))).rejects.toThrow(NOT_A_REPOSITORY);
+    });
+
+    it("is refused when the working tree carries a .lfsconfig, which names large-file hosts the allowlist cannot see", async () => {
+        const folder = await makeRepo();
+
+        await writeFile(path.join(folder, ".lfsconfig"), "[lfs]\nurl = https://elsewhere.example/lfs\n");
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(folder), withPush({ calls: [] }))).rejects.toThrow(SETTINGS_REFUSED);
+    });
+
+    it("does not record a push to a fork's address as the upstream's branch", async () => {
+        const folder = await makeRepo();
+
+        git(folder, "config", "remote.origin.pushurl", "https://github.com/fork/app.git");
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await commitAndPush(request(folder), withPush({ calls: [] }));
+
+        expect(() => git(folder, "rev-parse", "--verify", "-q", "refs/remotes/origin/feature")).toThrow();
+    });
+
+    it("is refused, before anything is made, on a branch name with a control character the signed line cannot carry", async () => {
+        const folder = await makeRepo({ branch: "feature/a\u{85}b" });
+        const pushes: Pushes = { calls: [] };
+
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(BRANCH_UNREPORTABLE);
+        expect(pushes.calls).toHaveLength(0);
+    });
+});
+
 describe("after the push", () => {
     it("does not turn a push that went through into a failure when the person stops it, or the time runs out, as it finishes", async () => {
         const folder = await makeRepo();
@@ -347,7 +424,7 @@ describe("branch names", () => {
 
         await writeFile(path.join(folder, "a.txt"), "changed\n");
 
-        await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(BRANCH_TOO_LONG);
+        await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(BRANCH_UNREPORTABLE);
         expect(git(folder, "log", "--oneline")).not.toContain("fix: change a");
         expect(pushes.calls).toHaveLength(0);
     });

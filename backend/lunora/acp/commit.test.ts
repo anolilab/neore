@@ -462,6 +462,24 @@ describe("readCommitForPullRequest", () => {
         await expect(read(threadId, "not-an-id")).resolves.toBeNull();
     });
 
+    it("gives nothing once the chat is locked or deleted", async () => {
+        const locked = await readySession();
+        const { callId } = (await start(locked.threadId)) as { callId: string };
+
+        await answer(locked.device, callId, { output: DETAIL, status: "completed" });
+        await expect(read(locked.threadId, callId)).resolves.toMatchObject({ branch: "feature" });
+
+        await run(async (ctx) => await ctx.db.patch("threads", locked.threadId, { lockedAt: 1 }));
+        await expect(read(locked.threadId, callId)).resolves.toBeNull();
+
+        const gone = await readySession();
+        const { callId: goneCall } = (await start(gone.threadId)) as { callId: string };
+
+        await answer(gone.device, goneCall, { output: DETAIL, status: "completed" });
+        await run(async (ctx) => await ctx.db.patch("threads", gone.threadId, { deleted: true }));
+        await expect(read(gone.threadId, goneCall)).resolves.toBeNull();
+    });
+
     it("gives nothing for a commit on another host", async () => {
         const { device, threadId } = await readySession();
         const { callId } = (await start(threadId)) as { callId: string };

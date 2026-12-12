@@ -277,6 +277,12 @@ export const readCommitForPullRequest = internalQuery
               })
             : null;
         const detail = call ? parseCommitDetail(call.output) : undefined;
+        // The chat can have been locked or deleted since the commit: its text is then not sent to GitHub, nor is it linked.
+        const thread = detail ? await ctx.db.threads.findFirst({ where: { _id: args.threadId, userId: args.userId } }) : null;
+
+        if (!thread || thread.deleted === true || isThreadLocked(thread)) {
+            return null;
+        }
 
         return detail?.canOpenPullRequest ? { branch: detail.branch, repository: detail.repository } : null;
     });
@@ -314,6 +320,11 @@ export const openCommitPullRequest = authAction
     .output(v.union(v.object({ url: v.string() }), v.object({ error: v.string() })))
     .action(async ({ args, ctx }) => {
         const { userId } = ctx.user;
+
+        if (args.title.trim() === "") {
+            return { error: "A pull request needs a title." };
+        }
+
         const commit = await ctx.runQuery(internal.acp.commit.readCommitForPullRequest, { callId: args.callId, threadId: args.threadId, userId });
 
         if (!commit) {

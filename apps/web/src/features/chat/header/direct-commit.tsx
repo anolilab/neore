@@ -227,6 +227,11 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                 <Button onClick={onClose} variant="outline">
                     <Trans>Close</Trans>
                 </Button>
+                {made && (
+                    <Button onClick={reset} variant="outline">
+                        <Trans>Commit more changes</Trans>
+                    </Button>
+                )}
                 {made ? (
                     <Button
                         disabled={!canOpenPullRequest}
