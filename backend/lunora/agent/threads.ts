@@ -31,6 +31,7 @@ import { paginationOptionsValidator, MAX_LENGTH } from "../lib/validators";
 import { endHostThread, restoreHostThread } from "../acp/lib/thread-removed";
 import { settleOwedMergesOf } from "../source-control/pr-thread-links";
 import { groupFingerprint } from "../chat/group/fingerprint";
+import { threadSharedPrivately } from "../chat/group/shared";
 import { deleteMessage } from "./messages";
 import { deleteChatFileLinksForThread } from "./files";
 import { deleteStreamsPageForThreadId } from "./streams";
@@ -41,11 +42,12 @@ import { systemDb } from "../lib/rls/scope";
 import { readPasscodeRow } from "./thread-passcode";
 import { clearAwaitingInput, patchThread } from "./table-writes";
 import { deleteMcpEventsOfThread, hasMcpEventsOfThread } from "../public-api/events-log";
-import { runAfterOnShard } from "../lib/shard-scheduler";
+import { runAfterOnShard, runAfterWithRetry } from "../lib/shard-scheduler";
 import { leaseLapsed } from "../plugins/held-install";
 import { deletePullRequestLinksOfThread, setLinksThreadDeleted } from "../source-control/pr-thread-links";
 import { refuseWhileWaking, wakeLeaseHeld } from "../source-control/pr-watch-wake-lease";
 import { deleteThreadSummaries } from "./thread-summaries";
+import { CLEANUP_RETRY } from "./thread-search-triggers";
 import { SEARCH_INTERNAL_FIELDS } from "./thread-search-plan";
 
 export const publicThread = (thread: Doc<"threads">): ThreadDoc => {
@@ -562,7 +564,12 @@ export const deleteAllForThreadIdAsync = internalMutation
                     return { isDone: true, kept: true };
                 }
 
-                fenced = !message && !pin && args.expectedGroupFingerprint !== undefined && groupFingerprint(group) !== args.expectedGroupFingerprint;
+                // A plugin update also keeps a group that gained a private share since it judged the group.
+                fenced =
+                    !message &&
+                    !pin &&
+                    args.expectedGroupFingerprint !== undefined &&
+                    (groupFingerprint(group) !== args.expectedGroupFingerprint || (await threadSharedPrivately(ctx, args.threadId)));
             }
 
             if (message || pin || fenced) {
@@ -646,15 +653,22 @@ export const deleteAllForThreadIdAsync = internalMutation
             // A plugin caller that drives the pages itself hands the rest to this chain once the thread row is gone: its leftovers (streams,
             // pins, the isDone cleanup) are found by nothing else, and a caller that died after this page would never come back to them.
             // It reports done: what is left no longer belongs to the plugin, and it continues without `pluginInstallId`.
-            await ctx.scheduler.runAfter(0, internal.agent.threads.deleteAllForThreadIdAsync, {
-                cursor: messagesResult.cursor,
-                deltaCursor: streamResult.deltaCursor,
-                messagesDone: messagesResult.isDone,
-                pinsDone,
-                streamOrder: streamResult.streamOrder,
-                streamsDone: streamResult.isDone,
-                threadId: args.threadId,
-            });
+            // Retried without a cap, as the other cleanups are: once the thread row is gone nothing else would find what is left.
+            await runAfterWithRetry(
+                ctx.scheduler,
+                0,
+                internal.agent.threads.deleteAllForThreadIdAsync,
+                {
+                    cursor: messagesResult.cursor,
+                    deltaCursor: streamResult.deltaCursor,
+                    messagesDone: messagesResult.isDone,
+                    pinsDone,
+                    streamOrder: streamResult.streamOrder,
+                    streamsDone: streamResult.isDone,
+                    threadId: args.threadId,
+                },
+                CLEANUP_RETRY,
+            );
 
             return { isDone: args.pluginInstallId !== undefined };
         } else {

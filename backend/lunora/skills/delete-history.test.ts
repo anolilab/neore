@@ -217,4 +217,33 @@ describe("deleting a skill with a long history", () => {
         expect(await harness.run(async (context: any) => await deleteUserHistoryPage(context, OWNER))).toBe(false);
         expect(await historyOf(stranded)).toBe(0);
     });
+
+    it("reads the by-author revisions through the author index", async () => {
+        const indexes = await harness.run(async (context: any) => {
+            const used: string[] = [];
+            const spied = {
+                db: {
+                    delete: context.db.delete.bind(context.db),
+                    query: (table: string) => {
+                        const query = context.db.query(table);
+
+                        return {
+                            withIndex: (name: string, range: unknown) => {
+                                used.push(`${table}.${name}`);
+
+                                return query.withIndex(name, range);
+                            },
+                        };
+                    },
+                    skillHistory: { findMany: () => Promise.reject(new Error("an unindexed read")) },
+                },
+            };
+
+            await deleteUserHistoryPage(spied as never, OWNER);
+
+            return used;
+        });
+
+        expect(indexes).toStrictEqual(["skillHistory.by_user"]);
+    });
 });

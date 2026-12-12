@@ -28312,6 +28312,12 @@
             "version"
           ],
           "unique": false
+        },
+        "by_user": {
+          "fields": [
+            "userId"
+          ],
+          "unique": false
         }
       },
       "memory": false,

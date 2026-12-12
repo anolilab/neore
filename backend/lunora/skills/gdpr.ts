@@ -25,7 +25,10 @@ const USER_HISTORY_PAGE = 10;
  * (`gdpr/steps/deletion-steps.ts#deleteUserSkillHistory`) so a page never shares a mutation with the owned skills' history scan.
  */
 export const deleteUserHistoryPage = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<boolean> => {
-    const { page } = await ctx.db.skillHistory.findMany({ limit: USER_HISTORY_PAGE + 1, where: { userId } });
+    const page = await ctx.db
+        .query("skillHistory")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .take(USER_HISTORY_PAGE + 1);
 
     await Promise.all(page.slice(0, USER_HISTORY_PAGE).map((row) => ctx.db.delete("skillHistory", row._id)));
 

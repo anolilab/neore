@@ -9,6 +9,8 @@ import { recordMissingRevision } from "./pending-history";
 
 const OWNER = "owner-a";
 
+const RE_CHANGED = /changed while its revision was recorded/;
+
 describe("recordMissingRevision", () => {
     let harness: ReturnType<typeof lunoraTest>;
 
@@ -52,16 +54,18 @@ describe("recordMissingRevision", () => {
             return skillId;
         });
 
-    it("records the live content from a row read now, not from the snapshot it was handed", async () => {
+    it("refuses when the skill changed after the snapshot the caller matched, and records nothing", async () => {
         const skillId = await stale();
         const snapshot = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
+        const { page: before } = await run(async (context) => await context.db.skillHistory.findMany({ where: { skillId } }));
 
         await run(async (context) => await context.db.patch("skills", skillId, { instructions: "Owner edit.", updatedAt: Date.now() + 5000 }));
-        await run(async (context) => await recordMissingRevision(context, snapshot));
+        await expect(run(async (context) => await recordMissingRevision(context, snapshot))).rejects.toThrow(RE_CHANGED);
 
-        const { page } = await run(async (context) => await context.db.skillHistory.findMany({ where: { skillId } }));
+        const { page: after } = await run(async (context) => await context.db.skillHistory.findMany({ where: { skillId } }));
 
-        expect(page.map((row: { instructions: string }) => row.instructions)).not.toContain("Plugin content.");
+        // The owner's edit is not recorded as the plugin's revision.
+        expect(after).toHaveLength(before.length);
     });
 
     it("refuses the version write when the skill changes after the read, and leaves no revision behind", async () => {

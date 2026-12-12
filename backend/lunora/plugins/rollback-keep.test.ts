@@ -12,7 +12,7 @@ import { liveHashOf } from "./live-hash";
 import { triggerRowHash } from "./entry-hash";
 import { createInstallRow, recordCreated, recordIntent } from "./install-steps";
 import { markerFor } from "./logic";
-import { setAsideSlug, slugToRestore } from "./set-aside";
+import { detachSkill, patchSkillIfCurrent, setAsideSlug, slugToRestore } from "./set-aside";
 import { dropSetAsideSkill, restoreSetAsideSkill } from "./set-aside-settle";
 
 vi.mock("../lib/shard-routes", async (importOriginal) => {
@@ -281,6 +281,45 @@ describe("plugin rollback and set-aside keeps", () => {
             await run(async (context) => await restoreSetAsideSkill(context, skill, undefined));
 
             expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }))).toMatchObject({ slug: "renamed" });
+        });
+
+        it("restores from the row as it is now: an edit made after the caller read it stays", async () => {
+            const { skillId } = await setAside();
+            const stale = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
+
+            await run(async (context) => await context.db.patch("skills", skillId, { instructions: "edited by the owner", updatedAt: Date.now() + 1000 }));
+            await run(async (context) => await restoreSetAsideSkill(context, stale, undefined));
+
+            expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }))).toMatchObject({
+                instructions: "edited by the owner",
+                slug: "mine",
+            });
+        });
+
+        it("detaches from the row as it is now: an edit made after the caller read it stays", async () => {
+            const { skillId } = await setAside();
+            const stale = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
+
+            await run(async (context) => await context.db.patch("skills", skillId, { instructions: "edited by the owner", updatedAt: Date.now() + 1000 }));
+            await run(async (context) => await detachSkill(context, stale));
+
+            const after = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
+
+            expect(after).toMatchObject({ instructions: "edited by the owner", pluginInstallId: "" });
+            expect(after.pluginSetAsideAt).toBeUndefined();
+        });
+
+        it("refuses a write when the row moved between its read and the write", async () => {
+            const { skillId } = await setAside();
+
+            await run(async (context) => await context.db.patch("skills", skillId, { updatedAt: 1000 }));
+
+            const current = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
+
+            await run(async (context) => await context.db.patch("skills", skillId, { updatedAt: 1005 }));
+
+            expect(await run(async (context) => await patchSkillIfCurrent(context, current, { pluginInstallId: "" }))).toBe(false);
+            expect(await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }))).toMatchObject({ updatedAt: 1005 });
         });
 
         it("is detached, not deleted, when it has many ratings", async () => {

@@ -7,6 +7,8 @@
  * Whatever ends that state clears both fields through here: the normal removal (the row goes), a restore after a failed update or a
  * stopped one, an update that rewrites the skill, and every path that detaches a skill from its plugin.
  */
+import { LunoraError } from "lunorash/server";
+
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { patchRow } from "../lib/patch";
@@ -63,12 +65,49 @@ export const hasRatings = async (ctx: Pick<QueryCtx, "db">, skillId: Doc<"skills
     return (stats?.ratingCount ?? 0) > 0 || (await ctx.db.skillRatings.findFirst({ consistency: "primary", where: { skillId } })) !== null;
 };
 
+/** The skill as the primary holds it now, or null when it is gone. */
+export const currentSkill = (ctx: Context, skill: Doc<"skills">): Promise<Doc<"skills"> | null> =>
+    ctx.db.skills.findFirst({ consistency: "primary", where: { _id: skill._id } });
+
+/**
+ * Writes `changes` to a skill only if its `updatedAt` is still the one of `current`: an edit, rename or share by the owner on another
+ * shard since the read moves it, and a replace from the older row would undo it. Returns false when the store refused the write.
+ */
+export const patchSkillIfCurrent = async (ctx: Context, current: Doc<"skills">, changes: object): Promise<boolean> => {
+    try {
+        await patchRow(ctx.db, "skills", current, changes, (previous) => previous.updatedAt === current.updatedAt);
+
+        return true;
+    } catch (error) {
+        if (error instanceof Error && error.message.includes("denied by policy")) {
+            return false;
+        }
+
+        throw error;
+    }
+};
+
 /**
  * Detaches a skill from its plugin: the marker goes, and so does a set-aside mark (its old slug comes back when free). The one place
- * every detach path writes a skill through.
+ * every detach path writes a skill through. The row is read again from the primary and written conditionally; a skill the owner
+ * changed in between is read once more, and a second refusal throws CONFLICT so the step retries.
  */
 export const detachSkill = async (ctx: Context, skill: Doc<"skills">): Promise<void> => {
-    const slug = await slugToRestore(ctx, skill);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+        const current = await currentSkill(ctx, skill);
 
-    await patchRow(ctx.db, "skills", skill, { pluginInstallId: "", pluginMarker: "", pluginSetAsideAt: undefined, pluginSetAsideSlug: undefined, slug });
+        if (current === null) {
+            return;
+        }
+
+        const slug = await slugToRestore(ctx, current);
+
+        if (
+            await patchSkillIfCurrent(ctx, current, { pluginInstallId: "", pluginMarker: "", pluginSetAsideAt: undefined, pluginSetAsideSlug: undefined, slug })
+        ) {
+            return;
+        }
+    }
+
+    throw new LunoraError("CONFLICT", "The skill changed while it was detached from its plugin");
 };

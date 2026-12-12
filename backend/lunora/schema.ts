@@ -3534,6 +3534,7 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_skill_version", ["skillId", "version"])
+        .index("by_user", ["userId"])
         .relations((r) => {
             return {
                 skill: r.one("skills", { field: "skillId" }),

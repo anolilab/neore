@@ -356,6 +356,22 @@ describe("plugin update with group chats", () => {
         expect(await firstGroup()).toMatchObject({ _id: before._id, isPublic: true, pluginInstallId: "", pluginMarker: "" });
     });
 
+    it("keeps and detaches a dropped group the owner shared privately, with no message sent", async () => {
+        await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
+
+        const [before] = await groups();
+
+        await run(
+            async (context) =>
+                await context.db.insert("threadAccess", { grantedAt: 0, grantedBy: "owner-a", permission: "read", threadId: before._id, userId: "grantee" }),
+        );
+
+        const result = await update(await fileOf(["analyst", "critic"], undefined, "1.1.0"));
+
+        expect(result.version).toBe("1.1.0");
+        expect(await firstGroup()).toMatchObject({ _id: before._id, pluginInstallId: "", pluginMarker: "" });
+    });
+
     it("deletes a dropped group with no messages, with its link, and leaves the skills linked", async () => {
         await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
 
@@ -528,6 +544,29 @@ describe("plugin update with group chats", () => {
 
             expect(page).toMatchObject({ isDone: true, kept: true });
             expect(await firstGroup()).toMatchObject({ _id: group._id, isPublic: true, pluginInstallId: "", pluginMarker: "" });
+        });
+
+        it("keeps a group that was shared privately after retire decided to delete it", async () => {
+            await install(["analyst", "critic"], { participants: ["analyst", "critic"], title: "Panel" });
+
+            const group = await firstGroup();
+            const row = await installRow();
+            const judged = groupFingerprint(group);
+
+            await run(
+                async (context) =>
+                    await context.db.insert("threadAccess", { grantedAt: 0, grantedBy: "owner-a", permission: "read", threadId: group._id, userId: "grantee" }),
+            );
+
+            const page = await deletePage({
+                expectedGroupFingerprint: judged,
+                pluginGeneration: row.generation,
+                pluginInstallId: row._id,
+                threadId: group._id,
+            });
+
+            expect(page).toMatchObject({ isDone: true, kept: true });
+            expect(await firstGroup()).toMatchObject({ _id: group._id, pluginInstallId: "", pluginMarker: "" });
         });
 
         it("keeps a group when another action took the install over", async () => {

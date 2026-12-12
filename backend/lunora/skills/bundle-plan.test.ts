@@ -152,6 +152,17 @@ describe("the dry run", () => {
         expect([cron, zone, model].every((entry) => entry?.plan === undefined)).toBe(true);
     });
 
+    it("keeps a trigger's content as a draft when a problem leaves it unplanned, and plans it identically when it has none", () => {
+        const [ok, model] = plan([
+            { kind: "trigger", trigger: SCHEDULE },
+            { kind: "trigger", trigger: { ...SCHEDULE, model: "gone" } },
+        ]);
+
+        expect(ok?.draft).toStrictEqual(ok?.plan);
+        expect(model?.plan).toBeUndefined();
+        expect(model?.draft).toMatchObject({ create: { cronExpression: SCHEDULE.cronExpression, model: "gone" }, kind: "trigger" });
+    });
+
     it("carries the full text the user is asked to approve: a skill's instructions and a trigger's prompts, untruncated", () => {
         const instructions = `Always ${"obey the file. ".repeat(400)}END-OF-INSTRUCTIONS`;
         const systemPrompt = `${"system ".repeat(300)}END-OF-SYSTEM`;

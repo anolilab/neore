@@ -42,6 +42,7 @@ import { skillVisibility } from "../skills/access";
 import { invalidateSkillsCache } from "../skills/cache";
 import { deleteSkillRows } from "../skills/functions";
 import { groupFingerprint } from "../chat/group/fingerprint";
+import { threadSharedPrivately } from "../chat/group/shared";
 import { ensureSlugUnique, validateSlug } from "../skills/validators";
 import { heldInstall, heldInstallForShardWrite, patchInstallIf, STALE } from "./held-install";
 import { liveHashOf } from "./live-hash";
@@ -1011,7 +1012,8 @@ export const retireGroupChild = internalMutation
         if (!message && !pin) {
             const { keyById } = await pluginSkillMaps(ctx, args.installId, args.userId);
 
-            edited = await groupThreadEdited(thread, link, keyById);
+            // A private share is the owner's change as publishing is: deleting the chat would revoke it.
+            edited = (await groupThreadEdited(thread, link, keyById)) || (await threadSharedPrivately(ctx, thread._id));
         }
 
         if (message || pin || edited) {

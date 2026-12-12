@@ -22,7 +22,7 @@ import type { PlanEntry } from "../skills/bundle-plan";
 import { MAX_LENGTH } from "../lib/validators";
 import { planFor } from "../skills/bundle";
 import { assertNoToolConfig, checkPluginFile } from "./install-action";
-import { entryHash, skillContent, skillRowHash } from "./entry-hash";
+import { entryHash, incomingEntryHash, skillContent, skillRowHash } from "./entry-hash";
 import { skillVisibility } from "../skills/access";
 import { indexedGroupNames } from "../chat/group/skill-index";
 import { fileEntryKeys, planWithNeededRemovals } from "./early-removal";
@@ -272,7 +272,7 @@ export const previewUpdate = authAction
         assertNoToolConfig(entries);
         const incoming = await Promise.all(
             entries.map(async (entry) => {
-                return { contentHash: await entryHash(entry), entryKey: entry.key, kind: entry.kind };
+                return { contentHash: await incomingEntryHash(entry), entryKey: entry.key, kind: entry.kind };
             }),
         );
         const plan: { action: UpdateAction; entryKey: string }[] = diffUpdate(installed.children, incoming);
@@ -438,7 +438,7 @@ export const updatePlugin = authAction
         assertNoToolConfig(entries);
         const incoming = await Promise.all(
             entries.map(async (entry) => {
-                return { contentHash: await entryHash(entry), entryKey: entry.key, kind: entry.kind };
+                return { contentHash: await incomingEntryHash(entry), entryKey: entry.key, kind: entry.kind };
             }),
         );
         const plan = diffUpdate(installed.children, incoming);

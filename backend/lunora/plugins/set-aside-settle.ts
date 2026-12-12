@@ -2,16 +2,17 @@
  * The batch steps over an install's set-aside skills: restore, or drop when the file no longer has the entry. Kept apart from
  * `set-aside.ts` (which every detach path imports, `lib/account-merge.ts` among them) because they pull in the skills module and the entry hash.
  */
+import { LunoraError } from "lunorash/server";
+
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { indexedGroupNames } from "../chat/group/skill-index";
 import { THREADS_PER_STEP } from "../chat/group/skill-index-backfill";
-import { patchRow } from "../lib/patch";
 import { skillVisibility } from "../skills/access";
 import { invalidateSkillsCache } from "../skills/cache";
 import { skillRowHash } from "./entry-hash";
 import { parseMarker } from "./logic";
-import { detachSkill, hasRatings, SET_ASIDE_PER_CALL, slugToRestore } from "./set-aside";
+import { currentSkill, detachSkill, hasRatings, patchSkillIfCurrent, SET_ASIDE_PER_CALL, slugToRestore } from "./set-aside";
 
 type Context = Pick<MutationCtx, "db">;
 
@@ -22,12 +23,23 @@ const GROUP_SCAN_LIMIT = THREADS_PER_STEP;
  * Puts a set-aside skill back. The link's hash follows the slug in the same bracket as the move (pending first), unless the skill was
  * edited meanwhile, in which case the link is left alone and the skill reads as edited, as it would have.
  */
-export const restoreSetAsideSkill = async (ctx: Context, skill: Doc<"skills">, link: Doc<"pluginItems"> | undefined): Promise<void> => {
+export const restoreSetAsideSkill = async (ctx: Context, snapshot: Doc<"skills">, link: Doc<"pluginItems"> | undefined): Promise<void> => {
+    // Read again from the primary, and written conditionally: an owner edit since the caller's read must not be replaced by it.
+    const skill = await currentSkill(ctx, snapshot);
+
+    if (skill === null) {
+        return;
+    }
+
     const slug = await slugToRestore(ctx, skill);
     const untouched = link !== undefined && link.state === "created" && !link.pendingHash && (await skillRowHash(skill)) === link.contentHash;
+    const changes = { pluginSetAsideAt: undefined, pluginSetAsideSlug: undefined, slug };
+    const conflict = () => new LunoraError("CONFLICT", "The skill changed while it was restored, so the step runs again");
 
     if (!untouched) {
-        await patchRow(ctx.db, "skills", skill, { pluginSetAsideAt: undefined, pluginSetAsideSlug: undefined, slug });
+        if (!(await patchSkillIfCurrent(ctx, skill, changes))) {
+            throw conflict();
+        }
 
         return;
     }
@@ -36,7 +48,14 @@ export const restoreSetAsideSkill = async (ctx: Context, skill: Doc<"skills">, l
     const linkId = link._id as Id<"pluginItems">;
 
     await ctx.db.patch("pluginItems", linkId, { pendingHash: restored });
-    await patchRow(ctx.db, "skills", skill, { pluginSetAsideAt: undefined, pluginSetAsideSlug: undefined, slug });
+
+    if (!(await patchSkillIfCurrent(ctx, skill, changes))) {
+        // Nothing was written to the skill: the link goes back as it was.
+        await ctx.db.patch("pluginItems", linkId, { pendingHash: "" });
+
+        throw conflict();
+    }
+
     await ctx.db.patch("pluginItems", linkId, { contentHash: restored, pendingHash: "" });
 };
 

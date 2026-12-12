@@ -119,6 +119,14 @@ export const entryHash = async (entry: PlanEntry): Promise<string> => {
     return await contentHash(null);
 };
 
+/**
+ * The hash an update compares to the installed one. An entry that cannot be planned now (its model was retired since the install) is
+ * hashed over its content as the file defines it, so an unchanged one reads as "same" instead of blocking the update; a changed one
+ * still differs, and still needs a plan.
+ */
+export const incomingEntryHash = async (entry: PlanEntry): Promise<string> =>
+    await entryHash(entry.plan === undefined && entry.draft !== undefined ? { ...entry, plan: entry.draft } : entry);
+
 /** A skill's live hash, read back from its row. */
 export const skillRowHash = async (row: SkillContent): Promise<string> => await contentHash(skillContent(row));
 

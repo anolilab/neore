@@ -5,6 +5,8 @@
  */
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { LunoraError } from "lunorash/server";
+
 import { patchRow } from "../lib/patch";
 
 const sameContent = (
@@ -25,6 +27,11 @@ export const recordMissingRevision = async (ctx: MutationCtx, snapshot: Doc<"ski
 
     if (!skill) {
         return;
+    }
+
+    // The caller matched `snapshot` to the plugin's pending hash: a row changed since then holds an edit, not the plugin's content.
+    if (skill.updatedAt !== snapshot.updatedAt) {
+        throw new LunoraError("CONFLICT", "The skill changed while its revision was recorded");
     }
 
     const newest = await ctx.db

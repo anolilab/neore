@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { PlanEntry } from "../skills/bundle-plan";
-import { entryHash, groupRowHash, skillRowHash, triggerRowHash } from "./entry-hash";
+import { entryHash, groupRowHash, incomingEntryHash, skillRowHash, triggerRowHash } from "./entry-hash";
+import { diffUpdate } from "./logic";
 
 const TRIGGER = { cronExpression: "0 9 * * *", model: "claude-haiku-5-5", name: "Daily", type: "schedule" };
 
@@ -99,5 +100,31 @@ describe("a group's live hash", () => {
 
     it("reads an empty title as the default on both sides, so an unedited untitled group still matches", async () => {
         expect(await groupRowHash(row(["A", "B"], "Group chat"), keyOf)).toBe(await entryHash(groupEntry({ ...GROUP, title: "" })));
+    });
+});
+
+describe("the hash an update compares for an entry that cannot be planned now", () => {
+    const unplanned = (create: typeof TRIGGER): PlanEntry =>
+        ({ ...triggerEntry(create), draft: { create, kind: "trigger" }, plan: undefined, problems: ["The model is gone."] }) as unknown as PlanEntry;
+
+    it("equals the installed hash when the file's trigger is unchanged, so the update sees it as the same", async () => {
+        const installed = await entryHash(triggerEntry(TRIGGER));
+        const incoming = [{ contentHash: await incomingEntryHash(unplanned(TRIGGER)), entryKey: "trigger:0", kind: "trigger" as const }];
+
+        expect(diffUpdate([{ contentHash: installed, currentHash: installed, entryKey: "trigger:0", kind: "trigger" }], incoming)).toStrictEqual([
+            { action: "same", entryKey: "trigger:0" },
+        ]);
+    });
+
+    it("differs when the file changed the trigger, so that step still needs a plan", async () => {
+        const installed = await entryHash(triggerEntry(TRIGGER));
+
+        expect(await incomingEntryHash(unplanned({ ...TRIGGER, cronExpression: "0 10 * * *" }))).not.toBe(installed);
+    });
+
+    it("leaves an entry with no draft hashed as nothing", async () => {
+        const bare = { ...triggerEntry(TRIGGER), plan: undefined } as unknown as PlanEntry;
+
+        expect(await incomingEntryHash(bare)).toBe(await entryHash(bare));
     });
 });

@@ -34,6 +34,7 @@ import { api } from "../_generated/api";
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { threadSharedPrivately } from "../chat/group/shared";
 import { authAction, authQuery, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import type { BundleItem, SkillSource } from "./bundle-format";
@@ -689,20 +690,7 @@ export const removeImportedItem = internalMutation
 
                 // A plugin rollback keeps a group the owner shared since it was created (an invite, a grant, an organization share or a
                 // guest link, with any notes guests left): its delete would revoke them.
-                if (
-                    lease &&
-                    ((await ctx.db.threadInvites.findFirst({ consistency: "primary", where: { threadId: thread._id } })) !== null ||
-                        (await ctx.db.threadAccess.findFirst({ consistency: "primary", where: { threadId: thread._id } })) !== null ||
-                        (await ctx.db.threadShares.findFirst({ consistency: "primary", where: { threadId: thread._id } })) !== null ||
-                        (await ctx.db
-                            .query("threadGuestLinks")
-                            .withIndex("by_thread_expiresAt", (q) => q.eq("threadId", thread._id))
-                            .first()) !== null ||
-                        (await ctx.db
-                            .query("threadGuestMessages")
-                            .withIndex("by_thread", (q) => q.eq("threadId", thread._id))
-                            .first()) !== null)
-                ) {
+                if (lease && (await threadSharedPrivately(ctx, thread._id))) {
                     return { kept: true };
                 }
 
@@ -736,7 +724,7 @@ export const loadImportContext = internalQuery
     .input({ userId: v.string() })
     .output(v.object({ skillCount: v.number(), slugs: v.array(v.string()) }))
     .query(async ({ args: { userId }, ctx }) => {
-        const { page: skills } = await ctx.db.skills.findMany({ where: { userId } });
+        const { page: skills } = await ctx.db.skills.findMany({ consistency: "primary", where: { userId } });
 
         return { skillCount: skills.length, slugs: skills.map((skill) => skill.slug) };
     });

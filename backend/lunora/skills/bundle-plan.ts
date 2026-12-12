@@ -83,6 +83,8 @@ export type PlannedCreate = { create: GroupCreate; kind: "group" } | { create: S
 
 /** What the review screen shows for one item. */
 export interface PlanEntry {
+    /** A trigger's content as the file defines it, kept when a problem (a retired model, say) leaves it unplanned: an update compares it to what is installed. */
+    draft?: PlannedCreate;
     /** `<kind>:<declared key>` (or `<kind>:<position>` in a plain bundle): how the client names an item in its selection. */
     key: string;
     kind: BundleItemKind;
@@ -149,7 +151,11 @@ const describeFilter = (filter: BundleFilter): string =>
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : "Not valid");
 
-const planTrigger = (trigger: BundleTrigger, env: PlanEnv, problems: string[]): { create?: TriggerCreate; view: NonNullable<PlanView["trigger"]> } => {
+const planTrigger = (
+    trigger: BundleTrigger,
+    env: PlanEnv,
+    problems: string[],
+): { create?: TriggerCreate; draft: TriggerCreate; view: NonNullable<PlanView["trigger"]> } => {
     const view: NonNullable<PlanView["trigger"]> = {
         ...(trigger.description !== undefined && { description: trigger.description }),
         filters: (trigger.filters ?? []).map((filter) => describeFilter(filter)),
@@ -217,26 +223,21 @@ const planTrigger = (trigger: BundleTrigger, env: PlanEnv, problems: string[]): 
         }
     }
 
-    if (problems.length > 0) {
-        return { view };
-    }
-
-    return {
-        create: {
-            ...(trigger.cronExpression !== undefined && trigger.type === "schedule" && { cronExpression: trigger.cronExpression }),
-            ...(trigger.description !== undefined && { description: trigger.description }),
-            ...(trigger.filters && trigger.type === "webhook" && { filters: trigger.filters }),
-            ...(trigger.inputTemplate !== undefined && { inputTemplate: trigger.inputTemplate }),
-            model: trigger.model,
-            name: trigger.name,
-            ...(trigger.searchMode !== undefined && { searchMode: trigger.searchMode }),
-            ...(trigger.systemPrompt !== undefined && { systemPrompt: trigger.systemPrompt }),
-            ...(trigger.type === "schedule" && trigger.timezone?.trim() && { timezone: trigger.timezone.trim() }),
-            type: trigger.type,
-            ...(trigger.type === "webhook" && trigger.webhookSignatureScheme && { webhookSignatureScheme: trigger.webhookSignatureScheme }),
-        },
-        view,
+    const draft: TriggerCreate = {
+        ...(trigger.cronExpression !== undefined && trigger.type === "schedule" && { cronExpression: trigger.cronExpression }),
+        ...(trigger.description !== undefined && { description: trigger.description }),
+        ...(trigger.filters && trigger.type === "webhook" && { filters: trigger.filters }),
+        ...(trigger.inputTemplate !== undefined && { inputTemplate: trigger.inputTemplate }),
+        model: trigger.model,
+        name: trigger.name,
+        ...(trigger.searchMode !== undefined && { searchMode: trigger.searchMode }),
+        ...(trigger.systemPrompt !== undefined && { systemPrompt: trigger.systemPrompt }),
+        ...(trigger.type === "schedule" && trigger.timezone?.trim() && { timezone: trigger.timezone.trim() }),
+        type: trigger.type,
+        ...(trigger.type === "webhook" && trigger.webhookSignatureScheme && { webhookSignatureScheme: trigger.webhookSignatureScheme }),
     };
+
+    return { ...(problems.length === 0 && { create: draft }), draft, view };
 };
 
 /**
@@ -361,10 +362,11 @@ export const planBundle = (bundle: ParsedBundle, selected: ReadonlySet<string> |
         const base = { key, kind: entry.kind, requires: [] as string[], warnings };
 
         if (entry.item?.kind === "trigger") {
-            const { create, view } = planTrigger(entry.item.trigger, env, problems);
+            const { create, draft, view } = planTrigger(entry.item.trigger, env, problems);
 
             entries.push({
                 ...base,
+                draft: { create: draft, kind: "trigger" as const },
                 ...(create && problems.length === 0 && { plan: { create, kind: "trigger" as const } }),
                 problems,
                 title: entry.item.trigger.name,
