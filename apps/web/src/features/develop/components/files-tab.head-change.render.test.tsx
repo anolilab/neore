@@ -103,6 +103,7 @@ const read = (files: unknown[], more = false, page = 1) => {
 const FILE_ROW = /src\/a\.ts/;
 const FILE_B = /src\/b\.ts/;
 const NO_LONGER_SHOWN = /this diff no longer shows that line/;
+const COMMENT_NOT_ADDED = /may be out of date, so the comment was not added/;
 const OTHER_BASE = /another base branch/;
 const UNVERIFIED = /could not be verified/;
 const FALLBACK_NOTE = /Your unsaved comment on line 1 of src\/a\.ts was written on an earlier revision \(aaaaaaa\)/;
@@ -938,6 +939,20 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
 
             expect(screen.queryByText(FALLBACK_NOTE)).toBeNull();
+        });
+
+        it("saves nothing from a kept-apart composer while the files read is refused for access", async () => {
+            saveComment.mockClear();
+
+            const { rerenderAt } = await typeOnHeadA();
+
+            getFiles.mockResolvedValueOnce({ status: "forbidden" });
+            rerenderAt(HEAD_B);
+            await screen.findByText(FALLBACK_NOTE);
+            fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+
+            expect(await screen.findByText(COMMENT_NOT_ADDED)).toBeTruthy();
+            expect(saveComment).not.toHaveBeenCalled();
         });
 
         it("does not let a review row with no comments in it fix the review to the earlier revision", async () => {
