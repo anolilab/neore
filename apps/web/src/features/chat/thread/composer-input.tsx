@@ -64,7 +64,7 @@ import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features
 import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button";
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
-import { COMPOSER_INPUT, focusComposerWhenMounted } from "@/features/chat/split/focus-composer";
+import { COMPOSER_ONLY, focusComposerWhenMounted } from "@/features/chat/split/focus-composer";
 import { paneFocusEpoch, restoreLiveComposerFor } from "@/features/chat/split/pane-state";
 import { showThreadInSplitView, undoShowThreadInSplitView } from "@/features/chat/split/split-layout-store";
 import type { NextThread } from "@/features/chat/thread-list/lib/next-thread";
@@ -532,7 +532,7 @@ const releaseAutofocusWhenMounted = (area: { current: HTMLElement | null }, onRe
         // A destination that cannot show a composer (a locked chat, an ended session) marks the element to start from, such as its Unlock
         // button. A composer that is disabled cannot take focus, so it is not the target.
         const editor =
-            [...(area.current?.querySelectorAll<HTMLElement>(`${COMPOSER_INPUT}, [data-focus-fallback]`) ?? [])].find(
+            [...(area.current?.querySelectorAll<HTMLElement>(`${COMPOSER_ONLY}, [data-focus-fallback]`) ?? [])].find(
                 (element) =>
                     !(element instanceof HTMLTextAreaElement && element.disabled) &&
                     element.getAttribute("aria-disabled") !== "true" &&
@@ -740,7 +740,7 @@ const openNextThread = async (
         if (interacted) {
             startRelease();
         } else {
-            cancelFocus = focusComposerWhenMounted(area, startRelease, focusedAtPress);
+            cancelFocus = focusComposerWhenMounted(area, startRelease, focusedAtPress, COMPOSER_ONLY);
         }
 
         // From here an interaction ends the retry but still starts the wait, so the hold is not left on.

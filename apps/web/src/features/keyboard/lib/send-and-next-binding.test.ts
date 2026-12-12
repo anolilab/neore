@@ -1,3 +1,4 @@
+import { eventToShortcut } from "@neore/ui/utils/keyboard-shortcuts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -8,6 +9,7 @@ import {
     holdSendAndNextKey,
     isAllowedSendAndNextChord,
     isComposerAutofocusSuppressed,
+    isRecordableSendAndNextPress,
     isSendAndNextChord,
     isSendAndNextKeyPress,
     releaseSendAndNextKey,
@@ -347,5 +349,40 @@ describe("a key that pastes by position", () => {
         expect(isSendAndNextChord(key({ code: "KeyZ", ctrlKey: true, key: ";", shiftKey: true }), "ctrl+shift+;", "enter")).toBe(false);
         // The same letter from its own position is the command's.
         expect(isSendAndNextChord(key({ code: "KeyK", ctrlKey: true, key: "K", shiftKey: true }), "ctrl+shift+k", "enter")).toBe(true);
+    });
+});
+
+describe("macOS window and app keys", () => {
+    it.each(["cmd+q", "cmd+m", "cmd+w", "cmd+h", "cmd+,", "cmd+`", "cmd+shift+q", "ctrl+q"])(
+        "refuses %s, which the system takes before the page sees it, and reads a saved one as unbound",
+        (chord) => {
+            expect(isAllowedSendAndNextChord(chord)).toBe(false);
+            expect(activeSendAndNextChord(chord, "enter")).toBeUndefined();
+        },
+    );
+});
+
+describe("the recorder and the matcher", () => {
+    // Presses as a keyboard sends them: [init, whether the settings recorder may take it].
+    const presses: ReadonlyArray<[KeyboardEventInit, boolean]> = [
+        [{ code: "Enter", ctrlKey: true, key: "Enter", shiftKey: true }, true],
+        [{ code: "KeyK", ctrlKey: true, key: "K", shiftKey: true }, true],
+        [{ altKey: true, code: "Enter", key: "Enter" }, true],
+        // The editor's paste position on a layout that types K there.
+        [{ code: "KeyV", ctrlKey: true, key: "K", shiftKey: true }, false],
+        // The key in the undo position on a layout that types a semicolon there.
+        [{ code: "KeyZ", ctrlKey: true, key: ";", shiftKey: true }, false],
+        // A character typed with AltGr.
+        [{ altKey: true, code: "KeyQ", ctrlKey: true, key: "@" }, false],
+    ];
+
+    it.each(presses)("records a press only if it then fires: %j", (init, recordable) => {
+        const press = key(init);
+
+        expect(isRecordableSendAndNextPress(press)).toBe(recordable);
+
+        if (recordable) {
+            expect(isSendAndNextChord(press, eventToShortcut(press), "enter")).toBe(true);
+        }
     });
 });

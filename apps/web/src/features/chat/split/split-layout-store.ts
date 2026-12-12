@@ -427,6 +427,8 @@ export interface ShownThread {
     canvas: CanvasSnapshot;
     /** The chat the switch handed the open document to (set while the layout was published), when it did. */
     canvasHandedTo: string | undefined;
+    /** The canvas as the switch left it, right after the layout was published: a document opened since differs from it. */
+    canvasLeft: CanvasSnapshot;
     evicted: ReadonlyArray<string>;
     /** The chat whose panel holds the open document or PDF, when its panel was on screen before the show and the switch took it off screen. */
     hiddenCanvasOwner: string | undefined;
@@ -500,6 +502,7 @@ export const showThreadInSplitView = async (threadId: string, isCurrent: () => b
         before,
         canvas,
         canvasHandedTo: handedTo,
+        canvasLeft: canvasSnapshot(),
         evicted: openThreadIds(before).filter((id) => !stillOpen.has(id)),
         hiddenCanvasOwner,
         ownerWasUnlocked: owner !== undefined && currentUnlockProof(owner) !== undefined,
@@ -516,6 +519,15 @@ export const undoShowThreadInSplitView = (shown: ShownThread): boolean => {
     if (useSplitLayoutStore.getState().layout !== shown.after) {
         return false;
     }
+
+    // The open document is judged before the layout is restored: a document the person opened since is theirs, and is left where it is.
+    const canvasNow = canvasSnapshot();
+    const handoverIsStill =
+        shown.canvasHandedTo !== undefined &&
+        canvasNow.canvasThreadId === shown.canvasHandedTo &&
+        canvasNow.activeDocumentId === shown.canvasLeft.activeDocumentId &&
+        canvasNow.isCanvasOpen === shown.canvasLeft.isCanvasOpen &&
+        canvasNow.previewFile === shown.canvasLeft.previewFile;
 
     try {
         useSplitLayoutStore.setState({ layout: shown.before });
@@ -536,7 +548,7 @@ export const undoShowThreadInSplitView = (shown: ShownThread): boolean => {
 
     if (closedBySwitch) {
         useChatUIStore.setState(shown.canvas);
-    } else if (shown.canvasHandedTo !== undefined && now.canvasThreadId === shown.canvasHandedTo) {
+    } else if (handoverIsStill) {
         useChatUIStore.setState({ canvasThreadId: shown.canvas.canvasThreadId });
     }
 

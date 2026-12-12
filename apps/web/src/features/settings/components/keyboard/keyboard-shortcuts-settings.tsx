@@ -16,7 +16,7 @@ import * as z from "zod";
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { findEffortConflicts } from "@/features/keyboard/lib/recorded-shortcut-converter";
-import { activeSendAndNextChord, isAllowedSendAndNextChord } from "@/features/keyboard/lib/send-and-next-binding";
+import { activeSendAndNextChord, isAllowedSendAndNextChord, isRecordableSendAndNextPress } from "@/features/keyboard/lib/send-and-next-binding";
 import { editorChordIdentity, shortcutIdentity } from "@/features/keyboard/lib/shortcut-identity";
 import { SHORTCUT_ENTRIES, TAB_SHORTCUT_CHORDS } from "@/features/keyboard/lib/shortcut-sheet";
 import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
@@ -328,6 +328,8 @@ const KeyboardShortcutsSettings: FC = () => {
 
             // Use the utility function to convert the event to a shortcut string
             const shortcut = eventToShortcut(event);
+            // The matcher's own rule for a press (not only the chord's text): a recorded chord must be one that fires.
+            const isSendAndNextPressOk = isRecordableSendAndNextPress(event);
 
             // Split for display purposes
             const keys = shortcut.split("+");
@@ -337,7 +339,7 @@ const KeyboardShortcutsSettings: FC = () => {
             // Stop recording on key up
             const handleKeyUp = () => {
                 // Keep a combination the backend would refuse out of the form, so Save never greys out unexplained.
-                if (isValidShortcut(shortcut) && (isRecording !== "sendAndNextThread" || isAllowedSendAndNextChord(shortcut))) {
+                if (isValidShortcut(shortcut) && (isRecording !== "sendAndNextThread" || (isAllowedSendAndNextChord(shortcut) && isSendAndNextPressOk))) {
                     form.setFieldValue(isRecording as keyof KeyboardShortcutForm, shortcut);
                 } else {
                     toast.error(isValidShortcut(shortcut) ? invalidSendAndNextMessage : invalidShortcutMessage);

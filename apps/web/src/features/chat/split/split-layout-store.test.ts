@@ -427,6 +427,50 @@ describe("a busy tab dropped at the cap", () => {
         });
     });
 
+    describe("the open document of a chat the switch took out of the layout", () => {
+        const stopWatchers: (() => void)[] = [];
+
+        afterEach(() => {
+            for (const stop of stopWatchers) {
+                stop();
+            }
+
+            stopWatchers.length = 0;
+
+            useChatUIStore.getState().closeCanvas();
+            useChatUIStore.setState({ activeDocumentId: null });
+        });
+
+        const showWithDocumentOfEvictedTab = async () => {
+            await hydrateSplitLayout();
+            fill();
+            useSplitLayoutStore.setState({ busyThreads: {}, isBusyKnown: true });
+            stopWatchers.push(watchPaneFocus());
+            // The oldest tab (t0) has the document open; the show closes that tab, and its document goes to the focused pane's chat.
+            useChatUIStore.setState({ activeDocumentId: "doc-1", canvasThreadId: "t0", isCanvasOpen: true, previewFile: null });
+
+            return showThreadInSplitView("new");
+        };
+
+        it("goes back to its chat when the move is refused and nothing was opened since", async () => {
+            const shown = await showWithDocumentOfEvictedTab();
+
+            expect(useChatUIStore.getState().canvasThreadId).toBe("new");
+            expect(undoShowThreadInSplitView(shown!)).toBe(true);
+            expect(useChatUIStore.getState().canvasThreadId).toBe("t0");
+        });
+
+        it("stays where it is when the person opened another document there since", async () => {
+            const shown = await showWithDocumentOfEvictedTab();
+
+            useChatUIStore.setState({ activeDocumentId: "doc-2" });
+            expect(undoShowThreadInSplitView(shown!)).toBe(true);
+            // Not handed back to the closed tab: the document is the person's, and the restored layout hands it to the focused chat as any layout does.
+            expect(useChatUIStore.getState().canvasThreadId).not.toBe("t0");
+            expect(useChatUIStore.getState().activeDocumentId).toBe("doc-2");
+        });
+    });
+
     it("keeps an evicted tab's parked model choices through a refused move, which the layout change would otherwise prune", async () => {
         await hydrateSplitLayout();
         fill();

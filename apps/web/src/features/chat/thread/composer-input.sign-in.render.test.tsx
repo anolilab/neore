@@ -177,7 +177,7 @@ vi.mock("@/features/chat/split/split-layout-store", async (importOriginal) => {
 });
 
 vi.mock("@/features/chat/split/focus-composer", () => {
-    return { COMPOSER_INPUT: '[role="textbox"]', focusComposerWhenMounted: harness.focusComposer };
+    return { COMPOSER_INPUT: '[role="textbox"]', COMPOSER_ONLY: '[data-focus-area="composer"]', focusComposerWhenMounted: harness.focusComposer };
 });
 
 vi.mock("@/features/chat/core/hooks/use-comparison-chat", () => {
@@ -1087,6 +1087,8 @@ describe("ComposerInput send and next thread", () => {
             const textbox = document.createElement("div");
 
             textbox.setAttribute("role", "textbox");
+
+            textbox.dataset.focusArea = "composer";
             area.appendChild(textbox);
             act(() => {
                 vi.advanceTimersByTime(32);
@@ -1113,6 +1115,7 @@ describe("ComposerInput send and next thread", () => {
 
             area.dataset.focusArea = "thread";
             textbox.setAttribute("role", "textbox");
+            textbox.dataset.focusArea = "composer";
             document.body.appendChild(area);
 
             try {
@@ -1169,6 +1172,7 @@ describe("ComposerInput send and next thread", () => {
         pane.dataset.paneThreadId = "thread-c";
         parkedButton.dataset.paneFocus = "";
         textbox.setAttribute("role", "textbox");
+        textbox.dataset.focusArea = "composer";
         pane.appendChild(parkedButton);
         document.body.appendChild(pane);
 
@@ -1209,6 +1213,7 @@ describe("ComposerInput send and next thread", () => {
         pane.dataset.paneThreadId = "thread-c";
         button.dataset.paneFocus = "";
         textbox.setAttribute("role", "textbox");
+        textbox.dataset.focusArea = "composer";
         pane.appendChild(button);
         document.body.appendChild(pane);
 
@@ -1253,6 +1258,7 @@ describe("ComposerInput send and next thread", () => {
 
         area.dataset.focusArea = "thread";
         textbox.setAttribute("role", "textbox");
+        textbox.dataset.focusArea = "composer";
         document.body.appendChild(other);
         document.body.appendChild(area);
 
@@ -1294,6 +1300,7 @@ describe("ComposerInput send and next thread", () => {
 
         area.dataset.focusArea = "thread";
         textbox.setAttribute("role", "textbox");
+        textbox.dataset.focusArea = "composer";
         document.body.appendChild(area);
 
         vi.useFakeTimers();
@@ -1318,6 +1325,52 @@ describe("ComposerInput send and next thread", () => {
             // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
             expect(document.activeElement).not.toBe(textbox);
             expect(isComposerAutofocusSuppressed()).toBe(false);
+        } finally {
+            area.remove();
+            vi.useRealTimers();
+        }
+    });
+
+    it("does not take a textbox of the canvas beside the chat for the next composer", async () => {
+        harness.sendMessage.mockResolvedValueOnce({ refused: false, started: true } as never);
+        renderComposer();
+        press();
+        await settled();
+
+        vi.useFakeTimers();
+
+        const area = document.createElement("div");
+        const canvasEditor = document.createElement("div");
+        const composer = document.createElement("textarea");
+
+        area.dataset.focusArea = "thread";
+        canvasEditor.setAttribute("role", "textbox");
+        canvasEditor.tabIndex = 0;
+        composer.dataset.focusArea = "composer";
+        area.appendChild(canvasEditor);
+        document.body.appendChild(area);
+
+        try {
+            act(() => {
+                harness.focusComposer.mock.calls[0]?.[1]?.(false);
+            });
+            act(() => {
+                vi.advanceTimersByTime(16 * 20);
+            });
+
+            // Only the canvas's editor is there: the chat's composer has not mounted, so autofocus stays off and focus is not taken.
+            expect(isComposerAutofocusSuppressed()).toBe(true);
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).not.toBe(canvasEditor);
+
+            area.appendChild(composer);
+            act(() => {
+                vi.advanceTimersByTime(32);
+            });
+
+            expect(isComposerAutofocusSuppressed()).toBe(false);
+            // eslint-disable-next-line testing-library/no-node-access -- where focus went is what is under test
+            expect(document.activeElement).toBe(composer);
         } finally {
             area.remove();
             vi.useRealTimers();
@@ -1447,6 +1500,7 @@ describe("ComposerInput send and next thread", () => {
 
         area.dataset.focusArea = "thread";
         disabledBox.setAttribute("role", "textbox");
+        disabledBox.dataset.focusArea = "composer";
         disabledBox.disabled = true;
         note.dataset.focusFallback = "";
         note.tabIndex = -1;
@@ -1506,6 +1560,7 @@ describe("ComposerInput send and next thread", () => {
 
             element.dataset.paneThreadId = threadId;
             textbox.setAttribute("role", "textbox");
+            textbox.dataset.focusArea = "composer";
             element.appendChild(textbox);
             document.body.appendChild(element);
 
@@ -1901,6 +1956,7 @@ describe("ComposerInput send and next thread", () => {
 
         area.dataset.paneThreadId = "thread-c";
         textbox.setAttribute("role", "textbox");
+        textbox.dataset.focusArea = "composer";
         area.appendChild(textbox);
         document.body.appendChild(area);
         act(() => {
@@ -1954,6 +2010,7 @@ describe("ComposerInput send and next thread", () => {
                     before: box.before,
                     canvas: { ...canvasState() },
                     canvasHandedTo: undefined,
+                    canvasLeft: { ...canvasState() },
                     evicted: [],
                     hiddenCanvasOwner: undefined,
                     ownerWasUnlocked: false,

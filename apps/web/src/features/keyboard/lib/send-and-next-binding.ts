@@ -51,6 +51,13 @@ const BROWSER_RESERVED_CHORDS = new Set(
         "ctrl+shift+f",
         "ctrl+g",
         "ctrl+l",
+        // The macOS window and app keys (Cmd+W is above; Cmd is read as Ctrl here): quit, minimise, hide (in the editing chords below),
+        // settings, cycle windows.
+        "ctrl+q",
+        "ctrl+shift+q",
+        "ctrl+m",
+        "ctrl+,",
+        "ctrl+`",
         // The window manager's own: Windows takes these before any page sees them.
         "alt+tab",
         "alt+shift+tab",
@@ -175,7 +182,14 @@ const isAltGraphPress = (event: KeyboardEvent): boolean =>
  */
 const EDITING_CODES = new Set(["KeyA", "KeyC", "KeyV", "KeyX", "KeyY", "KeyZ"]);
 
-const isPhysicalEditingKey = (event: KeyboardEvent): boolean => (event.ctrlKey || event.metaKey) && EDITING_CODES.has(event.code);
+export const isPhysicalEditingKey = (event: KeyboardEvent): boolean => (event.ctrlKey || event.metaKey) && EDITING_CODES.has(event.code);
+
+/**
+ * Whether the settings recorder may take this key press for the command: the rule `isSendAndNextChord` applies to a press, so a chord that is
+ * recorded is a chord that fires. A press the matcher refuses on its own terms (AltGr, or a physical paste or undo position) is not recordable.
+ */
+export const isRecordableSendAndNextPress = (event: KeyboardEvent): boolean =>
+    isAllowedSendAndNextChord(eventToShortcut(event)) && !isAltGraphPress(event) && !isPhysicalEditingKey(event);
 
 /** Whether this key press is the command's chord, for the send setting as it is now. */
 export const isSendAndNextChord = (event: KeyboardEvent, binding: string | undefined, sendBehavior: SendBehavior): boolean => {

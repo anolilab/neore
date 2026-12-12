@@ -444,6 +444,19 @@ describe("KeyboardShortcutsSettings", () => {
         });
     });
 
+    it("refuses a press on a paste position, which the editor keeps whatever letter the layout types there", () => {
+        renderSettings();
+
+        const field = screen.getByLabelText("Send and Open Next Thread") as HTMLInputElement;
+
+        fireEvent.click(screen.getByRole("button", { name: "Record Send and Open Next Thread" }));
+        // Dvorak: the key in the V position types K, so this press is the editor's plain paste.
+        fireEvent.keyDown(document, { code: "KeyV", ctrlKey: true, key: "K", shiftKey: true });
+        fireEvent.keyUp(document, { code: "KeyV", ctrlKey: true, key: "K", shiftKey: true });
+
+        expect(field.value).toBe(formatShortcutForDisplay("ctrl+enter"));
+    });
+
     it("refuses a recorded Ctrl+Tab, which the browser takes before the page sees it", () => {
         renderSettings();
 
