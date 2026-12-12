@@ -18,12 +18,20 @@ export interface ReturnedPrompts {
     add: (chat: string, item: Omit<ReturnedPrompt, "id">) => string;
     /** Drops every item: sign-out. */
     clear: () => void;
+    /** Drops a chat's items: the server refused the chat, so none of them can be resent. */
+    forget: (chat: string) => void;
     /** The chat's items, oldest first. The same array until the chat's items change. */
     list: (chat: string) => ReadonlyArray<ReturnedPrompt>;
+    /** Moves a chat's items to the end of another chat's list: a new chat that got its server thread id. */
+    move: (from: string, to: string) => void;
     remove: (chat: string, id: string) => void;
+    /** The ids of the items a resend is still settling, in any screen. The same set until it changes. */
+    resending: () => ReadonlySet<string>;
+    /** Marks an item as being resent, or settled: its Discard and Resend are off in every screen meanwhile. */
+    setResending: (id: string, isResending: boolean) => void;
     subscribe: (listener: () => void) => () => void;
     update: (chat: string, id: string, patch: Partial<Omit<ReturnedPrompt, "id">>) => void;
-    /** The item holding exactly this prompt: sending that text is a resend of it. */
+    /** The item holding exactly this prompt, when exactly one does: sending that text is a resend of it. */
     withPrompt: (chat: string, prompt: string) => ReturnedPrompt | undefined;
 }
 
@@ -37,6 +45,7 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
     const chats = new Map<string, ReadonlyArray<ReturnedPrompt>>();
     const listeners = new Set<() => void>();
     let counter = 0;
+    let resendingIds: ReadonlySet<string> = new Set();
 
     const notify = (): void => {
         for (const listener of listeners) {
@@ -66,11 +75,42 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
         },
         clear: () => {
             chats.clear();
+            resendingIds = new Set();
             notify();
         },
+        forget: (chat) => {
+            replace(chat, []);
+        },
         list: itemsOf,
+        move: (from, to) => {
+            const items = itemsOf(from);
+
+            if (from === to || items.length === 0) {
+                return;
+            }
+
+            chats.delete(from);
+            replace(to, [...itemsOf(to), ...items]);
+        },
         remove: (chat, id) => {
             replace(chat, itemsOf(chat).filter((item) => item.id !== id));
+        },
+        resending: () => resendingIds,
+        setResending: (id, isResending) => {
+            if (resendingIds.has(id) === isResending) {
+                return;
+            }
+
+            const next = new Set(resendingIds);
+
+            if (isResending) {
+                next.add(id);
+            } else {
+                next.delete(id);
+            }
+
+            resendingIds = next;
+            notify();
         },
         subscribe: (listener) => {
             listeners.add(listener);
@@ -91,7 +131,12 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
                 }),
             );
         },
-        withPrompt: (chat, prompt) => itemsOf(chat).find((item) => item.prompt === prompt),
+        withPrompt: (chat, prompt) => {
+            const matches = itemsOf(chat).filter((item) => item.prompt === prompt);
+
+            // Two items with this text are two sends: only an item's own Resend says which one is meant.
+            return matches.length === 1 ? matches[0] : undefined;
+        },
     };
 };
 
@@ -104,3 +149,6 @@ export const useReturnedPrompts = (store: ReturnedPrompts, chat: string): Readon
 
     return useSyncExternalStore(store.subscribe, read, read);
 };
+
+/** The ids of the items being resent, in any screen; it re-renders when they change. */
+export const useResendingPrompts = (store: ReturnedPrompts): ReadonlySet<string> => useSyncExternalStore(store.subscribe, store.resending, store.resending);

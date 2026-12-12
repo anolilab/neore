@@ -29,11 +29,22 @@ export const MAY_HAVE_BEEN_SENT_NOTICE = "It may have been sent: it is kept abov
 /** A send whose first try was still being saved when the wait ran out. */
 export const STILL_SENDING_MESSAGE = `The message is still being sent. ${MAY_HAVE_BEEN_SENT_NOTICE}`;
 
+/** The reason of a send stopped before any try went out: nothing was sent. */
+export const STOPPED_BEFORE_SENDING_MESSAGE = "The send was stopped before it was sent.";
+
+/** The start of the reason of a send stopped after a try went out. */
+export const STOPPED_MESSAGE = "The send was stopped.";
+
 /**
  * The reason shown for a failed send. One that may have reached the server says whether resending is safe: it is, since
  * the prompt keeps its `clientMessageId`, unless the request was refused.
  */
-export const failedSendMessage = (error: unknown, stage: SendStage): string => {
+export const failedSendMessage = (error: unknown, stage: SendStage, isAborted = false): string => {
+    // A stopped send's error is the abort, not a failure of the request: say only whether a try went out.
+    if (isAborted) {
+        return stage === "requested" ? `${STOPPED_MESSAGE} ${MAY_HAVE_BEEN_SENT_NOTICE}` : STOPPED_BEFORE_SENDING_MESSAGE;
+    }
+
     if (isStartInProgress(error)) {
         return STILL_SENDING_MESSAGE;
     }

@@ -39,7 +39,7 @@ import { HISTORY_PAGE_SIZE, readNewestRows } from "@/chat/message-pages";
 import { displayTextOf, shareTextOf } from "@/chat/message-parts";
 import { MessageRowView } from "@/chat/message-row";
 import type { ReturnedPrompt } from "@/chat/returned-prompts";
-import { returnedPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
+import { returnedPrompts, useResendingPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
 import { ReturnedPromptList } from "@/chat/returned-prompts-list";
 import { isScrolledToEnd, scrollToLatestLabel, scrollToLatestText, shouldShowScrollToLatest } from "@/chat/scroll-to-latest";
 import type { SendSession } from "@/chat/send-sessions";
@@ -228,6 +228,7 @@ const Chat = () => {
     // The chat's prompts that did not go through, kept on the device until resent or discarded (`returned-prompts.ts`).
     const chatKey = threadId ?? NEW_THREAD;
     const returned = useReturnedPrompts(returnedPrompts, chatKey);
+    const resending = useResendingPrompts(returnedPrompts);
     const listRef = useRef<LegendListRef>(null);
     // Whether the list shows its last message: the jump button shows whenever it does not, and while a reply streams.
     const [isAtEnd, setIsAtEnd] = useState(true);
@@ -273,6 +274,8 @@ const Chat = () => {
             writeRows([]);
             setCanLoadOlder(false);
             setError(REFUSED_MESSAGE);
+            // Its returned prompts may be saved messages of it: none stays to read or resend.
+            returnedPrompts.forget(refusedThreadId);
             // A chat the server refuses is not reopened on launch, and only this account's record of it is forgotten.
             settleQuietly(accountId ? forgetLastThread({ threadId: refusedThreadId, userId: accountId }) : undefined);
         },
@@ -548,6 +551,7 @@ const Chat = () => {
         error: failure,
         held,
         ids,
+        isAborted,
         prompt,
         stage,
     }: {
@@ -557,6 +561,7 @@ const Chat = () => {
         /** The returned prompt this send resent, which it now updates in place. */
         held: ReturnedPrompt | undefined;
         ids: { assistant: string; user: string };
+        isAborted: boolean;
         prompt: string;
         stage: SendStage;
     }) => {
@@ -566,7 +571,16 @@ const Chat = () => {
 
         writeRows((current) => withoutUnsentRows(current, [ids.user, ids.assistant]));
 
-        const kept = { clientMessageId: shouldKeepClientMessageId(failure) ? clientMessageId : null, reason: failedSendMessage(failure, stage) };
+        // The chat was refused while this send ran: its prompt is not given back into a chat that cannot take it.
+        if (isRefused.current) {
+            if (held) {
+                returnedPrompts.remove(chat, held.id);
+            }
+
+            return;
+        }
+
+        const kept = { clientMessageId: shouldKeepClientMessageId(failure) ? clientMessageId : null, reason: failedSendMessage(failure, stage, isAborted) };
 
         if (held) {
             returnedPrompts.update(chat, held.id, kept);
@@ -598,6 +612,11 @@ const Chat = () => {
 
     // A start accepted: its chat is this screen's, the prompt is complete, and a new chat's screen moves to it.
     const acceptStart = ({ controller, sender, started, userId }: { controller: AbortController; sender: string | undefined; started: StartedChat; userId: string }) => {
+        // A new chat's other returned prompts follow it to its thread, before the screen reads that thread's list.
+        if (threadId === undefined) {
+            returnedPrompts.move(NEW_THREAD, started.threadId);
+        }
+
         setThreadId(started.threadId);
 
         // A reply, a question or an approval may now arrive while the app is in the background.
@@ -638,6 +657,12 @@ const Chat = () => {
         const clientMessageId = clientMessageIdFor(resent, randomUUID);
 
         sendAbort.current = controller;
+
+        // The item being resent is off limits to Discard and Resend, in every screen, until this send settles.
+        if (resent) {
+            returnedPrompts.setResending(resent.id, true);
+        }
+
         // Sign-out stops this send, retries included (`sendSessions`), and marks it the departed account's.
         const sendSession = sendSessions.begin(controller);
 
@@ -679,24 +704,24 @@ const Chat = () => {
             // Nothing is held back for later: a send that finds the app offline is refused, not queued. Online, the same send
             // is tried again while its first try is still being saved, or when a try gets no answer (`startWithRetries`). A
             // resend the server already took answers with that send's ids (`duplicate`), and opens that chat like any start.
-            const started = await requireOnline({ isOffline: sendControl.disabled }, () => {
-                progress.stage = "requested";
+            const started = await requireOnline({ isOffline: sendControl.disabled }, () => startWithRetries({
+                attempt: async () => {
+                    // A request goes out with the first try: a send stopped before it sent nothing.
+                    progress.stage = "requested";
 
-                return startWithRetries({
-                    attempt: async () =>
-                        await startChat({
-                            body: { clientMessageId, model: DEFAULT_CHAT_MODEL, prompt, threadId },
-                            fetch,
-                            gatewayUrl: config.gatewayUrl,
-                            jwt,
-                        }),
-                    signal: controller.signal,
-                    // Cut short when the send is stopped, so a stopped send settles at once, not after its retry delay.
-                    sleep: async (ms) => {
-                        await abortableSleep(ms, controller.signal);
-                    },
-                });
-            });
+                    return await startChat({
+                        body: { clientMessageId, model: DEFAULT_CHAT_MODEL, prompt, threadId },
+                        fetch,
+                        gatewayUrl: config.gatewayUrl,
+                        jwt,
+                    });
+                },
+                signal: controller.signal,
+                // Cut short when the send is stopped, so a stopped send settles at once, not after its retry delay.
+                sleep: async (ms) => {
+                    await abortableSleep(ms, controller.signal);
+                },
+            }));
 
             // The start answered, so the server has the message: a resent prompt is done, even if the screen was left meanwhile.
             if (resent) {
@@ -812,12 +837,13 @@ const Chat = () => {
                 error: error_,
                 held: resent,
                 ids: { assistant: assistantId, user: userId },
+                isAborted: controller.signal.aborted,
                 prompt,
                 stage: progress.stage,
             });
 
-            // The abort error of a send stopped on purpose is not shown: its prompt is kept in the list instead.
-            if (!controller.signal.aborted) {
+            // A failure that kept its prompt says why on the item; the notice is for one that has no item (the reply failed).
+            if (!controller.signal.aborted && failedSendOutcome(progress.stage) === "accepted") {
                 setError(failedSendMessage(error_, progress.stage));
             }
         };
@@ -828,6 +854,11 @@ const Chat = () => {
             },
             () => {
                 sendSession.end();
+
+                if (resent) {
+                    returnedPrompts.setResending(resent.id, false);
+                }
+
                 setSending(false);
             },
         );
@@ -947,11 +978,11 @@ const Chat = () => {
                     )
                     : null}
                 <ReturnedPromptList
-                    isDiscardBlocked={sending}
                     isResendBlocked={isSendBlocked}
                     items={returned}
                     onDiscard={(id) => returnedPrompts.remove(chatKey, id)}
                     onResend={(item) => send(item)}
+                    resending={resending}
                 />
                 <ChatComposer control={composer} draft={draft} isSendBlocked={isSendBlocked} onSend={sendComposed} safeBottom={safeBottom} sendReason={sendReason} />
             </KeyboardAvoidingView>

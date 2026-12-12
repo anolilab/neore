@@ -29,10 +29,12 @@ const harness = vi.hoisted(() => {
         listRenders: [] as number[],
         /** Holds a read of the newest page until it resolves, when a test sets it. */
         newestPageGate: undefined as (() => Promise<void>) | undefined,
-        /** Answers a read of an older page; each test that has older history sets it. */
         olderPage: async (_cursor: string): Promise<unknown> => { throw new Error("This test has no older page."); },
         /** The delta handler the screen gave the stream. */
         onDelta: undefined as ((delta: { reasoning: string; text: string }) => void) | undefined,
+        /** Answers a read of an older page; each test that has older history sets it. */
+        /** The route's thread id: `new` opens a chat that has none yet. */
+        routeThreadId: "t1",
         /** Settles a held start, as the gateway would. */
         settleStart: undefined as ((outcome: Error) => void) | undefined,
         /** The `clientMessageId` of each start the screen sent, in order. */
@@ -100,6 +102,7 @@ vi.mock(import("react-native"), () => ({
                 {children}
             </button>
     ),
+    ScrollView: ({ children, style }: { children: ReactNode; style?: { maxHeight?: number } }) => <div data-max-height={style?.maxHeight}>{children}</div>,
     Share: { share: async () => {} },
     Text: ({ children }: { children: ReactNode }) => {
         harness.textRenders.push(String(children));
@@ -148,7 +151,7 @@ vi.mock(import("expo-router"), async () => {
         // The chat is on screen: its reply checks run (`useReplyConfirmation`'s pause).
         useIsFocused: () => true,
         useLocalSearchParams: () => {
-            return { threadId: "t1" };
+            return { threadId: harness.routeThreadId };
         },
         useRouter: () => stable.router,
     } as never;
@@ -371,6 +374,7 @@ describe("the chat screen's composer", () => {
         harness.holdStart = true;
         harness.startedIds = [];
         harness.uuids = 0;
+        harness.routeThreadId = "t1";
         returnedPrompts.clear();
         // React reads this to allow `act` outside a testing library.
         Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -430,6 +434,74 @@ describe("the chat screen's composer", () => {
         expect(returnedPrompts.list("t1").map((item) => item.prompt)).toStrictEqual(["Go on"]);
     });
 
+    it("says why a send failed once, on its item, not again in a notice that outlives a discard", async () => {
+        await openChat();
+        await sendAndRefuse("Go on");
+
+        expect(mounted.container?.textContent?.split("The message was refused.")).toHaveLength(2);
+
+        act(() => {
+            buttonNamed("Discard")?.click();
+        });
+
+        expect(mounted.container?.textContent).not.toContain("The message was refused.");
+    });
+
+    it("keeps the items in a bounded list that scrolls, so the message box stays in view", async () => {
+        await openChat();
+        await sendAndRefuse("Go on");
+
+        const list = mounted.container?.querySelector<HTMLElement>("[data-max-height]");
+
+        expect(Number(list?.dataset.maxHeight)).toBeGreaterThan(0);
+        expect(list?.textContent).toContain("Go on");
+    });
+
+    it("turns off Discard and Resend of an item a resend is still settling, whichever screen began it", async () => {
+        await openChat();
+        await sendAndRefuse("Go on");
+
+        const item = returnedPrompts.list("t1")[0] as { id: string };
+
+        act(() => {
+            returnedPrompts.setResending(item.id, true);
+        });
+
+        expect(buttonNamed("Discard")?.disabled).toBe(true);
+        expect(buttonNamed("Resend")?.disabled).toBe(true);
+
+        act(() => {
+            returnedPrompts.setResending(item.id, false);
+        });
+
+        expect(buttonNamed("Discard")?.disabled).toBe(false);
+        expect(buttonNamed("Resend")?.disabled).toBe(false);
+    });
+
+    it("moves a new chat's other returned prompts to its thread when a later send starts it", async () => {
+        harness.routeThreadId = "new";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("First try");
+        typeInto("Second try");
+        harness.holdStart = false;
+
+        await act(async () => {
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(2);
+            });
+        });
+
+        await vi.waitFor(() => {
+            expect(returnedPrompts.list("t1").map((item) => item.prompt)).toStrictEqual(["First try"]);
+        });
+
+        expect(returnedPrompts.list("new")).toStrictEqual([]);
+        expect(mounted.container?.textContent).toContain("First try");
+    });
+
     it("resends a returned prompt under its own id, leaves the box as it is, and takes the item off once the start answers", async () => {
         await openChat();
         await sendAndRefuse("Go on");
@@ -477,6 +549,25 @@ describe("the chat screen's composer", () => {
         expect(buttonNamed("Resend")).toBeUndefined();
         expect(returnedPrompts.list("t1")).toStrictEqual([]);
         expect(harness.startedIds).toHaveLength(1);
+    });
+
+    it("shows no returned prompt of a chat the server refuses", async () => {
+        returnedPrompts.add("t1", { clientMessageId: "a", prompt: "Saved but unseen", reason: "x" });
+        harness.newestPageGate = async () => {
+            throw Object.assign(new Error("Forbidden"), { code: "FORBIDDEN" });
+        };
+
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+
+        await vi.waitFor(() => {
+            expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        });
+
+        expect(mounted.container?.textContent).not.toContain("Saved but unseen");
+        expect(buttonNamed("Resend")).toBeUndefined();
+        harness.newestPageGate = undefined;
     });
 
     it("keeps a returned prompt when its chat is left, and shows it again when the chat is opened", async () => {

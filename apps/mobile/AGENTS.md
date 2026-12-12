@@ -39,8 +39,13 @@
   - 422 `CLIENT_MESSAGE_ID_REUSED`: show it, never retry, drop the id.
   - A send that still fails keeps its prompt as a returned prompt (`returned-prompts.ts`): an item above the message box,
     per chat, never merged into the composer. Resend reuses the item's id (`clientMessageIdFor`), and sending its exact
-    text from the box is a resend too. An item leaves only when the start answers or the person discards it; it outlives
-    the screen (in memory: a relaunch clears it). Discard and Resend are off while a send runs.
+    text from the box is a resend too, but only when exactly one item holds that text (with two, each item's own Resend
+    says which). An item leaves only when the start answers or the person discards it; it outlives the screen (in memory:
+    a relaunch clears it). The reason is on the item only, not repeated in the red notice. The list is height-bounded and
+    scrolls, so the message box stays in view. An item being resent is marked in the shared store (`setResending`), so its
+    Discard and Resend are off in every screen until it settles. A new chat's items follow it to its thread id (`move`).
+    A send stopped before any try went out says so, not "may have been sent". A chat the server refuses forgets its
+    items (`forget`), and a send settling after the refusal gives none back. An item's text opens in full when pressed.
   - A send stopped before its first try sends nothing; sign-out ends the mint epoch before its first await (`runSignOut`).
   - Sign-out stops every send still retrying (`sendSessions`), clears the returned prompts, and sends stay closed until
     the next sign-in (a send begun mid-teardown is stopped at once). A stopped send moves no route, leaves its retry

@@ -8,6 +8,7 @@ import {
     MAY_HAVE_BEEN_SENT_NOTICE,
     shouldKeepClientMessageId,
     STILL_SENDING_MESSAGE,
+    STOPPED_BEFORE_SENDING_MESSAGE,
     withoutUnsentRows,
 } from "./unsent-send";
 
@@ -53,6 +54,13 @@ describe(failedSendMessage, () => {
     it("shows a refusal, and a failure before the request, as they are", () => {
         expect(failedSendMessage(new ChatError("Rate limited", { isRefusal: true }), "requested")).toBe("Rate limited");
         expect(failedSendMessage(new ChatError("Your sign-in expired."), "before-request")).toBe("Your sign-in expired.");
+    });
+
+    it("does not say a stopped send may have been sent unless a try went out", () => {
+        const aborted = new Error("Aborted");
+
+        expect(failedSendMessage(aborted, "before-request", true)).toBe(STOPPED_BEFORE_SENDING_MESSAGE);
+        expect(failedSendMessage(aborted, "requested", true)).toBe(`The send was stopped. ${MAY_HAVE_BEEN_SENT_NOTICE}`);
     });
 
     it("does not call a send still being saved a failure", () => {

@@ -25,6 +25,49 @@ describe(createReturnedPrompts, () => {
         expect(store.withPrompt("t2", "hello")).toBeUndefined();
     });
 
+    it("does not pick an item when two hold the same prompt: only an item's own Resend says which", () => {
+        const store = createReturnedPrompts();
+
+        store.add("t1", { clientMessageId: "a", prompt: "hello", reason: "x" });
+        store.add("t1", { clientMessageId: "b", prompt: "hello", reason: "x" });
+
+        expect(store.withPrompt("t1", "hello")).toBeUndefined();
+    });
+
+    it("moves a chat's items after the target's own, and forgets the chat it left", () => {
+        const store = createReturnedPrompts();
+
+        store.add("new", { clientMessageId: "a", prompt: "first", reason: "x" });
+        store.add("t1", { clientMessageId: "b", prompt: "second", reason: "x" });
+        store.move("new", "t1");
+
+        expect(store.list("t1").map((item) => item.prompt)).toStrictEqual(["second", "first"]);
+        expect(store.list("new")).toStrictEqual([]);
+    });
+
+    it("marks an item as being resent until it settles, and tells its listeners", () => {
+        const store = createReturnedPrompts();
+        const listener = vi.fn();
+        const id = store.add("t1", { clientMessageId: "a", prompt: "first", reason: "x" });
+
+        store.subscribe(listener);
+        store.setResending(id, true);
+        expect(store.resending().has(id)).toBe(true);
+
+        const marked = store.resending();
+
+        store.setResending(id, true);
+        expect(store.resending()).toBe(marked);
+        expect(listener).toHaveBeenCalledTimes(1);
+
+        store.setResending(id, false);
+        expect(store.resending().has(id)).toBe(false);
+
+        store.setResending(id, true);
+        store.clear();
+        expect(store.resending().size).toBe(0);
+    });
+
     it("updates an item in place, keeping its id and place", () => {
         const store = createReturnedPrompts();
         const firstId = store.add("t1", { clientMessageId: "a", prompt: "first", reason: "x" });
@@ -48,6 +91,17 @@ describe(createReturnedPrompts, () => {
 
         store.remove("t1", secondId);
         expect(store.list("t1")).toStrictEqual([]);
+    });
+
+    it("forgets one chat's items and leaves the others", () => {
+        const store = createReturnedPrompts();
+
+        store.add("t1", { clientMessageId: "a", prompt: "first", reason: "x" });
+        store.add("t2", { clientMessageId: "b", prompt: "second", reason: "x" });
+        store.forget("t1");
+
+        expect(store.list("t1")).toStrictEqual([]);
+        expect(store.list("t2")).toHaveLength(1);
     });
 
     it("clears every chat at sign-out", () => {
