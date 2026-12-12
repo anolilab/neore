@@ -302,6 +302,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
         context.patchSha === context.headSha &&
         context.patchBase === context.baseBranch &&
         context.patchBaseSha !== undefined &&
+        context.patchBaseSha !== "" &&
         context.patchBaseSha === context.baseSha;
 
     return (
@@ -660,9 +661,10 @@ const FilesTabContent = ({
         <Button
             disabled={files.isFetching}
             onClick={() => {
-                // Only after a denial does the retry replace the panel's contents (the notice and this button go): the panel keeps focus.
-                // A failed later page leaves the list and the button on screen, and focus stays on the button.
-                if (deniedRead) {
+                // A retry that starts the list over (after a denial, a comparison mismatch or a failed refresh) replaces the panel's contents
+                // with the placeholder, and this button goes: the panel keeps focus. A failed later page leaves the list and the button
+                // on screen, and focus stays on the button.
+                if (deniedRead || files.retryRestarts) {
                     focusList();
                 }
 

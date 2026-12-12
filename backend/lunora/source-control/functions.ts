@@ -21,7 +21,7 @@ import { rollupOf } from "./checks-logic";
 import { leftOutPast } from "./coverage";
 import { DEVELOP_DRIVER } from "./develop-driver";
 import { readFromHost } from "./read-host";
-import { vFailed } from "./validators";
+import { vFailed, vReadFailed } from "./validators";
 
 const vCapability = v.union(
     v.object({ degradation: v.literal("none"), supported: v.literal(true) }),
@@ -240,21 +240,20 @@ export const getPullRequestCommits = authAction
                 readAs: v.optional(v.string()),
                 status: v.literal("ok"),
             }),
-            vFailed,
+            vReadFailed,
         ),
     )
     .action(async ({ args, ctx }) => {
         const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
-            return {
-                ...(await readCommitsPage(DEVELOP_DRIVER, request, args, args.page ?? 1, args.expected)),
-                readAs: ctx.user.userId,
-            };
-        });
+        const outcome = await readFromHost(
+            DEVELOP_DRIVER,
+            token,
+            async (request) => await readCommitsPage(DEVELOP_DRIVER, request, args, args.page ?? 1, args.expected),
+        );
 
         ctx.log.event("source_control.get_commits", { status: outcome.status });
 
-        return outcome;
+        return { ...outcome, readAs: ctx.user.userId };
     });
 
 /** One page (100) of a pull request's files with their patches; the page asks for the next while `hasMore`. */
@@ -280,18 +279,20 @@ export const getPullRequestFiles = authAction
                 readAs: v.optional(v.string()),
                 status: v.literal("ok"),
             }),
-            vFailed,
+            vReadFailed,
         ),
     )
     .action(async ({ args, ctx }) => {
         const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
-            return { ...(await readFilesPage(DEVELOP_DRIVER, request, args, args.page ?? 1, args.expected)), readAs: ctx.user.userId };
-        });
+        const outcome = await readFromHost(
+            DEVELOP_DRIVER,
+            token,
+            async (request) => await readFilesPage(DEVELOP_DRIVER, request, args, args.page ?? 1, args.expected),
+        );
 
         ctx.log.event("source_control.get_files", { status: outcome.status });
 
-        return outcome;
+        return { ...outcome, readAs: ctx.user.userId };
     });
 
 export const getPullRequestChecks = authAction

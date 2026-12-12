@@ -676,6 +676,25 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         expect(panel?.getAttribute("tabindex")).toBe("-1");
     });
 
+    it("keeps keyboard focus in the Files panel when Try again after a later page failed over a first page read at another comparison starts the list over", async () => {
+        const other = { ...read([file], true, 1), comparison: { baseBranch: "main", baseSha: "s", headSha: "z".repeat(40) } };
+
+        getFiles
+            .mockResolvedValueOnce(other)
+            .mockRejectedValueOnce(new Error("page 2 failed"))
+            .mockImplementationOnce(async () => await new Promise(() => {}));
+        render(<QueryClientProvider client={new QueryClient()}>{tab(HEAD_A, true)}</QueryClientProvider>);
+
+        const retry = await screen.findByRole("button", { name: "Try again" });
+
+        retry.focus();
+        fireEvent.click(retry);
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
+
+        // The button is gone with the notice: the panel that holds the file list has focus, not the document.
+        expect(document.activeElement?.contains(screen.getByRole("list"))).toBe(true);
+    });
+
     it("keeps the viewed mark off while the header refresh is running or paused", async () => {
         viewed.on = true;
         setViewed.mockResolvedValue({ status: "ok" });

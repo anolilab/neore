@@ -376,6 +376,7 @@ const ReviewDiff = ({
         patchSha === headSha &&
         patchBase === baseBranch &&
         patchBaseSha !== undefined &&
+        patchBaseSha !== "" &&
         patchBaseSha === baseSha;
     const threadsByLine = useMemo(() => groupByLine(threads, threadLineKey), [threads]);
     // A draft's line numbers mean something only at the commit it was written at: after a push another line can sit at the same
@@ -385,7 +386,9 @@ const ReviewDiff = ({
         () =>
             draftsFitPatch
                 ? draftComments.filter(
-                      (comment) => comment.side === "new" || (comment.base === patchBase && comment.baseSha !== undefined && comment.baseSha === patchBaseSha),
+                      (comment) =>
+                          comment.side === "new" ||
+                          (comment.base === patchBase && comment.baseSha !== undefined && comment.baseSha !== "" && comment.baseSha === patchBaseSha),
                   )
                 : [],
         [draftComments, draftsFitPatch, patchBase, patchBaseSha],

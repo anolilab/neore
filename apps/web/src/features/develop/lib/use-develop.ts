@@ -28,11 +28,32 @@ export interface PullRequestAddress {
 }
 
 /**
+ * The account the browser session holds now, read when a request starts and again when it is refused: a refusal that arrives after the
+ * session moved to another account is no news about the account whose reads it would evict.
+ */
+const sessionAccount: { current: string | undefined } = { current: undefined };
+
+/**
+ * Whether a refused read speaks for the account whose cache it would evict: the session held that account when the request started and
+ * still does, and the server, when it says whose sign-in answered, names the same one.
+ */
+const refusalIsFor = (startedAs: string | undefined, cacheOf: string | undefined, readAs?: string): boolean =>
+    startedAs === cacheOf && sessionAccount.current === cacheOf && (readAs === undefined || readAs === cacheOf);
+
+/**
  * The signed-in user's id. Every read here is private to that account, so it is part of each
  * cache key and nothing is fetched before it is known: another account on the same browser
  * can never be handed the previous one's results.
  */
-export const useDevelopUser = (): string | undefined => useAuthSession().data?.user.id;
+export const useDevelopUser = (): string | undefined => {
+    const account = useAuthSession().data?.user.id;
+
+    useEffect(() => {
+        sessionAccount.current = account;
+    }, [account]);
+
+    return account;
+};
 
 /** Which host Develop reads, what it can do, and whether it is connected. Fetched once the page opens. */
 export const useDevelopHost = () => {
@@ -186,6 +207,7 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
             const startedUnder = readGrantOf(userId);
             // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
             const grantEnded = () => readGrantOf(userId) !== startedUnder;
+            const startedAs = sessionAccount.current;
             // The header on screen was read before the access went: a denial, thrown or returned, reads it again (whether or not this tab
             // is still open), so merging, editing and review submission wait for an answer instead of staying on over details this
             // account may no longer see.
@@ -194,8 +216,7 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
                     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
                     const thrown = codedDenial(error);
 
-                    if (thrown !== undefined && !grantEnded()) {
-                        void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+                    if (thrown !== undefined && !grantEnded() && refusalIsFor(startedAs, userId)) {
                         // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
                         evictDeniedReads(queryClient, userId, address, keyText, thrown);
                     }
@@ -205,8 +226,7 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
             );
 
             // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module constant, read when the function runs
-            if (ACCESS_REFUSALS.has(page.status) && !grantEnded()) {
-                void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+            if (ACCESS_REFUSALS.has(page.status) && !grantEnded() && refusalIsFor(startedAs, userId, page.readAs)) {
                 // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
                 evictDeniedReads(queryClient, userId, address, keyText, page.status as FilesFailure);
             }
@@ -407,6 +427,28 @@ const evictDeniedReads = (
             queryKey: [DEVELOP_QUERY_ROOT, userId, kind, address],
         });
     }
+
+    // The header cached before the access went still holds the private title, description, author and branches: it is marked denied now, so
+    // the page shows the denial whether the read that follows is paused, rate limited or fails. A read that brings a response replaces the mark.
+    const headerKey = [DEVELOP_QUERY_ROOT, userId, "pull", address];
+
+    if (queryClient.getQueryData(headerKey) !== undefined) {
+        queryClient.setQueryData(headerKey, { status: failure === "signed_out" ? "forbidden" : failure });
+
+        if (failure === "signed_out" && address !== undefined && userId !== undefined) {
+            const held = responseOf(queryClient, headerKey);
+
+            // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
+            rememberPullDenial(
+                `${userId}|${address.repository}#${String(address.number)}|${String(readGrantOf(userId))}`,
+                held.count,
+                "signed_out",
+                held.query,
+            );
+        }
+    }
+
+    void queryClient.invalidateQueries({ queryKey: headerKey });
 
     // A mounted Files view may be showing a comparison this just removed, and keeps what it retained in state: it is told, so it drops
     // those patches and reads its own comparison again, even when the header refresh that follows is refused.
@@ -723,6 +765,7 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
             // The grant this read starts under: a denial that arrives after it ended says nothing about the reads made since.
             const startedUnder = readGrantOf(userId);
             const grantEnded = () => readGrantOf(userId) !== startedUnder;
+            const startedAs = sessionAccount.current;
             // The header on screen was read before the access went: a denial, thrown or returned, reads it again (whether or not this tab
             // is still open), so merging, editing and review submission wait for an answer instead of staying on over details this
             // account may no longer see.
@@ -733,16 +776,14 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
             }).catch((error: unknown) => {
                 const thrown = codedDenial(error);
 
-                if (thrown !== undefined && !grantEnded()) {
-                    void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+                if (thrown !== undefined && !grantEnded() && refusalIsFor(startedAs, userId)) {
                     evictDeniedReads(queryClient, userId, address, keyText, thrown);
                 }
 
                 throw error;
             });
 
-            if (ACCESS_REFUSALS.has(page.status) && !grantEnded()) {
-                void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+            if (ACCESS_REFUSALS.has(page.status) && !grantEnded() && refusalIsFor(startedAs, userId, page.readAs)) {
                 evictDeniedReads(queryClient, userId, address, keyText, page.status as FilesFailure);
             }
 
@@ -962,9 +1003,27 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
     // The notice kept from the denial gives way to whatever the latest read answered (a rate limit, an ordinary failure).
     const failure = thrownKind ?? deniedStatus ?? refusal ?? thrownFailure ?? keptDenial;
 
+    // Whether Try again starts the list over (the list on screen is replaced by a placeholder, and the button with it) instead of asking for
+    // the page that failed (the list and the button stay). A throw with every loaded page ok that did not come from asking for a next page is
+    // a refresh of the whole list that failed: appending a next page to the old list would keep it, so it is read again from page one. A later
+    // page that failed while the first one was read at another comparison than the key names (the host has since gone back to the key's, so it
+    // refuses the comparison page two is held to) is read again from page one too: resending that comparison would be refused again.
+    const firstPage = query.data?.pages[0];
+    const firstReadElsewhere =
+        firstPage !== undefined &&
+        firstPage.status === "ok" &&
+        "headSha" in firstPage &&
+        (firstPage.headSha !== headSha || firstPage.baseBranch !== baseBranch || (baseSha !== "" && firstPage.baseSha !== baseSha));
+    const restartsList =
+        blocked ||
+        stuckOnOther ||
+        (query.isError && !query.isFetchNextPageError && query.data !== undefined && !query.isPlaceholderData && !hasFailedPage(query.data)) ||
+        (firstReadElsewhere && (query.isError || (query.data !== undefined && hasFailedPage(query.data))) && !query.isPlaceholderData);
+
     return {
         ...query,
         data,
+        retryRestarts: restartsList,
         // A denied read that is not asked again shows its notice, not a loading state.
         isPending: awaitingRetry ? false : query.isPending,
         /** Whether a denial of access to these files is unresolved: it holds through later notices, until a read lists a page again. */
@@ -982,40 +1041,14 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
          * it starts over at the first page: no page read before the denial is trusted.
          */
         retry: async () => {
-            if (blocked) {
-                // The read may be asked again, but nothing shown before the denial stands in for it until a page is listed.
-                setDenied((current) => (current === undefined ? current : { ...current, thrown: false }));
-                await queryClient.resetQueries({ queryKey });
+            if (restartsList) {
+                if (blocked) {
+                    // The read may be asked again, but nothing shown before the denial stands in for it until a page is listed.
+                    setDenied((current) => (current === undefined ? current : { ...current, thrown: false }));
+                }
 
-                return;
-            }
-
-            if (stuckOnOther) {
-                // The mark stays: the read asked for again by hand is not followed by one asked for by itself, and it ends when the list is the key's own.
-                await queryClient.resetQueries({ queryKey });
-
-                return;
-            }
-
-            // A throw with every loaded page ok that did not come from asking for a next page is a refresh of the whole list that failed
-            // (whether or not the list was fully loaded): appending a next page to the old list would keep it, so it is read again from page one.
-            if (query.isError && !query.isFetchNextPageError && query.data !== undefined && !query.isPlaceholderData && !hasFailedPage(query.data)) {
-                await queryClient.resetQueries({ queryKey });
-
-                return;
-            }
-
-            // A later page failed while the first one was read at another comparison than the key names (the host has since gone back to the
-            // key's, so it refuses the comparison page two is held to): resending that comparison would be refused again. The first page is
-            // the one to read again, so the list starts over at page one.
-            const first = query.data?.pages[0];
-            const firstOther =
-                first !== undefined &&
-                first.status === "ok" &&
-                "headSha" in first &&
-                (first.headSha !== headSha || first.baseBranch !== baseBranch || (baseSha !== "" && first.baseSha !== baseSha));
-
-            if (firstOther && (query.isError || (query.data !== undefined && hasFailedPage(query.data))) && !query.isPlaceholderData) {
+                // The mark of a list stuck at another comparison stays: the read asked for again by hand is not followed by one asked for
+                // by itself, and it ends when the list is the key's own.
                 await queryClient.resetQueries({ queryKey });
 
                 return;

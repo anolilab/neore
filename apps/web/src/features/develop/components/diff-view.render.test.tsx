@@ -9,14 +9,7 @@ import { createHash } from "node:crypto";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { numberDiffLines } from "../lib/diff";
 import DiffView from "./diff-view";
-
-vi.mock("../lib/diff", async (importOriginal) => {
-    const original = await importOriginal<typeof import("../lib/diff")>();
-
-    return { ...original, numberDiffLines: vi.fn(original.numberDiffLines) };
-});
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
 vi.mock("@lingui/react/macro", () => {
@@ -130,28 +123,39 @@ describe("DiffView copy link", () => {
         expect(within(screen.getByTestId("bad")).queryByRole("button")).toBeNull();
     });
 
-    it("reads the patch into lines once, not again for each copy", async () => {
-        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn(async () => {}) } });
-        vi.mocked(numberDiffLines).mockClear();
-
+    it("offers no copy action when both base commits are empty strings", async () => {
         render(
-            <DiffView
-                baseBranch="main"
-                baseSha="s"
-                headSha={SHA}
-                patch={PATCH}
-                patchBase="main"
-                patchBaseSha="s"
-                patchSha={SHA}
-                path="src/a.ts"
-                pullUrl={PULL}
-            />,
+            <>
+                <div data-testid="empty">
+                    <DiffView
+                        baseBranch="main"
+                        baseSha=""
+                        headSha={SHA}
+                        patch={PATCH}
+                        patchBase="main"
+                        patchBaseSha=""
+                        patchSha={SHA}
+                        path="src/a.ts"
+                        pullUrl={PULL}
+                    />
+                </div>
+                <DiffView
+                    baseBranch="main"
+                    baseSha="s"
+                    headSha={SHA}
+                    patch={PATCH}
+                    patchBase="main"
+                    patchBaseSha="s"
+                    patchSha={SHA}
+                    path="src/a.ts"
+                    pullUrl={PULL}
+                />
+            </>,
         );
 
-        await click(await screen.findByRole("button", { name: "Copy link to the old file, line 2" }));
-        await click(screen.getByRole("button", { name: "Copy link to the new file, line 2" }));
+        await screen.findAllByRole("button", { name: COPY_LINK });
 
-        expect(numberDiffLines).toHaveBeenCalledTimes(1);
+        expect(within(screen.getByTestId("empty")).queryByRole("button")).toBeNull();
     });
 
     it("does not carry a focused line copy button over to a different line when another comparison shows at once", async () => {

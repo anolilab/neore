@@ -226,26 +226,25 @@ describe("PullRequestActionsPanel edit dialog", () => {
         });
     });
 
-    it("keeps the typed description, editable, and saves it when it outgrew the host's limit under the open dialog and the editor keeps their text", async () => {
+    it("keeps the typed description on screen, locked, and saves only the title when it outgrew the host's limit under the open dialog and the editor keeps their text", async () => {
         const view = renderPanel();
 
         await typeNewTitle();
         typeInto(screen.getByLabelText("Description"), "My description");
-        // The description grew past the host's limit while the dialog was open: the host now sends a cut preview.
+        // The description grew past the host's limit while the dialog was open: the host now sends a cut preview, and refuses any write that carries a body.
         view.rerender(panel(true, "Their cut preview"));
         pressButton(screen.getByRole("button", { name: "Keep my text" }));
 
         const description = screen.getByLabelText("Description") as HTMLTextAreaElement;
 
-        // Keeping the text keeps it: the preview does not replace it, and the text is the editor's own, not a preview.
         expect(description.value).toBe("My description");
-        expect(description.readOnly).toBe(false);
+        expect(description.readOnly).toBe(true);
 
         edit.mockResolvedValueOnce({ status: "ok" });
         pressButton(screen.getByRole("button", { name: "Save" }));
 
         await waitFor(() => {
-            expect(edit).toHaveBeenCalledWith({ body: "My description", title: "New title" });
+            expect(edit).toHaveBeenCalledWith({ title: "New title" });
         });
     });
 

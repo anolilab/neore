@@ -47,7 +47,13 @@ export const usePathAnchor = (path: string): string | undefined => {
  */
 export const useDiffFileLink = (path: string, pullUrl: string, patch: DiffRevision, current: DiffRevision, stale = false): string | undefined => {
     const anchor = usePathAnchor(path);
-    const same = !stale && patch.sha === current.sha && patch.base === current.base && patch.baseSha !== undefined && patch.baseSha === current.baseSha;
+    const same =
+        !stale &&
+        patch.sha === current.sha &&
+        patch.base === current.base &&
+        patch.baseSha !== undefined &&
+        patch.baseSha !== "" &&
+        patch.baseSha === current.baseSha;
 
     return useMemo(() => (anchor === undefined || !same ? undefined : diffFileLink(pullUrl, anchor)), [anchor, same, pullUrl]);
 };

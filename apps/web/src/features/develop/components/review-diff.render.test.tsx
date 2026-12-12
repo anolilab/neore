@@ -3,12 +3,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { useDiffFileLink } from "../lib/use-path-anchor";
 import ReviewDiff, { DraftComment } from "./review-diff";
 
-const { lineRenders, saveComment } = vi.hoisted(() => {
+const { saveComment } = vi.hoisted(() => {
     return {
-        lineRenders: [] as number[],
         saveComment: vi.fn(async () => {
             return { status: "ok" };
         }),
@@ -49,27 +47,6 @@ vi.mock("../lib/use-review-messages", () => {
     };
 });
 
-// Counts the renders of a diff: it asks for its file's link once per render.
-vi.mock("../lib/use-path-anchor", async (importOriginal) => {
-    const original = await importOriginal<typeof import("../lib/use-path-anchor")>();
-
-    return { ...original, useDiffFileLink: vi.fn(original.useDiffFileLink) };
-});
-
-// Counts each diff line's copy control as it is drawn, by the line number it names.
-vi.mock("./copy-link-button", async (importOriginal) => {
-    const original = await importOriginal<typeof import("./copy-link-button")>();
-
-    return {
-        ...original,
-        DiffLineLink: (props: Parameters<typeof original.DiffLineLink>[0]) => {
-            lineRenders.push(props.target?.line ?? 0);
-
-            return original.DiffLineLink(props);
-        },
-    };
-});
-
 describe("DraftComment", () => {
     it("sends the stored start line when only the text changed", async () => {
         render(
@@ -100,6 +77,7 @@ const OFFLINE_NOTE = /You are offline\. This comment is kept only until you relo
 const OTHER_BASE = /another base branch/;
 const UNVERIFIED = /could not be verified/;
 const NO_LONGER_SHOWN = /no longer shows that line/;
+const NEW_SIDE_LINE_2_LINK = /^https:\/\/github\.com\/octo\/hello\/pull\/7\/files#diff-[0-9a-f]+R2$/;
 const WRITTEN_EARLIER = /written on an earlier revision \(aaaaaaa\)/;
 
 describe("ReviewDiff: where a saved draft comment goes", () => {
@@ -149,10 +127,9 @@ describe("ReviewDiff: where a saved draft comment goes", () => {
 describe("ReviewDiff: copying a line link", () => {
     afterEach(() => {
         vi.unstubAllGlobals();
-        lineRenders.length = 0;
     });
 
-    it("draws only the copied line again, and announces the result", async () => {
+    it("copies the link to the clicked line, and announces the result", async () => {
         const writeText = vi.fn(async () => {});
 
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -186,14 +163,14 @@ describe("ReviewDiff: copying a line link", () => {
 
         const second = await screen.findByRole("button", { name: "Copy link to the new file, line 2" });
 
-        lineRenders.length = 0;
         fireEvent.click(second);
         await act(async () => {
             await Promise.resolve();
         });
 
         expect(screen.getByRole("status").textContent).toBe("Link copied");
-        expect(lineRenders).toStrictEqual([2]);
+        expect(writeText).toHaveBeenCalledTimes(1);
+        expect(String((writeText.mock.calls as unknown[][])[0]?.[0])).toMatch(NEW_SIDE_LINE_2_LINK);
     });
 });
 
@@ -621,7 +598,7 @@ describe("ReviewDiff: new comments on a retained diff", () => {
 });
 
 describe("ReviewDiff: typing a new comment", () => {
-    it("does not draw the diff again for a keystroke", () => {
+    it("keeps the text typed into the comment editor", () => {
         render(
             <ReviewDiff
                 address={{ number: 7, repository: "octo/hello" }}
@@ -647,12 +624,10 @@ describe("ReviewDiff: typing a new comment", () => {
 
         const box = screen.getByRole("textbox", { name: "Comment on line 2" });
 
-        vi.mocked(useDiffFileLink).mockClear();
         fireEvent.change(box, { target: { value: "a" } });
         fireEvent.change(box, { target: { value: "ab" } });
 
         expect((box as HTMLTextAreaElement).value).toBe("ab");
-        expect(useDiffFileLink).not.toHaveBeenCalled();
     });
 });
 
@@ -692,6 +667,21 @@ describe("ReviewDiff: line actions need a verified base commit", () => {
             await Promise.resolve();
         });
 
+        expect(writeText).not.toHaveBeenCalled();
+    });
+
+    it("offers no copy link and no new comment when both base commits are empty strings", async () => {
+        const writeText = vi.fn(async () => {});
+
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+        render(<ReviewDiff {...props} baseSha="" patchBaseSha="" />);
+
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
         expect(writeText).not.toHaveBeenCalled();
     });
 

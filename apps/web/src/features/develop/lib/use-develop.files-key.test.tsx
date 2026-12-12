@@ -27,7 +27,14 @@ vi.mock("@/lib/lunora/crpc", () => {
     return { createLunoraActionQueryOptions: vi.fn(), useAction: () => getFiles, useCRPC: vi.fn(), useLunora: vi.fn() };
 });
 
-const { endDevelopGrant, useInbox, usePullRequestCommits, usePullRequestFiles } = await import("./use-develop");
+const {
+    endDevelopGrant,
+    pullDenialOf: deniedPullOf,
+    useDevelopGrant: useGrantOf,
+    useInbox,
+    usePullRequestCommits,
+    usePullRequestFiles,
+} = await import("./use-develop");
 
 const address = { number: 7, repository: "octo/hello" };
 
@@ -1421,6 +1428,117 @@ describe("usePullRequestFiles", () => {
         renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
 
         await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] }));
+    });
+
+    describe("a denial and the cached pull request header", () => {
+        const headerKey = ["develop", "user", "pull", address];
+        const header = { detail: { baseBranch: "main", description: "private text", title: "private title" }, leftOut: { commits: 0, files: 0 }, status: "ok" };
+        const seeded = () => {
+            const client = new QueryClient();
+
+            client.setQueryData(headerKey, header);
+
+            return client;
+        };
+
+        it.each(["forbidden", "needs_reconnect", "not_connected", "not_found"])(
+            "marks the cached header as refused (%s) when a files read is refused, so no private detail stays behind a failed refresh",
+            async (status) => {
+                getFiles.mockReset();
+                getFiles.mockResolvedValueOnce({ status });
+
+                const client = seeded();
+                const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+                renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+                await waitFor(() => expect(client.getQueryData(headerKey)).toStrictEqual({ status }));
+            },
+        );
+
+        it("marks the cached header as refused when a commits read is rejected with a coded denial", async () => {
+            getFiles.mockReset();
+            getFiles.mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "FORBIDDEN" }));
+
+            const client = seeded();
+            const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+            renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+            await waitFor(() => expect(client.getQueryData(headerKey)).toStrictEqual({ status: "forbidden" }));
+        });
+
+        it("remembers a session that ended against the pull request, so the header cannot show its details again", async () => {
+            getFiles.mockReset();
+            getFiles.mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "UNAUTHORIZED" }));
+
+            const client = seeded();
+            const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+            renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+            await waitFor(() => expect(client.getQueryData(headerKey)).toStrictEqual({ status: "forbidden" }));
+
+            const held = client.getQueryCache().find({ exact: true, queryKey: headerKey });
+
+            const grant = renderHook(() => useGrantOf("user")).result.current;
+
+            expect(deniedPullOf(`user|octo/hello#7|${String(grant)}`, held?.state.dataUpdateCount ?? 0, held)).toBe("signed_out");
+        });
+    });
+
+    describe("a refusal and the account whose reads it would evict", () => {
+        const headerKey = ["develop", "user", "pull", address];
+        const header = { detail: { baseBranch: "main", title: "kept" }, leftOut: { commits: 0, files: 0 }, status: "ok" };
+
+        afterEach(() => {
+            session.id = "user";
+        });
+
+        it("leaves the header alone when the refusal names another account than the session's", async () => {
+            getFiles.mockReset();
+            getFiles.mockResolvedValueOnce({ readAs: "outgoing", status: "forbidden" });
+
+            const client = new QueryClient();
+            const invalidate = vi.spyOn(client, "invalidateQueries");
+            const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+            client.setQueryData(headerKey, header);
+            renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+            await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            expect(client.getQueryData(headerKey)).toStrictEqual(header);
+            expect(invalidate).not.toHaveBeenCalledWith({ queryKey: headerKey });
+        });
+
+        it("ignores a refusal that arrives after the session moved to another account", async () => {
+            const slow = deferred<{ status: string }>();
+
+            getFiles.mockReset();
+            getFiles.mockReturnValueOnce(slow.promise).mockResolvedValue(page("incoming.ts"));
+
+            const client = new QueryClient();
+            const invalidate = vi.spyOn(client, "invalidateQueries");
+            const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+            client.setQueryData(headerKey, header);
+
+            const { rerender } = renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+            await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+            session.id = "incoming";
+            rerender();
+            await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(2));
+            await act(async () => {
+                slow.resolve({ status: "forbidden" });
+            });
+
+            expect(client.getQueryData(headerKey)).toStrictEqual(header);
+            expect(invalidate).not.toHaveBeenCalledWith({ queryKey: headerKey });
+        });
     });
 
     it("hides the commits again when access is restored and then denied the same way on the same comparison, and a retry then fails another way", async () => {
