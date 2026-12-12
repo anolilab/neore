@@ -3056,6 +3056,7 @@ msgstr "Add to Favorites"
 msgid "Add to my review"
 msgstr "Add to my review"
 
+#: src/features/develop/components/files-tab.tsx
 #: src/features/develop/components/review-diff.tsx
 msgid "Add to review"
 msgstr "Add to review"
@@ -4041,12 +4042,12 @@ msgid "An attached image was not accepted. Remove it or attach a PNG, JPEG, WebP
 msgstr "An attached image was not accepted. Remove it or attach a PNG, JPEG, WebP or GIF image."
 
 #: src/features/develop/components/files-tab.tsx
-msgid "An earlier revision is shown; the latest could not be loaded."
-msgstr "An earlier revision is shown; the latest could not be loaded."
-
-#: src/features/develop/components/files-tab.tsx
 msgid "An earlier revision is shown while the latest loads…"
 msgstr "An earlier revision is shown while the latest loads…"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "An earlier revision is shown; the latest could not be loaded."
+msgstr "An earlier revision is shown; the latest could not be loaded."
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "An Encrypt Key is required: Feishu only signs events when one is set, and unsigned events are refused."
@@ -7969,6 +7970,7 @@ msgstr "Comment on {0}, lines {rangeLabel}"
 msgid "Comment on file"
 msgstr "Comment on file"
 
+#. placeholder {0}: strandedComposer.line
 #. placeholder {0}: target.line
 #: src/features/develop/components/review-diff.tsx
 msgid "Comment on line {0}"
@@ -37176,22 +37178,6 @@ msgstr "Thinking..."
 msgid "Thinking…"
 msgstr "Thinking…"
 
-#: src/features/develop/components/new-comment-card.tsx
-msgid "This comment was written against another base branch, so its line may not be in the current diff and it cannot be added here. Copy its text and comment again on the current diff."
-msgstr "This comment was written against another base branch, so its line may not be in the current diff and it cannot be added here. Copy its text and comment again on the current diff."
-
-#: src/features/develop/components/new-comment-card.tsx
-msgid "This comment was written on an earlier revision, and your review is on another one. Copy its text and comment again on the current diff."
-msgstr "This comment was written on an earlier revision, and your review is on another one. Copy its text and comment again on the current diff."
-
-#: src/features/develop/components/merge-panel.tsx
-msgid "This page may be out of date, so nothing was merged. Reload it and try again."
-msgstr "This page may be out of date, so nothing was merged. Reload it and try again."
-
-#: src/features/develop/components/new-comment-card.tsx
-msgid "This page may be out of date, so the comment was not added. Reload it and try again."
-msgstr "This page may be out of date, so the comment was not added. Reload it and try again."
-
 #: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is still a draft."
 msgstr "This {requestNoun} is still a draft."
@@ -37443,6 +37429,14 @@ msgstr "This collection is shared with you by a member of your organization. You
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "This command name is reserved"
 msgstr "This command name is reserved"
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This comment was written against another base branch, so its line may not be in the current diff and it cannot be added here. Copy its text and comment again on the current diff."
+msgstr "This comment was written against another base branch, so its line may not be in the current diff and it cannot be added here. Copy its text and comment again on the current diff."
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This comment was written on an earlier revision, and your review is on another one. Copy its text and comment again on the current diff."
+msgstr "This comment was written on an earlier revision, and your review is on another one. Copy its text and comment again on the current diff."
 
 #: src/features/chat/thread/composer-permission-mode.tsx
 msgid "This comparison's mode applies to every column. Change it on the comparison."
@@ -37820,6 +37814,14 @@ msgstr "This page doesn't exist or may have been moved."
 #: src/features/pages/components/public-page-view.tsx
 msgid "This page is not available"
 msgstr "This page is not available"
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "This page may be out of date, so nothing was merged. Reload it and try again."
+msgstr "This page may be out of date, so nothing was merged. Reload it and try again."
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This page may be out of date, so the comment was not added. Reload it and try again."
+msgstr "This page may be out of date, so the comment was not added. Reload it and try again."
 
 #: src/features/skills/components/skill-list.tsx
 msgid "This permanently deletes the skill and its history. Anyone who installed it loses access."
@@ -38982,7 +38984,9 @@ msgstr "Try adjusting your search terms."
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
+#: src/features/develop/components/commits-tab.tsx
 #: src/features/develop/components/files-tab.tsx
+#: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
@@ -41718,10 +41722,6 @@ msgstr "world knowledge"
 msgid "Write"
 msgstr "Write"
 
-#: src/features/develop/components/comment-composer.tsx
-msgid "Write some text first: the button stays off while the box is empty."
-msgstr "Write some text first: the button stays off while the box is empty."
-
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Write a compelling product description for an e-commerce site"
 msgstr "Write a compelling product description for an e-commerce site"
@@ -41753,6 +41753,10 @@ msgstr "Write long-form content in a side-by-side canvas editor. Go from chat to
 #: src/features/chat/thread/composer.tsx
 msgid "Write some code for me..."
 msgstr "Write some code for me..."
+
+#: src/features/develop/components/comment-composer.tsx
+msgid "Write some text first: the button stays off while the box is empty."
+msgstr "Write some text first: the button stays off while the box is empty."
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Write something"
@@ -42218,10 +42222,6 @@ msgstr "You've reached the rate limit. Please try again in {minutes, plural, one
 msgid "You've successfully joined the thread. Redirecting..."
 msgstr "You've successfully joined the thread. Redirecting..."
 
-#: src/features/develop/components/review-diff.tsx
-msgid "Your comments on lines of the old file: the comparison they were written against could not be verified, so they are not placed on a line"
-msgstr "Your comments on lines of the old file: the comparison they were written against could not be verified, so they are not placed on a line"
-
 #: src/features/develop/components/guide-tab.tsx
 msgid "Your {hostLabel} sign-in has expired. Connect it again."
 msgstr "Your {hostLabel} sign-in has expired. Connect it again."
@@ -42328,6 +42328,10 @@ msgstr "Your comments from an earlier revision ({earlierCommit}); their line num
 #: src/features/develop/components/review-diff.tsx
 msgid "Your comments on lines of the old file were written against another base branch; their line numbers refer to that comparison, not to this diff"
 msgstr "Your comments on lines of the old file were written against another base branch; their line numbers refer to that comparison, not to this diff"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your comments on lines of the old file: the comparison they were written against could not be verified, so they are not placed on a line"
+msgstr "Your comments on lines of the old file: the comparison they were written against could not be verified, so they are not placed on a line"
 
 #: src/features/develop/components/review-diff.tsx
 msgid "Your comments on lines this diff does not show"
@@ -42639,10 +42643,12 @@ msgstr "Your servers, connectors and computers could not be loaded."
 msgid "Your servers, connectors and computers could not be loaded. Retry above to add one by name."
 msgstr "Your servers, connectors and computers could not be loaded. Retry above to add one by name."
 
+#: src/features/develop/components/failure-notice.tsx
 #: src/lib/toast.ts
 msgid "Your session has expired"
 msgstr "Your session has expired"
 
+#: src/features/develop/components/failure-notice.tsx
 #: src/routes/auth/extension.tsx
 msgid "Your session has expired. Reload the page and sign in again."
 msgstr "Your session has expired. Reload the page and sign in again."

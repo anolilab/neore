@@ -57,6 +57,8 @@ describe("ComposerForm", () => {
 
         expect(status.getAttribute("aria-live")).toBe("polite");
         expect(status.textContent).toBe("");
+        // Empty, it is still in the accessibility tree (found by role above, which skips hidden elements), and no class hides it.
+        expect(status.className).not.toContain("hidden");
 
         rerender(form({ pending: true }));
 

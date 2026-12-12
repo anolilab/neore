@@ -3057,6 +3057,7 @@ msgstr "添加到收藏"
 msgid "Add to my review"
 msgstr "添加到我的审查"
 
+#: src/features/develop/components/files-tab.tsx
 #: src/features/develop/components/review-diff.tsx
 msgid "Add to review"
 msgstr "添加到审查"
@@ -4042,12 +4043,12 @@ msgid "An attached image was not accepted. Remove it or attach a PNG, JPEG, WebP
 msgstr "附加的图片未被接受。请移除它，或附加 PNG、JPEG、WebP 或 GIF 图片。"
 
 #: src/features/develop/components/files-tab.tsx
-msgid "An earlier revision is shown; the latest could not be loaded."
-msgstr "显示的是较早的修订;无法加载最新的修订。"
-
-#: src/features/develop/components/files-tab.tsx
 msgid "An earlier revision is shown while the latest loads…"
 msgstr "最新修订加载期间，显示的是较早的修订…"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "An earlier revision is shown; the latest could not be loaded."
+msgstr "显示的是较早的修订;无法加载最新的修订。"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "An Encrypt Key is required: Feishu only signs events when one is set, and unsigned events are refused."
@@ -7966,6 +7967,7 @@ msgstr "评论 {0}，第 {rangeLabel} 行"
 msgid "Comment on file"
 msgstr "评论文件"
 
+#. placeholder {0}: strandedComposer.line
 #. placeholder {0}: target.line
 #: src/features/develop/components/review-diff.tsx
 msgid "Comment on line {0}"
@@ -37173,22 +37175,6 @@ msgstr "正在思考..."
 msgid "Thinking…"
 msgstr "正在思考…"
 
-#: src/features/develop/components/new-comment-card.tsx
-msgid "This comment was written against another base branch, so its line may not be in the current diff and it cannot be added here. Copy its text and comment again on the current diff."
-msgstr "此评论是针对另一个基础分支撰写的,其所在行可能不在当前差异中,因此无法在此添加。请复制其文本,并在当前差异中重新评论。"
-
-#: src/features/develop/components/new-comment-card.tsx
-msgid "This comment was written on an earlier revision, and your review is on another one. Copy its text and comment again on the current diff."
-msgstr "此评论写于较早的修订,而你的评审在另一个修订上。请复制其文本,并在当前差异中重新评论。"
-
-#: src/features/develop/components/merge-panel.tsx
-msgid "This page may be out of date, so nothing was merged. Reload it and try again."
-msgstr "此页面可能已过期,因此未合并任何内容。请重新加载后再试。"
-
-#: src/features/develop/components/new-comment-card.tsx
-msgid "This page may be out of date, so the comment was not added. Reload it and try again."
-msgstr "此页面可能已过期,因此未添加评论。请重新加载后再试。"
-
 #: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is still a draft."
 msgstr "此{requestNoun}仍是草稿。"
@@ -37440,6 +37426,14 @@ msgstr "此集合由你组织中的成员共享给你。你可以将其附加到
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "This command name is reserved"
 msgstr "此命令名称已被保留"
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This comment was written against another base branch, so its line may not be in the current diff and it cannot be added here. Copy its text and comment again on the current diff."
+msgstr "此评论是针对另一个基础分支撰写的,其所在行可能不在当前差异中,因此无法在此添加。请复制其文本,并在当前差异中重新评论。"
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This comment was written on an earlier revision, and your review is on another one. Copy its text and comment again on the current diff."
+msgstr "此评论写于较早的修订,而你的评审在另一个修订上。请复制其文本,并在当前差异中重新评论。"
 
 #: src/features/chat/thread/composer-permission-mode.tsx
 msgid "This comparison's mode applies to every column. Change it on the comparison."
@@ -37817,6 +37811,14 @@ msgstr "此页面不存在或已被移动。"
 #: src/features/pages/components/public-page-view.tsx
 msgid "This page is not available"
 msgstr "此页面不可用"
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "This page may be out of date, so nothing was merged. Reload it and try again."
+msgstr "此页面可能已过期,因此未合并任何内容。请重新加载后再试。"
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This page may be out of date, so the comment was not added. Reload it and try again."
+msgstr "此页面可能已过期,因此未添加评论。请重新加载后再试。"
 
 #: src/features/skills/components/skill-list.tsx
 msgid "This permanently deletes the skill and its history. Anyone who installed it loses access."
@@ -38979,7 +38981,9 @@ msgstr "尝试调整搜索词。"
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
+#: src/features/develop/components/commits-tab.tsx
 #: src/features/develop/components/files-tab.tsx
+#: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
@@ -41715,10 +41719,6 @@ msgstr "世界知识"
 msgid "Write"
 msgstr "写入"
 
-#: src/features/develop/components/comment-composer.tsx
-msgid "Write some text first: the button stays off while the box is empty."
-msgstr "请先输入内容:输入框为空时此按钮不可用。"
-
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Write a compelling product description for an e-commerce site"
 msgstr "为电商网站写一段有吸引力的产品描述"
@@ -41750,6 +41750,10 @@ msgstr "在并排的画布编辑器中撰写长篇内容。从聊天到成稿，
 #: src/features/chat/thread/composer.tsx
 msgid "Write some code for me..."
 msgstr "帮我写点代码..."
+
+#: src/features/develop/components/comment-composer.tsx
+msgid "Write some text first: the button stays off while the box is empty."
+msgstr "请先输入内容:输入框为空时此按钮不可用。"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Write something"
@@ -42215,10 +42219,6 @@ msgstr "你已达到速率限制。请在 {minutes, plural, other {# 分钟}}后
 msgid "You've successfully joined the thread. Redirecting..."
 msgstr "你已成功加入对话，正在跳转..."
 
-#: src/features/develop/components/review-diff.tsx
-msgid "Your comments on lines of the old file: the comparison they were written against could not be verified, so they are not placed on a line"
-msgstr "你对旧文件中某些行的评论:无法验证它们所针对的比较,因此不会放在某一行上"
-
 #: src/features/develop/components/guide-tab.tsx
 msgid "Your {hostLabel} sign-in has expired. Connect it again."
 msgstr "你的 {hostLabel} 登录已过期。请重新连接。"
@@ -42325,6 +42325,10 @@ msgstr "来自较早修订（{earlierCommit}）的评论；其行号对应该修
 #: src/features/develop/components/review-diff.tsx
 msgid "Your comments on lines of the old file were written against another base branch; their line numbers refer to that comparison, not to this diff"
 msgstr "你对旧文件中某些行的评论是针对另一个基础分支写的;其行号属于那次比较,而不是此差异"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your comments on lines of the old file: the comparison they were written against could not be verified, so they are not placed on a line"
+msgstr "你对旧文件中某些行的评论:无法验证它们所针对的比较,因此不会放在某一行上"
 
 #: src/features/develop/components/review-diff.tsx
 msgid "Your comments on lines this diff does not show"
@@ -42636,10 +42640,12 @@ msgstr "无法加载你的服务器、连接器和电脑。"
 msgid "Your servers, connectors and computers could not be loaded. Retry above to add one by name."
 msgstr "无法加载你的服务器、连接器和电脑。请在上方重试，以便按名称添加。"
 
+#: src/features/develop/components/failure-notice.tsx
 #: src/lib/toast.ts
 msgid "Your session has expired"
 msgstr "你的会话已过期"
 
+#: src/features/develop/components/failure-notice.tsx
 #: src/routes/auth/extension.tsx
 msgid "Your session has expired. Reload the page and sign in again."
 msgstr "你的会话已过期。请重新加载页面并重新登录。"

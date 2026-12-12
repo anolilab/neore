@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { createElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { getFiles } = vi.hoisted(() => {
     return { getFiles: vi.fn() };
@@ -42,6 +42,11 @@ const page = (path: string) => {
 };
 
 describe("usePullRequestFiles", () => {
+    // A denial is remembered beyond a view: one test's must not stand for the next one's.
+    afterEach(() => {
+        endDevelopGrant();
+    });
+
     it("reads the files again when the head changes, keeps the old list until they are in, then lists the new head's files", async () => {
         const first = deferred<ReturnType<typeof page>>();
         const second = deferred<ReturnType<typeof page>>();
@@ -822,6 +827,88 @@ describe("usePullRequestFiles", () => {
         await waitFor(() => expect(result.current.isError).toBe(true));
 
         expect(result.current.data).toBeUndefined();
+    });
+
+    it("does not cache a files page that was read under another account than the session's, and caches one read under its own", async () => {
+        const comparison = { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) };
+
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({ ...page("private.ts"), comparison, readAs: "someone-else" })
+            .mockResolvedValueOnce({ ...page("own.ts"), comparison, readAs: "user" });
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result } = renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.isError).toBe(true));
+
+        expect(result.current.data).toBeUndefined();
+        expect(client.getQueryData(["develop", "user", "files", address, "a".repeat(40), "main", "s"])).toBeUndefined();
+
+        await act(async () => {
+            await result.current.refetch();
+        });
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "own.ts" }] }));
+    });
+
+    it("keeps hiding the commits when Commits is opened again after a denial and a retry that failed another way", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({
+                commits: [{ sha: "c1" }],
+                comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) },
+                hasMore: true,
+                page: 1,
+                status: "ok",
+            })
+            .mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "UNAUTHORIZED" }))
+            .mockRejectedValue(new Error("network"));
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result, unmount } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(result.current.denial).toBe("signed_out"));
+        await act(async () => {
+            await result.current.refetch();
+        });
+        await waitFor(() => expect(result.current.error?.message).toBe("network"));
+        unmount();
+
+        // The query still holds the commit rows read before the denial; the reopened view must not be handed them as readable.
+        const { result: again } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        expect(again.current.denial).toBe("signed_out");
+        await waitFor(() => expect(again.current.isFetching).toBe(false));
+
+        expect(again.current.denial).toBe("signed_out");
+    });
+
+    it("does not ask for the pull request header again when a commits read that was cancelled is answered with a host error", async () => {
+        const late = deferred<{ status: "host_error" }>();
+
+        getFiles.mockReset();
+        getFiles.mockReturnValueOnce(late.promise);
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { unmount } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+        // The reviewer moved on: the read is cancelled while the host still has not answered.
+        unmount();
+        await act(async () => {
+            late.resolve({ status: "host_error" });
+            await Promise.resolve();
+        });
+
+        expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
     });
 
     it("asks for the pull request header again when a later commits page is refused, since the comparison may have moved", async () => {

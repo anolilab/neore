@@ -130,7 +130,7 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
     const query = useInfiniteQuery({
         ...READ,
         enabled: enabled && address !== undefined && userId !== undefined,
-        queryFn: async ({ pageParam }: { pageParam: number }) => {
+        queryFn: async ({ pageParam, signal }: { pageParam: number; signal: AbortSignal }) => {
             const cached = queryClient.getQueryData<{ pages: { comparison?: { baseBranch: string; baseSha: string; headSha: string } }[] }>(queryKey);
             const firstPage = cached?.pages[0];
             const baseline = pageParam > 1 ? (firstReads.current.get(keyText) ?? firstPage?.comparison) : undefined;
@@ -142,7 +142,9 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
             }
 
             // A page the host refused (it also answers a comparison that changed that way, on the first page too) means the header may be behind: read it again.
-            if (page.status === "host_error") {
+            // Not when the read was cancelled meanwhile (the tab closed, another comparison asked for): its answer is no news about the header
+            // on screen, and the refresh would disable merging for nothing.
+            if (page.status === "host_error" && !signal.aborted) {
                 void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
             }
 
@@ -154,7 +156,9 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
                         page.comparison.baseBranch !== baseBranch ||
                         (baseSha !== "" && page.comparison.baseSha !== baseSha))
                 ) {
-                    void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+                    if (!signal.aborted) {
+                        void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+                    }
 
                     throw new Error("The commits were read at another comparison than the header names");
                 }
@@ -179,19 +183,22 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module constant, read when the effect runs
     const refusedNow = query.data?.pages.flatMap((read) => (ACCESS_REFUSALS.has(read.status) ? [read.status] : []))[0] as FilesFailure | undefined;
     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
-    const deniedNow = (query.isError ? codedDenial(query.error) : undefined) ?? refusedNow;
-    // The refusal stands until a read brings a response: a retry that then fails another way does not bring the commits back.
-    const [remembered, setRemembered] = useState<{ at: number; key: string; status: FilesFailure } | undefined>();
+    const thrownDenial = query.isError ? codedDenial(query.error) : undefined;
+    const deniedNow = thrownDenial ?? refusedNow;
+    // A thrown denial stands until a read brings a response: a retry that then fails another way does not bring the commits back. It is
+    // kept beyond this view, like the pull request's: the query still holds the rows read before it, and a reopened view must not show them.
+    const denialOwner = `${String(userId)}|commits|${keyText}`;
     const refused = deniedNow !== undefined;
-    const denial = deniedNow ?? (remembered?.key === keyText && query.dataUpdatedAt <= remembered.at ? remembered.status : undefined);
+    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
+    const denial = deniedNow ?? pullDenialOf(denialOwner, dataUpdatedAt);
 
     useEffect(() => {
-        // Every refused read is recorded against the response held at the time: a denial after access came back (a newer response) with
-        // the same status on the same comparison is a new one, and what a failed retry shows must not be the rows read before it.
-        if (deniedNow !== undefined && (remembered?.key !== keyText || remembered.status !== deniedNow || remembered.at < dataUpdatedAt)) {
-            setRemembered({ at: dataUpdatedAt, key: keyText, status: deniedNow });
+        // Recorded against the response held at the time: a denial after access came back (a newer response) is a new one.
+        if (thrownDenial !== undefined) {
+            // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module constant, read when the effect runs
+            rememberPullDenial(denialOwner, dataUpdatedAt, thrownDenial);
         }
-    }, [dataUpdatedAt, deniedNow, keyText, remembered]);
+    }, [dataUpdatedAt, denialOwner, thrownDenial]);
 
     // An account that may not read the commits is shown none of them: what was cached for this pull request under other comparisons goes
     // too, so a pull request that returns to one of them does not bring a denied commit back.
@@ -451,6 +458,12 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
                 ...(first?.baseSha !== undefined && { expected: { baseBranch: first.baseBranch, baseSha: first.baseSha, headSha: first.headSha } }),
                 page: pageParam,
             });
+
+            // Patches read under another account than the session's are nothing to cache under this account: the session the page holds
+            // can be ahead of the bearer Lunora still sent, and a matching head and base do not say whose grant read the patch.
+            if (page.status === "ok" && page.readAs !== undefined && userId !== undefined && page.readAs !== userId) {
+                throw new Error("The files were read under another account than the session's");
+            }
 
             // A page the host refused (it also answers a comparison that changed that way, on the first page too) means the header may be behind: read it again.
             if (page.status === "host_error") {

@@ -9,10 +9,9 @@ import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 
-import { announceDevelopGrantEnd, DEVELOP_QUERY_ROOT, endDevelopGrant, useDevelopUser } from "@/features/develop/lib/use-develop";
+import { DEVELOP_QUERY_ROOT, endDevelopGrant, useDevelopUser } from "@/features/develop/lib/use-develop";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 
 const useConnectorActions = () => {
@@ -20,12 +19,6 @@ const useConnectorActions = () => {
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const userId = useDevelopUser();
-    // The account that is signed in when a disconnect ends, which can be another one than when it started.
-    const activeUser = useRef(userId);
-
-    useEffect(() => {
-        activeUser.current = userId;
-    });
 
     const startMutation = useMutation(useLunoraActionOptions(api.connectors.oauth.startConnectorOAuth));
     const disconnectMutation = useMutation(useLunoraActionOptions(api.connectors.user_connectors.disconnectConnector));
@@ -56,14 +49,10 @@ const useConnectorActions = () => {
             // from owns them, which the backend says (the page does not tell hosts apart): another provider's disconnect leaves them, and
             // what a mounted view keeps on screen, alone.
             if (backsDevelop) {
-                // Mounted lists keep their own copy of what they showed: ending the grant drops those too, at once, unless another account is
-                // on screen by now, whose connector this disconnect did not touch.
-                if (activeUser.current === undefined || accounts.includes(activeUser.current)) {
-                    endDevelopGrant(accounts);
-                } else {
-                    // The other tabs held reads under the grant that just ended whoever is on screen here: they are told all the same.
-                    announceDevelopGrantEnd(accounts);
-                }
+                // Mounted lists keep their own copy of what they showed: ending the grant drops those too, at once, and tells the other
+                // tabs. The grant moves per account, only for the ones named, so another account on screen by now keeps its own unsaved
+                // text, and no read of which account that is (a ref a passive effect updates, so possibly behind) decides it.
+                endDevelopGrant(accounts);
 
                 // With no account known at all, everything Develop cached goes.
                 const toPurge = accounts.length === 0 ? [undefined] : accounts;

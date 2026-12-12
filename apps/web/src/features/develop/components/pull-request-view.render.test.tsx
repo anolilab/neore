@@ -1,6 +1,6 @@
 /** A failed refresh keeps the page a write was made on; only a page that never loaded is replaced by the failure notice. */
 
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import PullRequestView from "./pull-request-view";
@@ -74,7 +74,8 @@ vi.mock("./files-tab", () => {
         default: ({ stores }: { stores: unknown }) => {
             filesStores.seen.push(stores);
 
-            return null;
+            // A box with text typed in it that only a remount of the tab would empty.
+            return <textarea aria-label="Draft comment" />;
         },
     };
 });
@@ -190,6 +191,37 @@ describe("PullRequestView: the text in progress in the Files tab", () => {
         expect(lastStores()).toBe(first);
     });
 
+    it("reads the header again from Try again beside the out-of-date note, and keeps the text typed in the tab", () => {
+        const refetch = vi.fn();
+        const element = () => (
+            <PullRequestView
+                host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+                number={7}
+                onTabChange={() => {}}
+                repository="octo/hello"
+                tab="files"
+            />
+        );
+
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: true, isFetching: false, refetch };
+
+        const view = render(element());
+        const draft = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Draft comment" });
+
+        fireEvent.change(draft, { target: { value: "unsaved text" } });
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+        expect(refetch).toHaveBeenCalledTimes(1);
+
+        // The read worked: the note and its button go, and the very same box is still there with its text.
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false, isFetching: false, refetch };
+        view.rerender(element());
+
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+        expect(screen.getByRole("textbox", { name: "Draft comment" })).toBe(draft);
+        expect(draft.value).toBe("unsaved text");
+    });
+
     it("starts with fresh stores for another account", () => {
         const view = renderOnTab(undefined, "files");
         const first = lastStores();
@@ -255,13 +287,14 @@ describe("PullRequestView refresh failure", () => {
         denials.clear();
     });
 
-    it("keeps the page and says it may be out of date when a refetch fails", () => {
+    it("keeps the page, says it may be out of date, and disables merging, when a refetch fails with an error that is not a refusal", () => {
         pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: true };
         renderView();
 
         expect(screen.getByText("Saved title")).toBeTruthy();
         expect(screen.queryByText("Failure notice")).toBeNull();
         expect(screen.getByRole("status").textContent).toContain("out of date");
+        expect(screen.getByText("Merge disabled")).toBeTruthy();
     });
 
     it("shows the failure notice when the page never loaded", () => {
@@ -329,13 +362,6 @@ describe("PullRequestView refresh failure", () => {
                 tab={undefined}
             />,
         );
-
-        expect(screen.getByText("Merge disabled")).toBeTruthy();
-    });
-
-    it("disables merging when a refresh fails with an error that is not a refusal, as the out-of-date note says", () => {
-        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: true };
-        renderView();
 
         expect(screen.getByText("Merge disabled")).toBeTruthy();
     });

@@ -3057,6 +3057,7 @@ msgstr "Añadir a favoritos"
 msgid "Add to my review"
 msgstr "Añadir a mi revisión"
 
+#: src/features/develop/components/files-tab.tsx
 #: src/features/develop/components/review-diff.tsx
 msgid "Add to review"
 msgstr "Añadir a la revisión"
@@ -4042,12 +4043,12 @@ msgid "An attached image was not accepted. Remove it or attach a PNG, JPEG, WebP
 msgstr "No se aceptó una imagen adjunta. Quítala o adjunta una imagen PNG, JPEG, WebP o GIF."
 
 #: src/features/develop/components/files-tab.tsx
-msgid "An earlier revision is shown; the latest could not be loaded."
-msgstr "Se muestra una revisión anterior; no se pudo cargar la más reciente."
-
-#: src/features/develop/components/files-tab.tsx
 msgid "An earlier revision is shown while the latest loads…"
 msgstr "Se muestra una revisión anterior mientras carga la más reciente…"
+
+#: src/features/develop/components/files-tab.tsx
+msgid "An earlier revision is shown; the latest could not be loaded."
+msgstr "Se muestra una revisión anterior; no se pudo cargar la más reciente."
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "An Encrypt Key is required: Feishu only signs events when one is set, and unsigned events are refused."
@@ -7966,6 +7967,7 @@ msgstr "Comentar en {0}, líneas {rangeLabel}"
 msgid "Comment on file"
 msgstr "Comentar en el archivo"
 
+#. placeholder {0}: strandedComposer.line
 #. placeholder {0}: target.line
 #: src/features/develop/components/review-diff.tsx
 msgid "Comment on line {0}"
@@ -37173,22 +37175,6 @@ msgstr "Pensando..."
 msgid "Thinking…"
 msgstr "Pensando…"
 
-#: src/features/develop/components/new-comment-card.tsx
-msgid "This comment was written against another base branch, so its line may not be in the current diff and it cannot be added here. Copy its text and comment again on the current diff."
-msgstr "Este comentario se escribió sobre otra rama base, su línea puede no estar en el diff actual y no se puede añadir aquí. Copia su texto y vuelve a comentar en el diff actual."
-
-#: src/features/develop/components/new-comment-card.tsx
-msgid "This comment was written on an earlier revision, and your review is on another one. Copy its text and comment again on the current diff."
-msgstr "Este comentario se escribió en una revisión anterior y tu revisión está en otra. Copia su texto y vuelve a comentar en el diff actual."
-
-#: src/features/develop/components/merge-panel.tsx
-msgid "This page may be out of date, so nothing was merged. Reload it and try again."
-msgstr "Esta página puede estar desactualizada, así que no se fusionó nada. Vuelve a cargarla e inténtalo de nuevo."
-
-#: src/features/develop/components/new-comment-card.tsx
-msgid "This page may be out of date, so the comment was not added. Reload it and try again."
-msgstr "Esta página puede estar desactualizada, así que no se añadió el comentario. Vuelve a cargarla e inténtalo de nuevo."
-
 #: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is still a draft."
 msgstr "Este {requestNoun} sigue siendo un borrador."
@@ -37440,6 +37426,14 @@ msgstr "Un miembro de tu organización ha compartido esta colección contigo. Pu
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "This command name is reserved"
 msgstr "Este nombre de comando está reservado"
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This comment was written against another base branch, so its line may not be in the current diff and it cannot be added here. Copy its text and comment again on the current diff."
+msgstr "Este comentario se escribió sobre otra rama base, su línea puede no estar en el diff actual y no se puede añadir aquí. Copia su texto y vuelve a comentar en el diff actual."
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This comment was written on an earlier revision, and your review is on another one. Copy its text and comment again on the current diff."
+msgstr "Este comentario se escribió en una revisión anterior y tu revisión está en otra. Copia su texto y vuelve a comentar en el diff actual."
 
 #: src/features/chat/thread/composer-permission-mode.tsx
 msgid "This comparison's mode applies to every column. Change it on the comparison."
@@ -37817,6 +37811,14 @@ msgstr "Esta página no existe o puede haberse movido."
 #: src/features/pages/components/public-page-view.tsx
 msgid "This page is not available"
 msgstr "Esta página no está disponible"
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "This page may be out of date, so nothing was merged. Reload it and try again."
+msgstr "Esta página puede estar desactualizada, así que no se fusionó nada. Vuelve a cargarla e inténtalo de nuevo."
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This page may be out of date, so the comment was not added. Reload it and try again."
+msgstr "Esta página puede estar desactualizada, así que no se añadió el comentario. Vuelve a cargarla e inténtalo de nuevo."
 
 #: src/features/skills/components/skill-list.tsx
 msgid "This permanently deletes the skill and its history. Anyone who installed it loses access."
@@ -38979,7 +38981,9 @@ msgstr "Prueba a ajustar los términos de búsqueda."
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
+#: src/features/develop/components/commits-tab.tsx
 #: src/features/develop/components/files-tab.tsx
+#: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/projects/components/computer-rule-file-import.tsx
@@ -41715,10 +41719,6 @@ msgstr "conocimiento del mundo"
 msgid "Write"
 msgstr "Escritura"
 
-#: src/features/develop/components/comment-composer.tsx
-msgid "Write some text first: the button stays off while the box is empty."
-msgstr "Escribe algo primero: el botón sigue desactivado mientras el cuadro esté vacío."
-
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Write a compelling product description for an e-commerce site"
 msgstr "Escribe una descripción de producto atractiva para una tienda online"
@@ -41750,6 +41750,10 @@ msgstr "Escribe contenido extenso en un editor de lienzo lateral. Pasa del chat 
 #: src/features/chat/thread/composer.tsx
 msgid "Write some code for me..."
 msgstr "Escríbeme algo de código..."
+
+#: src/features/develop/components/comment-composer.tsx
+msgid "Write some text first: the button stays off while the box is empty."
+msgstr "Escribe algo primero: el botón sigue desactivado mientras el cuadro esté vacío."
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Write something"
@@ -42215,10 +42219,6 @@ msgstr "Has alcanzado el límite de uso. Inténtalo de nuevo dentro de {minutes,
 msgid "You've successfully joined the thread. Redirecting..."
 msgstr "Te has unido a la conversación. Redirigiendo..."
 
-#: src/features/develop/components/review-diff.tsx
-msgid "Your comments on lines of the old file: the comparison they were written against could not be verified, so they are not placed on a line"
-msgstr "Tus comentarios en líneas del archivo antiguo: no se pudo verificar la comparación con la que se escribieron, por lo que no se colocan en una línea"
-
 #: src/features/develop/components/guide-tab.tsx
 msgid "Your {hostLabel} sign-in has expired. Connect it again."
 msgstr "Tu inicio de sesión en {hostLabel} ha caducado. Vuelve a conectarlo."
@@ -42325,6 +42325,10 @@ msgstr "Tus comentarios de una revisión anterior ({earlierCommit}); sus número
 #: src/features/develop/components/review-diff.tsx
 msgid "Your comments on lines of the old file were written against another base branch; their line numbers refer to that comparison, not to this diff"
 msgstr "Tus comentarios en líneas del archivo antiguo se escribieron contra otra rama base; sus números de línea se refieren a esa comparación, no a este diff"
+
+#: src/features/develop/components/review-diff.tsx
+msgid "Your comments on lines of the old file: the comparison they were written against could not be verified, so they are not placed on a line"
+msgstr "Tus comentarios en líneas del archivo antiguo: no se pudo verificar la comparación con la que se escribieron, por lo que no se colocan en una línea"
 
 #: src/features/develop/components/review-diff.tsx
 msgid "Your comments on lines this diff does not show"
@@ -42636,10 +42640,12 @@ msgstr "No se pudieron cargar tus servidores, conectores y ordenadores."
 msgid "Your servers, connectors and computers could not be loaded. Retry above to add one by name."
 msgstr "No se pudieron cargar tus servidores, conectores y ordenadores. Reintenta arriba para añadir uno por su nombre."
 
+#: src/features/develop/components/failure-notice.tsx
 #: src/lib/toast.ts
 msgid "Your session has expired"
 msgstr "Tu sesión ha caducado"
 
+#: src/features/develop/components/failure-notice.tsx
 #: src/routes/auth/extension.tsx
 msgid "Your session has expired. Reload the page and sign in again."
 msgstr "Tu sesión ha caducado. Recarga la página y vuelve a iniciar sesión."

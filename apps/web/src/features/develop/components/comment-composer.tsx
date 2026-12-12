@@ -148,8 +148,9 @@ export const ComposerForm = ({
                 <Button disabled={pending} focusableWhenDisabled onClick={onCancel} size="sm" type="button" variant="ghost">
                     {t`Cancel`}
                 </Button>
-                {/* Always in the page, so a screen reader announces the text that appears in it while a save is under way. */}
-                <span aria-live="polite" className="text-muted-foreground text-xs empty:hidden" id={statusId} role="status">
+                {/* Always in the page and never hidden while empty (a hidden region is out of the accessibility tree, and the text inserted
+                    with it is not announced): it takes no room while it has no text. */}
+                <span aria-live="polite" className="text-muted-foreground text-xs" id={statusId} role="status">
                     {pending ? t`Saving…` : null}
                 </span>
             </div>

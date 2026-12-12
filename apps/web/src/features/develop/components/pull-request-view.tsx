@@ -5,6 +5,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { HostCapabilityKey } from "@neore/backend/source-control/capabilities";
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
 import { Badge } from "@neore/ui/components/badge";
+import { Button } from "@neore/ui/components/button";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
 import { ExternalLink } from "lucide-react";
@@ -184,9 +185,15 @@ const PullRequestView = ({
                 </p>
             </header>
             {(pull.isError || refreshRefused) && (
-                <p className="text-muted-foreground text-xs" role="status">
-                    {t`Could not refresh this ${requestNoun} from ${host.label}. What you see may be out of date.`}
-                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-muted-foreground text-xs" role="status">
+                        {t`Could not refresh this ${requestNoun} from ${host.label}. What you see may be out of date.`}
+                    </p>
+                    {/* Reads the header again in place: the tabs stay mounted, so what is being typed in them is kept. */}
+                    <Button disabled={pull.isFetching} onClick={() => pull.refetch()} size="sm" variant="outline">
+                        {t`Try again`}
+                    </Button>
+                </div>
             )}
             <WorkOnPullRequest
                 address={address}
