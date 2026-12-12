@@ -13,7 +13,7 @@ import { useState } from "react";
 import { safeExternalUrl } from "../lib/format";
 import type { DevelopTab } from "../lib/search";
 import { DEVELOP_TABS } from "../lib/search";
-import { usePullRequest } from "../lib/use-develop";
+import { codedDenial, useDevelopUser, usePullRequest } from "../lib/use-develop";
 import { useRequestNoun } from "../lib/use-request-noun";
 import ChecksTab from "./checks-tab";
 import CommitsTab from "./commits-tab";
@@ -59,10 +59,25 @@ const PullRequestView = ({
     const [focus, setFocus] = useState<{ path: string; token: number } | null>(null);
 
     // The last page the host answered in full, kept while a later refresh is refused for a passing reason.
-    const [kept, setKept] = useState<Extract<NonNullable<typeof pull.data>, { status: "ok" }> | undefined>();
+    // It belongs to the account and pull request that loaded it: another account is never shown it.
+    const userId = useDevelopUser();
+    const owner = `${String(userId)}|${repository}#${String(number)}`;
+    const [heldPage, setKept] = useState<{ data: Extract<NonNullable<typeof pull.data>, { status: "ok" }>; owner: string } | undefined>();
+    const kept = heldPage?.owner === owner ? heldPage.data : undefined;
 
-    if (pull.data?.status === "ok" && kept !== pull.data) {
-        setKept(pull.data);
+    // A read that threw because access is gone (the session ended, or the host refuses) leaves nothing of the page to show or to keep.
+    const thrownDenial = pull.isError ? codedDenial(pull.error) : undefined;
+
+    if (thrownDenial !== undefined) {
+        if (heldPage !== undefined) {
+            setKept(undefined);
+        }
+
+        return <FailureNotice label={host.label} status={thrownDenial} />;
+    }
+
+    if (pull.data?.status === "ok" && thrownDenial === undefined && kept !== pull.data) {
+        setKept({ data: pull.data, owner });
     }
 
     // A failed refetch keeps the data it had: the page stays, so the outcome of a write made on it stays visible.

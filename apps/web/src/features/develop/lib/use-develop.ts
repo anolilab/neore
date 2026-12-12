@@ -152,7 +152,7 @@ const DENIAL_CODES: ReadonlyMap<string, "forbidden" | "signed_out"> = new Map([
     ["UNAUTHORIZED", "signed_out"],
 ]);
 
-const codedDenial = (thrown: unknown): "forbidden" | "signed_out" | undefined => {
+export const codedDenial = (thrown: unknown): "forbidden" | "signed_out" | undefined => {
     const { code, data } = (typeof thrown === "object" && thrown !== null ? thrown : {}) as { code?: unknown; data?: { code?: unknown } };
 
     return DENIAL_CODES.get(typeof code === "string" ? code : "") ?? DENIAL_CODES.get(typeof data?.code === "string" ? data.code : "");
@@ -201,7 +201,22 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
     const keyText = JSON.stringify(queryKey);
     const keyForRead = keyText;
     // The comparison the first page of the read in progress was read at, for the key it belongs to.
-    const firstRead = useRef<{ baseBranch: string; baseSha: string | undefined; headSha: string; key: string } | undefined>(undefined);
+    // Per key: a response of a read that was superseded (another head asked for since) lands under its own key, never over the current one's.
+    const firstReads = useRef(new Map<string, { baseBranch: string; baseSha: string | undefined; headSha: string }>());
+    const baselineOf = (): { baseBranch: string; baseSha: string | undefined; headSha: string } | undefined => {
+        const read = firstReads.current.get(keyForRead);
+
+        if (read !== undefined) {
+            return read;
+        }
+
+        // A list loaded before this view mounted: its own first page is the comparison the next pages are held to.
+        const cached = queryClient.getQueryData<{ pages: { baseBranch?: string; baseSha?: string; headSha?: string }[] }>(queryKey)?.pages[0];
+
+        return cached?.baseBranch === undefined || cached.headSha === undefined
+            ? undefined
+            : { baseBranch: cached.baseBranch, baseSha: cached.baseSha, headSha: cached.headSha };
+    };
     const awaitingRetry = deniedHere && denied.thrown && denied.key === keyText;
     // eslint-disable-next-line @tanstack/query/exhaustive-deps -- `queryKey` is the one key built above, and the function reads it for the cached first page
     const query = useInfiniteQuery({
@@ -209,7 +224,13 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
         meta: { ...READ.meta, grant },
         enabled: enabled && address !== undefined && userId !== undefined && !awaitingRetry,
         queryFn: async ({ pageParam }: { pageParam: number }) => {
-            const page = await getFiles({ ...(address as PullRequestAddress), page: pageParam });
+            // A later page carries the comparison the first one was read at: the host checks it with one read after the page.
+            const first = pageParam > 1 ? baselineOf() : undefined;
+            const page = await getFiles({
+                ...(address as PullRequestAddress),
+                ...(first?.baseSha !== undefined && { expected: { baseBranch: first.baseBranch, baseSha: first.baseSha, headSha: first.headSha } }),
+                page: pageParam,
+            });
 
             // The host says which comparison it read the page at (its head and base, checked around the read). Without that (an older
             // backend) the page is taken to be the comparison asked for. A page stamped with another comparison is not a current patch:
@@ -228,14 +249,20 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
             if (page.status === "ok") {
                 const mine = { baseBranch: stamped.baseBranch, baseSha: stamped.baseSha, headSha: stamped.headSha };
 
-                if (pageParam === 1 || firstRead.current?.key !== keyForRead) {
-                    firstRead.current = { key: keyForRead, ...mine };
-                } else if (
-                    firstRead.current.headSha !== mine.headSha ||
-                    firstRead.current.baseBranch !== mine.baseBranch ||
-                    firstRead.current.baseSha !== mine.baseSha
-                ) {
-                    throw new ComparisonChangedError();
+                if (pageParam === 1) {
+                    // Only the first page of a read sets the comparison its later pages are held to.
+                    firstReads.current.set(keyForRead, mine);
+                } else {
+                    const baseline = baselineOf();
+
+                    if (
+                        baseline === undefined ||
+                        baseline.headSha !== mine.headSha ||
+                        baseline.baseBranch !== mine.baseBranch ||
+                        baseline.baseSha !== mine.baseSha
+                    ) {
+                        throw new ComparisonChangedError();
+                    }
                 }
             }
 

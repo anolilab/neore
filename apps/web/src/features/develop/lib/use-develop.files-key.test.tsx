@@ -589,4 +589,42 @@ describe("usePullRequestFiles", () => {
         expect(getFiles).toHaveBeenCalledTimes(3);
         expect(result.current.failure).toBeUndefined();
     });
+
+    it("does not let a superseded first page, arriving late, set the comparison the newer read's pages are held to", async () => {
+        getFiles.mockReset();
+
+        let lateFirst: (value: unknown) => void = () => {};
+
+        getFiles
+            // Head A's first page, answered only after head B has been asked for and answered.
+            .mockImplementationOnce(
+                async () =>
+                    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the settle function is kept for the test to call late
+                    await new Promise((resolve) => {
+                        lateFirst = resolve;
+                    }),
+            )
+            .mockResolvedValueOnce({ ...page("one.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "b".repeat(40) }, hasMore: true })
+            .mockResolvedValueOnce({ ...page("two.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "b".repeat(40) }, page: 2 });
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { rerender, result } = renderHook(({ headSha }: { headSha: string }) => usePullRequestFiles(address, headSha, "main", true, "s"), {
+            initialProps: { headSha: "a".repeat(40) },
+            wrapper,
+        });
+
+        rerender({ headSha: "b".repeat(40) });
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            lateFirst({ ...page("stale.ts"), comparison: { baseBranch: "main", baseSha: "other", headSha: "z".repeat(40) } });
+        });
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+
+        // The second page of head B is accepted: no restart, no failure.
+        expect(getFiles).toHaveBeenCalledTimes(3);
+        expect(result.current.failure).toBeUndefined();
+    });
 });

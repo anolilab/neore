@@ -16,8 +16,10 @@ export const readFilesPage = async (
     request: HostRequest,
     ref: PullRequestRef,
     page: number,
+    /** The comparison the first page of this read was read at: a later page is held to it with one read after it, not two around it. */
+    expected?: PullComparison,
 ): Promise<FilePage & { comparison: PullComparison }> => {
-    const before = await driver.readComparison(request, ref);
+    const before = expected ?? (await driver.readComparison(request, ref));
     const files = await driver.listFiles(request, ref, page);
     const after = await driver.readComparison(request, ref);
 

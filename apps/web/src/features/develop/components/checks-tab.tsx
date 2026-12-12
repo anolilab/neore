@@ -172,7 +172,7 @@ const ChecksTab = ({
                                 ) : (
                                     <span className="min-w-0 flex-1 truncate">{check.name}</span>
                                 )}
-                                {href && <CopyLinkButton key={href} label={t`Copy link to ${check.name}`} url={href} />}
+                                {href && <CopyLinkButton key={href} label={t`Copy link to ${check.name} (run ${check.id})`} url={href} />}
                                 {knowsRequired && check.required === true && <Badge variant="outline">{t`Required`}</Badge>}
                                 {knowsRequired && check.required === false && <Badge variant="secondary">{t`Optional`}</Badge>}
                                 {canRerun && checkId !== null && (

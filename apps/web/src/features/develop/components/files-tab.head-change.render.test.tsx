@@ -265,7 +265,12 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         rerenderAt(HEAD_B);
         await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(4));
 
-        expect(getFiles).toHaveBeenLastCalledWith({ number: 7, page: 2, repository: "octo/hello" });
+        expect(getFiles).toHaveBeenLastCalledWith({
+            expected: { baseBranch: "main", baseSha: "s", headSha: HEAD_B },
+            number: 7,
+            page: 2,
+            repository: "octo/hello",
+        });
     });
 
     it.each([true, false])(

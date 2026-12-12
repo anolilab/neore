@@ -130,7 +130,7 @@ describe("ChecksTab copy link", () => {
 
         const view = renderTab();
 
-        fireEvent.click(screen.getAllByRole("button", { name: "Copy link to build" })[0] as HTMLElement);
+        fireEvent.click(screen.getByRole("button", { name: "Copy link to build (run 1)" }));
         await act(async () => {
             await Promise.resolve();
         });

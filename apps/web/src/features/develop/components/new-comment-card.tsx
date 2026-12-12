@@ -44,6 +44,7 @@ const NewCommentCard = ({
     label,
     onDismiss,
     path,
+    stale = false,
     store,
     submitLabel,
 }: {
@@ -66,6 +67,8 @@ const NewCommentCard = ({
     /** Called as the form is dismissed with Cancel, to hand keyboard focus to a control that stays. */
     onDismiss?: () => void;
     path: string;
+    /** The pull request on screen is the last one the host confirmed, and a refresh was refused: nothing is saved from it. */
+    stale?: boolean;
     store: NewCommentStore;
     submitLabel: string;
 }) => {
@@ -108,6 +111,11 @@ const NewCommentCard = ({
                 void store.submit(
                     path,
                     async (body) => {
+                        // A page that may be out of date is not a place to pin the review to a commit, nor to save a line number from.
+                        if (stale) {
+                            return t`This page may be out of date, so the comment was not added. Reload it and try again.`;
+                        }
+
                         // The first comment of a draft fixes its commit, and the host then refuses comments on any other: a comment from an
                         // earlier revision must not become that first comment while the current head is another one.
                         if (commitId !== currentHead && draftCommitId !== commitId) {

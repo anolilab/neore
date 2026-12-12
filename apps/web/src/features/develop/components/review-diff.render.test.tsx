@@ -526,6 +526,24 @@ describe("ReviewDiff: new comments on a retained diff", () => {
         expect(screen.getByRole("button", { name: "Comment on line 2" })).not.toBe(before);
     });
 
+    it("saves nothing, and pins no commit, from a composer that is open when the page goes stale", async () => {
+        saveComment.mockClear();
+
+        const { rerender } = render(<ReviewDiff {...props} headSha={"a".repeat(40)} reviewCommitId={"a".repeat(40)} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        fireEvent.change(screen.getByRole("textbox", { name: "Comment on line 1" }), { target: { value: "typed" } });
+        // A refresh was refused: what is on screen is the last confirmed page.
+        rerender(<ReviewDiff {...props} headSha={"a".repeat(40)} reviewCommitId={"a".repeat(40)} stale />);
+        fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toContain("may be out of date");
+        expect(saveComment).not.toHaveBeenCalled();
+        expect((screen.getByRole("textbox", { name: "Comment on line 1" }) as HTMLTextAreaElement).value).toBe("typed");
+    });
+
     it("does not send an old-side comment written against another base branch, which the host could attach to other code", async () => {
         saveComment.mockClear();
 

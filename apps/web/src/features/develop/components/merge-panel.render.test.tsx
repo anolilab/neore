@@ -64,7 +64,7 @@ const UNKNOWN_METHODS = /does not show which ways of merging/u;
 const NATIVE = { degradation: "none", supported: true };
 const capabilities = { groups: { merge: { auto: NATIVE, now: NATIVE } } } as never;
 
-const ready = (overrides: { autoMergeEnabled?: boolean }) => {
+const ready = (overrides: { autoMergeEnabled?: boolean; methods?: string[] }) => {
     status.current = {
         data: { autoMergeAllowed: true, autoMergeEnabled: false, methods: [], state: "clean", status: "ok", ...overrides },
         isError: false,
@@ -113,22 +113,38 @@ describe("MergePanel with no merge method allowed", () => {
     });
 
     it("closes a confirmation that was open when the page went stale, and does not open it again when it is fresh again", () => {
-        ready({ autoMergeEnabled: true });
+        ready({ methods: ["squash"] });
         autoMerge.mutateAsync.mockClear();
 
         const view = render(panel(false));
 
-        fireEvent.click(screen.getByRole("button", { name: "Turn off auto-merge" }));
-        expect(screen.getByRole("button", { name: "confirm:Turn off" })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Merge when ready" }));
+        expect(screen.getByRole("button", { name: "confirm:Merge when ready" })).toBeTruthy();
 
         // A refresh was refused while the dialog was open.
         view.rerender(panel(true));
 
-        expect(screen.queryByRole("button", { name: "confirm:Turn off" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "confirm:Merge when ready" })).toBeNull();
 
         view.rerender(panel(false));
 
-        expect(screen.queryByRole("button", { name: "confirm:Turn off" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "confirm:Merge when ready" })).toBeNull();
         expect(autoMerge.mutateAsync).not.toHaveBeenCalled();
+    });
+
+    it("still turns auto-merge off while the page is stale, since that only stops a merge", async () => {
+        ready({ autoMergeEnabled: true });
+        autoMerge.mutateAsync.mockClear();
+
+        render(panel(true));
+
+        const off = screen.getByRole("button", { name: "Turn off auto-merge" });
+
+        expect((off as HTMLButtonElement).disabled).toBe(false);
+
+        fireEvent.click(off);
+        fireEvent.click(screen.getByRole("button", { name: "confirm:Turn off" }));
+
+        await vi.waitFor(() => expect(autoMerge.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ enabled: false })));
     });
 });

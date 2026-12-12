@@ -228,7 +228,14 @@ export const getPullRequestCommits = authAction
 /** One page (100) of a pull request's files with their patches; the page asks for the next while `hasMore`. */
 export const getPullRequestFiles = authAction
     .use(rateLimit("sourceControl/read"))
-    .input({ ...vRef, page: v.optional(v.number()) })
+    .input({
+        ...vRef,
+        // The comparison the first page of the read was read at, sent with the later pages: they are checked against it with one read.
+        expected: v.optional(
+            v.object({ baseBranch: v.string().max(MAX_LENGTH.short), baseSha: v.string().max(MAX_LENGTH.short), headSha: v.string().max(MAX_LENGTH.short) }),
+        ),
+        page: v.optional(v.number()),
+    })
     .output(
         v.union(
             v.object({
@@ -244,7 +251,7 @@ export const getPullRequestFiles = authAction
     )
     .action(async ({ args, ctx }) => {
         const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, (request) => readFilesPage(DEVELOP_DRIVER, request, args, args.page ?? 1));
+        const outcome = await readFromHost(DEVELOP_DRIVER, token, (request) => readFilesPage(DEVELOP_DRIVER, request, args, args.page ?? 1, args.expected));
 
         ctx.log.event("source_control.get_files", { status: outcome.status });
 
