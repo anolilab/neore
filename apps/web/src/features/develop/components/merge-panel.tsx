@@ -31,12 +31,15 @@ const MergePanel = ({
     headSha,
     hostLabel,
     requestNoun,
+    stale = false,
 }: {
     address: PullRequestAddress;
     capabilities: HostCapabilityReportInput;
     headSha: string;
     hostLabel: string;
     requestNoun: string;
+    /** The pull request on screen is the last one the host confirmed, and a refresh was refused: it may have been retargeted since, so nothing merges from it. */
+    stale?: boolean;
 }) => {
     const { t } = useLingui();
     const titleId = useId();
@@ -82,7 +85,7 @@ const MergePanel = ({
         unknown: "",
         unstable: t`Checks that are not required are failing.`,
     };
-    const busy = actions.merge.isPending || actions.autoMerge.isPending;
+    const busy = actions.merge.isPending || actions.autoMerge.isPending || stale;
 
     const run = async () => {
         const action = pending;

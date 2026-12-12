@@ -56,7 +56,7 @@ vi.mock("./guide-tab", () => {
 });
 
 vi.mock("./merge-panel", () => {
-    return { default: () => null };
+    return { default: ({ stale }: { stale?: boolean }) => <p>{stale ? "Merge disabled" : "Merge enabled"}</p> };
 });
 
 vi.mock("./pull-request-actions-panel", () => {
@@ -157,5 +157,26 @@ describe("PullRequestView refresh failure", () => {
 
         expect(screen.getByText("Failure notice")).toBeTruthy();
         expect(screen.queryByText("Saved title")).toBeNull();
+    });
+
+    it("disables merging while the page on screen is the last confirmed one and a refresh was refused, since it may have been retargeted", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+
+        const view = renderView();
+
+        expect(screen.getByText("Merge enabled")).toBeTruthy();
+
+        pull.current = { data: { status: "rate_limited" }, isError: false };
+        view.rerender(
+            <PullRequestView
+                host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+                number={7}
+                onTabChange={() => {}}
+                repository="octo/hello"
+                tab={undefined}
+            />,
+        );
+
+        expect(screen.getByText("Merge disabled")).toBeTruthy();
     });
 });
