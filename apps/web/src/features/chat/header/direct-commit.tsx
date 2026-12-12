@@ -132,7 +132,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     </p>
                 )}
                 {paths.length > 0 && (
-                    <ul className="text-muted-foreground max-h-24 overflow-auto font-mono text-xs">
+                    <ul className="text-muted-foreground font-mono text-xs">
                         {paths.map((path) => (
                             <li key={path}>{path}</li>
                         ))}
