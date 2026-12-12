@@ -124,6 +124,8 @@ describe("sub-agents panel", () => {
         // The visible count, and the same text in the status region assistive technology announces.
         expect(screen.getAllByText("2 active")).toHaveLength(2);
         expect(screen.getByRole("status").textContent).toBe("2 active");
+        // The count is what the toggle is described by, so it is read when the toggle is focused.
+        expect(screen.getByRole("button", { name: PANEL_TOGGLE }).getAttribute("aria-describedby")).toBe(screen.getByRole("status").id);
 
         // The nested run is in a list inside its parent's item, so assistive technology hears whose run it is.
         const parent = screen.getAllByRole("listitem")[0]!;
@@ -142,12 +144,35 @@ describe("sub-agents panel", () => {
         expect(screen.queryByRole("button", { name: "Stop Finished" })).toBeNull();
     });
 
-    it("reads the list again once a Stop settles, in case the live update does not arrive", async () => {
-        mount([run({ name: "Live", runId: "live" })]);
+    it("shows the run as stopped once a Stop settles, and moves focus off the Stop button that goes", async () => {
+        let finishStop = () => {};
+        const live = run({ childThreadId: "child-1", name: "Live", runId: "live" });
 
-        fireEvent.click(await screen.findByRole("button", { name: "Stop Live" }));
+        harness.cancel.mockReturnValue(
+            new Promise<void>((resolve) => {
+                finishStop = () => {
+                    // The next read of the list answers with the cancelled run, with no live update pushed.
+                    harness.runs = [{ ...live, state: "cancelled" }];
+                    resolve();
+                };
+            }),
+        );
+        mount([live]);
 
-        await vi.waitFor(() => expect(harness.reads).toBeGreaterThan(1));
+        const stop = await screen.findByRole("button", { name: "Stop Live" });
+
+        stop.focus();
+        fireEvent.click(stop);
+        await vi.waitFor(() => expect(harness.cancel).toHaveBeenCalledTimes(1));
+        await act(async () => {
+            finishStop();
+        });
+
+        expect(await screen.findByText("Stopped")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Stop Live" })).toBeNull();
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).not.toBe(document.body);
+        expect(document.activeElement?.textContent).toContain("Live");
     });
 
     it("keeps Stop focusable and ignores a second press while the stop is pending", async () => {
@@ -158,6 +183,7 @@ describe("sub-agents panel", () => {
 
         stop.focus();
         fireEvent.click(stop);
+        // The mutation's pending state reaches the component on the query client's own batching timer, which act does not flush.
         await vi.waitFor(() => expect(stop.getAttribute("aria-disabled")).toBe("true"));
         fireEvent.click(stop);
 

@@ -14,7 +14,7 @@ import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Bot, ChevronDownIcon, ChevronRightIcon, SquareIcon } from "lucide-react";
 import type { FC } from "react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { useOpenChatClick } from "@/features/chat/split/use-open-chat";
 import type { PanelRow, PanelRun, PanelRunState } from "@/features/sub-agents/lib/panel-rows";
@@ -34,6 +34,8 @@ interface RunLineProps {
 const RunLine: FC<RunLineProps> = ({ onStopped, openChat, rootThreadId, run, statusLabel }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
+    const lineRef = useRef<HTMLDivElement>(null);
+    const stopRef = useRef<HTMLButtonElement>(null);
     const stop = useMutation(
         crpc.sub_agents.functions.cancelRun.mutationOptions({
             onError: (error: unknown) => showError(error instanceof Error ? error : t`Could not stop the sub-agent.`),
@@ -44,7 +46,7 @@ const RunLine: FC<RunLineProps> = ({ onStopped, openChat, rootThreadId, run, sta
     const { childThreadId, name } = run;
 
     return (
-        <div className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
+        <div className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm" ref={lineRef} tabIndex={-1}>
             <Bot aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
             {childThreadId === null ? (
                 <span className="min-w-0 flex-1 truncate">{name}</span>
@@ -85,9 +87,20 @@ const RunLine: FC<RunLineProps> = ({ onStopped, openChat, rootThreadId, run, sta
                     onClick={() => {
                         // Not `disabled`: a disabled button drops keyboard focus, which a failed Stop would then have lost.
                         if (!stop.isPending) {
-                            stop.mutate({ runId: run.runId as Id<"subAgentRuns"> });
+                            stop.mutate(
+                                { runId: run.runId as Id<"subAgentRuns"> },
+                                {
+                                    // The Stop button goes once the run has ended: focus it was holding moves to the run's own line, which reads out its new state.
+                                    onSuccess: () => {
+                                        if (document.activeElement === stopRef.current) {
+                                            lineRef.current?.focus();
+                                        }
+                                    },
+                                },
+                            );
                         }
                     }}
+                    ref={stopRef}
                     size="icon-sm"
                     type="button"
                     variant="ghost"
@@ -173,6 +186,7 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
         <section aria-label={t`Sub-agents`} className={className}>
             <Button
                 aria-controls={isOpen ? listId : undefined}
+                aria-describedby={statusId}
                 aria-expanded={isOpen}
                 className="mb-1 h-7 gap-1 px-2 text-xs"
                 onClick={() => setExpanded(!isOpen)}
