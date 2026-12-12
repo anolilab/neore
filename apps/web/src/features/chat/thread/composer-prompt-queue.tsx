@@ -58,7 +58,7 @@ import type { QueuedChatPrompt } from "@/features/chat/core/stores/prompt-queue-
 import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import type { HeldSend } from "@/features/chat/core/stores/queue-edit-store";
 import { selectThreadEdit, useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store";
-import type { QueuedSteer, SteerWithdrawal } from "@/features/chat/core/utils/prompt-queue";
+import type { QueuedOverrides, QueuedSteer, SteerWithdrawal } from "@/features/chat/core/utils/prompt-queue";
 import { cleanPromptText, decideAutoSend, deliveredSteerItems, takeNextToSend } from "@/features/chat/core/utils/prompt-queue";
 import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
@@ -66,6 +66,7 @@ import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
 
 import { permissionModeSaveKey, usePermissionModeSaving } from "./composer-permission-mode";
+import QueueChipOptions from "./queue-chip-options";
 
 /**
  * Whether the thread's head is being edited in its chip. The drain holds its send then: the send would take the old
@@ -139,7 +140,12 @@ const useSendQueuedPrompt = () => {
                 useChatUIStore.setState({ attachedReferences: prompt.references });
             }
 
-            void sendMessage(prompt.text, prompt.attachments, { draftFrom: prompt.draftFrom });
+            // The model and search mode picked while editing it ride on this send only: the composer's own choice is not changed.
+            void sendMessage(prompt.text, prompt.attachments, {
+                draftFrom: prompt.draftFrom,
+                ...(prompt.model !== undefined && { model: prompt.model }),
+                ...(prompt.searchMode !== undefined && { searchMode: prompt.searchMode }),
+            });
 
             useChatUIStore.setState({ attachedReferences, composerAttachments, composerDraftFrom, composerText });
         },
@@ -493,15 +499,34 @@ const QueueChip: FC<{
     editDraft: string | undefined;
     /** Another message's editor is open: this one's Edit waits for it, so its draft is not replaced. */
     editLocked: boolean;
-    onEdit: (id: string, text: string) => void;
+    /** The model and search mode picked in this chip's open editor; undefined while the message is not being edited. */
+    editOverrides: QueuedOverrides | undefined;
+    onEdit: (id: string, text: string, overrides: QueuedOverrides) => void;
     onEditDraft: (id: string, draft: string) => void;
-    onEditStart: (id: string, text: string) => void;
+    onEditOverrides: (id: string, overrides: QueuedOverrides) => void;
+    onEditStart: (id: string, text: string, overrides: QueuedOverrides) => void;
     onEditStop: (id: string) => void;
     onMove: (id: string, step: -1 | 1) => void;
     onRemove: (id: string) => void;
     position: number;
     prompt: QueuedChatPrompt;
-}> = ({ blockedDown, blockedUp, count, editDraft, editLocked, onEdit, onEditDraft, onEditStart, onEditStop, onMove, onRemove, position, prompt }) => {
+}> = ({
+    blockedDown,
+    blockedUp,
+    count,
+    editDraft,
+    editLocked,
+    editOverrides,
+    onEdit,
+    onEditDraft,
+    onEditOverrides,
+    onEditStart,
+    onEditStop,
+    onMove,
+    onRemove,
+    position,
+    prompt,
+}) => {
     const { t } = useLingui();
     const pending = Boolean(prompt.steer?.pending);
     // A steered message keeps its place in the order the reply reads it, so it cannot be dragged, moved or edited.
@@ -535,7 +560,7 @@ const QueueChip: FC<{
     }, [editing]);
 
     const startEdit = (): void => {
-        onEditStart(prompt.id, prompt.text);
+        onEditStart(prompt.id, prompt.text, { model: prompt.model, searchMode: prompt.searchMode });
     };
 
     const saveEdit = (): void => {
@@ -546,14 +571,14 @@ const QueueChip: FC<{
 
         // The stop comes first: a saved change hands the message a new id, and focus follows the id the message has then.
         onEditStop(prompt.id);
-        onEdit(prompt.id, draft);
+        onEdit(prompt.id, draft, editOverrides ?? {});
     };
 
     return (
         <li
             className={cn(
                 "bg-muted/60 flex max-w-full min-w-0 items-center gap-1.5 border py-0.5 pr-0.5 pl-2.5 text-xs",
-                editing ? "rounded-xl" : "rounded-full",
+                editing ? "flex-wrap rounded-xl" : "rounded-full",
                 isDragging && "opacity-50",
             )}
             data-queue-chip-id={prompt.id}
@@ -609,6 +634,15 @@ const QueueChip: FC<{
                 <span className="max-w-64 truncate" title={prompt.text}>
                     {preview}
                 </span>
+            )}
+            {editing && (
+                <QueueChipOptions
+                    model={editOverrides?.model}
+                    onChange={(overrides) => {
+                        onEditOverrides(prompt.id, overrides);
+                    }}
+                    searchMode={editOverrides?.searchMode}
+                />
             )}
             {attachmentCount > 0 && !editing && (
                 <span className="text-muted-foreground flex items-center gap-0.5">
@@ -967,9 +1001,18 @@ const ComposerPromptQueue: FC = () => {
     });
 
     const handleEditStart = useCallback(
-        (id: string, text: string) => {
+        (id: string, text: string, overrides: QueuedOverrides) => {
             if (threadId) {
-                useQueueEditStore.getState().start(threadId, id, text);
+                useQueueEditStore.getState().start(threadId, id, text, overrides);
+            }
+        },
+        [threadId],
+    );
+
+    const handleEditOverrides = useCallback(
+        (id: string, overrides: QueuedOverrides) => {
+            if (threadId) {
+                useQueueEditStore.getState().setOverrides(threadId, id, overrides);
             }
         },
         [threadId],
@@ -997,7 +1040,7 @@ const ComposerPromptQueue: FC = () => {
     );
 
     const handleEdit = useCallback(
-        (id: string, text: string) => {
+        (id: string, text: string, overrides: QueuedOverrides) => {
             if (!threadId) {
                 return;
             }
@@ -1005,7 +1048,7 @@ const ComposerPromptQueue: FC = () => {
             const store = usePromptQueueStore.getState();
             const index = (store.queues[threadId]?.items ?? []).findIndex((item) => item.id === id);
 
-            store.edit(threadId, id, text);
+            store.edit(threadId, id, text, overrides);
 
             // A changed text is a new item in the same place, with a new id: focus follows it there.
             const after = usePromptQueueStore.getState().queues[threadId]?.items[index];
@@ -1180,9 +1223,11 @@ const ComposerPromptQueue: FC = () => {
                                 count={count}
                                 editDraft={edit?.id === prompt.id ? edit.draft : undefined}
                                 editLocked={edit !== undefined && edit.id !== prompt.id}
+                                editOverrides={edit?.id === prompt.id ? { model: edit.model, searchMode: edit.searchMode } : undefined}
                                 key={prompt.id}
                                 onEdit={handleEdit}
                                 onEditDraft={handleEditDraft}
+                                onEditOverrides={handleEditOverrides}
                                 onEditStart={handleEditStart}
                                 onEditStop={handleEditStop}
                                 onMove={handleMove}

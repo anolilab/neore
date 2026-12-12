@@ -26517,6 +26517,10 @@ msgstr "选择要评测的技能。"
 msgid "Pick a starting point or jump straight into chat."
 msgstr "选择一个起点，或直接开始聊天。"
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Pick a text model for a queued message."
+msgstr "请为排队的消息选择文本模型。"
+
 #: src/features/settings/components/chat/thread-select.tsx
 msgid "Pick a thread"
 msgstr "选择一个对话"

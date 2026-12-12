@@ -46,6 +46,8 @@ export interface ThreadData extends ThreadOwnerState {
     /** Set once a hard delete has started: the chat is going. */
     deletingAt?: number;
     enabledFeatures?: string[];
+    /** Set on a group chat, whose participants answer in turn: no one model runs it. */
+    groupChat?: unknown;
     isTemporary?: boolean;
     language?: string;
     /** Set while the chat has a passcode. A locked read without its proof is a stub that carries no mode. */

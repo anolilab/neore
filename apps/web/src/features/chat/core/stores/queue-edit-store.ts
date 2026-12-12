@@ -1,14 +1,17 @@
 import { create } from "zustand";
 
+import type { QueuedOverrides } from "@/features/chat/core/utils/prompt-queue";
+
 /**
- * The queued message whose text is open for editing in its chip, and the draft typed so far, per thread, and any send
+ * The queued message whose text is open for editing in its chip, and the draft typed so far (with the model and search mode
+ * picked beside it, which Cancel drops with the text), per thread, and any send
  * the queue held because that head was being edited.
  *
  * Kept here, not in the chip, for two reasons: a chip that remounts (the reply ending, a re-key) keeps its unsaved
  * draft, and the queue's drain knows the head's text is open, so it does not send the old text under the editor.
  * Not persisted: a reload drops an unsaved draft, as it drops the composer's own text.
  */
-export interface QueueEdit {
+export interface QueueEdit extends QueuedOverrides {
     draft: string;
     id: string;
 }
@@ -41,8 +44,10 @@ interface QueueEditStore {
     renameHeldSend: (threadId: string, fromId: string, toId: string) => void;
     /** Keeps the draft of the open edit of `id`. */
     setDraft: (threadId: string, id: string, draft: string) => void;
-    /** Opens the edit of `id` with `draft` (the message's current text). Refused while another message's editor is open. */
-    start: (threadId: string, id: string, draft: string) => void;
+    /** Keeps the model and search mode picked in the open edit of `id`: `overrides` replaces both (a field left out follows the composer). */
+    setOverrides: (threadId: string, id: string, overrides: QueuedOverrides) => void;
+    /** Opens the edit of `id` with `draft` (the message's current text) and its current `overrides`. Refused while another message's editor is open. */
+    start: (threadId: string, id: string, draft: string, overrides?: QueuedOverrides) => void;
     /** Stops the edit of `id`, if that is the one open; a stale call for another chip changes nothing. */
     stop: (threadId: string, id: string) => void;
     /** Returns the thread's held send and clears it. */
@@ -86,10 +91,23 @@ export const useQueueEditStore = create<QueueEditStore>()((set, get) => {
                     return state;
                 }
 
-                return { editing: { ...state.editing, [threadId]: { draft, id } } };
+                return { editing: { ...state.editing, [threadId]: { ...state.editing[threadId], draft, id } } };
             });
         },
-        start: (threadId, id, draft) => {
+        setOverrides: (threadId, id, overrides) => {
+            set((state) => {
+                const open = state.editing[threadId];
+
+                if (open?.id !== id) {
+                    return state;
+                }
+
+                const { draft } = open;
+
+                return { editing: { ...state.editing, [threadId]: { ...overrides, draft, id } } };
+            });
+        },
+        start: (threadId, id, draft, overrides) => {
             set((state) => {
                 // One open editor per thread: another chip's unsaved draft is not replaced.
                 const open = state.editing[threadId];
@@ -98,7 +116,7 @@ export const useQueueEditStore = create<QueueEditStore>()((set, get) => {
                     return state;
                 }
 
-                return { editing: { ...state.editing, [threadId]: { draft, id } } };
+                return { editing: { ...state.editing, [threadId]: { ...overrides, draft, id } } };
             });
         },
         stop: (threadId, id) => {

@@ -26517,6 +26517,10 @@ msgstr "評価するスキルを選択してください。"
 msgid "Pick a starting point or jump straight into chat."
 msgstr "出発点を選ぶか、すぐにチャットを始めましょう。"
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Pick a text model for a queued message."
+msgstr "キューのメッセージには、テキストモデルを選んでください。"
+
 #: src/features/settings/components/chat/thread-select.tsx
 msgid "Pick a thread"
 msgstr "スレッドを選択"
