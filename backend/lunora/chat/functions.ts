@@ -3255,13 +3255,16 @@ export const searchThreads = liteAuthQuery
                 })) as PaginationResult<ThreadDoc>;
             }
 
-            // A query that names a pull request (`4127`, `owner/repo#12`, its link) lists the threads linked to it first, on the first page.
-            const linked = paginationOpts.cursor === null ? await threadsLinkedToReference(context, userId, searchQuery) : [];
+            // A query that names a pull request (`4127`, `owner/repo#12`, its link) lists the threads linked to it first, on the first
+            // page; no later page lists them again.
+            const linked = await threadsLinkedToReference(context, userId, searchQuery, organizationId);
             const linkedIds = new Set<string>(linked.map(({ thread }) => thread._id));
             const withLinked = (page: ThreadDoc[]) => [
-                ...linked.map(({ number, repository, thread }) => {
-                    return { ...publicThread(thread), linkedPullRequest: { number, repository } };
-                }),
+                ...(paginationOpts.cursor === null
+                    ? linked.map(({ number, repository, thread }) => {
+                          return { ...publicThread(thread), linkedPullRequest: { number, repository } };
+                      })
+                    : []),
                 ...page.filter((thread) => !linkedIds.has(thread._id)),
             ];
 

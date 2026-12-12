@@ -171,6 +171,34 @@ describe("searchThreads with a pull request reference", () => {
         expect(result.page.map((row: any) => row.title)).toStrictEqual(["Refactor the parser", "Ticket 42 notes"]);
     });
 
+    it("keeps to the workspace the sidebar searches", async () => {
+        const personal = await thread(A, "Personal work");
+        const team = await thread(A, "Team work", { organizationId: "org-1" });
+
+        await link(A, personal, "octo/hello", 8, 1);
+        await link(A, team, "octo/hello", 8, 2);
+
+        const inTeam = await as(A).query(
+            registry.get("chat_functions:searchThreads") as never,
+            {
+                organizationId: "org-1",
+                paginationOpts: { cursor: null, numItems: 20 },
+                searchQuery: "8",
+            } as never,
+        );
+        const inPersonal = await as(A).query(
+            registry.get("chat_functions:searchThreads") as never,
+            {
+                organizationId: null,
+                paginationOpts: { cursor: null, numItems: 20 },
+                searchQuery: "8",
+            } as never,
+        );
+
+        expect((inTeam as any).page.filter((row: any) => row.linkedPullRequest).map((row: any) => row._id)).toStrictEqual([team]);
+        expect((inPersonal as any).page.filter((row: any) => row.linkedPullRequest).map((row: any) => row._id)).toStrictEqual([personal]);
+    });
+
     it("searches titles as before when nothing is linked to the number", async () => {
         const titled = await thread(A, "Ticket 42 notes");
 

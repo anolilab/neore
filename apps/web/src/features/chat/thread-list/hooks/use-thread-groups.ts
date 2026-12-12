@@ -173,14 +173,21 @@ const useThreadGroups = (
         const threadOrdersArray = threadOrders || [];
         const threadOrderMap = new Map<string, number>(threadOrdersArray.map((order: any) => [order._id, order.order]));
 
+        // A search hit linked to the pull request the query names is a row of its own, even a branch or side chat whose parent
+        // the search did not find; it is not listed again under a parent that it did.
+        const linkedRootIds = new Set<string>(
+            isSearching ? threadsToUse.filter((thread: any) => thread.linkedPullRequest).map((thread: any) => thread._id) : [],
+        );
+
         // Find root threads (threads without parent relationships; a side chat is a child, so it is never one)
-        const rootThreads = threadsToUse.filter((thread: any) => !relationshipMap.has(thread._id));
+        const rootThreads = threadsToUse.filter((thread: any) => !relationshipMap.has(thread._id) || linkedRootIds.has(thread._id));
 
         // Build temporary root threads
         const temporaryRootThreads = temporaryThreadsPage.filter((thread: any) => !relationshipMap.has(thread._id));
 
         return {
             childrenMap,
+            linkedRootIds,
             pinnedThreadsSet,
             relationshipMap,
             rootThreads,
@@ -206,7 +213,7 @@ const useThreadGroups = (
             return null;
         }
 
-        const { childrenMap, pinnedThreadsSet, rootThreads, temporaryRootThreads, threadMap, threadOrderMap } = lookupMaps;
+        const { childrenMap, linkedRootIds, pinnedThreadsSet, rootThreads, temporaryRootThreads, threadMap, threadOrderMap } = lookupMaps;
         const userTags = compositeData?.tags;
         // Absent from the stored placeholder copy and from search results: those rows simply show no people.
         const participantsById = new Map((compositeData?.participants ?? []).map((entry) => [entry.threadId, entry]));
@@ -226,6 +233,7 @@ const useThreadGroups = (
             // Find direct children using pre-built map
             const childRelationships = childrenMap.get(threadId) || [];
             const children = childRelationships
+                .filter((rel: MinimalThreadRelationship) => !linkedRootIds.has(rel.threadId))
                 .map((rel: MinimalThreadRelationship) => {
                     const child = buildHierarchy(rel.threadId, depth + 1);
 

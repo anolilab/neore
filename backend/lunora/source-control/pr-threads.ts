@@ -129,6 +129,8 @@ export const threadsLinkedToReference = async (
     ctx: QueryCtx,
     userId: string,
     query: string,
+    /** As the thread list takes it: a workspace, `null` for the personal space, absent for all. */
+    organizationId?: string | null,
 ): Promise<{ number: number; repository: string; thread: Doc<"threads"> }[]> => {
     const reference = parsePullRequestReference(query);
 
@@ -137,6 +139,7 @@ export const threadsLinkedToReference = async (
     }
 
     const { number, repository } = reference;
+    // Newest first in the index too, so a pull request with more links than the read takes still finds its newest threads.
     const rows =
         repository === undefined
             ? await ctx.db
@@ -144,8 +147,14 @@ export const threadsLinkedToReference = async (
                   .withIndex("by_user_and_number", (q) => q.eq("userId", userId).eq("number", number))
                   .order("desc")
                   .take(MAX_LINKS_READ_PER_PULL_REQUEST)
-            : await linksFor(ctx, userId, repository, number);
+            : await ctx.db
+                  .query("pullRequestThreads")
+                  .withIndex("by_user_and_repository_number", (q) => q.eq("userId", userId).eq("repository", repository).eq("number", number))
+                  .order("desc")
+                  .take(MAX_LINKS_READ_PER_PULL_REQUEST);
     const newestFirst = rows.toSorted((a, b) => b.createdAt - a.createdAt);
+    const inWorkspace = (thread: Doc<"threads">): boolean =>
+        organizationId === undefined || (organizationId === null ? thread.organizationId === undefined : thread.organizationId === organizationId);
     const found: { number: number; repository: string; thread: Doc<"threads"> }[] = [];
     const seen = new Set<string>();
 
@@ -162,7 +171,7 @@ export const threadsLinkedToReference = async (
 
         const thread = await ctx.db.get("threads", row.threadId);
 
-        if (thread?.userId === userId && isSearchEligible(thread)) {
+        if (thread?.userId === userId && isSearchEligible(thread) && inWorkspace(thread)) {
             found.push({ number: row.number, repository: row.repository, thread });
         }
     }

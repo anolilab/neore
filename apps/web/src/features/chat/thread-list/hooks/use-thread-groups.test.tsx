@@ -542,3 +542,33 @@ describe("node identity across rebuilds", () => {
         expect(nodesOf(result.current.threadGroups).get("c")?.status).toBe("running");
     });
 });
+
+describe("search hits linked to a pull request", () => {
+    afterEach(() => {
+        composite.relationships = [];
+    });
+
+    it("lists a linked branch first as its own row, even under a parent the search also found, and only once", () => {
+        // `child` is a branch of `parent`; both match, and only `child` is linked to the pull request.
+        composite.relationships = [{ branchPoint: 0, parentThreadId: "parent", threadId: "child" }] as never;
+        const searchResults = {
+            page: [
+                { _creationTime: NOW, _id: "parent", createdAt: NOW, status: "active", title: "Parent 42" },
+                {
+                    _creationTime: NOW,
+                    _id: "child",
+                    createdAt: NOW,
+                    linkedPullRequest: { number: 42, repository: "octo/hello" },
+                    status: "active",
+                    title: "Branch",
+                },
+            ],
+        };
+        const { result } = renderHook(() => useThreadGroups(new Set<GroupType>(), new Set<string>(), "42", "threads", undefined, [], searchResults, undefined));
+        const [group] = result.current.threadGroups;
+
+        expect(group?.threads.map((thread) => thread.threadId)).toStrictEqual(["child", "parent"]);
+        expect(group?.threads[0]?.linkedPullRequest).toStrictEqual({ number: 42, repository: "octo/hello" });
+        expect(group?.threads[1]).toMatchObject({ children: [] });
+    });
+});
