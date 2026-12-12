@@ -165,6 +165,7 @@ const ALWAYS = /always/iu;
 const EDIT_BUTTON = /Edit queued message \d/u;
 const SEND_OR_QUEUE = /^(Send|Queue)$/u;
 const CUT = /too long to show whole/u;
+const TAINTED = /from outside your own words/u;
 const STILL_SHOWS_FAST = /The agent confirmed Deep, but Model still shows Fast/u;
 /** The page's catch-up wait for a confirmed value to show, in `host-options.tsx` (`CATCH_UP_MS`). */
 const CATCH_UP_MS = 15_000;
@@ -2298,6 +2299,17 @@ describe("a permission request from the agent", () => {
         });
 
         expect(await screen.findByText(CUT)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Allow once" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
+    });
+
+    it("says a tainted session's request can only be allowed on the computer and offers only a decline", async () => {
+        mount({
+            ...withRequest(),
+            "acp.remote.getHostPendingPermissions": [{ command: "pnpm test", options: [OPTIONS[1]], requestId: "r1", tainted: true, tool: "Run tests" }],
+        });
+
+        expect(await screen.findByText(TAINTED)).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Allow once" })).toBeNull();
         expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
     });

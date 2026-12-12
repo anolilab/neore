@@ -71,6 +71,9 @@ const inputSessionOf = (input: string): string | undefined => {
     }
 };
 
+/** Whether a session was handed untrusted content: the computer then asks about each of its requests itself and lets no other device allow one. */
+const isTaintedSession = (session: Pick<Doc<"acpSessions">, "taintedBy"> | null): boolean => (session?.taintedBy?.length ?? 0) > 0;
+
 /** The owner's host thread, or null: a stranger's thread, a cloud thread and a missing one read the same. */
 const ownHostThread = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, userId: string): Promise<Doc<"threads"> | null> => {
     const thread = await ctx.db.threads.findFirst({ where: { _id: threadId, userId } });
@@ -90,8 +93,10 @@ const REQUEST_SCAN_CHUNKS = 400;
 /**
  * The permission requests a live host stream is waiting on, as the agent offered them. Only allow-once and
  * reject-once options are listed, in the agent's own order: an "always" option can neither be shown nor sent.
+ * `tainted`: the session was handed untrusted content (`acpSessions.taintedBy`), so no allow is listed for any of its requests: the
+ * computer allows them only in its own window and refuses a remote allow itself (`device-core/src/acp_permission.rs`), and a decline stays.
  */
-const waitingRequests = async (ctx: Pick<QueryCtx, "db">, stream: Doc<"persistentStreams">): Promise<Pending[]> => {
+const waitingRequests = async (ctx: Pick<QueryCtx, "db">, stream: Doc<"persistentStreams">, tainted: boolean): Promise<Pending[]> => {
     const waiting = new Set(stream.hostPendingPermissions);
 
     if (waiting.size === 0) {
@@ -112,10 +117,11 @@ const waitingRequests = async (ctx: Pick<QueryCtx, "db">, stream: Doc<"persisten
 
         found.set(event.requestId, {
             // A request that was cut is declined or answered on the computer, never allowed from here.
-            options: event.options.filter((option) => option.kind === "reject_once" || (option.kind === "allow_once" && !incomplete)),
+            options: event.options.filter((option) => option.kind === "reject_once" || (option.kind === "allow_once" && !incomplete && !tainted)),
             requestId: event.requestId,
             tool: event.tool,
             ...(incomplete && { incomplete: true }),
+            ...(tainted && { tainted: true }),
             ...(event.command !== undefined && { command: event.command }),
             ...(event.folder !== undefined && { folder: event.folder }),
             ...(event.target !== undefined && { target: event.target }),
@@ -1349,7 +1355,7 @@ export const getHostPendingPermissions = authQuery
 
         const stream = await liveHostStream(ctx, args.threadId);
 
-        return stream ? await waitingRequests(ctx, stream) : [];
+        return stream ? await waitingRequests(ctx, stream, isTaintedSession(await sessionOfThread(ctx, args.threadId))) : [];
     });
 
 /**
@@ -1394,9 +1400,10 @@ export const answerHostPermission = authMutation
         }
 
         const stream = await liveHostStream(ctx, args.threadId);
-        const requests = stream ? await waitingRequests(ctx, stream) : [];
-        const request = requests.find((candidate) => candidate.requestId === args.requestId);
         const session = await sessionOfThread(ctx, args.threadId);
+        // A tainted session's requests list no allow, so an allow is refused below as an option the agent did not offer.
+        const requests = stream ? await waitingRequests(ctx, stream, isTaintedSession(session)) : [];
+        const request = requests.find((candidate) => candidate.requestId === args.requestId);
 
         if (!request || !session || session.status === "ended") {
             return { reason: "not_waiting" as const, sent: false };
@@ -1404,7 +1411,10 @@ export const answerHostPermission = authMutation
 
         // Only an option the agent offered, and only allow-once or reject-once: `waitingRequests` lists no other.
         if (request.options.every((option) => option.optionId !== args.optionId)) {
-            throw new LunoraError("BAD_REQUEST", "The agent did not offer that option.");
+            throw new LunoraError(
+                "BAD_REQUEST",
+                request.tainted === true ? "This request can only be allowed on your computer." : "The agent did not offer that option.",
+            );
         }
 
         // One answer per request: a second tap, or the phone and the web at once, finds the first still on its way.

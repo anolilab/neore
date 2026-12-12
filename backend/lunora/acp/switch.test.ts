@@ -799,6 +799,12 @@ describe("what a takeover carries into a command on the computer", () => {
         const { forkedThreadId } = await switchTo(source, hostTarget(device));
         const forked = forkedThreadId as string;
 
+        // The start is signed with it too, so the computer marks the session before any prompt (one typed there included).
+        const [start] = await rows("deviceCalls", { toolName: "acp_start" });
+
+        expect(start?.taintedBy).toEqual(["web"]);
+        expect((JSON.parse(start?.envelope as string) as { taintedBy: string[] }).taintedBy).toEqual(["web"]);
+
         await openStartedSession(device, forked);
         expect((await sendText(forked, "now fix the failing test")).outcome).toBe("sent");
         await finishSentTurn(device, forked);

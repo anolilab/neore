@@ -18,6 +18,7 @@ import { purgeExpiredClaims } from "../lib/claim-once";
 import { FORK_RESERVATION_TTL_MS } from "./lib/constants";
 import { HOST_NOT_UNDER_AUTO } from "./lib/organization-cap";
 import { FORK_FALLBACK_MAX_PAGES } from "./lib/fork-fallback";
+import { queueHostTurn } from "./lib/send-turn";
 import { endHostSessionsOfDevice } from "./lib/revoke";
 import { releaseForkHoldReservation, reserveForkHold } from "./lib/fork-reservation";
 
@@ -179,6 +180,7 @@ let ownerId: string;
 const NOT_APPROVED = /not approved/u;
 const NOT_ONLINE = /not online/u;
 const NOT_OFFERED = /did not offer/u;
+const ONLY_ON_THE_COMPUTER = /only be allowed on your computer/u;
 const NOT_FOUND = /not found/u;
 const ANOTHER_PROJECT = /another project/u;
 const NOT_IN_PROJECT = /not allowed in this project/u;
@@ -7267,6 +7269,66 @@ describe("answerHostPermission", () => {
         expect(cut?.options.map((option: Row) => option.kind)).toEqual(["reject_once"]);
         await expect(answer(threadId, "r2", "r2-allow_once")).rejects.toThrow(NOT_OFFERED);
         await expect(answer(threadId, "r2", "r2-reject_once")).resolves.toEqual({ sent: true });
+    });
+
+    describe("a session that was handed untrusted content", () => {
+        it("keeps the taint a send carried on the session, signs it on later sends, and starts offering a decline alone", async () => {
+            const device = await pairedDevice(ownerId);
+            const threadId = await openSession(device);
+
+            // The turn carries a taint of its own; the session keeps it for the turns after, which carry none.
+            const [opened] = await rows("acpSessions", { threadId });
+
+            expect(opened?.taintedBy).toBeUndefined();
+            await run(
+                async (ctx) =>
+                    await queueHostTurn(
+                        ctx,
+                        { session: opened as never, taintedBy: ["files"], text: "use my skill", threadId: threadId as never, userId: ownerId },
+                        Date.now(),
+                    ),
+            );
+
+            const [session] = await rows("acpSessions", { threadId });
+
+            expect(session?.taintedBy).toEqual(["files"]);
+
+            const [stream] = await rows("persistentStreams", { threadId });
+
+            await run(async (ctx) => await ctx.db.patch("persistentStreams", stream!._id, { status: "completed" }));
+            await sendText(threadId, "and another one");
+
+            const sentCalls = await rows("deviceCalls", { toolName: "acp_send" });
+
+            expect(sentCalls.map((call) => call.taintedBy)).toEqual([["files"], ["files"]]);
+
+            const streams = await rows("persistentStreams", { threadId });
+            const live = streams.find((candidate) => candidate._id !== stream!._id) as Row;
+
+            await addRequest(live._id, 0, "r1");
+
+            const pending = (await as(ownerId).query(remote.getHostPendingPermissions as never, { threadId } as never)) as Row[];
+
+            expect(pending).toHaveLength(1);
+            expect(pending[0]).toMatchObject({ requestId: "r1", tainted: true });
+            expect(pending[0]?.options.map((option: Row) => option.kind)).toEqual(["reject_once"]);
+        });
+
+        it("refuses an allow, queues nothing for it, and still sends a decline", async () => {
+            const { threadId } = await waiting();
+            const [session] = await rows("acpSessions", { threadId });
+
+            await run(async (ctx) => await ctx.db.patch("acpSessions", session!._id, { taintedBy: ["web", "device"] }));
+
+            await expect(answer(threadId, "r1", "r1-allow_once")).rejects.toThrow(ONLY_ON_THE_COMPUTER);
+            expect(await rows("deviceCalls", { toolName: "acp_permission_answer" })).toHaveLength(0);
+
+            await expect(answer(threadId, "r1", "r1-reject_once")).resolves.toEqual({ sent: true });
+
+            const [call] = await rows("deviceCalls", { toolName: "acp_permission_answer" });
+
+            expect(JSON.parse(call?.input as string)).toMatchObject({ optionId: "r1-reject_once", requestId: "r1" });
+        });
     });
 
     it("queues a signed acp_permission_answer for an option the agent offered", async () => {

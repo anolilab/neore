@@ -18,7 +18,7 @@ A coding agent on a paired computer is told the person's own enabled skills and 
 
 ## Taint
 
-A sent skill whose `source.type` is not `editor` (a repository import, an upload, or an `official` row, which is a copy of a marketplace skill) sets `tainted`. This is a flag on the composed result, nothing more: whether and how a send's taint reaches the computer's approval prompts is not wired or verified here. Today the host gate decides on the permission requests the agent submits and never offers "Always allow" for them. The send's wiring (slice 5) must verify that a taint on an `acp_send` is honoured before it relies on it. Skills left out for size do not count. Rule files carry no provenance (the project's owner wrote or imported them), so they never set it.
+A sent skill whose `source.type` is not `editor` (a repository import, an upload, or an `official` row, which is a copy of a marketplace skill) sets `tainted`. This is a flag on the composed result; the send's wiring (slice 5) signs it as `taintedBy` on the `acp_send`. The computer honours a taint on `acp_send` and `acp_start`: it marks the session for as long as the process runs, never answers its permission requests in a batch, and lets no other device allow one (a decline still works), while "Always allow" stays refused for every coding agent. The backend keeps the mark on `acpSessions.taintedBy` (`queueHostTurn` merges each send's taint into it) and offers the web and phone a decline alone for such a session. Detail: `packages/device-core/AGENTS.md`. Skills left out for size do not count. Rule files carry no provenance (the project's owner wrote or imported them), so they never set it.
 
 ## Size
 

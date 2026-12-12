@@ -37116,6 +37116,10 @@ msgstr "Cette session est terminée. Démarrez-en une nouvelle depuis l’applic
 msgid "this session is not open"
 msgstr "cette session n’est pas ouverte"
 
+#: src/features/chat/host/host-composer.tsx
+msgid "This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer."
+msgstr "Cette session a reçu du contenu extérieur à vos propres mots. Vous pouvez refuser cette demande ici ; pour l’autoriser, répondez sur votre ordinateur."
+
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This sheet appears to be empty."
 msgstr "Cette feuille semble vide."

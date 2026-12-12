@@ -145,6 +145,8 @@ interface PendingRequest {
     incomplete?: boolean;
     options: { kind: string; name: string; optionId: string }[];
     requestId: string;
+    /** The session was given content from outside the person's own words: no allow is offered here, only on the computer. */
+    tainted?: boolean;
     target?: string;
     tool: string;
 }
@@ -168,6 +170,11 @@ const PermissionRequestCard: FC<{ busy: boolean; onAnswer: (optionId: string) =>
             {request.incomplete === true && (
                 <p className="mt-1 text-xs text-amber-700 dark:text-amber-300" role="note">
                     {t`This request was too long to show whole. You can decline it here; to allow it, answer on your computer.`}
+                </p>
+            )}
+            {request.tainted === true && (
+                <p className="mt-1 text-xs text-amber-700 dark:text-amber-300" role="note">
+                    {t`This session was given content from outside your own words. You can decline this request here; to allow it, answer on your computer.`}
                 </p>
             )}
             <div className="mt-2 flex gap-2">

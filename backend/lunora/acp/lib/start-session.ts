@@ -67,6 +67,8 @@ export const openHostSession = async (
                 threadId: threadId as string,
             },
             kind: "acp_start",
+            // The computer marks the session at its start, so a prompt typed there before the first send is judged as the session is.
+            taintedBy,
             threadId,
             userId,
         },

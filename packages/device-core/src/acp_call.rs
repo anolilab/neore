@@ -138,6 +138,10 @@ pub struct AcpPrepared {
     pub refusal: Option<String>,
     /// The server's name when the command is for a server.
     pub server: Option<String>,
+    /// What the backend signed as untrusted content the call carries (`taintedBy`); left out when there is none, so
+    /// an untainted call prepares exactly as before. The core has already marked the call's session by it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tainted_by: Vec<String>,
 }
 
 /// Whose secret verifies and signs a call: this computer's pairing, or a server's own.
@@ -222,6 +226,32 @@ impl DeviceState {
             Err(reason) => (None, Some(reason)),
         };
 
+        // The session is marked here, from the call the core itself verified, so no later step can lose it: every
+        // delivery of a call is prepared first (a redelivery of an accepted send, a held send replayed after a
+        // restart, a start), and a session that has been marked stays so. Any signed taint counts, as for a device
+        // tool call: the list is the backend's, and an unknown source is no reason to trust the content.
+        //
+        // A start that loads a saved agent session (`native_session_id`) or forks one (`fork_session_id`) brings back
+        // context this process never saw: the marks live in memory only, so after a restart nothing here can say what
+        // that session was given. It is marked whatever the call signs, the fail-safe for a restored session.
+        match &command {
+            Some(AcpCommand::Send { session_id, .. }) if !call.tainted_by.is_empty() => {
+                self.acp_permissions.mark_tainted(session_id);
+            }
+            Some(AcpCommand::Start {
+                fork_session_id,
+                native_session_id,
+                session_id,
+                ..
+            }) if !call.tainted_by.is_empty()
+                || fork_session_id.is_some()
+                || native_session_id.is_some() =>
+            {
+                self.acp_permissions.mark_tainted(session_id);
+            }
+            _ => {}
+        }
+
         Ok(AcpPrepared {
             call_id: call.call_id,
             command,
@@ -230,6 +260,7 @@ impl DeviceState {
             guidance_epoch,
             refusal,
             server: signer.host.map(|host| host.name),
+            tainted_by: call.tainted_by,
         })
     }
 
@@ -1299,5 +1330,335 @@ mod tests {
 
         assert_eq!(result["status"], "completed");
         assert_eq!(result["callId"], json!(first.call_id));
+    }
+
+    /// A call signed with the given `taintedBy` (any JSON, so a malformed shape can be tried) and its own id.
+    fn tainted_call(tool: &str, input: Value, call_id: &str, tainted_by: Value) -> Signed {
+        envelope::sign_value(
+            &secret(),
+            Domain::Call,
+            &json!({
+                "v": 1, "kind": "call", "callId": call_id, "deviceId": "dev1", "tool": tool,
+                "input": input, "threadId": "t1", "threadTitle": "T", "taintedBy": tainted_by,
+                "issuedAt": 1, "expiresAt": now_ms() + 60_000, "nonce": call_id
+            }),
+        )
+    }
+
+    fn send_to(session: &str) -> Value {
+        json!({ "sessionId": session, "turnId": "u1", "text": "hi" })
+    }
+
+    /// Queues a request with an allow-once and a reject-once option on its own thread, and returns once it shows.
+    fn ask_as(
+        state: &Arc<DeviceState>,
+        session: &str,
+        request_id: &str,
+    ) -> std::thread::JoinHandle<crate::acp_permission::Outcome> {
+        use crate::acp_permission::{OfferedOption, PermissionRequest};
+
+        let shown = state.acp_permissions().len();
+        let waiting = Arc::clone(state);
+        let (session, request_id) = (session.to_owned(), request_id.to_owned());
+        let handle = std::thread::spawn(move || {
+            waiting.acp_permission_ask(PermissionRequest {
+                agent_label: "Claude Code".into(),
+                command: None,
+                details: "{}".into(),
+                details_complete: true,
+                folder: "neore".into(),
+                local_only: false,
+                options: vec![
+                    OfferedOption {
+                        kind: "allow_once".into(),
+                        name: "Yes".into(),
+                        option_id: "y".into(),
+                    },
+                    OfferedOption {
+                        kind: "reject_once".into(),
+                        name: "No".into(),
+                        option_id: "n".into(),
+                    },
+                ],
+                request_id,
+                session_id: session,
+                target: None,
+                terminal: false,
+                tool: "Run tests".into(),
+                tool_kind: "execute".into(),
+            })
+        });
+
+        while state.acp_permissions().len() == shown {
+            std::thread::yield_now();
+        }
+
+        handle
+    }
+
+    fn id_of_session(state: &DeviceState, session: &str) -> u64 {
+        state
+            .acp_permissions()
+            .iter()
+            .find(|view| view.session_id == session)
+            .map(|view| view.id)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_tainted_send_marks_its_session_and_a_later_untainted_send_does_not_clear_it() {
+        let (state, _dir, _) = state("taint-sticky");
+        let state = Arc::new(state);
+        let tainted = tainted_call("acp_send", send_to("s1"), "c1", json!(["files"]));
+        let prepared = state.acp_prepare(&tainted).unwrap();
+
+        assert!(prepared.command.is_some());
+        assert_eq!(prepared.tainted_by, vec!["files".to_owned()]);
+
+        // The next turn of the same session carries no taint of its own.
+        let clean = tainted_call("acp_send", send_to("s1"), "c2", json!([]));
+
+        assert!(state.acp_prepare(&clean).unwrap().command.is_some());
+
+        let first = ask_as(&state, "s1", "r1");
+        let second = ask_as(&state, "s1", "r2");
+        let other = ask_as(&state, "s2", "r3");
+        let view = state.acp_permissions();
+
+        assert!(view
+            .iter()
+            .filter(|pending| pending.session_id == "s1")
+            .all(|pending| !pending.batchable));
+        assert!(view
+            .iter()
+            .filter(|pending| pending.session_id == "s2")
+            .all(|pending| pending.batchable));
+
+        // The two requests of the marked session cannot be approved together, and nothing was answered by trying.
+        let ids: Vec<u64> = view
+            .iter()
+            .filter(|pending| pending.session_id == "s1")
+            .map(|pending| pending.id)
+            .collect();
+
+        assert!(state.acp_permission_answer_batch(&ids).is_err());
+        assert_eq!(state.acp_permissions().len(), 3);
+
+        // The window can still answer each one, one at a time.
+        state
+            .acp_permission_answer(ids[0], "y")
+            .expect("one request, answered in the window");
+        state.acp_permission_decline(ids[1]).unwrap();
+
+        // An untainted session's request still goes through a batch.
+        assert_eq!(
+            state
+                .acp_permission_answer_batch(&[id_of_session(&state, "s2")])
+                .unwrap(),
+            1
+        );
+
+        for waiting in [first, second, other] {
+            waiting.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_session_is_marked_again_by_every_delivery_of_its_call() {
+        let (state, _dir, _) = state("taint-redelivery");
+        let signed = tainted_call("acp_send", send_to("s1"), "c1", json!(["files"]));
+
+        // A redelivery of the same signed call (a lapsed lease, a held send replayed after a restart) prepares it
+        // again, and prepares it the same way.
+        let first = state.acp_prepare(&signed).unwrap();
+        let again = state.acp_prepare(&signed).unwrap();
+
+        assert_eq!(first.tainted_by, again.tainted_by);
+        assert_eq!(first.command, again.command);
+
+        let state = Arc::new(state);
+        let waiting = ask_as(&state, "s1", "r1");
+
+        assert!(!state.acp_permissions()[0].batchable);
+        state
+            .acp_permission_decline(state.acp_permissions()[0].id)
+            .unwrap();
+        waiting.join().unwrap();
+    }
+
+    #[test]
+    fn a_tainted_start_marks_its_session_before_any_send() {
+        let (state, _dir, _) = state("taint-start");
+        let state = Arc::new(state);
+        let prepared = state
+            .acp_prepare(&tainted_call(
+                "acp_start",
+                start_input("claude", "f1"),
+                "c1",
+                json!(["web", "device"]),
+            ))
+            .unwrap();
+
+        assert!(prepared.command.is_some());
+
+        let waiting = ask_as(&state, "s1", "r1");
+
+        assert!(!state.acp_permissions()[0].batchable);
+        state.acp_permission_cancel_session("s1");
+        waiting.join().unwrap();
+    }
+
+    #[test]
+    fn a_start_that_restores_a_saved_or_forked_session_is_marked_whatever_it_signs() {
+        let (state, _dir, _) = state("taint-restored");
+        let state = Arc::new(state);
+
+        for (call_id, key, session) in [
+            ("c1", "nativeSessionId", "s1"),
+            ("c2", "forkSessionId", "s2"),
+        ] {
+            let mut input = start_input("claude", "f1");
+
+            input["sessionId"] = json!(session);
+            input[key] = json!("agent-side-id");
+
+            // Signed with no taint at all: the core cannot know what the restored context holds.
+            let prepared = state
+                .acp_prepare(&tainted_call("acp_start", input, call_id, json!([])))
+                .unwrap();
+
+            assert!(prepared.command.is_some(), "{key}");
+            assert!(prepared.tainted_by.is_empty());
+        }
+
+        let restored = ask_as(&state, "s1", "r1");
+        let forked = ask_as(&state, "s2", "r2");
+        // A fresh start of a third session, with nothing restored and nothing signed, is not marked.
+        let mut fresh = start_input("claude", "f1");
+
+        fresh["sessionId"] = json!("s3");
+        state
+            .acp_prepare(&tainted_call("acp_start", fresh, "c3", json!([])))
+            .unwrap();
+
+        let plain = ask_as(&state, "s3", "r3");
+
+        for pending in state.acp_permissions() {
+            assert_eq!(pending.batchable, pending.session_id == "s3");
+        }
+
+        for session in ["s1", "s2", "s3"] {
+            state.acp_permission_cancel_session(session);
+        }
+
+        for waiting in [restored, forked, plain] {
+            waiting.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_call_the_core_refuses_marks_nothing() {
+        let (state, _dir, _) = state("taint-refused");
+        let state = Arc::new(state);
+        // A start for a pair nobody approved is refused: it never reaches an agent.
+        let prepared = state
+            .acp_prepare(&tainted_call(
+                "acp_start",
+                start_input("other-agent", "f1"),
+                "c1",
+                json!(["files"]),
+            ))
+            .unwrap();
+
+        assert!(prepared.command.is_none());
+
+        let waiting = ask_as(&state, "s1", "r1");
+
+        assert!(state.acp_permissions()[0].batchable);
+        state.acp_permission_cancel_session("s1");
+        waiting.join().unwrap();
+    }
+
+    #[test]
+    fn a_remote_allow_for_a_tainted_session_is_local_only_and_a_remote_decline_still_works() {
+        use crate::acp_permission::{Outcome, LOCAL_ONLY};
+
+        let (state, _dir, _) = state("taint-remote");
+        let state = Arc::new(state);
+
+        state
+            .acp_prepare(&tainted_call(
+                "acp_send",
+                send_to("s1"),
+                "c1",
+                json!(["files"]),
+            ))
+            .unwrap();
+
+        let first = ask_as(&state, "s1", "r1");
+        let second = ask_as(&state, "s1", "r2");
+        let clean = ask_as(&state, "s2", "r3");
+
+        assert_eq!(
+            state
+                .acp_permission_answer_remote("s1", "r1", "y")
+                .unwrap_err(),
+            LOCAL_ONLY
+        );
+        // Nothing was answered by the refusal, and the window shows the same two requests.
+        assert_eq!(state.acp_permissions().len(), 3);
+
+        state.acp_permission_answer_remote("s1", "r1", "n").unwrap();
+        assert_eq!(
+            first.join().unwrap(),
+            Outcome::Selected {
+                option_id: "n".into()
+            }
+        );
+
+        // The window may still allow what is left of that session, once.
+        state
+            .acp_permission_answer(id_of_session(&state, "s1"), "y")
+            .unwrap();
+        assert_eq!(
+            second.join().unwrap(),
+            Outcome::Selected {
+                option_id: "y".into()
+            }
+        );
+
+        // A session that was never marked is allowed from another device, as before.
+        state.acp_permission_answer_remote("s2", "r3", "y").unwrap();
+        assert_eq!(
+            clean.join().unwrap(),
+            Outcome::Selected {
+                option_id: "y".into()
+            }
+        );
+    }
+
+    #[test]
+    fn an_untainted_call_prepares_without_a_taint_key_and_a_malformed_taint_is_refused() {
+        let (state, _dir, _) = state("taint-shape");
+        let prepared = state.acp_prepare(&call("acp_send", send_to("s1"))).unwrap();
+        let shown = serde_json::to_value(&prepared).unwrap();
+
+        // The old shape, byte for byte: no key appears for a call that carries no taint.
+        assert!(shown.get("taintedBy").is_none());
+        assert_eq!(prepared.tainted_by, Vec::<String>::new());
+
+        for bad in [
+            json!("files"),
+            json!({ "files": true }),
+            json!([1]),
+            json!(7),
+        ] {
+            let error = state
+                .acp_prepare(&tainted_call("acp_send", send_to("s1"), "c9", bad))
+                .unwrap_err();
+
+            // A short phrase that names nothing the call held.
+            assert_eq!(error, "the request is malformed");
+        }
     }
 }

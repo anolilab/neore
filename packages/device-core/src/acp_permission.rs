@@ -7,6 +7,11 @@
 //!
 //! These requests are kept apart from the device prompts (`approval.rs`): a device tool call (`shell_run`,
 //! `fs_write`, anything tainted) is decided one call at a time and never joins a batch.
+//!
+//! A session that was handed untrusted content (a signed `acp_send` or `acp_start` with a `taintedBy`, see
+//! [`AcpPermissions::mark_tainted`]) stays marked for as long as this process runs. Its requests are never approved in
+//! a batch, and another device cannot allow one (a decline still works): each is allowed only by a click in this
+//! computer's window, on the request it shows.
 
 use std::collections::HashSet;
 use std::sync::mpsc::{channel, Sender};
@@ -26,6 +31,9 @@ const MAX_BATCH: usize = 50;
 const MAX_WAITING_PER_SESSION: usize = 16;
 const MAX_TEXT: usize = 1000;
 const MAX_DETAILS: usize = 16 * 1024;
+/// Tainted sessions remembered. An id is at most 128 bytes, so this is well under a megabyte. Once it is full every
+/// session counts as tainted, rather than one being forgotten: the mark is sticky, so the safe overflow is "all".
+const MAX_TAINTED_SESSIONS: usize = 4096;
 
 pub const ALLOW_ONCE: &str = "allow_once";
 pub const REJECT_ONCE: &str = "reject_once";
@@ -116,10 +124,26 @@ struct Pending {
     sender: Sender<Outcome>,
 }
 
+/// The sessions that were handed untrusted content. Never shrinks while the process runs: the agent's context keeps
+/// what it was given for the life of the session, and the agent dies with this process.
+#[derive(Default)]
+struct TaintedSessions {
+    full: bool,
+    ids: HashSet<String>,
+}
+
+impl TaintedSessions {
+    fn contains(&self, session_id: &str) -> bool {
+        self.full || self.ids.contains(session_id)
+    }
+}
+
 #[derive(Default)]
 pub struct AcpPermissions {
     next_id: Mutex<u64>,
+    /// Locked after `queue` when both are needed, never before it.
     queue: Mutex<Vec<Pending>>,
+    tainted: Mutex<TaintedSessions>,
 }
 
 /// The options as offered, or none at all when two share an id: the answer names an option by its id, so the
@@ -156,8 +180,12 @@ fn decline_outcome(request: &PermissionRequest) -> Outcome {
         })
 }
 
-fn is_batchable(request: &PermissionRequest) -> bool {
-    request.details_complete && !request.local_only && allow_option(request).is_some()
+/// `tainted`: the request's session was handed untrusted content, so each of its requests is decided on its own.
+fn is_batchable(request: &PermissionRequest, tainted: &TaintedSessions) -> bool {
+    request.details_complete
+        && !request.local_only
+        && allow_option(request).is_some()
+        && !tainted.contains(&request.session_id)
 }
 
 fn answered(pending: &Pending, decision: &'static str) -> Answered {
@@ -178,7 +206,7 @@ pub const ALREADY_ANSWERED: &str = "already_answered";
 pub const DETAILS_INCOMPLETE: &str = "details_incomplete";
 
 /// What a remote "allow" gets for a request only this computer's window may allow: a local-only request that is not a
-/// terminal, or a terminal with no command to show. A decline is accepted.
+/// terminal, a terminal with no command to show, or any request of a tainted session. A decline is accepted.
 pub const LOCAL_ONLY: &str = "local_only";
 
 /// Takes the request at `index` out of the queue and gives the agent the option, if it may be chosen.
@@ -213,6 +241,22 @@ fn limited(text: String, max: usize) -> String {
 }
 
 impl AcpPermissions {
+    /// Remembers that this session was handed untrusted content, for as long as this process runs. Idempotent, and
+    /// never undone by a later call that carries no taint: what the agent was given stays in its context.
+    pub fn mark_tainted(&self, session_id: &str) {
+        let mut tainted = self.tainted.lock().unwrap();
+
+        if tainted.contains(session_id) {
+            return;
+        }
+
+        if tainted.ids.len() >= MAX_TAINTED_SESSIONS {
+            tainted.full = true;
+        } else {
+            tainted.ids.insert(session_id.to_owned());
+        }
+    }
+
     /// Queues a request and blocks until it is answered, cancelled, or `WAIT` passes (which cancels it).
     /// `on_queued` runs once the request is visible, with its id.
     pub fn ask(&self, request: PermissionRequest, on_queued: impl FnOnce(u64)) -> Outcome {
@@ -282,16 +326,17 @@ impl AcpPermissions {
     }
 
     pub fn view(&self) -> Vec<PendingView> {
-        self.queue
-            .lock()
-            .unwrap()
+        let queue = self.queue.lock().unwrap();
+        let tainted = self.tainted.lock().unwrap();
+
+        queue
             .iter()
             .map(|pending| {
                 let request = &pending.request;
 
                 PendingView {
                     agent_label: request.agent_label.clone(),
-                    batchable: is_batchable(request),
+                    batchable: is_batchable(request, &tainted),
                     command: request.command.clone(),
                     details: request.details.clone(),
                     details_complete: request.details_complete,
@@ -365,6 +410,13 @@ impl AcpPermissions {
             return Err(LOCAL_ONLY.into());
         }
 
+        // A session that was handed untrusted content is allowed only in this computer's window, where the person
+        // sees the request itself; another device may still say no. Read live, so a mark set after the request was
+        // queued (a tainted send behind a running turn) counts.
+        if allows && self.tainted.lock().unwrap().contains(&request.session_id) {
+            return Err(LOCAL_ONLY.into());
+        }
+
         answer_at(&mut queue, index, option_id)
     }
 
@@ -395,6 +447,7 @@ impl AcpPermissions {
         }
 
         let mut queue = self.queue.lock().unwrap();
+        let tainted = self.tainted.lock().unwrap();
         let named: Vec<usize> = queue
             .iter()
             .enumerate()
@@ -414,7 +467,7 @@ impl AcpPermissions {
 
             if named
                 .iter()
-                .any(|index| !is_batchable(&queue[*index].request))
+                .any(|index| !is_batchable(&queue[*index].request, &tainted))
             {
                 return Err(
                     "not every request can be approved together; answer them one by one".into(),
@@ -1039,6 +1092,53 @@ mod tests {
 
         permissions.decline(id).unwrap();
         assert_eq!(waiting.join().unwrap(), Outcome::Cancelled);
+    }
+
+    #[test]
+    fn a_mark_set_after_a_request_was_queued_still_keeps_it_out_of_a_batch_and_off_a_remote_allow()
+    {
+        let permissions = Arc::new(AcpPermissions::default());
+        let (first, one) = queue(&permissions, request("s1", "one"));
+        let (second, two) = queue(&permissions, request("s1", "two"));
+
+        assert!(permissions.view().iter().all(|pending| pending.batchable));
+
+        // A tainted send reaches the session while its requests wait.
+        permissions.mark_tainted("s1");
+
+        assert!(permissions.view().iter().all(|pending| !pending.batchable));
+        assert!(permissions.answer_batch(&[first, second]).is_err());
+        assert_eq!(
+            permissions
+                .answer_remote("s1", "req-one", "allow")
+                .unwrap_err(),
+            LOCAL_ONLY
+        );
+        assert!(permissions.answer_remote("s1", "req-one", "reject").is_ok());
+
+        permissions.cancel_session("s1");
+        assert_eq!(one.join().unwrap(), selected("reject"));
+        assert_eq!(two.join().unwrap(), Outcome::Cancelled);
+    }
+
+    #[test]
+    fn a_full_list_of_marks_counts_every_session_as_tainted() {
+        let permissions = Arc::new(AcpPermissions::default());
+
+        for number in 0..MAX_TAINTED_SESSIONS {
+            permissions.mark_tainted(&format!("t{number}"));
+        }
+
+        let (_, waiting) = queue(&permissions, request("never-marked", "x"));
+
+        assert!(permissions.view()[0].batchable);
+
+        permissions.mark_tainted("one-too-many");
+
+        assert!(!permissions.view()[0].batchable);
+
+        permissions.cancel_session("never-marked");
+        waiting.join().unwrap();
     }
 
     #[test]
