@@ -179,4 +179,35 @@ describe("PullRequestView refresh failure", () => {
 
         expect(screen.getByText("Merge disabled")).toBeTruthy();
     });
+
+    it("disables merging when a refresh fails with an error that is not a refusal, as the out-of-date note says", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: true };
+        renderView();
+
+        expect(screen.getByText("Merge disabled")).toBeTruthy();
+    });
+
+    it("does not bring the kept page back when a passing refusal follows a refusal that said access is gone", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+
+        const view = renderView();
+        const again = () =>
+            view.rerender(
+                <PullRequestView
+                    host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+                    number={7}
+                    onTabChange={() => {}}
+                    repository="octo/hello"
+                    tab={undefined}
+                />,
+            );
+
+        pull.current = { data: { status: "forbidden" }, isError: false };
+        again();
+        pull.current = { data: { status: "rate_limited" }, isError: false };
+        again();
+
+        expect(screen.queryByText("Saved title")).toBeNull();
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+    });
 });
