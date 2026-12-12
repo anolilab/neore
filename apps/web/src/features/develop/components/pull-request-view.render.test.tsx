@@ -5,8 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import PullRequestView from "./pull-request-view";
 
-const { pull } = vi.hoisted(() => {
-    return { pull: { current: {} as Record<string, unknown> } };
+const { account, pull } = vi.hoisted(() => {
+    return { account: { current: "user" }, pull: { current: {} as Record<string, unknown> } };
 });
 
 vi.mock("@lingui/core/macro", () => {
@@ -28,7 +28,11 @@ vi.mock("@neore/backend/source-control/capabilities", () => {
 });
 
 vi.mock("../lib/use-develop", () => {
-    return { usePullRequest: () => pull.current };
+    return {
+        codedDenial: (thrown: unknown) => ((thrown as { code?: string } | undefined)?.code === "UNAUTHORIZED" ? "signed_out" : undefined),
+        useDevelopUser: () => account.current,
+        usePullRequest: () => pull.current,
+    };
 });
 
 vi.mock("../lib/use-request-noun", () => {
@@ -92,6 +96,17 @@ const detail = {
 
 const renderView = () =>
     render(
+        <PullRequestView
+            host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+            number={7}
+            onTabChange={() => {}}
+            repository="octo/hello"
+            tab={undefined}
+        />,
+    );
+
+const renderAgain = (view: ReturnType<typeof renderView>) =>
+    view.rerender(
         <PullRequestView
             host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
             number={7}
@@ -191,16 +206,7 @@ describe("PullRequestView refresh failure", () => {
         pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
 
         const view = renderView();
-        const again = () =>
-            view.rerender(
-                <PullRequestView
-                    host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
-                    number={7}
-                    onTabChange={() => {}}
-                    repository="octo/hello"
-                    tab={undefined}
-                />,
-            );
+        const again = () => renderAgain(view);
 
         pull.current = { data: { status: "forbidden" }, isError: false };
         again();
@@ -209,5 +215,48 @@ describe("PullRequestView refresh failure", () => {
 
         expect(screen.queryByText("Saved title")).toBeNull();
         expect(screen.getByText("Failure notice")).toBeTruthy();
+    });
+
+    it("shows nothing of the page, and keeps none, when a read throws because access is gone", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+
+        const view = renderView();
+        const again = () => renderAgain(view);
+
+        // The cached response is still ok, but the refetch threw a denial.
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, error: { code: "UNAUTHORIZED" }, isError: true };
+        again();
+
+        expect(screen.queryByText("Saved title")).toBeNull();
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+
+        // A later passing refusal does not bring the page back.
+        pull.current = { data: { status: "rate_limited" }, isError: false };
+        again();
+
+        expect(screen.queryByText("Saved title")).toBeNull();
+    });
+
+    it("does not show the page another account loaded when a passing refusal answers the new account's read", () => {
+        account.current = "user";
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false };
+
+        const view = renderView();
+
+        account.current = "other";
+        pull.current = { data: { status: "rate_limited" }, isError: false };
+        view.rerender(
+            <PullRequestView
+                host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+                number={7}
+                onTabChange={() => {}}
+                repository="octo/hello"
+                tab={undefined}
+            />,
+        );
+
+        expect(screen.queryByText("Saved title")).toBeNull();
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+        account.current = "user";
     });
 });

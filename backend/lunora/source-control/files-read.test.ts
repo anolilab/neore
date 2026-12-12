@@ -36,4 +36,16 @@ describe("readFilesPage", () => {
     ])("refuses the page when %s happened while the files were read", async (_name, before, after) => {
         await expect(readFilesPage(driverReading(before, after), request, REF, 1)).rejects.toThrow(HostApiError);
     });
+
+    it("reads the comparison once, after the page, when the first page's comparison is given", async () => {
+        const driver = driverReading(at("h1"));
+
+        await expect(readFilesPage(driver, request, REF, 2, at("h1"))).resolves.toEqual({ ...PAGE, comparison: at("h1") });
+        expect(driver.readComparison).toHaveBeenCalledTimes(1);
+        expect(driver.listFiles).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses a later page when the pull request is no longer at the first page's comparison", async () => {
+        await expect(readFilesPage(driverReading(at("h2")), request, REF, 2, at("h1"))).rejects.toThrow(HostApiError);
+    });
 });

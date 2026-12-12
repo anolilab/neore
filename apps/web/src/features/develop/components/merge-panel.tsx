@@ -85,10 +85,11 @@ const MergePanel = ({
         unknown: "",
         unstable: t`Checks that are not required are failing.`,
     };
-    const busy = actions.merge.isPending || actions.autoMerge.isPending || stale;
+    const working = actions.merge.isPending || actions.autoMerge.isPending;
+    const busy = working || stale;
 
     // A confirmation that was open when the page went stale is closed, and is not opened again by a later refresh: it is asked for anew.
-    if (stale && pending !== null) {
+    if (stale && pending !== null && pending !== "autoOff") {
         setPending(null);
     }
 
@@ -99,7 +100,8 @@ const MergePanel = ({
         setFeedback(null);
 
         // The page may have gone stale after the dialog opened (a refresh was refused): what it would merge is not confirmed.
-        if (stale) {
+        // Turning auto-merge off is allowed on a stale page: it only stops a merge, whatever the base is now.
+        if (stale && action !== "autoOff") {
             setFeedback({ kind: "error", text: t`This page may be out of date, so nothing was merged. Reload it and try again.` });
 
             return;
@@ -187,7 +189,7 @@ const MergePanel = ({
                     </Button>
                 )}
                 {canAutoMerge && autoMergeEnabled && (
-                    <Button disabled={busy} onClick={() => setPending("autoOff")} variant="outline">
+                    <Button disabled={working} onClick={() => setPending("autoOff")} variant="outline">
                         {t`Turn off auto-merge`}
                     </Button>
                 )}

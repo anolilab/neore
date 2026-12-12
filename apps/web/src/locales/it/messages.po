@@ -8995,9 +8995,10 @@ msgid "Copy Last Code Block"
 msgstr "Copia l’ultimo blocco di codice"
 
 #. placeholder {0}: check.name
+#. placeholder {1}: check.id
 #: src/features/develop/components/checks-tab.tsx
-msgid "Copy link to {0}"
-msgstr "Copia il link a {0}"
+msgid "Copy link to {0} (run {1})"
+msgstr "Copia il link a {0} (esecuzione {1})"
 
 #. placeholder {0}: shortSha(commit.sha)
 #: src/features/develop/components/commits-tab.tsx
@@ -36447,6 +36448,10 @@ msgstr "Questo commento è stato scritto su una revisione precedente e la tua re
 #: src/features/develop/components/merge-panel.tsx
 msgid "This page may be out of date, so nothing was merged. Reload it and try again."
 msgstr "Questa pagina potrebbe essere obsoleta, quindi non è stato unito nulla. Ricaricala e riprova."
+
+#: src/features/develop/components/new-comment-card.tsx
+msgid "This page may be out of date, so the comment was not added. Reload it and try again."
+msgstr "Questa pagina potrebbe essere obsoleta, quindi il commento non è stato aggiunto. Ricaricala e riprova."
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is still a draft."

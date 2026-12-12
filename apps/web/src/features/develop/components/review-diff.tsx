@@ -184,6 +184,8 @@ interface DiffLineRowProps {
     patchBaseSha: string | undefined;
     path: string;
     reviewCommitId: string | undefined;
+    /** The pull request on screen is stale: nothing is saved from this page. */
+    stale: boolean;
     store: NewCommentStore;
     threads: Thread[] | undefined;
 }
@@ -200,6 +202,7 @@ const DiffLineRow = memo(
         draftCommitId,
         drafts,
         reviewCommitId,
+        stale,
         fileLink,
         hostLabel,
         line,
@@ -260,6 +263,7 @@ const DiffLineRow = memo(
                                     label={t`Comment on line ${target.line}`}
                                     onDismiss={() => (commentButton.current ? commentButton.current.focus() : onLinkFocusLost?.())}
                                     path={path}
+                                    stale={stale}
                                     store={store}
                                     submitLabel={t`Add to review`}
                                 />
@@ -481,6 +485,7 @@ const ReviewDiff = ({
                         patchBaseSha={patchBaseSha}
                         path={path}
                         reviewCommitId={reviewCommitId}
+                        stale={stale}
                         store={store}
                         threads={key === null ? undefined : threadsByLine.get(key)}
                     />
@@ -505,6 +510,7 @@ const ReviewDiff = ({
                             label={t`Comment on line ${strandedComposer.line}`}
                             onDismiss={onLinkFocusLost}
                             path={path}
+                            stale={stale}
                             store={store}
                             submitLabel={t`Add to review`}
                         />

@@ -58,6 +58,13 @@ const { useRefreshPullForOtherGuideHead } = await import("./use-guide");
 
 const address = { number: 1, repository: "a/b" };
 
+/** Lets every promise already queued settle, without a timer. */
+const drain = async () => {
+    for (let turn = 0; turn < 20; turn += 1) {
+        await Promise.resolve();
+    }
+};
+
 describe("useRefreshPullForOtherGuideHead", () => {
     beforeEach(() => {
         state.invalidateQueries = vi.fn(async () => {});
@@ -75,9 +82,7 @@ describe("useRefreshPullForOtherGuideHead", () => {
 
     const settle = async () => {
         await act(async () => {
-            await new Promise((resolve) => {
-                setTimeout(resolve, 0);
-            });
+            await drain();
         });
     };
 
@@ -192,9 +197,7 @@ describe("useRefreshPullForOtherGuideHead", () => {
         view.rerender({ head: "pushed" });
         await act(async () => {
             release.current();
-            await new Promise((resolve) => {
-                setTimeout(resolve, 0);
-            });
+            await drain();
         });
         view.unmount();
         renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "pushed", "main"));

@@ -604,6 +604,7 @@ const FilesTabContent = ({
                                     label={t`Comment on line ${line} of ${path}`}
                                     onDismiss={() => listRoot.current?.focus()}
                                     path={path}
+                                    stale={stale}
                                     store={newCommentStore}
                                     submitLabel={t`Add to review`}
                                 />
