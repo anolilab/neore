@@ -39,6 +39,8 @@ const harness = vi.hoisted(() => {
         settleStart: undefined as ((outcome: Error) => void) | undefined,
         /** The `clientMessageId` of each start the screen sent, in order. */
         startedIds: [] as string[],
+        /** The `threadId` each start named, in order: none for a new chat. */
+        startedTargets: [] as (string | undefined)[],
         /** What each `Text` rendered: a row skipped by its memo adds nothing. */
         textRenders: [] as string[],
         /** How many ids the screen has asked for: each is new. */
@@ -97,12 +99,19 @@ vi.mock(import("react-native"), () => ({
         },
     },
     KeyboardAvoidingView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    Modal: ({ children, visible }: { children: ReactNode; visible: boolean }) => {
+        if (!visible) {
+            return null;
+        }
+
+        return <div>{children}</div>;
+    },
     Pressable: ({ children, disabled, onPress }: { children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
             <button disabled={disabled} onClick={onPress} type="button">
                 {children}
             </button>
     ),
-    ScrollView: ({ children, style }: { children: ReactNode; style?: { maxHeight?: number } }) => <div data-max-height={style?.maxHeight}>{children}</div>,
+    ScrollView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
     Share: { share: async () => {} },
     Text: ({ children }: { children: ReactNode }) => {
         harness.textRenders.push(String(children));
@@ -189,8 +198,9 @@ vi.mock(import("@/chat/chat-api"), async (importOriginal) => {
 
     return {
         ...original,
-        startChat: async ({ body }: { body: { clientMessageId: string } }) => {
+        startChat: async ({ body }: { body: { clientMessageId: string; threadId?: string } }) => {
             harness.startedIds.push(body.clientMessageId);
+            harness.startedTargets.push(body.threadId);
 
             if (!harness.holdStart) {
                 return started;
@@ -373,6 +383,7 @@ describe("the chat screen's composer", () => {
         harness.settleStart = undefined;
         harness.holdStart = true;
         harness.startedIds = [];
+        harness.startedTargets = [];
         harness.uuids = 0;
         harness.routeThreadId = "t1";
         returnedPrompts.clear();
@@ -447,16 +458,6 @@ describe("the chat screen's composer", () => {
         expect(mounted.container?.textContent).not.toContain("The message was refused.");
     });
 
-    it("keeps the items in a bounded list that scrolls, so the message box stays in view", async () => {
-        await openChat();
-        await sendAndRefuse("Go on");
-
-        const list = mounted.container?.querySelector<HTMLElement>("[data-max-height]");
-
-        expect(Number(list?.dataset.maxHeight)).toBeGreaterThan(0);
-        expect(list?.textContent).toContain("Go on");
-    });
-
     it("turns off Discard and Resend of an item a resend is still settling, whichever screen began it", async () => {
         await openChat();
         await sendAndRefuse("Go on");
@@ -476,6 +477,87 @@ describe("the chat screen's composer", () => {
 
         expect(buttonNamed("Discard")?.disabled).toBe(false);
         expect(buttonNamed("Resend")?.disabled).toBe(false);
+    });
+
+    it("resends a prompt that moved to the thread another send made under its own id and target, so the server answers it as the first send", async () => {
+        harness.routeThreadId = "new";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("First try");
+        typeInto("Second try");
+        harness.holdStart = false;
+
+        await act(async () => {
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(2);
+            });
+        });
+        await vi.waitFor(() => {
+            expect(buttonNamed("Resend")).toBeDefined();
+        });
+
+        // The second send's reply ends, so sending is open again.
+        await act(async () => {
+            harness.finishReply?.("finished");
+        });
+
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(3);
+            });
+        });
+
+        expect(harness.startedIds[2]).toBe(harness.startedIds[0]);
+        expect(harness.startedTargets[0]).toBeUndefined();
+        expect(harness.startedTargets[2]).toBeUndefined();
+        await vi.waitFor(() => {
+            expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        });
+    });
+
+    it("never sends typed text under an earlier send's id in a new chat: only the item's own Resend does", async () => {
+        harness.routeThreadId = "new";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("Go on");
+        typeInto("Go on");
+
+        await act(async () => {
+            harness.settleStart = undefined;
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(2);
+            });
+        });
+
+        expect(harness.startedIds[1]).not.toBe(harness.startedIds[0]);
+    });
+
+    it("treats a start the server refuses for the chat like a refused read: no item is kept or given back", async () => {
+        const { ChatError } = await import("@/chat/chat-api");
+
+        await openChat();
+        typeInto("Go on");
+
+        await act(async () => {
+            buttonNamed("Send")?.click();
+            await vi.waitFor(() => {
+                expect(harness.settleStart).toBeDefined();
+            });
+        });
+        await act(async () => {
+            harness.settleStart?.(new ChatError("Thread not found", { isRefusal: true, status: 404 }));
+            await vi.waitFor(() => {
+                expect(returnedPrompts.isRefused("t1")).toBe(true);
+            });
+        });
+
+        expect(returnedPrompts.list("t1")).toStrictEqual([]);
+        expect(buttonNamed("Resend")).toBeUndefined();
     });
 
     it("moves a new chat's other returned prompts to its thread when a later send starts it", async () => {

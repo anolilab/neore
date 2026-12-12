@@ -538,6 +538,20 @@ describe("/chat/start with clientMessageId", () => {
         expect(await countRows("messages")).toBe(1);
     });
 
+    it("answers a resend of a saved send with its first ids after the claim window, and saves nothing again", async () => {
+        const first = await send({ clientMessageId: "old-send", threadId });
+
+        // Past the day a client's retries were first expected in: the app may still hold the prompt in memory.
+        vi.setSystemTime(Date.now() + CHAT_START_CLAIM_TTL_MS + 60_000);
+
+        const second = await send({ clientMessageId: "old-send", threadId });
+
+        expect(second.status).toBe(200);
+        expect(second.json).toMatchObject({ duplicate: true, messageId: first.json.messageId, threadId });
+        expect(await countRows("messages")).toBe(1);
+        expect(state.charges).toBe(1);
+    });
+
     it("runs a resumed send on the model its first try saved its prompt with, though the thread's agent changed since", async () => {
         const OTHER_MODEL = "anthropic/claude-haiku-4.5";
 

@@ -40,6 +40,13 @@ export const CHAT_START_SCOPE = "chat-start";
 /** A day: covers any client's retries of one send, and the cron purge removes the row after. */
 export const CHAT_START_CLAIM_TTL_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * How long the claim of a send that SAVED its prompt lives (from its save, and from a takeover): a client may keep the id of
+ * a send whose answer it lost for as long as the app runs, and a resend after the first day must still be answered with the
+ * saved ids, never saved again. A send with nothing saved keeps the day above: it holds no message to duplicate.
+ */
+export const CHAT_START_SAVED_TTL_MS = 365 * 24 * 60 * 60 * 1000;
+
 /** How long a send may take from its claim to its save before a retry counts it as dead and takes the claim over. */
 export const CHAT_START_LEASE_MS = 2 * 60 * 1000;
 
@@ -246,7 +253,10 @@ export const claimChatStart = internalMutation
         if (existing && isSaved(record)) {
             // A new fence: the dead sender's goal or stream, if it ever comes, finds the claim moved and refuses. A new day
             // with it, so a takeover late in the first one still finds its claim when it makes the goal and the stream.
-            await patchRow(ctx.db, "idempotencyClaims", existing, { claimedAt: ctx.now, expiresAt: ctx.now + CHAT_START_CLAIM_TTL_MS });
+            await patchRow(ctx.db, "idempotencyClaims", existing, {
+                claimedAt: ctx.now,
+                expiresAt: Math.max(existing.expiresAt, ctx.now + CHAT_START_CLAIM_TTL_MS),
+            });
 
             return {
                 claim: { claimedAt: ctx.now, key },
@@ -336,7 +346,10 @@ export const recordStartSaved = async (
 ): Promise<void> => {
     const { existing, record } = await heldClaim(ctx, claim);
 
-    await patchRow(ctx.db, "idempotencyClaims", existing, { result: JSON.stringify({ ...record, ...saved } satisfies StartRecord) });
+    await patchRow(ctx.db, "idempotencyClaims", existing, {
+        expiresAt: Math.max(existing.expiresAt, Date.now() + CHAT_START_SAVED_TTL_MS),
+        result: JSON.stringify({ ...record, ...saved } satisfies StartRecord),
+    });
 };
 
 /**

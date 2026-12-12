@@ -14,7 +14,7 @@ import { fetchAccessToken } from "@/auth/grant";
 import { secureGrantStore } from "@/auth/secure-store";
 import { BrowserLink } from "@/browser/browser-link";
 import type { StartedChat } from "@/chat/chat-api";
-import { ChatError, startChat } from "@/chat/chat-api";
+import { ChatError, isThreadRefusal, startChat } from "@/chat/chat-api";
 import { ChatComposer } from "@/chat/chat-composer";
 import type { ChatHistory, HistoryGap, HistoryPage } from "@/chat/chat-history";
 import {
@@ -73,7 +73,7 @@ const rowKey = (row: Row): string => row.id;
 const NEW_THREAD = "new";
 
 /** A new chat's screen moves to the chat its start opened, unless the send was stopped meanwhile (sign-out, leaving, a refusal). */
-const shouldMoveRoute = (routeThreadId: string, signal: AbortSignal): boolean => routeThreadId === NEW_THREAD && !signal.aborted;
+const shouldMoveRoute = (routeThreadId: string, startedThreadId: string, signal: AbortSignal): boolean => routeThreadId !== startedThreadId && !signal.aborted;
 const REFUSED_MESSAGE = "This chat is locked or no longer available.";
 const SHARE_FAILED_MESSAGE = "The message could not be shared. Try again.";
 const AWAIT_REPLY_MESSAGE = "Wait for the last reply to finish before sending another.";
@@ -398,6 +398,7 @@ const Chat = () => {
                 }
                 case "rows": {
                     isRefused.current = false;
+                    returnedPrompts.allow(id);
                     hasLiveRows.current = true;
 
                     // Older rows on screen stay (loaded ones, and the saved ones the cache painted); a hole below the
@@ -554,6 +555,7 @@ const Chat = () => {
         isAborted,
         prompt,
         stage,
+        target,
     }: {
         chat: string;
         clientMessageId: string;
@@ -564,6 +566,8 @@ const Chat = () => {
         isAborted: boolean;
         prompt: string;
         stage: SendStage;
+        /** The thread the request named: none for a new chat. */
+        target: string | undefined;
     }) => {
         if (failedSendOutcome(stage) === "accepted") {
             return;
@@ -572,9 +576,9 @@ const Chat = () => {
         writeRows((current) => withoutUnsentRows(current, [ids.user, ids.assistant]));
 
         // The chat was refused while this send ran: its prompt is not given back into a chat that cannot take it.
-        if (isRefused.current) {
+        if (isRefused.current || returnedPrompts.isRefused(chat)) {
             if (held) {
-                returnedPrompts.remove(chat, held.id);
+                returnedPrompts.remove(held.id);
             }
 
             return;
@@ -583,9 +587,9 @@ const Chat = () => {
         const kept = { clientMessageId: shouldKeepClientMessageId(failure) ? clientMessageId : null, reason: failedSendMessage(failure, stage, isAborted) };
 
         if (held) {
-            returnedPrompts.update(chat, held.id, kept);
+            returnedPrompts.update(held.id, kept);
         } else {
-            returnedPrompts.add(chat, { ...kept, prompt });
+            returnedPrompts.add(chat, { ...kept, prompt, ...target !== undefined && { threadId: target } });
         }
     };
 
@@ -628,7 +632,7 @@ const Chat = () => {
         writeRows((current) => finishRow(current, userId));
 
         // A send stopped meanwhile (sign-out, leaving, a refusal) keeps its result but moves no route.
-        if (shouldMoveRoute(routeThreadId, controller.signal)) {
+        if (shouldMoveRoute(routeThreadId, started.threadId, controller.signal)) {
             router.setParams({ threadId: started.threadId });
         }
     };
@@ -650,7 +654,11 @@ const Chat = () => {
         }
 
         // Sending the text of a returned prompt is a resend of it, under its id, so the server saves it once.
-        const resent = from ?? returnedPrompts.withPrompt(chatKey, prompt);
+        // Typed text is a resend only in a chat that exists, and of an item that named it: two new chats never share a send.
+        const typed = threadId === undefined ? undefined : returnedPrompts.withPrompt(chatKey, prompt);
+        const resent = from ?? (typed?.threadId === threadId ? typed : undefined);
+        // The target the send names: a resent item keeps its own, whichever chat it is shown in now.
+        const target = resent === undefined ? threadId : resent.threadId;
         const controller = new AbortController();
         // The account that sends: the offer below is its, even if another account is signed in by the time it lands.
         const sender = accountId;
@@ -710,7 +718,7 @@ const Chat = () => {
                     progress.stage = "requested";
 
                     return await startChat({
-                        body: { clientMessageId, model: DEFAULT_CHAT_MODEL, prompt, threadId },
+                        body: { clientMessageId, model: DEFAULT_CHAT_MODEL, prompt, threadId: target },
                         fetch,
                         gatewayUrl: config.gatewayUrl,
                         jwt,
@@ -725,7 +733,7 @@ const Chat = () => {
 
             // The start answered, so the server has the message: a resent prompt is done, even if the screen was left meanwhile.
             if (resent) {
-                returnedPrompts.remove(chatKey, resent.id);
+                returnedPrompts.remove(resent.id);
             }
 
             if (isStoppedAfterStart({ controller, ids: { assistant: assistantId, user: userId }, sendSession })) {
@@ -831,6 +839,14 @@ const Chat = () => {
                 return;
             }
 
+            // The server will not take a start into this chat: the cleanup of a refused read, not a prompt to resend.
+            if (target !== undefined && isThreadRefusal(error_)) {
+                writeRows((current) => withoutUnsentRows(current, [userId, assistantId]));
+                showRefused(target);
+
+                return;
+            }
+
             settleFailedSend({
                 chat: chatKey,
                 clientMessageId,
@@ -840,7 +856,13 @@ const Chat = () => {
                 isAborted: controller.signal.aborted,
                 prompt,
                 stage: progress.stage,
+                target,
             });
+
+            // The failure is on the item, which a screen reader does not reach by itself: say where it is.
+            if (!controller.signal.aborted && failedSendOutcome(progress.stage) !== "accepted") {
+                AccessibilityInfo.announceForAccessibility("Message not sent. Resend or discard it above the message box.");
+            }
 
             // A failure that kept its prompt says why on the item; the notice is for one that has no item (the reply failed).
             if (!controller.signal.aborted && failedSendOutcome(progress.stage) === "accepted") {
@@ -980,7 +1002,7 @@ const Chat = () => {
                 <ReturnedPromptList
                     isResendBlocked={isSendBlocked}
                     items={returned}
-                    onDiscard={(id) => returnedPrompts.remove(chatKey, id)}
+                    onDiscard={(id) => returnedPrompts.remove(id)}
                     onResend={(item) => send(item)}
                     resending={resending}
                 />

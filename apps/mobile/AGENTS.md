@@ -45,7 +45,7 @@
     scrolls, so the message box stays in view. An item being resent is marked in the shared store (`setResending`), so its
     Discard and Resend are off in every screen until it settles. A new chat's items follow it to its thread id (`move`).
     A send stopped before any try went out says so, not "may have been sent". A chat the server refuses forgets its
-    items (`forget`), and a send settling after the refusal gives none back. An item's text opens in full when pressed.
+    items (`forget`), and a send settling after the refusal gives none back. An item shows three lines of its text and opens all of it in a read-only, scrolling view (`View full message`).
   - A send stopped before its first try sends nothing; sign-out ends the mint epoch before its first await (`runSignOut`).
   - Sign-out stops every send still retrying (`sendSessions`), clears the returned prompts, and sends stay closed until
     the next sign-in (a send begun mid-teardown is stopped at once). A stopped send moves no route, leaves its retry

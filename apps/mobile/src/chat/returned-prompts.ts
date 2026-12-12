@@ -11,26 +11,38 @@ export interface ReturnedPrompt {
     prompt: string;
     /** Why the send failed, and whether it may have reached the server. */
     reason: string;
+
+    /**
+     * The thread the failed request named, `undefined` for a new chat. A resend names the same one, whichever chat the item is
+     * shown in by then: the server binds the id to that target, and answers the first send's ids when it saved.
+     */
+    threadId?: string;
 }
 
 export interface ReturnedPrompts {
     /** Adds an item to the end of the chat's list, and returns its id. */
     add: (chat: string, item: Omit<ReturnedPrompt, "id">) => string;
+    /** Lets a chat the server refused hold items again: an authorized read of it succeeded. */
+    allow: (chat: string) => void;
     /** Drops every item: sign-out. */
     clear: () => void;
     /** Drops a chat's items: the server refused the chat, so none of them can be resent. */
     forget: (chat: string) => void;
+    /** Whether the server refused the chat and nothing has read it since: no item is kept for it. */
+    isRefused: (chat: string) => boolean;
     /** The chat's items, oldest first. The same array until the chat's items change. */
     list: (chat: string) => ReadonlyArray<ReturnedPrompt>;
     /** Moves a chat's items to the end of another chat's list: a new chat that got its server thread id. */
     move: (from: string, to: string) => void;
-    remove: (chat: string, id: string) => void;
+    /** Drops an item wherever it is now (a new chat's items move), or does nothing when it is gone. */
+    remove: (id: string) => void;
     /** The ids of the items a resend is still settling, in any screen. The same set until it changes. */
     resending: () => ReadonlySet<string>;
     /** Marks an item as being resent, or settled: its Discard and Resend are off in every screen meanwhile. */
     setResending: (id: string, isResending: boolean) => void;
     subscribe: (listener: () => void) => () => void;
-    update: (chat: string, id: string, patch: Partial<Omit<ReturnedPrompt, "id">>) => void;
+    /** Changes an item wherever it is now, or does nothing when it is gone: it is never put back. */
+    update: (id: string, patch: Partial<Omit<ReturnedPrompt, "id">>) => void;
     /** The item holding exactly this prompt, when exactly one does: sending that text is a resend of it. */
     withPrompt: (chat: string, prompt: string) => ReturnedPrompt | undefined;
 }
@@ -45,6 +57,7 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
     const chats = new Map<string, ReadonlyArray<ReturnedPrompt>>();
     const listeners = new Set<() => void>();
     let counter = 0;
+    const refused = new Set<string>();
     let resendingIds: ReadonlySet<string> = new Set();
 
     const notify = (): void => {
@@ -53,6 +66,15 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
         }
     };
     const itemsOf = (chat: string): ReadonlyArray<ReturnedPrompt> => chats.get(chat) ?? NONE;
+    const chatOf = (id: string): string | undefined => {
+        for (const [chat, items] of chats) {
+            if (items.some((item) => item.id === id)) {
+                return chat;
+            }
+        }
+
+        return undefined;
+    };
     const replace = (chat: string, items: ReadonlyArray<ReturnedPrompt>): void => {
         if (items.length === 0) {
             chats.delete(chat);
@@ -73,14 +95,20 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
 
             return id;
         },
+        allow: (chat) => {
+            refused.delete(chat);
+        },
         clear: () => {
             chats.clear();
+            refused.clear();
             resendingIds = new Set();
             notify();
         },
         forget: (chat) => {
+            refused.add(chat);
             replace(chat, []);
         },
+        isRefused: (chat) => refused.has(chat),
         list: itemsOf,
         move: (from, to) => {
             const items = itemsOf(from);
@@ -92,8 +120,12 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
             chats.delete(from);
             replace(to, [...itemsOf(to), ...items]);
         },
-        remove: (chat, id) => {
-            replace(chat, itemsOf(chat).filter((item) => item.id !== id));
+        remove: (id) => {
+            const chat = chatOf(id);
+
+            if (chat !== undefined) {
+                replace(chat, itemsOf(chat).filter((item) => item.id !== id));
+            }
         },
         resending: () => resendingIds,
         setResending: (id, isResending) => {
@@ -119,7 +151,13 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
                 listeners.delete(listener);
             };
         },
-        update: (chat, id, patch) => {
+        update: (id, patch) => {
+            const chat = chatOf(id);
+
+            if (chat === undefined) {
+                return;
+            }
+
             replace(
                 chat,
                 itemsOf(chat).map((item) => {

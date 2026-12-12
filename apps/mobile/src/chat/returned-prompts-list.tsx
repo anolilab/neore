@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 
 import type { ReturnedPrompt } from "./returned-prompts";
 
@@ -16,21 +16,42 @@ interface ReturnedPromptListProps {
 /** The most the list takes of the screen, so the message box stays in view with the keyboard open; it scrolls past this. */
 const MAX_LIST_HEIGHT = 200;
 
-/** A prompt, three lines of it until it is pressed: the full text is what Resend sends and Discard removes. */
+/**
+ * A prompt as three lines, and a button that opens all of it in a read-only view of its own, which scrolls and follows the
+ * system text size. Opening it changes nothing of the item, and it has no Resend or Discard.
+ */
 const PromptText = ({ prompt }: { prompt: string }) => {
     const [isOpen, setIsOpen] = useState(false);
+    const close = () => setIsOpen(false);
 
     return (
-        <Pressable
-            accessibilityHint={isOpen ? "Shows less of this message." : "Shows the whole message."}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: isOpen }}
-            onPress={() => setIsOpen((open) => !open)}
-        >
-            <Text numberOfLines={isOpen ? undefined : 3} style={{ fontWeight: "600" }}>
+        <View style={{ gap: 4 }}>
+            <Text numberOfLines={3} style={{ fontWeight: "600" }}>
                 {prompt}
             </Text>
-        </Pressable>
+            <Pressable
+                accessibilityHint="Opens the whole message to read. Nothing is sent."
+                accessibilityRole="button"
+                onPress={() => setIsOpen(true)}
+                style={{ alignItems: "center", alignSelf: "flex-start", justifyContent: "center", minHeight: 44, minWidth: 44 }}
+            >
+                <Text style={{ textDecorationLine: "underline" }}>View full message</Text>
+            </Pressable>
+            <Modal animationType="slide" onRequestClose={close} visible={isOpen}>
+                <View style={{ flex: 1, gap: 12, padding: 16, paddingTop: 48 }}>
+                    <ScrollView accessibilityLabel="Full message" style={{ flex: 1 }}>
+                        <Text selectable>{prompt}</Text>
+                    </ScrollView>
+                    <Pressable
+                        accessibilityRole="button"
+                        onPress={close}
+                        style={{ alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44 }}
+                    >
+                        <Text style={{ fontWeight: "600" }}>Close</Text>
+                    </Pressable>
+                </View>
+            </Modal>
+        </View>
     );
 };
 

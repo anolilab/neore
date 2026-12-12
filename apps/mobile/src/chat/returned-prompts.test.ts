@@ -73,7 +73,7 @@ describe(createReturnedPrompts, () => {
         const firstId = store.add("t1", { clientMessageId: "a", prompt: "first", reason: "x" });
 
         store.add("t1", { clientMessageId: "b", prompt: "second", reason: "x" });
-        store.update("t1", firstId, { clientMessageId: null, reason: "y" });
+        store.update(firstId, { clientMessageId: null, reason: "y" });
 
         expect(store.list("t1")).toStrictEqual([
             { clientMessageId: null, id: firstId, prompt: "first", reason: "y" },
@@ -86,11 +86,41 @@ describe(createReturnedPrompts, () => {
         const firstId = store.add("t1", { clientMessageId: "a", prompt: "first", reason: "x" });
         const secondId = store.add("t1", { clientMessageId: "b", prompt: "second", reason: "x" });
 
-        store.remove("t1", firstId);
+        store.remove(firstId);
         expect(store.list("t1").map((item) => item.id)).toStrictEqual([secondId]);
 
-        store.remove("t1", secondId);
+        store.remove(secondId);
         expect(store.list("t1")).toStrictEqual([]);
+    });
+
+    it("settles an item by its id after it moved to another chat, and never puts back one that is gone", () => {
+        const store = createReturnedPrompts();
+        const id = store.add("new", { clientMessageId: "a", prompt: "first", reason: "x" });
+
+        store.move("new", "t1");
+        store.update(id, { reason: "later" });
+        expect(store.list("t1")[0]?.reason).toBe("later");
+
+        store.remove(id);
+        store.update(id, { reason: "again" });
+        store.remove(id);
+        expect(store.list("t1")).toStrictEqual([]);
+        expect(store.list("new")).toStrictEqual([]);
+    });
+
+    it("remembers a refused chat until it is allowed again", () => {
+        const store = createReturnedPrompts();
+
+        store.add("t1", { clientMessageId: "a", prompt: "first", reason: "x" });
+        store.forget("t1");
+        expect(store.isRefused("t1")).toBe(true);
+
+        store.allow("t1");
+        expect(store.isRefused("t1")).toBe(false);
+
+        store.forget("t1");
+        store.clear();
+        expect(store.isRefused("t1")).toBe(false);
     });
 
     it("forgets one chat's items and leaves the others", () => {

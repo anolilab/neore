@@ -36,13 +36,23 @@ export class ChatError extends Error {
      */
     public readonly isRefusal: boolean;
 
-    public constructor(message: string, options: { code?: string; isRefusal?: boolean } = {}) {
+    /** The HTTP status of the answer, when there was one. */
+    public readonly status: number | undefined;
+
+    public constructor(message: string, options: { code?: string; isRefusal?: boolean; status?: number } = {}) {
         super(message);
         this.name = "ChatError";
         this.code = options.code;
         this.isRefusal = options.isRefusal ?? false;
+        this.status = options.status;
     }
 }
+
+/** The thread code of a locked chat, lower-cased as `ChatError.code` holds it. */
+const THREAD_LOCKED_CODE = "thread_locked";
+
+/** A start into an existing chat the server will not take: it is gone, no longer shared (404) or locked. A rate limit is neither. */
+export const isThreadRefusal = (error: unknown): boolean => error instanceof ChatError && (error.status === 404 || error.code === THREAD_LOCKED_CODE);
 
 /** The send's first try is still being saved: the same send, sent again shortly, gets its ids. */
 export const isStartInProgress = (error: unknown): boolean => error instanceof ChatError && error.code === START_IN_PROGRESS_CODE;
@@ -108,13 +118,18 @@ export const startChat = async (input: { body: StartChatBody; fetch: Fetch; gate
                 // A body that is not JSON keeps the status-based message.
             }
 
-            const { code, message } = errorDetails(body);
+            const details = errorDetails(body);
+            // A locked chat answers `{ code: "THREAD_LOCKED", error: "<sentence>" }`: the code is its own field.
+            const bodyCode = (body as { code?: unknown }).code;
+            const code = details.code ?? (isErrorCode(bodyCode) ? bodyCode.toLowerCase() : undefined);
+            const { message } = details;
 
             // A 5xx can come after the backend saved the prompt (a failed stream setup, a lost relay), and a 409
             // `chat_start_in_progress` is the first try still saving it: neither is a refusal.
             throw new ChatError(message ?? `Could not send (${response.status}).`, {
                 ...code !== undefined && { code },
                 isRefusal: response.status < 500 && code !== START_IN_PROGRESS_CODE,
+                status: response.status,
             });
         }
 
