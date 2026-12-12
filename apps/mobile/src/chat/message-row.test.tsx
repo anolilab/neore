@@ -13,19 +13,15 @@ const textRenders: string[] = [];
 
 // The native primitives as plain DOM elements; `Text` records what it rendered, so a skipped row shows as no entry.
 // eslint-disable-next-line no-restricted-syntax -- react-native's primitives cannot load in Node; there is nothing to inject
-vi.mock(
-    import("react-native"),
-    () =>
-        ({
-            Pressable: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
-            Text: ({ children }: { children: ReactNode }) => {
-                textRenders.push(String(children));
+vi.mock(import("react-native"), () => ({
+    Pressable: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
+    Text: ({ children }: { children: ReactNode }) => {
+        textRenders.push(String(children));
 
-                return <span>{children}</span>;
-            },
-            View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-        }) as never,
-);
+        return <span>{children}</span>;
+    },
+    View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+} as never));
 
 const row = (id: string, text: string): ShownRow => {
     return { createdAt: 0, id, role: "assistant", shareText: text, status: "local", syncedAt: 0, text, threadId: "t", updatedAt: 0 };

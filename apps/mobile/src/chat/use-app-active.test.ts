@@ -15,26 +15,22 @@ const appState = vi.hoisted(() => {
 
 // The app state is a native module that cannot load in Node; this one counts the native listeners installed.
 // eslint-disable-next-line no-restricted-syntax -- react-native cannot load in Node; there is nothing to inject into the hook
-vi.mock(
-    import("react-native"),
-    () =>
-        ({
-            AppState: {
-                addEventListener: (_event: string, listener: () => void) => {
-                    appState.listeners.push(listener);
+vi.mock(import("react-native"), () => ({
+    AppState: {
+        addEventListener: (_event: string, listener: () => void) => {
+            appState.listeners.push(listener);
 
-                    return {
-                        remove: () => {
-                            appState.removed += 1;
-                        },
-                    };
+            return {
+                remove: () => {
+                    appState.removed += 1;
                 },
-                get currentState() {
-                    return appState.state;
-                },
-            },
-        }) as never,
-);
+            };
+        },
+        get currentState() {
+            return appState.state;
+        },
+    },
+} as never));
 
 describe(subscribeToAppState, () => {
     it("installs one native listener for any number of chats, passes each change to all, and removes it with the last", () => {

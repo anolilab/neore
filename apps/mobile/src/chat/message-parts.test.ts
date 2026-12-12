@@ -29,22 +29,11 @@ describe("message parts", () => {
     });
 
     it("joins adjacent text parts with a space, as the server does", () => {
-        expect(
-            shareTextOf([
-                { text: "Hello", type: "text" },
-                { text: "world", type: "text" },
-            ]),
-        ).toBe("Hello world");
+        expect(shareTextOf([{ text: "Hello", type: "text" }, { text: "world", type: "text" }])).toBe("Hello world");
     });
 
     it("skips an empty text part", () => {
-        expect(
-            shareTextOf([
-                { text: "first", type: "text" },
-                { text: "", type: "text" },
-                { text: "second", type: "text" },
-            ]),
-        ).toBe("first second");
+        expect(shareTextOf([{ text: "first", type: "text" }, { text: "", type: "text" }, { text: "second", type: "text" }])).toBe("first second");
     });
 
     it("labels a mixed message by the text it shares, not by its attachment label", () => {

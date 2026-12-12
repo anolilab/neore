@@ -56,8 +56,7 @@ const EMPTY: ChatHistory<HistoryRow> = { olderCursor: undefined, rows: [] };
 const newest = (history: ChatHistory<HistoryRow>, olderCursor: string, rows: HistoryRow[]) => withNewestPage(history, { olderCursor, rows });
 
 /** A chat just opened on the newest page `rows`: it fills to as many rows as a chat opens with. */
-const opening = (history: ChatHistory<HistoryRow>, olderCursor: string, rows: HistoryRow[]) =>
-    withFillTarget(newest(history, olderCursor, rows), OPEN_FILL_ROWS);
+const opening = (history: ChatHistory<HistoryRow>, olderCursor: string, rows: HistoryRow[]) => withFillTarget(newest(history, olderCursor, rows), OPEN_FILL_ROWS);
 
 describe("a chat opened and filled", () => {
     it("fills to as many rows as it opened with before, and keeps the cursor below the oldest row through the next read", async () => {
@@ -157,11 +156,7 @@ describe("another branch of the chat", () => {
     });
 
     it("drops every kept row when the fill reaches the start of the chat without meeting them", () => {
-        const history: ChatHistory<HistoryRow> = {
-            gap: { anchorId: "b1", cursor: "start", keptCursor: null },
-            olderCursor: undefined,
-            rows: [...run(1, 5, "a"), ...run(1, 5, "b")],
-        };
+        const history: ChatHistory<HistoryRow> = { gap: { anchorId: "b1", cursor: "start", keptCursor: null }, olderCursor: undefined, rows: [...run(1, 5, "a"), ...run(1, 5, "b")] };
 
         const next = withOlderPage(history, { olderCursor: null, rows: [] }, "start");
 
@@ -426,13 +421,9 @@ describe(createFillRunner, () => {
 
         expect(checks).toStrictEqual([true]);
 
-        const second = runner.request({
-            fill: async (_key, check) => {
-                checks.push(check());
-            },
-            isCurrent: () => true,
-            key: "t2",
-        });
+        const second = runner.request({ fill: async (_key, check) => {
+            checks.push(check());
+        }, isCurrent: () => true, key: "t2" });
 
         release?.();
         await Promise.all([first, second]);
@@ -517,11 +508,7 @@ describe("a chat opened on saved rows", () => {
 describe("an older page that shares only some of the kept rows", () => {
     it("keeps the page's rows older than the first kept row it shares, and the kept rows older still below a hole", () => {
         // The screen keeps saved rows A and B below a hole; the next page holds X, B and Y.
-        const history: ChatHistory<HistoryRow> = {
-            gap: { anchorId: "r1", cursor: "r1", keptCursor: undefined },
-            olderCursor: undefined,
-            rows: [row("A"), row("B"), row("r1")],
-        };
+        const history: ChatHistory<HistoryRow> = { gap: { anchorId: "r1", cursor: "r1", keptCursor: undefined }, olderCursor: undefined, rows: [row("A"), row("B"), row("r1")] };
 
         const next = withOlderPage(history, { olderCursor: "X", rows: [row("X"), row("B"), row("Y")] }, "r1");
 
@@ -612,10 +599,7 @@ describe("any split of a chat into pages", () => {
 
                 const shownSet = new Set(shownIds);
 
-                expect(
-                    [...confirmed].filter((id) => !shownSet.has(id)),
-                    `seed ${seed}: a confirmed row lost`,
-                ).toStrictEqual([]);
+                expect([...confirmed].filter((id) => !shownSet.has(id)), `seed ${seed}: a confirmed row lost`).toStrictEqual([]);
 
                 const newestRunIds = ids(newestRun(screen.history));
 
@@ -655,17 +639,11 @@ describe("any split of a chat into pages", () => {
                 const onScreen = new Set(ids(screen.history.rows));
                 const page = fetchFrom(Number(cursor));
 
-                expect(
-                    ids(page.rows).filter((id) => runIds.has(id)),
-                    `seed ${seed}: a row of the run read again`,
-                ).toStrictEqual([]);
+                expect(ids(page.rows).filter((id) => runIds.has(id)), `seed ${seed}: a row of the run read again`).toStrictEqual([]);
 
                 const shownAgain = ids(page.rows).filter((id) => onScreen.has(id));
 
-                expect(
-                    shownAgain.filter((id) => readAgain.has(id)),
-                    `seed ${seed}: a row on screen read again twice`,
-                ).toStrictEqual([]);
+                expect(shownAgain.filter((id) => readAgain.has(id)), `seed ${seed}: a row on screen read again twice`).toStrictEqual([]);
 
                 for (const id of shownAgain) {
                     readAgain.add(id);
@@ -784,9 +762,7 @@ describe("saved rows the server no longer holds", () => {
 
                 return { olderCursor: from === 0 ? null : String(from), rows: onServer.slice(from, before).map((id) => made(id)) };
             };
-            const cached = ids(run(cacheFrom, last))
-                .filter(() => random(5) !== 0)
-                .map((id) => made(id));
+            const cached = ids(run(cacheFrom, last)).filter(() => random(5) !== 0).map((id) => made(id));
             const { read, screen, update } = screenOf({ olderCursor: undefined, rows: cached });
             const asked: number[] = [];
             const fetchOlder = async (cursor: string) => {
@@ -812,10 +788,7 @@ describe("saved rows the server no longer holds", () => {
             const lowest = Math.min(...asked);
 
             expect(lowest, `seed ${seed}: read to ${String(lowest)}, needed ${String(needed)}`).toBeGreaterThanOrEqual(Math.max(1, needed - 25));
-            expect(
-                ids(screen.history.rows).filter((id) => deleted.has(id)),
-                `seed ${seed}: deleted rows left on screen`,
-            ).toStrictEqual([]);
+            expect(ids(screen.history.rows).filter((id) => deleted.has(id)), `seed ${seed}: deleted rows left on screen`).toStrictEqual([]);
         }
     }, 60_000);
 });
