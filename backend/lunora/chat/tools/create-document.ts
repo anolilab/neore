@@ -37,7 +37,7 @@ Document kinds:
 
 Always provide a descriptive title. For code documents, always specify the programming language.
 
-Code documents in "html", "svg", "jsx" or "tsx" get a live preview. For a React component the user should see rendered, use language "jsx" or "tsx": ONE self-contained file whose default export (or a component named App) is the component to render. It may import only react, react-dom, lucide-react, recharts, framer-motion and clsx — no relative imports, no CSS files; style with Tailwind utility classes, which work in the preview. A page can let the user answer from it: calling window.neore.reply(text) puts that text (up to 2000 characters, plain text) in the user's message box for them to read and send; it never sends it.`,
+Code documents in "html", "svg", "jsx" or "tsx" get a live preview. For a React component the user should see rendered, use language "jsx" or "tsx": ONE self-contained file whose default export (or a component named App) is the component to render. It may import only react, react-dom, lucide-react, recharts, framer-motion and clsx — no relative imports, no CSS files; style with Tailwind utility classes, which work in the preview. A page can let the user answer from it: calling window.neore.reply(text) puts that text (up to 2000 characters, plain text) in the user's message box for them to read and send; it never sends it. Call it from a button's click handler, not a form's submit: the preview blocks form submission.`,
     execute: async (context, input) => {
         const { content, kind, language, title } = input;
 

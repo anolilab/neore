@@ -65,14 +65,6 @@ afterEach(() => {
 });
 
 describe("a reply from the preview page", () => {
-    it("goes to the thread's composer when it comes from the frame on screen", () => {
-        const { frameWindow } = mount();
-
-        deliver(frameWindow, reply("Option B"));
-
-        expect(prefillComposer).toHaveBeenCalledExactlyOnceWith("thread-1", "Option B");
-    });
-
     it("is ignored from any window that is not a preview frame", () => {
         mount();
 

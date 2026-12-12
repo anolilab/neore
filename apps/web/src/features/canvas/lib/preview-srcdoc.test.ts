@@ -57,8 +57,10 @@ describe(buildPreviewSrcdoc, () => {
     it("gives the page neore.reply, which posts a reply message to the parent", () => {
         const bridge = parse(buildPreviewSrcdoc("<p>x</p>", "html")).head.querySelector("script")?.textContent ?? "";
         const posted: unknown[] = [];
-        const postMessage = (message: unknown): void => {
+        const targets: unknown[] = [];
+        const postMessage = (message: unknown, target?: string): void => {
             posted.push(message);
+            targets.push(target);
         };
         const frame = {
             addEventListener: () => undefined,
@@ -77,6 +79,19 @@ describe(buildPreviewSrcdoc, () => {
         reply(7);
 
         expect(posted).toStrictEqual([{ source: PREVIEW_MESSAGE_SOURCE, text: "Option B", type: "reply" }]);
+        // The frame's own origin is opaque, so only "*" reaches the app window.
+        expect(targets).toStrictEqual(["*"]);
+    });
+
+    it("gives no neore.reply to a page opened on its own, which has no parent to answer to", () => {
+        const bridge = parse(buildPreviewSrcdoc("<p>x</p>", "html")).head.querySelector("script")?.textContent ?? "";
+        const frame: Record<string, unknown> = { addEventListener: () => undefined, console: { error: () => undefined, warn: () => undefined } };
+
+        // Its parent is itself, as in a top-level window.
+        // eslint-disable-next-line sonarjs/code-eval -- the bridge is a script for another window; it is run here against fakes
+        new Function("window", "parent", "console", "addEventListener", bridge)(frame, frame, frame.console, frame.addEventListener);
+
+        expect(frame.neore).toBeUndefined();
     });
 
     it("leaves the artifact content untouched", () => {

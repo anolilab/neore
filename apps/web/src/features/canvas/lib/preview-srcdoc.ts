@@ -124,14 +124,17 @@ const BRIDGE_SCRIPT = `(function () {
   addEventListener("securitypolicyviolation", function (event) {
     send("warn", ["Blocked by preview policy (" + event.effectiveDirective + "):", event.blockedURI || "inline"]);
   });
-  window.neore = Object.freeze({
-    reply: function (text) {
-      if (typeof text !== "string") return;
-      try {
-        parent.postMessage({ source: SOURCE, type: "reply", text: text }, "*");
-      } catch (e) {}
-    }
-  });
+  // Opened on its own (a new tab) the page has no parent to answer to, so it gets no reply function to offer a control for.
+  if (parent !== window) {
+    window.neore = Object.freeze({
+      reply: function (text) {
+        if (typeof text !== "string") return;
+        try {
+          parent.postMessage({ source: SOURCE, type: "reply", text: text }, "*");
+        } catch (e) {}
+      }
+    });
+  }
 })();`;
 
 const SVG_FRAME_STYLE = "<style>html,body{margin:0;height:100%}body{display:grid;place-items:center}body>svg{max-width:100%;max-height:100vh}</style>";
