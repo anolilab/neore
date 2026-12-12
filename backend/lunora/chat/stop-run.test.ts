@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
-import { addChunk } from "./streaming/persistent/library";
+import { addChunk, finishStoppedReply } from "./streaming/persistent/library";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -131,6 +131,21 @@ describe("stopRun", () => {
         await expect(stopAs(OWNER, { streamId: first, threadId })).resolves.toStrictEqual({ stopped: true });
         expect(await fieldOf(first, "status")).toBe("done");
         expect(await fieldOf(second, "status")).toBe("streaming");
+        expect(await fieldOf(threadId, "status")).toBe("running");
+
+        // The stopped run settling leaves the thread running for the other.
+        await run(
+            async (context) =>
+                await context.runMutation(finishStoppedReply, {
+                    continuation: false,
+                    order: 1,
+                    pendingReasoning: "",
+                    pendingText: "",
+                    promptMessageId: "m1",
+                    streamId: first,
+                }),
+        );
+
         expect(await fieldOf(threadId, "status")).toBe("running");
     });
 

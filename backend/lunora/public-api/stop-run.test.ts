@@ -60,6 +60,14 @@ describe("POST /threads/{threadId}/runs/{streamId}/stop", () => {
         expect(runMutation).not.toHaveBeenCalled();
     });
 
+    it("answers a shard the key can no longer reach as not found", async () => {
+        const { input: request } = input({ _id: "t1", status: "running", userId: "owner" });
+
+        request.ctx.runMutation.mockRejectedValueOnce(Object.assign(new Error("Shard access forbidden"), { code: "FORBIDDEN_SHARD" }));
+
+        await expect(stopRoute?.handler(request as never)).rejects.toMatchObject({ code: "not_found" });
+    });
+
     it("refuses a host-run thread and stops nothing", async () => {
         const { input: request, runMutation } = input({ _id: "t1", runner: "host", status: "running", userId: "owner" });
 

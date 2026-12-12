@@ -583,7 +583,10 @@ export const finishStoppedReply = internalMutation
             messageId = saved.messages[0]?._id as Id<"messages"> | undefined;
         }
 
-        await patchThread(ctx.db, threadId, { status: "active", updatedAt: ctx.now });
+        // Another reply still running keeps the thread running: a stop by run id can leave one.
+        if (!(await hasLiveStream(ctx, threadId))) {
+            await patchThread(ctx.db, threadId, { status: "active", updatedAt: ctx.now });
+        }
 
         return { stopped: true, ...(messageId !== undefined && { messageId }) };
     });
