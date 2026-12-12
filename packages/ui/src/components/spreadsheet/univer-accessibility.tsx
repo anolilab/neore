@@ -59,8 +59,11 @@ const repairControls = (root: HTMLElement): void => {
         header.setAttribute("role", "group");
         header.setAttribute("aria-label", TOOLBAR_LABEL);
     }
+};
 
-    // The notification region is an unnamed live region; naming it clashes with other landmarks.
+// Univer's notification region carries the same name as the app's own toaster, and two landmarks with one name are an
+// axe violation. It stays an unnamed live region.
+const repairNotificationRegion = (root: HTMLElement): void => {
     for (const region of root.querySelectorAll<HTMLElement>('section[aria-live="polite"][aria-label^="Notifications"]')) {
         region.removeAttribute("aria-label");
     }
@@ -82,6 +85,7 @@ const repairCanvasTabIndex = (root: HTMLElement): void => {
 export const observeUniverAccessibility = (root: HTMLElement): (() => void) => {
     repairControls(root);
     repairCanvasTabIndex(root);
+    repairNotificationRegion(root);
 
     let frame: number | null = null;
 
@@ -89,6 +93,8 @@ export const observeUniverAccessibility = (root: HTMLElement): (() => void) => {
         // Not deferred to the frame: a canvas inserted with tabindex="1" is reset in the same task, so nothing that runs
         // in a later task (axe, a focus change) ever sees it. A frame can be late or, in a hidden iframe, never come.
         repairCanvasTabIndex(root);
+        // Also at once: Univer mounts its toaster after the sheet, and a late frame would leave its duplicate name for axe.
+        repairNotificationRegion(root);
 
         if (frame !== null) {
             return;
