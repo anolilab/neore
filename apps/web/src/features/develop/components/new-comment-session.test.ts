@@ -58,6 +58,16 @@ describe("createNewCommentStore", () => {
         expect(store.get(PATH)).toMatchObject({ line: 3, sha: "a".repeat(40), text: "unsaved thought" });
     });
 
+    it("moves an open comment with typed text to the line that was clicked, and keeps the text", () => {
+        const store = createNewCommentStore();
+
+        store.open(PATH, "a".repeat(40), "main", "new", 3, "+kept");
+        store.change(PATH, "unsaved thought");
+        expect(store.open(PATH, "a".repeat(40), "main", "old", 9, "-other")).toBe(true);
+
+        expect(store.get(PATH)).toMatchObject({ line: 9, lineText: "-other", side: "old", text: "unsaved thought" });
+    });
+
     it("opens a new editor on the same coordinate when the open one is kept apart or on another comparison", () => {
         const store = createNewCommentStore();
 

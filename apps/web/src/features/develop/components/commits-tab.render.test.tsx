@@ -26,18 +26,20 @@ vi.mock("@lingui/core/macro", () => {
 });
 
 const { read } = vi.hoisted(() => {
-    return { read: { pages: undefined as unknown[] | undefined } };
+    return { read: { error: undefined as unknown, pages: undefined as unknown[] | undefined } };
 });
 
 vi.mock("../lib/use-develop", () => {
     return {
+        codedDenial: (thrown: unknown) => ((thrown as { code?: string } | undefined)?.code === "UNAUTHORIZED" ? "signed_out" : undefined),
         usePullRequestCommits: () => {
             return {
                 data: {
                     pages: read.pages ?? [{ commits: [{ authorName: "Ada", committedAt: 0, message: "Fix it\n\nBody", sha: SHA }], status: "ok" }],
                 },
+                error: read.error,
                 hasNextPage: false,
-                isError: false,
+                isError: read.error !== undefined,
                 isFetching: false,
                 isPending: false,
                 refetch: vi.fn(),
@@ -134,6 +136,20 @@ describe("CommitsTab copy link", () => {
             expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
         } finally {
             read.pages = undefined;
+        }
+    });
+
+    it("shows the sign-in notice, and no commit row or copy action, when a later page threw that the session expired", () => {
+        read.error = { code: "UNAUTHORIZED" };
+
+        try {
+            renderTab();
+
+            expect(screen.getByText("Your session has expired")).toBeTruthy();
+            expect(screen.queryByRole("button", COPY_COMMIT)).toBeNull();
+            expect(screen.queryByText("Fix it")).toBeNull();
+        } finally {
+            read.error = undefined;
         }
     });
 });

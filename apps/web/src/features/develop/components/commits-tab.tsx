@@ -8,7 +8,7 @@ import { Skeleton } from "@neore/ui/components/skeleton";
 import { commitUrl } from "../lib/deep-links";
 import { commitSubject, shortSha } from "../lib/format";
 import type { PullRequestAddress } from "../lib/use-develop";
-import { usePullRequestCommits } from "../lib/use-develop";
+import { codedDenial, usePullRequestCommits } from "../lib/use-develop";
 import CopyLinkButton from "./copy-link-button";
 import FailureNotice from "./failure-notice";
 
@@ -47,7 +47,7 @@ const CommitsTab = ({
     }
 
     const pages = commits.data?.pages ?? [];
-    const failure = pages.find((page) => page.status !== "ok")?.status ?? (commits.isError ? "host_error" : undefined);
+    const failure = pages.find((page) => page.status !== "ok")?.status ?? (commits.isError ? (codedDenial(commits.error) ?? "host_error") : undefined);
     // A refusal that says access is gone leaves no commit on screen to act on, whichever page it came on.
     const denied = failure !== undefined && DENIED.has(failure);
     const listed = denied ? [] : pages.flatMap((page) => (page.status === "ok" ? page.commits : []));

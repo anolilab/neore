@@ -854,6 +854,24 @@ describe("usePullRequestFiles", () => {
         other.close();
     });
 
+    it("purges what a client cached of Develop when another tab ends the grant while no view is mounted, so a remount does not show it", async () => {
+        const { usePullRequest } = await import("./use-develop");
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const view = renderHook(() => usePullRequest(undefined), { wrapper });
+
+        client.setQueryData(["develop", "user", "pull", address], { status: "ok" });
+        view.unmount();
+
+        const other = new BroadcastChannel("neore-develop-grant");
+
+        act(() => {
+            other.postMessage({ from: "another-tab" });
+        });
+        await waitFor(() => expect(client.getQueryData(["develop", "user", "pull", address])).toBeUndefined());
+        other.close();
+    });
+
     it("asks once more for a list the host reported at another comparison, so a pull request that went back to the key's own is current again", async () => {
         getFiles.mockReset();
         getFiles

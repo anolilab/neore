@@ -134,7 +134,7 @@ export const createNewCommentStore = () => {
                 focusWanted.set(path, control);
             }
         },
-        /** Opens a comment on a line of a file's diff: the same line again keeps what was typed, another line starts a new one. */
+        /** Opens a comment on a line of a file's diff: the same line again keeps what was typed, another line takes the typed text along, so a click never discards it. */
         open: (path: string, sha: string, base: string, side: DiffSide, line: number, lineText: string, baseSha?: string): boolean => {
             const current = sessions.get(path);
 
@@ -158,7 +158,20 @@ export const createNewCommentStore = () => {
 
             focusWanted.set(path, "textarea");
             lastToken += 1;
-            publish(path, { base, baseSha, detached: false, error: null, line, lineText, path, pending: false, sha, side, text: "", token: lastToken });
+            publish(path, {
+                base,
+                baseSha,
+                detached: false,
+                error: null,
+                line,
+                lineText,
+                path,
+                pending: false,
+                sha,
+                side,
+                text: onDisplayed ? current.text : "",
+                token: lastToken,
+            });
 
             return true;
         },

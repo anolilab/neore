@@ -503,12 +503,13 @@ const toFile = (value: unknown): PullRequestFile | undefined => {
     };
 };
 
-const pullIdentitySchema = z.object({ base: z.object({ ref: z.string(), sha: z.string() }), head: z.object({ sha: z.string() }) });
+const pullIdentitySchema = z.object({ base: z.object({ ref: z.string(), sha: z.string().optional() }), head: z.object({ sha: z.string() }) });
 
 const readComparison = async (request: HostRequest, ref: PullRequestRef): Promise<PullComparison> => {
     const pull = parse(pullIdentitySchema, await readJson(await request(`${repoPath(ref)}/pulls/${ref.number}`)));
 
-    return { baseBranch: pull.base.ref, baseSha: pull.base.sha, headSha: pull.head.sha };
+    // A host that names no base commit leaves it empty: the lists still read, but no base commit is verified for them.
+    return { baseBranch: pull.base.ref, baseSha: pull.base.sha ?? "", headSha: pull.head.sha };
 };
 
 const listFiles = async (request: HostRequest, ref: PullRequestRef, page: number): Promise<FilePage> => {

@@ -1,6 +1,7 @@
 import { api } from "@neore/backend/api";
 import type { InboxSection } from "@neore/backend/source-control/types";
 import { LIVE_META_KEY } from "@neore/client-runtime";
+import type { QueryClient } from "@tanstack/react-query";
 import { keepPreviousData, skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
@@ -42,9 +43,31 @@ export const useDevelopHost = () => {
     return useQuery({ ...READ, ...options, enabled: userId !== undefined, queryKey: [DEVELOP_QUERY_ROOT, userId, "host"], staleTime: 5 * MINUTE_MS });
 };
 
+/**
+ * The query clients that have held Develop reads. The router keeps a client and its cache after a view unmounts, so a grant another tab
+ * ends is purged from each of them, mounted view or not. Weak, so a client that is gone is not kept alive.
+ */
+const watchedClients = new Set<WeakRef<QueryClient>>();
+const watchedSet = new WeakSet<QueryClient>();
+
+/** Starts holding the client's Develop reads to the grant for as long as the client lives, and listens for another tab ending it. */
+const useWatchedClient = (queryClient: QueryClient): void => {
+    useEffect(() => {
+        // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration, hoisted; it opens the channel on first use
+        channel();
+
+        if (!watchedSet.has(queryClient)) {
+            watchedSet.add(queryClient);
+            watchedClients.add(new WeakRef(queryClient));
+        }
+    }, [queryClient]);
+};
+
 export const useInbox = (section: InboxSection | undefined) => {
     const getInbox = useAction(api.source_control.functions.getInbox);
     const userId = useDevelopUser();
+
+    useWatchedClient(useQueryClient());
 
     return useInfiniteQuery({
         ...READ,
@@ -63,20 +86,7 @@ export const usePullRequest = (address: PullRequestAddress | undefined) => {
     const userId = useDevelopUser();
     const options = createLunoraActionQueryOptions(client, api.source_control.functions.getPullRequest, address as PullRequestAddress);
 
-    // Another tab ended the grant: what this tab cached of Develop goes, so a later plain failure cannot show it again.
-    useEffect(() => {
-        // eslint-disable-next-line @typescript-eslint/no-use-before-define -- the set is declared with the grant it belongs to, and read when a tab message arrives
-        remotePurges.add(purgeDevelopCache);
-
-        function purgeDevelopCache() {
-            queryClient.removeQueries({ queryKey: [DEVELOP_QUERY_ROOT] });
-        }
-
-        return () => {
-            // eslint-disable-next-line @typescript-eslint/no-use-before-define -- as above
-            remotePurges.delete(purgeDevelopCache);
-        };
-    }, [queryClient]);
+    useWatchedClient(queryClient);
 
     return useQuery({
         ...READ,
@@ -185,8 +195,6 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
 /** Which grant of the host's access the cached reads were made under; a disconnect starts a new one. */
 const grantState = { epoch: 0 };
 const grantTab: { channel: BroadcastChannel | undefined } = { channel: undefined };
-/** What each mounted Develop query client does when another tab ends the grant: drops the Develop reads it holds. */
-const remotePurges = new Set<() => void>();
 const grantListeners = new Set<() => void>();
 const subscribeGrant = (listener: () => void) => {
     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration, hoisted; it opens the channel on first use
@@ -228,8 +236,14 @@ const bumpGrant = (remote = false): void => {
 
     // Another tab ended it: what this tab cached under the grant goes too, since the denials it just forgot were what hid it.
     if (remote) {
-        for (const purge of remotePurges) {
-            purge();
+        for (const ref of watchedClients) {
+            const held = ref.deref();
+
+            if (held === undefined) {
+                watchedClients.delete(ref);
+            } else {
+                held.removeQueries({ queryKey: [DEVELOP_QUERY_ROOT] });
+            }
         }
     }
 
