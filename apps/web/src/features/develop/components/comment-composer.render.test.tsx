@@ -50,6 +50,29 @@ describe("ComposerForm", () => {
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Save" }));
     });
 
+    it("announces a save under way in a polite status that Save is described by, and keeps the Save label", () => {
+        const { rerender } = render(form());
+
+        const status = screen.getByRole("status");
+
+        expect(status.getAttribute("aria-live")).toBe("polite");
+        expect(status.textContent).toBe("");
+
+        rerender(form({ pending: true }));
+
+        // The same live region gets the text, which is what makes it announced.
+        expect(screen.getByRole("status")).toBe(status);
+        expect(status.textContent).toBe("Saving…");
+
+        const save = screen.getByRole("button", { name: "Save" });
+
+        expect(save.getAttribute("aria-describedby")).toBe(status.id);
+
+        rerender(form());
+
+        expect(status.textContent).toBe("");
+    });
+
     it("links a save error to the field, so it is read with the field", () => {
         render(form({ error: "Could not save" }));
 

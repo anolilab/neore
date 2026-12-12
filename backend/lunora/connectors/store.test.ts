@@ -161,6 +161,14 @@ describe("grant lifecycle", () => {
         await expect(read(harness, getOwnedConnectorGrant, { connectorId, userId: "alice" })).resolves.toMatchObject({ connectorSlug: "example" });
     });
 
+    it("names no slug when the grant's definition row is gone, which a disconnect treats as possibly backing Develop", async () => {
+        const connectorId = await seedGrant();
+        const grant = await read(harness, getOwnedConnectorGrant, { connectorId, userId: "alice" });
+
+        expect(grant).not.toBeNull();
+        expect(grant.connectorSlug).toBeUndefined();
+    });
+
     it("disconnect drops every secret, and only for the owner", async () => {
         const connectorId = await seedGrant();
 

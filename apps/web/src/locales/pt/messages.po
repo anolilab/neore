@@ -31079,6 +31079,7 @@ msgid "Saving..."
 msgstr "Salvando..."
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/deliver-to-select.tsx

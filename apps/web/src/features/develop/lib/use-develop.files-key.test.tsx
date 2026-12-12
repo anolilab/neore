@@ -957,6 +957,102 @@ describe("usePullRequestFiles", () => {
         expect(result.current.denial).toBe("signed_out");
     });
 
+    it("hides the commits again when access is restored and then denied the same way on the same comparison, and a retry then fails another way", async () => {
+        const settle = async () => {
+            // The next response is stamped a moment after the one before it.
+            await new Promise((resolve) => {
+                setTimeout(resolve, 5);
+            });
+        };
+        const first = {
+            commits: [{ sha: "c1" }],
+            comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) },
+            hasMore: true,
+            page: 1,
+            status: "ok",
+        };
+
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce(first)
+            .mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "UNAUTHORIZED" }))
+            // Access is back: the list is read again from its loaded pages.
+            .mockResolvedValueOnce(first)
+            .mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "UNAUTHORIZED" }))
+            .mockRejectedValueOnce(new Error("network"));
+
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: new QueryClient() }, children);
+        const { result } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(result.current.denial).toBe("signed_out"));
+
+        await settle();
+        await act(async () => {
+            await result.current.refetch();
+        });
+        await waitFor(() => expect(result.current.denial).toBeUndefined());
+        expect(result.current.data?.pages[0]).toMatchObject({ commits: [{ sha: "c1" }] });
+
+        await settle();
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(result.current.denial).toBe("signed_out"));
+        await act(async () => {
+            await result.current.refetch();
+        });
+        await waitFor(() => expect(result.current.error?.message).toBe("network"));
+
+        expect(result.current.denial).toBe("signed_out");
+    });
+
+    it("moves the grant only for the accounts a disconnect names: another account's grant, and so its unsaved text, stays", async () => {
+        const { rememberPullDenial, pullDenialOf, useDevelopGrant } = await import("./use-develop");
+        const { result: other } = renderHook(() => useDevelopGrant("account-b"));
+        const { result: named } = renderHook(() => useDevelopGrant("account-a"));
+        const otherBefore = other.current;
+        const namedBefore = named.current;
+
+        rememberPullDenial("account-b|octo/hello#7|0", 5, "forbidden");
+        rememberPullDenial("account-a|octo/hello#7|0", 5, "forbidden");
+
+        act(() => {
+            endDevelopGrant(["account-a"]);
+        });
+
+        expect(named.current).not.toBe(namedBefore);
+        expect(other.current).toBe(otherBefore);
+        expect(pullDenialOf("account-a|octo/hello#7|0", 1)).toBeUndefined();
+        expect(pullDenialOf("account-b|octo/hello#7|0", 1)).toBe("forbidden");
+    });
+
+    it("moves the grant of the accounts another tab names, when this tab holds reads of theirs, and no other", async () => {
+        const { usePullRequest, useDevelopGrant } = await import("./use-develop");
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        renderHook(() => usePullRequest(undefined), { wrapper });
+        client.setQueryData(["develop", "account-c", "pull", address], { status: "ok" });
+
+        const { result: named } = renderHook(() => useDevelopGrant("account-c"));
+        const { result: other } = renderHook(() => useDevelopGrant("account-d"));
+        const namedBefore = named.current;
+        const otherBefore = other.current;
+        const channel = new BroadcastChannel("neore-develop-grant");
+
+        act(() => {
+            channel.postMessage({ accounts: ["account-c"], from: "another-tab" });
+        });
+        await waitFor(() => expect(named.current).not.toBe(namedBefore));
+
+        expect(other.current).toBe(otherBefore);
+        channel.close();
+    });
+
     it("drops what this tab keeps of the grant when another tab ends it", async () => {
         const { useDevelopGrant } = await import("./use-develop");
         const { result } = renderHook(() => useDevelopGrant());

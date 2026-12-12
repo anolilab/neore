@@ -62,11 +62,9 @@ interface ReviewContext {
     /** The head commit the listed patches were requested for: a new comment is made against it, which can trail `headSha` while a push loads. */
     patchSha: string;
     pullUrl: string;
-    /** A refresh of the pull request header is running or paused: the Viewed mark waits for it. */
-    refreshing: boolean;
     /** The commit the review is fixed at once it holds comments, `undefined` before. */
     reviewCommitId: string | undefined;
-    /** The pull request on screen is the last one the host confirmed, and a refresh was refused. */
+    /** Every action on a patch waits: the header refresh was refused, or is running or paused, so the patch may not be the host's current one. */
     stale: boolean;
 }
 
@@ -292,7 +290,6 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
     // the reviewer has not seen. The state already known stays readable.
     const comparisonCurrent =
         !context.stale &&
-        !context.refreshing &&
         context.patchSha === context.headSha &&
         context.patchBase === context.baseBranch &&
         context.patchBaseSha !== undefined &&
@@ -518,6 +515,7 @@ const FilesTabContent = ({
     );
     const draftGroups = useMemo(() => groupByFile(listed, draftComments), [listed, draftComments]);
 
+    const actionsHeld = stale || refreshing;
     const context = useMemo(() => {
         return {
             address,
@@ -532,9 +530,10 @@ const FilesTabContent = ({
             patchBaseSha,
             patchSha,
             pullUrl,
-            refreshing,
             reviewCommitId,
-            stale,
+            // One guard for every action on the patch: a refused header refresh, and one that is running or paused, both leave the patch
+            // possibly on an earlier comparison than the host's now. It stays mounted, with the text typed in it; only its actions wait.
+            stale: actionsHeld,
         };
     }, [
         address,
@@ -549,9 +548,8 @@ const FilesTabContent = ({
         patchBaseSha,
         patchSha,
         pullUrl,
-        refreshing,
         reviewCommitId,
-        stale,
+        actionsHeld,
     ]);
     const { mutateAsync: setViewedMark } = actions.setViewed;
     const onToggleViewed = useCallback(
@@ -620,7 +618,7 @@ const FilesTabContent = ({
                                     label={t`Comment on line ${line} of ${path}`}
                                     onDismiss={() => listRoot.current?.focus()}
                                     path={path}
-                                    stale={stale || deniedRead}
+                                    stale={actionsHeld || deniedRead}
                                     store={newCommentStore}
                                     submitLabel={t`Add to review`}
                                 />

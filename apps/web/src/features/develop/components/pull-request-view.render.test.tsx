@@ -11,7 +11,7 @@ const { account, capability, denials, filesStores, grant, pull } = vi.hoisted(()
         capability: { on: false },
         denials: new Map<string, { at: number; status: string }>(),
         filesStores: { seen: [] as unknown[] },
-        grant: { current: 0 },
+        grant: { by: {} as Record<string, number>, current: 0 },
         pull: { current: {} as Record<string, unknown> },
     };
 });
@@ -37,7 +37,7 @@ vi.mock("@neore/backend/source-control/capabilities", () => {
 vi.mock("../lib/use-develop", () => {
     return {
         codedDenial: (thrown: unknown) => ((thrown as { code?: string } | undefined)?.code === "UNAUTHORIZED" ? "signed_out" : undefined),
-        useDevelopGrant: () => grant.current,
+        useDevelopGrant: (forAccount?: string) => grant.current + (grant.by[forAccount ?? ""] ?? 0),
         useDevelopUser: () => account.current,
         pullDenialOf: (owner: string, at: number) => {
             const denial = denials.get(owner);
@@ -163,6 +163,7 @@ describe("PullRequestView: the text in progress in the Files tab", () => {
         denials.clear();
         account.current = "user";
         grant.current = 0;
+        grant.by = {};
         capability.on = true;
         filesStores.seen = [];
         vi.stubGlobal(
@@ -204,6 +205,21 @@ describe("PullRequestView: the text in progress in the Files tab", () => {
         const first = lastStores();
 
         grant.current = 1;
+        renderOnTab(view, "files");
+
+        expect(lastStores()).not.toBe(first);
+    });
+
+    it("keeps the stores, and the text in them, when the grant ended for another account", () => {
+        const view = renderOnTab(undefined, "files");
+        const first = lastStores();
+
+        grant.by["someone-else"] = 1;
+        renderOnTab(view, "files");
+
+        expect(lastStores()).toBe(first);
+
+        grant.by.user = 1;
         renderOnTab(view, "files");
 
         expect(lastStores()).not.toBe(first);

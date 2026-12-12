@@ -68,7 +68,7 @@ const PullRequestView = ({
     // It belongs to the account and pull request that loaded it: another account is never shown it.
     const userId = useDevelopUser();
     // And to the grant it was read under: a disconnect ends it, and the page goes with it.
-    const grant = useDevelopGrant();
+    const grant = useDevelopGrant(userId);
     const owner = `${String(userId)}|${repository}#${String(number)}|${String(grant)}`;
     const [heldPage, setKept] = useState<{ data: Extract<NonNullable<typeof pull.data>, { status: "ok" }>; owner: string } | undefined>();
     const kept = heldPage?.owner === owner ? heldPage.data : undefined;

@@ -389,6 +389,44 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
     });
 
+    it("offers no copy link and no new comment while the header refresh is running or paused, and keeps the text being typed", async () => {
+        getFiles.mockResolvedValueOnce(read([file]));
+        asked.head = HEAD_A;
+        asked.base = "main";
+
+        const client = new QueryClient();
+        const view = (refreshing: boolean) => (
+            <QueryClientProvider client={client}>
+                <FilesTab
+                    address={{ number: 7, repository: "octo/hello" }}
+                    baseBranch="main"
+                    baseSha="s"
+                    capabilities={{ groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never}
+                    fileCount={1}
+                    fileLimit={3000}
+                    headSha={HEAD_A}
+                    hostLabel="GitHub"
+                    leftOut={0}
+                    pullUrl={PULL}
+                    refreshing={refreshing}
+                    showDiff
+                />
+            </QueryClientProvider>
+        );
+        const { rerender } = render(view(false));
+
+        fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
+        await screen.findByRole("button", { name: "Copy link to the new file, line 1" });
+        fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "half a thought" } });
+
+        rerender(view(true));
+
+        expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
+        expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("half a thought");
+    });
+
     it("keeps the viewed mark off while the pull request on screen is stale, though head and base match", async () => {
         viewed.on = true;
         setViewed.mockResolvedValue({ status: "ok" });

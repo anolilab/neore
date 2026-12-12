@@ -49,6 +49,7 @@ export const ComposerForm = ({
     const id = useId();
     const errorId = useId();
     const hintId = useId();
+    const statusId = useId();
     const form = useRef<HTMLFormElement>(null);
     // The latest callbacks, read by the effect below, which must run only when the box mounts and goes.
     const latest = useRef({ onRelease, takeFocus });
@@ -99,6 +100,14 @@ export const ComposerForm = ({
         };
     }, []);
 
+    let describedBy: string | undefined;
+
+    if (pending) {
+        describedBy = statusId;
+    } else if (body.trim() === "") {
+        describedBy = hintId;
+    }
+
     return (
         <form
             className="space-y-2"
@@ -132,19 +141,17 @@ export const ComposerForm = ({
                     {error}
                 </p>
             )}
-            <div className="flex gap-2">
-                <Button
-                    aria-describedby={body.trim() === "" && !pending ? hintId : undefined}
-                    disabled={pending || body.trim() === ""}
-                    focusableWhenDisabled
-                    size="sm"
-                    type="submit"
-                >
+            <div className="flex items-center gap-2">
+                <Button aria-describedby={describedBy} disabled={pending || body.trim() === ""} focusableWhenDisabled size="sm" type="submit">
                     {submitLabel}
                 </Button>
                 <Button disabled={pending} focusableWhenDisabled onClick={onCancel} size="sm" type="button" variant="ghost">
                     {t`Cancel`}
                 </Button>
+                {/* Always in the page, so a screen reader announces the text that appears in it while a save is under way. */}
+                <span aria-live="polite" className="text-muted-foreground text-xs empty:hidden" id={statusId} role="status">
+                    {pending ? t`Saving…` : null}
+                </span>
             </div>
         </form>
     );

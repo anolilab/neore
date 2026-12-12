@@ -3,7 +3,7 @@ import type { InboxSection } from "@neore/backend/source-control/types";
 import { LIVE_META_KEY } from "@neore/client-runtime";
 import type { QueryClient } from "@tanstack/react-query";
 import { keepPreviousData, skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { createLunoraActionQueryOptions, useAction, useCRPC, useLunora } from "@/lib/lunora/crpc";
@@ -186,7 +186,9 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
     const denial = deniedNow ?? (remembered?.key === keyText && query.dataUpdatedAt <= remembered.at ? remembered.status : undefined);
 
     useEffect(() => {
-        if (deniedNow !== undefined && (remembered?.key !== keyText || remembered.status !== deniedNow)) {
+        // Every refused read is recorded against the response held at the time: a denial after access came back (a newer response) with
+        // the same status on the same comparison is a new one, and what a failed retry shows must not be the rows read before it.
+        if (deniedNow !== undefined && (remembered?.key !== keyText || remembered.status !== deniedNow || remembered.at < dataUpdatedAt)) {
             setRemembered({ at: dataUpdatedAt, key: keyText, status: deniedNow });
         }
     }, [dataUpdatedAt, deniedNow, keyText, remembered]);
@@ -217,8 +219,12 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
     return { ...query, denial };
 };
 
-/** Which grant of the host's access the cached reads were made under; a disconnect starts a new one. */
-const grantState = { epoch: 0 };
+/**
+ * Which grant of the host's access the cached reads were made under; a disconnect starts a new one. The epoch is per account: a
+ * disconnect that names accounts moves only theirs, so another account's review keeps its unsaved text. `all` moves for an end that
+ * names no account.
+ */
+const grantState = { all: 0, byAccount: new Map<string, number>() };
 const grantTab: { channel: BroadcastChannel | undefined } = { channel: undefined };
 const grantListeners = new Set<() => void>();
 const subscribeGrant = (listener: () => void) => {
@@ -230,7 +236,7 @@ const subscribeGrant = (listener: () => void) => {
         grantListeners.delete(listener);
     };
 };
-const readGrant = (): number => grantState.epoch;
+const readGrantOf = (account: string | undefined): number => grantState.all + (account === undefined ? 0 : (grantState.byAccount.get(account) ?? 0));
 
 /**
  * Pull requests a read was refused for with a denial (by account, pull request and grant), and when the response the query held at the
@@ -250,7 +256,11 @@ export const pullDenialOf = (owner: string, dataUpdatedAt: number): "forbidden" 
 };
 
 /** The grant the Develop reads were made under: it changes when a connector that backs Develop is disconnected. */
-export const useDevelopGrant = (): number => useSyncExternalStore(subscribeGrant, readGrant, readGrant);
+export const useDevelopGrant = (account?: string): number => {
+    const read = useCallback(() => readGrantOf(account), [account]);
+
+    return useSyncExternalStore(subscribeGrant, read, read);
+};
 
 /** Another tab of this browser ends the grant too (a disconnect, a sign-out): what this tab keeps of it goes as well. */
 const tabId = Math.random().toString(36).slice(2);
@@ -285,8 +295,23 @@ const bumpGrant = (remote = false, accounts?: ReadonlyArray<string>): void => {
         }
     }
 
-    grantState.epoch += 1;
-    deniedPulls.clear();
+    if (accounts === undefined || accounts.length === 0) {
+        grantState.all += 1;
+        deniedPulls.clear();
+    } else {
+        const ended = new Set(accounts);
+
+        for (const account of ended) {
+            grantState.byAccount.set(account, (grantState.byAccount.get(account) ?? 0) + 1);
+
+            // The owner of a remembered denial starts with its account: only the named accounts' are forgotten.
+            for (const owner of deniedPulls.keys()) {
+                if (owner.startsWith(`${account}|`)) {
+                    deniedPulls.delete(owner);
+                }
+            }
+        }
+    }
 
     for (const listener of grantListeners) {
         listener();
@@ -319,7 +344,7 @@ export const announceDevelopGrantEnd = (accounts?: ReadonlyArray<string>): void 
  */
 export const endDevelopGrant = (accounts?: ReadonlyArray<string>): void => {
     announceDevelopGrantEnd(accounts);
-    bumpGrant();
+    bumpGrant(false, accounts);
 };
 
 /** Identifies the account, pull request and grant a file list belongs to. */
@@ -385,7 +410,7 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
     const getFiles = useAction(api.source_control.functions.getPullRequestFiles);
     const queryClient = useQueryClient();
     const userId = useDevelopUser();
-    const grant = useSyncExternalStore(subscribeGrant, readGrant, readGrant);
+    const grant = useDevelopGrant(userId);
     const queryKey = filesQueryKey(userId, address, headSha, baseBranch, baseSha);
     const owner = sameAccountAndPullRequestKey(userId, address, grant);
     // Set when a read was answered with a denial, and kept until a read lists a page again: whatever was shown before the denial is
