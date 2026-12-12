@@ -26817,6 +26817,10 @@ msgstr "Please verify your new email address"
 msgid "Plug in your own tools"
 msgstr "Plug in your own tools"
 
+#: src/features/skills/components/skill-item.tsx
+msgid "Plugin"
+msgstr "Plugin"
+
 #: src/features/workflow/components/nodes/background-removal-node.tsx
 msgid "PNG (Transparent)"
 msgstr "PNG (Transparent)"

@@ -73,6 +73,13 @@ export const MERGE_MARKER_MAX_AGE_MS = 60 * 60 * 1000;
 const isLiveMarker = (row: { createdAt: number; kind: AccountMoveKind }, now: number): boolean =>
     row.kind === "erasing" || row.createdAt > now - MERGE_MARKER_MAX_AGE_MS;
 
+/** Whether a guest merge is moving the account's rows right now: a live `merging` marker (the one a guest's plugin claims check). */
+export const isAccountMerging = async (context: Pick<QueryCtx, "db">, userId: string, now: number): Promise<boolean> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+
+    return page.some((row) => row.kind === "merging" && isLiveMarker(row, now));
+};
+
 /**
  * Marks the account as moving for one operation. Idempotent for that operation: a retry or a redelivery keeps its one marker, renewed, so a
  * move that runs over several jobs (a guest merge marks again at each run) stays live past {@link MERGE_MARKER_MAX_AGE_MS}. Another

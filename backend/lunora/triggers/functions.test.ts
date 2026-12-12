@@ -21,11 +21,13 @@ import {
     getTriggerExecutions,
     getTriggers,
     pruneExpiredRunPrompts,
+    purgeTriggerExecutions,
     releaseQuietWindow,
     RUN_PROMPT_RETENTION_MS,
     reserveQuietWindow,
     setTriggerEnabled,
     testRunTrigger,
+    TRIGGER_RUN_BATCH,
     updateExecution,
     updateTrigger,
     updateTriggerStats,
@@ -37,6 +39,8 @@ import { MAX_ACTIVE_EVENT_WATCHERS } from "./event-sources/types";
 import { compileWebhookPreset } from "./presets";
 import { patchRow } from "../lib/patch";
 import { applyRateLimit } from "../lib/rate-limiter-mutations";
+import { runAfterWithRetry } from "../lib/shard-scheduler";
+import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
 import { eventCheckContextFor } from "./events";
 import type { PrecheckPorts } from "./precheck";
 import {
@@ -91,6 +95,13 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
         ...(await importOriginal<typeof import("../lib/rate-limiter")>()),
         rateLimitGuard: async () => undefined,
     };
+});
+
+// Wraps the real scheduler call so a test can read the retry policy a job was scheduled with.
+vi.mock("../lib/shard-scheduler", async (importOriginal) => {
+    const real = await importOriginal<typeof import("../lib/shard-scheduler")>();
+
+    return { ...real, runAfterWithRetry: vi.fn(real.runAfterWithRetry) };
 });
 
 type Harness = ReturnType<typeof lunoraTest>;
@@ -1639,6 +1650,106 @@ describe("deleteTrigger", () => {
         expect(harness.scheduler.list()).toEqual([]);
     });
 
+    it("deletes one batch of runs and hands the rest to a scheduled purge", async () => {
+        const triggerId = await seed(0);
+
+        await harness.run(async (ctx: any) => {
+            for (let n = 0; n < 1000; n += 1) {
+                await ctx.db.insert("triggerExecutions", { startedAt: 10 + n, status: "completed", triggerId });
+            }
+        });
+
+        const runs = async (): Promise<number> => {
+            const rows = await harness.run(async (ctx: any) => await ctx.db.query("triggerExecutions").collect());
+
+            return rows.length;
+        };
+        const before = await runs();
+
+        await as().mutation(deleteTrigger as never, { triggerId } as never);
+
+        expect(await readTrigger(triggerId)).toBeNull();
+        expect(await runs()).toBe(before - TRIGGER_RUN_BATCH);
+        expect(harness.scheduler.list().map((job) => job.args)).toContainEqual({ triggerId });
+
+        for (let call = 0; call < 60 && (await runs()) > 0; call += 1) {
+            await harness.run(async (ctx: any) => await ctx.runMutation(purgeTriggerExecutions, { triggerId }));
+        }
+
+        expect(await runs()).toBe(0);
+    });
+
+    it("reads and deletes one batch of runs per call, small enough to read whole when every run holds a body near 1 MiB", async () => {
+        const triggerId = await seed(0);
+        const total = 60;
+
+        await harness.run(async (ctx: any) => {
+            for (let n = 0; n < total; n += 1) {
+                await ctx.db.insert("triggerExecutions", { startedAt: 10 + n, status: "completed", triggerId });
+            }
+        });
+
+        const count = async (): Promise<number> => {
+            const rows = await harness.run(
+                async (ctx: any) =>
+                    await ctx.db
+                        .query("triggerExecutions")
+                        .withIndex("by_triggerId_startedAt", (q: any) => q.eq("triggerId", triggerId))
+                        .collect(),
+            );
+
+            return rows.length;
+        };
+
+        const before = await count();
+
+        expect(before).toBeGreaterThanOrEqual(total);
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(purgeTriggerExecutions, { triggerId }));
+
+        const deleted = before - (await count());
+
+        expect(deleted).toBe(TRIGGER_RUN_BATCH);
+        // A batch is read whole: a run near 1 MiB times the batch must stay under the shard's 32 MiB read limit.
+        expect(deleted * 1024 * 1024).toBeLessThan(32 * 1024 * 1024);
+    });
+
+    it("schedules the run purge with a retry that never gives up, from the delete and from the purge itself", async () => {
+        const triggerId = await seed(0);
+
+        await harness.run(async (ctx: any) => {
+            for (let n = 0; n < TRIGGER_RUN_BATCH * 2 + 5; n += 1) {
+                await ctx.db.insert("triggerExecutions", { startedAt: 10 + n, status: "completed", triggerId });
+            }
+        });
+        vi.mocked(runAfterWithRetry).mockClear();
+
+        await as().mutation(deleteTrigger as never, { triggerId } as never);
+        await harness.run(async (ctx: any) => await ctx.runMutation(purgeTriggerExecutions, { triggerId }));
+
+        const purges = vi.mocked(runAfterWithRetry).mock.calls.filter((call) => (call[3] as { triggerId?: string }).triggerId === triggerId);
+
+        expect(purges).toHaveLength(2);
+
+        for (const call of purges) {
+            expect(call[4]).toBe(CLEANUP_RETRY);
+        }
+
+        expect(CLEANUP_RETRY).toStrictEqual({ backoff: "exponential", baseMs: 60_000, forever: true });
+    });
+
+    it("schedules the delivery-claim purge with the retry that never gives up", async () => {
+        const triggerId = await seed(CLAIM_PREFIX_BATCH + 4);
+
+        vi.mocked(runAfterWithRetry).mockClear();
+        await as().mutation(deleteTrigger as never, { triggerId } as never);
+
+        const purge = vi.mocked(runAfterWithRetry).mock.calls.find((call) => (call[3] as { scope?: string }).scope === TRIGGER_DELIVERY_SCOPE);
+
+        expect(purge).toBeDefined();
+        expect(purge?.[4]).toBe(CLEANUP_RETRY);
+    });
+
     it("hands what is left past one batch to a scheduled purge", async () => {
         const triggerId = await seed(CLAIM_PREFIX_BATCH + 4);
 
@@ -3066,6 +3177,18 @@ describe("the run log of a mail watcher", () => {
         const executionId = await harness.run(async (ctx: any) => await ctx.runMutation(createExecution, { firing: NOW, payload, triggerId }));
 
         expect(await executionOf(executionId)).not.toHaveProperty("payload");
+    });
+
+    it("writes no run for a trigger that no longer exists", async () => {
+        const triggerId = await insertTrigger({ type: "event" });
+
+        await harness.run(async (ctx: any) => await ctx.db.delete("triggers", triggerId));
+
+        expect(await harness.run(async (ctx: any) => await ctx.runMutation(createExecution, { firing: NOW, payload: "late", triggerId }))).toBeNull();
+
+        const rows = await harness.run(async (ctx: any) => await ctx.db.query("triggerExecutions").collect());
+
+        expect(rows).toHaveLength(0);
     });
 
     it("keeps the payload of a run that is not about mail, as before", async () => {

@@ -97,7 +97,9 @@ import { v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
 import { patchRow } from "./patch";
+import { runAfterWithRetry } from "./shard-scheduler";
 
 /**
  * Messenger events: must outlast the longest freshness window any adapter
@@ -467,7 +469,8 @@ export const purgeClaimsWithPrefix = internalMutation
     .output(v.null())
     .mutation(async ({ args: { prefix, scope }, ctx }) => {
         if (await releaseClaimsWithPrefix(ctx, scope, prefix)) {
-            await ctx.scheduler.runAfter(0, internal.lib.claim_once.purgeClaimsWithPrefix, { prefix, scope });
+            // Retried with no cap: once the owner of these claims is gone, nothing else would find them again.
+            await runAfterWithRetry(ctx.scheduler, 0, internal.lib.claim_once.purgeClaimsWithPrefix, { prefix, scope }, CLEANUP_RETRY);
         }
 
         return null;

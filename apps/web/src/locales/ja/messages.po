@@ -26814,6 +26814,10 @@ msgstr "新しいメールアドレスを認証してください"
 msgid "Plug in your own tools"
 msgstr "独自のツールを接続"
 
+#: src/features/skills/components/skill-item.tsx
+msgid "Plugin"
+msgstr "プラグイン"
+
 #: src/features/workflow/components/nodes/background-removal-node.tsx
 msgid "PNG (Transparent)"
 msgstr "PNG (透過)"
