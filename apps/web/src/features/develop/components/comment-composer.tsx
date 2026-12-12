@@ -48,6 +48,7 @@ export const ComposerForm = ({
     const { t } = useLingui();
     const id = useId();
     const errorId = useId();
+    const hintId = useId();
     const form = useRef<HTMLFormElement>(null);
     // The latest callbacks, read by the effect below, which must run only when the box mounts and goes.
     const latest = useRef({ onRelease, takeFocus });
@@ -121,13 +122,24 @@ export const ComposerForm = ({
                 }}
                 value={body}
             />
+            {body.trim() === "" && !pending && (
+                <p className="text-muted-foreground text-xs" id={hintId}>
+                    {t`Write a comment to add it to the review.`}
+                </p>
+            )}
             {error !== null && (
                 <p className="text-destructive text-xs" id={errorId} role="alert">
                     {error}
                 </p>
             )}
             <div className="flex gap-2">
-                <Button disabled={pending || body.trim() === ""} focusableWhenDisabled size="sm" type="submit">
+                <Button
+                    aria-describedby={body.trim() === "" && !pending ? hintId : undefined}
+                    disabled={pending || body.trim() === ""}
+                    focusableWhenDisabled
+                    size="sm"
+                    type="submit"
+                >
                     {submitLabel}
                 </Button>
                 <Button disabled={pending} focusableWhenDisabled onClick={onCancel} size="sm" type="button" variant="ghost">

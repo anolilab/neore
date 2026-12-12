@@ -41710,6 +41710,10 @@ msgstr "世界知识"
 msgid "Write"
 msgstr "写入"
 
+#: src/features/develop/components/comment-composer.tsx
+msgid "Write a comment to add it to the review."
+msgstr "写下评论后即可将其添加到评审中。"
+
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Write a compelling product description for an e-commerce site"
 msgstr "为电商网站写一段有吸引力的产品描述"

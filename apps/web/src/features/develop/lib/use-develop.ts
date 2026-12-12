@@ -111,6 +111,18 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
             const page = await getCommits({ ...(address as PullRequestAddress), ...(baseline !== undefined && { expected: baseline }), page: pageParam });
 
             if (page.status === "ok" && page.comparison !== undefined) {
+                // A page read at another comparison than the header names is not cached under the header's key: the header is read again.
+                if (
+                    pageParam === 1 &&
+                    (page.comparison.headSha !== headSha ||
+                        page.comparison.baseBranch !== baseBranch ||
+                        (baseSha !== "" && page.comparison.baseSha !== baseSha))
+                ) {
+                    void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+
+                    throw new Error("The commits were read at another comparison than the header names");
+                }
+
                 if (pageParam === 1) {
                     firstReads.current.set(keyText, page.comparison);
                 } else if (baseline === undefined || !sameAs(baseline, page.comparison)) {
@@ -434,6 +446,8 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
         data,
         // A denied read that is not asked again shows its notice, not a loading state.
         isPending: awaitingRetry ? false : query.isPending,
+        /** Whether a denial of access to these files is unresolved: it holds through later notices, until a read lists a page again. */
+        denied: blocked,
         /** Why the current head's read stopped, whichever list is on screen: a page the host refused, or one that threw. */
         failure,
         loadedBaseBranch: data?.pages[0]?.baseBranch ?? baseBranch,

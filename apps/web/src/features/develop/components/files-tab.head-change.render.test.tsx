@@ -533,6 +533,50 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
     });
 
+    it("keeps the viewed mark off while the header refresh is running or paused", async () => {
+        viewed.on = true;
+        setViewed.mockResolvedValue({ status: "ok" });
+        getFiles.mockResolvedValueOnce(read([file]));
+        asked.head = HEAD_A;
+        asked.base = "main";
+
+        const client = new QueryClient();
+        const view = (refreshing: boolean) => (
+            <QueryClientProvider client={client}>
+                <FilesTab
+                    address={{ number: 7, repository: "octo/hello" }}
+                    baseBranch="main"
+                    baseSha="s"
+                    capabilities={
+                        {
+                            groups: {
+                                review: { lineComments: { degradation: "none", supported: true }, viewedMarks: { degradation: "none", supported: true } },
+                            },
+                        } as never
+                    }
+                    fileCount={1}
+                    fileLimit={3000}
+                    headSha={HEAD_A}
+                    hostLabel="GitHub"
+                    leftOut={0}
+                    pullUrl={PULL}
+                    refreshing={refreshing}
+                    showDiff
+                />
+            </QueryClientProvider>
+        );
+        const { rerender } = render(view(false));
+        const checkbox = await screen.findByRole("checkbox", { name: "Viewed" });
+
+        expect(checkbox.getAttribute("aria-disabled")).not.toBe("true");
+
+        rerender(view(true));
+        fireEvent.click(screen.getByRole("checkbox", { name: "Viewed" }));
+
+        expect(screen.getByRole("checkbox", { name: "Viewed" }).getAttribute("aria-disabled")).toBe("true");
+        expect(setViewed).not.toHaveBeenCalled();
+    });
+
     it("keeps the viewed mark off, and unwritten, while the patch on screen was compared with another base branch, and on again once the new one is in", async () => {
         const second: { resolve?: (value: unknown) => void } = {};
 
@@ -1032,6 +1076,22 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             getFiles.mockResolvedValueOnce({ status: "forbidden" });
             rerenderAt(HEAD_B);
             await screen.findByText(FALLBACK_NOTE);
+            fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
+
+            expect(await screen.findByText(COMMENT_NOT_ADDED)).toBeTruthy();
+            expect(saveComment).not.toHaveBeenCalled();
+        });
+
+        it("keeps a kept-apart composer from saving while a denial is unresolved, though a later notice replaced its message", async () => {
+            saveComment.mockClear();
+
+            const { rerenderAt } = await typeOnHeadA();
+
+            getFiles.mockResolvedValueOnce({ status: "forbidden" }).mockResolvedValueOnce({ status: "rate_limited" });
+            rerenderAt(HEAD_B);
+            await screen.findByText(FALLBACK_NOTE);
+            fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+            await screen.findByText("Rate limited");
             fireEvent.click(screen.getByRole("button", { name: "Add to review" }));
 
             expect(await screen.findByText(COMMENT_NOT_ADDED)).toBeTruthy();

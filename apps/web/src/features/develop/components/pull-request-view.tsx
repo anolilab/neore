@@ -241,6 +241,7 @@ const PullRequestView = ({
                                 hostLabel={host.label}
                                 leftOut={leftOut.files}
                                 pullUrl={detail.url}
+                                refreshing={pull.isFetching || pull.fetchStatus === "paused"}
                                 showDiff={isHostCapabilityAvailable(host.capabilities, "pullRequest.diff")}
                                 stale={refreshRefused || pull.isError}
                             />

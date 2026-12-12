@@ -383,4 +383,26 @@ describe("PullRequestView refresh failure", () => {
 
         expect(screen.getByText("Merge disabled")).toBeTruthy();
     });
+
+    it("does not keep merging off for another pull request after a stale one", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: true };
+
+        const view = renderView();
+
+        expect(screen.getByText("Merge disabled")).toBeTruthy();
+
+        // Another pull request, read fresh.
+        pull.current = { data: { detail: { ...detail, number: 8 }, leftOut: [], status: "ok" }, dataUpdatedAt: 5, isError: false };
+        view.rerender(
+            <PullRequestView
+                host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+                number={8}
+                onTabChange={() => {}}
+                repository="octo/hello"
+                tab={undefined}
+            />,
+        );
+
+        expect(screen.getByText("Merge enabled")).toBeTruthy();
+    });
 });

@@ -41710,6 +41710,10 @@ msgstr "wiedza o świecie"
 msgid "Write"
 msgstr "Zapis"
 
+#: src/features/develop/components/comment-composer.tsx
+msgid "Write a comment to add it to the review."
+msgstr "Napisz komentarz, aby dodać go do recenzji."
+
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Write a compelling product description for an e-commerce site"
 msgstr "Napisz przekonujący opis produktu dla sklepu internetowego"

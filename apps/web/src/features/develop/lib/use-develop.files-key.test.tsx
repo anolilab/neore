@@ -729,4 +729,38 @@ describe("usePullRequestFiles", () => {
 
         expect(listed).not.toContainEqual({ sha: "c2" });
     });
+
+    it("does not cache a commits page read at another comparison than the header names", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce({
+            commits: [{ sha: "c1" }],
+            comparison: { baseBranch: "main", baseSha: "s", headSha: "f".repeat(40) },
+            hasMore: false,
+            page: 1,
+            status: "ok",
+        });
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.isError).toBe(true));
+
+        expect(result.current.data).toBeUndefined();
+    });
+
+    it("keeps reporting an unresolved access denial through a later notice", async () => {
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce({ status: "forbidden" }).mockResolvedValueOnce({ status: "rate_limited" });
+
+        const { result } = mountOnHeadA(new QueryClient());
+
+        await waitFor(() => expect(result.current.failure).toBe("forbidden"));
+        act(() => {
+            void result.current.retry();
+        });
+        await waitFor(() => expect(result.current.failure).toBe("rate_limited"));
+
+        expect(result.current.denied).toBe(true);
+    });
 });

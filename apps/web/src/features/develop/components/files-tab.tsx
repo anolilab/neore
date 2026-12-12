@@ -60,6 +60,8 @@ interface ReviewContext {
     /** The head commit the listed patches were requested for: a new comment is made against it, which can trail `headSha` while a push loads. */
     patchSha: string;
     pullUrl: string;
+    /** A refresh of the pull request header is running or paused: the Viewed mark waits for it. */
+    refreshing: boolean;
     /** The commit the review is fixed at once it holds comments, `undefined` before. */
     reviewCommitId: string | undefined;
     /** The pull request on screen is the last one the host confirmed, and a refresh was refused. */
@@ -79,9 +81,6 @@ interface FileReview {
 /** The comment, with the base branch its old-side line number belongs to when that is known. */
 const withBase = (comment: DraftCommentEntry, saved: { base: string; baseSha: string | undefined } | undefined): DraftCommentEntry =>
     saved === undefined ? comment : { ...comment, base: saved.base, baseSha: saved.baseSha };
-
-/** Failures of a files read that say the account may not read them. */
-const DENIED_FAILURES: ReadonlySet<string> = new Set(["forbidden", "needs_reconnect", "not_connected", "not_found", "signed_out"]);
 
 /** A row's identity in the list: a rename is its own row. */
 const fileKeyOf = (file: FileEntry): string => `${file.previousPath ?? ""}→${file.path}`;
@@ -291,6 +290,7 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
     // the reviewer has not seen. The state already known stays readable.
     const comparisonCurrent =
         !context.stale &&
+        !context.refreshing &&
         context.patchSha === context.headSha &&
         context.patchBase === context.baseBranch &&
         context.patchBaseSha !== undefined &&
@@ -431,6 +431,7 @@ const FilesTabContent = ({
     newCommentStore,
     pullUrl,
     showDiff,
+    refreshing = false,
     stale = false,
 }: {
     address: PullRequestAddress;
@@ -450,6 +451,8 @@ const FilesTabContent = ({
     newCommentStore: ReturnType<typeof createNewCommentStore>;
     /** The pull request's own page on the host, which a diff line's link is built from. */
     pullUrl: string;
+    /** A refresh of the pull request header is running or paused. */
+    refreshing?: boolean;
     showDiff: boolean;
     /** The pull request on screen is the last one the host confirmed, and a refresh was refused: no line action is offered. */
     stale?: boolean;
@@ -527,6 +530,7 @@ const FilesTabContent = ({
             patchBaseSha,
             patchSha,
             pullUrl,
+            refreshing,
             reviewCommitId,
             stale,
         };
@@ -543,6 +547,7 @@ const FilesTabContent = ({
         patchBaseSha,
         patchSha,
         pullUrl,
+        refreshing,
         reviewCommitId,
         stale,
     ]);
@@ -555,7 +560,7 @@ const FilesTabContent = ({
     );
     const { failure } = files;
     // A read refused for access is no page to save a comment from either: a kept-apart composer saves nothing while it lasts.
-    const deniedRead = failure !== undefined && DENIED_FAILURES.has(failure);
+    const deniedRead = files.denied;
     const newComments = useNewComments(newCommentStore);
     const reviewFailure = failureOf(threads.data?.pages ?? [], threads.isError) ?? failureOf(viewed.data?.pages ?? [], viewed.isError);
 
