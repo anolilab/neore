@@ -92,6 +92,18 @@ describe("which skills are sent", () => {
         expect(result.sent[0]?.redacted).toBe(false);
     });
 
+    it("redacts the whole value when a quoted credential mixes a placeholder with literal secret text", async () => {
+        const literal = "abc123XYZ789secretvalue";
+        const result = await compose({
+            ruleFiles: [rule({ content: `api_key="${literal}{{X}}"` })],
+            skills: [skill({ instructions: `secret = "{{PREFIX}}${literal}"` })],
+        });
+
+        expect(result.text).not.toContain(literal);
+        expect(result.text).toContain("«redacted»");
+        expect(result.sent.every((entry) => entry.redacted)).toBe(true);
+    });
+
     it("never carries config, variables or their defaults", async () => {
         const row = {
             ...skill({ instructions: "Plain text." }),

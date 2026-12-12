@@ -78,7 +78,7 @@ const NATIVE_SOURCES: ReadonlySet<string> = new Set(["editor", "official"]);
 const CONTROL_CHARACTERS = /[\u{0}-\u{8}\v\f\u{E}-\u{1F}\u{7F}-\u{9F}]/gu;
 
 /** A skill's `{{NAME}}` placeholder (the shape `skills/constants.ts#VARIABLE_REGEX` matches), kept as its own piece when split. */
-const PLACEHOLDER = /(\{\{[a-z_][\w.]*\}\})/giu;
+const PLACEHOLDER = /\{\{[a-z_][\w.]*\}\}/giu;
 
 const encoder = new TextEncoder();
 const byteLength = (text: string): number => encoder.encode(text).length;
@@ -98,15 +98,19 @@ interface Candidate {
 }
 
 /**
- * Control characters out, then the secret scan over everything but the placeholders: `token={{API_TOKEN}}` is a
- * placeholder, not a value, and the scan would replace it (an odd piece of the split is a placeholder).
+ * Control characters out, then the secret scan. A `{{NAME}}` placeholder is not a value (`token={{API_TOKEN}}` must stay), so the
+ * scan first reads the entry with every placeholder removed: a literal secret there, even one that shares a quoted value with a
+ * placeholder, sends the WHOLE entry through the scan as written, and the value goes with its placeholder. Nothing is split.
  */
 const clean = (raw: string): { redacted: boolean; text: string } => {
     const stripped = raw.replaceAll(CONTROL_CHARACTERS, "");
-    const text = stripped
-        .split(PLACEHOLDER)
-        .map((piece, index) => (index % 2 === 1 ? piece : redactSecrets(piece)))
-        .join("");
+    const withoutPlaceholders = stripped.replaceAll(PLACEHOLDER, "");
+
+    if (redactSecrets(withoutPlaceholders) === withoutPlaceholders) {
+        return { redacted: false, text: stripped };
+    }
+
+    const text = redactSecrets(stripped);
 
     return { redacted: text !== stripped, text };
 };
