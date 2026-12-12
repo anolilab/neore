@@ -54,21 +54,21 @@ const openBudgetOf = (kind: AcpCallKind): number => {
 };
 
 /**
+ * A character the computer refuses in guidance: a control character other than tab, line feed and carriage return
+ * (`send_context` in `acp_call.rs`), or an unpaired surrogate, which the JSON the computer reads cannot carry. With the `u` flag a
+ * valid pair is one code point, so `\p{Cs}` matches only an unpaired half.
+ */
+const REFUSED_CHARACTER = /(?![\t\n\r])[\p{Cc}\p{Cs}]/u;
+
+/**
  * Why a call's input is refused before anything is written, if it is. A send that names a `context` goes only to a computer
  * that takes one ({@link isContextCapable}): an older build would accept it and drop the key silently, and a computer whose
  * owner switched sharing off must never be handed the text, whatever its size. The context is held to its own cap and the rest of
  * the input to the base cap, so the host never gets a part it refuses; the whole stays under {@link MAX_ACP_SEND_INPUT_BYTES}
- * (escaping and the keys count). A context holding a control character the computer refuses is `context_unsupported` too.
+ * (escaping and the keys count). A context the computer would refuse for its content (a control character other than tab, line feed
+ * and carriage return, an unpaired surrogate) is `context_unsupported` too.
  * Every other call keeps {@link MAX_DEVICE_INPUT_BYTES}.
  */
-/** Whether `text` holds a Unicode control character the computer refuses in guidance (`send_context` in `acp_call.rs`): tab, line feed and carriage return are let through. */
-const hasForbiddenControl = (text: string): boolean =>
-    [...text].some((char) => {
-        const code = char.codePointAt(0) ?? 0;
-
-        return (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) && code !== 0x09 && code !== 0x0a && code !== 0x0d;
-    });
-
 const inputRefusal = (
     kind: AcpCallKind,
     input: Record<string, boolean | string>,
@@ -95,7 +95,7 @@ const inputRefusal = (
     }
 
     // A context the computer would refuse for its content fails the whole turn there, the person's prompt with it: never signed.
-    return hasForbiddenControl(context) ? "context_unsupported" : undefined;
+    return REFUSED_CHARACTER.test(context) ? "context_unsupported" : undefined;
 };
 
 export const createAcpCall = async (

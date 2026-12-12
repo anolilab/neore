@@ -750,6 +750,43 @@ describe("a device's project scope in the GDPR export", () => {
     });
 });
 
+describe("a queued guidance send in the GDPR export", () => {
+    it("keeps the prompt and ids and leaves the guidance out, so a few queued sends cannot outgrow the export step", async () => {
+        const { deviceId } = await register(ownerId);
+        const threadId = await insertThread(ownerId);
+        const insert = async (input: Record<string, string>, toolName: string) =>
+            await harness.run(async (ctx: any) => {
+                await ctx.db.insert("deviceCalls", {
+                    createdAt: Date.now(),
+                    deadline: Date.now() + 60_000,
+                    deviceId,
+                    deviceName: "Laptop",
+                    envelope: "",
+                    input: JSON.stringify(input),
+                    signature: "",
+                    status: "pending",
+                    taintedBy: [],
+                    threadId,
+                    toolName,
+                    userId: ownerId,
+                });
+            });
+
+        await insert({ context: "g".repeat(90_000), sessionId: "s", text: "hi", turnId: "t1" }, "acp_send");
+        await insert({ sessionId: "s", text: "plain", turnId: "t2" }, "acp_send");
+
+        const exported = (await harness.run(async (ctx: any) => await ctx.runQuery(gdpr.collectDevicesForExport, { userId: ownerId }))) as {
+            calls: { input: string }[];
+        };
+        const inputs = exported.calls.map((call) => JSON.parse(call.input) as Record<string, string>);
+
+        expect(inputs).toHaveLength(2);
+        expect(JSON.stringify(exported.calls).length).toBeLessThan(1000);
+        expect(inputs.map((input) => String(input.text)).toSorted((a, b) => a.localeCompare(b))).toEqual(["hi", "plain"]);
+        expect(inputs.some((input) => "context" in input)).toBe(false);
+    });
+});
+
 describe("a device's project scope", () => {
     const offered = async (threadId: string) =>
         (

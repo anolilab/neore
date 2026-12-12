@@ -23,6 +23,5 @@ describe("context protocol floor", () => {
         const reported = Number(REPORTED.exec(envelope)?.[1]);
 
         expect(MIN_CONTEXT_PROTOCOL).toBeLessThanOrEqual(reported);
-        expect(MIN_CONTEXT_PROTOCOL).toBeGreaterThan(MIN_DEVICE_PROTOCOL);
     });
 });

@@ -54,6 +54,7 @@ const vSendResult = v.union(
     v.object({
         outcome: v.union(
             v.literal("busy"),
+            v.literal("context_unsupported"),
             v.literal("fork_pending"),
             v.literal("left_organization"),
             v.literal("locked"),
@@ -230,7 +231,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     if ("error" in queued) {
         const outcomes = {
             busy: "busy",
-            context_unsupported: "outdated",
+            context_unsupported: "context_unsupported",
             ineligible: "session_ended",
             input_too_large: "too_large",
             offline: "offline",
@@ -265,6 +266,7 @@ const json = (body: unknown, status: number): Response => Response.json(body, { 
 
 const STATUS: Record<string, number> = {
     busy: 429,
+    context_unsupported: 409,
     fork_pending: 409,
     left_organization: 403,
     locked: 403,

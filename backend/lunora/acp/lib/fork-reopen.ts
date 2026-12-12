@@ -75,7 +75,8 @@ export const reopenFailedFork = async (
 
         const outcomes = {
             busy: "busy",
-            context_unsupported: "outdated",
+            // A start names no context, so this cannot come back; an agent that cannot be reopened is an ended session.
+            context_unsupported: "session_ended",
             ineligible: "session_ended",
             input_too_large: "session_ended",
             offline: "offline",

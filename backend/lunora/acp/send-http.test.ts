@@ -55,6 +55,16 @@ describe("POST /hosts/send for a signed-in owner", () => {
         expect(args).toMatchObject({ text: "x".repeat(20_000) });
     });
 
+    it("tells the page, as its own refusal, that the computer would not take the account guidance", async () => {
+        const runMutation = vi.fn(async () => {
+            return { outcome: "context_unsupported" as const };
+        });
+        const response = await hostSendHttpAction(contextOf(runMutation), post({ requestId: "req-1", text: "fix it", threadId: "thread-1" }));
+
+        expect(response.status).toBe(409);
+        expect(await response.json()).toEqual({ error: "context_unsupported" });
+    });
+
     it("sends nothing for a caller who is not signed in", async () => {
         caller.user = null;
         const runMutation = vi.fn();

@@ -329,6 +329,15 @@ describe("createAcpCall input cap", () => {
             expect(await call("acp_send", { ...prompt, context: "one\ttwo\nthree\r\nfour \u{00A0} \u{2028} end" })).toHaveProperty("callId");
         });
 
+        it("refuses a context with an unpaired surrogate, which the computer cannot read, and takes a valid pair", async () => {
+            for (const bad of ["a\u{D800}b", "a\u{DC00}b", "tail\u{D83D}"]) {
+                expect(await call("acp_send", { ...prompt, context: bad }), JSON.stringify(bad)).toEqual({ error: "context_unsupported" });
+            }
+
+            expect(await call("acp_send", { ...prompt, context: "pair \u{1F600} ok" })).toHaveProperty("callId");
+            expect(await callCount()).toBe(1);
+        });
+
         it("gives the extra room to an acp_send alone: any other kind that names a context stays at the base cap", async () => {
             expect(await call("acp_start", { context: "c".repeat(MAX_DEVICE_INPUT_BYTES) })).toEqual({ error: "input_too_large" });
             expect(await call("acp_cancel", { context: "c".repeat(MAX_DEVICE_INPUT_BYTES), sessionId: "s", turnId: "t" })).toEqual({

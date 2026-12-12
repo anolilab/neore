@@ -41374,6 +41374,10 @@ msgstr "你的电脑"
 msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 msgstr "你的电脑会将其克隆为 {folderLabel} 内的新文件夹，智能体可在其中工作。私有代码仓库要求该电脑上的 git 已登录。"
 
+#: src/features/chat/host/host-send-errors.ts
+msgid "Your computer did not accept the account guidance for this message. Check that sharing is on in the Neore app there, then send again."
+msgstr "你的电脑没有接受这条消息的账户指引。请在该电脑上的 Neore 应用中确认已开启共享，然后重新发送。"
+
 #: src/features/chat/host/host-clone.tsx
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."
 msgstr "你的电脑正在克隆一个代码仓库。一次只能克隆一个：完成后请重试。"
