@@ -182,7 +182,7 @@ const PullRequestView = ({
             setKept(undefined);
         }
 
-        return noticeWithRetry(thrownDenial ?? (remembered as "forbidden" | "signed_out"));
+        return noticeWithRetry(thrownDenial ?? (remembered as NonNullable<typeof remembered>));
     }
 
     if (foreign) {
@@ -301,6 +301,8 @@ const PullRequestView = ({
                     body: detail.body,
                     bodyTruncated: detail.bodyTruncated,
                     editing: holdEdit,
+                    ...(detail.baseSha !== undefined &&
+                        detail.baseSha !== "" && { expected: { baseBranch: detail.baseBranch, baseSha: detail.baseSha, headSha: detail.headSha } }),
                     stale: headerStale,
                     state: detail.state,
                     title: detail.title,

@@ -23,9 +23,17 @@ const MAX_BODY = 65_536;
 /** A textarea reports line breaks as \n; a description from the host may carry \r\n. Compared apart from that, a re-typed original is no change. */
 const normalizeLineEndings = (text: string): string => text.replaceAll("\r\n", "\n");
 
+export interface Expected {
+    baseBranch: string;
+    baseSha: string;
+    headSha: string;
+}
+
 /** The edit in progress: the text typed, and the page as it was when the dialog opened. */
 export interface EditDraft {
     body: string;
+    /** The head, base branch and base commit the page showed when the dialog opened: the host holds the write to them. */
+    expected?: Expected;
     original: { body: string; title: string };
     title: string;
     truncated: boolean;
@@ -42,6 +50,7 @@ const EditPullRequestAction = ({
     bodyTruncated,
     busy,
     editing: heldEditing,
+    expected,
     hostLabel,
     onFeedback,
     requestNoun,
@@ -55,6 +64,8 @@ const EditPullRequestAction = ({
     busy: boolean;
     /** The edit in progress, held by the page: a denial that replaces the page unmounts this component, and the typed text must outlive it. */
     editing?: Held<EditDraft | null>;
+    /** The comparison this page shows; none when the host names no base commit. */
+    expected?: Expected;
     hostLabel: string;
     onFeedback: (feedback: Feedback | null) => void;
     requestNoun: string;
@@ -191,7 +202,7 @@ const EditPullRequestAction = ({
             ...(change.title !== undefined && { title: editing.original.title }),
             ...(change.body !== undefined && { body: editing.original.body }),
         };
-        const result = await attempt(actions.edit.mutateAsync({ ...change, original }));
+        const result = await attempt(actions.edit.mutateAsync({ ...change, ...(editing.expected !== undefined && { expected: editing.expected }), original }));
 
         // Someone changed a field on the host after this page read it, and nothing was written: the dialog keeps the typed text, and the
         // refreshed page brings the host's text with the choice between the two.
@@ -252,7 +263,7 @@ const EditPullRequestAction = ({
                 disabled={busy || stale}
                 focusableWhenDisabled
                 onClick={() => {
-                    setEditing({ body, original: { body, title }, title, truncated: bodyTruncated });
+                    setEditing({ body, ...(expected !== undefined && { expected }), original: { body, title }, title, truncated: bodyTruncated });
                     setEditProblem(null);
                     setDescriptionUnsent(false);
                     setTitleUnconfirmed(null);

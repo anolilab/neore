@@ -209,6 +209,8 @@ export interface MergedPullRequest {
 /** The fields a person may change on a pull request; an omitted field is left as it is. */
 export interface PullRequestEdit {
     body?: string;
+    /** The description the caller last read: a driver that reads it again refuses (409) when it is no longer that text. */
+    bodyAtRead?: string;
     title?: string;
 }
 

@@ -169,6 +169,26 @@ describe("PullRequestActionsPanel edit dialog", () => {
         expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("New title");
     });
 
+    it("sends the head, base branch and base commit the dialog opened on, not a later page's", async () => {
+        const seen = { baseBranch: "main", baseSha: "base1", headSha: "head1" };
+        const at = (expected: typeof seen) => (
+            <PullRequestActionsPanel
+                host={{ capabilities: {} as never, label: "GitHub", maxReviewers: 15, noun: "pull request" }}
+                pull={{ address: ADDRESS as never, body: "The description", bodyTruncated: false, expected, stale: false, state: "open", title: "Old title" }}
+            />
+        );
+        const view = render(at(seen));
+
+        await typeNewTitle();
+        view.rerender(at({ ...seen, headSha: "head2" }));
+        edit.mockResolvedValueOnce({ status: "ok" });
+        pressButton(screen.getByRole("button", { name: "Save" }));
+
+        await waitFor(() => {
+            expect(edit).toHaveBeenCalledWith({ expected: seen, original: { title: "Old title" }, title: "New title" });
+        });
+    });
+
     it("says inside the dialog why Save waits, and describes Save by that line", async () => {
         const view = renderPanel();
 

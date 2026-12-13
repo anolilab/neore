@@ -324,6 +324,16 @@ const callerRestrictsFullBy = async (
     return hasNotTypedMarks(notTypedMarksOfStanding(signInStanding(session, { now: ctx.now, userId: caller.userId, viaGrant: false })));
 };
 
+const HELD_FAILURE_CODE = {
+    forbidden: "FORBIDDEN",
+    // Not INTERNAL: Lunora strips the data of an internal error, and the page names a host outage from `data.code`.
+    host_error: "SERVICE_UNAVAILABLE",
+    needs_reconnect: "FORBIDDEN",
+    not_connected: "FORBIDDEN",
+    not_found: "NOT_FOUND",
+    rate_limited: "TOO_MANY_REQUESTS",
+} as const;
+
 /**
  * "Work on this PR": a thread of yours with the pull request attached, as its first turn. The second click attaches
  * nothing and opens nothing — it names the thread already working on it, so a double click cannot make two.
@@ -332,15 +342,6 @@ const callerRestrictsFullBy = async (
  * it: the host is asked for the current one, and a pull request retargeted or pushed meanwhile is refused (a conflict) before
  * any thread or link is written, so the link never records a base the pull request has left.
  */
-const HELD_FAILURE_CODE = {
-    forbidden: "FORBIDDEN",
-    host_error: "INTERNAL",
-    needs_reconnect: "FORBIDDEN",
-    not_connected: "FORBIDDEN",
-    not_found: "NOT_FOUND",
-    rate_limited: "TOO_MANY_REQUESTS",
-} as const;
-
 export const startWorkOnPullRequest = authAction
     .use(rateLimit("chat/create"))
     .input({
@@ -363,6 +364,15 @@ export const startWorkOnPullRequest = authAction
         const held = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
             try {
                 await requireComparison(DEVELOP_DRIVER, request, address, args.expected);
+
+                // The source branch is stored on the link and exported with the user's data: it is the host's, not the client's word.
+                if (args.headBranch !== undefined) {
+                    const pull = await DEVELOP_DRIVER.getPullRequest(request, address);
+
+                    if (pull.headBranch !== args.headBranch) {
+                        return { moved: true };
+                    }
+                }
             } catch (error) {
                 // The one refusal that means the pull request moved (409): any other failure is the host's own answer, kept as it is.
                 if (error instanceof HostApiError && error.status === 409) {

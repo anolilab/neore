@@ -12,6 +12,9 @@ import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { requireCapability } from "./capability-gate";
 import { DEVELOP_DRIVER } from "./develop-driver";
+import { requireComparison } from "./files-read";
+import { DESCRIPTION_CHANGED_REASON } from "./drivers/github";
+import { HostApiError } from "./origin-fetch";
 import { vWriteFailed } from "./validators";
 import { writeToHost } from "./write-host";
 
@@ -54,6 +57,14 @@ export const changedSinceRead = (
 
 const vChanged = v.object({ status: v.literal("changed") });
 
+// The comparison the editor saw. Optional so a tab opened before it was sent can still save: without it the edit is held to the
+// text check alone (the accepted residual for an older client), with it a pushed or retargeted pull request is refused (409).
+const vExpected = v.object({
+    baseBranch: v.string().max(MAX_LENGTH.short),
+    baseSha: v.string().min(1).max(MAX_LENGTH.short),
+    headSha: v.string().max(MAX_LENGTH.short),
+});
+
 /**
  * Changes the title and/or description. A field left out keeps its value; an empty change is refused here. `original` is the text the
  * editor started from for each field they changed: the host's current text is read just before the write, and a field that differs is
@@ -64,6 +75,7 @@ export const editPullRequest = authAction
     .input({
         ...vRef,
         body: v.optional(vBody),
+        expected: v.optional(vExpected),
         original: v.optional(v.object({ body: v.optional(vBody), title: v.optional(v.string().max(MAX_LENGTH.short)) })),
         title: v.optional(vTitle),
     })
@@ -85,15 +97,32 @@ export const editPullRequest = authAction
         const token = await resolveGithubToken(ctx, ctx.user.userId);
         const outcome = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
             // As close to the write as the host allows: a read, then the write (a change in between is the accepted residual).
+            if (args.expected !== undefined) {
+                await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
+            }
+
+            let bodyAtRead: string | undefined;
+
             if (args.original !== undefined) {
                 const current = await DEVELOP_DRIVER.getPullRequest(request, args);
 
                 if (changedSinceRead(args.original, current, { body: args.body, title })) {
                     return { changed: true };
                 }
+
+                // The driver reads the description once more before it writes: held to the text seen here, it refuses a description changed in between.
+                bodyAtRead = args.body !== undefined && args.original.body !== undefined ? current.body : undefined;
             }
 
-            await DEVELOP_DRIVER.editPullRequest(request, args, { body: args.body, title });
+            try {
+                await DEVELOP_DRIVER.editPullRequest(request, args, { body: args.body, bodyAtRead, title });
+            } catch (error) {
+                if (error instanceof HostApiError && error.detail === DESCRIPTION_CHANGED_REASON) {
+                    return { changed: true };
+                }
+
+                throw error;
+            }
 
             return { changed: false };
         });

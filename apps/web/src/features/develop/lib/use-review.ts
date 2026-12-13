@@ -26,10 +26,11 @@ export const useDraftMutations = () => {
 
     return {
         deleteComment: useMutation(crpc.source_control.review_drafts.deleteDraftComment.mutationOptions()),
-        // Online only like the comment save: a discard queued offline replays after a comment saved once back online (which skips the replay
-        // barrier) and would delete it. Offline it fails at once, and the reviewer can discard again.
+        // Not `onlineOnly`: a discard sent online goes through Lunora's reconnect replay barrier, so it runs after any save a reload restored
+        // from the offline queue (the panel cannot see those) instead of before it. The panel refuses a discard while the browser is offline
+        // or one of its own saves is queued, so a discard is never left queued to replay after a comment saved once back online.
         discard: useMutation({
-            ...crpc.source_control.review_drafts.discardReviewDraft.mutationOptions(undefined, { onlineOnly: true }),
+            ...crpc.source_control.review_drafts.discardReviewDraft.mutationOptions(),
             networkMode: "always",
         }),
         // Not paused while offline: a queued save would replay on reconnect against a comparison the reviewer never confirmed (the base can move

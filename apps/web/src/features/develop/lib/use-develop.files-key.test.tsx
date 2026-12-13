@@ -1664,6 +1664,26 @@ describe("usePullRequestFiles", () => {
             expect(deniedPullOf(owner, held?.state.dataUpdateCount ?? 0, held)).toBeUndefined();
         });
 
+        it.each([
+            ["forbidden", "forbidden"],
+            ["not_found", "not_found"],
+        ])("remembers a %s refusal against the pull request, so a passing failure of the refetch cannot bring its details back", async (status, remembered) => {
+            getFiles.mockReset();
+            getFiles.mockResolvedValueOnce({ readAs: "user", status });
+
+            const client = seeded();
+            const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+            renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+            await waitFor(() => expect(client.getQueryData(headerKey)).toStrictEqual({ status }));
+
+            const held = client.getQueryCache().find({ exact: true, queryKey: headerKey });
+            const grant = renderHook(() => useGrantOf("user")).result.current;
+
+            expect(deniedPullOf(`user|octo/hello#7|${String(grant)}`, held?.state.dataUpdateCount ?? 0, held)).toBe(remembered);
+        });
+
         it("remembers a session that ended against the pull request, so the header cannot show its details again", async () => {
             getFiles.mockReset();
             getFiles.mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "UNAUTHORIZED" }));

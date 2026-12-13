@@ -166,6 +166,38 @@ describe("ReviewPanel", () => {
         }
     });
 
+    it("saves a summary typed over an approval from an earlier commit without naming a verdict, so a newer verdict is not cleared", async () => {
+        draftState.verdict = "approve";
+        draftState.commitId = "b".repeat(40);
+        setReview.mockClear();
+        setReview.mockResolvedValue({ status: "ok" });
+
+        try {
+            render(
+                <ReviewPanel
+                    address={{ number: 7, repository: "octo/hello" }}
+                    baseBranch="main"
+                    baseSha="base1"
+                    capabilities={{ groups: [] } as never}
+                    headSha={HEAD_SHA}
+                    hostLabel="GitHub"
+                    requestNoun="pull request"
+                />,
+            );
+
+            fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "Edited summary" } });
+            fireEvent.blur(screen.getByLabelText("Summary"));
+
+            await waitFor(() => {
+                expect(setReview).toHaveBeenCalledTimes(1);
+            });
+            expect(setReview.mock.calls[0]?.[0]).not.toHaveProperty("verdict");
+        } finally {
+            draftState.verdict = "comment";
+            draftState.commitId = "a".repeat(40);
+        }
+    });
+
     it("posts nothing when the verdict could not be stored", async () => {
         setReview.mockImplementation(async () => {
             return { status: "failed" };

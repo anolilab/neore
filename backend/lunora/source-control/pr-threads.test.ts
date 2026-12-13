@@ -195,6 +195,28 @@ describe("starting work on a pull request", () => {
         expect(await links()).toHaveLength(0);
     });
 
+    it("tells a host outage from a moved pull request, in an error the page receives", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockRejectedValue(new HostApiError("bad gateway", 502));
+
+        await expect(start(A)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE", data: { code: "host_host_error" } });
+        expect(await links()).toHaveLength(0);
+    });
+
+    it("refuses, and records nothing, a source branch the host does not report", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue({ headBranch: "topic" } as never);
+
+        await expect(start(A, { headBranch: "other" })).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await links()).toHaveLength(0);
+    });
+
+    it("stores the source branch when the host reports the same one", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue({ headBranch: "topic" } as never);
+
+        await start(A, { headBranch: "topic" });
+
+        expect(await links()).toEqual([expect.objectContaining({ headBranch: "topic" })]);
+    });
+
     it("refuses a start that names no base commit", async () => {
         await expect(start(A, { expected: { ...SEEN, baseSha: "" } })).rejects.toBeDefined();
         expect(await links()).toHaveLength(0);

@@ -53,7 +53,12 @@ export const usePullRequestActions = (address: PullRequestAddress) => {
         edit: useMutation({
             networkMode: "always",
             retry: 0,
-            mutationFn: async (input: { body?: string; original?: { body?: string; title?: string }; title?: string }) => await edit({ ...address, ...input }),
+            mutationFn: async (input: {
+                body?: string;
+                expected?: { baseBranch: string; baseSha: string; headSha: string };
+                original?: { body?: string; title?: string };
+                title?: string;
+            }) => await edit({ ...address, ...input }),
             onSettled: refreshIfChanged,
         }),
         requestReviewers: useMutation({

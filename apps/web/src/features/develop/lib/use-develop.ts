@@ -453,6 +453,10 @@ const responseOf = (queryClient: QueryClient, queryKey: ReadonlyArray<unknown>):
     return { count: query?.state.dataUpdateCount ?? 0, query };
 };
 
+type PullDenial = "forbidden" | "not_found" | "signed_out";
+
+const isPullDenial = (failure: string): failure is PullDenial => ["forbidden", "not_found", "signed_out"].includes(failure);
+
 /**
  * A denied read leaves nothing of the pull request's files or commits behind, whichever comparison they were read at: the eviction
  * runs in the query function, so it does not wait for a view that may be gone by the time the denial arrives. Only the read that was
@@ -482,16 +486,13 @@ const evictDeniedReads = (
     if (queryClient.getQueryData(headerKey) !== undefined) {
         queryClient.setQueryData(headerKey, { status: failure === "signed_out" ? "forbidden" : failure });
 
-        if (failure === "signed_out" && address !== undefined && userId !== undefined) {
+        // Remembered for every denial the page words (not only a ended session): a refetch that fails with a passing error before the view
+        // renders the header written above must not bring the retained private page back.
+        if (isPullDenial(failure) && address !== undefined && userId !== undefined) {
             const held = responseOf(queryClient, headerKey);
 
             // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
-            rememberPullDenial(
-                `${userId}|${address.repository}#${String(address.number)}|${String(readGrantOf(userId))}`,
-                held.count,
-                "signed_out",
-                held.query,
-            );
+            rememberPullDenial(`${userId}|${address.repository}#${String(address.number)}|${String(readGrantOf(userId))}`, held.count, failure, held.query);
         }
     }
 
@@ -507,7 +508,7 @@ const evictDeniedReads = (
  * Pull requests a read was refused for with a denial (by account, pull request and grant), and the response the query held at the
  * time. It outlives the view: a reopened view finds the query still holding that response, and must not show it.
  */
-const deniedPulls = new Map<string, { at: number; query: WeakRef<object> | undefined; status: "forbidden" | "signed_out" }>();
+const deniedPulls = new Map<string, { at: number; query: WeakRef<object> | undefined; status: PullDenial }>();
 
 /** The unresolved file denials by account, pull request and grant (the owner is that triple as JSON). A grant that ends for an account forgets that account's. */
 const deniedFiles = new Map<string, FilesDenial>();
@@ -532,12 +533,12 @@ function noteFilesDenial(denial: FilesDenial): void {
     }
 }
 
-export const rememberPullDenial = (owner: string, at: number, status: "forbidden" | "signed_out", query?: object): void => {
+export const rememberPullDenial = (owner: string, at: number, status: PullDenial, query?: object): void => {
     deniedPulls.set(owner, { at, query: query === undefined ? undefined : new WeakRef(query), status });
 };
 
 /** The denial recorded for this pull request, unless a read has brought a response since. */
-export const pullDenialOf = (owner: string, count: number, query?: object): "forbidden" | "signed_out" | undefined => {
+export const pullDenialOf = (owner: string, count: number, query?: object): PullDenial | undefined => {
     const denial = deniedPulls.get(owner);
 
     if (denial === undefined) {

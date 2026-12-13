@@ -1842,6 +1842,8 @@ const confirmedOrUnknown = async <T>(mutation: () => Promise<T>): Promise<T> => 
 
 const editedSchema = z.object({ pullRequest: z.object({ body: z.string().nullable(), id: z.string(), title: z.string() }).nullable() }).nullable();
 
+export const DESCRIPTION_CHANGED_REASON = "The description changed on the host since you opened it.";
+
 export const BODY_TOO_LONG_REASON = "This description is too long to edit here; edit it on the host.";
 
 const editPullRequest = async (request: HostRequest, ref: PullRequestRef, edit: PullRequestEdit): Promise<void> => {
@@ -1854,6 +1856,11 @@ const editPullRequest = async (request: HostRequest, ref: PullRequestRef, edit: 
 
     if (current?.bodyTruncated === true) {
         throw new HostApiError("The description is too long to edit", 422, false, { detail: BODY_TOO_LONG_REASON });
+    }
+
+    // A description another editor changed since the caller read it is theirs to keep: the caller offers the choice.
+    if (current !== null && edit.bodyAtRead !== undefined && current.body.replaceAll(CRLF, "\n") !== edit.bodyAtRead.replaceAll(CRLF, "\n")) {
+        throw new HostApiError("The description changed since it was read", 409, false, { detail: DESCRIPTION_CHANGED_REASON });
     }
 
     const pullRequestId = await pullNodeId(request, ref);

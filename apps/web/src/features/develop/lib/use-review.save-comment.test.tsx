@@ -101,12 +101,13 @@ describe("a line comment save while the browser is offline", () => {
         expect(saveOptions).toHaveBeenCalledWith(undefined, { onlineOnly: true });
     });
 
-    it("asks Lunora not to queue a discard either, so it cannot replay after a comment saved once back online and delete it", () => {
+    it("sends a discard through the reconnect replay barrier, so it runs after a save a reload restored", () => {
         const client = new QueryClient();
         const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
 
         renderHook(() => useDraftMutations(), { wrapper });
 
-        expect(discardOptions).toHaveBeenCalledWith(undefined, { onlineOnly: true });
+        expect(discardOptions).toHaveBeenCalled();
+        expect(discardOptions.mock.calls.every((call) => call[1] === undefined)).toBe(true);
     });
 });

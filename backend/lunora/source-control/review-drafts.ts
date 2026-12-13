@@ -260,8 +260,6 @@ export const setDraftReview = authMutation
 
         const { now } = ctx;
         const draft = await draftFor(ctx, ctx.user.userId, args.repository, args.number);
-        // No verdict named: the stored one stays (a summary save must not put back a verdict that was changed meanwhile).
-        const verdict = args.verdict === undefined ? (draft?.verdict ?? null) : args.verdict;
 
         if (draft !== null && isSubmitting(draft, now)) {
             return { status: "submitting" as const };
@@ -270,6 +268,12 @@ export const setDraftReview = authMutation
         if (draftBytes({ body: args.body, comments: draft?.comments ?? [] }) > MAX_DRAFT_BYTES) {
             return { status: "too_many" as const };
         }
+
+        // No verdict named: the stored one stays (a summary save must not put back a verdict that was changed meanwhile), except an approval
+        // a comment-free draft holds from an earlier commit: the draft follows the head below, and that approval does not follow it.
+        const approvalFromEarlier = draft?.verdict === "approve" && draft.comments.length === 0 && draft.commitId !== args.commitId;
+        const kept = approvalFromEarlier ? null : (draft?.verdict ?? null);
+        const verdict = args.verdict === undefined ? kept : args.verdict;
 
         if (draft === null) {
             if (isEmpty({ body: args.body, comments: [], verdict })) {

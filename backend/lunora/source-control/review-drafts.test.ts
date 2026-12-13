@@ -182,6 +182,13 @@ describe("a draft lives on the server", () => {
         expect(await read(A)).toMatchObject({ commitId: NEWER });
     });
 
+    it("drops an approval from an earlier commit when a summary save names no verdict, so it does not follow the head", async () => {
+        await as(A).mutation(setDraftReview as never, { ...PULL, body: "ok", commitId: HEAD, verdict: "approve" } as never);
+        await as(A).mutation(setDraftReview as never, { ...PULL, body: "ok, edited", commitId: NEWER } as never);
+
+        expect(await read(A)).toMatchObject({ body: "ok, edited", commitId: NEWER, verdict: null });
+    });
+
     it("keeps the stored verdict when a summary save names none, so a blur save cannot undo a verdict set from another panel", async () => {
         await as(A).mutation(setDraftReview as never, { ...PULL, body: "", commitId: HEAD, verdict: "comment" } as never);
         // Another panel (or device) changes the verdict.

@@ -200,7 +200,8 @@ const ReviewPanel = ({
                 ...address,
                 body,
                 commitId: headSha,
-                ...(next.verdict === undefined ? approvalFromEarlier && { verdict: null } : { verdict: next.verdict }),
+                // A save that names no verdict leaves the stored one to the server, which also drops an approval from an earlier commit.
+                ...(next.verdict !== undefined && { verdict: next.verdict }),
             });
 
             if (outcome.status === "ok") {
