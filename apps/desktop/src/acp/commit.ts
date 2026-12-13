@@ -562,7 +562,14 @@ const stageAndCommit = async (run: Run, folder: string, request: CommitRequest, 
     const after = await run(["rev-parse", "HEAD"]);
     const sha = after.stdout.trim();
 
-    await requireOnlyTheseFiles(run, { expected: changes.all, parent: before.stdout.trim(), paths: request.paths, sha });
+    try {
+        await requireOnlyTheseFiles(run, { expected: changes.all, parent: before.stdout.trim(), paths: request.paths, sha });
+    } catch (error) {
+        // The commit stays here and is not pushed; what this call staged is taken out again, so the person's next commit starts clean.
+        await unstage(changes.toAdd);
+
+        throw error;
+    }
 
     return sha;
 };

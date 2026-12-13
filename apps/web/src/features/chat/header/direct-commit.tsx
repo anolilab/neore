@@ -197,6 +197,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                 </Label>
                 <Input
                     aria-describedby={titleBlocks ? ids.titleHint : undefined}
+                    aria-invalid={titleBlocks}
                     disabled={pullRequest.kind === "opened"}
                     id={ids.title}
                     maxLength={PULL_REQUEST_TITLE_MAX}

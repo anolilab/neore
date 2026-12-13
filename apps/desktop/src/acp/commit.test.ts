@@ -365,6 +365,7 @@ describe(commitAndPush, () => {
 
         await expect(commitAndPush(request(folder, { paths: ["a.txt", "src/b.txt"] }), withPush(pushes))).rejects.toThrow(HOOK_CHANGED_COMMIT);
         expect(pushes.calls).toHaveLength(0);
+        expect(git(folder, "diff", "--cached", "--name-only")).toBe("");
     });
 
     it("does not push when a hook has made a commit of its own", async () => {

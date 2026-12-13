@@ -287,6 +287,7 @@ describe("the direct commit dialog", () => {
 
         expect(screen.getByRole("alert").textContent).toBe("Enter a title for the pull request.");
         expect(screen.getByLabelText("Pull request title").getAttribute("aria-describedby")).toBe(screen.getByRole("alert").getAttribute("id"));
+        expect(screen.getByLabelText("Pull request title").getAttribute("aria-invalid")).toBe("true");
 
         fireEvent.change(screen.getByLabelText("Pull request title"), { target: { value: "Fix a thing" } });
 
