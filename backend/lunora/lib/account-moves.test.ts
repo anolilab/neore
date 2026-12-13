@@ -502,20 +502,19 @@ describe("the admin cleanup's erasing marker", () => {
         }
     });
 
-    it("lets only one of two starts that both read no marker proceed", async () => {
+    it("lets only one of two starts that both read no marker proceed, even when the first has already acted on its confirmation", async () => {
         const harness = lunoraTest(schema as never);
 
         try {
-            const step = async (run: (context: any) => Promise<unknown>) => await harness.run(async (context: any) => await run(context));
+            const step = async (run: (context: any) => Promise<boolean>) => await harness.run(async (context: any) => await run(context));
 
-            // Both starts have read the account and found no marker; both insert; then each confirms.
-            await step(async (context) => await insertCleanupMarker(context, "user-race", "run-a", Date.now()));
-            await step(async (context) => await insertCleanupMarker(context, "user-race", "run-b", Date.now()));
+            // A and B both read the account and found no marker. A inserts and confirms, and goes on to erase.
+            const aInserted = await step(async (context) => await insertCleanupMarker(context, "user-race", "run-a", Date.now()));
+            const aConfirmed = await step(async (context) => await confirmCleanupMarker(context, "user-race", "run-a", Date.now()));
+            // B inserts after A has acted: the unique index refuses it, whatever its id would sort as.
+            const bInserted = await step(async (context) => await insertCleanupMarker(context, "user-race", "run-b", Date.now()));
 
-            const a = await step(async (context) => await confirmCleanupMarker(context, "user-race", "run-a", Date.now()));
-            const b = await step(async (context) => await confirmCleanupMarker(context, "user-race", "run-b", Date.now()));
-
-            expect([a, b].filter(Boolean)).toHaveLength(1);
+            expect([aInserted && aConfirmed, bInserted]).toStrictEqual([true, false]);
             expect(await markers(harness, "user-race")).toStrictEqual(["erasing"]);
         } finally {
             harness.close();

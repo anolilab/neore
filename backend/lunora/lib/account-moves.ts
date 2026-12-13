@@ -222,22 +222,29 @@ export const beginCleanupLease = async (context: Pick<MutationCtx, "db">, userId
         return false;
     }
 
-    await insertCleanupMarker(context, userId, runId, now);
-
-    return await confirmCleanupMarker(context, userId, runId, now);
-};
-
-/** The marker insert of {@link beginCleanupLease}: its own statement, so another start may write between the read and this. */
-export const insertCleanupMarker = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<void> => {
-    await context.db.insert("accountMoves", { createdAt: now, kind: "erasing", leaseId: runId, userId });
+    return (await insertCleanupMarker(context, userId, runId, now)) && (await confirmCleanupMarker(context, userId, runId, now));
 };
 
 /**
- * Lunora runs a mutation's `.global()` statements without a transaction and enforces no unique index across them, so the read-then-insert
- * of {@link beginCleanupLease} is not atomic: another cleanup, or a merge marking the guest, may write between the two. The insert is
- * therefore checked by reading the account's markers again. A live merge or import marker refuses the cleanup; among several erasing
- * markers the lowest `_id` wins, and a run that does not hold it removes its own and refuses. Every run reads the same rows and picks the
- * same winner, so exactly one proceeds.
+ * The marker insert of {@link beginCleanupLease}, exclusive: the marker carries `cleanupKey`, the account's id, under a unique index
+ * (`by_cleanup_key`), so of two cleanups that both read no marker the database refuses the second insert, and that run does not
+ * proceed. Lunora runs a mutation's `.global()` statements without a transaction, so a read followed by an insert is not exclusive on its own.
+ */
+export const insertCleanupMarker = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
+    try {
+        await context.db.insert("accountMoves", { cleanupKey: userId, createdAt: now, kind: "erasing", leaseId: runId, userId });
+    } catch {
+        // The unique index refused it: another cleanup holds the account.
+        return false;
+    }
+
+    return true;
+};
+
+/**
+ * Checked after the insert: a merge or import that marked the guest between the read and the insert, or an account deletion's marker
+ * (which carries no key), makes this cleanup remove its own marker and refuse. A merge that marks the guest after this check finds the
+ * erasing marker and stops, as it always has.
  */
 export const confirmCleanupMarker = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
     const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
@@ -247,10 +254,11 @@ export const confirmCleanupMarker = async (context: Pick<MutationCtx, "db">, use
         return false;
     }
 
-    const merging = page.some((row) => (row.kind === "merging" || row.kind === "importing") && isLiveMarker(row, now));
-    const winner = page.filter((row) => row.kind === "erasing").toSorted((first, second) => String(first._id).localeCompare(String(second._id)))[0];
+    const blocked = page.some(
+        (row) => ((row.kind === "merging" || row.kind === "importing") && isLiveMarker(row, now)) || (row.kind === "erasing" && row._id !== own._id),
+    );
 
-    if (merging || winner?._id !== own._id) {
+    if (blocked) {
         await context.db.delete("accountMoves", own._id);
 
         return false;

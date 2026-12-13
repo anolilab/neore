@@ -181,6 +181,9 @@ export const schema = defineSchema({
      * for a user, that user cannot add pins (`lib/account-moves.ts`). Global, so every shard reads it; written before the move starts.
      */
     accountMoves: defineTable({
+        // Set to the account's id on the admin cleanup's erasing marker, and unique: a second cleanup's insert for the same account is
+        // refused by the database, which is the one exclusive admission a global table gives (its statements share no transaction).
+        cleanupKey: v.optional(v.string()),
         createdAt: v.number(),
         kind: v.union(v.literal("erasing"), v.literal("importing"), v.literal("merging")),
         // The run that set an erasing marker for the admin cleanup (`admin/cleanup.ts`); absent on the account deletion's marker. A run
@@ -191,7 +194,8 @@ export const schema = defineSchema({
         .global()
         .index("by_user", ["userId"])
         // The orphan sweep pages the erasing markers (`lib/account-moves-sweep.ts`): a kind index reads them alone, never the other kinds.
-        .index("by_kind", ["kind"]),
+        .index("by_kind", ["kind"])
+        .index("by_cleanup_key", ["cleanupKey"], { unique: true }),
 
     // One coding-agent session on a paired device (`acp/`): the thread it runs
     // in, which agent and folder (labels only; paths never leave the desktop) and

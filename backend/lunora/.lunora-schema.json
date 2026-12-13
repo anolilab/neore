@@ -143,6 +143,12 @@
     "accountMoves": {
       "commitOrdered": false,
       "fields": {
+        "cleanupKey": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "createdAt": {
           "kind": "number",
           "nullable": false,
@@ -192,6 +198,12 @@
         }
       },
       "indexes": {
+        "by_cleanup_key": {
+          "fields": [
+            "cleanupKey"
+          ],
+          "unique": true
+        },
         "by_kind": {
           "fields": [
             "kind"
