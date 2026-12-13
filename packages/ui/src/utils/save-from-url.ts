@@ -277,14 +277,14 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
             joined.failures.push(options.onFailure);
         }
 
-        // A longer wait moves the shared deadline only when no caller wants a new tab on failure: a tab opened after a long wait
-        // can be blocked, because the click's activation has expired by then. A caller that wants one keeps its own timing.
-        if (
-            !joined.fallback &&
-            options.fallback === false &&
-            joined.deadlineAt !== null &&
-            (headersDeadlineAt === null || headersDeadlineAt > joined.deadlineAt)
-        ) {
+        // A caller that wants a new tab on failure needs it while the click's activation holds, so the shared wait is brought to its
+        // own. Only a caller that wants no tab may lengthen the shared wait, and only while no caller wants one.
+        if (options.fallback !== false) {
+            if (headersDeadlineAt !== null && (joined.deadlineAt === null || headersDeadlineAt < joined.deadlineAt)) {
+                joined.deadlineAt = headersDeadlineAt;
+                joined.rearm?.();
+            }
+        } else if (!joined.fallback && joined.deadlineAt !== null && (headersDeadlineAt === null || headersDeadlineAt > joined.deadlineAt)) {
             joined.deadlineAt = headersDeadlineAt;
             joined.rearm?.();
         }

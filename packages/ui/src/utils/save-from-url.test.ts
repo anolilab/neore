@@ -210,6 +210,36 @@ describe(saveFromUrl, () => {
         expect(clickedLinks()).toEqual([expect.objectContaining({ download: "slow.pdf", href: "blob:https://app.test/1" })]);
     });
 
+    it("gives a joining caller that wants a new tab its own one-second wait, not the viewer's longer one", async () => {
+        vi.useFakeTimers();
+        const failure = vi.fn();
+        let respond: ((response: Response) => void) | undefined;
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(
+                (_url: string, init?: RequestInit) =>
+                    new Promise<Response>((resolve, reject) => {
+                        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+                        respond = resolve;
+                    }),
+            ),
+        );
+
+        // The viewer starts with no tab and a long wait; the chip joins wanting a tab, with its own one-second wait.
+        const viewer = saveFromUrl("https://api.test/chip.pdf", "chip.pdf", undefined, { fallback: false, headersDeadlineMs: 30_000, onFailure: failure });
+        const chip = saveFromUrl("https://api.test/chip.pdf", "chip.pdf", undefined, { headersDeadlineMs: 1000 });
+
+        vi.advanceTimersByTime(1000);
+        vi.useRealTimers();
+        respond?.(new Response("%PDF"));
+        await Promise.all([viewer, chip]);
+
+        // The shared fetch was given up at the chip's one second, so the failure reached the viewer then, and the tab opened once.
+        expect(failure).toHaveBeenCalledTimes(1);
+        expect(clickedLinks()).toEqual([{ download: "chip.pdf", href: "https://api.test/chip.pdf", target: "_blank" }]);
+    });
+
     // eslint-disable-next-line no-script-url -- the scheme under test
     it.each(["javascript:alert(1)", "file:///etc/passwd", "ftp://files.test/a.txt"])("neither fetches nor opens %s", async (url) => {
         const fetchMock = vi.fn();
