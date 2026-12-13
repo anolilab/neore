@@ -430,7 +430,7 @@ export const assembleRevocationsExportFile = internalAction
             throw new LunoraError("FORBIDDEN", "The removed-host pages belong under the user's own export prefix");
         }
 
-        const key = revocationsExportObjectKey(requestId);
+        const key = revocationsExportObjectKey(userId, requestId);
 
         await stopIfRunStopped(ctx, key, runKey, userId);
 

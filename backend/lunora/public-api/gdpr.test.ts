@@ -2,7 +2,9 @@ import { lunoraTest } from "@lunora/testing";
 import { describe, expect, it } from "vitest";
 
 import { schemaWithShardedTables } from "../lib/test-schema";
-import { createPartBuffer, writeRevocationsFile } from "./export-pages";
+import { browserExportPrefix, browserExportUserPrefix } from "../browser/export-pages";
+import { deleteObjectsUnder } from "../browser/gdpr";
+import { createPartBuffer, revocationsExportObjectKey, writeRevocationsFile } from "./export-pages";
 import {
     collectEventWebhookRevocationsForExport,
     collectEventWebhooksForExport,
@@ -505,5 +507,31 @@ describe("the removed-hosts file", () => {
         );
 
         expect(JSON.parse(out.join(""))).toStrictEqual({ eventWebhookRevocations: [] });
+    });
+
+    it("is stored where account erasure deletes it, and outside the run prefix the export's own cleanup deletes", async () => {
+        const key = revocationsExportObjectKey("user-1", "request-1");
+        const objects = new Set([`${browserExportPrefix("user-1", "run-1")}event-webhook-revocations-0.json`, "gdpr-exports/other.json", key]);
+        const storage = {
+            delete: async (object: string) => objects.delete(object),
+            list: async (prefix: string) => {
+                return {
+                    objects: [...objects]
+                        .filter((object) => object.startsWith(prefix))
+                        .map((object) => {
+                            return { key: object };
+                        }),
+                };
+            },
+        };
+
+        // The run's cleanup leaves it, as it must: the file is the download.
+        await deleteObjectsUnder(storage, browserExportPrefix("user-1", "run-1"));
+        expect(objects.has(key)).toBe(true);
+
+        // Account erasure deletes everything under the user's prefix.
+        await deleteObjectsUnder(storage, browserExportUserPrefix("user-1"));
+        expect(objects.has(key)).toBe(false);
+        expect(objects.has("gdpr-exports/other.json")).toBe(true);
     });
 });

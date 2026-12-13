@@ -1,3 +1,5 @@
+import { browserExportUserPrefix } from "../browser/export-pages";
+
 /**
  * The removed callback hosts of the account export, stored a page at a time under the run's prefix (`browser/export-pages.ts`), as the
  * grant revisions are (`agent/export-pages.ts`): no step result or dispatch body carries the rows, and none is cut for a byte budget.
@@ -23,7 +25,12 @@ export const storeAllRevocationPages = async (storePage: (cursor: string | undef
 
 /** The name of the removed-hosts file in the export, and the object it is stored as: a file of its own, beside the main export. */
 export const REVOCATIONS_FILE_NAME = "removed-callback-hosts.json";
-export const revocationsExportObjectKey = (requestId: string): string => `gdpr-exports/${requestId}-${REVOCATIONS_FILE_NAME}`;
+/**
+ * Under the user's export prefix (`browser/export-pages.ts`), which account erasure deletes whole, but outside every run's own prefix,
+ * which the export's cleanup deletes: the file outlives its run (it is the download) and never outlives the account.
+ */
+export const revocationsExportObjectKey = (userId: string, requestId: string): string =>
+    `${browserExportUserPrefix(userId)}${requestId}-${REVOCATIONS_FILE_NAME}`;
 
 /** R2 refuses a part smaller than this, the last one aside. */
 export const REVOCATION_PART_BYTES = 5 * 1024 * 1024;
