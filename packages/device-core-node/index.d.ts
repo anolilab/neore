@@ -205,6 +205,11 @@ export declare class DeviceCore {
    */
   acpPermissionAnswerRemote(sessionId: string, requestId: string, optionId: string): void
   /**
+   * Says no to the coding-agent request the backend named, as the device window's "no" does: the agent's reject-once
+   * option, or a cancel when it offered none. Throws `already_answered` when it is no longer waiting.
+   */
+  acpPermissionDeclineRemote(sessionId: string, requestId: string): void
+  /**
    * Starts a coding agent's terminal, which the person allowed (`terminal/create`; a `TerminalRequest`, JSON), in the
    * shell sandbox. Resolves its handle at once; the command runs on. Rejects, with nothing started, for an agent not
    * approved for the folder, a working folder outside it, too many terminals, or a computer with no sandbox.

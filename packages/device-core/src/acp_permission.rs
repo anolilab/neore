@@ -236,6 +236,16 @@ fn answer_at(queue: &mut Vec<Pending>, index: usize, option_id: &str) -> Result<
     Ok(summary)
 }
 
+/// Takes the request at `index` out of the queue and gives the agent what a "no" is for it.
+fn decline_at(queue: &mut Vec<Pending>, index: usize) -> Answered {
+    let pending = queue.remove(index);
+    let summary = answered(&pending, "deny");
+
+    let _ = pending.sender.send(decline_outcome(&pending.request));
+
+    summary
+}
+
 fn limited(text: String, max: usize) -> String {
     cap_utf8(&text, max).0
 }
@@ -243,18 +253,32 @@ fn limited(text: String, max: usize) -> String {
 impl AcpPermissions {
     /// Remembers that this session was handed untrusted content, for as long as this process runs. Idempotent, and
     /// never undone by a later call that carries no taint: what the agent was given stays in its context.
-    pub fn mark_tainted(&self, session_id: &str) {
+    ///
+    /// Returns whether the mark changed what the window shows: a request already waiting that could be approved in a
+    /// batch no longer can, and the caller tells the window to read the list again.
+    pub fn mark_tainted(&self, session_id: &str) -> bool {
+        let queue = self.queue.lock().unwrap();
         let mut tainted = self.tainted.lock().unwrap();
 
         if tainted.contains(session_id) {
-            return;
+            return false;
         }
+
+        let batchable = |tainted: &TaintedSessions| {
+            queue
+                .iter()
+                .filter(|pending| is_batchable(&pending.request, tainted))
+                .count()
+        };
+        let before = batchable(&tainted);
 
         if tainted.ids.len() >= MAX_TAINTED_SESSIONS {
             tainted.full = true;
         } else {
             tainted.ids.insert(session_id.to_owned());
         }
+
+        before != batchable(&tainted)
     }
 
     /// Queues a request and blocks until it is answered, cancelled, or `WAIT` passes (which cancels it).
@@ -427,12 +451,25 @@ impl AcpPermissions {
             .iter()
             .position(|pending| pending.id == id)
             .ok_or("that request is no longer waiting")?;
-        let pending = queue.remove(index);
-        let summary = answered(&pending, "deny");
 
-        let _ = pending.sender.send(decline_outcome(&pending.request));
+        Ok(decline_at(&mut queue, index))
+    }
 
-        Ok(summary)
+    /// Says no to the request the backend names, with the outcome the window's own "no" gives: the agent's reject-once
+    /// option, or a cancel when it offered none. It names no option, so it can never select an allow, and it is
+    /// accepted for every request, a tainted session's included. A request that is gone is [`ALREADY_ANSWERED`].
+    pub fn decline_remote(&self, session_id: &str, request_id: &str) -> Result<Answered, String> {
+        let mut queue = self.queue.lock().unwrap();
+        let index = queue
+            .iter()
+            .position(|pending| {
+                !request_id.is_empty()
+                    && pending.request.request_id == request_id
+                    && pending.request.session_id == session_id
+            })
+            .ok_or(ALREADY_ANSWERED)?;
+
+        Ok(decline_at(&mut queue, index))
     }
 
     /// Allows exactly the requests named, each once, with its own allow-once option. This is a batch of
@@ -1103,8 +1140,9 @@ mod tests {
 
         assert!(permissions.view().iter().all(|pending| pending.batchable));
 
-        // A tainted send reaches the session while its requests wait.
-        permissions.mark_tainted("s1");
+        // A tainted send reaches the session while its requests wait. The mark changes what is batchable the first time only.
+        assert!(permissions.mark_tainted("s1"));
+        assert!(!permissions.mark_tainted("s1"));
 
         assert!(permissions.view().iter().all(|pending| !pending.batchable));
         assert!(permissions.answer_batch(&[first, second]).is_err());
