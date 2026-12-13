@@ -337,10 +337,10 @@ describe("a paused reply that is abandoned", () => {
         // A third candidate no live stream continues keeps the set from emptying, so the walk reads both pages whatever their order.
         await insertSnapshot("pending", "stream-C");
 
-        // 56 live streams span two pages of 50: the continuations of the first two candidates are on either.
+        // 51 live streams (a page of 50 and one more) span two pages: the continuations of the first two candidates are on either.
         await insertSnapshot("approved", "stream-A", String(await insertStream("streaming", Date.now())), "appr-cont-A");
 
-        for (let index = 0; index < 54; index += 1) {
+        for (let index = 0; index < 49; index += 1) {
             await insertStream("streaming", Date.now());
         }
 
@@ -363,7 +363,7 @@ describe("a paused reply that is abandoned", () => {
         await insertSnapshot("pending", "stream-A");
 
         // Every live stream continues the one candidate reply, so whichever the walk meets first settles it.
-        for (let index = 0; index < 56; index += 1) {
+        for (let index = 0; index < 51; index += 1) {
             await insertSnapshot("approved", "stream-A", String(await insertStream("streaming", Date.now())), `appr-cont-${index}`);
         }
 
