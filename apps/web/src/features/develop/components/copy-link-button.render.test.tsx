@@ -128,38 +128,9 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-const CancelHarness = () => {
-    const { cancelQueued, copy } = useCopyLink();
-
-    return (
-        <div>
-            <button
-                onClick={() => {
-                    copy("line-a");
-                }}
-                type="button"
-            >
-                a
-            </button>
-            <button
-                onClick={() => {
-                    copy("line-b");
-                }}
-                type="button"
-            >
-                b
-            </button>
-            <button onClick={cancelQueued} type="button">
-                revoke
-            </button>
-        </div>
-    );
-};
-
 describe("useCopyLink", () => {
-    it("writes the copies in the order they were started and leaves the last one on the clipboard", async () => {
+    it("starts a second copy at its own click, while the first is still writing, and leaves the latest one on the clipboard", async () => {
         const first = deferred();
-        const second = deferred();
         let clipboard = "";
         const writeText = vi
             .fn<(text: string) => Promise<void>>()
@@ -168,34 +139,32 @@ describe("useCopyLink", () => {
                 clipboard = text;
             })
             .mockImplementationOnce(async (text) => {
-                await second.promise;
                 clipboard = text;
             });
 
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
         render(<Harness />);
 
-        await click("a");
-        await click("b");
+        fireEvent.click(screen.getByRole("button", { name: "a" }));
+        fireEvent.click(screen.getByRole("button", { name: "b" }));
 
-        // The later copy has not started writing while the earlier one is still pending.
-        expect(writeText).toHaveBeenCalledTimes(1);
+        // No await between the clicks and this check: each write was asked for inside its own click, not after the earlier one settled.
+        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["line-a", "line-b"]);
 
-        // The later copy's own write is ready first, but it only runs after the earlier one has settled.
-        second.resolve();
         await act(async () => {
             await Promise.resolve();
         });
+        await passFrames();
 
-        expect(writeText).toHaveBeenCalledTimes(1);
+        expect(clipboard).toBe("line-b");
+        expect(screen.getByRole("status").textContent).toBe("line-b");
 
+        // The earlier write settles last: it is not reported, so the mark stays on the latest copy.
         await act(async () => {
             first.resolve();
         });
         await passFrames();
 
-        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["line-a", "line-b"]);
-        expect(clipboard).toBe("line-b");
         expect(screen.getByRole("status").textContent).toBe("line-b");
     });
 
@@ -217,81 +186,7 @@ describe("useCopyLink", () => {
         });
     });
 
-    it("does not write a copy that a view left waiting behind another write when that view is gone", async () => {
-        const first = deferred();
-        const writeText = vi
-            .fn<(text: string) => Promise<void>>()
-            .mockImplementationOnce(async () => {
-                await first.promise;
-            })
-            .mockResolvedValue(undefined);
-
-        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-
-        const { unmount: leaveFirst } = render(<Harness />);
-
-        await click("a");
-        leaveFirst();
-
-        const { unmount: leaveSecond } = render(<Harness />);
-
-        await click("b");
-        leaveSecond();
-        await act(async () => {
-            first.resolve();
-        });
-        await passFrames();
-
-        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["line-a"]);
-    });
-
-    it("does not start a waiting write for a view that went in the same commit as the write before it settled", async () => {
-        const first = deferred();
-        const writeText = vi
-            .fn<(text: string) => Promise<void>>()
-            .mockImplementationOnce(async () => {
-                await first.promise;
-            })
-            .mockResolvedValue(undefined);
-
-        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-
-        const { unmount } = render(<Harness />);
-
-        await click("a");
-        await click("b");
-        // The write in flight settles in the very act that removes the view.
-        await act(async () => {
-            first.resolve();
-            unmount();
-        });
-
-        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["line-a"]);
-    });
-
-    it("drops a waiting write when the view stops offering links", async () => {
-        const first = deferred();
-        const writeText = vi
-            .fn<(text: string) => Promise<void>>()
-            .mockImplementationOnce(async () => {
-                await first.promise;
-            })
-            .mockResolvedValue(undefined);
-
-        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-        render(<CancelHarness />);
-
-        await click("a");
-        await click("b");
-        fireEvent.click(screen.getByRole("button", { name: "revoke" }));
-        await act(async () => {
-            first.resolve();
-        });
-
-        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["line-a"]);
-    });
-
-    it("reports no copy for a request that another control replaced while it waited, and reports the one that wrote", async () => {
+    it("reports only the latest of overlapping copies, from whichever control asked for it", async () => {
         const first = deferred();
         const writeText = vi
             .fn<(text: string) => Promise<void>>()
@@ -313,27 +208,24 @@ describe("useCopyLink", () => {
             fireEvent.click(screen.getByRole("button", { name }));
         }
 
-        // Only the first write has started while it is pending.
-        expect(writeText).toHaveBeenCalledTimes(1);
+        // Every write started inside its own click.
+        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["one", "two", "three"]);
 
         await act(async () => {
             first.resolve();
         });
         await passFrames();
 
-        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["one", "three"]);
-        expect(screen.getByLabelText("one").textContent).toBe("one");
+        expect(screen.getByLabelText("one").textContent).toBe("none");
         expect(screen.getByLabelText("two").textContent).toBe("none");
         expect(screen.getByLabelText("three").textContent).toBe("three");
     });
 
-    it("reports a failed write to the request that wrote, not to the one it replaced", async () => {
-        const first = deferred();
+    it("reports a failed write to the latest copy, not to an older one it replaced", async () => {
         const writeText = vi
             .fn<(text: string) => Promise<void>>()
-            .mockImplementationOnce(async () => {
-                await first.promise;
-            })
+            .mockRejectedValueOnce(new Error("denied"))
+            .mockRejectedValueOnce(new Error("denied"))
             .mockRejectedValueOnce(new Error("denied"));
 
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -350,10 +242,11 @@ describe("useCopyLink", () => {
         }
 
         await act(async () => {
-            first.resolve();
+            await Promise.resolve();
         });
         await passFrames();
 
+        expect(screen.getByLabelText("one").textContent).toBe("none");
         expect(screen.getByLabelText("two").textContent).toBe("none");
         expect(screen.getByLabelText("three").textContent).toBe("failed");
     });

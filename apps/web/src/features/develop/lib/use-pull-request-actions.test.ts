@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { isPreHostRefusal, usePullRequestActions } from "./use-pull-request-actions";
+import { isPreHostRefusal, isValidationRefusal, usePullRequestActions } from "./use-pull-request-actions";
 
 const { action } = vi.hoisted(() => {
     return { action: vi.fn() };
@@ -38,6 +38,17 @@ describe("isPreHostRefusal", () => {
     it("does not treat an error without a code as a refusal", () => {
         expect(isPreHostRefusal(new Error("connection lost"))).toBe(false);
         expect(isPreHostRefusal(undefined)).toBe(false);
+    });
+});
+
+describe("isValidationRefusal", () => {
+    it.each(["BAD_REQUEST", "VALIDATION_ERROR"])("treats %s, at the top or under data, as the server's input check", (code) => {
+        expect(isValidationRefusal({ code })).toBe(true);
+        expect(isValidationRefusal({ data: { code } })).toBe(true);
+    });
+
+    it.each(["FORBIDDEN", "TOO_MANY_REQUESTS", "INTERNAL_SERVER_ERROR"])("does not treat %s as an input check", (code) => {
+        expect(isValidationRefusal({ code })).toBe(false);
     });
 });
 

@@ -17,8 +17,10 @@ import { internal } from "../_generated/internal";
 import { resolveGithubToken } from "../connectors/lib/github-token";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
+import { SUBMIT_POST_BY_MS } from "./draft-logic";
 import { DEVELOP_DRIVER } from "./develop-driver";
 import { requireComparison } from "./files-read";
+import { HostApiError } from "./origin-fetch";
 import { readFromHost } from "./read-host";
 import { submitDraft } from "./submit-review";
 import { vDiffSide, vFailed, vWriteFailed } from "./validators";
@@ -190,7 +192,9 @@ export const setReviewThreadResolved = authAction
 export const submitReview = authAction
     .use(rateLimit("sourceControl/write"))
     // The comparison the reviewer confirmed: required, so a post queued by an earlier client without it is refused before any claim.
-    .input({ ...vRef, expected: vExpectedComparison })
+    // `confirmedBy` is the account that confirmed it: a post that waited (paused offline) and resumes under another sign-in is refused, since
+    // the draft is picked by whoever authenticates the call.
+    .input({ ...vRef, confirmedBy: v.string().max(MAX_LENGTH.id), expected: vExpectedComparison })
     .output(
         v.union(
             v.object({ reviewUrl: v.union(v.string(), v.null()), status: v.literal("ok") }),
@@ -200,10 +204,25 @@ export const submitReview = authAction
     )
     .action(async ({ args, ctx }) => {
         const { userId } = ctx.user;
+
+        // Before any claim or host call: another account's draft is never claimed for this confirmation.
+        if (args.confirmedBy !== userId) {
+            ctx.log.event("source_control.submit_review", { status: "account_changed" });
+
+            return { reason: "You were signed in to another account when you confirmed this review. Nothing was posted.", status: "rejected" as const };
+        }
+
         const address = { number: args.number, repository: args.repository, userId };
         const token = await resolveGithubToken(ctx, userId);
         // Whether the post got as far as the host's review call: only a failure from then on may have been taken by the host.
         let postSent = false;
+        // Taken before the claim, so it is never later than the lease the claim writes.
+        const claimStartedAt = Date.now();
+        const assertWithinLease = (): void => {
+            if (Date.now() - claimStartedAt > SUBMIT_POST_BY_MS) {
+                throw new HostApiError("The submission took too long to start", 504);
+            }
+        };
         const outcome = await submitDraft({
             claim: async () => await ctx.runMutation(internal.source_control.review_internal.claimDraftForSubmit, address),
             finish: async (revision, sent, lease) => {
@@ -217,12 +236,20 @@ export const submitReview = authAction
                     });
             },
             post: async (submission) => {
-                postSent = false;
-
                 const written = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
+                    // Each attempt starts afresh: a retry after a token renewal must not inherit the first attempt's "sent".
+                    postSent = false;
+
+                    // The claim's lease is SUBMIT_LEASE_MS: past the cutoff another tab may claim and post the same draft, so no post starts then.
+                    // Refused as a gateway timeout, which nothing was sent for (a host error below), and the claim is released.
+                    assertWithinLease();
+
                     // The host's review call names only the commit its comments sit on, so a retarget with the same head is caught here, right
                     // before the call, and the draft is kept. Still a read followed by a write: a retarget in between is not caught host-side.
                     await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
+
+                    // The comparison read may itself have been slow.
+                    assertWithinLease();
 
                     postSent = true;
 

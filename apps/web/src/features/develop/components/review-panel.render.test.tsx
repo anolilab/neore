@@ -59,7 +59,11 @@ vi.mock("../lib/use-review", () => {
 });
 
 vi.mock("../lib/use-develop", () => {
-    return { useDevelopGrant: () => 0, useDevelopUser: () => account.userId };
+    return {
+        isSessionUnder: (user: string | undefined, grant: number) => user === account.userId && grant === 0,
+        useDevelopGrant: () => 0,
+        useDevelopUser: () => account.userId,
+    };
 });
 
 vi.mock("../lib/use-review-messages", () => {
@@ -110,8 +114,9 @@ describe("ReviewPanel", () => {
             expect(submit).toHaveBeenCalledTimes(1);
         });
 
-        // The post carries the comparison the reviewer confirmed, so the server can refuse it after a retarget with the same head.
-        expect(submit).toHaveBeenCalledWith({ baseBranch: "main", baseSha: "base1", headSha: HEAD_SHA });
+        // The post carries the comparison the reviewer confirmed, so the server can refuse it after a retarget with the same head, and the
+        // account that confirmed it, so the server can refuse it if it resumes under another sign-in.
+        expect(submit).toHaveBeenCalledWith({ confirmedBy: "user", expected: { baseBranch: "main", baseSha: "base1", headSha: HEAD_SHA }, grant: 0 });
     });
 
     it("posts nothing when the verdict could not be stored", async () => {
@@ -141,6 +146,33 @@ describe("ReviewPanel", () => {
         await screen.findByRole("alert");
 
         expect(submit).not.toHaveBeenCalled();
+    });
+
+    it("refuses locally, and calls no action, when the page names no base commit", async () => {
+        setReview.mockReset();
+        submit.mockClear();
+
+        render(
+            <ReviewPanel
+                address={{ number: 7, repository: "octo/hello" }}
+                baseBranch="main"
+                baseSha=""
+                capabilities={{ groups: [] } as never}
+                headSha={HEAD_SHA}
+                hostLabel="GitHub"
+                requestNoun="pull request"
+            />,
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+
+        const alert = await screen.findByRole("alert");
+
+        // The refusal says the base is unconfirmed, not that the reviewer should check GitHub for a review that may have gone out.
+        expect(alert.textContent).toContain("The base of this pull request is not confirmed. Reload the page, then submit again.");
+        expect(alert.textContent).not.toContain("Check on GitHub");
+        expect(submit).not.toHaveBeenCalled();
+        expect(setReview).not.toHaveBeenCalled();
     });
 
     it("holds Submit review and posts nothing while the page it was written on is not confirmed current", async () => {
@@ -298,13 +330,14 @@ describe("ReviewPanel", () => {
         expect(submit).not.toHaveBeenCalled();
     });
 
-    it("does not write a save that was queued behind another one once the panel is gone", async () => {
+    const queueSummaryBehindVerdict = async () => {
         let storeVerdict: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const stored = new Promise<{ status: string }>((resolve) => {
             storeVerdict = resolve;
         });
 
+        account.userId = "user";
         setReview.mockReset();
         setReview.mockImplementation(async () => await stored);
         submit.mockClear();
@@ -329,16 +362,52 @@ describe("ReviewPanel", () => {
         fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed after the verdict" } });
         fireEvent.blur(screen.getByRole("textbox"));
 
-        // The panel goes away, and the account may be another one by the time the queue resumes.
+        return {
+            answer: async () => {
+                await act(async () => {
+                    storeVerdict({ status: "ok" });
+                    await stored;
+                });
+            },
+            unmount,
+        };
+    };
+
+    it("still writes the summary queued behind a verdict save when the reviewer switches to another pull request under the same account and grant", async () => {
+        const { answer, unmount } = await queueSummaryBehindVerdict();
+
+        // Another pull request replaces this panel: the account and its grant are the same.
         unmount();
+        render(
+            <ReviewPanel
+                address={{ number: 8, repository: "octo/hello" }}
+                baseBranch="main"
+                baseSha="base1"
+                capabilities={{ groups: [] } as never}
+                headSha={HEAD_SHA}
+                hostLabel="GitHub"
+                requestNoun="pull request"
+            />,
+        );
+        await answer();
 
-        await act(async () => {
-            storeVerdict({ status: "ok" });
-            await stored;
-        });
+        // The queued save goes to the draft of the pull request it was typed on, so the summary is there when the reviewer comes back.
+        expect(setReview).toHaveBeenCalledTimes(2);
+        expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Typed after the verdict", number: 7, verdict: "approve" }));
+        expect(submit).not.toHaveBeenCalled();
+    });
 
-        // The queued save would write the old account's summary under whichever account is signed in now.
+    it("does not write a save that was queued behind another one when the panel is gone and another account is signed in", async () => {
+        const { answer, unmount } = await queueSummaryBehindVerdict();
+
+        unmount();
+        account.userId = "other";
+        await answer();
+
+        // The queued save would write the old account's summary under the account signed in now.
         expect(setReview).toHaveBeenCalledTimes(1);
+
+        account.userId = "user";
     });
 
     it.each([

@@ -36062,6 +36062,10 @@ msgstr "アシスタントにシークレットが必要です"
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "アシスタントは、あなたが入力した内容だけをもとに、自分で見つけた手順を保存し、今後のチャットで提案します。それぞれ表示、編集、アーカイブ、削除ができます。"
 
+#: src/features/develop/components/review-panel.tsx
+msgid "The base of this {requestNoun} is not confirmed. Reload the page, then submit again. Your review is kept."
+msgstr "この {requestNoun} のベースが確認できていません。ページを再読み込みしてから、もう一度送信してください。レビューは保持されています。"
+
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "The bot and its computer are removed. Its chats stay, as plain chats."
 msgstr "ボットとそのコンピュータは削除されます。チャットは通常のチャットとして残ります。"
@@ -36301,7 +36305,7 @@ msgstr "\"{name}\" の説明は 1 行で最大 {limit} 文字にしてくださ�
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "The description was not saved: {hostLabel} shortened it, so it cannot be sent from here. Copy your text if you need it, then select Cancel to close."
-msgstr"説明は保存されませんでした。{hostLabel} が説明を短縮したため、ここからは送信できません。必要な場合はテキストをコピーしてから、[キャンセル] を選んで閉じてください。"
+msgstr "説明は保存されませんでした。{hostLabel} が説明を短縮したため、ここからは送信できません。必要な場合はテキストをコピーしてから、[キャンセル] を選んで閉じてください。"
 
 #: src/features/download/components/download-page.tsx
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."

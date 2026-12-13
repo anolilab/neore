@@ -13,29 +13,21 @@ type CopyOutcome = { status: "copied"; url: string } | { status: "failed" };
 /** A copy result with the scope (the comparison a diff is at) it was made in: it is shown only while that scope is the current one. */
 type ScopedOutcome = CopyOutcome & { scope: string };
 
-/** What a caller of {@link writeLatest} learns when its write did not fail: it wrote, or a later copy took its place before it ran. */
+/** What a caller of {@link writeLatest} learns when its write did not fail: it wrote, or a later copy was asked for before this one settled. */
 type WriteResult = "superseded" | "written";
 
-/** The one write waiting for the write in flight: the latest address asked for, and how to answer the caller that asked for it. */
-interface QueuedWrite {
-    /** The copy control that asked: a write it left behind when it went is not made. */
-    owner: object;
-    reject: (reason: unknown) => void;
-    resolve: (result: WriteResult) => void;
-    url: string;
-}
+/** Which clipboard write was asked for last, across all copy controls: only that one reports, and an older one that settles after it is superseded. */
+const clipboardWrites = { latest: 0 };
 
 /**
- * The clipboard write in flight (`undefined` once it has settled; the promise never rejects), and the one write waiting for
- * it. Shared by all copy controls.
+ * Writes an address to the clipboard, at once, inside the click that asked for it: a browser only allows a clipboard write while that click is
+ * still active, so a write is never put off behind an earlier one. When copies overlap, only the latest is reported: an older one that settles
+ * later is answered as superseded (it neither copied nor failed, as far as its caller can tell). The latest learns the write's own result.
  */
-const clipboardWrites: { inFlight: Promise<void> | undefined; queued: QueuedWrite | undefined } = {
-    inFlight: undefined,
-    queued: undefined,
-};
+const writeLatest = (url: string): Promise<WriteResult> => {
+    clipboardWrites.latest += 1;
 
-/** Starts the write now, in the caller's turn, and tracks it as the one in flight until it settles. */
-const startWrite = (url: string): Promise<void> => {
+    const mine = clipboardWrites.latest;
     let write: Promise<void>;
 
     try {
@@ -44,64 +36,15 @@ const startWrite = (url: string): Promise<void> => {
         write = Promise.reject(error);
     }
 
-    const settled = write.catch(() => {});
+    return write
+        .then((): WriteResult => (mine === clipboardWrites.latest ? "written" : "superseded"))
+        .catch((error: unknown): WriteResult => {
+            if (mine === clipboardWrites.latest) {
+                throw error;
+            }
 
-    clipboardWrites.inFlight = settled;
-    void settled.finally(() => {
-        if (clipboardWrites.inFlight === settled) {
-            clipboardWrites.inFlight = undefined;
-        }
-    });
-
-    return write;
-};
-
-/** The copy controls that are mounted: a write queued by one that is gone is not made, whatever the order the cleanups ran in. */
-const liveOwners = new Set<object>();
-
-/** Writes the address waiting behind the write that has just settled, and answers the caller that asked for it. */
-const writeQueued = async (): Promise<void> => {
-    const next = clipboardWrites.queued;
-
-    clipboardWrites.queued = undefined;
-
-    if (next !== undefined && !liveOwners.has(next.owner)) {
-        next.resolve("superseded");
-
-        return;
-    }
-
-    if (next !== undefined) {
-        try {
-            await startWrite(next.url);
-            next.resolve("written");
-        } catch (error) {
-            next.reject(error);
-        }
-    }
-};
-
-/**
- * Writes an address to the clipboard. With no write in flight it writes at once, inside the click, because a browser only
- * allows a clipboard write while the click that asked for it is still active. While a write is in flight, only the latest
- * address is kept and written once, when that write has settled. A copy replaced while it waits is answered as superseded: it
- * wrote nothing, so its caller reports neither a copy nor a failure. The caller that does write learns the write's own result.
- */
-const writeLatest = (url: string, owner: object): Promise<WriteResult> => {
-    const { inFlight, queued } = clipboardWrites;
-
-    if (inFlight === undefined) {
-        return startWrite(url).then((): WriteResult => "written");
-    }
-
-    return new Promise<WriteResult>((resolve, reject) => {
-        queued?.resolve("superseded");
-        clipboardWrites.queued = { owner, reject, resolve, url };
-
-        if (queued === undefined) {
-            void inFlight.then(writeQueued);
-        }
-    });
+            return "superseded";
+        });
 };
 
 /**
@@ -131,7 +74,6 @@ const afterTwoFrames = (callback: () => void): (() => void) => {
 export const useCopyLink = (
     scope = "",
 ): {
-    cancelQueued: () => void;
     copiedUrl: string | undefined;
     copy: (url: string) => Promise<void>;
     outcome: CopyOutcome | undefined;
@@ -151,20 +93,9 @@ export const useCopyLink = (
     }, [scoped]);
 
     // Only the most recent copy writes the outcome: an older write that settles later must not move the mark to its line.
-    const owner = useRef({});
     const latestAttempt = useRef(0);
     // Cancels the result of the last copy while it waits for its frames; `undefined` when nothing waits.
     const cancelPending = useRef<(() => void) | undefined>(undefined);
-
-    /** Drops a write this view left waiting behind another one: its link stopped being right (the comparison moved on, or the view went). */
-    const cancelQueued = useCallback(() => {
-        const { queued } = clipboardWrites;
-
-        if (queued?.owner === owner.current) {
-            queued.resolve("superseded");
-            clipboardWrites.queued = undefined;
-        }
-    }, []);
 
     // Another comparison is not the one the copy was made in: a result still waiting for its frames is dropped with the shown one.
     const lastScope = useRef(scope);
@@ -181,21 +112,15 @@ export const useCopyLink = (
         }
     }, [scope]);
 
-    // A layout effect: its cleanup runs in the commit that removes the view, before a write that was waiting can start.
-    useLayoutEffect(() => {
-        const mine = owner.current;
-
-        liveOwners.add(mine);
-
-        return () => {
-            liveOwners.delete(mine);
+    // A layout effect: its cleanup runs in the commit that removes the view.
+    useLayoutEffect(
+        () => () => {
             // A copy still writing when the view goes is not the latest any more, so its result is never scheduled.
             latestAttempt.current += 1;
             cancelPending.current?.();
-            cancelQueued();
-        };
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- `cancelQueued` reads the owner ref and the shared queue only
-    }, []);
+        },
+        [],
+    );
 
     // Stable between renders, so a memoized diff line is not drawn again for a copy it has no part in.
     const copy = useCallback(async (url: string) => {
@@ -216,7 +141,7 @@ export const useCopyLink = (
         };
 
         try {
-            if ((await writeLatest(url, owner.current)) === "written") {
+            if ((await writeLatest(url)) === "written") {
                 settle({ status: "copied", url });
             }
         } catch {
@@ -224,7 +149,7 @@ export const useCopyLink = (
         }
     }, []);
 
-    return { cancelQueued, copiedUrl: outcome?.status === "copied" ? outcome.url : undefined, copy, outcome };
+    return { copiedUrl: outcome?.status === "copied" ? outcome.url : undefined, copy, outcome };
 };
 
 /** The live region that announces the outcome of a copy; empty while there is nothing to say. */
@@ -247,7 +172,7 @@ export const CopyLinkStatus = ({ outcome }: { outcome: CopyOutcome | undefined }
 
 /**
  * An icon button that copies the host's own address for one item (a check run, a commit) and announces the outcome in its own
- * live region. The address is already known when it is clicked, so the write starts inside the click (unless an earlier write is still pending).
+ * live region. The address is already known when it is clicked, so the write starts inside the click.
  */
 const CopyLinkButton = ({ label, url }: { label: string; url: string }) => {
     const { copiedUrl, copy, outcome } = useCopyLink();

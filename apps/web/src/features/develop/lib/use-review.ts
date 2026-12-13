@@ -5,7 +5,8 @@ import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } fr
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 
 import type { PullRequestAddress } from "./use-develop";
-import { DEVELOP_QUERY_ROOT, useDevelopUser } from "./use-develop";
+import { DEVELOP_QUERY_ROOT, isSessionUnder, useDevelopUser } from "./use-develop";
+import { isValidationRefusal } from "./use-pull-request-actions";
 
 const MINUTE_MS = 60_000;
 
@@ -104,9 +105,36 @@ export const useReviewActions = (address: PullRequestAddress) => {
             onSettled: refreshViewed,
         }),
         submit: useMutation({
-            // The comparison the reviewer confirmed goes with the post: the server holds it to that, so a paused or resumed post never
-            // lands on a base nobody confirmed.
-            mutationFn: async (expected: { baseBranch: string; baseSha: string; headSha: string }) => await submit({ ...address, expected }),
+            // The comparison the reviewer confirmed goes with the post, and the account that confirmed it: the server holds the post to both, so
+            // a paused or resumed post never lands on a base nobody confirmed, nor in the draft of an account that signed in meanwhile.
+            // `grant` is the grant the account confirmed under: it stays here, to be checked at dispatch, and is not sent.
+            mutationFn: async ({
+                confirmedBy,
+                expected,
+                grant,
+            }: {
+                confirmedBy: string;
+                expected: { baseBranch: string; baseSha: string; headSha: string };
+                grant: number;
+            }) => {
+                // The mutation may have waited (paused offline) between the panel's check and now: when the session has moved to another
+                // account or its grant has ended, nothing is sent.
+                if (!isSessionUnder(confirmedBy, grant)) {
+                    return { reason: "You were signed in to another account when you confirmed this review. Nothing was posted.", status: "rejected" as const };
+                }
+
+                try {
+                    return await submit({ ...address, confirmedBy, expected });
+                } catch (error) {
+                    // The server refused the input before it claimed the draft or called the host (a tab from before the comparison was required
+                    // sends none): nothing was posted, so it is a refusal with the review kept, not a post to go and check on the host.
+                    if (isValidationRefusal(error)) {
+                        return { reason: null, status: "rejected" as const };
+                    }
+
+                    throw error;
+                }
+            },
             onSuccess: async (outcome) => {
                 if (outcome.status === "ok") {
                     await refreshThreads();

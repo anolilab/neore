@@ -115,6 +115,14 @@ const typeLogins = async (value: string) => {
 };
 
 /** Opens the edit dialog and types a new title, so Save has a change to send. */
+/** The panel on a page the host serves with this title and description, cut short or not. */
+const hostPage = (title: string, body: string, bodyTruncated: boolean) => (
+    <PullRequestActionsPanel
+        host={{ capabilities: {} as never, label: "GitHub", maxReviewers: 15, noun: "pull request" }}
+        pull={{ address: ADDRESS as never, body, bodyTruncated, stale: false, state: "open", title }}
+    />
+);
+
 const typeNewTitle = async () => {
     pressButton(screen.getByRole("button", { name: "Edit title and description" }));
 
@@ -366,12 +374,6 @@ describe("PullRequestActionsPanel edit dialog", () => {
     });
 
     it("replaces a draft kept only for copying with the host's description when the host shortens it and the editor takes the latest text", async () => {
-        const hostPage = (title: string, body: string, bodyTruncated: boolean) => (
-            <PullRequestActionsPanel
-                host={{ capabilities: {} as never, label: "GitHub", maxReviewers: 15, noun: "pull request" }}
-                pull={{ address: ADDRESS as never, body, bodyTruncated, stale: false, state: "open", title }}
-            />
-        );
         const view = render(withTitle("Old title"));
 
         await typeNewTitle();
@@ -394,6 +396,62 @@ describe("PullRequestActionsPanel edit dialog", () => {
             expect(edit).toHaveBeenCalledWith({ title: "Final title" });
         });
         expect(edit).toHaveBeenCalledTimes(1);
+    });
+
+    describe("a description locked as cut short that the host then returns in full", () => {
+        /** Typed text kept for copying on a locked description, then the host shortens the description to fit, with the same title. */
+        const recovered = async () => {
+            const view = render(withTitle("Old title"));
+
+            await typeNewTitle();
+            typeInto(screen.getByLabelText("Description"), "My description");
+            view.rerender(hostPage("Their title", "Their cut preview", true));
+            pressButton(screen.getByRole("button", { name: "Keep my text" }));
+
+            expect((screen.getByLabelText("Description") as HTMLTextAreaElement).readOnly).toBe(true);
+
+            // The title did not change again: only the description is back in full.
+            view.rerender(hostPage("Their title", "Their short description", false));
+
+            return view;
+        };
+
+        it("asks which text stays, and holds Save back, even though the title has no conflict", async () => {
+            await recovered();
+
+            expect(screen.getByText("Changed on GitHub")).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Save" }).getAttribute("aria-disabled")).toBe("true");
+            expect(edit).not.toHaveBeenCalled();
+        });
+
+        it("unlocks the field with the host's text when the editor takes the latest text, so the copy-only draft is never sent", async () => {
+            await recovered();
+            pressButton(screen.getByRole("button", { name: "Use the latest text" }));
+
+            const description = screen.getByLabelText("Description") as HTMLTextAreaElement;
+
+            expect(description.readOnly).toBe(false);
+            expect(description.value).toBe("Their short description");
+            expect(screen.queryByText("Changed on GitHub")).toBeNull();
+        });
+
+        it("unlocks the field with the preserved draft when the editor keeps their text, and sends it only from then on", async () => {
+            await recovered();
+            pressButton(screen.getByRole("button", { name: "Keep my text" }));
+
+            const description = screen.getByLabelText("Description") as HTMLTextAreaElement;
+
+            expect(description.readOnly).toBe(false);
+            expect(description.value).toBe("My description");
+            expect(edit).not.toHaveBeenCalled();
+
+            edit.mockResolvedValueOnce({ status: "ok" });
+            pressButton(screen.getByRole("button", { name: "Save" }));
+
+            await waitFor(() => {
+                expect(edit).toHaveBeenCalledWith({ body: "My description", title: "New title" });
+            });
+        });
     });
 
     it("sends the title alone, with no conflict, when the description becomes cut short and only the title was edited", async () => {

@@ -224,49 +224,6 @@ describe("DiffView copy link", () => {
         expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
     });
 
-    it("drops a copy waiting for the clipboard when another patch shows at once, so it does not copy a line number of other code", async () => {
-        let release: (value: undefined) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
-        const gate = new Promise<undefined>((resolve) => {
-            release = resolve;
-        });
-        const writeText = vi
-            .fn<(text: string) => Promise<void>>()
-            .mockImplementationOnce(async () => {
-                await gate;
-            })
-            .mockResolvedValue(undefined);
-
-        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-
-        const B = "b".repeat(40);
-        const { rerender } = render(
-            <DiffView
-                baseBranch="main"
-                baseSha="s"
-                headSha={SHA}
-                patch={PATCH}
-                patchBase="main"
-                patchBaseSha="s"
-                patchSha={SHA}
-                path="src/a.ts"
-                pullUrl={PULL}
-            />,
-        );
-
-        fireEvent.click(await screen.findByRole("button", { name: "Copy link to the new file, line 2" }));
-        fireEvent.click(screen.getByRole("button", { name: "Copy link to the old file, line 2" }));
-        // Another patch shows in the same render that makes it current: the link stays available, but the waiting copy is of another patch.
-        rerender(
-            <DiffView baseBranch="main" baseSha="s" headSha={B} patch={PATCH} patchBase="main" patchBaseSha="s" patchSha={B} path="src/a.ts" pullUrl={PULL} />,
-        );
-        await act(async () => {
-            release(undefined);
-        });
-
-        expect(writeText).toHaveBeenCalledTimes(1);
-    });
-
     it("does not show a line of a replacement patch as copied when it has the same path, side and number as the line copied before", async () => {
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn(async () => {}) } });
 

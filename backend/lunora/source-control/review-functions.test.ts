@@ -39,7 +39,9 @@ vi.mock("../connectors/lib/github-token", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../connectors/lib/github-token")>()),
         resolveGithubToken: async () => {
-            return { accessToken: "token" };
+            const renewed = { accessToken: "renewed", renew: async () => renewed };
+
+            return { accessToken: "token", renew: async () => renewed };
         },
     };
 });
@@ -206,7 +208,7 @@ describe("a review posted against the comparison the reviewer confirmed", () => 
     const seen = { baseBranch: "main", baseSha: "base1", headSha: "a".repeat(40) };
     const pull = { number: 7, repository: "octo/hello" };
     const submit = async (expected: typeof seen) =>
-        (await harness.withIdentity({ userId: "user-a" }).action(submitReview as never, { ...pull, expected } as never)) as any;
+        (await harness.withIdentity({ userId: "user-a" }).action(submitReview as never, { ...pull, confirmedBy: "user-a", expected } as never)) as any;
 
     afterEach(() => {
         vi.restoreAllMocks();
@@ -253,5 +255,82 @@ describe("a review posted against the comparison the reviewer confirmed", () => 
 
         await expect(harness.withIdentity({ userId: "user-a" }).action(submitReview as never, pull as never)).rejects.toThrow();
         expect(comparison).not.toHaveBeenCalled();
+    });
+
+    it("is refused, before any comparison read or post, when it resumes under another account than the one that confirmed it", async () => {
+        const comparison = vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
+        const posting = vi.spyOn(DEVELOP_DRIVER, "submitReview");
+
+        const outcome = (await harness
+            .withIdentity({ userId: "user-b" })
+            .action(submitReview as never, { ...pull, confirmedBy: "user-a", expected: seen } as never)) as any;
+
+        expect(outcome).toMatchObject({ status: "rejected" });
+        expect(comparison).not.toHaveBeenCalled();
+        expect(posting).not.toHaveBeenCalled();
+    });
+
+    it("is a host error, and posts nothing more, when the first post is refused with a 401 and the retry's comparison read fails with a server error", async () => {
+        // The first attempt reached the review call (a 401: the host did nothing); the retry after the token renewal never gets that far.
+        const comparison = vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValueOnce(seen).mockRejectedValueOnce(new HostApiError("bad gateway", 502));
+        const posting = vi.spyOn(DEVELOP_DRIVER, "submitReview").mockRejectedValueOnce(new HostApiError("bad credentials", 401));
+
+        expect(await submit(seen)).toEqual({ status: "host_error" });
+        expect(comparison).toHaveBeenCalledTimes(2);
+        expect(posting).toHaveBeenCalledTimes(1);
+    });
+
+    describe("held to the claim's lease", () => {
+        // The clock the action sees, moved on by the host calls that "take" time.
+        let skew = 0;
+
+        beforeEach(() => {
+            const real = Date.now.bind(Date);
+
+            skew = 0;
+            vi.spyOn(Date, "now").mockImplementation(() => real() + skew);
+        });
+
+        it("starts no post when the comparison read has used up the time the lease leaves", async () => {
+            vi.spyOn(DEVELOP_DRIVER, "readComparison").mockImplementation(async () => {
+                skew += 45_000;
+
+                return seen;
+            });
+
+            const posting = vi.spyOn(DEVELOP_DRIVER, "submitReview");
+
+            // Nothing was sent, so it is a plain host error and the claim is released: another tab cannot post the same draft meanwhile.
+            expect(await submit(seen)).toEqual({ status: "host_error" });
+            expect(posting).not.toHaveBeenCalled();
+        });
+
+        it("starts no second attempt after a token renewal when the first one has used up the time the lease leaves", async () => {
+            const comparison = vi.spyOn(DEVELOP_DRIVER, "readComparison").mockImplementation(async () => {
+                skew += 20_000;
+
+                return seen;
+            });
+            const posting = vi.spyOn(DEVELOP_DRIVER, "submitReview").mockImplementation(async () => {
+                skew += 25_000;
+
+                throw new HostApiError("bad credentials", 401);
+            });
+
+            expect(await submit(seen)).toEqual({ status: "host_error" });
+            expect(comparison).toHaveBeenCalledTimes(1);
+            expect(posting).toHaveBeenCalledTimes(1);
+        });
+
+        it("still posts when the time the lease leaves is not used up", async () => {
+            vi.spyOn(DEVELOP_DRIVER, "readComparison").mockImplementation(async () => {
+                skew += 10_000;
+
+                return seen;
+            });
+            vi.spyOn(DEVELOP_DRIVER, "submitReview").mockResolvedValue({ id: "1", url: "https://example.test/r" });
+
+            expect(await submit(seen)).toMatchObject({ status: "ok" });
+        });
     });
 });

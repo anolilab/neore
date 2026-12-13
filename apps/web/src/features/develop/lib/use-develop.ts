@@ -413,6 +413,9 @@ const subscribeGrant = (listener: () => void) => {
 };
 const readGrantOf = (account: string | undefined): number => grantState.all + (account === undefined ? 0 : (grantState.byAccount.get(account) ?? 0));
 
+/** Whether the browser session still holds `account` under `grant`: for work that outlives the component that began it, which cannot ask a hook. */
+export const isSessionUnder = (account: string | undefined, grant: number): boolean => sessionAccount.current === account && readGrantOf(account) === grant;
+
 /**
  * Which response a query holds: how many reads it has answered, and which query it is. Responses are ordered by that count, never by
  * the clock (two answers can share a timestamp, and a clock can run back). A query that was dropped and built again starts counting

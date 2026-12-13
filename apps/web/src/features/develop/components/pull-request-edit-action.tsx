@@ -70,11 +70,16 @@ const EditPullRequestAction = ({
         titleTypedIn(current) && title.trim() !== current.original.title.trim() && current.title.trim() !== title.trim();
     // A description the host now cuts short is one it refuses to write over, however the visible text compares: a description at the display
     // limit that someone appended to still shows the same text, so the flag, not the text, tells that a typed description can no longer be sent.
+    // A description the dialog locked because the host cut it short, and the host now returns in full: the field stays locked until the editor
+    // chooses (a draft kept only for copying is never sent over the host's text unasked), even when the title has no conflict of its own.
+    const bodyRecovered = (current: Editing) => current.truncated && !bodyTruncated;
     const bodyConflicts = (current: Editing) =>
-        !current.truncated &&
-        bodyTypedIn(current) &&
-        (bodyTruncated ||
-            (normalizeLineEndings(body) !== normalizeLineEndings(current.original.body) && normalizeLineEndings(current.body) !== normalizeLineEndings(body)));
+        bodyRecovered(current) ||
+        (!current.truncated &&
+            bodyTypedIn(current) &&
+            (bodyTruncated ||
+                (normalizeLineEndings(body) !== normalizeLineEndings(current.original.body) &&
+                    normalizeLineEndings(current.body) !== normalizeLineEndings(body))));
     // A typed description the dialog keeps on screen but does not send (the host cut the description short): the save says so.
     const bodyKeptUnsent = (current: Editing) => current.truncated && bodyTypedIn(current);
     const changedOnHost = editing !== null && (titleConflicts(editing) || bodyConflicts(editing));

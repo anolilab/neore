@@ -70,12 +70,20 @@ describe("a merge held to the comparison the reviewer confirmed", () => {
         ["a retarget with the same head", { ...seen, baseBranch: "release" }],
         ["the base moving", { ...seen, baseSha: "base2" }],
     ])("is refused, and no merge is made, after %s", async (_name, current) => {
-        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(current);
+        const comparison = vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(current);
+        const sent = vi.fn();
 
-        const merging = vi.spyOn(DEVELOP_DRIVER, "mergePullRequest");
+        vi.spyOn(DEVELOP_DRIVER, "mergePullRequest").mockImplementation(async (_request, _ref, _merge, beforeWrite) => {
+            await beforeWrite?.();
+            sent();
+
+            return { sha: "merged" };
+        });
 
         expect(await merge(seen)).toMatchObject({ status: "rejected" });
-        expect(merging).not.toHaveBeenCalled();
+        expect(sent).not.toHaveBeenCalled();
+        // The one check is the driver's, right before the merge call: a valid merge pays for one comparison read, not two.
+        expect(comparison).toHaveBeenCalledTimes(1);
     });
 
     it("merges once while the pull request is still at that comparison, checked right before the merge", async () => {
@@ -86,7 +94,8 @@ describe("a merge held to the comparison the reviewer confirmed", () => {
 
             return seen;
         });
-        vi.spyOn(DEVELOP_DRIVER, "mergePullRequest").mockImplementation(async () => {
+        vi.spyOn(DEVELOP_DRIVER, "mergePullRequest").mockImplementation(async (_request, _ref, _merge, beforeWrite) => {
+            await beforeWrite?.();
             order.push("merge");
 
             return { sha: "merged" };
@@ -96,42 +105,98 @@ describe("a merge held to the comparison the reviewer confirmed", () => {
         expect(order).toEqual(["check", "merge"]);
     });
 
-    it("is refused, and no merge is sent, when the pull request is retargeted after the early check, in the driver's pre-write check", async () => {
-        // The early check sees the comparison the reviewer confirmed; the check the driver makes right before the merge sees a retarget.
-        vi.spyOn(DEVELOP_DRIVER, "readComparison")
-            .mockResolvedValueOnce(seen)
-            .mockResolvedValue({ ...seen, baseBranch: "release" });
+    it("refuses a head that is not a commit id before any comparison read, as the driver validates it first", async () => {
+        const comparison = vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue({ ...seen, baseBranch: "release" });
 
-        let merged = false;
+        // "head1" is not a commit id: the real driver refuses it before it calls the pre-write check.
+        expect(await merge(seen)).toEqual({ status: "not_found" });
+        // Head validation comes first, so a head the host cannot name costs no comparison read.
+        expect(comparison).not.toHaveBeenCalled();
+    });
 
-        vi.spyOn(DEVELOP_DRIVER, "mergePullRequest").mockImplementation(async (_request, _ref, _merge, beforeWrite) => {
-            await beforeWrite?.();
+    describe("when the base moved on since it was confirmed", () => {
+        const moved = { ...seen, baseSha: "base2" };
+        const gate = () => {
+            const sent = vi.fn();
 
-            merged = true;
+            vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(moved);
+            vi.spyOn(DEVELOP_DRIVER, "mergePullRequest").mockImplementation(async (_request, _ref, _merge, beforeWrite) => {
+                await beforeWrite?.();
+                sent();
 
-            return { sha: "merged" };
+                return { sha: "merged" };
+            });
+
+            return sent;
+        };
+
+        it("answers ok, and sends no second merge, when the host says this very head is already merged (a second tab's merge)", async () => {
+            const sent = gate();
+
+            vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue({
+                baseBranch: "main",
+                headSha: "head1",
+                mergedAt: 1_700_000_000_000,
+                state: "merged",
+            } as never);
+
+            expect(await merge(seen)).toEqual({ sha: null, status: "ok" });
+            expect(sent).not.toHaveBeenCalled();
         });
 
-        expect(await merge(seen)).toMatchObject({ status: "rejected" });
-        expect(merged).toBe(false);
+        it.each([
+            ["the pull request is still open", { baseBranch: "main", headSha: "head1", state: "open" }],
+            ["it merged at another head", { baseBranch: "main", headSha: "head2", state: "merged" }],
+            ["it merged into another branch", { baseBranch: "release", headSha: "head1", state: "merged" }],
+        ])("still refuses it when %s", async (_name, detail) => {
+            const sent = gate();
+
+            vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue(detail as never);
+
+            expect(await merge(seen)).toMatchObject({ status: "rejected" });
+            expect(sent).not.toHaveBeenCalled();
+        });
+
+        it("still refuses it when the host cannot say whether it merged", async () => {
+            const sent = gate();
+
+            vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockRejectedValue(new HostApiError("bad gateway", 502));
+
+            expect(await merge(seen)).toMatchObject({ status: "rejected" });
+            expect(sent).not.toHaveBeenCalled();
+        });
     });
 
     it("is a host error, not an unconfirmed merge, when the comparison read fails with a server error: nothing was sent", async () => {
         vi.spyOn(DEVELOP_DRIVER, "readComparison").mockRejectedValue(new HostApiError("bad gateway", 502));
 
-        const merging = vi.spyOn(DEVELOP_DRIVER, "mergePullRequest");
+        const sent = vi.fn();
+
+        vi.spyOn(DEVELOP_DRIVER, "mergePullRequest").mockImplementation(async (_request, _ref, _merge, beforeWrite) => {
+            await beforeWrite?.();
+            sent();
+
+            return { sha: "merged" };
+        });
 
         expect(await merge(seen)).toEqual({ status: "host_error" });
-        expect(merging).not.toHaveBeenCalled();
+        expect(sent).not.toHaveBeenCalled();
     });
 
     it("is refused, and no merge is made, when the reviewer saw no base commit and the host names none", async () => {
         vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue({ ...seen, baseSha: "" });
 
-        const merging = vi.spyOn(DEVELOP_DRIVER, "mergePullRequest");
+        const sent = vi.fn();
+
+        vi.spyOn(DEVELOP_DRIVER, "mergePullRequest").mockImplementation(async (_request, _ref, _merge, beforeWrite) => {
+            await beforeWrite?.();
+            sent();
+
+            return { sha: "merged" };
+        });
 
         expect(await merge({ ...seen, baseSha: "" })).toMatchObject({ status: "rejected" });
-        expect(merging).not.toHaveBeenCalled();
+        expect(sent).not.toHaveBeenCalled();
     });
 
     it("is refused before any host call when it carries no comparison, as a merge queued by an earlier client does", async () => {
@@ -174,6 +239,32 @@ describe("auto-merge held to the comparison the reviewer confirmed", () => {
 
         expect(await autoMerge(seen)).toMatchObject({ status: "rejected" });
         expect(mutated).toBe(false);
+    });
+
+    it("is turned off without any comparison, as an open tab from before the comparison was required sends it, and reads none", async () => {
+        const comparison = vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue({ ...seen, baseBranch: "release" });
+        const setting = vi.spyOn(DEVELOP_DRIVER, "setAutoMerge").mockResolvedValue(undefined);
+
+        const outcome = await harness
+            .withIdentity({ userId: "user-a" })
+            .action(setAutoMerge as never, { ...ref, enabled: false, headSha: "head1", method: "squash" } as never);
+
+        expect(outcome).toMatchObject({ status: "ok" });
+        expect(setting).toHaveBeenCalledTimes(1);
+        expect(comparison).not.toHaveBeenCalled();
+    });
+
+    it("is not turned on without a comparison: refused before any host write", async () => {
+        const comparison = vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
+        const setting = vi.spyOn(DEVELOP_DRIVER, "setAutoMerge").mockResolvedValue(undefined);
+
+        const outcome = await harness
+            .withIdentity({ userId: "user-a" })
+            .action(setAutoMerge as never, { ...ref, enabled: true, headSha: "head1", method: "squash" } as never);
+
+        expect(outcome).toMatchObject({ status: "rejected" });
+        expect(setting).not.toHaveBeenCalled();
+        expect(comparison).not.toHaveBeenCalled();
     });
 
     it("is still turned off after a retarget: that only stops a merge", async () => {

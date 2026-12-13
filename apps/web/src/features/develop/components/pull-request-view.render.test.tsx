@@ -107,6 +107,7 @@ const detail = {
     additions: 1,
     authorLogin: "alice",
     baseBranch: "main",
+    baseSha: "base1",
     body: "",
     bodyTruncated: false,
     changedFiles: 1,
@@ -120,6 +121,20 @@ const detail = {
     state: "open",
     title: "Saved title",
     url: "https://github.com/octo/hello/pull/7",
+};
+
+/** The tabs measure themselves with a ResizeObserver, which jsdom lacks. */
+const stubResizeObserver = () => {
+    vi.stubGlobal(
+        "ResizeObserver",
+        /* eslint-disable class-methods-use-this, @stylistic/lines-between-class-members */
+        class {
+            disconnect() {}
+            observe() {}
+            unobserve() {}
+        },
+        /* eslint-enable class-methods-use-this, @stylistic/lines-between-class-members */
+    );
 };
 
 const renderView = () =>
@@ -170,16 +185,7 @@ describe("PullRequestView: the text in progress in the Files tab", () => {
         grant.by = {};
         capability.on = true;
         filesStores.seen = [];
-        vi.stubGlobal(
-            "ResizeObserver",
-            /* eslint-disable class-methods-use-this, @stylistic/lines-between-class-members */
-            class {
-                disconnect() {}
-                observe() {}
-                unobserve() {}
-            },
-            /* eslint-enable class-methods-use-this, @stylistic/lines-between-class-members */
-        );
+        stubResizeObserver();
     });
 
     it("keeps the stores across a visit to another tab and a new revision", () => {
@@ -709,5 +715,37 @@ describe("PullRequestView refresh failure", () => {
         renderAgain(view);
 
         expect(screen.getByText("Start disabled")).toBeTruthy();
+    });
+});
+
+describe("PullRequestView: a host that names no base commit", () => {
+    beforeEach(() => {
+        denials.clear();
+        account.current = "user";
+        grant.current = 0;
+        grant.by = {};
+        capability.on = true;
+        stubResizeObserver();
+    });
+
+    it.each([
+        ["leaves it out", undefined],
+        ["names an empty one", ""],
+    ])("holds merge, auto-merge and Submit review back, and not editing, when the pull request %s", (_name, baseSha) => {
+        pull.current = { data: { detail: { ...detail, baseSha }, leftOut: [], status: "ok" }, isError: false, isFetching: false };
+        renderView();
+
+        expect(screen.getByText("Merge disabled")).toBeTruthy();
+        expect(screen.getByText("Review disabled")).toBeTruthy();
+        // The edit needs no comparison: it is held only by the header's own freshness.
+        expect(screen.getByText("Edit enabled")).toBeTruthy();
+    });
+
+    it("lets them through once the base commit is named", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: false, isFetching: false };
+        renderView();
+
+        expect(screen.getByText("Merge enabled")).toBeTruthy();
+        expect(screen.getByText("Review enabled")).toBeTruthy();
     });
 });

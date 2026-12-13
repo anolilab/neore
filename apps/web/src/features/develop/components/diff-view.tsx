@@ -1,7 +1,7 @@
 "use client";
 
 import cn from "@neore/ui/utils/cn";
-import { memo, useLayoutEffect, useMemo } from "react";
+import { memo, useMemo } from "react";
 
 import { diffLineUrl } from "../lib/deep-links";
 import type { DiffLineKind } from "../lib/diff";
@@ -95,12 +95,7 @@ const DiffView = ({
         stale,
     );
     // The copy result belongs to the comparison it was made in: the same line of a replacement patch is not shown as copied.
-    const { cancelQueued, copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`);
-
-    // A copy waiting for the clipboard is dropped once this patch stops offering links, or is another patch: it would copy a line number of other code.
-    useLayoutEffect(() => {
-        cancelQueued();
-    }, [cancelQueued, fileLink, patch, patchBase, patchBaseSha, patchSha]);
+    const { copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`);
     const rows = useMemo(
         () =>
             numberDiffLines(patch).map((line) => {

@@ -197,6 +197,9 @@ const PullRequestView = ({
     // possibly behind the host's (a retarget, a changed title), so merging and editing wait for a header the host has just confirmed.
     const headerStale = refreshRefused || pull.isError || pull.isFetching || pull.fetchStatus === "paused";
     const { detail, leftOut } = answer;
+    // A host that names no base commit leaves no comparison to hold a merge, an auto-merge or a review to (the server refuses one without it),
+    // so they wait as they do for a header that is not confirmed, the way a Viewed mark does.
+    const comparisonUnconfirmed = headerStale || detail.baseSha === undefined || detail.baseSha === "";
     // In the declared order, so a pull request opens on its description.
     const tabs = DEVELOP_TABS.filter((candidate) => isHostCapabilityAvailable(host.capabilities, TAB_CAPABILITY[candidate]));
     const current = tab !== undefined && tabs.includes(tab) ? tab : tabs[0];
@@ -265,7 +268,7 @@ const PullRequestView = ({
                     hostLabel={host.label}
                     requestNoun={requestNoun}
                     // A refresh of the header is under way (the Files tab saw another comparison, say): what it would merge is not confirmed yet.
-                    stale={headerStale}
+                    stale={comparisonUnconfirmed}
                 />
             )}
             <PullRequestActionsPanel
@@ -280,7 +283,7 @@ const PullRequestView = ({
                 headSha={detail.headSha}
                 hostLabel={host.label}
                 requestNoun={requestNoun}
-                stale={headerStale}
+                stale={comparisonUnconfirmed}
             />
             {current === undefined ? (
                 <p className="text-muted-foreground text-sm">{t`This host does not offer any view of a ${requestNoun} yet.`}</p>

@@ -36062,6 +36062,10 @@ msgstr "L’assistant a besoin d’un secret"
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "L'assistant enregistre les étapes qu'il a mises au point, en s'appuyant uniquement sur ce que vous avez saisi, et les propose dans les conversations suivantes. Vous pouvez consulter, modifier, archiver ou supprimer chacune."
 
+#: src/features/develop/components/review-panel.tsx
+msgid "The base of this {requestNoun} is not confirmed. Reload the page, then submit again. Your review is kept."
+msgstr "La base de ce {requestNoun} n'est pas confirmée. Rechargez la page, puis envoyez à nouveau. Votre revue est conservée."
+
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "The bot and its computer are removed. Its chats stay, as plain chats."
 msgstr "Le bot et son ordinateur sont supprimés. Ses chats restent, comme de simples chats."
@@ -36301,7 +36305,7 @@ msgstr "La description de \"{name}\" doit faire au plus {limit} caractères sur 
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "The description was not saved: {hostLabel} shortened it, so it cannot be sent from here. Copy your text if you need it, then select Cancel to close."
-msgstr"La description n’a pas été enregistrée : {hostLabel} l’a raccourcie, elle ne peut donc pas être envoyée d’ici. Copiez votre texte si besoin, puis sélectionnez Annuler pour fermer."
+msgstr "La description n’a pas été enregistrée : {hostLabel} l’a raccourcie, elle ne peut donc pas être envoyée d’ici. Copiez votre texte si besoin, puis sélectionnez Annuler pour fermer."
 
 #: src/features/download/components/download-page.tsx
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."

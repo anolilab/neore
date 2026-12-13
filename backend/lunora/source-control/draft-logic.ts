@@ -14,6 +14,9 @@ export const MAX_DRAFT_BYTES = 1_000_000;
 /** How long a submit holds its draft. A host call has a 15 s deadline, so a lease this long means the submitter died. */
 export const SUBMIT_LEASE_MS = 60_000;
 
+/** The latest a submit may start its host post, counted from its claim: the post can take its own 15 s deadline, and 5 s are left for clock drift and clearing the draft. */
+export const SUBMIT_POST_BY_MS = SUBMIT_LEASE_MS - 20_000;
+
 export interface DraftComment {
     body: string;
     createdAt: number;

@@ -362,12 +362,8 @@ const ReviewDiff = ({
         stale,
     );
     // The copy result belongs to the comparison it was made in: the same line of a replacement patch is not shown as copied.
-    const { cancelQueued, copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`);
+    const { copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`);
 
-    // A copy waiting for the clipboard is dropped once this patch stops offering links, or is another patch: it would copy a line number of other code.
-    useLayoutEffect(() => {
-        cancelQueued();
-    }, [cancelQueued, fileLink, patch, patchBase, patchBaseSha, patchSha]);
     // A diff that is an earlier head's or another base branch's offers no new comment: its line numbers are not the current comparison's.
     const canComment =
         isHostCapabilityAvailable(capabilities, "review.lineComments") &&
