@@ -11,6 +11,8 @@ import { Textarea } from "@neore/ui/components/textarea";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { safeExternalUrl } from "../lib/format";
+import type { Held } from "../lib/held-state";
+import { useHeldState } from "../lib/held-state";
 import { VERDICT_CAPABILITIES } from "../lib/review";
 import { isSessionUnder } from "../lib/session-live";
 import type { PullRequestAddress } from "../lib/use-develop";
@@ -57,6 +59,7 @@ const ReviewPanel = ({
     hostLabel,
     requestNoun,
     stale = false,
+    summary: heldSummary,
 }: {
     address: PullRequestAddress;
     /** The base branch and commit the page names: a retarget with the same head changes what the review is about, as a push does. */
@@ -68,6 +71,8 @@ const ReviewPanel = ({
     requestNoun: string;
     /** The page this review is written on is not confirmed current (a refresh was refused, failed or is under way): nothing is posted from it. */
     stale?: boolean;
+    /** The summary being typed, held by the page: a denial that replaces the page unmounts this panel, and the typed text must outlive it. */
+    summary?: Held<string | null>;
 }) => {
     const { t } = useLingui();
     const messages = useReviewMessages(hostLabel);
@@ -76,7 +81,7 @@ const ReviewPanel = ({
     const mutations = useDraftMutations();
     const actions = useReviewActions(address);
     // What is being typed, or `null` while the box just shows the stored summary (and so follows another device's edits).
-    const [typed, setTyped] = useState<string | null>(null);
+    const [typed, setTyped] = useHeldState<string | null>(null, heldSummary);
     const [feedback, setFeedback] = useState<Feedback | null>(null);
     const [confirmingDiscard, setConfirmingDiscard] = useState(false);
     // Set before the summary is saved, so a second click cannot start another submit while the first is still saving.
@@ -411,9 +416,23 @@ const ReviewPanel = ({
                         <Button
                             disabled={locked}
                             onClick={async () => {
+                                // The deletion names only the pull request, so it removes the draft of whichever account authenticates it: it goes
+                                // out only while the session still holds the account and grant the discard was confirmed under.
+                                const confirmedUnder = { grant, userId };
+                                const stillUnder = () => isSessionUnder(confirmedUnder.userId, confirmedUnder.grant);
+
+                                if (!stillUnder()) {
+                                    return;
+                                }
+
                                 try {
                                     // A summary or verdict still being saved would otherwise put the draft back after it is gone.
                                     await savesOf(queueKey);
+
+                                    // The wait may have outlasted the sign-in or the grant it began under.
+                                    if (!stillUnder()) {
+                                        return;
+                                    }
 
                                     const outcome = await mutations.discard.mutateAsync(address);
 

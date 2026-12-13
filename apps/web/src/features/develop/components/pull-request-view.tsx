@@ -12,6 +12,7 @@ import { ExternalLink } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { safeExternalUrl } from "../lib/format";
+import type { Held } from "../lib/held-state";
 import type { DevelopTab } from "../lib/search";
 import { DEVELOP_TABS } from "../lib/search";
 import { codedDenial, pullDenialOf, rememberPullDenial, useDevelopGrant, useDevelopUser, usePullRequest } from "../lib/use-develop";
@@ -27,6 +28,7 @@ import type { HostInfo } from "./host-info";
 import MergePanel from "./merge-panel";
 import { createNewCommentStore } from "./new-comment-session";
 import PullRequestActionsPanel from "./pull-request-actions-panel";
+import type { EditDraft } from "./pull-request-edit-action";
 import ReviewPanel from "./review-panel";
 import WorkOnPullRequest from "./work-on-pull-request";
 
@@ -88,13 +90,25 @@ const PullRequestView = ({
     // The text in progress in the Files tab (comments being written or edited) outlives a switch of tab and a new revision of the pull
     // request, and a denial that leaves the account and grant as they are (the notice replaces the tabs, the stores stay hidden with the
     // text in them), but not the account, the pull request or the access grant: none of it is kept for the next one.
+    // The title and description edit and the review summary being typed live here too: the panels that show them are replaced by the
+    // denial, and what was typed there would otherwise be gone when access returns. The same reset applies.
     const [scope, setScope] = useState(() => {
-        return { key: owner, stores: createStores() };
+        return { edit: null as EditDraft | null, key: owner, stores: createStores(), summary: null as string | null };
     });
 
     if (scope.key !== owner) {
-        setScope({ key: owner, stores: createStores() });
+        setScope({ edit: null, key: owner, stores: createStores(), summary: null });
     }
+
+    // A setter made under an earlier owner (a save that finishes after the account changed) writes nothing into the newer one.
+    const holdEdit: Held<EditDraft | null> = [
+        scope.edit,
+        (next) => setScope((current) => (current.key === owner ? { ...current, edit: typeof next === "function" ? next(current.edit) : next } : current)),
+    ];
+    const holdSummary: Held<string | null> = [
+        scope.summary,
+        (next) => setScope((current) => (current.key === owner ? { ...current, summary: typeof next === "function" ? next(current.summary) : next } : current)),
+    ];
 
     useEffect(() => {
         if (thrownDenial !== undefined) {
@@ -273,7 +287,15 @@ const PullRequestView = ({
             )}
             <PullRequestActionsPanel
                 host={{ capabilities: host.capabilities, label: host.label, maxReviewers: host.limits.reviewers, noun: requestNoun }}
-                pull={{ address, body: detail.body, bodyTruncated: detail.bodyTruncated, stale: headerStale, state: detail.state, title: detail.title }}
+                pull={{
+                    address,
+                    body: detail.body,
+                    bodyTruncated: detail.bodyTruncated,
+                    editing: holdEdit,
+                    stale: headerStale,
+                    state: detail.state,
+                    title: detail.title,
+                }}
             />
             <ReviewPanel
                 address={address}
@@ -284,6 +306,7 @@ const PullRequestView = ({
                 hostLabel={host.label}
                 requestNoun={requestNoun}
                 stale={comparisonUnconfirmed}
+                summary={holdSummary}
             />
             {current === undefined ? (
                 <p className="text-muted-foreground text-sm">{t`This host does not offer any view of a ${requestNoun} yet.`}</p>

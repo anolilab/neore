@@ -92,11 +92,32 @@ vi.mock("./merge-panel", () => {
 });
 
 vi.mock("./pull-request-actions-panel", () => {
-    return { default: ({ pull: target }: { pull: { stale?: boolean } }) => <p>{target.stale ? "Edit disabled" : "Edit enabled"}</p> };
+    return {
+        default: ({ pull: target }: { pull: { editing?: readonly [{ title: string } | null, (next: unknown) => void]; stale?: boolean } }) => (
+            <>
+                <p>{target.stale ? "Edit disabled" : "Edit enabled"}</p>
+                {/* The edit held by the page, shown the way the dialog shows it. */}
+                <input
+                    aria-label="Edit title"
+                    onChange={(event) =>
+                        target.editing?.[1]({ body: "", original: { body: "", title: "Saved title" }, title: event.target.value, truncated: false })
+                    }
+                    value={target.editing?.[0]?.title ?? ""}
+                />
+            </>
+        ),
+    };
 });
 
 vi.mock("./review-panel", () => {
-    return { default: ({ stale }: { stale?: boolean }) => <p>{stale ? "Review disabled" : "Review enabled"}</p> };
+    return {
+        default: ({ stale, summary }: { stale?: boolean; summary?: readonly [string | null, (next: string | null) => void] }) => (
+            <>
+                <p>{stale ? "Review disabled" : "Review enabled"}</p>
+                <textarea aria-label="Review summary" onChange={(event) => summary?.[1](event.target.value)} value={summary?.[0] ?? ""} />
+            </>
+        ),
+    };
 });
 
 vi.mock("./work-on-pull-request", () => {
@@ -336,6 +357,32 @@ describe("PullRequestView: the text in progress in the Files tab", () => {
 
         expect(lastStores()).toBe(first);
         expect(draftEdits.get("c1")?.text).toBe("unsaved text");
+    });
+
+    it("keeps the title edit and the review summary through a denial for the same account and grant, and drops them for another account or grant", () => {
+        const view = renderOnTab(undefined, "files");
+
+        fireEvent.change(screen.getByRole("textbox", { name: "Edit title" }), { target: { value: "My new title" } });
+        fireEvent.change(screen.getByRole("textbox", { name: "Review summary" }), { target: { value: "My summary" } });
+
+        pull.current = { data: { status: "forbidden" }, isError: false };
+        renderAgain(view);
+
+        // The panels are replaced by the notice, so the text is not on screen.
+        expect(screen.getByText("Failure notice")).toBeTruthy();
+        expect(screen.queryByRole("textbox", { name: "Edit title" })).toBeNull();
+
+        renderOnTab(view, "files");
+
+        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Edit title" }).value).toBe("My new title");
+        expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Review summary" }).value).toBe("My summary");
+
+        // The grant ended: nothing typed under it comes back.
+        grant.current = 1;
+        renderOnTab(view, "files");
+
+        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Edit title" }).value).toBe("");
+        expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Review summary" }).value).toBe("");
     });
 });
 

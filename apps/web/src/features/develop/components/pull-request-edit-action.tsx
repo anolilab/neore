@@ -9,6 +9,8 @@ import { Label } from "@neore/ui/components/label";
 import { Textarea } from "@neore/ui/components/textarea";
 import { useId, useRef, useState } from "react";
 
+import type { Held } from "../lib/held-state";
+import { useHeldState } from "../lib/held-state";
 import type { Feedback } from "../lib/pull-request-action-feedback";
 import { attempt, useActionFeedback, useSingleFlight } from "../lib/pull-request-action-feedback";
 import type { PullRequestActions } from "../lib/use-pull-request-actions";
@@ -21,6 +23,14 @@ const MAX_BODY = 65_536;
 /** A textarea reports line breaks as \n; a description from the host may carry \r\n. Compared apart from that, a re-typed original is no change. */
 const normalizeLineEndings = (text: string): string => text.replaceAll("\r\n", "\n");
 
+/** The edit in progress: the text typed, and the page as it was when the dialog opened. */
+export interface EditDraft {
+    body: string;
+    original: { body: string; title: string };
+    title: string;
+    truncated: boolean;
+}
+
 /**
  * The title and description edit: its button, and the dialog that holds the typed text until the host answers. A refusal keeps
  * the dialog open with its reason; an unconfirmed answer or a saved edit closes it, unless a typed description the host will not
@@ -31,6 +41,7 @@ const EditPullRequestAction = ({
     body,
     bodyTruncated,
     busy,
+    editing: heldEditing,
     hostLabel,
     onFeedback,
     requestNoun,
@@ -42,6 +53,8 @@ const EditPullRequestAction = ({
     /** The host cut the description short: saving it would write the cut text back, so it stays as it is. */
     bodyTruncated: boolean;
     busy: boolean;
+    /** The edit in progress, held by the page: a denial that replaces the page unmounts this component, and the typed text must outlive it. */
+    editing?: Held<EditDraft | null>;
     hostLabel: string;
     onFeedback: (feedback: Feedback | null) => void;
     requestNoun: string;
@@ -55,7 +68,7 @@ const EditPullRequestAction = ({
     const singleFlight = useSingleFlight();
     // `original` is the page as it was when the dialog opened: a later refetch must not turn an untouched field into a write.
     // `truncated` is captured when the dialog opens: a refetch during the edit must not change what Save writes.
-    const [editing, setEditing] = useState<{ body: string; original: { body: string; title: string }; title: string; truncated: boolean } | null>(null);
+    const [editing, setEditing] = useHeldState<EditDraft | null>(null, heldEditing);
     // A refused save keeps the dialog open with its reason, so the typed text is still there to correct.
     const [editProblem, setEditProblem] = useState<string | null>(null);
     // A typed description the host will not take stays on screen, so closing the dialog is the editor's own choice, never a side effect of Save.

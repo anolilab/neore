@@ -7,9 +7,12 @@ import ReviewPanel from "./review-panel";
 
 const HEAD_SHA = "a".repeat(40);
 
-const { account, draftState, setReview, submit } = vi.hoisted(() => {
+const { account, discard, draftState, setReview, submit } = vi.hoisted(() => {
     return {
         account: { userId: "user" },
+        discard: vi.fn(async () => {
+            return { status: "ok" };
+        }),
         // The draft the panel reads: the commit it was last saved on.
         draftState: { body: "Looks fine", commitId: "a".repeat(40), verdict: "comment" },
         setReview: vi.fn(),
@@ -46,7 +49,7 @@ vi.mock("../lib/use-review", () => {
         useDraftMutations: () => {
             return {
                 deleteComment: { mutateAsync: vi.fn() },
-                discard: { mutateAsync: vi.fn() },
+                discard: { mutateAsync: discard },
                 saveComment: { mutateAsync: vi.fn() },
                 setReview: { mutateAsync: setReview },
             };
@@ -520,6 +523,42 @@ describe("ReviewPanel", () => {
             requestNoun="pull request"
         />
     );
+
+    it("sends no deletion when another account signs in while the discard waits for an earlier save", async () => {
+        let storeVerdict: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const stored = new Promise<{ status: string }>((resolve) => {
+            storeVerdict = resolve;
+        });
+
+        account.userId = "user";
+        setReview.mockReset();
+        setReview.mockImplementation(async () => await stored);
+        discard.mockClear();
+
+        const { rerender } = render(panelOf(7));
+
+        // A verdict save is in flight, and the reviewer confirms the discard behind it.
+        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(1);
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+        fireEvent.click(screen.getByRole("button", { name: "Discard the review" }));
+
+        // Another account takes over the session while the discard waits.
+        account.userId = "other";
+        rerender(panelOf(7));
+
+        await act(async () => {
+            storeVerdict({ status: "ok" });
+            await stored;
+        });
+
+        expect(discard).not.toHaveBeenCalled();
+
+        account.userId = "user";
+    });
 
     it("runs the saves of one pull request in order across panels, so the newer text is the one left when the older save answers last", async () => {
         let answerOlder: (outcome: { status: string }) => void = () => {};
