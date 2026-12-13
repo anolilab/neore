@@ -16,7 +16,10 @@ vi.mock("@/lib/lunora/crpc", () => {
     return { useAction: (reference: string) => (reference === "submitReview" ? submitReview : setViewed), useCRPC: vi.fn() };
 });
 vi.mock("./session-live", () => {
-    return { isSessionUnder: (account: string | undefined, grant: number) => account === session.account && grant === session.grant };
+    return {
+        isSessionAccount: (account: string | undefined) => account === session.account,
+        isSessionUnder: (account: string | undefined, grant: number) => account === session.account && grant === session.grant,
+    };
 });
 vi.mock("./use-develop", () => {
     return {
@@ -80,9 +83,9 @@ describe("submit refused by the server's input check", () => {
     });
 
     it.each([
-        ["another account has signed in", { account: "other", grant: 0 }],
-        ["the grant has ended", { account: "user", grant: 1 }],
-    ])("sends nothing, and answers a refusal, when %s between the confirmation and the dispatch of a paused post", async (_name, now) => {
+        ["another account has signed in", { account: "other", grant: 0 }, "account_changed"],
+        ["the grant of the same account has ended", { account: "user", grant: 1 }, "grant_ended"],
+    ])("sends nothing, and answers a refusal, when %s between the confirmation and the dispatch of a paused post", async (_name, now, status) => {
         // The panel checked the account and grant when it confirmed; the mutation ran later.
         session.account = now.account;
         session.grant = now.grant;
@@ -94,7 +97,7 @@ describe("submit refused by the server's input check", () => {
             outcome = await view.result.current.submit.mutateAsync({ confirmedBy: "user", expected: seen, grant: 0 });
         });
 
-        expect(outcome).toMatchObject({ status: "account_changed" });
+        expect(outcome).toMatchObject({ status });
         expect(submitReview).not.toHaveBeenCalled();
     });
 

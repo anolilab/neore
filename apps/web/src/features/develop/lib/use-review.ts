@@ -4,7 +4,7 @@ import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } fr
 
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 
-import { isSessionUnder } from "./session-live";
+import { isSessionAccount, isSessionUnder } from "./session-live";
 import type { PullRequestAddress } from "./use-develop";
 import { DEVELOP_QUERY_ROOT, useDevelopUser } from "./use-develop";
 import { isValidationRefusal } from "./use-pull-request-actions";
@@ -121,7 +121,10 @@ export const useReviewActions = (address: PullRequestAddress) => {
                 // The mutation may have waited (paused offline) between the panel's check and now: when the session has moved to another
                 // account or its grant has ended, nothing is sent. The panel words this refusal; `reason` is for logs only.
                 if (!isSessionUnder(confirmedBy, grant)) {
-                    return { reason: "The session changed account or grant since the review was confirmed", status: "account_changed" as const };
+                    // The same account whose grant ended is not "another account": the panel words the two apart.
+                    return isSessionAccount(confirmedBy)
+                        ? { reason: "The grant ended since the review was confirmed", status: "grant_ended" as const }
+                        : { reason: "The session changed account since the review was confirmed", status: "account_changed" as const };
                 }
 
                 try {

@@ -11,7 +11,7 @@ const { account, draftState, setReview, submit } = vi.hoisted(() => {
     return {
         account: { userId: "user" },
         // The draft the panel reads: the commit it was last saved on.
-        draftState: { commitId: "a".repeat(40) },
+        draftState: { body: "Looks fine", commitId: "a".repeat(40), verdict: "comment" },
         setReview: vi.fn(),
         submit: vi.fn(async () => {
             return { reviewUrl: "https://example.com/review/1", status: "ok" };
@@ -55,7 +55,7 @@ vi.mock("../lib/use-review", () => {
             return { submit: { isPending: false, mutateAsync: submit } };
         },
         useReviewDraft: () => {
-            return { data: { body: "Looks fine", comments: [], commitId: draftState.commitId, submitting: false, verdict: "comment" } };
+            return { data: { body: draftState.body, comments: [], commitId: draftState.commitId, submitting: false, verdict: draftState.verdict } };
         },
     };
 });
@@ -592,6 +592,119 @@ describe("ReviewPanel", () => {
         expect(alert.textContent).not.toContain("RAW ENGLISH REASON");
 
         view.unmount();
+    });
+
+    it("says the connection ended, not that another account signed in, when the grant of the same account ended before the post", async () => {
+        setReview.mockReset();
+        submit.mockResolvedValueOnce({ reason: "RAW ENGLISH REASON FROM THE ACTION", status: "grant_ended" } as never);
+
+        const view = render(panelOf(24));
+
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed" } });
+        setReview.mockResolvedValue({ status: "ok" });
+        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toContain("Your connection ended before this review was posted. Nothing was posted.");
+        expect(alert.textContent).not.toContain("another account");
+        expect(alert.textContent).not.toContain("RAW ENGLISH REASON");
+
+        view.unmount();
+    });
+
+    it("posts nothing while a save left by an earlier panel of the same pull request is still queued, even though this panel saved nothing", async () => {
+        let answerEarlier: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const earlier = new Promise<{ status: string }>((resolve) => {
+            answerEarlier = resolve;
+        });
+
+        account.userId = "user";
+        setReview.mockReset();
+        setReview.mockImplementationOnce(async () => await earlier).mockResolvedValue({ status: "ok" });
+        submit.mockClear();
+
+        const { unmount: leaveEarlier } = render(panelOf(25));
+
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Summary typed before leaving" } });
+        fireEvent.blur(screen.getByRole("textbox"));
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(1);
+        });
+        leaveEarlier();
+
+        // The same pull request is opened again: the new panel has saved nothing, but the earlier panel's summary is still being stored.
+        const { unmount: leaveLater } = render(panelOf(25));
+
+        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(submit).not.toHaveBeenCalled();
+
+        await act(async () => {
+            answerEarlier({ status: "ok" });
+            await earlier;
+        });
+        await waitFor(() => {
+            expect(submit).toHaveBeenCalledTimes(1);
+        });
+
+        leaveLater();
+    });
+
+    it("moves a draft left on an earlier commit with the summary and verdict stored now, not those of the render the submit began in", async () => {
+        let answerEarlier: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const earlier = new Promise<{ status: string }>((resolve) => {
+            answerEarlier = resolve;
+        });
+
+        account.userId = "user";
+        setReview.mockReset();
+        setReview.mockImplementationOnce(async () => await earlier).mockResolvedValue({ status: "ok" });
+        submit.mockClear();
+        draftState.commitId = "b".repeat(40);
+
+        try {
+            const { unmount: leaveEarlier } = render(panelOf(26));
+
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed before leaving" } });
+            fireEvent.blur(screen.getByRole("textbox"));
+            await waitFor(() => {
+                expect(setReview).toHaveBeenCalledTimes(1);
+            });
+            leaveEarlier();
+
+            const { rerender: rerenderLater, unmount: leaveLater } = render(panelOf(26));
+
+            fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            // The queued save lands and the draft now holds a newer summary and verdict than the render the submit began in.
+            draftState.body = "Newer summary";
+            draftState.verdict = "approve";
+            rerenderLater(panelOf(26));
+            await act(async () => {
+                answerEarlier({ status: "ok" });
+                await earlier;
+            });
+            await waitFor(() => {
+                expect(setReview).toHaveBeenCalledTimes(2);
+            });
+
+            expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Newer summary", commitId: HEAD_SHA, verdict: "approve" }));
+
+            leaveLater();
+        } finally {
+            draftState.body = "Looks fine";
+            draftState.commitId = "a".repeat(40);
+            draftState.verdict = "comment";
+        }
     });
 
     it("saves a draft without comments on the head the reviewer confirmed before posting it, when it was left on an earlier commit", async () => {

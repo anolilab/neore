@@ -362,7 +362,7 @@ const ReviewDiff = ({
         stale,
     );
     // The copy result belongs to the comparison it was made in: the same line of a replacement patch is not shown as copied.
-    const { copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`);
+    const { copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`, fileLink !== undefined);
 
     // A diff that is an earlier head's or another base branch's offers no new comment: its line numbers are not the current comparison's.
     const canComment =

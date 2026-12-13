@@ -95,7 +95,7 @@ const DiffView = ({
         stale,
     );
     // The copy result belongs to the comparison it was made in: the same line of a replacement patch is not shown as copied.
-    const { copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`);
+    const { copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`, fileLink !== undefined);
     const rows = useMemo(
         () =>
             numberDiffLines(patch).map((line) => {

@@ -99,6 +99,13 @@ const ReviewPanel = ({
     // What the panel's last render saw. Once the panel is gone it is stale, so a save that resumes then asks the session instead.
     const underNow = useRef<{ grant: typeof grant; userId: typeof userId }>({ grant, userId });
 
+    // The stored draft now, for a submit that waited on saves: the render it started in may hold an older summary and verdict.
+    const storedNow = useRef(draft.data);
+
+    useLayoutEffect(() => {
+        storedNow.current = draft.data;
+    });
+
     useLayoutEffect(() => {
         staleNow.current = stale;
     }, [stale]);
@@ -203,6 +210,14 @@ const ReviewPanel = ({
 
                     break;
                 }
+                case "grant_ended": {
+                    setFeedback({
+                        kind: "error",
+                        text: `${t`Your connection ended before this review was posted. Nothing was posted.`} ${t`Your review is kept.`}`,
+                    });
+
+                    break;
+                }
                 case "in_progress": {
                     setFeedback({ kind: "info", text: t`This review is already being submitted, maybe from another device.` });
 
@@ -271,9 +286,10 @@ const ReviewPanel = ({
         setFeedback(null);
 
         try {
-            // A verdict or summary chosen a moment ago may still be saving: the review posts what is stored, so it goes
-            // first, and if it did not store, nothing is posted.
-            if (pendingSaves.current > 0 && !(await savesOf(queueKey))) {
+            // A verdict or summary chosen a moment ago may still be saving: the review posts what is stored, so it goes first, and if it did
+            // not store, nothing is posted. The shared queue is asked, not this panel's count: a panel that was left and opened again for the
+            // same pull request has saves of the earlier one still queued, and the server would post the draft before they ran.
+            if (!(await savesOf(queueKey))) {
                 return;
             }
 
@@ -283,7 +299,12 @@ const ReviewPanel = ({
             // is saved again (with the head the reviewer confirmed) even when nothing was typed. A draft with comments is pinned to its commit and warns of it.
             const onEarlierCommit = stored !== undefined && stored !== null && stored.comments.length === 0 && stored.commitId !== headSha;
 
-            if ((dirty || onEarlierCommit) && !(await saveReview({ body: summary }))) {
+            // Nothing typed: the write only moves the draft to the head, so it carries the summary and verdict as stored now. A queued save or
+            // another device may have changed them since this render, and the render's values would overwrite them.
+            const latest = storedNow.current;
+            const toSave = dirty || !latest ? { body: summary } : { body: latest.body, verdict: latest.verdict };
+
+            if ((dirty || onEarlierCommit) && !(await saveReview(toSave))) {
                 return;
             }
 

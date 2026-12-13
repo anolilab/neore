@@ -42215,6 +42215,10 @@ msgstr "你上次使用"
 msgid "You were signed in to another account when you confirmed this review. Nothing was posted."
 msgstr "确认此审查时，你登录的是另一个账号。没有发布任何内容。"
 
+#: src/features/develop/components/review-panel.tsx
+msgid "Your connection ended before this review was posted. Nothing was posted."
+msgstr "此审查发布之前，你的连接已结束。没有发布任何内容。"
+
 #: src/features/auth/components/team/leave-team-dialog.tsx
 msgid "You will need to be added back by a team manager."
 msgstr "你需要由团队管理员重新添加。"

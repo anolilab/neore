@@ -67,6 +67,22 @@ const Control = ({ name }: { name: string }) => {
     );
 };
 
+/** One copy control whose lines can stop being offered, as a diff's do when a refresh leaves its patch stale. */
+const Gated = ({ available }: { available: boolean }) => {
+    const { copy } = useCopyLink("scope", available);
+
+    return (
+        <button
+            onClick={() => {
+                copy("gated");
+            }}
+            type="button"
+        >
+            gated
+        </button>
+    );
+};
+
 // `Promise.withResolvers` is not in this project's `lib` target.
 const deferred = () => {
     let finish: () => void = () => {};
@@ -321,6 +337,88 @@ describe("useCopyLink", () => {
 
         expect(writeText.mock.calls.map(([text]) => text)).toEqual(["other"]);
         leaveOther();
+    });
+
+    it("does not write a copy that was waiting for the clipboard when the lines stop being offered (a refresh left the patch stale)", async () => {
+        const first = deferred();
+        const writeText = vi
+            .fn<(text: string) => Promise<void>>()
+            .mockImplementationOnce(async () => {
+                await first.promise;
+            })
+            .mockResolvedValue(undefined);
+
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+
+        const view = render(<Gated available />);
+        const { unmount: leaveOther } = render(<Control name="other" />);
+
+        fireEvent.click(screen.getByRole("button", { name: "other" }));
+        fireEvent.click(screen.getByRole("button", { name: "gated" }));
+        view.rerender(<Gated available={false} />);
+
+        await act(async () => {
+            first.resolve();
+
+            for (let tick = 0; tick < 10; tick += 1) {
+                await Promise.resolve();
+            }
+        });
+
+        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["other"]);
+        leaveOther();
+        view.unmount();
+    });
+
+    it("starts the second copy's write inside its own click while the first is still pending, and still leaves the newest link on the clipboard", async () => {
+        const first = deferred();
+        let clipboard = "";
+        const writeText = vi.fn<(text: string) => Promise<void>>().mockImplementationOnce(async (text) => {
+            await first.promise;
+            clipboard = text;
+        });
+        const write = vi.fn(async (items: { data: Record<string, Promise<Blob>> }[]) => {
+            const blob = await items[0]?.data["text/plain"];
+
+            clipboard = (await blob?.text()) ?? "";
+        });
+
+        class FakeClipboardItem {
+            data: Record<string, Promise<Blob>>;
+
+            constructor(data: Record<string, Promise<Blob>>) {
+                this.data = data;
+            }
+        }
+
+        vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write, writeText } });
+        render(<Harness />);
+
+        fireEvent.click(screen.getByRole("button", { name: "a" }));
+        fireEvent.click(screen.getByRole("button", { name: "b" }));
+
+        // The second write was asked for inside the second click, not after the first settled, so WebKit still counts it as user-initiated.
+        expect(write).toHaveBeenCalledTimes(1);
+        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["line-a"]);
+        expect(clipboard).toBe("");
+
+        await act(async () => {
+            first.resolve();
+
+            for (let tick = 0; tick < 20; tick += 1) {
+                await Promise.resolve();
+            }
+
+            await new Promise((resolve) => {
+                setTimeout(resolve, 20);
+            });
+        });
+        await passFrames();
+
+        // It still ends in order: the first write landed first, the newest link last.
+        expect(clipboard).toBe("line-b");
+        expect(screen.getByRole("status").textContent).toBe("line-b");
     });
 
     it("clears the result while a repeated copy is written, so the same result is announced again", async () => {

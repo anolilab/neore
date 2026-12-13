@@ -42215,6 +42215,10 @@ msgstr "Du hast dich angemeldet mit"
 msgid "You were signed in to another account when you confirmed this review. Nothing was posted."
 msgstr "Du warst bei einem anderen Konto angemeldet, als du dieses Review bestätigt hast. Es wurde nichts gesendet."
 
+#: src/features/develop/components/review-panel.tsx
+msgid "Your connection ended before this review was posted. Nothing was posted."
+msgstr "Deine Verbindung wurde beendet, bevor dieses Review gesendet wurde. Es wurde nichts gesendet."
+
 #: src/features/auth/components/team/leave-team-dialog.tsx
 msgid "You will need to be added back by a team manager."
 msgstr "Du musst von einem Team-Manager wieder hinzugefügt werden."
