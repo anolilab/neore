@@ -267,6 +267,51 @@ describe("ReviewDiff: a line without a comment button", () => {
             vi.unstubAllGlobals();
         }
     });
+
+    it("hands keyboard focus to the file header when a refresh replaces the focused row while the file stays open", async () => {
+        const onLinkFocusLost = vi.fn();
+        const view = (patch: string) => (
+            <ReviewDiff
+                address={{ number: 7, repository: "octo/hello" }}
+                baseBranch="main"
+                baseSha="s"
+                capabilities={{ groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never}
+                draftComments={[]}
+                draftCommitId={"a".repeat(40)}
+                headSha={"a".repeat(40)}
+                hostLabel="GitHub"
+                locked
+                onLinkFocusLost={onLinkFocusLost}
+                patch={patch}
+                patchBase="main"
+                patchBaseSha="s"
+                patchSha={"a".repeat(40)}
+                path="src/a.ts"
+                pullUrl="https://github.com/octo/hello/pull/7"
+                threads={[]}
+            />
+        );
+        const { rerender } = render(view("@@ -0,0 +1,2 @@\n+one\n+two\n"));
+
+        // eslint-disable-next-line testing-library/no-node-access -- the row is the focused control
+        const row = screen.getByText("+two").closest(".group") as HTMLElement;
+
+        // The row becomes the copy control once the file's link is known.
+        await waitFor(() => {
+            expect(row.getAttribute("role")).toBe("button");
+        });
+        expect(screen.queryByRole("button", { name: COMMENT_ON_LINE })).toBeNull();
+        act(() => {
+            row.focus();
+        });
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(row);
+        rerender(view("@@ -0,0 +1,2 @@\n+one\n+changed\n"));
+
+        expect(row.isConnected).toBe(false);
+        expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe("ReviewDiff: copying a line link", () => {

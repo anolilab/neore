@@ -811,6 +811,55 @@ describe("ReviewPanel", () => {
         leaveLater();
     });
 
+    it("does not overwrite a newer summary queued by a reopened panel when a submit abandoned after the reopen resumes", async () => {
+        let answerEarlier: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const earlier = new Promise<{ status: string }>((resolve) => {
+            answerEarlier = resolve;
+        });
+
+        account.userId = "user";
+        setReview.mockReset();
+        setReview.mockImplementationOnce(async () => await earlier).mockResolvedValue({ status: "ok" });
+        submit.mockClear();
+
+        const { unmount: leaveFirst } = render(panelOf(27));
+
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed before leaving" } });
+        fireEvent.blur(screen.getByRole("textbox"));
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(1);
+        });
+        // A submit with newer, unsaved text waits behind that save, and the panel it began in is then left.
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Text of the abandoned submit" } });
+        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+        await act(async () => {
+            await Promise.resolve();
+        });
+        leaveFirst();
+
+        const { unmount: leaveSecond } = render(panelOf(27));
+
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Newer text of the reopened panel" } });
+        fireEvent.blur(screen.getByRole("textbox"));
+        await act(async () => {
+            answerEarlier({ status: "ok" });
+            await earlier;
+        });
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(2);
+        });
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        // The abandoned submit queues nothing: the reopened panel's text is the last one saved, and nothing is posted.
+        expect(setReview.mock.calls.map(([sent]) => sent.body)).toEqual(["Typed before leaving", "Newer text of the reopened panel"]);
+        expect(submit).not.toHaveBeenCalled();
+
+        leaveSecond();
+    });
+
     it("saves typed text without a verdict, so the one stored after the queued saves stays, not the one the render the submit began in held", async () => {
         let answerEarlier: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers

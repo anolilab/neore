@@ -401,6 +401,8 @@ interface RowAction {
     /** What the row is called to assistive technology: it is a button that copies the link. */
     label: string;
     onActivate: () => void;
+    /** Called when the row goes while it holds keyboard focus (a refresh replaced it), before the browser drops focus to the page. */
+    onFocusLost?: () => void;
     /** Called when the row takes focus, so the diff knows which row is its one tab stop. */
     onStop: () => void;
     /** Whether this row is the one tab stop of its diff; the others are reached with the arrow keys. */
@@ -417,9 +419,29 @@ interface RowAction {
 export const useRowReveal = (keep: boolean, action?: RowAction) => {
     const [hovered, setHovered] = useState(false);
     const [focused, setFocused] = useState(false);
+    const row = useRef<HTMLElement | null>(null);
+    const setRow = useCallback((node: HTMLElement | null) => {
+        row.current = node;
+    }, []);
+    const latestFocusLost = useRef(action?.onFocusLost);
+
+    useLayoutEffect(() => {
+        latestFocusLost.current = action?.onFocusLost;
+    });
+
+    // The row is the control that holds focus here (the gutter button is out of the tab order), so its own removal hands focus on.
+    useLayoutEffect(
+        () => () => {
+            if (row.current !== null && document.activeElement === row.current) {
+                latestFocusLost.current?.();
+            }
+        },
+        [],
+    );
 
     return {
         handlers: {
+            ref: setRow,
             "aria-label": action?.label,
             "data-copy-row": action === undefined ? undefined : "",
             onBlur: (event: FocusEvent<HTMLElement>) => {

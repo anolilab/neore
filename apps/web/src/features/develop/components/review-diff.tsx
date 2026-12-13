@@ -246,6 +246,7 @@ const DiffLineRow = memo(
                 ? {
                       label: `${copyLabel}: ${line.text}`,
                       onActivate: () => onCopy(diffLineUrl(fileLink, target.side, target.line)),
+                      onFocusLost: onLinkFocusLost,
                       onStop: () => onStop(index),
                       tabStop,
                   }

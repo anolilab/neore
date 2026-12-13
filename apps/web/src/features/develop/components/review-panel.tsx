@@ -302,6 +302,11 @@ const ReviewPanel = ({
         }
 
         const startedUnder = { grant, userId };
+        const isGone = () =>
+            !mounted.current ||
+            startedUnder.userId === undefined ||
+            underNow.current.userId !== startedUnder.userId ||
+            underNow.current.grant !== startedUnder.grant;
 
         setSubmitting(true);
         setFeedback(null);
@@ -314,6 +319,12 @@ const ReviewPanel = ({
                 // A failed save may have shown its own reason already, or this panel was not the one that asked for it: say so either way.
                 setFeedback((current) => current ?? { kind: "error", text: messages.edit("failed") });
 
+                return;
+            }
+
+            // The panel left the screen, or the account or its grant changed, while the earlier saves ran: its summary is from a render that
+            // is gone, and a reopened panel may have queued a newer one, so this submit queues nothing that would land after it.
+            if (isGone()) {
                 return;
             }
 
@@ -342,12 +353,7 @@ const ReviewPanel = ({
 
             // The panel left the screen, or the account or its grant changed, while those saves ran: the post names only the pull request,
             // so it would go out for whichever account authenticates it now.
-            if (
-                !mounted.current ||
-                startedUnder.userId === undefined ||
-                underNow.current.userId !== startedUnder.userId ||
-                underNow.current.grant !== startedUnder.grant
-            ) {
+            if (isGone() || startedUnder.userId === undefined) {
                 return;
             }
 
