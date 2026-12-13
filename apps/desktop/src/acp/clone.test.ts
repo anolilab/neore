@@ -567,6 +567,20 @@ describe(CloneRuns, () => {
         expect(second.aborted).toBe(false);
     });
 
+    it("aborts every clone that is running when asked to stop them all, and none that ended", () => {
+        const runs = new CloneRuns();
+        const first = runs.begin("call-1");
+        const second = runs.begin("call-2");
+        const ended = runs.begin("call-3");
+
+        runs.end("call-3");
+        runs.abortAll();
+
+        expect(first.aborted).toBe(true);
+        expect(second.aborted).toBe(true);
+        expect(ended.aborted).toBe(false);
+    });
+
     it("meets a cancel that arrived before its clone started", () => {
         const runs = new CloneRuns();
 

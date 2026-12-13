@@ -532,7 +532,7 @@ const commitRefusalNow = async (ctx: MutationCtx, call: Doc<"deviceCalls">, devi
 
     const thread = call.threadId === undefined ? null : await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId: call.userId } });
 
-    return !thread || thread.deleted === true || isThreadLocked(thread) ? COMMIT_LOCKED_REASON : undefined;
+    return !thread || thread.deleted === true || thread.deletingAt !== undefined || isThreadLocked(thread) ? COMMIT_LOCKED_REASON : undefined;
 };
 
 /** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */

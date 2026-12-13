@@ -243,6 +243,19 @@ describe("commitAndPush", () => {
         }
     });
 
+    it("asks again later while the agent has not opened yet, and queues nothing", async () => {
+        const { threadId } = await readySession();
+
+        await run(async (ctx) => {
+            const session = await ctx.db.acpSessions.findFirst({ where: { threadId: threadId as never } });
+
+            await ctx.db.patch("acpSessions", session?._id as never, { status: "starting" });
+        });
+
+        await expect(start(threadId)).resolves.toEqual({ reason: "busy", sent: false });
+        expect(await commitCalls()).toHaveLength(0);
+    });
+
     it("refuses no paths, too many paths and a message over the bound at the input", async () => {
         const { threadId } = await readySession();
 
@@ -396,6 +409,15 @@ describe("a queued commit at the claim", () => {
         await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: 1 }));
 
         await expect(claim(device, callId)).resolves.toEqual({ claimed: true });
+    });
+
+    it("is not handed out while the chat is being erased", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await start(threadId)) as { callId: string };
+
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { deletingAt: 2 }));
+
+        await expect(claim(device, callId)).resolves.toEqual({ claimed: false });
     });
 
     it("is handed out when nothing changed", async () => {

@@ -392,6 +392,13 @@ export class CloneRuns {
         this.running.delete(callId);
     }
 
+    /** Stops every clone and commit that is running: the pairing they were asked under is going away, or the app is quitting. */
+    public abortAll(): void {
+        for (const controller of this.running.values()) {
+            controller.abort();
+        }
+    }
+
     /** Stops the clone this call id names, or remembers the id for a clone that has not started yet. An id that is no clone costs nothing but a slot. */
     public cancel(callId: string): void {
         const running = this.running.get(callId);

@@ -728,6 +728,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // Synchronous: `will-quit` cannot await, and an agent left behind would outlive the app.
         state.acp?.killAll();
         state.servers?.killAll();
+        cloneRuns.abortAll();
         sleepLock.release();
         state.host?.stop();
         state.servers?.stop();
@@ -942,6 +943,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             // Before the first wait of the sweep below: from here no guided message is accepted or released until the unpair has ended.
             if (unpair === true) {
                 unpairing = true;
+                // A clone or a commit asked under the pairing that is going away is stopped: it must not reach its push once the pairing is gone.
+                cloneRuns.abortAll();
             }
 
             try {

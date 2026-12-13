@@ -95,6 +95,11 @@ export const commitAndPush = authMutation
             return { reason: "ended" as const, sent: false };
         }
 
+        // Its agent has not opened yet (a switch or a restart): the folder it will run in is not settled, and it may never open.
+        if (session.status === "starting") {
+            return { reason: "busy" as const, sent: false };
+        }
+
         const input = checkCommitInput({ message: args.message, paths: args.paths });
 
         if (!input) {
@@ -302,7 +307,7 @@ export const readCommitForPullRequest = internalQuery
         // The chat can have been locked or deleted since the commit: its text is then not sent to GitHub, nor is it linked.
         const thread = detail ? await ctx.db.threads.findFirst({ where: { _id: args.threadId, userId: args.userId } }) : null;
 
-        if (!thread || thread.deleted === true || isThreadLocked(thread)) {
+        if (!thread || thread.deleted === true || thread.deletingAt !== undefined || isThreadLocked(thread)) {
             return null;
         }
 
