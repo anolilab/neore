@@ -96,6 +96,8 @@ describe("pdf viewer save link", () => {
         const link = host.querySelector<HTMLAnchorElement>("a[href]");
 
         expect(link?.getAttribute("aria-label")).toBe("Download");
+        // Without a download name the browser would open the PDF inline instead of saving it.
+        expect(link?.getAttribute("download")).toBe("document.pdf");
         expect(link?.getAttribute("href")).toBe(PDF_URL);
     });
 

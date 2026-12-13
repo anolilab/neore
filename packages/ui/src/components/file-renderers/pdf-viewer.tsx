@@ -226,7 +226,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
                             <a
                                 aria-label={filename ? t`Download ${filename}` : t`Download`}
                                 className="hover:bg-accent inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded p-1"
-                                download={filename}
+                                download={filename ?? "document.pdf"}
                                 href={saveTarget}
                                 // A middle click, a context menu or a focus uses the link's href without a click: it is read again first.
                                 onAuxClick={refreshSaveHref}
