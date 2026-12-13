@@ -23,7 +23,10 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 vi.mock("@neore/ai/models", () => {
-    return { enabledModelOf: (id: string) => (id.startsWith("txt/") ? { id } : undefined), resolveRetiredModelId: (id: string) => id };
+    return {
+        enabledModelOf: (id: string) => (id.startsWith("txt/") ? { id } : undefined),
+        resolveRetiredModelId: (id: string) => (id === "txt/retired" ? "txt/a" : id),
+    };
 });
 vi.mock("@neore/ui/components/ai-elements/provider-icon", () => {
     return { ProviderIcon: () => null };
@@ -69,8 +72,8 @@ vi.mock("@/hooks/use-feature-flagged-models", () => {
 // Only what the button hands the picker is looked at.
 vi.mock("./model-picker", () => {
     return {
-        default: ({ hideModeFilter, models }: { hideModeFilter?: boolean; models: GatewayModel[] }) => (
-            <div data-testid="picker">
+        default: ({ hideModeFilter, initialModelId, models }: { hideModeFilter?: boolean; initialModelId?: string; models: GatewayModel[] }) => (
+            <div data-initial={initialModelId} data-testid="picker">
                 {models.map((entry) => entry.id).join(",")}|{String(hideModeFilter === true)}
             </div>
         ),
@@ -95,5 +98,18 @@ describe("ModelPickerButton for a caller that takes a text model", () => {
 
         expect(screen.getByRole("button", { name: "Model: Hosted custom" })).toBeTruthy();
         expect(screen.getByTestId("picker").textContent).toBe("txt/a|true");
+    });
+
+    it("opens the picker on the model that now runs a saved retired id, as the trigger names it", () => {
+        render(<ModelPickerButton modelId="txt/retired" textOnly />);
+
+        expect(screen.getByRole("button", { name: "Model: Text A" })).toBeTruthy();
+        expect(screen.getByTestId("picker").dataset.initial).toBe("txt/a");
+    });
+
+    it("keeps an id the list does not have as it is", () => {
+        render(<ModelPickerButton modelId="txt/gone" textOnly />);
+
+        expect(screen.getByTestId("picker").dataset.initial).toBe("txt/gone");
     });
 });

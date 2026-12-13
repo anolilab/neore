@@ -145,6 +145,44 @@ describe("POST /v1/chat/completions (non-streaming)", () => {
             expect(vi.mocked(generateText).mock.calls).toHaveLength(calls);
         });
 
+        it("answers 400 for an explicitly chosen model that cannot take an image, before any model call", async () => {
+            const calls = vi.mocked(generateText).mock.calls.length;
+            const res = await fetchApp(
+                new Request("http://localhost/v1/chat/completions", {
+                    body: JSON.stringify({
+                        messages: [{ content: [{ image_url: { url: "data:image/png;base64,iVBORw0KGgo=" }, type: "image_url" }], role: "user" }],
+                        model: "mistral-nemo",
+                    }),
+                    headers: authHeaders(),
+                    method: "POST",
+                }),
+                env,
+            );
+
+            expect(res.status).toBe(400);
+            expect(await res.json()).toEqual({
+                error: {
+                    message: "Model 'mistral-nemo' does not accept images. Pick a model that does, or use \"auto\".",
+                    param: "model",
+                    type: "invalid_request_error",
+                },
+            });
+            expect(vi.mocked(generateText).mock.calls).toHaveLength(calls);
+        });
+
+        it("answers 413 for a body declared larger than the route reads", async () => {
+            const res = await fetchApp(
+                new Request("http://localhost/v1/chat/completions", {
+                    body: JSON.stringify({ messages: [{ content: "hi", role: "user" }], model: "gpt-4o-mini" }),
+                    headers: { ...authHeaders(), "Content-Length": "40000001" },
+                    method: "POST",
+                }),
+                env,
+            );
+
+            expect(res.status).toBe(413);
+        });
+
         it("answers 400 when the address redirects, without following it or calling the model", async () => {
             const calls = vi.mocked(generateText).mock.calls.length;
             const fetchMock = vi.fn().mockResolvedValue(new Response(null, { headers: { location: "https://10.0.0.5/a.png" }, status: 302 }));

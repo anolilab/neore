@@ -107,6 +107,10 @@ const download = async (url: string, signal: AbortSignal, budget: number): Promi
             return { error: "image_url is too large" };
         }
 
+        if (bytes.length === 0) {
+            return { error: "image_url is empty" };
+        }
+
         return { bytes: bytes.length, dataUrl: `data:${type === "image/jpg" ? "image/jpeg" : type};base64,${toBase64(bytes)}` };
     } catch {
         return { error: "image_url could not be fetched" };
@@ -123,10 +127,14 @@ interface MessageLike {
  * cannot be sent. Messages that are changed are copied; the rest are the ones passed in. The addresses are validated by the
  * caller first (`findImageError`).
  */
-export const inlineRemoteImages = async <T extends MessageLike>(messages: T[]): Promise<{ messages: T[] } | { error: string }> => {
+export const inlineRemoteImages = async <T extends MessageLike>(
+    messages: T[],
+    /** What is left of the request's image budget, in bytes, once its inline images are counted (`findImageError`). */
+    byteBudget: number = MAX_REMOTE_IMAGES_TOTAL_BYTES,
+): Promise<{ messages: T[] } | { error: string }> => {
     const signal = AbortSignal.timeout(REMOTE_IMAGE_DEADLINE_MS);
     let fetched = 0;
-    let budget = MAX_REMOTE_IMAGES_TOTAL_BYTES;
+    let budget = byteBudget;
     const result: T[] = [];
 
     for (const message of messages) {

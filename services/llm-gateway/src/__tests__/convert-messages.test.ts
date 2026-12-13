@@ -8,7 +8,7 @@ import { generateText } from "ai";
 import { describe, expect, it } from "vitest";
 
 import { createMockLanguageModel } from "../providers/mock-model.js";
-import { convertMessages, findImageError, imageUrlError } from "../routes/v1/completions.js";
+import { convertMessages, findImageError, imageUrlError, inspectImages } from "../routes/v1/completions.js";
 
 const CALL = { function: { arguments: '{"city":"Oslo"}', name: "get_weather" }, id: "call_1", type: "function" as const };
 
@@ -233,5 +233,46 @@ describe("image_url validation", () => {
         expect(
             findImageError([{ content: [{ image_url: { url: "https://10.0.0.5/a.png" }, type: "image_url" }], role: "tool", tool_call_id: "c" }]),
         ).toBeUndefined();
+    });
+});
+
+describe("inspectImages", () => {
+    const user = (...urls: string[]) => {
+        return {
+            content: urls.map((url) => {
+                return { image_url: { url }, type: "image_url" };
+            }),
+            role: "user" as const,
+        };
+    };
+    // 10,666,668 base64 characters decode to 8,000,001 bytes.
+    const EIGHT_MB = `data:image/png;base64,${"A".repeat(10_666_668)}`;
+
+    it("counts the images of a request and what its inline images leave of the 20 MB budget", () => {
+        expect(inspectImages([user(PNG, "https://cdn.example.com/a.png")])).toMatchObject({ count: 2 });
+        expect(inspectImages([user(EIGHT_MB)]).remainingBytes).toBeLessThan(12_000_000);
+        expect(inspectImages([user(EIGHT_MB)]).remainingBytes).toBeGreaterThan(11_900_000);
+        expect(inspectImages([{ content: "hi", role: "user" }])).toEqual({ count: 0, remainingBytes: 20_000_000 });
+    });
+
+    it("refuses images that together pass the budget, each being under the per-image limit", () => {
+        expect(inspectImages([user(EIGHT_MB, EIGHT_MB, EIGHT_MB)]).error).toBe("The images of a request may total at most 20 MB");
+    });
+
+    it("refuses more than eight images of any kind", () => {
+        // eslint-disable-next-line e18e/prefer-array-fill -- the callback form is the one unicorn/no-array-from-fill asks for
+        const urls = Array.from({ length: 9 }, () => PNG);
+
+        expect(inspectImages([user(...urls)]).error).toBe("A request may carry at most 8 images");
+        expect(inspectImages([user(...urls.slice(0, 8))]).error).toBeUndefined();
+    });
+
+    it("refuses a native AI SDK image or file part, which would reach the model unchecked", () => {
+        for (const type of ["image", "file"]) {
+            expect(inspectImages([{ content: [{ data: PNG, image: PNG, type }], role: "user" }]).error).toBe("Send an image as an image_url part");
+        }
+
+        // Another role's array is replayed as text and is not looked at.
+        expect(inspectImages([{ content: [{ image: PNG, type: "image" }], role: "tool", tool_call_id: "c" }]).error).toBeUndefined();
     });
 });

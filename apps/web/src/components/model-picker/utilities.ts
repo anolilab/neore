@@ -355,9 +355,11 @@ export const findModelById = (models: GatewayModel[], modelId: string | undefine
         return undefined;
     }
 
+    // The model that now runs a retired id, when the list has it; else the id as saved (a list that adds the saved id of a
+    // model it no longer offers, so it still has a label).
     const id = resolveRetiredModelId(modelId);
 
-    return models.find((m) => m.id === id);
+    return models.find((m) => m.id === id) ?? models.find((m) => m.id === modelId);
 };
 
 /**

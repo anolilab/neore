@@ -82,6 +82,20 @@ describe("inlineRemoteImages", () => {
         expect(await inlineRemoteImages([user("https://cdn.example.com/a.png")])).toEqual({ error });
     });
 
+    it("refuses an image with no bytes, which no model can read", async () => {
+        mockFetch.mockResolvedValue(reply(new Uint8Array()));
+
+        expect(await inlineRemoteImages([user("https://cdn.example.com/empty.png")])).toEqual({ error: "image_url is empty" });
+    });
+
+    it("spends only the byte budget it is given", async () => {
+        // A fresh body for each call: a body can be read once.
+        mockFetch.mockImplementation(async () => reply(new Uint8Array(1000)));
+
+        expect(await inlineRemoteImages([user("https://cdn.example.com/a.png")], 999)).toEqual({ error: "image_url is too large" });
+        expect(await inlineRemoteImages([user("https://cdn.example.com/a.png")], 1000)).toHaveProperty("messages");
+    });
+
     it("refuses a host that cannot be reached", async () => {
         mockFetch.mockRejectedValue(new TypeError("fetch failed"));
 

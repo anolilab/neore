@@ -102,6 +102,14 @@ describe(findModelById, () => {
         expect(findModelById([haiku, qwen], "cf-kimi-k2.5")).toBe(qwen);
         expect(findModelById([haiku], "cf-kimi-k2.5")).toBeUndefined();
     });
+
+    it("finds the saved id itself when the model that runs it is not in the list", () => {
+        const saved = { id: "cf-kimi-k2.5", name: "cf-kimi-k2.5" } as GatewayModel;
+
+        expect(findModelById([haiku, saved], "cf-kimi-k2.5")).toBe(saved);
+        // The replacement wins when both are there.
+        expect(findModelById([saved, qwen], "cf-kimi-k2.5")).toBe(qwen);
+    });
 });
 
 describe(filterModelsByBlockedCreators, () => {
