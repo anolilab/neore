@@ -620,10 +620,15 @@ export const deleteObjectsUnder = async (
  * passes the run's record (`runId`), released only once the pages are gone (`usage/gdpr.ts#releaseBrowserPages`).
  */
 export const deleteBrowserExportPages = internalAction
-    .input({ prefix: v.string(), runId: v.optional(v.id("usageExportRuns")) })
+    // `also`: a second prefix the run is done with (the removed hosts' pages, which outlive one run of the export).
+    .input({ also: v.optional(v.string()), prefix: v.string(), runId: v.optional(v.id("usageExportRuns")) })
     .output(v.null())
-    .action(async ({ args: { prefix, runId }, ctx }) => {
+    .action(async ({ args: { also, prefix, runId }, ctx }) => {
         await deleteObjectsUnder(ctx.storage, prefix);
+
+        if (also !== undefined) {
+            await deleteObjectsUnder(ctx.storage, also);
+        }
 
         if (runId !== undefined) {
             await ctx.runMutation(internal.usage.gdpr.releaseBrowserPages, { runId });

@@ -8,15 +8,41 @@ import { browserExportUserPrefix } from "../browser/export-pages";
 /** Where page `page` of a run's removed hosts is stored: under the run's prefix, so its cleanup and the sweep of a dead run delete it. */
 export const revocationsExportPageKey = (prefix: string, page: number): string => `${prefix}event-webhook-revocations-${String(page)}.json`;
 
-/** Stores every page and returns how many there are; `storePage` runs one page as its own workflow step and returns the next cursor. The walk ends only when the cursor is exhausted. */
-export const storeAllRevocationPages = async (storePage: (cursor: string | undefined, page: number) => Promise<{ next?: string }>): Promise<number> => {
-    let cursor: string | undefined;
+/**
+ * Page steps one run takes for the removed hosts before it hands the rest to a successor run (500 rows a page). A run has at most 1,024
+ * steps (the lowest limit, a Free plan's) and the rest of the export takes under 512 (`export-workflow.test.ts`), so this leaves room.
+ */
+export const REVOCATION_STEPS_PER_RUN = 256;
 
-    for (let page = 0; ; page += 1) {
+/** Where a run left the walk: the next page's number, and the cursor it starts from. */
+export interface RevocationResume {
+    cursor?: string;
+    nextPage: number;
+}
+
+/**
+ * Stores pages from `resume` (the start without it) until the rows end, or until `maxSteps` pages are stored in this run: then the walk
+ * says where to go on (`resume`), for a successor run. `storePage` runs one page as its own workflow step and returns the next cursor.
+ * No page is repeated: a successor starts at the page after the last stored one.
+ */
+export const storeRevocationPages = async (
+    storePage: (cursor: string | undefined, page: number) => Promise<{ next?: string }>,
+    { maxSteps = REVOCATION_STEPS_PER_RUN, resume }: { maxSteps?: number; resume?: RevocationResume } = {},
+): Promise<{ pages: number } | { resume: RevocationResume }> => {
+    let cursor = resume?.cursor;
+    let page = resume?.nextPage ?? 0;
+
+    for (let steps = 0; ; steps += 1) {
+        if (steps >= maxSteps) {
+            return { resume: { ...(cursor !== undefined && { cursor }), nextPage: page } };
+        }
+
         const { next } = await storePage(cursor, page);
 
+        page += 1;
+
         if (next === undefined) {
-            return page + 1;
+            return { pages: page };
         }
 
         cursor = next;
@@ -36,37 +62,43 @@ export const revocationsExportObjectKey = (userId: string, requestId: string): s
 export const REVOCATION_PART_BYTES = 5 * 1024 * 1024;
 
 /**
- * Collects text and hands it on in parts of at least `minBytes` (the last may be smaller), so the file is written as it is read and no
- * more than one part, plus the page being added, is held at a time.
+ * Collects text and hands it on in parts of exactly `partBytes` bytes (the last may be smaller): what a page adds past the size is carried
+ * into the next part, as R2 wants every part but the last to be the same size. No more than one part, plus the page being added, is held.
  */
 export const createPartBuffer = (
-    minBytes: number,
-    flush: (text: string) => Promise<void>,
+    partBytes: number,
+    flush: (bytes: Uint8Array) => Promise<void>,
 ): { append: (text: string) => Promise<void>; finish: () => Promise<void> } => {
     const encoder = new TextEncoder();
-    let held: string[] = [];
-    let heldBytes = 0;
-
-    const send = async (): Promise<void> => {
-        const text = held.join("");
-
-        held = [];
-        heldBytes = 0;
-
-        await flush(text);
-    };
+    let held = new Uint8Array(0);
 
     return {
         append: async (text) => {
-            held.push(text);
-            heldBytes += encoder.encode(text).byteLength;
+            const added = encoder.encode(text);
+            const merged = new Uint8Array(held.byteLength + added.byteLength);
 
-            if (heldBytes >= minBytes) {
-                await send();
+            merged.set(held, 0);
+            merged.set(added, held.byteLength);
+            held = merged;
+
+            while (held.byteLength >= partBytes) {
+                const part = held.slice(0, partBytes);
+
+                held = held.slice(partBytes);
+
+                await flush(part);
             }
         },
         finish: async () => {
-            await send();
+            if (held.byteLength === 0) {
+                return;
+            }
+
+            const rest = held;
+
+            held = new Uint8Array(0);
+
+            await flush(rest);
         },
     };
 };

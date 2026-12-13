@@ -25,7 +25,7 @@ import { onUserShard } from "../../lib/workflow-shard";
 import { stepDedupId } from "./dedup-id";
 import type { BrowserExportCursor } from "../../browser/gdpr";
 import { browserExportPageKey, browserExportPrefix, storeAllBrowserPages } from "../../browser/export-pages";
-import { revocationsExportPageKey, storeAllRevocationPages } from "../../public-api/export-pages";
+import { type RevocationResume, revocationsExportPageKey, storeRevocationPages } from "../../public-api/export-pages";
 import { GrantRevisionsExportError, grantRevisionsExportPageKey, storeAllGrantRevisionPages } from "../../agent/export-pages";
 import { learnedSkillsExportKey } from "../../skills/gdpr";
 import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts } from "../../source-control/export-pages";
@@ -34,6 +34,8 @@ import { clearUsagePieces, collectUsageExport, UsageExportError, type UsageExpor
 
 export interface ExportParams {
     requestId: Id<"gdprRequests">;
+    /** Set on a successor run: where the removed hosts' pages go on (the first run stored the pages before it). */
+    resume?: RevocationResume;
     userEmail: string;
     userId: string;
 }
@@ -131,7 +133,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                     async () =>
                         await context.run(
                             internal.browser.gdpr.deleteBrowserExportPages,
-                            { prefix: browserPrefix },
+                            { also: browserExportPrefix(userId, `revocations-${requestId}`), prefix: browserPrefix },
                             { dedupId: stepDedupId(scope, "delete-browser-pages") },
                         ),
                 );
@@ -244,6 +246,46 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
         try {
             // The collect steps run inside the try, so one that fails for good fails the export as generation does, and the request
             // does not stay `processing` until the sweep.
+            // The removed callback hosts (`public-api/gdpr.ts`) come first: a page per step, stored under a prefix of the request's own (not this
+            // run's), so a successor run reads them. Past this run's page steps the walk is handed on: the successor starts at the next page and
+            // goes through the rest of the export, and this run ends before it has created anything else. No page is repeated, and the file is
+            // assembled once, from all the pages, below.
+            const revocationPrefix = browserExportPrefix(userId, `revocations-${requestId}`);
+            const walked = await storeRevocationPages(
+                async (cursor, page) =>
+                    (await context.step.do(
+                        `collect-event-webhook-revocations-${String(page)}`,
+                        async () =>
+                            await context.run(
+                                internal.public_api.gdpr.storeEventWebhookRevocationsExportPage,
+                                { ...(cursor !== undefined && { cursor }), key: revocationsExportPageKey(revocationPrefix, page), runKey: scope, userId },
+                                { dedupId: stepDedupId(scope, "collect-event-webhook-revocations", page) },
+                            ),
+                    )) as { next?: string },
+                { resume: context.params.resume },
+            );
+
+            if ("resume" in walked) {
+                // The successor is started by a step this run waits on, with an id drawn from this instance's: a retried step or a redelivered
+                // start finds the same instance instead of making a second.
+                const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(context.event.instanceId));
+                const suffix = [...new Uint8Array(digest).slice(0, 6)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+                await context.step.do(
+                    "continue-export-in-new-run",
+                    async () =>
+                        await context.run(
+                            internal.gdpr.workflow_actions.startExportWorkflow,
+                            { instanceId: `export-${String(requestId)}-${suffix}`.slice(0, 100), requestId, resume: walked.resume, userEmail, userId },
+                            { dedupId: stepDedupId(scope, "continue-export-in-new-run") },
+                        ),
+                );
+
+                return;
+            }
+
+            const eventWebhookRevocationPages = walked.pages;
+
             const profile = await context.step.do(
                 "collect-profile",
                 async () => await context.run(internal.gdpr.steps.collectProfile, { userId }, { dedupId: stepDedupId(scope, "collect-profile") }),
@@ -441,22 +483,6 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                 )) as { next?: string };
             });
 
-            // The removed callback hosts (`public-api/gdpr.ts`): a page per step, stored under the run's prefix as the grant revisions are,
-            // so no step result or dispatch body carries them. Every page is stored; none is cut for a byte budget.
-            const eventWebhookRevocationPages = await storeAllRevocationPages(async (cursor, page) => {
-                const name = `collect-event-webhook-revocations-${String(page)}`;
-
-                return (await context.step.do(
-                    name,
-                    async () =>
-                        await context.run(
-                            internal.public_api.gdpr.storeEventWebhookRevocationsExportPage,
-                            { ...(cursor !== undefined && { cursor }), key: revocationsExportPageKey(browserPrefix, page), runKey: scope, userId },
-                            { dedupId: stepDedupId(scope, "collect-event-webhook-revocations", page) },
-                        ),
-                )) as { next?: string };
-            });
-
             // The pages become a file of their own, written a page at a time from the stored ones (`public-api/gdpr.ts`): the main export only
             // names it, so no step, call body or JSON value carries the rows.
             revocationsKey = (await context.step.do(
@@ -464,7 +490,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                 async () =>
                     await context.run(
                         internal.public_api.gdpr.assembleRevocationsExportFile,
-                        { pages: eventWebhookRevocationPages, prefix: browserPrefix, requestId, runKey: scope, userId },
+                        { pages: eventWebhookRevocationPages, prefix: revocationPrefix, requestId, runKey: scope, userId },
                         { dedupId: stepDedupId(scope, "assemble-event-webhook-revocations") },
                     ),
             )) as string;

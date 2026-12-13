@@ -411,11 +411,12 @@ export const getExportDownloadUrl = authAction
 
 /**
  * A link to the export's second file, the removed callback hosts, under the same rules as the main file's (`getExportDownloadUrl`): the
- * export is completed and has not expired, and the link is short-lived. `null` when the export has no such file (one made before it).
+ * export is completed and has not expired, and the link is short-lived. Its own rate bucket: a download must not spend the quota of the
+ * export request or the account deletion (`gdpr/request`). `null` when the export has no such file (one made before it).
  */
 export const getExportRevocationsDownloadUrl = authAction
     .use(refuseImpersonation("A data export cannot be downloaded"))
-    .use(rateLimit("gdpr/request"))
+    .use(rateLimit("gdpr/download"))
     .output(v.object({ expiresAt: v.union(v.number(), v.null()), url: v.union(v.string(), v.null()) }))
     .action(async ({ ctx }) => {
         const { userId } = ctx.user;
@@ -441,6 +442,13 @@ export const getExportRevocationsDownloadUrl = authAction
         if (!url) {
             throw new LunoraError("INTERNAL_SERVER_ERROR", "Failed to generate download URL. Please try again.");
         }
+
+        await ctx.runMutation(internal.gdpr.functions.logAudit, {
+            action: "export_revocations_downloaded",
+            details: JSON.stringify({ requestId: request._id }),
+            performedBy: userId,
+            userId,
+        });
 
         ctx.log.event("gdpr.get_export_revocations_download_url", { hasExpiry: Boolean(request.expiresAt) });
 

@@ -331,11 +331,9 @@ export const beginCleanupErasure = internalMutation
 /** Refreshes this run's erasing marker (`lib/account-moves.ts#heartbeatCleanupMarker`), so the orphan sweep leaves a long run's marker alone. */
 export const heartbeatCleanupErasure = internalMutation
     .input({ runId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
-    .output(v.null())
+    .output(v.object({ held: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
-        await heartbeatCleanupMarker(ctx, args.userId, args.runId, ctx.now);
-
-        return null;
+        return { held: await heartbeatCleanupMarker(ctx, args.userId, args.runId, ctx.now) };
     });
 
 /**
@@ -389,13 +387,18 @@ const eraseWebhookHosts = async (
     onUserShard: { shardKey: string },
     beat: () => Promise<void>,
     budget: { hostCalls: number },
+    firstCallReserved: boolean,
 ): Promise<void> => {
     for (let call = 0; call < MAX_HOST_CALLS_PER_ACCOUNT; call += 1) {
-        if (budget.hostCalls <= 0) {
-            throw new AccountKept("the action's host-erasure budget is spent");
+        // The first call was taken from the budget when the guest began; the next ones are taken as they are made.
+        if (call > 0 || !firstCallReserved) {
+            if (budget.hostCalls <= 0) {
+                throw new AccountKept("the action's host-erasure budget is spent");
+            }
+
+            budget.hostCalls -= 1;
         }
 
-        budget.hostCalls -= 1;
         await beat();
 
         const { hasMore } = await callOnShard(internal.gdpr.steps.deletion_steps.deleteUserEventWebhookHosts, { userId }, onUserShard);
@@ -413,13 +416,29 @@ const eraseWebhookHosts = async (
  * throws when a step fails (the guest stays, and its marker goes).
  */
 const eraseGuest = async (ctx: ActionCtx, id: Id<"user">, budget: { hostCalls: number }): Promise<"deleted" | "kept"> => {
+    // The host budget is checked before anything of the guest is touched, and one call is kept back for its first batch: a guest the budget
+    // would defer must not lose its threads first and then be kept.
+    if (budget.hostCalls <= 0) {
+        return "kept";
+    }
+
+    budget.hostCalls -= 1;
+
     const userId = id as string;
     // The user's threads and settings live on THEIR shard, not the admin's this action runs on.
     const onUserShard = { shardKey: userId };
     const runId = crypto.randomUUID();
     // Before every destructive step, and before the release: the sweep measures its grace from the last of these.
-    const beat = async (): Promise<void> => {
-        await callOnShard(internal.admin.cleanup.heartbeatCleanupErasure, { runId, userId }, onUserShard);
+    const beat = async (): Promise<boolean> => {
+        const { held } = await callOnShard(internal.admin.cleanup.heartbeatCleanupErasure, { runId, userId }, onUserShard);
+
+        return held;
+    };
+    // A heartbeat that finds the marker gone (an admin cleared it, the sweep took it) stops the run before its next destructive step.
+    const beatHeld = async (): Promise<void> => {
+        if (!(await beat())) {
+            throw new LunoraError("CONFLICT", "This cleanup run's marker is gone, so the account is kept");
+        }
     };
 
     try {
@@ -433,7 +452,7 @@ const eraseGuest = async (ctx: ActionCtx, id: Id<"user">, budget: { hostCalls: n
             return "kept";
         }
 
-        await beat();
+        await beatHeld();
 
         const threads = await callOnShard(internal.admin.cleanup.getUserThreads, { userId }, onUserShard);
 
@@ -454,14 +473,14 @@ const eraseGuest = async (ctx: ActionCtx, id: Id<"user">, budget: { hostCalls: n
 
         // The account's approved callback hosts and revocations go a batch per call, as the deletion workflow does, so
         // the user-record delete never shares one write budget with them. Rows a failed pass leaves are erased by the next.
-        await eraseWebhookHosts(userId, onUserShard, beat, budget);
-        await beat();
+        await eraseWebhookHosts(userId, onUserShard, beatHeld, budget, true);
+        await beatHeld();
 
         // `auth_hooks.cascadeDeleteUser` already deletes the session and account rows, by index, along with the other four user-owned
         // tables — so this is the same work through the one function that owns it.
         await callOnShard(internal.auth.hooks.cascadeDeleteUser, { userId: id }, onUserShard);
 
-        await beat();
+        await beatHeld();
         await ctx.runMutation(internal.auth.hooks.deleteUserRecord, { userDocId: id });
     } catch (error) {
         // The account stays: it must not be left locked as being deleted. Only this run's marker goes; a guest merge of the account that is

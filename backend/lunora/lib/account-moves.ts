@@ -14,6 +14,7 @@ import { v } from "lunorash/server";
 
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
+import { isUniqueViolation } from "./error-helpers";
 import { MAX_LENGTH } from "./validators";
 
 /**
@@ -233,8 +234,12 @@ export const beginCleanupLease = async (context: Pick<MutationCtx, "db">, userId
 export const insertCleanupMarker = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
     try {
         await context.db.insert("accountMoves", { cleanupKey: userId, createdAt: now, kind: "erasing", leaseId: runId, userId });
-    } catch {
-        // The unique index refused it: another cleanup holds the account.
+    } catch (error) {
+        // Only the unique index's refusal means another cleanup holds the account; a database failure is not that, and surfaces.
+        if (!isUniqueViolation(error)) {
+            throw error;
+        }
+
         return false;
     }
 

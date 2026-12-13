@@ -16,6 +16,8 @@ import { GRANT_REVISIONS_EXPORT_PAGES } from "../../agent/export-pages";
 import { TASK_SUGGESTIONS_EXPORT_PAGES } from "../../tasks/export-pages";
 import { dataExportWorkflowConfig, exportFailureMessage } from "./export-workflow";
 
+const REVOCATION_PAGE_256 = /event-webhook-revocations-256\.json$/u;
+const EXPORT_INSTANCE_ID = /^export-request-1-[0-9a-f]{12}$/u;
 const PARAMS = { requestId: "request-1", userEmail: "user@example.com", userId: "user-1" };
 /** The usage object of the run `request-1`: its key is derived from the request, so another run's object does not match. */
 const RUN_USAGE_KEY = usageObjectKey("request-1:instance-1");
@@ -75,10 +77,10 @@ const resultOf = (ref: string): unknown => {
     }
 };
 
-const execute = async (): Promise<void> => {
+const execute = async (params: Record<string, unknown> = PARAMS): Promise<void> => {
     const context = {
         event: { instanceId: "instance-1" },
-        params: PARAMS,
+        params,
         run: async (reference: unknown, args: Record<string, unknown>, options?: { dedupId?: string }) => {
             const ref = refOf(reference);
 
@@ -171,6 +173,49 @@ describe("data export workflow: removed callback hosts", () => {
         expect(new Set(ran(ref).map((call) => call.dedupId)).size).toBe(pages);
         expect(progressWith("failed")).toHaveLength(0);
         expect(ran("public_api_gdpr:assembleRevocationsExportFile")[0]?.args).toMatchObject({ pages });
+    });
+});
+
+describe("data export workflow: removed callback hosts, successor run", () => {
+    const ref = "public_api_gdpr:storeEventWebhookRevocationsExportPage";
+
+    it("hands the rest of the pages to a successor run at the step budget, without failing or generating anything", async () => {
+        stubs[ref] = () => {
+            return { next: "more" };
+        };
+
+        await execute();
+
+        expect(ran(ref)).toHaveLength(256);
+        expect(progressWith("failed")).toHaveLength(0);
+        expect(ran("gdpr_steps:generateExportFile")).toHaveLength(0);
+        // Nothing else of the export was begun: no usage run, no other section.
+        expect(ran("usage_gdpr:openUsageExportRun")).toHaveLength(0);
+        expect(stepNames).toContain("continue-export-in-new-run");
+
+        const successor = ran("gdpr_workflow_actions:startExportWorkflow");
+
+        expect(successor).toHaveLength(1);
+        expect(successor[0]?.args).toMatchObject({ requestId: PARAMS.requestId, resume: { cursor: "more", nextPage: 256 }, userId: PARAMS.userId });
+        expect(String(successor[0]?.args["instanceId"])).toMatch(EXPORT_INSTANCE_ID);
+    });
+
+    it("goes on in the successor from the next page, repeats none, and assembles the file from every page", async () => {
+        stubs[ref] = () => {
+            return {};
+        };
+
+        await execute({ ...PARAMS, resume: { cursor: "c256", nextPage: 256 } });
+
+        const stores = ran(ref);
+
+        expect(stores).toHaveLength(1);
+        expect(stores[0]?.args["cursor"]).toBe("c256");
+        expect(String(stores[0]?.args["key"])).toMatch(REVOCATION_PAGE_256);
+        // The file is assembled once, from the pages of both runs: 256 stored before, one now.
+        expect(ran("public_api_gdpr:assembleRevocationsExportFile")[0]?.args).toMatchObject({ pages: 257 });
+        expect(progressWith("failed")).toHaveLength(0);
+        expect(progressWith("completed")).toHaveLength(1);
     });
 });
 

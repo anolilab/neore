@@ -470,10 +470,10 @@ describe("the removed-hosts file", () => {
         const pages = 130;
         const readPage = async (page: number): Promise<string> => JSON.stringify({ revocations: [row(page * 2), row(page * 2 + 1)] });
         const chunks: string[] = [];
-        const parts: string[] = [];
-        // Parts of at least 1 KiB here, to see the file leave in several parts rather than one.
-        const buffer = createPartBuffer(1024, async (text) => {
-            parts.push(text);
+        const parts: Uint8Array[] = [];
+        // Parts of exactly 1 KiB here, to see the file leave in several parts rather than one.
+        const buffer = createPartBuffer(1024, async (bytes) => {
+            parts.push(bytes);
         });
 
         const written = await writeRevocationsFile(readPage, pages, async (text) => {
@@ -485,9 +485,12 @@ describe("the removed-hosts file", () => {
 
         expect(written).toBe(pages * 2);
         expect(parts.length).toBeGreaterThan(1);
-        expect(parts.slice(0, -1).every((part) => new TextEncoder().encode(part).byteLength >= 1024)).toBe(true);
+        expect(parts.slice(0, -1).every((part) => part.byteLength === 1024)).toBe(true);
+        expect(parts.at(-1)!.byteLength).toBeLessThanOrEqual(1024);
 
-        const file = JSON.parse(parts.join("")) as { eventWebhookRevocations: { host: string; revokedAt: number }[] };
+        const file = JSON.parse(parts.map((part) => new TextDecoder().decode(part)).join("")) as {
+            eventWebhookRevocations: { host: string; revokedAt: number }[];
+        };
 
         expect(file.eventWebhookRevocations).toHaveLength(pages * 2);
         expect(file.eventWebhookRevocations.map((entry) => entry.revokedAt)).toStrictEqual(Array.from({ length: pages * 2 }, (_value, index) => index));

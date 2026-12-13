@@ -438,13 +438,13 @@ export const assembleRevocationsExportFile = internalAction
         let upload: Awaited<ReturnType<typeof ctx.storage.createMultipartUpload>> | undefined;
         // What has been written so far, kept only while it still fits one part: a file that never reaches R2's 5 MiB part floor is one store.
         const whole: string[] = [];
-        const buffer = createPartBuffer(REVOCATION_PART_BYTES, async (text) => {
+        const buffer = createPartBuffer(REVOCATION_PART_BYTES, async (bytes) => {
             upload ??= await withDependency("file storage", () => ctx.storage.createMultipartUpload(key, { contentType: "application/json" }));
 
             const current = upload;
 
             whole.length = 0;
-            parts.push(await withDependency("file storage", () => current.uploadPart(parts.length + 1, text)));
+            parts.push(await withDependency("file storage", () => current.uploadPart(parts.length + 1, bytes)));
         });
 
         try {
@@ -472,7 +472,16 @@ export const assembleRevocationsExportFile = internalAction
                 await withDependency("file storage", () => upload!.complete(parts));
             }
         } catch (error) {
-            await upload?.abort().catch(() => {});
+            if (upload !== undefined) {
+                // The upload id is kept for this: unfinished parts hold removed-host data, so they are aborted, and an abort that fails is
+                // surfaced with the id (nothing is deleted behind it), so the parts are not left unnoticed.
+                try {
+                    await upload.abort();
+                } catch (abortError) {
+                    throw new LunoraError("INTERNAL_SERVER_ERROR", `The removed-host upload ${upload.uploadId} could not be aborted`, { cause: abortError });
+                }
+            }
+
             await ctx.storage.delete(key).catch(() => {});
 
             throw error;
