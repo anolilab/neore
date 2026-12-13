@@ -41,6 +41,7 @@ const chat = vi.hoisted(() => {
         isStreaming: false,
         // A mode save as the query cache sees it now; `saving` is the flag the last render read.
         liveSaving: false,
+        model: "chat/model",
         saving: false,
         sendMessage: vi.fn(),
         threadId: "thread-1",
@@ -149,7 +150,7 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
             return { isStreaming: chat.isStreaming };
         },
         useChatThread: () => {
-            return { threadId: chat.threadId };
+            return { model: chat.model, threadId: chat.threadId };
         },
     };
 });
@@ -854,6 +855,19 @@ describe("composer prompt queue", () => {
         await vi.waitFor(() =>
             expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { draftFrom: undefined, model: "kimi-k2-instruct", searchMode: "chat" }),
         );
+    });
+
+    it("sends a saved search mode in Chat when the chat's own model, which the message follows, cannot call tools", async () => {
+        const { enqueue, setPaused } = usePromptQueueStore.getState();
+
+        chat.model = "kimi-k2-instruct";
+        enqueue(chat.threadId, { attachments: [], searchMode: "web", text: "one" });
+        setPaused(chat.threadId, true);
+        render(<ComposerPromptQueue />);
+        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+
+        await vi.waitFor(() => expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { draftFrom: undefined, searchMode: "chat" }));
+        chat.model = "chat/model";
     });
 
     it("keeps a saved pick for the draft a send that did not start hands back, not for one that did", async () => {

@@ -135,7 +135,7 @@ const releasableHeldSend = (threadId: string, hasError: boolean): HeldSend | und
  */
 const useSendQueuedPrompt = () => {
     const { sendMessage } = useChatActions();
-    const { threadId } = useChatThread();
+    const { model: chatModel, threadId } = useChatThread();
     const canChoose = useQueuedModelChoice();
     // Read at send time, not closed over: the send may run after an await, and Auto or a media mode may have come on since the pick was saved.
     const canChooseRef = useRef(canChoose);
@@ -162,7 +162,7 @@ const useSendQueuedPrompt = () => {
                 // A model that cannot call tools gets none of a search mode's tools: it runs in Chat, as the editor shows.
                 ...(picks &&
                     prompt.searchMode !== undefined && {
-                        searchMode: prompt.model !== undefined && staticUnsupportedModels.has(prompt.model) ? "chat" : prompt.searchMode,
+                        searchMode: staticUnsupportedModels.has(prompt.model ?? chatModel) ? "chat" : prompt.searchMode,
                     }),
             };
 
@@ -182,7 +182,7 @@ const useSendQueuedPrompt = () => {
 
             useChatUIStore.setState({ attachedReferences, composerAttachments, composerDraftFrom, composerText });
         },
-        [sendMessage, threadId],
+        [chatModel, sendMessage, threadId],
     );
 };
 

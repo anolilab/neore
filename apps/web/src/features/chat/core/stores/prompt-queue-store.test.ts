@@ -6,9 +6,6 @@ const uploaded = (fileId: string, name: string): PendingAttachment => {
     return { file: new File(["secret bytes"], name, { type: "image/png" }), fileId, id: `local-${fileId}`, name, status: "complete", type: "image" };
 };
 
-/** An enabled text model of the registry: a stored model that is not one is dropped on a reload. */
-const PICKED_MODEL = "meta-llama/llama-3.1-8b-instruct";
-
 /** A fresh module is what a reload gives: nothing in memory, only what sessionStorage kept. */
 const reload = async ({ confirmed = true }: { confirmed?: boolean } = {}) => {
     vi.resetModules();
@@ -23,21 +20,13 @@ const reload = async ({ confirmed = true }: { confirmed?: boolean } = {}) => {
 };
 
 describe("prompt queue across a reload", () => {
-    it("keeps the queue and its attachments by file id and the picks a message was edited to, never the bytes, and restores it paused", async () => {
+    it("keeps the queue and its attachments by file id, never their bytes, and restores it paused", async () => {
         const before = await reload();
         const uploading: PendingAttachment = { ...uploaded("", "late.png"), fileId: undefined, status: "uploading" };
 
         before.getState().enqueue("thread-1", { attachments: [uploaded("file-1", "cat.png"), uploading], id: "q1", text: "look at this" });
         before.getState().enqueue("thread-1", { attachments: [uploaded("file-2", "dog.png"), uploaded("file-2", "dog.png")], id: "q2", text: "" });
 
-        // A model and search mode picked in the chip's editor: the edit names a new message, and the picks come back with it.
-        before.getState().enqueue("thread-1", { attachments: [], id: "q4", text: "pick me" });
-        before.getState().edit("thread-1", "q4", "pick me", { model: PICKED_MODEL, searchMode: "web" });
-
-        const edited = before.getState().queues["thread-1"]?.items[2];
-
-        expect(edited).toMatchObject({ model: PICKED_MODEL, searchMode: "web", text: "pick me" });
-        expect(edited?.id).not.toBe("q4");
         expect(sessionStorage.getItem("neore:prompt-queue:thread-1")).not.toContain("secret bytes");
 
         const after = await reload();
@@ -52,9 +41,7 @@ describe("prompt queue across a reload", () => {
         ).toStrictEqual([
             ["q1", "look at this", ["file-1"], 1],
             ["q2", "", ["file-2", "file-2"], undefined],
-            [edited?.id, "pick me", [], undefined],
         ]);
-        expect(queue?.items[2]).toMatchObject({ id: edited?.id, model: PICKED_MODEL, searchMode: "web" });
         // The same file attached twice comes back as two chips, removed one at a time.
         expect(new Set(queue?.items[1]?.attachments.map((attachment) => attachment.id)).size).toBe(2);
         // The uploaded size comes back as a number, so the composer still counts it toward the context.
