@@ -377,7 +377,7 @@ describe("pollRun", () => {
         expect(settle).not.toHaveBeenCalled();
     });
 
-    it("settles a hand-over by what happened: delivered, refused, or left open when the answer was lost", async () => {
+    it("settles a hand-over by what happened: delivered, refused, or failed to run", async () => {
         const settle = vi.fn(async (_delivered: boolean) => {});
         const handover = { claim: async () => true, settle };
         const poll = async (publish: () => CommandOutcome): Promise<void> => {
@@ -397,8 +397,8 @@ describe("pollRun", () => {
             }),
         ).rejects.toThrow("response lost");
 
-        // Delivered; refused (offer again later); and no settlement at all for a publish that may have run.
-        expect(settle.mock.calls).toEqual([[true], [false]]);
+        // Delivered; refused (offer again later); and a publish that threw is settled like a refusal, not left open.
+        expect(settle.mock.calls).toEqual([[true], [false], [false]]);
     });
 
     it("removes the staged key when the hand-over cannot run, so a late write does not outlive its request", async () => {

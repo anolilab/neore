@@ -22,8 +22,9 @@ The agent runs as the runner's user, so every file in the run directory and ever
   it only beside the key request, and `pollRun` accepts it only as a commit id.
 - The first poll about to send the key calls `claimKeyHandover`: it stores the approval request once (`setupApprovalSha`),
   closes approval intake for good (`setupApprovalClosed`), and grants the key only if no offer is open or delivered
-  (`keyHandover`). `settleKeyHandover` records delivery, or a refused offer, which can be offered again. A publish whose
-  answer was lost stays `offering`: the key is not offered again for that run.
+  (`keyHandover`). `settleKeyHandover` records delivery, or an offer that did not deliver (a refusal, or a publish that threw), which
+  can be offered again while the script still asks. Trade-off: a publish that threw after the script took the key could let a
+  forged request in the sandbox draw one more offer; the alternative left a run waiting on an offer that never completes.
 - Never derive approval or key state from the display log or from a sandbox file after the first claim.
 - The view carries `setupApprovalNeeded`; the web card (`setup-approval-button.tsx`, keyed by run) calls
   `approveRepoSetup` with the run, which clears it. The run it is shown on has already started without setup.

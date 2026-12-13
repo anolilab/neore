@@ -260,9 +260,8 @@ export interface KeyHandover {
 
 /**
  * Stages the key and publishes it, and tells `handover` how it ended. A staged key outlives its request only if both steps
- * fail, so a failure of either removes it again, best effort, before the error goes on. A publish that threw may have
- * run, so it is not settled: the key is not offered again for that run. One that never started, or answered that it did
- * not deliver, can be offered again. Returns what the person should see for a hand-over that did not complete.
+ * fail, so a failure of either removes it again, best effort, before the error goes on. Whatever fails, the offer is
+ * settled as not delivered and can be made again; one that answered success is delivered for good. Returns what the person should see for a hand-over that did not complete.
  */
 const deliverKey = async (sandbox: Pick<SandboxHandle, "run" | "writeFile">, key: string, handover: KeyHandover | undefined): Promise<string> => {
     const removeStaged = async (): Promise<void> => {
@@ -283,7 +282,10 @@ const deliverKey = async (sandbox: Pick<SandboxHandle, "run" | "writeFile">, key
     try {
         published = await sandbox.run(buildKeyPublishCommand(), { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS });
     } catch (error) {
+        // A publish that threw follows the path of one that answered "not delivered": nothing stays staged and the offer is
+        // not left open, so the next poll may offer the key again while the script still asks for it.
         await removeStaged();
+        await handover?.settle(false);
 
         throw error;
     }

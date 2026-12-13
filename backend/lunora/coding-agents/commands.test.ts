@@ -609,6 +609,17 @@ describe("buildRunScript", () => {
         expect(script).toContain('while [ ! -s /home/user/.neore-run/agent-key ]; do [ "$((1080 - SECONDS))" -le 30 ] && {');
     });
 
+    it.skipIf(NO_BASH)("records an outcome instead of starting the agent with less than its minimum time left", () => {
+        const line = scriptLine("agent_s=$((");
+        const run = (elapsed: number): string => bash(`finish() { echo "FINISH $1"; }; SECONDS=${String(elapsed)}; ${line}; echo "agent_s=$agent_s"`);
+
+        // 1080 s of budget and a 30 s minimum: at 30 s left the agent starts, a second less and the run is recorded as timed out.
+        expect(run(1050)).toBe("agent_s=30");
+        expect(run(1051)).toBe("FINISH agent:124\nagent_s=29");
+        expect(run(1079)).toContain("FINISH agent:124");
+        expect(run(0)).toBe("agent_s=1080");
+    });
+
     it.skipIf(NO_BASH)("never takes the repository as unchanged when stat cannot tell", () => {
         const line = (script.split("\n").find((candidate) => candidate.includes('[ -n "$git_after"')) ?? "").trim();
         const run = (stat: string, before: string): string =>

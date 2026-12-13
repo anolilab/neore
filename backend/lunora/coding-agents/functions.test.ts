@@ -496,12 +496,12 @@ describe("setup approval", () => {
         expect(await approvalOf(runId)).toBeUndefined();
     });
 
-    it("does not offer the key again after an offer whose answer was lost, and after a refused one it does", async () => {
-        const lost = await startedRun();
+    it("does not offer the key again while an offer is open, and after one that was settled as not delivered it does", async () => {
+        const open = await startedRun();
 
-        await claim(lost);
+        await claim(open);
 
-        expect(await claim(lost)).toEqual({ granted: false });
+        expect(await claim(open)).toEqual({ granted: false });
 
         const refused = await startedRun();
 
