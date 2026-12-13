@@ -696,6 +696,19 @@ describe("what the repository can make the commit take", () => {
         expect(git(folder, "rev-parse", "refs/heads/other").trim()).toBe(other);
     });
 
+    it("is refused when another remote has a symbolic tracking ref of the branch's name", async () => {
+        const folder = await makeRepo();
+
+        git(folder, "branch", "other");
+        git(folder, "symbolic-ref", "refs/remotes/upstream/feature", "refs/heads/other");
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        const pushes: Pushes = { calls: [] };
+
+        await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(SETTINGS_REFUSED);
+        expect(pushes.calls).toHaveLength(0);
+    });
+
     it("is refused when the branch's name is not valid UTF-8, since it would be named by another spelling", async () => {
         const folder = await makeRepo();
 
