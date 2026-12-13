@@ -21,7 +21,6 @@ import {
     setCodingAgentCommitIdentity,
     approveRepoSetup,
     listSetupApprovals,
-    refuseImpersonatedApproval,
     publishSetupApprovalAudit,
     revokeRepoSetup,
     getRun as getRunView,
@@ -34,17 +33,19 @@ import {
 import { PR_BUDGET_MS } from "./runner";
 
 // The session comes off the harness identity; the rate limiter is not under test.
-const { session, sessionFrom } = vi.hoisted(() => {
-    // A test sets `impersonatedBy` to act as an admin signed in as the account.
-    const state: { impersonatedBy: string | null } = { impersonatedBy: null };
+const { sessionFrom, signIn } = vi.hoisted(() => {
+    // How the request's own sign-in stands (`auth/lib/caller-session.ts`): a test sets it to act as an admin, an extension, or no session.
+    const standing: { value: "extension" | "impersonated" | "own" | null } = { value: "own" };
 
     return {
-        session: state,
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
-            context.auth.userId
-                ? { activeOrganization: null, id: context.auth.userId, impersonatedBy: state.impersonatedBy, isAdmin: false, userId: context.auth.userId }
-                : null,
+            context.auth.userId ? { activeOrganization: null, id: context.auth.userId, isAdmin: false, userId: context.auth.userId } : null,
+        signIn: standing,
     };
+});
+
+vi.mock("../auth/lib/caller-session", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../auth/lib/caller-session")>()), callerSignInStanding: async () => signIn.value };
 });
 
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
@@ -754,30 +755,29 @@ describe("setup approval", () => {
         ).rejects.toThrow();
     });
 
-    it("refuses to add or remove an approval for an account the caller is only impersonating, through the procedures", async () => {
+    it("changes approvals only from the caller's own sign-in: an admin acting as them, an extension or token, or no live session is refused", async () => {
         await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never);
 
-        session.impersonatedBy = "admin-1";
+        for (const standing of ["impersonated", "extension", null] as const) {
+            signIn.value = standing;
 
-        try {
-            await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: "b".repeat(40) } as never)).rejects.toThrow(
-                "impersonating",
-            );
-            await expect(as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never)).rejects.toThrow("impersonating");
-        } finally {
-            session.impersonatedBy = null;
+            try {
+                await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: "b".repeat(40) } as never)).rejects.toThrow(
+                    "Setup approvals can",
+                );
+                await expect(as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never)).rejects.toThrow(
+                    "Setup approvals can",
+                );
+            } finally {
+                signIn.value = "own";
+            }
         }
 
-        // Nothing changed while impersonating, and the owner still can.
+        // Nothing changed meanwhile, and the owner's own sign-in still can.
         expect(await approvals(USER, "https://github.com/acme/app")).toEqual([sha]);
         await as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never);
 
         expect(await approvals(USER, "https://github.com/acme/app")).toEqual([]);
-    });
-
-    it("keeps the guard itself: an impersonation id refuses, none does not", () => {
-        expect(() => refuseImpersonatedApproval("admin-1")).toThrow("impersonating");
-        expect(() => refuseImpersonatedApproval(null)).not.toThrow();
     });
 
     it("lists and revokes the caller's own approvals", async () => {

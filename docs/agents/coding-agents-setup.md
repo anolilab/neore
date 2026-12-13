@@ -31,6 +31,8 @@ The agent runs as the runner's user, so every file in the run directory and ever
   `settleKeyHandover` records delivery, or an offer that did not deliver (a refusal, or a failure before anything was
   sent), which can be offered again while the script still asks. A publish that threw after sending is unconfirmed
   (`KeyHandoverUnconfirmed`): the run ends rather than wait, and no second key is offered.
+- Approving or revoking needs the request's own live sign-in as the owner (`requireOwnSignIn`, from `callerSignInStanding`): an
+  admin acting as them, a browser extension's grant, a token with no session and an ended session are refused.
 - Never derive approval or key state from the display log or from a sandbox file after the first claim.
 - The view carries `setupApprovalNeeded`; the web card (`setup-approval-button.tsx`, keyed by run) calls
   `approveRepoSetup` with the run, which clears it. The run it is shown on has already started without setup.
