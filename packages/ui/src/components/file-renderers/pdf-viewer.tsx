@@ -231,9 +231,15 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
                                 // A middle click, a context menu or a focus uses the link's href without a click: it is read again first.
                                 onAuxClick={refreshSaveHref}
                                 onClick={(event) => {
-                                    const attempt = ++latestAttempt.current;
+                                    // Only a plain click saves: a modified one or another button opens the link in a tab, and must not clear
+                                    // the alert of a save that failed.
+                                    const saves = event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+                                    const attempt = saves ? ++latestAttempt.current : latestAttempt.current;
 
-                                    setSaveFailed(false);
+                                    if (saves) {
+                                        setSaveFailed(false);
+                                    }
+
                                     saveOnClick(saveTargetNow(), filename, "document.pdf", {
                                         // The alert says the save did not happen: the browser's error tab for the expired link is not opened as well.
                                         fallback: false,
