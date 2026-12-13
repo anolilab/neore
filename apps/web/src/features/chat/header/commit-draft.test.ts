@@ -109,6 +109,12 @@ describe(parseDraft, () => {
         expect(parseDraft(reply(json))).toBeUndefined();
     });
 
+    it("ignores an agent's commit message that holds the characters the backend refuses, such as a next-line control", () => {
+        const json = JSON.stringify({ body: "", commit: "fix: a\u{85}b", title: "t" });
+
+        expect(parseDraft(reply(json))).toBeUndefined();
+    });
+
     it("ignores an agent's commit message that is over the size in bytes", () => {
         const json = JSON.stringify({ body: "", commit: "€".repeat(1400), title: "t" });
 

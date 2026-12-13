@@ -2324,6 +2324,10 @@ msgstr "你无法查看的项目"
 msgid "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
 msgstr "公开的 http 或 https 地址。首次检查只记录页面的外观。仅读取页面的前 1 MiB。"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "A pull request needs a title."
+msgstr "拉取请求需要一个标题。"
+
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A question is waiting for you"
 msgstr "有一个问题在等你回答"
@@ -8437,6 +8441,10 @@ msgstr "连接 Feishu / Lark"
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Connect GitHub in Settings → Connectors to import from a repository."
 msgstr "请在“设置 → 连接器”中连接 GitHub，以便从仓库导入。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Connect GitHub in Settings to open the pull request. The branch is pushed."
+msgstr "请在设置中连接 GitHub 以打开拉取请求。分支已推送。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Connect Gmail in Connectors first"
@@ -16699,6 +16707,10 @@ msgstr "这台电脑上没有安装 Git。"
 msgid "GitHub"
 msgstr "GitHub"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "GitHub could not be reached to open the pull request. The branch is pushed."
+msgstr "无法连接 GitHub 以打开拉取请求。分支已推送。"
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "GitHub did not answer. Try again in a moment."
 msgstr "GitHub 没有响应。请稍后重试。"
@@ -16706,6 +16718,10 @@ msgstr "GitHub 没有响应。请稍后重试。"
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "GitHub is limiting requests. Try again in a few minutes."
 msgstr "GitHub 正在限制请求。请几分钟后重试。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "GitHub needs to be connected again to open the pull request. The branch is pushed."
+msgstr "需要重新连接 GitHub 才能打开拉取请求。分支已推送。"
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "GitHub-style (X-Hub-Signature-256)"
@@ -35185,6 +35201,10 @@ msgid "That comment is already gone."
 msgstr "该评论已不存在。"
 
 #: src/features/chat/header/commit-reasons.ts
+msgid "That commit is not one a pull request can be opened for from here."
+msgstr "无法从这里为该提交打开拉取请求。"
+
+#: src/features/chat/header/commit-reasons.ts
 msgid "That commit message is too long."
 msgstr "该提交信息太长。"
 
@@ -35239,6 +35259,10 @@ msgstr "未找到该文件夹。"
 #: src/features/chat/core/context/chat-context.tsx
 msgid "That guest link has ended."
 msgstr "该访客链接已失效。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "That host's pull requests cannot be opened from here. The branch is pushed."
+msgstr "无法从这里打开该主机的拉取请求。分支已推送。"
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "That is not a repository address."
@@ -35306,6 +35330,10 @@ msgstr "无法读取该项目的仓库，因此任务将不带仓库打开。"
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "That prompt is no longer available. Pick another."
 msgstr "该提示词已不可用，请选择其他提示词。"
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "That repository's address could not be read here. The branch is pushed."
+msgstr "无法在此读取该仓库的地址。分支已推送。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "That request is no longer waiting."

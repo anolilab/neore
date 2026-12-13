@@ -2324,6 +2324,10 @@ msgstr "Projekt, którego nie widzisz"
 msgid "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
 msgstr "Publiczny adres http lub https. Pierwsze sprawdzenie tylko zapisuje wygląd strony. Odczytywany jest tylko pierwszy 1 MiB strony."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "A pull request needs a title."
+msgstr "Pull request wymaga tytułu."
+
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A question is waiting for you"
 msgstr "Czeka na Ciebie pytanie"
@@ -8437,6 +8441,10 @@ msgstr "Połącz Feishu / Lark"
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Connect GitHub in Settings → Connectors to import from a repository."
 msgstr "Połącz GitHub w Ustawienia → Konektory, aby importować z repozytorium."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "Connect GitHub in Settings to open the pull request. The branch is pushed."
+msgstr "Połącz GitHub w ustawieniach, aby otworzyć pull request. Gałąź jest wypchnięta."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Connect Gmail in Connectors first"
@@ -16699,6 +16707,10 @@ msgstr "Git nie jest zainstalowany na tym komputerze."
 msgid "GitHub"
 msgstr "GitHub"
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "GitHub could not be reached to open the pull request. The branch is pushed."
+msgstr "Nie udało się połączyć z GitHubem, aby otworzyć pull request. Gałąź jest wypchnięta."
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "GitHub did not answer. Try again in a moment."
 msgstr "GitHub nie odpowiedział. Spróbuj ponownie za chwilę."
@@ -16706,6 +16718,10 @@ msgstr "GitHub nie odpowiedział. Spróbuj ponownie za chwilę."
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "GitHub is limiting requests. Try again in a few minutes."
 msgstr "GitHub ogranicza liczbę żądań. Spróbuj ponownie za kilka minut."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "GitHub needs to be connected again to open the pull request. The branch is pushed."
+msgstr "Aby otworzyć pull request, trzeba ponownie połączyć GitHub. Gałąź jest wypchnięta."
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "GitHub-style (X-Hub-Signature-256)"
@@ -35185,6 +35201,10 @@ msgid "That comment is already gone."
 msgstr "Tego komentarza już nie ma."
 
 #: src/features/chat/header/commit-reasons.ts
+msgid "That commit is not one a pull request can be opened for from here."
+msgstr "Dla tego commita nie można stąd otworzyć pull requesta."
+
+#: src/features/chat/header/commit-reasons.ts
 msgid "That commit message is too long."
 msgstr "Ten komunikat commita jest zbyt długi."
 
@@ -35239,6 +35259,10 @@ msgstr "Nie znaleziono tego folderu."
 #: src/features/chat/core/context/chat-context.tsx
 msgid "That guest link has ended."
 msgstr "Ten link dla gości wygasł."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "That host's pull requests cannot be opened from here. The branch is pushed."
+msgstr "Pull requestów tego hosta nie można stąd otworzyć. Gałąź jest wypchnięta."
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "That is not a repository address."
@@ -35306,6 +35330,10 @@ msgstr "Nie udało się odczytać repozytoriów tego projektu, więc zadanie otw
 #: src/features/chat/thread/composer-prompt-search.tsx
 msgid "That prompt is no longer available. Pick another."
 msgstr "Ten prompt nie jest już dostępny. Wybierz inny."
+
+#: src/features/chat/header/commit-reasons.ts
+msgid "That repository's address could not be read here. The branch is pushed."
+msgstr "Nie można tu odczytać adresu tego repozytorium. Gałąź jest wypchnięta."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "That request is no longer waiting."

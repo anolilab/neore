@@ -68,3 +68,32 @@ export const commitReasonText = (i18n: Pick<I18n, "_">, reason: string): string 
 
     return known === undefined ? reason : i18n._(known);
 };
+
+/** The fixed messages `openCommitPullRequest` answers with, each with its translation. A host's own words (GitHub's) are shown as they came. */
+const PULL_REQUEST_MESSAGES: ReadonlyMap<string, ReturnType<typeof msg>> = new Map([
+    ["A pull request needs a title.", msg`A pull request needs a title.`],
+    [
+        "Connect GitHub in Settings to open the pull request. The branch is pushed.",
+        msg`Connect GitHub in Settings to open the pull request. The branch is pushed.`,
+    ],
+    [
+        "GitHub could not be reached to open the pull request. The branch is pushed.",
+        msg`GitHub could not be reached to open the pull request. The branch is pushed.`,
+    ],
+    [
+        "GitHub needs to be connected again to open the pull request. The branch is pushed.",
+        msg`GitHub needs to be connected again to open the pull request. The branch is pushed.`,
+    ],
+    ["That commit is not one a pull request can be opened for from here.", msg`That commit is not one a pull request can be opened for from here.`],
+    [
+        "That host's pull requests cannot be opened from here. The branch is pushed.",
+        msg`That host's pull requests cannot be opened from here. The branch is pushed.`,
+    ],
+    ["That repository's address could not be read here. The branch is pushed.", msg`That repository's address could not be read here. The branch is pushed.`],
+]);
+
+export const pullRequestMessageText = (i18n: Pick<I18n, "_">, message: string): string => {
+    const known = PULL_REQUEST_MESSAGES.get(message);
+
+    return known === undefined ? message : i18n._(known);
+};

@@ -17,7 +17,7 @@ import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 
 import type { CommitDraft } from "./commit-draft";
 import { buildDraftPrompt, changedPathsOf, commitMessageFits, lastDraftOf, PULL_REQUEST_BODY_MAX, PULL_REQUEST_TITLE_MAX } from "./commit-draft";
-import { commitReasonText } from "./commit-reasons";
+import { commitReasonText, pullRequestMessageText } from "./commit-reasons";
 import type { CommitRefusal, HostCommitState, PullRequestState } from "./use-host-commit";
 import useHostCommit from "./use-host-commit";
 
@@ -85,7 +85,7 @@ const useStatusOf = (state: HostCommitState): Status | undefined => {
 
 /** What to say when the pull request could not be opened: the limit, the backend's own words, or a general line; nothing otherwise. */
 const usePullRequestError = (pullRequest: PullRequestState): string => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
 
     if (pullRequest.kind !== "error") {
         return "";
@@ -95,7 +95,7 @@ const usePullRequestError = (pullRequest: PullRequestState): string => {
         return t`Too many pull requests were opened lately. The branch is pushed; try again in a while.`;
     }
 
-    return pullRequest.message === "" ? t`The pull request could not be opened.` : pullRequest.message;
+    return pullRequest.message === "" ? t`The pull request could not be opened.` : pullRequestMessageText(i18n, pullRequest.message);
 };
 
 interface DirectCommitDialogProps {
