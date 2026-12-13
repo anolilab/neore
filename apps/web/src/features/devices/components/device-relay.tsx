@@ -237,6 +237,10 @@ const DeviceRelay: FC = () => {
             claim: async (call) => {
                 const result = await mutations.current.claim({ ...addressed(call), claimId: windowId });
 
+                if (result.claimed && result.envelope !== undefined && result.signature !== undefined) {
+                    return { envelope: result.envelope, signature: result.signature };
+                }
+
                 return result.claimed;
             },
             complete: async (call, result) => {

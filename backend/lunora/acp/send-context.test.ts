@@ -1096,7 +1096,7 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
     });
 
     it("refuses at the first claim when the thread moved to another project the computer may use, though the original left its scope", async () => {
-        const { call, device, moved, original, threadId } = await queued();
+        const { call, device, moved, threadId } = await queued();
 
         await fileUnder(threadId, { projectId: moved });
         await limitTo(device, [moved]);
@@ -1110,7 +1110,6 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
 
         expect(ended?.status).toBe("failed");
         expect(ended?.error).toBe(CONTEXT_SCOPE_NOTICE);
-        expect(original).not.toBe(moved);
     });
 
     it("refuses the same way when the computer may use both projects, because the rules are the original's", async () => {
@@ -1119,17 +1118,19 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
         await fileUnder(threadId, { projectId: moved });
         await limitTo(device, [original, moved]);
 
-        expect(await as(ownerId).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never)).toEqual({
+        expect(await (await signedIn(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never)).toEqual({
             claimed: false,
         });
+        expect(((await rows("deviceCalls", { _id: call._id }))[0] as Row).error).toBe(CONTEXT_SCOPE_NOTICE);
     });
 
     it("refuses at the retry of a claim already taken, when the thread moved in between", async () => {
         const { call, device, moved, threadId } = await queued();
+        const relay = await signedIn(ownerId);
         const claim = async () =>
-            await as(ownerId).mutation(devices.claimDeviceCall as never, { callId: call._id, claimId: "window-a", deviceId: device.deviceId } as never);
+            await relay.mutation(devices.claimDeviceCall as never, { callId: call._id, claimId: "window-a", deviceId: device.deviceId } as never);
 
-        expect(await claim()).toEqual({ claimed: true });
+        expect(await claim()).toMatchObject({ claimed: true });
 
         await fileUnder(threadId, { projectId: moved });
 
@@ -1140,9 +1141,109 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
     it("lists and claims a call that is still for the project the thread has", async () => {
         const { call, device } = await queued();
 
-        expect(await as(ownerId).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never)).toEqual({
+        expect(
+            await (await signedIn(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never),
+        ).toMatchObject({
             claimed: true,
         });
+    });
+
+    it("hands an approving claim the envelope and signature the listing had blanked, once the scope is restored", async () => {
+        const { call, device, moved, original } = await queued();
+        const relay = await signedIn(ownerId);
+
+        await limitTo(device, [moved]);
+        expect(await pendingFor(relay, device.deviceId)).toEqual([{ callId: call._id, deviceId: device.deviceId, envelope: "", signature: "" }]);
+
+        await limitTo(device, [original]);
+
+        const claimed = (await relay.mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never)) as {
+            claimed: boolean;
+            envelope?: string;
+            signature?: string;
+        };
+
+        expect(claimed.claimed).toBe(true);
+        expect(claimed.envelope).toContain("Original project rules.");
+        expect(claimed.envelope).toBe(call.envelope);
+        expect(claimed.signature).toBe(call.signature);
+    });
+
+    it("does not take a guidance-bearing call for a sign-in that cannot be handed it, and leaves it for the relay", async () => {
+        const { call, device } = await queued();
+
+        for (const identity of [as(ownerId), await impersonating(ownerId)]) {
+            expect(await identity.mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never)).toEqual({
+                claimed: false,
+            });
+        }
+
+        expect(((await rows("deviceCalls", { _id: call._id }))[0] as Row).status).toBe("pending");
+        expect(
+            await (await signedIn(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never),
+        ).toMatchObject({
+            claimed: true,
+        });
+    });
+
+    it("keeps sending, and claims, when the project the person lost sight of left only skills in the guidance", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const stranger = await insertUser();
+        // A project of someone else: the thread still names it, and the person cannot read it.
+        const unreadable = await newProject({ title: "Not mine", userId: stranger });
+
+        await fileUnder(threadId, { projectId: unreadable });
+        await ownSkill({ instructions: "Skill notes." });
+
+        expect((await sendText(threadId)).outcome).toBe("sent");
+
+        const context = (await lastContext()) as string;
+
+        expect(context).toContain("Skill notes.");
+        expect(context).not.toContain("Rule file");
+
+        const call = await lastCall();
+        const claimed = await (await signedIn(ownerId)).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never);
+
+        expect(claimed).toMatchObject({ claimed: true });
+    });
+});
+
+describe("a queue with guidance the sign-in cannot receive", () => {
+    it("lists a Stop queued behind more hidden guidance-bearing calls than one page holds", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const base = {
+            deadline: Date.now() + 600_000,
+            deviceId: device.deviceId,
+            deviceName: "Laptop",
+            envelope: '{"input":{"context":"private"}}',
+            signature: "sig",
+            status: "pending",
+            taintedBy: [],
+            threadId,
+            userId: ownerId,
+        };
+
+        await run(async (ctx) => {
+            for (let index = 0; index < 11; index += 1) {
+                await ctx.db.insert("deviceCalls", {
+                    ...base,
+                    createdAt: Date.now() - 100_000 + index,
+                    input: JSON.stringify({ context: "private", turnId: `t${index}` }),
+                    toolName: "acp_send",
+                } as never);
+            }
+
+            await ctx.db.insert("deviceCalls", { ...base, createdAt: Date.now() - 1000, envelope: "{}", input: "{}", toolName: "acp_cancel" } as never);
+        });
+
+        // A sign-in that cannot be verified is handed none of the guidance, and the Stop queued behind all of it is still listed.
+        const listed = await pendingFor(as(ownerId), device.deviceId);
+        const [stop] = await rows("deviceCalls", { toolName: "acp_cancel" });
+
+        expect(listed.map((call) => call.callId)).toEqual([stop?._id]);
     });
 });
 

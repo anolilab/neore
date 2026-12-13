@@ -502,18 +502,25 @@ const guidanceRefusal = async (ctx: Pick<QueryCtx, "db">, call: Doc<"deviceCalls
         return CONTEXT_OFF_NOTICE;
     }
 
-    const thread = call.threadId === undefined ? null : await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId: call.userId } });
+    // From the primary: a replica that has not seen the thread or its project must not read either as missing, and refuse a send the owner sees.
+    const thread =
+        call.threadId === undefined ? null : await ctx.db.threads.findFirst({ consistency: "primary", where: { _id: call.threadId, userId: call.userId } });
     const stream = thread === null ? null : await ctx.db.persistentStreams.findFirst({ where: { hostTurnId: turnOf(call) } });
     const stamped = stream?.contextStamp === undefined ? undefined : projectOfContextStamp(stream.contextStamp);
 
-    // A thread that is gone, a send with no stamped project, or a thread that moved since cannot show the computer is in scope for the project
-    // whose rules the envelope holds: refused, not read as unscoped.
-    if (thread === null || stamped === undefined || stamped !== (thread.projectId ?? "")) {
+    // A thread that is gone, a send with no stamp, or a thread that moved since cannot show the computer is in scope for the project whose
+    // rules the envelope holds: refused, not read as unscoped. A stamp naming no project (the project was unreadable to the person when the
+    // send was composed) means the envelope holds no project rules, so there is no project to match: only the computer's own scope applies.
+    if (thread === null || stamped === undefined || (stamped !== "" && stamped !== (thread.projectId ?? ""))) {
         return CONTEXT_SCOPE_NOTICE;
     }
 
-    return isDeviceInScope(device, await resolveThreadProject(ctx, thread, call.userId, [device])) ? undefined : CONTEXT_SCOPE_NOTICE;
+    return isDeviceInScope(device, await resolveThreadProject(ctx, thread, call.userId, [device], { primary: true })) ? undefined : CONTEXT_SCOPE_NOTICE;
 };
+
+/** Pending calls listed to the relay at most per device, and how many pages of a queue are walked to fill them. */
+const PENDING_PER_LIST = 10;
+const MAX_PENDING_PAGES = 5;
 
 /** The turn an `acp_send` carries, `""` when its input has none. */
 const turnOf = (call: Pick<Doc<"deviceCalls">, "input">): string => {
@@ -551,21 +558,49 @@ export const listPendingDeviceCalls = authQuery
         const held = await Promise.all((args.hostDeviceIds ?? []).map(async (id) => await ctx.db.devices.findFirst({ where: { _id: id, userId } })));
         const hosts = held.flatMap((host) => (host?.viaDeviceId === args.deviceId ? [host] : []));
         const deviceIds = [args.deviceId, ...hosts.map((host) => host._id)];
-        const pages = await Promise.all(
-            deviceIds.map(
-                async (deviceId) =>
-                    await ctx.db.deviceCalls.findMany({ limit: 10, orderBy: [{ createdAt: "asc" }], where: { deviceId, status: "pending", userId } }),
-            ),
-        );
+        // Whether the request's own sign-in is verifiably the owner's (a live session or grant, from the primary, with no impersonation mark),
+        // read once and only when a call carries guidance. A replica that cannot see the session row, or an admin acting as the person, is not that.
+        let standing: Promise<boolean> | undefined;
+        const verified = async (): Promise<boolean> => {
+            standing ??= callerSignInStanding(ctx).then((result) => result === "own");
 
-        const listed = pages
-            .flatMap(({ page }) => page)
+            return await standing;
+        };
+        // Calls this sign-in may be listed come first and the page limit applies to them: guidance-bearing calls it cannot receive are skipped,
+        // so older hidden ones cannot fill the page and keep a Stop out. The walk is bounded, and each device's own queue is drained oldest first.
+        const pendingOf = async (deviceId: Id<"devices">): Promise<Doc<"deviceCalls">[]> => {
+            const found: Doc<"deviceCalls">[] = [];
+            let cursor: string | undefined;
+
+            for (let pageNumber = 0; pageNumber < MAX_PENDING_PAGES && found.length < PENDING_PER_LIST; pageNumber += 1) {
+                const result = await ctx.db.deviceCalls.findMany({
+                    cursor,
+                    limit: PENDING_PER_LIST,
+                    orderBy: [{ createdAt: "asc" }],
+                    where: { deviceId, status: "pending", userId },
+                });
+
+                for (const call of result.page) {
+                    if (!carriesContext(call) || (await verified())) {
+                        found.push(call);
+                    }
+                }
+
+                if (result.isDone) {
+                    break;
+                }
+
+                cursor = result.continueCursor ?? undefined;
+            }
+
+            return found;
+        };
+        const queues = await Promise.all(deviceIds.map(async (deviceId) => await pendingOf(deviceId)));
+        const listed = queues
+            .flat()
             .toSorted((a, b) => a.createdAt - b.createdAt)
-            .slice(0, 10);
+            .slice(0, PENDING_PER_LIST);
         const devicesById = new Map([primary, ...hosts].map((device) => [device._id as string, device]));
-        // Read only when a call carries guidance: whether the request's own sign-in is verifiably the owner's (a live session or grant, from the
-        // primary, with no impersonation mark). A replica that cannot see the session row, or an admin acting as the person, is not that.
-        const verified = listed.some((call) => carriesContext(call)) && (await callerSignInStanding(ctx)) === "own";
         const calls: { callId: string; deviceId: string; envelope: string; signature: string }[] = [];
 
         for (const call of listed) {
@@ -573,12 +608,6 @@ export const listPendingDeviceCalls = authQuery
 
             if (!carriesContext(call)) {
                 calls.push({ ...entry, envelope: call.envelope, signature: call.signature });
-                continue;
-            }
-
-            // A send that carries the account's guidance goes only to the paired computer's own relay. Anyone else is not handed the call at all:
-            // listed without its envelope it would still be claimed, and failed on an envelope it cannot run.
-            if (!verified) {
                 continue;
             }
 
@@ -615,11 +644,22 @@ const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: s
 export const claimDeviceCall = authMutation
     .use(rateLimit("devices/relay"))
     .input({ callId: v.id("deviceCalls"), claimId: v.optional(v.string().max(MAX_LENGTH.id)), deviceId: v.id("devices"), viaDeviceId: vViaDeviceId })
-    .output(v.object({ claimed: v.boolean() }))
+    // A guidance-bearing call comes back with its envelope and signature: its listed entry may have been blank while the computer was refused
+    // (`listPendingDeviceCalls`), and it may have been approved since, so the relay runs what the claim hands it, never the blank it listed.
+    .output(v.object({ claimed: v.boolean(), envelope: v.optional(v.string()), signature: v.optional(v.string()) }))
     .mutation(async ({ args, ctx }) => {
         const { userId } = ctx.user;
         const call = await ctx.db.deviceCalls.findFirst({ where: { _id: args.callId, deviceId: args.deviceId, userId } });
         const { now } = ctx;
+        // Only the owner's own verified sign-in is handed what such a call carries (as the list): any other is told it is not claimed, and the
+        // call stays as it was for the relay that may take it.
+        const approved = async (taken: Doc<"deviceCalls">) => {
+            if (!carriesContext(taken)) {
+                return { claimed: true };
+            }
+
+            return (await callerSignInStanding(ctx)) === "own" ? { claimed: true, envelope: taken.envelope, signature: taken.signature } : { claimed: false };
+        };
 
         // The same window asking again: its claim was saved and the answer was lost, so it is told so. No other
         // window, and no claim without an id, is ever handed a call that is already taken.
@@ -643,7 +683,7 @@ export const claimDeviceCall = authMutation
                 return { claimed: false };
             }
 
-            return { claimed: true };
+            return await approved(call);
         }
 
         if (call?.status !== "pending" || now >= call.deadline) {
@@ -676,6 +716,13 @@ export const claimDeviceCall = authMutation
             return { claimed: false };
         }
 
+        // Before the call is taken: a sign-in that may not be handed its guidance must not leave it claimed with no one to run it.
+        const handed = await approved(call);
+
+        if (!handed.claimed) {
+            return handed;
+        }
+
         await ctx.db.patch("deviceCalls", call._id, { claimedAt: now, status: "claimed", ...(args.claimId !== undefined && { claimId: args.claimId }) });
 
         if (isAcpTool(call.toolName)) {
@@ -684,7 +731,7 @@ export const claimDeviceCall = authMutation
 
         ctx.log.event("devices.claim_device_call", { claimed: true });
 
-        return { claimed: true };
+        return handed;
     });
 
 /**

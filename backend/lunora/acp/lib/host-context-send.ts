@@ -80,7 +80,7 @@ export const hostContextForTurn = async (
 
     // The computer may have been limited to other projects: a project's rule files and the account's skills go only where the computer may work on
     // that project (the claim checks it again, so a change after this send was queued cannot authorize delivery).
-    if (!isDeviceInScope(device, await resolveThreadProject(ctx, thread, userId, [device]))) {
+    if (!isDeviceInScope(device, await resolveThreadProject(ctx, thread, userId, [device], { primary: true }))) {
         return undefined;
     }
 

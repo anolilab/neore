@@ -236,23 +236,18 @@ const autoLine = (file: RuleFile): Candidate => {
 };
 
 /**
- * Each saved pattern is scanned on its own, from its raw text, and then written as a quoted JSON array that no later scan touches:
- * a scan of the finished array could take its closing quote or hide a tab, and the patterns are paths the agent matches by.
- * Format characters stay in a pattern as `\uXXXX` escapes, so it reads as saved.
+ * Each saved pattern is scanned on its own, from its raw text, in every reading an entry's text is (`clean`: with the invisible and
+ * control characters taken out and read as a space), and then written as a quoted JSON array that no later scan touches: a scan of the
+ * finished array could take its closing quote or hide a tab, and the patterns are paths the agent matches by. A pattern in which any
+ * reading finds a secret holds its rule back whole: its redaction would name other files. Format characters stay in a pattern as
+ * `\uXXXX` escapes, so it reads as saved.
  */
 const escapeCharacter = (character: string): string => String.raw`\u${(character.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}`;
 
 const patternList = (globs: ReadonlyArray<string>): { list: string; redacted: boolean } => {
-    let redacted = false;
-    const scanned = globs.map((glob) => {
-        const safe = redactSecrets(glob);
-
-        redacted ||= safe !== glob;
-
-        return safe;
-    });
+    const redacted = globs.some((glob) => clean(glob).redacted);
     // Escaped after the array is written, so each reads back (JSON.parse) as the character the project saved.
-    const list = JSON.stringify(scanned).replaceAll(FORMAT_CHARACTERS, (character) => escapeCharacter(character));
+    const list = JSON.stringify(globs).replaceAll(FORMAT_CHARACTERS, (character) => escapeCharacter(character));
 
     return { list, redacted };
 };

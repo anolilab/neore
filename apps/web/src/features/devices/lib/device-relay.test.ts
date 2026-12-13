@@ -25,6 +25,16 @@ describe("relayDeviceCall", () => {
         expect(relay.complete).toHaveBeenCalledWith(CALL, RESULT);
     });
 
+    it("runs the envelope an approving claim hands back instead of the blank one the call was listed with", async () => {
+        const listed = { ...CALL, envelope: "", signature: "" };
+        const claimed = { envelope: '{"kind":"call"}', signature: "signed" };
+        const relay = ports({ claim: vi.fn(async () => claimed) });
+
+        await expect(relayDeviceCall(listed, relay)).resolves.toBe("completed");
+        expect(relay.execute).toHaveBeenCalledWith({ ...listed, ...claimed });
+        expect(relay.complete).toHaveBeenCalledWith(listed, RESULT);
+    });
+
     it("never runs a call another window claimed", async () => {
         const relay = ports({ claim: vi.fn(async () => false) });
 

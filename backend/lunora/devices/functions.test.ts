@@ -540,8 +540,23 @@ describe("a send queued with guidance when the computer opts out before it is cl
                 Date.now(),
             );
         })) as { callId: string };
-    const claim = async (deviceId: string, callId: string, claimId?: string) =>
-        await as(ownerId).mutation(functions.claimDeviceCall as never, { callId, claimId, deviceId } as never);
+    // The owner's own relay: guidance goes only to a sign-in with a live session of theirs and no impersonation mark.
+    const claim = async (deviceId: string, callId: string, claimId?: string) => {
+        const sessionId = (await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("session", {
+                    createdAt: 0,
+                    expiresAt: Date.now() + 86_400_000,
+                    token: `s-${String(Math.random())}`,
+                    updatedAt: 0,
+                    userId: ownerId,
+                }),
+        )) as string;
+
+        return await harness
+            .withIdentity({ sessionId, userId: ownerId } as never)
+            .mutation(functions.claimDeviceCall as never, { callId, claimId, deviceId } as never);
+    };
     const optedIn = { acpContext: true, protocol: MIN_CONTEXT_PROTOCOL };
 
     it("is refused at its first claim, failed with its payload cleared, while an ordinary send queued beside it is still claimed", async () => {
@@ -568,7 +583,7 @@ describe("a send queued with guidance when the computer opts out before it is cl
 
         const guided = await queue(deviceId, threadId, "t1", true);
 
-        await expect(claim(deviceId, guided.callId, "window-1")).resolves.toEqual({ claimed: true });
+        await expect(claim(deviceId, guided.callId, "window-1")).resolves.toMatchObject({ claimed: true });
         await report(deviceId, secret, Date.now(), {});
         await expect(claim(deviceId, guided.callId, "window-1")).resolves.toEqual({ claimed: false });
         expect(await readCall(guided.callId)).toMatchObject({ envelope: "", input: "", status: "failed" });
@@ -582,7 +597,7 @@ describe("a send queued with guidance when the computer opts out before it is cl
 
         const guided = await queue(deviceId, threadId, "t1", true);
 
-        await expect(claim(deviceId, guided.callId)).resolves.toEqual({ claimed: true });
+        await expect(claim(deviceId, guided.callId)).resolves.toMatchObject({ claimed: true, envelope: expect.any(String), signature: expect.any(String) });
         await expect(claim(deviceId, guided.callId, "again")).resolves.toEqual({ claimed: false });
     });
 });

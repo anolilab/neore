@@ -184,6 +184,20 @@ describe("which skills are sent", () => {
         expect(JSON.stringify(result.omitted)).not.toContain(token);
     });
 
+    it("leaves out a rule whose file pattern holds a credential that an invisible character splits", async () => {
+        // Built from parts, and split by a zero-width space: only a reading with it taken out finds the key.
+        const token = ["ghp", "_", "a1B2c3D4e5", "\u{200B}", "a1B2c3D4e5".repeat(2)].join("");
+        const result = await compose({
+            ruleFiles: [rule({ globs: [`src/${token}/*.ts`, "docs/*.md"], id: "g", mode: "glob", title: "Scoped" }), rule({ id: "a", title: "Plain" })],
+        });
+
+        expect(result.text).not.toContain("a1B2c3D4e5");
+        expect(result.text).not.toContain("Applies when working on files matching");
+        expect(result.sent.map((entry) => entry.name)).toEqual(["Plain"]);
+        expect(result.omitted).toEqual([expect.objectContaining({ name: "Scoped", reason: "pattern" })]);
+        expect(JSON.stringify(result.omitted)).not.toContain("a1B2c3D4e5");
+    });
+
     it("keeps a well-formed quoted list for patterns that hold no secret", async () => {
         const result = await compose({ ruleFiles: [rule({ globs: ["src/**/*.ts", "docs/*.md"], id: "g", mode: "glob" })] });
 

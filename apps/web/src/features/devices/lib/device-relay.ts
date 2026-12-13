@@ -21,8 +21,15 @@ export interface PendingDeviceCall {
     signature: string;
 }
 
+/** What an approved claim of a call that carries the account's guidance hands back: the call as it is to be run, which its blank listing was not. */
+export interface ClaimedPayload {
+    envelope: string;
+    signature: string;
+}
+
 export interface DeviceRelayPorts {
-    claim: (call: PendingDeviceCall) => Promise<boolean>;
+    /** Whether the call is now this window's; a claim that hands back a payload names the envelope to run instead of the listed one. */
+    claim: (call: PendingDeviceCall) => Promise<boolean | ClaimedPayload>;
     complete: (call: PendingDeviceCall, result: NativeSigned) => Promise<void>;
     execute: (call: PendingDeviceCall) => Promise<NativeSigned>;
     /** The shell refused the envelope itself: fail the call now rather than at its deadline. */
@@ -114,14 +121,18 @@ const untilDeadline = async <T>(step: () => Promise<T>, deadline: number, clock:
 export const relayDeviceCall = async (call: PendingDeviceCall, ports: DeviceRelayPorts, clock: RelayClock = REAL_CLOCK): Promise<DeviceRelayOutcome> => {
     const deadline = deadlineOf(call, clock.now());
 
-    if (!(await untilDeadline(async () => await ports.claim(call), deadline, clock))) {
+    const claimed = await untilDeadline(async () => await ports.claim(call), deadline, clock);
+
+    if (claimed === false) {
         return "not-claimed";
     }
 
+    // A call listed without its envelope (the computer was refused its guidance then) is run from what its approving claim returned.
+    const runnable = typeof claimed === "object" ? { ...call, envelope: claimed.envelope, signature: claimed.signature } : call;
     let result: NativeSigned;
 
     try {
-        result = await ports.execute(call);
+        result = await ports.execute(runnable);
     } catch (error) {
         await untilDeadline(async () => await ports.release(call, reasonOf(error)), deadline, clock);
 

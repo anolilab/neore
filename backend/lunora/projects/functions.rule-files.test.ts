@@ -740,6 +740,18 @@ describe("changing a project's rule files", () => {
         await expect(savedFiles(theirs)).resolves.toStrictEqual([sqlRules]);
     });
 
+    it("marks the project changed before it writes the rules, so a mark that is lost afterwards still leaves it moved", async () => {
+        const projectId = await insert("projects", { createdAt: 0, title: "p", updatedAt: 0, userId: OWNER });
+
+        // The final mark lost (a `.global()` write that failed after the rules were saved, which the harness would roll back).
+        vi.mocked(markRuleFilesSaved).mockResolvedValueOnce();
+
+        await save(OWNER, projectId, [sqlRules]);
+
+        await expect(savedFiles(projectId)).resolves.toStrictEqual([sqlRules]);
+        await expect(row(projectId)).resolves.not.toMatchObject({ updatedAt: 0 });
+    });
+
     it("marks the project changed on every save, a list without a context too", async () => {
         const projectId = await insert("projects", { createdAt: 0, title: "p", updatedAt: 0, userId: OWNER });
 

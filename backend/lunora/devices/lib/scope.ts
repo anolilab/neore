@@ -43,12 +43,14 @@ export const resolveThreadProject = async (
     thread: Pick<Doc<"threads">, "projectId">,
     userId: string,
     devices: ReadonlyArray<Pick<Doc<"devices">, "projectIds">>,
+    { primary = false }: { primary?: boolean } = {},
 ): Promise<Id<"projects"> | undefined> => {
     if (thread.projectId === undefined || devices.every((device) => device.projectIds === undefined)) {
         return undefined;
     }
 
-    const project = await ctx.db.projects.findFirst({ where: { _id: thread.projectId, userId } });
+    // `primary` for a decision about what a computer may be sent: a replica that has not seen the project would read it as missing.
+    const project = await ctx.db.projects.findFirst({ where: { _id: thread.projectId, userId }, ...(primary && { consistency: "primary" as const }) });
 
     return project?._id;
 };
