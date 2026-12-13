@@ -1,6 +1,7 @@
 "use client";
 
 import type { GatewayModel } from "@neore/ai/models";
+import { resolveRetiredModelId } from "@neore/ai/models";
 
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 
@@ -39,11 +40,14 @@ const useModelInfo = (threadId?: string): ModelInfo => {
 
     // Try to get model ID from thread first, then fall back to current model
     const threadModelId = threadData?.model;
-    const modelId = (threadModelId || currentModel) as string | undefined;
+    const savedModelId = (threadModelId || currentModel) as string | undefined;
 
-    if (!modelId || typeof modelId !== "string") {
+    if (!savedModelId || typeof savedModelId !== "string") {
         return EMPTY_MODEL_INFO;
     }
+
+    // A thread may still hold the id of a model Cloudflare removed; its catalog row is the model that runs it.
+    const modelId = resolveRetiredModelId(savedModelId);
 
     // Find the model in the gateway models list
     const modelDefinition = models.find((m) => m.id === modelId);

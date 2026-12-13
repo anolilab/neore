@@ -1,4 +1,5 @@
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
+import { resolveRetiredModelId } from "@neore/ai/models";
 
 import type { ModelId } from "../stores/model-store";
 import { useModelStore } from "../stores/model-store";
@@ -9,7 +10,7 @@ import { useModelStore } from "../stores/model-store";
 const useCurrentModel = (): ModelId => {
     const selectedModel = useModelStore((state) => state.selectedModel);
 
-    return selectedModel || DEFAULT_CHAT_MODEL;
+    return resolveRetiredModelId(selectedModel || DEFAULT_CHAT_MODEL);
 };
 
 export default useCurrentModel;

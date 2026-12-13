@@ -6928,6 +6928,10 @@ msgstr "正在检查代码…"
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "正在确认现在发送的消息是中断回复，还是排在其后等待。"
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Checking which settings this skill sets."
+msgstr "正在检查此技能设置的内容。"
+
 #: src/features/settings/components/chat/mcp/status-indicator.tsx
 msgid "Checking..."
 msgstr "正在检查..."
@@ -9314,6 +9318,14 @@ msgstr "无法更改此设备的可用范围。"
 msgid "Could not check"
 msgstr "无法检查"
 
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Could not check your custom endpoint, so this message did not send. Use Send next to send it on the chat's own model."
+msgstr "无法检查你的自定义端点，因此这条消息未发送。使用“发送下一条”可用聊天的模型发送。"
+
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Could not check your custom endpoint: this message was sent on the chat's own model."
+msgstr "无法检查你的自定义端点：这条消息已用聊天的模型发送。"
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "Could not compact the conversation. Try again."
 msgstr "无法压缩对话，请重试。"
@@ -9629,6 +9641,10 @@ msgstr "无法读取导入进度。"
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Could not read the pasted list"
 msgstr "无法读取粘贴的列表"
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Could not read this skill's settings."
+msgstr "无法读取此技能的设置。"
 
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Could not read what blocks {name}. Try again"
@@ -15877,6 +15893,10 @@ msgstr "文件夹"
 msgid "Follow my system (default)"
 msgstr "跟随系统（默认）"
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Follow the chat's model and the composer's search mode"
+msgstr "跟随聊天的模型和输入框的搜索模式"
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Follow these steps to connect your {platform} account."
 msgstr "按以下步骤连接你的 {platform} 账号。"
@@ -17079,8 +17099,8 @@ msgid "Google's Gemini Omni Flash 1.1 reference-to-video, guided by images and s
 msgstr "谷歌的 Gemini Omni Flash 1.1 参考生视频模型，由图片和简短参考视频引导"
 
 #: src/lib/model-descriptions.ts
-msgid "Google's Gemma 3 on Workers AI, without tools"
-msgstr "Workers AI 上的 Google Gemma 3（不支持工具）"
+msgid "Google's Gemma 4 reasoning and vision model on Workers AI"
+msgstr "Workers AI 上 Google 的 Gemma 4 推理与视觉模型"
 
 #: src/lib/model-descriptions.ts
 msgid "Google's highest quality image model"
@@ -22330,10 +22350,6 @@ msgstr "Moonshot AI 最新的视觉旗舰模型"
 msgid "MoonShot AI's latest vision-enabled LLM"
 msgstr "MoonShot AI 最新的支持视觉的 LLM"
 
-#: src/lib/model-descriptions.ts
-msgid "Moonshot's multimodal Kimi K2.5 on Workers AI"
-msgstr "Workers AI 上的 Moonshot 多模态 Kimi K2.5"
-
 #: ../../packages/ui/src/components/breadcrumb.tsx
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "More"
@@ -24558,10 +24574,6 @@ msgstr "消息数量"
 msgid "Numbered list"
 msgstr "编号列表"
 
-#: src/lib/model-descriptions.ts
-msgid "NVIDIA's Nemotron 3 on Workers AI"
-msgstr "Workers AI 上的 NVIDIA Nemotron 3"
-
 #: src/features/workflow/types/index.ts
 msgid "Object Editor"
 msgstr "物体编辑器"
@@ -26699,6 +26711,10 @@ msgstr "选择要评测的技能。"
 msgid "Pick a starting point or jump straight into chat."
 msgstr "选择一个起点，或直接开始聊天。"
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Pick a text model for a queued message."
+msgstr "请为排队的消息选择文本模型。"
+
 #: src/features/settings/components/chat/thread-select.tsx
 msgid "Pick a thread"
 msgstr "选择一个对话"
@@ -28289,10 +28305,6 @@ msgid "Qwen's advanced vision LLM with thinking"
 msgstr "Qwen 支持思考的高级视觉 LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's mixture-of-experts model on Workers AI"
-msgstr "Workers AI 上的 Qwen 混合专家模型"
-
-#: src/lib/model-descriptions.ts
 msgid "Qwen's most advanced instruct LLM"
 msgstr "Qwen 最先进的指令 LLM"
 
@@ -28303,6 +28315,10 @@ msgstr "Qwen 最先进的推理能力"
 #: src/lib/model-descriptions.ts
 msgid "Qwen's most advanced reasoning LLM"
 msgstr "Qwen 最先进的推理 LLM"
+
+#: src/lib/model-descriptions.ts
+msgid "Qwen's reasoning and vision model on Workers AI"
+msgstr "Workers AI 上通义千问的推理与视觉模型"
 
 #: src/features/marketing/data/models-data.ts
 msgid "R1 reasoning distilled into a compact 32B model"
@@ -33653,6 +33669,10 @@ msgstr "步骤"
 msgid "Steps"
 msgstr "步数"
 
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Still checking your custom endpoint. Your message stays here; send it again in a moment."
+msgstr "仍在检查你的自定义端点。消息会保留在这里，请稍后再次发送。"
+
 #: src/features/chat/loading/chat-loading-skeleton.tsx
 msgid "Still connecting to the server..."
 msgstr "仍在连接服务器..."
@@ -36267,6 +36287,7 @@ msgstr "在提交开始之前配对发生了变化，因此未进行提交。"
 msgid "The pasted text could not be attached and was not inserted."
 msgstr "粘贴的文本无法附加，也未被插入。"
 
+#: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: src/features/canvas/pdf-preview-panel.tsx
 #: src/features/canvas/use-pdf-download.ts
 msgid "The PDF could not be downloaded."
@@ -37422,6 +37443,18 @@ msgstr "此登录链接不完整。请从扩展中重新开始登录。"
 msgid "This skill is no longer available."
 msgstr "此技能已不可用。"
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model and search mode."
+msgstr "此技能会设置模型和搜索模式。"
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model."
+msgstr "此技能会设置模型。"
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the search mode."
+msgstr "此技能会设置搜索模式。"
+
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 msgid "This slug is already taken"
 msgstr "此 slug 已被占用"
@@ -38389,6 +38422,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/thread/follow-up-details.tsx
+#: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
 #: src/features/develop/components/files-tab.tsx
 #: src/features/develop/components/thread-pull-requests.tsx

@@ -16,6 +16,7 @@
 
 import type { LanguageModelV3 } from "@ai-sdk/provider";
 
+import { resolveRetiredModelId, RETIRED_MODEL_ALIASES, RetiredAliasMap } from "./retired";
 import type { AgentConfig, ModelDefinition } from "./types";
 
 // Preset voices of FAL's MiniMax Speech 02 (`voice_setting.voice_id`), listed on
@@ -275,21 +276,6 @@ const REGISTRY_ENTRIES: ModelDefinition[] = [
     },
     {
         contextOptions: { recentMessages: 10 },
-        desc: "Qwen's mixture-of-experts model on Workers AI",
-        displayProvider: "Qwen",
-        enabled: true,
-        id: "cf-qwen3-30b-a3b",
-        listed: true,
-        maxRetries: 2,
-        maxSteps: 5,
-        modelApiId: "@cf/qwen/qwen3-30b-a3b-fp8",
-        name: "Qwen3 30B A3B (Workers AI)",
-        provider: "cloudflare",
-        slug: "workers-ai-qwen3-30b-a3b",
-        tier: "fast",
-    },
-    {
-        contextOptions: { recentMessages: 10 },
         desc: "Z.ai's fast GLM model on Workers AI",
         displayProvider: "Z.ai",
         enabled: true,
@@ -351,22 +337,6 @@ const REGISTRY_ENTRIES: ModelDefinition[] = [
     },
     {
         contextOptions: { recentMessages: 10 },
-        desc: "Google's Gemma 3 on Workers AI, without tools",
-        displayProvider: "Google",
-        enabled: true,
-        id: "cf-gemma-3-12b",
-        listed: true,
-        maxRetries: 2,
-        maxSteps: 5,
-        modelApiId: "@cf/google/gemma-3-12b-it",
-        name: "Gemma 3 12B (Workers AI)",
-        provider: "cloudflare",
-        slug: "workers-ai-gemma-3-12b",
-        supportsToolCalling: false,
-        tier: "budget",
-    },
-    {
-        contextOptions: { recentMessages: 10 },
         desc: "OpenAI's open-weight 120B model on Workers AI",
         displayProvider: "OpenAI",
         enabled: true,
@@ -398,34 +368,35 @@ const REGISTRY_ENTRIES: ModelDefinition[] = [
     },
     {
         contextOptions: { recentMessages: 10 },
-        desc: "NVIDIA's Nemotron 3 on Workers AI",
-        displayProvider: "NVIDIA",
+        desc: "Qwen's reasoning and vision model on Workers AI",
+        displayProvider: "Qwen",
         enabled: true,
-        id: "cf-nemotron-3-120b",
+        id: "cf-qwen3.8-27b",
         listed: true,
         maxRetries: 2,
         maxSteps: 5,
-        modelApiId: "@cf/nvidia/nemotron-3-120b-a12b",
-        name: "Nemotron 3 120B (Workers AI)",
+        modelApiId: "@cf/qwen/qwen3.8-27b",
+        name: "Qwen3.8 27B (Workers AI)",
         provider: "cloudflare",
-        slug: "workers-ai-nemotron-3-120b",
+        slug: "workers-ai-qwen3.8-27b",
+        supportsImages: true,
         tier: "high-quality",
     },
     {
         contextOptions: { recentMessages: 10 },
-        desc: "Moonshot's multimodal Kimi K2.5 on Workers AI",
-        displayProvider: "Moonshot",
+        desc: "Google's Gemma 4 reasoning and vision model on Workers AI",
+        displayProvider: "Google",
         enabled: true,
-        id: "cf-kimi-k2.5",
+        id: "cf-gemma-4-26b",
         listed: true,
         maxRetries: 2,
         maxSteps: 5,
-        modelApiId: "@cf/moonshotai/kimi-k2.5",
-        name: "Kimi K2.5 (Workers AI)",
+        modelApiId: "@cf/google/gemma-4-26b-a4b-it",
+        name: "Gemma 4 26B (Workers AI)",
         provider: "cloudflare",
-        slug: "workers-ai-kimi-k2.5",
+        slug: "workers-ai-gemma-4-26b",
         supportsImages: true,
-        tier: "high-quality",
+        tier: "budget",
     },
 
     // ── OpenRouter — Anthropic Claude ────────────────────────────
@@ -5910,6 +5881,15 @@ export const buildAgents = async (): Promise<Record<string, AgentConfig>> => {
         };
     }
 
+    // A retired id reads the replacement's agent, but stays out of `Object.keys`/`Object.values`, so no listing shows it.
+    for (const [retired, replacement] of Object.entries(RETIRED_MODEL_ALIASES)) {
+        const agent = result[replacement];
+
+        if (agent !== undefined) {
+            Object.defineProperty(result, retired, { enumerable: false, value: agent });
+        }
+    }
+
     return result;
 };
 
@@ -5920,7 +5900,8 @@ export const buildAgents = async (): Promise<Record<string, AgentConfig>> => {
  * Uses dynamic import() for provider SDKs (same reason as buildAgents).
  */
 export const buildDynamicAgent = async (modelId: string, apiKey: string | Record<string, string>): Promise<AgentConfig | null> => {
-    const definition = MODEL_REGISTRY.find((m) => m.id === modelId);
+    const canonicalId = resolveRetiredModelId(modelId);
+    const definition = MODEL_REGISTRY.find((m) => m.id === canonicalId);
 
     if (!definition || definition.provider === "external") {
         return null;
@@ -6106,8 +6087,8 @@ export type ModelFilterCapability =
  * Keyed by model ID, value is the raw ModelDefinition from MODEL_REGISTRY.
  * Raw ModelDefinition — just the fields the backend needs.
  */
-export const MODEL_LOOKUP: ReadonlyMap<string, ModelDefinition> = new Map(
-    MODEL_REGISTRY.filter((definition) => definition.provider !== "external").map((definition) => [definition.id, definition]),
+export const MODEL_LOOKUP: ReadonlyMap<string, ModelDefinition> = new RetiredAliasMap(
+    MODEL_REGISTRY.filter((definition) => definition.provider !== "external").map((definition) => [definition.id, definition] as const),
 );
 
 /**

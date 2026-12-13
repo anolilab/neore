@@ -2,6 +2,7 @@ import type { useSortable } from "@dnd-kit/sortable";
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Plural, useLingui } from "@lingui/react/macro";
+import { resolveRetiredModelId } from "@neore/ai/models";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { forgetUnlockProof, LUNORA_ID_SOURCE, useUnlockProof } from "@neore/client-runtime";
@@ -781,7 +782,11 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     // After an agent switch the agent's model is the one the thread runs on; a thread on your computer runs the coding agent's own.
     const runModel = node.activeAgent?.model ?? node.model;
     const isAutoModel = node.autoModel === true && node.activeAgent === undefined;
-    const hasOwnModel = !isLocked && !isHostRun && defaultModels !== undefined && (isAutoModel || (runModel !== undefined && !defaultModels.has(runModel)));
+    const hasOwnModel =
+        !isLocked &&
+        !isHostRun &&
+        defaultModels !== undefined &&
+        (isAutoModel || (runModel !== undefined && !defaultModels.has(resolveRetiredModelId(runModel))));
     const cachedModelName = useCachedModelName(hasOwnModel && !isAutoModel ? runModel : undefined);
     let modelName: string | undefined;
 

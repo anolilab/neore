@@ -25,7 +25,7 @@
  *
  * The user's own provider keys and custom endpoints apply to every headless run.
  */
-import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
+import { isDefaultChatModel } from "@neore/ai/constants";
 import { stripHiddenText } from "@neore/ai/utils";
 import { agentPromptText } from "./agent-prompt";
 import { stepCountIs } from "ai";
@@ -348,10 +348,9 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
     }
 
     // The Workers AI default cannot keep to a region rule: a user with one runs on a default their rules allow.
-    const model =
-        options.model === DEFAULT_CHAT_MODEL
-            ? defaultModelUnderRules(options.model, await loadModelFilterRules(ctx, userId), readsImagesAndCallsTools)
-            : options.model;
+    const model = isDefaultChatModel(options.model)
+        ? defaultModelUnderRules(options.model, await loadModelFilterRules(ctx, userId), readsImagesAndCallsTools)
+        : options.model;
     const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId);
     const [prefs, userProviderKeys] = await Promise.all([
         ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { ...(options.organizationId && { organizationId: options.organizationId }), userId }),

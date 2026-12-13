@@ -1,3 +1,4 @@
+import { resolveRetiredModelId } from "@neore/ai/models";
 import { useEffect } from "react";
 
 import { useModelStore } from "@/features/chat/core/stores/model-store";
@@ -16,7 +17,9 @@ export const useComparisonModelSync = ({ active, branches }: { active: boolean; 
 
         const store = useModelStore.getState();
 
-        store.setSelectedModelsForComparison(branches.map((b) => b.model));
+        // One entry per branch, as the composer sends to every branch: a branch saved under a removed model's id is shown as the
+        // model that now runs it, because an id with no row could not be deselected. Two branches that now run one model stay two.
+        store.setSelectedModelsForComparison(branches.map((b) => resolveRetiredModelId(b.model)));
         store.setComparisonMode(true);
     }, [active, branches]);
 };
