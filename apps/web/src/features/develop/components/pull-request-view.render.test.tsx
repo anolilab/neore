@@ -309,11 +309,13 @@ describe("PullRequestView: the text in progress in the Files tab", () => {
         expect(lastStores()).not.toBe(first);
     });
 
-    it("starts with fresh stores when access to the pull request was denied and comes back", () => {
+    it("keeps the stores and the unsaved text through a denial for the same account and grant, hiding the page meanwhile", () => {
         const view = renderOnTab(undefined, "files");
         const first = lastStores();
 
-        renderOnTab(view, "files");
+        const { draftEdits } = first as { draftEdits: { get: (key: string) => { text: string } | undefined; open: (key: string, text: string) => void } };
+
+        draftEdits.open("c1", "unsaved text");
         pull.current = { data: { status: "forbidden" }, isError: false };
         view.rerender(
             <PullRequestView
@@ -325,11 +327,15 @@ describe("PullRequestView: the text in progress in the Files tab", () => {
             />,
         );
 
+        // The protected page and its actions are gone while access is denied.
         expect(screen.getByText("Failure notice")).toBeTruthy();
+        expect(screen.queryByText("Saved title")).toBeNull();
+        expect(screen.queryByRole("textbox", { name: "Draft comment" })).toBeNull();
 
         renderOnTab(view, "files");
 
-        expect(lastStores()).not.toBe(first);
+        expect(lastStores()).toBe(first);
+        expect(draftEdits.get("c1")?.text).toBe("unsaved text");
     });
 });
 

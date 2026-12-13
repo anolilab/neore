@@ -86,14 +86,14 @@ const PullRequestView = ({
     const refusedAccess = pull.data !== undefined && pull.data.status !== "ok" && !TRANSIENT.has(pull.data.status);
     const denied = thrownDenial !== undefined || remembered !== undefined || foreign || refusedAccess;
     // The text in progress in the Files tab (comments being written or edited) outlives a switch of tab and a new revision of the pull
-    // request, but not the account, the pull request, the access grant, or a denial of access: none of it is kept for the next one.
-    const scopeKey = `${owner}|${denied ? "denied" : "open"}`;
+    // request, and a denial that leaves the account and grant as they are (the notice replaces the tabs, the stores stay hidden with the
+    // text in them), but not the account, the pull request or the access grant: none of it is kept for the next one.
     const [scope, setScope] = useState(() => {
-        return { key: scopeKey, stores: createStores() };
+        return { key: owner, stores: createStores() };
     });
 
-    if (scope.key !== scopeKey) {
-        setScope({ key: scopeKey, stores: createStores() });
+    if (scope.key !== owner) {
+        setScope({ key: owner, stores: createStores() });
     }
 
     useEffect(() => {

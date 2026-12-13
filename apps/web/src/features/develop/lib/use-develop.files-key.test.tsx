@@ -261,7 +261,7 @@ describe("usePullRequestFiles", () => {
         expect(result.current.data).toBeUndefined();
     });
 
-    it("ignores a denial that answers after a newer header read succeeded, so the header and the tab holding unsaved text stay", async () => {
+    it("hides the header, the patches and the commits when a page is denied after a header read authorised before the revocation entered the cache", async () => {
         const late = deferred<ReturnType<typeof page>>();
 
         getFiles.mockReset();
@@ -269,8 +269,12 @@ describe("usePullRequestFiles", () => {
 
         const client = new QueryClient();
         const headerKey = ["develop", "user", "pull", address];
+        const commitsKey = ["develop", "user", "commits", address, "c".repeat(40), "main", "s"];
+        const otherFilesKey = ["develop", "user", "files", address, "d".repeat(40), "main", "s"];
 
         client.setQueryData(headerKey, { detail: { headSha: "a".repeat(40) }, status: "ok" });
+        client.setQueryData(commitsKey, { pageParams: [1], pages: [{ commits: [{ sha: "c1" }], page: 1, status: "ok" }] });
+        client.setQueryData(otherFilesKey, { pageParams: [1], pages: [{ files: [{ path: "secret.ts" }], page: 1, status: "ok" }] });
 
         const { rerender, result } = mountOnHeadA(client);
 
@@ -279,7 +283,7 @@ describe("usePullRequestFiles", () => {
         rerender({ baseBranch: "main", headSha: "b".repeat(40) });
         await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(2));
 
-        // Access came back: a newer header read succeeded while that request was out.
+        // A header read answered before the access was revoked enters the cache while the page request is out: its update count is higher.
         act(() => {
             client.setQueryData(headerKey, { detail: { headSha: "b".repeat(40) }, status: "ok" });
         });
@@ -289,7 +293,10 @@ describe("usePullRequestFiles", () => {
             await late.promise.catch(() => {});
         });
 
-        expect(client.getQueryData(headerKey)).toMatchObject({ status: "ok" });
+        // The count says when a response entered the cache, not that the host authorised it after the denial: everything protected goes.
+        expect(client.getQueryData(headerKey)).toEqual({ status: "forbidden" });
+        expect(client.getQueryData(commitsKey)).toBeUndefined();
+        expect(client.getQueryData(otherFilesKey)).toBeUndefined();
     });
 
     const denial = () => Object.assign(new Error("forbidden"), { code: "FORBIDDEN" });
