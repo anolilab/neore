@@ -305,6 +305,35 @@ describe("a draft lives on the server", () => {
         expect(await read(A)).toBeNull();
     });
 
+    it("deletes nothing when another tab threw the confirmed draft away and started a new one at the same revision", async () => {
+        const summary = { ...PULL, body: "first", commitId: HEAD, verdict: "comment" };
+
+        await as(A).mutation(setDraftReview as never, summary as never);
+
+        const first = (await read(A)) as { id: string; revision: number };
+
+        await as(A).mutation(setDraftReview as never, { ...PULL, body: "", commitId: HEAD, verdict: null } as never);
+        await as(A).mutation(setDraftReview as never, { ...summary, body: "replacement" } as never);
+
+        const replacement = (await read(A)) as { id: string; revision: number };
+
+        expect(replacement.revision).toBe(first.revision);
+        expect(replacement.id).not.toBe(first.id);
+        expect(
+            await as(A).mutation(
+                discardReviewDraft as never,
+                { ...PULL, commentIds: [], confirmedBy: A, draftId: first.id, revision: first.revision } as never,
+            ),
+        ).toEqual({ status: "changed" });
+        expect(await read(A)).toMatchObject({ body: "replacement" });
+        expect(
+            await as(A).mutation(
+                discardReviewDraft as never,
+                { ...PULL, commentIds: [], confirmedBy: A, draftId: replacement.id, revision: replacement.revision } as never,
+            ),
+        ).toEqual({ status: "ok" });
+    });
+
     it("refuses a discard that names more comments than a draft can hold", async () => {
         await save(A);
 

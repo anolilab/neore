@@ -67,4 +67,38 @@ describe("usePullRequestActions", () => {
 
         expect(action).toHaveBeenCalledTimes(2);
     });
+
+    it("reads the pull request again when the host refuses an edit, so the next Save names the comparison the host has now", async () => {
+        action.mockReset();
+        action.mockResolvedValueOnce({ reason: "The pull request changed since this diff was shown.", status: "rejected" });
+        action.mockResolvedValueOnce({ status: "changed" });
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries").mockResolvedValue();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result } = renderHook(() => usePullRequestActions({ number: 7, repository: "octo/hello" } as never), { wrapper });
+
+        await result.current.edit.mutateAsync({ title: "New" });
+
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", { number: 7, repository: "octo/hello" }] });
+
+        invalidate.mockClear();
+        await result.current.edit.mutateAsync({ title: "New" });
+
+        // An answer that the text changed wrote nothing and is no refusal of the comparison: it is refreshed as before.
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", { number: 7, repository: "octo/hello" }] });
+    });
+
+    it("does not read the pull request again when the server refused the edit before any host call", async () => {
+        action.mockReset();
+        action.mockRejectedValueOnce(Object.assign(new Error("bad"), { code: "BAD_REQUEST" }));
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries").mockResolvedValue();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result } = renderHook(() => usePullRequestActions({ number: 7, repository: "octo/hello" } as never), { wrapper });
+
+        await expect(result.current.edit.mutateAsync({ title: "New" })).rejects.toThrow("bad");
+        expect(invalidate).not.toHaveBeenCalled();
+    });
 });

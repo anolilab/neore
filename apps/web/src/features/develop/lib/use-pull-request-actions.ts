@@ -59,7 +59,17 @@ export const usePullRequestActions = (address: PullRequestAddress) => {
                 original?: { body?: string; title?: string };
                 title?: string;
             }) => await edit({ ...address, ...input }),
-            onSettled: refreshIfChanged,
+            // A refused edit may be the host answering that the head or base moved: the page is read again, so the next Save names the comparison
+            // the host has now and not the one it just refused. Any other refusal costs one read of the pull request.
+            onSettled: async (outcome, error) => {
+                if (outcome?.status === "rejected") {
+                    await refresh();
+
+                    return;
+                }
+
+                await refreshIfChanged(outcome, error);
+            },
         }),
         requestReviewers: useMutation({
             networkMode: "always",

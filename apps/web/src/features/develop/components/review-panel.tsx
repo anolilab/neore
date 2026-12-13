@@ -481,6 +481,8 @@ const ReviewPanel = ({
                                 const commentIds = (stored?.comments ?? []).map((comment) => comment.id);
                                 // An edit to a comment, the summary or the verdict since then moves the draft's revision and refuses the discard too.
                                 const revision = stored?.revision;
+                                // A draft another tab threw away and started again restarts its revision: its id tells it from the one confirmed.
+                                const draftId = stored?.id;
 
                                 try {
                                     // With no save ahead of it the deletion is sent at once; a save asked for meanwhile queues behind it, not beside it.
@@ -493,7 +495,7 @@ const ReviewPanel = ({
                                         }
 
                                         // The server refuses it if it resumes under another sign-in than the one that confirmed it.
-                                        result.outcome = await mutations.discard.mutateAsync({ ...address, commentIds, confirmedBy, revision });
+                                        result.outcome = await mutations.discard.mutateAsync({ ...address, commentIds, confirmedBy, draftId, revision });
 
                                         if (result.outcome.status === "ok") {
                                             savedSummaries.delete(queueKey);

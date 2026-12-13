@@ -340,11 +340,13 @@ const HELD_FAILURE_CODE = {
  *
  * `expected` is the comparison the person confirmed the branches against. A start that waited (offline, paused) is held to
  * it: the host is asked for the current one, and a pull request retargeted or pushed meanwhile is refused (a conflict) before
- * any thread or link is written, so the link never records a base the pull request has left.
+ * any thread or link is written, so the link never records a base the pull request has left. `confirmedBy` is the account that confirmed it:
+ * a start that waited (paused offline) and resumes under another sign-in creates nothing.
  */
 export const startWorkOnPullRequest = authAction
     .use(rateLimit("chat/create"))
     .input({
+        confirmedBy: v.string().max(MAX_LENGTH.id),
         expected: v.object({
             baseBranch: v.string().max(MAX_LENGTH.short),
             baseSha: v.string().min(1).max(MAX_LENGTH.short),
@@ -360,6 +362,11 @@ export const startWorkOnPullRequest = authAction
 
         requireBranch(args.headBranch);
 
+        // Before any host call or write: the thread and its first message belong to whoever authenticates the call.
+        if (args.confirmedBy !== ctx.user.userId) {
+            throw new LunoraError("CONFLICT", "You were signed in to another account when you confirmed this. Nothing was started.");
+        }
+
         const token = await resolveGithubToken(ctx, ctx.user.userId);
         const held = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
             try {
@@ -373,7 +380,10 @@ export const startWorkOnPullRequest = authAction
                     if (
                         pull.headBranch !== args.headBranch ||
                         pull.baseBranch !== args.expected.baseBranch ||
-                        (pull.baseSha !== undefined && pull.baseSha !== args.expected.baseSha) ||
+                        // A host read that names no base commit confirms nothing: it is not a match, as in the comparison check.
+                        pull.baseSha === undefined ||
+                        pull.baseSha === "" ||
+                        pull.baseSha !== args.expected.baseSha ||
                         pull.headSha !== args.expected.headSha
                     ) {
                         return { moved: true };

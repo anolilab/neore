@@ -30,8 +30,14 @@ const { startThread } = vi.hoisted(() => {
     return { startThread: vi.fn() };
 });
 
+vi.mock("../lib/session-live", () => {
+    return { isSessionUnder: () => true };
+});
+
 vi.mock("../lib/use-develop", () => {
     return {
+        useDevelopGrant: () => 3,
+        useDevelopUser: () => "user-a",
         usePullRequestThreads: () => threads.current,
         useStartWorkOnPullRequest: () => {
             return { isPending: false, mutateAsync: startThread };
@@ -161,6 +167,11 @@ describe("WorkOnPullRequest thread list", () => {
         fireEvent.click(screen.getByRole("button", { name: "Work on this pull request" }));
 
         await waitFor(() => expect(startThread).toHaveBeenCalledTimes(1));
-        expect(startThread).toHaveBeenCalledWith({ expected: { baseBranch: "main", baseSha: "base1", headSha: "head1" }, headBranch: "feature" });
+        expect(startThread).toHaveBeenCalledWith({
+            confirmedBy: "user-a",
+            expected: { baseBranch: "main", baseSha: "base1", headSha: "head1" },
+            headBranch: "feature",
+            stillUnder: expect.any(Function),
+        });
     });
 });

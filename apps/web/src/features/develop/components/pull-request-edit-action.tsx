@@ -67,7 +67,7 @@ const EditPullRequestAction = ({
     busy: boolean;
     /** The edit in progress, held by the page: a denial that replaces the page unmounts this component, and the typed text must outlive it. */
     editing?: Held<EditDraft | null>;
-    /** The comparison this page shows; none when the host names no base commit. */
+    /** The comparison this page shows; none when the host names no base commit, and then Save refuses: an edit is never sent without a revision to hold it to. */
     expected?: Expected;
     hostLabel: string;
     onFeedback: (feedback: Feedback | null) => void;
@@ -192,6 +192,7 @@ const EditPullRequestAction = ({
 
         onFeedback(null);
         setEditProblem(null);
+
         setDescriptionUnsent(false);
         setTitleUnconfirmed(null);
 
@@ -206,12 +207,19 @@ const EditPullRequestAction = ({
             return;
         }
 
+        // No base commit on the page (or none in the comparison the dialog opened on): the server could not hold the edit to a revision, so nothing is sent.
+        if (sentAgainst === undefined || sentAgainst.baseSha === "") {
+            setEditProblem(t`Could not confirm which version of this ${requestNoun} you are editing. Reload the page and try again.`);
+
+            return;
+        }
+
         // The text each changed field started from goes with the write: the server compares it with the host's text just before writing.
         const original = {
             ...(change.title !== undefined && { title: editing.original.title }),
             ...(change.body !== undefined && { body: editing.original.body }),
         };
-        const result = await attempt(actions.edit.mutateAsync({ ...change, ...(sentAgainst !== undefined && { expected: sentAgainst }), original }));
+        const result = await attempt(actions.edit.mutateAsync({ ...change, expected: sentAgainst, original }));
 
         // Someone changed a field on the host after this page read it, and nothing was written: the dialog keeps the typed text, and the
         // refreshed page brings the host's text with the choice between the two.
@@ -291,7 +299,11 @@ const EditPullRequestAction = ({
                         <div className="space-y-1">
                             <Label htmlFor={`${titleId}-title`}>{t`Title`}</Label>
                             <Input
-                                aria-describedby={titleProblem ? `${titleId}-title-note` : undefined}
+                                aria-describedby={
+                                    [titleProblem && `${titleId}-title-note`, titleUnconfirmed !== null && `${titleId}-title-unconfirmed`]
+                                        .filter((id): id is string => id !== false)
+                                        .join(" ") || undefined
+                                }
                                 aria-invalid={titleProblem || undefined}
                                 id={`${titleId}-title`}
                                 onChange={(event) => setEditing((current) => (current === null ? current : { ...current, title: event.target.value }))}
@@ -311,7 +323,11 @@ const EditPullRequestAction = ({
                         <div className="space-y-1">
                             <Label htmlFor={`${titleId}-body`}>{t`Description`}</Label>
                             <Textarea
-                                aria-describedby={bodyLocked || bodyTooLong ? `${titleId}-body-note` : undefined}
+                                aria-describedby={
+                                    [(bodyLocked || bodyTooLong) && `${titleId}-body-note`, descriptionUnsent && `${titleId}-body-unsent`]
+                                        .filter((id): id is string => id !== false)
+                                        .join(" ") || undefined
+                                }
                                 aria-invalid={bodyTooLong || undefined}
                                 id={`${titleId}-body`}
                                 onChange={(event) => setEditing((current) => (current === null ? current : { ...current, body: event.target.value }))}
@@ -365,14 +381,14 @@ const EditPullRequestAction = ({
                         </Alert>
                     )}
                     {descriptionUnsent && (
-                        <Alert className="mx-6" role="alert" variant="destructive">
+                        <Alert className="mx-6" id={`${titleId}-body-unsent`} role="alert" variant="destructive">
                             <AlertDescription>
                                 {t`The description was not saved: ${hostLabel} shortened it, so it cannot be sent from here. Copy your text if you need it, then select Cancel to close.`}
                             </AlertDescription>
                         </Alert>
                     )}
                     {titleUnconfirmed !== null && (
-                        <Alert className="mx-6" role="alert" variant="destructive">
+                        <Alert className="mx-6" id={`${titleId}-title-unconfirmed`} role="alert" variant="destructive">
                             <AlertDescription>{titleUnconfirmed}</AlertDescription>
                         </Alert>
                     )}

@@ -6,8 +6,9 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { GitPullRequestArrow } from "lucide-react";
 import { useId, useState } from "react";
 
+import { isSessionUnder } from "../lib/session-live";
 import type { PullRequestAddress } from "../lib/use-develop";
-import { usePullRequestThreads, useStartWorkOnPullRequest } from "../lib/use-develop";
+import { useDevelopGrant, useDevelopUser, usePullRequestThreads, useStartWorkOnPullRequest } from "../lib/use-develop";
 import { useReviewMessages } from "../lib/use-review-messages";
 
 /** The status the server names when the host refused the check of the pull request (`host_<status>`), or undefined for any other error. */
@@ -54,23 +55,27 @@ const WorkOnPullRequest = ({
     const titleId = useId();
     const threads = usePullRequestThreads(address);
     const start = useStartWorkOnPullRequest(address);
+    const userId = useDevelopUser();
+    const grant = useDevelopGrant(userId);
     const [error, setError] = useState<string | null>(null);
 
     const rows = threads.data ?? [];
 
     const run = async () => {
-        if (stale || start.isPending) {
+        if (stale || start.isPending || userId === undefined) {
             return;
         }
 
         setError(null);
 
         let failure: unknown;
-        const result = await start.mutateAsync({ expected: { baseBranch, baseSha, headSha }, headBranch }).catch((error_: unknown) => {
-            failure = error_;
+        const result = await start
+            .mutateAsync({ confirmedBy: userId, expected: { baseBranch, baseSha, headSha }, headBranch, stillUnder: () => isSessionUnder(userId, grant) })
+            .catch((error_: unknown) => {
+                failure = error_;
 
-            return undefined;
-        });
+                return undefined;
+            });
 
         if (result === undefined) {
             // A refusal the host gave says what to do (sign in again, wait); a moved pull request only asks for another try.

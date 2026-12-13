@@ -25,6 +25,8 @@ const vDraft = v.object({
     body: v.string(),
     comments: v.array(vDraftComment),
     commitId: v.string(),
+    // The stored draft's own id: a draft thrown away and started again has a new one, though its revision starts over.
+    id: v.string(),
     revision: v.number(),
     submitting: v.boolean(),
     updatedAt: v.number(),
@@ -70,6 +72,7 @@ const toDraft = (draft: Doc<"reviewDrafts">, now: number) => {
         body: draft.body,
         comments: draft.comments,
         commitId: draft.commitId,
+        id: draft._id,
         revision: draft.revision,
         submitting: isSubmitting(draft, now),
         updatedAt: draft.updatedAt,
@@ -337,10 +340,12 @@ export const discardReviewDraft = authMutation
     // `commentIds` is the comments the reviewer saw when they confirmed: a comment saved after that (the save is not held behind the discard)
     // is not among them, and the discard then deletes nothing. Absent, the discard takes the whole draft, as it did before. `revision` is the
     // draft's revision when confirmed: every edit (a comment's text, the summary, the verdict) moves it, so an edit made since refuses the discard.
+    // `draftId` is the draft's id then: a draft another tab threw away and started again restarts its revision, but not its id, so a replacement is not deleted.
     // A draft holds at most `MAX_DRAFT_COMMENTS` comments, so a longer list is not a list of its comments.
     .input({
         commentIds: v.optional(v.array(v.string().max(MAX_LENGTH.id)).check((ids) => ids.length <= MAX_DRAFT_COMMENTS, { message: "Too many comments" })),
         confirmedBy: v.string().max(MAX_LENGTH.id),
+        draftId: v.optional(v.string().max(MAX_LENGTH.id)),
         number: v.number(),
         repository: v.string().max(MAX_LENGTH.short),
         revision: v.optional(v.number()),
@@ -371,7 +376,8 @@ export const discardReviewDraft = authMutation
         if (
             draft !== null &&
             ((confirmed !== undefined && draft.comments.some((comment) => !confirmed.has(comment.id))) ||
-                (args.revision !== undefined && draft.revision !== args.revision))
+                (args.revision !== undefined && draft.revision !== args.revision) ||
+                (args.draftId !== undefined && draft._id !== args.draftId))
         ) {
             return { status: "changed" as const };
         }

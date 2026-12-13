@@ -9536,6 +9536,10 @@ msgstr "Impossible de le confirmer. Vérifiez sur {hostLabel} avant de réessaye
 msgid "Could not confirm the change to auto-merge. Check on {hostLabel} before you try again."
 msgstr "Impossible de confirmer la modification de la fusion automatique. Vérifiez sur {hostLabel} avant de réessayer."
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Could not confirm which version of this {requestNoun} you are editing. Reload the page and try again."
+msgstr "Impossible de confirmer quelle version de ce {requestNoun} vous modifiez. Rechargez la page et réessayez."
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not connect to the server."
 msgstr "Impossible de se connecter au serveur."

@@ -81,14 +81,17 @@ const typeInto = (element: HTMLElement, value: string): void => {
 };
 
 const ADDRESS = { number: 7, repository: "octo/hello" } as const;
+/** The comparison the page shows: an edit is held to one, and refused without it. */
+const SEEN = { baseBranch: "main", baseSha: "base1", headSha: "head1" };
 const CHANGED_ON_HOST = /changed on GitHub while you were editing/;
 const SHORTENED_NOTE = /now shortens this description/;
+const HOST_ERROR_ANSWER = /The host answered host_error/;
 const UNSENT_NOTE = /The description was not saved: GitHub shortened it/;
 
 const withTitle = (title: string) => (
     <PullRequestActionsPanel
         host={{ capabilities: {} as never, label: "GitHub", maxReviewers: 15, noun: "pull request" }}
-        pull={{ address: ADDRESS as never, body: "The description", bodyTruncated: false, stale: false, state: "open", title }}
+        pull={{ address: ADDRESS as never, body: "The description", bodyTruncated: false, expected: SEEN, stale: false, state: "open", title }}
     />
 );
 
@@ -102,7 +105,7 @@ const panel = (
 ) => (
     <PullRequestActionsPanel
         host={{ capabilities: {} as never, label: "GitHub", maxReviewers, noun }}
-        pull={{ address: ADDRESS as never, body, bodyTruncated, stale, state, title: "Old title" }}
+        pull={{ address: ADDRESS as never, body, bodyTruncated, expected: SEEN, stale, state, title: "Old title" }}
     />
 );
 
@@ -119,7 +122,7 @@ const typeLogins = async (value: string) => {
 const hostPage = (title: string, body: string, bodyTruncated: boolean) => (
     <PullRequestActionsPanel
         host={{ capabilities: {} as never, label: "GitHub", maxReviewers: 15, noun: "pull request" }}
-        pull={{ address: ADDRESS as never, body, bodyTruncated, stale: false, state: "open", title }}
+        pull={{ address: ADDRESS as never, body, bodyTruncated, expected: SEEN, stale: false, state: "open", title }}
     />
 );
 
@@ -163,14 +166,14 @@ describe("PullRequestActionsPanel edit dialog", () => {
         pressButton(screen.getByRole("button", { name: "Save" }));
 
         await waitFor(() => {
-            expect(edit).toHaveBeenCalledWith({ original: { title: "Old title" }, title: "New title" });
+            expect(edit).toHaveBeenCalledWith({ expected: SEEN, original: { title: "Old title" }, title: "New title" });
         });
         expect(await screen.findByText(CHANGED_ON_HOST)).toBeTruthy();
         expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("New title");
     });
 
     it("sends the head, base branch and base commit the page shows when Save is pressed, so a push during the edit does not strand it", async () => {
-        const seen = { baseBranch: "main", baseSha: "base1", headSha: "head1" };
+        const seen = SEEN;
         const at = (expected: typeof seen) => (
             <PullRequestActionsPanel
                 host={{ capabilities: {} as never, label: "GitHub", maxReviewers: 15, noun: "pull request" }}
@@ -201,7 +204,7 @@ describe("PullRequestActionsPanel edit dialog", () => {
         pressButton(screen.getByRole("button", { name: "Save" }));
 
         await waitFor(() => {
-            expect(edit).toHaveBeenCalledWith({ body: "My description", original: { body: "The description" } });
+            expect(edit).toHaveBeenCalledWith({ body: "My description", expected: SEEN, original: { body: "The description" } });
         });
     });
 
@@ -436,11 +439,63 @@ describe("PullRequestActionsPanel edit dialog", () => {
         expect(within(screen.getByRole("dialog")).getAllByRole("alert").length).toBeGreaterThanOrEqual(2);
     });
 
+    it("describes the title and the description by the save warnings that concern them", async () => {
+        const view = renderPanel();
+
+        await typeNewTitle();
+        typeInto(screen.getByLabelText("Description"), "My description");
+        view.rerender(panel(true, "Their cut preview"));
+        pressButton(screen.getByRole("button", { name: "Keep my text" }));
+        edit.mockResolvedValueOnce({ status: "unconfirmed" });
+        pressButton(screen.getByRole("button", { name: "Save" }));
+
+        await screen.findByText(UNSENT_NOTE);
+
+        const alerts = within(screen.getByRole("dialog")).getAllByRole("alert");
+        const unsentAlert = alerts.find((alert) => alert.id.endsWith("-body-unsent")) as HTMLElement;
+        const unconfirmed = alerts.find((alert) => alert.id.endsWith("-title-unconfirmed")) as HTMLElement;
+
+        expect(unsentAlert).toBeTruthy();
+        expect(unconfirmed).toBeTruthy();
+        expect(screen.getByLabelText("Description").getAttribute("aria-describedby")).toContain(unsentAlert.id);
+        expect(screen.getByLabelText("Title").getAttribute("aria-describedby")).toContain(unconfirmed.id);
+    });
+
+    it("keeps the dialog open with the typed title and an error when the host could not be reached for a pre-check", async () => {
+        edit.mockResolvedValueOnce({ status: "host_error" });
+        renderPanel();
+
+        await typeNewTitle();
+        pressButton(screen.getByRole("button", { name: "Save" }));
+
+        expect(await screen.findAllByText(HOST_ERROR_ANSWER)).not.toHaveLength(0);
+        expect(screen.queryByText("Not confirmed")).toBeNull();
+        expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("New title");
+    });
+
+    it("refuses to save, and sends nothing, when the page names no base commit to hold the edit to", async () => {
+        render(
+            <PullRequestActionsPanel
+                host={{ capabilities: {} as never, label: "GitHub", maxReviewers: 15, noun: "pull request" }}
+                pull={{ address: ADDRESS as never, body: "The description", bodyTruncated: false, stale: false, state: "open", title: "Old title" }}
+            />,
+        );
+
+        await typeNewTitle();
+        pressButton(screen.getByRole("button", { name: "Save" }));
+
+        expect(
+            await screen.findAllByText("Could not confirm which version of this pull request you are editing. Reload the page and try again."),
+        ).not.toHaveLength(0);
+        expect(edit).not.toHaveBeenCalled();
+        expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("New title");
+    });
+
     it("keeps the typed description when the editor takes the host's newer title after keeping the description of a cut-short one", async () => {
         const cut = (title: string) => (
             <PullRequestActionsPanel
                 host={{ capabilities: {} as never, label: "GitHub", maxReviewers: 15, noun: "pull request" }}
-                pull={{ address: ADDRESS as never, body: "Their cut preview", bodyTruncated: true, stale: false, state: "open", title }}
+                pull={{ address: ADDRESS as never, body: "Their cut preview", bodyTruncated: true, expected: SEEN, stale: false, state: "open", title }}
             />
         );
         const view = render(withTitle("Old title"));

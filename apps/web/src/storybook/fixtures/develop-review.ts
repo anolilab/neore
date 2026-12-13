@@ -175,6 +175,7 @@ export const DRAFT: Draft = {
         },
     ],
     commitId: HEAD_SHA,
+    id: "draft_row_1",
     revision: 3,
     submitting: false,
     updatedAt: ago(10 * MINUTE),

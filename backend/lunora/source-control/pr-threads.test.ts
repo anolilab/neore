@@ -89,7 +89,7 @@ afterEach(() => {
 const as = (userId: string) => harness.withIdentity({ userId });
 
 const start = async (userId: string, overrides: Record<string, unknown> = {}): Promise<any> =>
-    await as(userId).action(startWorkOnPullRequest as never, { ...PULL, expected: SEEN, ...overrides } as never);
+    await as(userId).action(startWorkOnPullRequest as never, { ...PULL, confirmedBy: userId, expected: SEEN, ...overrides } as never);
 
 const listing = async (userId: string, overrides: Record<string, unknown> = {}): Promise<any[]> =>
     await as(userId).query(listForPullRequest as never, { ...PULL, ...overrides } as never);
@@ -227,6 +227,25 @@ describe("starting work on a pull request", () => {
         await start(A, { headBranch: "topic" });
 
         expect(await links()).toEqual([expect.objectContaining({ headBranch: "topic" })]);
+    });
+
+    it("refuses, and records nothing, when the final host read names no base commit", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue({ baseBranch: "main", headBranch: "topic", headSha: "head1" } as never);
+
+        await expect(start(A, { headBranch: "topic" })).rejects.toMatchObject({ code: "CONFLICT" });
+
+        vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue({ baseBranch: "main", baseSha: "", headBranch: "topic", headSha: "head1" } as never);
+
+        await expect(start(A, { headBranch: "topic" })).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await links()).toHaveLength(0);
+    });
+
+    it("creates nothing when a start confirmed by one account resumes under another", async () => {
+        const comparison = vi.mocked(DEVELOP_DRIVER.readComparison);
+
+        await expect(start(B, { confirmedBy: A })).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(comparison).not.toHaveBeenCalled();
+        expect(await links()).toHaveLength(0);
     });
 
     it("refuses a start that names no base commit", async () => {

@@ -77,7 +77,8 @@ export interface HostDriver {
      */
     createPullRequest?: (request: HostRequest, input: CreatePullRequestInput) => Promise<CreatedPullRequest>;
     /** Changes the title and/or description; a field left out stays as it is. */
-    editPullRequest: (request: HostRequest, ref: PullRequestRef, edit: PullRequestEdit) => Promise<void>;
+    /** `beforeWrite` runs after the node lookup, right before the mutation: the caller's last check, and the point from which the write may have happened. */
+    editPullRequest: (request: HostRequest, ref: PullRequestRef, edit: PullRequestEdit, beforeWrite?: () => Promise<void>) => Promise<void>;
     /**
      * The open pull request already made from `head` (a branch of `repository`), if any. Asked before a create, so a
      * create whose answer was lost and is retried records the pull request the host holds instead of opening another.

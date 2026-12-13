@@ -1846,7 +1846,7 @@ export const DESCRIPTION_CHANGED_REASON = "The description changed on the host s
 
 export const BODY_TOO_LONG_REASON = "This description is too long to edit here; edit it on the host.";
 
-const editPullRequest = async (request: HostRequest, ref: PullRequestRef, edit: PullRequestEdit): Promise<void> => {
+const editPullRequest = async (request: HostRequest, ref: PullRequestRef, edit: PullRequestEdit, beforeWrite?: () => Promise<void>): Promise<void> => {
     // The title is compared after the host's own trimming, so a stray space does not read as a change the host did not keep.
     const title = edit.title?.trim();
 
@@ -1864,6 +1864,9 @@ const editPullRequest = async (request: HostRequest, ref: PullRequestRef, edit: 
     }
 
     const pullRequestId = await pullNodeId(request, ref);
+
+    await beforeWrite?.();
+
     const data = await confirmedOrUnknown(
         async () =>
             await graphqlRequest(

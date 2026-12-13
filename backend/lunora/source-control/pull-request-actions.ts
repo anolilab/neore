@@ -95,27 +95,47 @@ export const editPullRequest = authAction
         }
 
         const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
-            // As close to the write as the host allows: a read, then the write (a change in between is the accepted residual).
-            if (args.expected !== undefined) {
-                await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
-            }
+        // Whether the mutation was about to be sent: a failure before that wrote nothing, so a 5xx from a read is a host error, not a possibly applied edit.
+        let sent = false;
+        const written = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
+            sent = false;
 
-            let bodyAtRead: string | undefined;
-
-            if (args.original !== undefined) {
-                const current = await DEVELOP_DRIVER.getPullRequest(request, args);
-
-                if (changedSinceRead(args.original, current, { body: args.body, title })) {
-                    return { changed: true };
+            // The comparison and the text the editor started from, read and checked together: true when the pull request has since moved on to a changed field.
+            const checkNow = async (): Promise<{ body: string | undefined; changed: boolean }> => {
+                if (args.expected !== undefined) {
+                    await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
                 }
 
-                // The driver reads the description once more before it writes: held to the text seen here, it refuses a description changed in between.
-                bodyAtRead = args.body !== undefined && args.original.body !== undefined ? current.body : undefined;
+                if (args.original === undefined) {
+                    return { body: undefined, changed: false };
+                }
+
+                const current = await DEVELOP_DRIVER.getPullRequest(request, args);
+
+                return {
+                    // The driver reads the description once more before it writes: held to the text seen here, it refuses a description changed in between.
+                    body: args.body !== undefined && args.original.body !== undefined ? current.body : undefined,
+                    changed: changedSinceRead(args.original, current, { body: args.body, title }),
+                };
+            };
+            const first = await checkNow();
+
+            if (first.changed) {
+                return { changed: true };
             }
 
             try {
-                await DEVELOP_DRIVER.editPullRequest(request, args, { body: args.body, bodyAtRead, title });
+                // The driver calls this after its node lookup, right before the mutation: the comparison and the text are read once more there,
+                // so only the mutation's own round trip is left open (the accepted residual).
+                await DEVELOP_DRIVER.editPullRequest(request, args, { body: args.body, bodyAtRead: first.body, title }, async () => {
+                    const latest = await checkNow();
+
+                    if (latest.changed) {
+                        throw new HostApiError("The pull request changed since it was read", 409, false, { detail: DESCRIPTION_CHANGED_REASON });
+                    }
+
+                    sent = true;
+                });
             } catch (error) {
                 if (error instanceof HostApiError && error.detail === DESCRIPTION_CHANGED_REASON) {
                     return { changed: true };
@@ -126,6 +146,7 @@ export const editPullRequest = authAction
 
             return { changed: false };
         });
+        const outcome = !sent && written.status === "unconfirmed" ? ({ status: "host_error" } as const) : written;
         const status = outcome.status === "ok" && outcome.changed ? "changed" : outcome.status;
 
         ctx.log.event("source_control.edit_pull_request", { status });

@@ -99,4 +99,72 @@ describe("an edit held to the comparison the editor saw", () => {
 
         expect(await edit({ body: "mine", original: { body: "read" }, title: undefined })).toEqual({ status: "changed" });
     });
+
+    describe("held to the host's state again right before the mutation", () => {
+        const page = (title: string) => ({ body: "", bodyTruncated: false, title }) as never;
+
+        /** A driver whose node lookup is done: it runs the caller's last check, then (only if that passed) the mutation. */
+        const driverWrites = () => {
+            const wrote = vi.fn();
+
+            vi.spyOn(DEVELOP_DRIVER, "editPullRequest").mockImplementation(async (_request, _ref, _edit, beforeWrite) => {
+                await beforeWrite?.();
+                wrote();
+            });
+
+            return wrote;
+        };
+
+        it("answers `changed`, and writes nothing, when the title changed on the host after the first read", async () => {
+            vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
+            vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValueOnce(page("Old")).mockResolvedValueOnce(page("Theirs"));
+            const wrote = driverWrites();
+
+            expect(await edit({ expected: seen, original: { title: "Old" } })).toEqual({ status: "changed" });
+            expect(wrote).not.toHaveBeenCalled();
+        });
+
+        it("is refused, and writes nothing, when the pull request was pushed after the first read", async () => {
+            vi.spyOn(DEVELOP_DRIVER, "readComparison")
+                .mockResolvedValueOnce(seen)
+                .mockResolvedValueOnce({ ...seen, headSha: "head2" });
+            vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue(page("Old"));
+            const wrote = driverWrites();
+
+            expect(await edit({ expected: seen, original: { title: "Old" } })).toMatchObject({ status: "rejected" });
+            expect(wrote).not.toHaveBeenCalled();
+        });
+
+        it("writes when both reads agree", async () => {
+            vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
+            vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue(page("Old"));
+            const wrote = driverWrites();
+
+            expect(await edit({ expected: seen, original: { title: "Old" } })).toEqual({ status: "ok" });
+            expect(wrote).toHaveBeenCalledTimes(1);
+        });
+
+        it("answers host_error, not unconfirmed, when a pre-check read fails with a server error before anything was sent", async () => {
+            const { HostApiError } = await import("./origin-fetch");
+
+            vi.spyOn(DEVELOP_DRIVER, "readComparison").mockRejectedValue(new HostApiError("bad gateway", 502));
+            const write = vi.spyOn(DEVELOP_DRIVER, "editPullRequest").mockResolvedValue();
+
+            expect(await edit({ expected: seen })).toEqual({ status: "host_error" });
+            expect(write).not.toHaveBeenCalled();
+        });
+
+        it("still answers unconfirmed when the mutation may have been sent and the answer was a server error", async () => {
+            const { HostApiError } = await import("./origin-fetch");
+
+            vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
+            vi.spyOn(DEVELOP_DRIVER, "editPullRequest").mockImplementation(async (_request, _ref, _edit, beforeWrite) => {
+                await beforeWrite?.();
+
+                throw new HostApiError("bad gateway", 502);
+            });
+
+            expect(await edit({ expected: seen })).toEqual({ status: "unconfirmed" });
+        });
+    });
 });

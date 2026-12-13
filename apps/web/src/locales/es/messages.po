@@ -9536,6 +9536,10 @@ msgstr "No se pudo confirmar. Comprueba en {hostLabel} antes de volver a intenta
 msgid "Could not confirm the change to auto-merge. Check on {hostLabel} before you try again."
 msgstr "No se pudo confirmar el cambio en la fusión automática. Comprueba en {hostLabel} antes de volver a intentarlo."
 
+#: src/features/develop/components/pull-request-edit-action.tsx
+msgid "Could not confirm which version of this {requestNoun} you are editing. Reload the page and try again."
+msgstr "No se pudo confirmar qué versión de este {requestNoun} estás editando. Recarga la página e inténtalo de nuevo."
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not connect to the server."
 msgstr "No se pudo conectar con el servidor."

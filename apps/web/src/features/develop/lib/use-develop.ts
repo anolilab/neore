@@ -1212,9 +1212,25 @@ export const useStartWorkOnPullRequest = (address: PullRequestAddress) => {
     const start = useAction(api.source_control.pr_threads.startWorkOnPullRequest);
 
     return useMutation({
-        // `expected` is the comparison the person confirmed the branches against: the backend holds a start that waited (offline) to it.
-        mutationFn: async (input: { expected: { baseBranch: string; baseSha: string; headSha: string }; headBranch: string }) =>
-            await start({ ...address, ...input }),
+        // `expected` is the comparison the person confirmed the branches against: the backend holds a start that waited (offline) to it, and to
+        // `confirmedBy`, the account that confirmed it. `stillUnder` asks whether the session still holds that account and grant: it is checked at
+        // dispatch and not sent.
+        mutationFn: async ({
+            stillUnder,
+            ...input
+        }: {
+            confirmedBy: string;
+            expected: { baseBranch: string; baseSha: string; headSha: string };
+            headBranch: string;
+            stillUnder: () => boolean;
+        }) => {
+            // The mutation may have waited (paused offline) since the click: when the session has moved to another account or its grant ended, nothing is sent.
+            if (!stillUnder()) {
+                throw new Error("The session changed since this was confirmed");
+            }
+
+            return await start({ ...address, ...input });
+        },
         // A refusal means the pull request moved on: the header is read again, so a retry names the comparison the host has now.
         onError: async () => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] }),
     });
