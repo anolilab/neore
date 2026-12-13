@@ -771,6 +771,27 @@ describe("what the repository can make the commit take", () => {
         expect(git(folder, "rev-parse", "refs/remotes/origin/feature").trim()).toBe(result.sha);
     });
 
+    it("leaves a version the person staged meanwhile in the index when the commit fails", async () => {
+        const folder = await makeRepo();
+        const hook = path.join(folder, ".git", "hooks", "pre-commit");
+
+        await writeFile(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        const staging: Git = async (args, options) => {
+            // The person stages a newer version of the file as the commit starts.
+            if (args.includes("commit")) {
+                await writeFile(path.join(folder, "a.txt"), "newer\n");
+                git(folder, "add", "a.txt");
+            }
+
+            return await runGitCommand(args, options);
+        };
+
+        await expect(commitAndPush(request(folder), staging)).rejects.toThrow(COMMIT_FAILED);
+        expect(git(folder, "show", ":a.txt")).toBe("newer\n");
+    });
+
     it("is refused when a remote is named like the address the push goes to", async () => {
         const folder = await makeRepo();
 

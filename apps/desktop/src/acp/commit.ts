@@ -668,7 +668,7 @@ const stageAndCommit = async (
     run: Run,
     folder: string,
     request: CommitRequest & { checkedHead: string },
-    unstage: (paths: ReadonlyArray<string>) => Promise<void>,
+    unstage: (paths: ReadonlyArray<string>, staged: ReadonlyMap<string, string> | undefined) => Promise<void>,
 ): Promise<string> => {
     const changes = await changedAmong(run, folder, request.paths);
 
@@ -677,11 +677,15 @@ const stageAndCommit = async (
     }
 
     let sha: string;
+    // What `add` put in the index for each path, to take out again only what is still that.
+    let staged: ReadonlyMap<string, string> | undefined;
 
     try {
         if (changes.toAdd.length > 0 && (await exitOf(run, ["add", "--", ...changes.toAdd], { untilDeadline: true })) !== 0) {
             throw new Error(STAGE_FAILED);
         }
+
+        staged = changes.toAdd.length > 0 ? await indexEntries((args) => run(args), changes.toAdd) : undefined;
 
         const before = await run(["rev-parse", "HEAD"]);
 
@@ -702,7 +706,7 @@ const stageAndCommit = async (
     } catch (error) {
         // Whatever stopped it (a refusal, a cancel, the deadline, a commit a hook changed): what `add` staged goes back, and a commit that was
         // made stays here and is not pushed. None of it was staged before, since a file staged in part is refused.
-        await unstage(changes.toAdd);
+        await unstage(changes.toAdd, staged);
 
         throw error;
     }
@@ -734,14 +738,43 @@ const requireOnlyTheseFiles = async (
     }
 };
 
-/** Takes these paths out of the index again, outside the deadline and the cancel: it runs when one of them has ended the commit. A failure changes nothing that was signed. */
-const unstagePaths = async (git: Git, where: { cwd: string; env: NodeJS.ProcessEnv }, paths: ReadonlyArray<string>): Promise<void> => {
+/** The index entry of each of these paths (`mode object stage`), by path. */
+const indexEntries = async (read: (args: ReadonlyArray<string>) => Promise<GitResult>, paths: ReadonlyArray<string>): Promise<Map<string, string>> => {
+    const listed = await read(["ls-files", "--stage", "-z", "--", ...paths]);
+    const entries = new Map<string, string>();
+
+    for (const entry of listed.stdout.split("\0")) {
+        const tab = entry.indexOf("\t");
+
+        if (tab !== -1) {
+            entries.set(entry.slice(tab + 1), entry.slice(0, tab));
+        }
+    }
+
+    return entries;
+};
+
+/**
+ * Takes these paths out of the index again, outside the deadline and the cancel: it runs when one of them has ended the commit. Only an
+ * entry that is still what `add` put there goes: one the person staged since is theirs. A failure changes nothing that was signed.
+ */
+const unstagePaths = async (
+    git: Git,
+    where: { cwd: string; env: NodeJS.ProcessEnv },
+    paths: ReadonlyArray<string>,
+    staged: ReadonlyMap<string, string> | undefined,
+): Promise<void> => {
     if (paths.length === 0) {
         return;
     }
 
     try {
-        await git([...SAFE_FLAGS, "reset", "-q", "--", ...paths], { ...where, timeoutMs: RECORD_TIMEOUT_MS });
+        const now = staged === undefined ? undefined : await indexEntries(async (args) => await git([...SAFE_FLAGS, ...args], { ...where, timeoutMs: RECORD_TIMEOUT_MS }), paths);
+        const ours = paths.filter((name) => staged === undefined || now?.get(name) === staged.get(name));
+
+        if (ours.length > 0) {
+            await git([...SAFE_FLAGS, "reset", "-q", "--", ...ours], { ...where, timeoutMs: RECORD_TIMEOUT_MS });
+        }
     } catch {
         // The files stay staged; the next commit from another chat is refused as one with other files staged, and the person is told so.
     }
@@ -791,7 +824,7 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
 
     const checkedHead = await requireOnlyThisChat(run, request.paths);
 
-    const sha = await stageAndCommit(run, folder, { ...request, checkedHead }, async (paths) => await unstagePaths(git, { cwd: folder, env }, paths));
+    const sha = await stageAndCommit(run, folder, { ...request, checkedHead }, async (paths, staged) => await unstagePaths(git, { cwd: folder, env }, paths, staged));
 
     const tracking = tracked ? await run(["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`]) : undefined;
 
