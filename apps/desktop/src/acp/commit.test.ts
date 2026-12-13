@@ -655,6 +655,19 @@ describe("what the repository can make the commit take", () => {
         expect(new Set(seen)).toStrictEqual(new Set(["1"]));
     });
 
+    it("records the push on the tracking ref itself, though that ref points at another local branch", async () => {
+        const folder = await makeRepo();
+        const other = git(folder, "rev-parse", "HEAD").trim();
+
+        git(folder, "branch", "other");
+        git(folder, "update-ref", "-d", "refs/remotes/origin/feature");
+        git(folder, "symbolic-ref", "refs/remotes/origin/feature", "refs/heads/other");
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+        await commitAndPush(request(folder), withPush({ calls: [] }));
+
+        expect(git(folder, "rev-parse", "refs/heads/other").trim()).toBe(other);
+    });
+
     it("does not record a push to a fork's address as the upstream's branch", async () => {
         const folder = await makeRepo();
 
@@ -802,6 +815,10 @@ describe(pushAddress, () => {
         }
 
         expect(pushAddress("https://gitlab.com/group/some-repo_2.x")).toBe("https://gitlab.com/group/some-repo_2.x.git");
+        const longest = "r".repeat(100);
+
+        expect(pushAddress(`https://github.com/acme/${longest}.git`)).toBe(`https://github.com/acme/${longest}.git`);
+        expect(pushAddress(`https://github.com/acme/${longest}r`)).toBeUndefined();
     });
 
     it("refuses everything else", () => {

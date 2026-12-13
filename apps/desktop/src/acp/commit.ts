@@ -225,14 +225,15 @@ export const pushAddress = (raw: string): string | undefined => {
 
     const parts = segments.at(-1) === "" ? segments.slice(0, -1) : segments;
 
-    if (parts.length !== 2 || parts.some((part) => !(SEGMENT.test(part) && !part.startsWith(".")))) {
+    if (parts.length !== 2) {
         return undefined;
     }
 
     const [owner, repo] = parts as [string, string];
+    // The name's own length is limited, not the name with its `.git`.
     const name = repo.endsWith(".git") ? repo.slice(0, -".git".length) : repo;
 
-    return name === "" || name.startsWith(".") ? undefined : `https://${host}/${owner}/${name}.git`;
+    return [owner, name].every((part) => SEGMENT.test(part) && !part.startsWith(".")) ? `https://${host}/${owner}/${name}.git` : undefined;
 };
 
 /** The settings a repository may hold: what git itself writes, and nothing that names a program or moves where git writes or pushes. */
@@ -640,7 +641,7 @@ const unstagePaths = async (git: Git, where: { cwd: string; env: NodeJS.ProcessE
 /** Records the pushed commit as the branch on the remote. After the push: no deadline and no cancel is read, and a failure changes nothing that was signed. */
 const recordPushed = async (git: Git, record: { branch: string; cwd: string; env: NodeJS.ProcessEnv; sha: string }): Promise<void> => {
     try {
-        await git([...SAFE_FLAGS, "update-ref", `refs/remotes/origin/${record.branch}`, record.sha], { cwd: record.cwd, env: record.env, timeoutMs: RECORD_TIMEOUT_MS });
+        await git([...SAFE_FLAGS, "update-ref", "--no-deref", `refs/remotes/origin/${record.branch}`, record.sha], { cwd: record.cwd, env: record.env, timeoutMs: RECORD_TIMEOUT_MS });
     } catch {
         // The next commit on the branch is refused as one that is on no remote; the person asks the agent.
     }
