@@ -138,10 +138,25 @@ export const STALL_MS = 30_000;
 const ownsPlainBuffer = (chunk: Uint8Array): chunk is Uint8Array<ArrayBuffer> => Object.prototype.toString.call(chunk.buffer) === "[object ArrayBuffer]";
 
 /** URLs being saved right now: a second click on one does not start a second transfer. */
-const savesInFlight = new Set<string>();
+/** One save of a URL: its failure callbacks, its new-tab choice, and the time its header deadline falls at (`null` waits). */
+interface InFlightSave {
+    deadlineAt: number | null;
+    failures: (() => void)[];
+    fallback: boolean;
+    /** Re-arms the header timer while the fetch awaits headers, after a joiner moves the deadline later. */
+    rearm?: () => void;
+}
+
+const savesInFlight = new Map<string, InFlightSave>();
 
 /** How `saveFromUrl` waits for the file. */
 export interface SaveOptions {
+    /**
+     * Whether a failed save opens the URL in a new tab. `false` leaves the failure to `onFailure`: a caller that tells the user
+     * the save did not happen does not want the browser's error page as well. Default `true`.
+     */
+    fallback?: boolean;
+
     /**
      * How long the response headers may take before the save gives way to the new tab; `null` waits for them. Default
      * {@link HEADERS_DEADLINE_MS}, for a save started by the click itself. A caller that awaits something first (the
@@ -209,14 +224,24 @@ const readBody = async (response: Response, controller: AbortController): Promis
     return new Blob(chunks, { type });
 };
 
-const fetchBlob = async (url: string, headersDeadlineMs: number | null): Promise<Blob | undefined> => {
+const fetchBlob = async (url: string, save: InFlightSave): Promise<Blob | undefined> => {
     const controller = new AbortController();
-    const deadline = headersDeadlineMs === null ? undefined : setTimeout(() => controller.abort(), headersDeadlineMs);
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+
+    // The header timer runs to the save's deadline, which a joining caller may move later while the headers are still awaited.
+    const arm = (): void => {
+        clearTimeout(deadline);
+        deadline = save.deadlineAt === null ? undefined : setTimeout(() => controller.abort(), Math.max(0, save.deadlineAt - Date.now()));
+    };
+
+    arm();
+    save.rearm = arm;
 
     try {
         const response = await fetch(url, { referrerPolicy: "no-referrer", signal: controller.signal });
 
         clearTimeout(deadline);
+        save.rearm = undefined;
 
         if (!response.ok) {
             await response.body?.cancel();
@@ -237,11 +262,45 @@ const fetchBlob = async (url: string, headersDeadlineMs: number | null): Promise
  * than http(s), blob or data is left alone, and so is a second save of a URL still being fetched.
  */
 export const saveFromUrl = async (url: string, filename?: string, fallbackName?: string, options: SaveOptions = {}): Promise<void> => {
-    if (!isFetchable(url) || savesInFlight.has(url)) {
+    if (!isFetchable(url)) {
         return;
     }
 
-    savesInFlight.add(url);
+    // A second save of a URL still being fetched joins the first: its failure callback and its new-tab choice are kept for that
+    // one save, so neither caller is dropped silently.
+    const headersDeadlineMs = options.headersDeadlineMs === undefined ? HEADERS_DEADLINE_MS : options.headersDeadlineMs;
+    const headersDeadlineAt = headersDeadlineMs === null ? null : Date.now() + headersDeadlineMs;
+    const joined = savesInFlight.get(url);
+
+    if (joined) {
+        if (options.onFailure) {
+            joined.failures.push(options.onFailure);
+        }
+
+        // A caller that wants a new tab on failure needs it while the click's activation holds, so the shared wait is brought to its
+        // own. Only a caller that wants no tab may lengthen the shared wait, and only while no caller wants one.
+        if (options.fallback !== false) {
+            if (headersDeadlineAt !== null && (joined.deadlineAt === null || headersDeadlineAt < joined.deadlineAt)) {
+                joined.deadlineAt = headersDeadlineAt;
+                joined.rearm?.();
+            }
+        } else if (!joined.fallback && joined.deadlineAt !== null && (headersDeadlineAt === null || headersDeadlineAt > joined.deadlineAt)) {
+            joined.deadlineAt = headersDeadlineAt;
+            joined.rearm?.();
+        }
+
+        joined.fallback ||= options.fallback !== false;
+
+        return;
+    }
+
+    const entry: InFlightSave = {
+        deadlineAt: headersDeadlineAt,
+        failures: options.onFailure ? [options.onFailure] : [],
+        fallback: options.fallback !== false,
+    };
+
+    savesInFlight.set(url, entry);
 
     // Released exactly once: a retry started from `onFailure` registers the same URL again, and the `finally` below must
     // not drop that entry.
@@ -256,23 +315,25 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
     };
 
     try {
-        const blob = await fetchBlob(url, options.headersDeadlineMs === undefined ? HEADERS_DEADLINE_MS : options.headersDeadlineMs);
+        const blob = await fetchBlob(url, entry);
 
         if (!blob) {
             // Released first, so a callback that retries this URL starts a new save instead of being ignored.
             release();
 
-            // A callback that throws must not cost the reader the fallback.
-            try {
-                // Any thenable counts, from any realm: a notice that rejects is handled here, so the rejection cannot reach the app's global error handler.
-                Promise.resolve(options.onFailure?.()).catch(() => undefined);
-            } catch {
-                // Reporting is best-effort; the new tab below is the recovery.
+            // Every caller that joined this save hears of the failure. A throwing callback must not cost the others theirs, and a
+            // thenable (from any realm) that rejects is handled here, so the rejection cannot reach the app's global error handler.
+            for (const failure of entry.failures) {
+                try {
+                    Promise.resolve(failure()).catch(() => undefined);
+                } catch {
+                    // Reporting is best-effort; the new tab below is the recovery for the others.
+                }
             }
 
-            // A retry started by the callback is registered again: it takes over, and a second download from the new
-            // tab would save the file twice.
-            if (savesInFlight.has(url)) {
+            // A retry started by a callback is registered again: it takes over, and a second download from the new tab would
+            // save the file twice. A caller that does not want a new tab (`fallback: false`) gets none.
+            if (savesInFlight.has(url) || !entry.fallback) {
                 return;
             }
 

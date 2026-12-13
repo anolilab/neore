@@ -176,3 +176,16 @@ describe("ModelPicker guest banner", () => {
         expect(screen.queryByRole("link", { name: "Subscribe for $8/mo to unlock all models." })).toBeNull();
     });
 });
+
+describe("ModelPicker selection modes", () => {
+    it("offers the Parallel tab, and hides it for a caller that takes one model only", () => {
+        const view = render(<ModelPicker defaultModeFilter="text" defaultTab="all" footer={null} models={[kimi, gpt]} />);
+
+        expect(screen.getByRole("button", { name: "Parallel" })).toBeTruthy();
+
+        view.rerender(<ModelPicker defaultModeFilter="text" defaultTab="all" footer={null} models={[kimi, gpt]} singleOnly />);
+
+        expect(screen.queryByRole("button", { name: "Parallel" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Single" })).toBeNull();
+    });
+});

@@ -4,7 +4,7 @@
  * client cannot approve the host it wants events sent to.
  *
  * The table belongs to this module, so the owner's writes sit next to the other account settings. The Events code reads it
- * through `isHostApproved`, and writes nothing.
+ * through `isHostApproved`, and writes nothing. Removing a host ends the owner's subscriptions on it (`endSubscriptionsOfHost`).
  */
 import { LunoraError, v } from "lunorash/server";
 
@@ -13,6 +13,7 @@ import { internalQuery } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { hasAccountMove, isErasing } from "../lib/account-moves";
 import { onOwnShard } from "../lib/own-shard";
+import { endSubscriptionsOfHost } from "../public-api/event-webhook-end";
 import { MAX_APPROVED_HOSTS, MAX_LISTED_APPROVED_HOSTS, normalizeApprovedHost } from "../public-api/events-webhook";
 
 /** Whether `host` is on `userId`'s approved list. The only read the Events code makes of this table. */
@@ -103,8 +104,9 @@ export const addEventWebhookHost = authMutation
     });
 
 /**
- * Removes a host from the list. Idempotent. Subscriptions that already name the host are not ended here: part 2b checks the
- * list again before each delivery, so a removed host stops receiving events without a separate step.
+ * Removes a host from the list. Idempotent. The owner's subscriptions on the host are ended with it (row deleted first, queued
+ * deliveries drained by the sweep), with no `terminated` notice: the owner removed the host. The delivery check of the list still
+ * holds as a backstop.
  */
 export const removeEventWebhookHost = authMutation
     .input({ host: v.string().max(253) })
@@ -140,6 +142,10 @@ export const removeEventWebhookHost = authMutation
 
         for (const row of page) {
             await context.db.delete("eventWebhookHosts", row._id);
+        }
+
+        if (page.length > 0) {
+            await endSubscriptionsOfHost(context, context.user.userId, host, context.now);
         }
 
         context.log.event("eventWebhookHosts.remove", { removed: page.length > 0 });

@@ -6940,6 +6940,10 @@ msgstr "Sprawdzanie kodu…"
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "Sprawdzanie, czy wiadomość wysłana teraz przerwie odpowiedź, czy poczeka za nią."
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Checking which settings this skill sets."
+msgstr "Sprawdzanie, jakie ustawienia określa ta umiejętność."
+
 #: src/features/settings/components/chat/mcp/status-indicator.tsx
 msgid "Checking..."
 msgstr "Sprawdzanie..."
@@ -9334,6 +9338,14 @@ msgstr "Nie udało się zmienić, gdzie to urządzenie jest oferowane."
 msgid "Could not check"
 msgstr "Nie udało się sprawdzić"
 
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Could not check your custom endpoint, so this message did not send. Use Send next to send it on the chat's own model."
+msgstr "Nie udało się sprawdzić Twojego własnego punktu końcowego, więc ta wiadomość nie została wysłana. Użyj opcji Wyślij następną, aby wysłać ją na modelu czatu."
+
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Could not check your custom endpoint: this message was sent on the chat's own model."
+msgstr "Nie udało się sprawdzić Twojego własnego punktu końcowego: ta wiadomość została wysłana na modelu czatu."
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "Could not compact the conversation. Try again."
 msgstr "Nie udało się skompresować rozmowy. Spróbuj ponownie."
@@ -9649,6 +9661,10 @@ msgstr "Nie udało się odczytać postępu importu."
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Could not read the pasted list"
 msgstr "Nie udało się odczytać wklejonej listy"
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Could not read this skill's settings."
+msgstr "Nie udało się odczytać ustawień tej umiejętności."
 
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Could not read what blocks {name}. Try again"
@@ -12010,6 +12026,7 @@ msgid "download"
 msgstr "pobierz"
 
 #: ../../packages/ui/src/components/file-renderers/generic-file-card.tsx
+#: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: ../../packages/ui/src/components/save-file-button.tsx
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
@@ -12035,6 +12052,7 @@ msgstr "Pobierz {displayName}"
 
 #: ../../packages/ui/src/components/file-renderers/docx-preview.tsx
 #: ../../packages/ui/src/components/file-renderers/epub-preview.tsx
+#: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: ../../packages/ui/src/components/save-file-button.tsx
 msgid "Download {filename}"
 msgstr "Pobierz {filename}"
@@ -15898,6 +15916,10 @@ msgstr "Foldery"
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Follow my system (default)"
 msgstr "Zgodnie z systemem (domyślnie)"
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Follow the chat's model and the composer's search mode"
+msgstr "Użyj modelu czatu i trybu wyszukiwania z pola wiadomości"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Follow these steps to connect your {platform} account."
@@ -26725,6 +26747,10 @@ msgstr "Wybierz umiejętność do oceny."
 msgid "Pick a starting point or jump straight into chat."
 msgstr "Wybierz punkt wyjścia lub od razu przejdź do czatu."
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Pick a text model for a queued message."
+msgstr "Wybierz model tekstowy dla wiadomości w kolejce."
+
 #: src/features/settings/components/chat/thread-select.tsx
 msgid "Pick a thread"
 msgstr "Wybierz wątek"
@@ -33696,6 +33722,10 @@ msgstr "kroki"
 msgid "Steps"
 msgstr "Kroki"
 
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Still checking your custom endpoint. Your message stays here; send it again in a moment."
+msgstr "Trwa sprawdzanie Twojego własnego punktu końcowego. Wiadomość pozostaje tutaj; wyślij ją ponownie za chwilę."
+
 #: src/features/chat/loading/chat-loading-skeleton.tsx
 msgid "Still connecting to the server..."
 msgstr "Nadal łączenie z serwerem..."
@@ -37465,6 +37495,18 @@ msgstr "Ten link logowania jest niekompletny. Rozpocznij logowanie z rozszerzeni
 msgid "This skill is no longer available."
 msgstr "Ta umiejętność nie jest już dostępna."
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model and search mode."
+msgstr "Ta umiejętność ustawia model i tryb wyszukiwania."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model."
+msgstr "Ta umiejętność ustawia model."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the search mode."
+msgstr "Ta umiejętność ustawia tryb wyszukiwania."
+
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 msgid "This slug is already taken"
 msgstr "Ten slug jest już zajęty"
@@ -38432,6 +38474,7 @@ msgstr "Spróbuj zmienić wyszukiwane hasła."
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/thread/follow-up-details.tsx
+#: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
 #: src/features/develop/components/files-tab.tsx
 #: src/features/develop/components/thread-pull-requests.tsx

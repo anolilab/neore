@@ -25,6 +25,7 @@ import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction } from "../_generated/server";
 import { autoCompactBeforeReply } from "../agent/thread-compaction";
+import { compactionContextWindow } from "../agent/thread-compaction-logic";
 import { streamLogger } from "../lib/logger";
 import { notTypedMarksOfMessage, statelessPrompt } from "../lib/not-typed-text";
 import { COMPLETION_MESSAGE_IDS_MAX, SUB_AGENT_TOOL_NAME } from "../sub-agents/logic";
@@ -471,7 +472,20 @@ export const runStreamingAgent = internalAction
 
                             await chargeCompactionCall(ctx, { _id: userId, isAnonymous: flags.isAnonymous, plan: runPlan.plan, role: flags.role });
                         },
-                        contextWindow: getModelContextWindow(model),
+                        // A send's own model (a queued message's pick) does not change the chat's saved one: its run must not compact
+                        // the chat earlier than the saved model would. A bot, a switched agent, Auto or a skill name the run's model
+                        // themselves, and the thread's saved model is no measure of those.
+                        contextWindow: compactionContextWindow(
+                            getModelContextWindow(model),
+                            model === requestedModel &&
+                                liveBot === null &&
+                                !thread?.activeAgent &&
+                                !thread?.autoModel &&
+                                thread?.model !== undefined &&
+                                thread.model !== model
+                                ? getModelContextWindow(thread.model)
+                                : undefined,
+                        ),
                         organizationId,
                         // Stop and a newer run both end it, so the reply does not wait on a compaction nobody reads.
                         signal: stopping.signal,

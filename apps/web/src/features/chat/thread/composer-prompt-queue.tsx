@@ -33,6 +33,7 @@ import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sort
 import { CSS } from "@dnd-kit/utilities";
 import { Plural, useLingui } from "@lingui/react/macro";
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
+import { staticUnsupportedModels } from "@neore/ai/models";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
@@ -54,11 +55,12 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { useChatActions, useChatError, useChatIsStreaming, useChatThread } from "@/features/chat/core/context/chat-context";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import { useModelStore } from "@/features/chat/core/stores/model-store";
 import type { QueuedChatPrompt } from "@/features/chat/core/stores/prompt-queue-store";
 import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import type { HeldSend } from "@/features/chat/core/stores/queue-edit-store";
 import { selectThreadEdit, useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store";
-import type { QueuedSteer, SteerWithdrawal } from "@/features/chat/core/utils/prompt-queue";
+import type { QueuedOverrides, QueuedSteer, SteerWithdrawal } from "@/features/chat/core/utils/prompt-queue";
 import { cleanPromptText, decideAutoSend, deliveredSteerItems, takeNextToSend } from "@/features/chat/core/utils/prompt-queue";
 import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
@@ -66,6 +68,9 @@ import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
 
 import { permissionModeSaveKey, usePermissionModeSaving } from "./composer-permission-mode";
+import QueueChipOptions from "./queue-chip-options";
+import useQueuedModelChoice, { useQueuedModelChoiceState } from "./use-queued-model-choice";
+import { skillSlugOf } from "./use-queued-skill-controls";
 
 /**
  * Whether the thread's head is being edited in its chip. The drain holds its send then: the send would take the old
@@ -130,6 +135,14 @@ const releasableHeldSend = (threadId: string, hasError: boolean): HeldSend | und
  */
 const useSendQueuedPrompt = () => {
     const { sendMessage } = useChatActions();
+    const { model: chatModel, threadId } = useChatThread();
+    const canChoose = useQueuedModelChoice();
+    // Read at send time, not closed over: the send may run after an await, and Auto or a media mode may have come on since the pick was saved.
+    const canChooseRef = useRef(canChoose);
+
+    useEffect(() => {
+        canChooseRef.current = canChoose;
+    }, [canChoose]);
 
     return useCallback(
         (prompt: QueuedChatPrompt) => {
@@ -139,11 +152,28 @@ const useSendQueuedPrompt = () => {
                 useChatUIStore.setState({ attachedReferences: prompt.references });
             }
 
-            void sendMessage(prompt.text, prompt.attachments, { draftFrom: prompt.draftFrom });
+            // The model and search mode picked while editing it ride on this send only: the composer's own choice is not changed.
+            // A thread that no longer takes them (Auto on, a media mode, a bot or an agent) sends under its own rules instead.
+            // The composer's mode is read from the store now: Audio or a media mode may have come on since the last render.
+            const picks = canChooseRef.current && useModelStore.getState().getComposerMode(threadId || undefined) === "text";
+
+            const overrides: QueuedOverrides = {
+                ...(picks && prompt.model !== undefined && { model: prompt.model }),
+                // A model that cannot call tools gets none of a search mode's tools: it runs in Chat, as the editor shows. Not for
+                // a message that invokes a skill: the model that runs is the skill's, which is settled when the run resolves it.
+                ...(picks &&
+                    prompt.searchMode !== undefined && {
+                        searchMode:
+                            skillSlugOf(prompt.text) === undefined && staticUnsupportedModels.has(prompt.model ?? chatModel) ? "chat" : prompt.searchMode,
+                    }),
+            };
+
+            // Its failure is kept for the recovered draft by the send itself (`runSendMessage`).
+            void sendMessage(prompt.text, prompt.attachments, { draftFrom: prompt.draftFrom, ...overrides });
 
             useChatUIStore.setState({ attachedReferences, composerAttachments, composerDraftFrom, composerText });
         },
-        [sendMessage],
+        [chatModel, sendMessage, threadId],
     );
 };
 
@@ -160,6 +190,9 @@ const useQueueActions = () => {
     const crpc = useCRPC();
     const sendQueuedPrompt = useSendQueuedPrompt();
     const { threadId: currentThreadId } = useChatThread();
+    // A hosted custom endpoint's list that has not answered: a message with saved picks waits for it, as it may take them.
+    const choice = useQueuedModelChoiceState();
+    const choiceRef = useRef(choice);
     const { isStreaming } = useChatIsStreaming();
     const { error } = useChatError();
     const queryClient = useQueryClient();
@@ -204,6 +237,30 @@ const useQueueActions = () => {
     useEffect(() => {
         latestRef.current = { hasError: Boolean(error), isStreaming, offline, threadId: currentThreadId };
     }, [currentThreadId, error, isStreaming, offline]);
+
+    // A send that reached the endpoint guard while its list had not answered: the thread, the message held and whether Send next
+    // asked. Only that request is replayed once the list answers, and only if the same message still heads the same thread.
+    const endpointDeferredRef = useRef<{ explicit: boolean; headId: string; threadId: string } | undefined>(undefined);
+
+    useEffect(() => {
+        const was = choiceRef.current;
+
+        choiceRef.current = choice;
+
+        const deferred = endpointDeferredRef.current;
+
+        if (was !== "pending" || choice === "pending" || deferred === undefined) {
+            return;
+        }
+
+        endpointDeferredRef.current = undefined;
+
+        const head = usePromptQueueStore.getState().queues[deferred.threadId]?.items[0];
+
+        if (deferred.threadId === currentThreadId && head?.id === deferred.headId) {
+            void sendNextPromptRef.current(deferred.threadId, { explicit: deferred.explicit });
+        }
+    }, [choice, currentThreadId]);
 
     // Only the thread whose send was held, and only when it was held: never a queue another thread's send never touched.
     useEffect(
@@ -338,6 +395,40 @@ const useQueueActions = () => {
                         }
 
                         const latest = latestRef.current;
+                        const head = usePromptQueueStore.getState().queues[threadId]?.items[0];
+
+                        const hasPicks = head?.model !== undefined || head?.searchMode !== undefined;
+
+                        // Sent now it would go without its picks, which the endpoint list may still allow: it stays queued, and this
+                        // send is remembered so the list's answer can replay it.
+                        if (hasPicks && choiceRef.current === "pending") {
+                            endpointDeferredRef.current = { explicit, headId: head?.id ?? "", threadId };
+
+                            if (explicit) {
+                                showInfo(t`Still checking your custom endpoint. Your message stays here; send it again in a moment.`, {
+                                    id: "queue-endpoint-pending",
+                                });
+                            }
+
+                            return false;
+                        }
+
+                        // The list could not be read, so the picks cannot be honoured. Nothing sends by itself; Send next sends the
+                        // message on the chat's own model and says so, and the message stays queued until then.
+                        if (hasPicks && choiceRef.current === "failed") {
+                            if (!explicit) {
+                                showError(
+                                    t`Could not check your custom endpoint, so this message did not send. Use Send next to send it on the chat's own model.`,
+                                    {
+                                        id: "queue-endpoint-failed",
+                                    },
+                                );
+
+                                return false;
+                            }
+
+                            showInfo(t`Could not check your custom endpoint: this message was sent on the chat's own model.`, { id: "queue-endpoint-failed" });
+                        }
 
                         return (
                             latest.threadId === threadId &&
@@ -402,7 +493,7 @@ const useQueueActions = () => {
                 }
             }
         },
-        [deferBehindStartingSend, holdOffline, queryClient, removeRequestedMeanwhile, replayOfflineHold, sendQueuedPrompt, sendRequestedMeanwhile, withdraw],
+        [deferBehindStartingSend, holdOffline, queryClient, removeRequestedMeanwhile, replayOfflineHold, sendQueuedPrompt, sendRequestedMeanwhile, t, withdraw],
     );
 
     useEffect(() => {
@@ -493,22 +584,42 @@ const QueueChip: FC<{
     editDraft: string | undefined;
     /** Another message's editor is open: this one's Edit waits for it, so its draft is not replaced. */
     editLocked: boolean;
-    onEdit: (id: string, text: string) => void;
+    /** The model and search mode picked in this chip's open editor; undefined while the message is not being edited. */
+    editOverrides: QueuedOverrides | undefined;
+    onEdit: (id: string, text: string, overrides: QueuedOverrides) => void;
     onEditDraft: (id: string, draft: string) => void;
-    onEditStart: (id: string, text: string) => void;
+    onEditOverrides: (id: string, overrides: QueuedOverrides) => void;
+    onEditStart: (id: string, text: string, overrides: QueuedOverrides) => void;
     onEditStop: (id: string) => void;
     onMove: (id: string, step: -1 | 1) => void;
     onRemove: (id: string) => void;
     position: number;
     prompt: QueuedChatPrompt;
-}> = ({ blockedDown, blockedUp, count, editDraft, editLocked, onEdit, onEditDraft, onEditStart, onEditStop, onMove, onRemove, position, prompt }) => {
+}> = ({
+    blockedDown,
+    blockedUp,
+    count,
+    editDraft,
+    editLocked,
+    editOverrides,
+    onEdit,
+    onEditDraft,
+    onEditOverrides,
+    onEditStart,
+    onEditStop,
+    onMove,
+    onRemove,
+    position,
+    prompt,
+}) => {
     const { t } = useLingui();
     const pending = Boolean(prompt.steer?.pending);
     // A steered message keeps its place in the order the reply reads it, so it cannot be dragged, moved or edited.
     const fixed = Boolean(prompt.steer);
     const editing = editDraft !== undefined;
     const draft = editDraft ?? "";
-    const blank = cleanPromptText(draft) === "";
+    // A message with attachments is still one without text, so it can be saved with only its model or search mode changed.
+    const blank = cleanPromptText(draft) === "" && prompt.attachments.length === 0;
     const blankHintId = useId();
     const { isDragging, listeners, setActivatorNodeRef, setNodeRef, transform, transition } = useSortable({
         disabled: fixed || editing,
@@ -535,7 +646,7 @@ const QueueChip: FC<{
     }, [editing]);
 
     const startEdit = (): void => {
-        onEditStart(prompt.id, prompt.text);
+        onEditStart(prompt.id, prompt.text, { model: prompt.model, searchMode: prompt.searchMode });
     };
 
     const saveEdit = (): void => {
@@ -546,14 +657,14 @@ const QueueChip: FC<{
 
         // The stop comes first: a saved change hands the message a new id, and focus follows the id the message has then.
         onEditStop(prompt.id);
-        onEdit(prompt.id, draft);
+        onEdit(prompt.id, draft, editOverrides ?? {});
     };
 
     return (
         <li
             className={cn(
                 "bg-muted/60 flex max-w-full min-w-0 items-center gap-1.5 border py-0.5 pr-0.5 pl-2.5 text-xs",
-                editing ? "rounded-xl" : "rounded-full",
+                editing ? "flex-wrap rounded-xl" : "rounded-full",
                 isDragging && "opacity-50",
             )}
             data-queue-chip-id={prompt.id}
@@ -609,6 +720,16 @@ const QueueChip: FC<{
                 <span className="max-w-64 truncate" title={prompt.text}>
                     {preview}
                 </span>
+            )}
+            {editing && (
+                <QueueChipOptions
+                    draft={draft}
+                    model={editOverrides?.model}
+                    onChange={(overrides) => {
+                        onEditOverrides(prompt.id, overrides);
+                    }}
+                    searchMode={editOverrides?.searchMode}
+                />
             )}
             {attachmentCount > 0 && !editing && (
                 <span className="text-muted-foreground flex items-center gap-0.5">
@@ -967,9 +1088,18 @@ const ComposerPromptQueue: FC = () => {
     });
 
     const handleEditStart = useCallback(
-        (id: string, text: string) => {
+        (id: string, text: string, overrides: QueuedOverrides) => {
             if (threadId) {
-                useQueueEditStore.getState().start(threadId, id, text);
+                useQueueEditStore.getState().start(threadId, id, text, overrides);
+            }
+        },
+        [threadId],
+    );
+
+    const handleEditOverrides = useCallback(
+        (id: string, overrides: QueuedOverrides) => {
+            if (threadId) {
+                useQueueEditStore.getState().setOverrides(threadId, id, overrides);
             }
         },
         [threadId],
@@ -997,7 +1127,7 @@ const ComposerPromptQueue: FC = () => {
     );
 
     const handleEdit = useCallback(
-        (id: string, text: string) => {
+        (id: string, text: string, overrides: QueuedOverrides) => {
             if (!threadId) {
                 return;
             }
@@ -1005,7 +1135,7 @@ const ComposerPromptQueue: FC = () => {
             const store = usePromptQueueStore.getState();
             const index = (store.queues[threadId]?.items ?? []).findIndex((item) => item.id === id);
 
-            store.edit(threadId, id, text);
+            store.edit(threadId, id, text, overrides);
 
             // A changed text is a new item in the same place, with a new id: focus follows it there.
             const after = usePromptQueueStore.getState().queues[threadId]?.items[index];
@@ -1180,9 +1310,11 @@ const ComposerPromptQueue: FC = () => {
                                 count={count}
                                 editDraft={edit?.id === prompt.id ? edit.draft : undefined}
                                 editLocked={edit !== undefined && edit.id !== prompt.id}
+                                editOverrides={edit?.id === prompt.id ? { model: edit.model, searchMode: edit.searchMode } : undefined}
                                 key={prompt.id}
                                 onEdit={handleEdit}
                                 onEditDraft={handleEditDraft}
+                                onEditOverrides={handleEditOverrides}
                                 onEditStart={handleEditStart}
                                 onEditStop={handleEditStop}
                                 onMove={handleMove}
