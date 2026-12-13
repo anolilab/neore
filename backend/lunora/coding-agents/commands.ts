@@ -376,8 +376,11 @@ const LOCK_WAIT_S = 10;
  * Publishes the staged key atomically, but only while the script still waits for it. The script withdraws its
  * request under the same lock, so a key can no longer land after the wait has expired.
  */
+/** The publish command's exit when the script no longer asks for the key: nothing was delivered, and nothing is left staged. */
+export const KEY_REQUEST_GONE_EXIT = 3;
+
 export const buildKeyPublishCommand = (): string =>
-    `( flock -w ${String(LOCK_WAIT_S)} 9 || { rm -f ${AGENT_KEY_STAGE_PATH}; exit 1; }; if [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ]; then mv -f ${AGENT_KEY_STAGE_PATH} ${AGENT_KEY_PATH}; else rm -f ${AGENT_KEY_STAGE_PATH}; fi ) 9> ${KEY_LOCK_PATH}`;
+    `( flock -w ${String(LOCK_WAIT_S)} 9 || { rm -f ${AGENT_KEY_STAGE_PATH}; exit 1; }; if [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ]; then mv -f ${AGENT_KEY_STAGE_PATH} ${AGENT_KEY_PATH}; else rm -f ${AGENT_KEY_STAGE_PATH}; exit ${String(KEY_REQUEST_GONE_EXIT)}; fi ) 9> ${KEY_LOCK_PATH}`;
 
 export const RUN_SCRIPT_PATH = "/tmp/neore-run.sh";
 
@@ -711,6 +714,9 @@ export const KEY_WANTED_MARK = "key-wanted";
  * only beside the mark) or an empty line, and up to {@link READ_CHUNK_BYTES} of log from
  * byte `offset`.
  */
+/** `tr`'s argument for a newline, as the shell sees it. */
+const NEWLINE_ARG = String.raw`'\n'`;
+
 export const buildPollCommand = (offset: number): string => {
     if (!Number.isSafeInteger(offset) || offset < 0) {
         throw new Error("Invalid log offset");
@@ -720,7 +726,7 @@ export const buildPollCommand = (offset: number): string => {
     // without it, started by the earlier script, is read from the shared legacy path.
     // The approval request is read only in the same breath as the key request: the script waits for the key before it starts
     // the agent, so nothing the agent could write reaches the poll.
-    return `if [ -d ${RUN_DIR} ]; then cat ${RUN_STATUS_PATH} 2>/dev/null; else cat ${LEGACY_RUN_STATUS_PATH} 2>/dev/null; fi; echo; if [ ! -e ${RUN_STATUS_PATH} ] && [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ]; then printf ${KEY_WANTED_MARK}; echo; head -c 41 ${SETUP_UNAPPROVED_PATH} 2>/dev/null; echo; else echo; echo; fi; tail -c +${String(offset + 1)} ${RUN_LOG_PATH} 2>/dev/null | head -c ${String(READ_CHUNK_BYTES)}`;
+    return `if [ -d ${RUN_DIR} ]; then cat ${RUN_STATUS_PATH} 2>/dev/null; else cat ${LEGACY_RUN_STATUS_PATH} 2>/dev/null; fi; echo; if [ ! -e ${RUN_STATUS_PATH} ] && [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ]; then printf ${KEY_WANTED_MARK}; echo; head -n 1 ${SETUP_UNAPPROVED_PATH} 2>/dev/null | head -c 41 | tr -d ${NEWLINE_ARG}; echo; else echo; echo; fi; tail -c +${String(offset + 1)} ${RUN_LOG_PATH} 2>/dev/null | head -c ${String(READ_CHUNK_BYTES)}`;
 };
 
 /** Stage everything (the agent may also have committed) and diff against the clone's HEAD. */

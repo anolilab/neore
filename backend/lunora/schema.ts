@@ -844,6 +844,11 @@ export const schema = defineSchema({
         sandboxId: v.optional(v.string()),
         // The script id of a `.neore/setup` this run skipped because it was not approved, until the person approves it (`approveRepoSetup`).
         setupApprovalSha: v.optional(v.string()),
+        // Set by the first poll that offers the provider key, and never cleared: the approval prompt is decided by then (`claimKeyHandover`).
+        setupApprovalClosed: v.optional(v.boolean()),
+        // The backend's record of the key hand-over, kept outside the sandbox: "offering" while an offer is in flight or lost,
+        // "delivered" once the script took the key. Neither lets a later key request in the sandbox trigger another offer.
+        keyHandover: v.optional(v.union(v.literal("offering"), v.literal("delivered"))),
         // The step a `setup-failed` run stopped at and the capped, redacted end of its log, kept for "Fix setup".
         setupFailure: v.optional(v.object({ logTail: v.string(), step: v.string() })),
         // On a fix run: the failed run it repairs, so its finish notification can link where that run was started.

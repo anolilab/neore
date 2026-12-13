@@ -14,7 +14,9 @@ import {
     createRun,
     expirePullRequest,
     isPullRequestStale,
+    claimKeyHandover,
     recordPoll,
+    settleKeyHandover,
     setCodingAgentCommitIdentity,
     approveRepoSetup,
     listSetupApprovals,
@@ -412,16 +414,17 @@ describe("setup approval", () => {
         expect(await view(USER)).toMatchObject({ setupApprovalNeeded: null });
     });
 
-    const FORGED = `repository setup skipped: repository commit ${sha} is not approved to run its setup script\n`;
-
-    /** A running run, then a poll with `text` in its log and `record` as the script's control record: the stored prompt. */
-    const promptAfter = async (text: string, record?: string): Promise<string | undefined> => {
-        const runId = await harness.run(
+    const claim = async (runId: unknown, setupApprovalSha?: string) =>
+        await harness.run(async (ctx: any) => await ctx.runMutation(claimKeyHandover, { runId, ...(setupApprovalSha !== undefined && { setupApprovalSha }) }));
+    const settle = async (runId: unknown, delivered: boolean) =>
+        await harness.run(async (ctx: any) => await ctx.runMutation(settleKeyHandover, { delivered, runId }));
+    const startedRun = async (log = ""): Promise<unknown> =>
+        await harness.run(
             async (ctx: any) =>
                 await ctx.db.insert("codingAgentRuns", {
                     agent: "codex",
                     createdAt: 1,
-                    log: "",
+                    log,
                     openPr: false,
                     prompt: "p",
                     repoUrl: "https://github.com/Acme/App",
@@ -430,25 +433,82 @@ describe("setup approval", () => {
                     userId: USER,
                 }),
         );
-
-        await harness.run(
-            async (ctx: any) => await ctx.runMutation(recordPoll, { offset: 0, runId, text, ...(record !== undefined && { setupApprovalSha: record }) }),
-        );
-
-        const run = await harness.run(async (ctx: any) => await ctx.db.get("codingAgentRuns", runId));
+    const stored = async (runId: unknown): Promise<any> => await harness.run(async (ctx: any) => await ctx.db.get("codingAgentRuns", runId));
+    const approvalOf = async (runId: unknown): Promise<string | undefined> => {
+        const run = await stored(runId);
 
         return run.setupApprovalSha;
     };
+    const handoverOf = async (runId: unknown): Promise<string | undefined> => {
+        const run = await stored(runId);
 
-    it("takes the approval prompt from the script's control record only, never from the log", async () => {
-        // Installer, clone or setup output that prints the script's own line, in any amount, sets nothing.
-        expect(await promptAfter(FORGED)).toBeUndefined();
-        expect(await promptAfter(`${FORGED}$ OpenAI Codex\n${"y".repeat(100 * 1024)}\n${FORGED}`)).toBeUndefined();
-        expect(await promptAfter("npm WARN\n")).toBeUndefined();
-        // The record the poll validated and handed over does.
-        expect(await promptAfter("", sha)).toBe(sha);
-        // And what is not a commit id never does.
-        expect(await promptAfter("", "HEAD")).toBeUndefined();
+        return run.keyHandover;
+    };
+
+    it("takes the approval prompt from the backend's first claim only, never from the log", async () => {
+        const forged = `repository setup skipped: repository commit ${sha} is not approved to run its setup script\n`;
+        const withLog = await startedRun();
+
+        // Log text, in any amount, sets nothing.
+        await harness.run(
+            async (ctx: any) => await ctx.runMutation(recordPoll, { offset: 0, runId: withLog, text: `${forged}${"y".repeat(100 * 1024)}\n${forged}` }),
+        );
+
+        expect(await approvalOf(withLog)).toBeUndefined();
+
+        // The claim made before the key leaves stores the record, once, and only as a commit id.
+        const runId = await startedRun();
+
+        expect(await claim(runId, sha)).toEqual({ granted: true });
+        expect(await approvalOf(runId)).toBe(sha);
+
+        const other = await startedRun();
+
+        await claim(other, "HEAD");
+
+        expect(await approvalOf(other)).toBeUndefined();
+    });
+
+    it("keeps the approval closed and the key un-offered after the key went out, however often the agent asks again", async () => {
+        const runId = await startedRun();
+        const later = "b".repeat(40);
+
+        expect(await claim(runId)).toEqual({ granted: true });
+        await settle(runId, true);
+
+        // The agent now runs as the runner's user and writes a control file and a key request: no new approval, no new key.
+        expect(await claim(runId, later)).toEqual({ granted: false });
+        expect(await approvalOf(runId)).toBeUndefined();
+        expect(await handoverOf(runId)).toBe("delivered");
+    });
+
+    it("does not bring an answered approval prompt back when a later poll reports the same commit", async () => {
+        const runId = await startedRun();
+
+        await claim(runId, sha);
+        await settle(runId, false);
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", runId, setupSha: sha } as never);
+
+        expect(await approvalOf(runId)).toBeUndefined();
+
+        // The offer ended without delivery and may be repeated, but the prompt stays answered and closed.
+        expect(await claim(runId, sha)).toEqual({ granted: true });
+        expect(await approvalOf(runId)).toBeUndefined();
+    });
+
+    it("does not offer the key again after an offer whose answer was lost, and after a refused one it does", async () => {
+        const lost = await startedRun();
+
+        await claim(lost);
+
+        expect(await claim(lost)).toEqual({ granted: false });
+
+        const refused = await startedRun();
+
+        await claim(refused);
+        await settle(refused, false);
+
+        expect(await claim(refused)).toEqual({ granted: true });
     });
 
     it("refuses what is not a git object id or a repository", async () => {

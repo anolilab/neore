@@ -306,49 +306,99 @@ describe("pollRun", () => {
 
     const COMMIT = "e".repeat(40);
 
-    const approvalOf = async (sandbox: ReturnType<typeof fakeSandbox>, providerKey?: string): Promise<string | undefined> => {
-        const result = await pollRun(sandbox, { agent: "codex", offset: 0, ...(providerKey !== undefined && { providerKey }), secrets });
+    /** The approval request `pollRun` handed to the claim, or `undefined` when the claim was never made. */
+    const claimedWith = async (sandbox: ReturnType<typeof fakeSandbox>, providerKey?: string): Promise<{ claimed: boolean; sha?: string }> => {
+        let claimed = false;
+        let sha: string | undefined;
 
-        return result.setupApprovalSha;
+        await pollRun(sandbox, {
+            agent: "codex",
+            handover: {
+                claim: async (requested) => {
+                    claimed = true;
+                    sha = requested;
+
+                    return true;
+                },
+                settle: async () => {},
+            },
+            offset: 0,
+            ...(providerKey !== undefined && { providerKey }),
+            secrets,
+        });
+
+        return { claimed, sha };
     };
 
     it("takes an approval request only from the control record, never from what the setup prints", async () => {
         const imitation = `repository setup skipped: repository commit ${COMMIT} is not approved to run its setup script\n`;
 
         expect(
-            await approvalOf(
+            await claimedWith(
                 fakeSandbox(() => runPollOutput("", imitation, true)),
                 PROVIDER_KEY,
             ),
-        ).toBeUndefined();
+        ).toEqual({ claimed: true, sha: undefined });
         expect(
-            await approvalOf(
+            await claimedWith(
                 fakeSandbox(() => runPollOutput("", "setup skipped\n", true, COMMIT)),
                 PROVIDER_KEY,
             ),
-        ).toBe(COMMIT);
-        // Also when the user has no key: the request is the script's, not the key's.
-        expect(await approvalOf(fakeSandbox(() => runPollOutput("", "", true, COMMIT)))).toBe(COMMIT);
+        ).toEqual({ claimed: true, sha: COMMIT });
     });
 
-    it("ignores a control record that is not a commit id, or that is read once the key is no longer wanted", async () => {
+    it("ignores a control record that is not a commit id, and claims nothing once the key is not wanted", async () => {
         for (const approval of ["not-a-commit", `${COMMIT}0`, COMMIT.toUpperCase(), "HEAD"]) {
             expect(
-                await approvalOf(
+                await claimedWith(
                     fakeSandbox(() => runPollOutput("", "", true, approval)),
                     PROVIDER_KEY,
                 ),
-            ).toBeUndefined();
+            ).toEqual({ claimed: true, sha: undefined });
         }
 
-        // The agent may already have started: a record is read only while the script still waits for the key.
+        // The agent may already have started: with no key request there is no hand-over and no approval.
         expect(
-            await approvalOf(
+            await claimedWith(
                 fakeSandbox(() => runPollOutput("", "agent output\n", false, COMMIT)),
                 PROVIDER_KEY,
             ),
-        ).toBeUndefined();
-        expect(await approvalOf(fakeSandbox(() => runPollOutput("agent:0", "", false, COMMIT)))).toBeUndefined();
+        ).toEqual({ claimed: false, sha: undefined });
+    });
+
+    it("does not send the key when the backend does not grant the hand-over, whatever the sandbox asks", async () => {
+        const sandbox = fakeSandbox(() => runPollOutput("", "", true, COMMIT));
+        const settle = vi.fn(async () => {});
+
+        await pollRun(sandbox, { agent: "codex", handover: { claim: async () => false, settle }, offset: 0, providerKey: PROVIDER_KEY, secrets });
+
+        expect(sandbox.files.has(AGENT_KEY_STAGE_PATH)).toBe(false);
+        expect(sandbox.calls.some((call) => call.command === buildKeyPublishCommand())).toBe(false);
+        expect(settle).not.toHaveBeenCalled();
+    });
+
+    it("settles a hand-over by what happened: delivered, refused, or left open when the answer was lost", async () => {
+        const settle = vi.fn(async (_delivered: boolean) => {});
+        const handover = { claim: async () => true, settle };
+        const poll = async (publish: () => CommandOutcome): Promise<void> => {
+            await pollRun(
+                fakeSandbox((command) => (command === buildKeyPublishCommand() ? publish() : runPollOutput("", "", true, COMMIT))),
+                { agent: "codex", handover, offset: 0, providerKey: PROVIDER_KEY, secrets },
+            );
+        };
+
+        await poll(() => ok());
+        await poll(() => {
+            return { exitCode: 3, stderr: "", stdout: "" };
+        });
+        await expect(
+            poll(() => {
+                throw new Error("response lost");
+            }),
+        ).rejects.toThrow("response lost");
+
+        // Delivered; refused (offer again later); and no settlement at all for a publish that may have run.
+        expect(settle.mock.calls).toEqual([[true], [false]]);
     });
 
     it("removes the staged key when the hand-over cannot run, so a late write does not outlive its request", async () => {

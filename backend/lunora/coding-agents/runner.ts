@@ -215,8 +215,6 @@ export interface PollResult {
     keyRequested?: boolean;
     /** Byte offset to resume from next time. */
     offset: number;
-    /** The commit the script skipped setup for, for lack of approval: its own control record, never the log. */
-    setupApprovalSha?: string;
     /** Set once the script has written its status. */
     status?: RunStatus;
     /** Claude's final `result` text, when this chunk carried it. */
@@ -251,19 +249,48 @@ const formatClaudeChunk = (chunk: string): { summary?: string; text: string } =>
 };
 
 /**
- * Writes the key to its staging file and publishes it. A staged key outlives its request only if both steps fail, so a
- * failure of either removes it again, best effort, before the error goes on.
+ * The backend's side of the key hand-over, kept outside the sandbox. `claim` is asked once per offer, before the key
+ * leaves, with the approval request the poll read; it answers whether this poll may deliver the key, and it records that
+ * decision (and the approval request, first time only) before anything is sent. `settle` says how the offer ended.
  */
-const stageAndPublishKey = async (sandbox: Pick<SandboxHandle, "run" | "writeFile">, key: string): Promise<CommandOutcome> => {
+export interface KeyHandover {
+    claim: (setupApprovalSha: string | undefined) => Promise<boolean>;
+    settle: (delivered: boolean) => Promise<void>;
+}
+
+/**
+ * Stages the key and publishes it, and tells `handover` how it ended. A staged key outlives its request only if both steps
+ * fail, so a failure of either removes it again, best effort, before the error goes on. A publish that threw may have
+ * run, so it is not settled: the key is not offered again for that run. One that never started, or answered that it did
+ * not deliver, can be offered again. Returns what the person should see for a hand-over that did not complete.
+ */
+const deliverKey = async (sandbox: Pick<SandboxHandle, "run" | "writeFile">, key: string, handover: KeyHandover | undefined): Promise<string> => {
+    const removeStaged = async (): Promise<void> => {
+        await sandbox.run(`rm -f ${AGENT_KEY_STAGE_PATH}`, { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS }).catch(() => {});
+    };
+
     try {
         await sandbox.writeFile(AGENT_KEY_STAGE_PATH, key);
-
-        return await sandbox.run(buildKeyPublishCommand(), { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS });
     } catch (error) {
-        await sandbox.run(`rm -f ${AGENT_KEY_STAGE_PATH}`, { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS }).catch(() => {});
+        await removeStaged();
+        await handover?.settle(false);
 
         throw error;
     }
+
+    let published: CommandOutcome;
+
+    try {
+        published = await sandbox.run(buildKeyPublishCommand(), { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS });
+    } catch (error) {
+        await removeStaged();
+
+        throw error;
+    }
+
+    await handover?.settle(published.exitCode === 0);
+
+    return published.exitCode === 0 ? "" : `agent key hand-over failed (exit ${String(published.exitCode)}); trying again\n`;
 };
 
 /** The first line of `text`, and what follows it. */
@@ -285,7 +312,7 @@ const splitLine = (text: string): [string, string] => {
  */
 export const pollRun = async (
     sandbox: Pick<SandboxHandle, "run" | "writeFile">,
-    input: { agent: CodingAgentId; offset: number; providerKey?: string; secrets: ReadonlyArray<string> },
+    input: { agent: CodingAgentId; handover?: KeyHandover; offset: number; providerKey?: string; secrets: ReadonlyArray<string> },
 ): Promise<PollResult> => {
     const result = await sandbox.run(buildPollCommand(input.offset), { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS });
     const [statusLine, afterStatus] = splitLine(result.stdout);
@@ -298,13 +325,10 @@ export const pollRun = async (
     // The script's own record of why it skipped setup, valid only as a commit id, and only while it still waits for the key.
     const setupApprovalSha = keyRequested && isSetupSha(approvalLine.trim()) ? approvalLine.trim() : undefined;
 
-    if (keyRequested && input.providerKey) {
-        const published = await stageAndPublishKey(sandbox, input.providerKey);
-
-        // The next poll tries again; the person sees that and why, without any of the key.
-        if (published.exitCode !== 0) {
-            keyFailure = `agent key hand-over failed (exit ${String(published.exitCode)}); trying again\n`;
-        }
+    // The request is the sandbox's word, which the agent can repeat once it runs: the backend's own record decides whether
+    // the key may go, and the first answer closes both that and the approval prompt for good.
+    if (keyRequested && input.providerKey && (input.handover === undefined || (await input.handover.claim(setupApprovalSha)))) {
+        keyFailure = await deliverKey(sandbox, input.providerKey, input.handover);
     }
 
     const lastNewline = chunk.lastIndexOf("\n");
@@ -321,7 +345,6 @@ export const pollRun = async (
 
     return {
         offset: input.offset + utf8Length(consumed),
-        ...(setupApprovalSha !== undefined && { setupApprovalSha }),
         ...(keyRequested && { keyRequested }),
         ...(status && { status }),
         ...rendered,

@@ -213,7 +213,25 @@ export const pollCodingAgentRun = internalAction
 
         try {
             // The key goes to the sandbox only when the script asks for it, after the repository's setup script.
-            polled = await pollRun(sandbox, { agent: run.agent, offset: run.logOffset, ...(providerKey !== undefined && { providerKey }), secrets });
+            polled = await pollRun(sandbox, {
+                agent: run.agent,
+                handover: {
+                    claim: async (setupApprovalSha) => {
+                        const claimed = await ctx.runMutation(internal.coding_agents.functions.claimKeyHandover, {
+                            runId,
+                            ...(setupApprovalSha !== undefined && { setupApprovalSha }),
+                        });
+
+                        return claimed.granted;
+                    },
+                    settle: async (delivered) => {
+                        await ctx.runMutation(internal.coding_agents.functions.settleKeyHandover, { delivered, runId });
+                    },
+                },
+                offset: run.logOffset,
+                ...(providerKey !== undefined && { providerKey }),
+                secrets,
+            });
         } catch {
             // A transient read failure: try again next time; the deadline bounds it.
             await next();
@@ -246,7 +264,6 @@ export const pollCodingAgentRun = internalAction
             runId,
             ...(polled.status?.kind === "setup-failed" && { setupFailedStep: polled.status.step }),
             ...(setupFailedTail !== undefined && { setupFailedTail }),
-            ...(polled.setupApprovalSha !== undefined && { setupApprovalSha: polled.setupApprovalSha }),
             ...(polled.summary !== undefined && { summary: polled.summary }),
             text: polled.text,
         });

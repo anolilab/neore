@@ -6064,6 +6064,28 @@
           "optional": true,
           "unique": false
         },
+        "keyHandover": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"delivered\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"offering\""
+            }
+          ]
+        },
         "log": {
           "kind": "string",
           "nullable": false,
@@ -6148,6 +6170,12 @@
         },
         "sandboxId": {
           "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "setupApprovalClosed": {
+          "kind": "boolean",
           "nullable": false,
           "optional": true,
           "unique": false

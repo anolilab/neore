@@ -741,13 +741,58 @@ export const getRunForPoll = internalQuery
         };
     });
 
+/**
+ * The first poll that is about to give a run its provider key claims the hand-over here, before the key leaves. What the
+ * sandbox says (the key request, the approval record) can be written by the agent once it runs, so the backend's own record
+ * decides: approval intake closes with the first claim and never reopens (an answered prompt is not restored by a repeat
+ * poll), and the key is granted again only if the previous offer ended without delivery. `setupApprovalSha` is the commit
+ * the script's control record named, accepted only here and only as a commit id.
+ */
+export const claimKeyHandover = internalMutation
+    .input({ runId: v.id("codingAgentRuns"), setupApprovalSha: v.optional(v.string()) })
+    .output(v.object({ granted: v.boolean() }))
+    .mutation(async ({ args, ctx }) => {
+        const run = await ctx.db.get("codingAgentRuns", args.runId);
+
+        if (!run || run.status !== "running") {
+            return { granted: false };
+        }
+
+        const granted = run.keyHandover === undefined;
+        const open = run.setupApprovalClosed !== true;
+
+        if (granted || open) {
+            await patchById(ctx.db, "codingAgentRuns", run._id, {
+                ...(granted && { keyHandover: "offering" as const }),
+                ...(open && {
+                    setupApprovalClosed: true,
+                    ...(args.setupApprovalSha !== undefined && isSetupSha(args.setupApprovalSha) && { setupApprovalSha: args.setupApprovalSha }),
+                }),
+            });
+        }
+
+        return { granted };
+    });
+
+/** How an offer of the key ended: delivered for good, or not delivered, which allows another offer. */
+export const settleKeyHandover = internalMutation
+    .input({ delivered: v.boolean(), runId: v.id("codingAgentRuns") })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const run = await ctx.db.get("codingAgentRuns", args.runId);
+
+        if (run?.keyHandover === "offering") {
+            await patchById(ctx.db, "codingAgentRuns", run._id, { keyHandover: args.delivered ? ("delivered" as const) : undefined });
+        }
+
+        return null;
+    });
+
 /** One poll's worth of redacted log. Answers whether the run was cancelled meanwhile. */
 export const recordPoll = internalMutation
     .input({
         offset: v.number(),
         runId: v.id("codingAgentRuns"),
-        // The commit the script's control record says it skipped for lack of approval (`SETUP_UNAPPROVED_PATH`), from the poll.
-        setupApprovalSha: v.optional(v.string()),
         // The poll that saw `setup-failed:<step>`: the end of the log is kept with the step, for "Fix setup".
         setupFailedStep: v.optional(v.string()),
         // That log's end, read from the sandbox itself: the poll's own chunk may stop short of it (see `readSetupLogTail`).
@@ -773,9 +818,6 @@ export const recordPoll = internalMutation
                     step: args.setupFailedStep.slice(0, SETUP_STEP_MAX),
                 },
             }),
-            ...(args.setupApprovalSha !== undefined &&
-                run.setupApprovalSha === undefined &&
-                isSetupSha(args.setupApprovalSha) && { setupApprovalSha: args.setupApprovalSha }),
             logOffset: args.offset,
             ...(args.summary !== undefined && { summary: args.summary.slice(0, 20_000) }),
             updatedAt: ctx.now,
