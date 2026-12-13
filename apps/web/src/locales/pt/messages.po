@@ -2401,6 +2401,10 @@ msgstr "Um breve resumo toda manhã do que terminou, do que está em execução 
 msgid "A skill is a reusable set of instructions you can run with a slash command."
 msgstr "Uma habilidade é um conjunto reutilizável de instruções que você pode executar com um comando de barra."
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "A skill may set this message's model and search mode."
+msgstr "Uma habilidade pode definir o modelo e o modo de busca desta mensagem."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "Um slot que não pode começar (ainda em execução, aguardando revisão, bloqueado) aparece na tarefa e não é executado depois."
@@ -15876,6 +15880,10 @@ msgstr "Pastas"
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Follow my system (default)"
 msgstr "Seguir o sistema (padrão)"
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Follow the chat's model and the composer's search mode"
+msgstr "Seguir o modelo do chat e o modo de busca do compositor"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Follow these steps to connect your {platform} account."

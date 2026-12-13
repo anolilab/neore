@@ -15,6 +15,7 @@
  *   already have taken it, and then it is dropped instead.
  */
 
+import { enabledModelOf } from "@neore/ai/models";
 import { stripHiddenText } from "@neore/ai/utils";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { parseNotTypedDraft } from "@neore/backend/not-typed-text";
@@ -48,11 +49,10 @@ const SEARCH_MODES: Record<SearchMode, true> = {
 
 const isSearchMode = (value: unknown): value is SearchMode => typeof value === "string" && Object.hasOwn(SEARCH_MODES, value);
 
-const MAX_MODEL_ID_LENGTH = 200;
-
+/** The editor offers enabled text models only, so a stored id that is no longer one (retired, disabled, malformed) is dropped and the send follows the chat's model. */
 const readOverrides = (model: unknown, searchMode: unknown): QueuedOverrides => {
     return {
-        ...(typeof model === "string" && model !== "" && model.length <= MAX_MODEL_ID_LENGTH && { model }),
+        ...(typeof model === "string" && enabledModelOf(model, { mode: "text" }) !== undefined && { model }),
         ...(isSearchMode(searchMode) && { searchMode }),
     };
 };
@@ -128,8 +128,9 @@ export const editQueuedPrompt = <A>(state: PromptQueueState<A>, id: string, text
     return {
         ...state,
         items: state.items.map((item) => {
-            // Text that is only hidden characters is no message: the item keeps its text rather than becoming empty.
-            if (item.id !== id || item.steer !== undefined || cleanPromptText(text) === "") {
+            // Text that is only hidden characters is no message: the item keeps its text rather than becoming empty. A message
+            // that carries attachments is still one without text, so its model and search mode can be saved.
+            if (item.id !== id || item.steer !== undefined || (cleanPromptText(text) === "" && item.attachments.length === 0)) {
                 return item;
             }
 

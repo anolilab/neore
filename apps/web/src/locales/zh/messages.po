@@ -2401,6 +2401,10 @@ msgstr "每天早上简要汇总已完成、正在运行和需要你处理的事
 msgid "A skill is a reusable set of instructions you can run with a slash command."
 msgstr "技能是一组可复用的指令，可以通过斜杠命令运行。"
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "A skill may set this message's model and search mode."
+msgstr "技能可能会设置此消息的模型和搜索模式。"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "无法开始的时段（仍在运行、等待审阅或被阻止）会显示在任务上，之后不会再补运行。"
@@ -15876,6 +15880,10 @@ msgstr "文件夹"
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Follow my system (default)"
 msgstr "跟随系统（默认）"
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Follow the chat's model and the composer's search mode"
+msgstr "跟随聊天的模型和输入框的搜索模式"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Follow these steps to connect your {platform} account."

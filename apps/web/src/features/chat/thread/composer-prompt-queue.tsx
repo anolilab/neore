@@ -33,6 +33,7 @@ import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sort
 import { CSS } from "@dnd-kit/utilities";
 import { Plural, useLingui } from "@lingui/react/macro";
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
+import { staticUnsupportedModels } from "@neore/ai/models";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
@@ -54,12 +55,14 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { useChatActions, useChatError, useChatIsStreaming, useChatThread } from "@/features/chat/core/context/chat-context";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import { useModelStore } from "@/features/chat/core/stores/model-store";
 import type { QueuedChatPrompt } from "@/features/chat/core/stores/prompt-queue-store";
 import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import type { HeldSend } from "@/features/chat/core/stores/queue-edit-store";
 import { selectThreadEdit, useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store";
 import type { QueuedOverrides, QueuedSteer, SteerWithdrawal } from "@/features/chat/core/utils/prompt-queue";
 import { cleanPromptText, decideAutoSend, deliveredSteerItems, takeNextToSend } from "@/features/chat/core/utils/prompt-queue";
+import { keepRecoveredPicks } from "@/features/chat/core/utils/recovered-queue-picks";
 import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
@@ -132,6 +135,7 @@ const releasableHeldSend = (threadId: string, hasError: boolean): HeldSend | und
  */
 const useSendQueuedPrompt = () => {
     const { sendMessage } = useChatActions();
+    const { threadId } = useChatThread();
     const canChoose = useQueuedModelChoice();
     // Read at send time, not closed over: the send may run after an await, and Auto or a media mode may have come on since the pick was saved.
     const canChooseRef = useRef(canChoose);
@@ -150,17 +154,35 @@ const useSendQueuedPrompt = () => {
 
             // The model and search mode picked while editing it ride on this send only: the composer's own choice is not changed.
             // A thread that no longer takes them (Auto on, a media mode, a bot or an agent) sends under its own rules instead.
-            const picks = canChooseRef.current;
+            // The composer's mode is read from the store now: Audio or a media mode may have come on since the last render.
+            const picks = canChooseRef.current && useModelStore.getState().getComposerMode(threadId || undefined) === "text";
 
-            void sendMessage(prompt.text, prompt.attachments, {
-                draftFrom: prompt.draftFrom,
+            const overrides: QueuedOverrides = {
                 ...(picks && prompt.model !== undefined && { model: prompt.model }),
-                ...(picks && prompt.searchMode !== undefined && { searchMode: prompt.searchMode }),
-            });
+                // A model that cannot call tools gets none of a search mode's tools: it runs in Chat, as the editor shows.
+                ...(picks &&
+                    prompt.searchMode !== undefined && {
+                        searchMode: prompt.model !== undefined && staticUnsupportedModels.has(prompt.model) ? "chat" : prompt.searchMode,
+                    }),
+            };
+
+            // The call runs synchronously, before the composer's draft is put back below; only the outcome is awaited.
+            void (async () => {
+                try {
+                    const outcome = await sendMessage(prompt.text, prompt.attachments, { draftFrom: prompt.draftFrom, ...overrides });
+
+                    // A send that did not start hands its text back to the composer: the picks wait for that draft's next send.
+                    if (outcome && !outcome.started && threadId) {
+                        keepRecoveredPicks(threadId, prompt.text, overrides);
+                    }
+                } catch {
+                    // `sendMessage` reports its own failures; there is nothing to keep for one that threw before it could.
+                }
+            })();
 
             useChatUIStore.setState({ attachedReferences, composerAttachments, composerDraftFrom, composerText });
         },
-        [sendMessage],
+        [sendMessage, threadId],
     );
 };
 
@@ -544,7 +566,8 @@ const QueueChip: FC<{
     const fixed = Boolean(prompt.steer);
     const editing = editDraft !== undefined;
     const draft = editDraft ?? "";
-    const blank = cleanPromptText(draft) === "";
+    // A message with attachments is still one without text, so it can be saved with only its model or search mode changed.
+    const blank = cleanPromptText(draft) === "" && prompt.attachments.length === 0;
     const blankHintId = useId();
     const { isDragging, listeners, setActivatorNodeRef, setNodeRef, transform, transition } = useSortable({
         disabled: fixed || editing,
@@ -648,6 +671,7 @@ const QueueChip: FC<{
             )}
             {editing && (
                 <QueueChipOptions
+                    draft={draft}
                     model={editOverrides?.model}
                     onChange={(overrides) => {
                         onEditOverrides(prompt.id, overrides);

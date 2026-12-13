@@ -2400,6 +2400,10 @@ msgstr "A short summary each morning of what finished, what is running and what 
 msgid "A skill is a reusable set of instructions you can run with a slash command."
 msgstr "A skill is a reusable set of instructions you can run with a slash command."
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "A skill may set this message's model and search mode."
+msgstr "A skill may set this message's model and search mode."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
@@ -15879,6 +15883,10 @@ msgstr "Folders"
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Follow my system (default)"
 msgstr "Follow my system (default)"
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Follow the chat's model and the composer's search mode"
+msgstr "Follow the chat's model and the composer's search mode"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Follow these steps to connect your {platform} account."

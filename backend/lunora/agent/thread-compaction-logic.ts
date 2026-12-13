@@ -100,3 +100,11 @@ export const compactThresholdTokens = (contextWindow: number, thresholdPercent: 
 
     return Math.floor((contextWindow * Math.min(thresholdPercent, AUTO_COMPACT_MAX_PERCENT)) / 100);
 };
+
+/**
+ * The window a persisted compaction is measured against. A compaction is written into the thread, so every later turn reads
+ * its summary: a one-off model (a queued message's own pick) with a smaller window must not make it fire earlier than the
+ * chat's saved model would. `savedWindow` is that model's window, given only for a run on a model the thread is not saved on.
+ */
+export const compactionContextWindow = (runWindow: number, savedWindow: number | undefined): number =>
+    savedWindow === undefined ? runWindow : Math.max(runWindow, savedWindow);

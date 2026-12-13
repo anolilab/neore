@@ -106,13 +106,19 @@ const ComposerSearchMode: FC<ComposerSearchModeProps> = ({ disabled, mode, onMod
             <DropdownMenuContent align="start" className="max-h-[400px] min-w-[240px] overflow-y-auto" sideOffset={6}>
                 <div className="text-muted-foreground px-2 py-1.5 text-xs font-semibold">{t`Choose Search Mode`}</div>
                 {enabledModes.map(({ description, icon: Icon, id, label }) => (
-                    <DropdownMenuItem className="flex flex-row gap-2.5 py-2.5" key={id} onClick={() => onModeChange(id)}>
+                    <DropdownMenuItem
+                        aria-checked={mode === id}
+                        className="flex flex-row gap-2.5 py-2.5"
+                        key={id}
+                        onClick={() => onModeChange(id)}
+                        role="menuitemradio"
+                    >
                         <Icon className="mt-0.5 size-5 shrink-0" />
                         <div className="flex grow flex-col items-start gap-0.5">
                             <span className="font-medium">{label}</span>
                             <span className="text-muted-foreground text-xs">{description}</span>
                         </div>
-                        {mode === id && <Check className="text-primary-text size-4 shrink-0" />}
+                        {mode === id && <Check aria-hidden="true" className="text-primary-text size-4 shrink-0" />}
                     </DropdownMenuItem>
                 ))}
             </DropdownMenuContent>

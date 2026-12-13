@@ -9,7 +9,9 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
-import { enabledModelOf } from "@neore/ai/models";
+import { enabledModelOf, staticUnsupportedModels } from "@neore/ai/models";
+import { Button } from "@neore/ui/components/button";
+import { RotateCcwIcon } from "lucide-react";
 import type { FC } from "react";
 
 import { ModelPickerButton } from "@/components/model-picker";
@@ -21,12 +23,17 @@ import { showError } from "@/lib/toast";
 import ComposerSearchMode from "./composer-search-mode";
 import useQueuedModelChoice from "./use-queued-model-choice";
 
+/** A message that starts with `/name` may invoke a skill, which runs on the model and search mode it names (`chat/execute.ts`) whatever was picked here. */
+const SKILL_COMMAND = /^\s*\/[\w-]+(?:\s|$)/;
+
 interface QueueChipOptionsProps extends QueuedOverrides {
+    /** The text being edited: a skill it invokes takes over the model and search mode. */
+    draft: string;
     /** Both picks replace what the edit had, so each change names the other as it stands. */
     onChange: (overrides: QueuedOverrides) => void;
 }
 
-const QueueChipOptions: FC<QueueChipOptionsProps> = ({ model, onChange, searchMode }) => {
+const QueueChipOptions: FC<QueueChipOptionsProps> = ({ draft, model, onChange, searchMode }) => {
     const { t } = useLingui();
     const { model: chatModel } = useChatThread();
     const composerSearchMode = useModelStore(selectSearchMode);
@@ -35,6 +42,13 @@ const QueueChipOptions: FC<QueueChipOptionsProps> = ({ model, onChange, searchMo
     if (!canChooseModel) {
         return null;
     }
+
+    if (SKILL_COMMAND.test(draft)) {
+        return <span className="text-muted-foreground text-[11px]">{t`A skill may set this message's model and search mode.`}</span>;
+    }
+
+    // A model that cannot call tools gets none of a search mode's tools, so Chat is the only mode it can run.
+    const withoutTools = staticUnsupportedModels.has(model ?? chatModel);
 
     return (
         <div className="flex shrink-0 items-center gap-1">
@@ -49,18 +63,35 @@ const QueueChipOptions: FC<QueueChipOptionsProps> = ({ model, onChange, searchMo
                         return;
                     }
 
-                    // The chat's own model is no override: the message goes on following it.
-                    onChange({ model: picked === chatModel ? undefined : picked, searchMode });
+                    // An explicit pick is kept even when it names the chat's model: the reset button below is what follows the chat again.
+                    onChange({ model: picked, searchMode: staticUnsupportedModels.has(picked) ? "chat" : searchMode });
                 }}
+                singleOnly
                 size="sm"
                 variant="ghost"
             />
             <ComposerSearchMode
-                mode={searchMode ?? composerSearchMode}
+                disabled={withoutTools}
+                mode={withoutTools ? "chat" : (searchMode ?? composerSearchMode)}
                 onModeChange={(picked) => {
-                    onChange({ model, searchMode: picked === composerSearchMode ? undefined : picked });
+                    onChange({ model, searchMode: picked });
                 }}
             />
+            {(model !== undefined || searchMode !== undefined) && (
+                <Button
+                    aria-label={t`Follow the chat's model and the composer's search mode`}
+                    className="size-6"
+                    onClick={() => {
+                        onChange({});
+                    }}
+                    size="icon-xs"
+                    title={t`Follow the chat's model and the composer's search mode`}
+                    type="button"
+                    variant="ghost"
+                >
+                    <RotateCcwIcon aria-hidden="true" className="size-3" />
+                </Button>
+            )}
         </div>
     );
 };

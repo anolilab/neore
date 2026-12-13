@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "../stores/chat-ui-store";
 import { useModelStore } from "../stores/model-store";
+import { keepRecoveredPicks } from "../utils/recovered-queue-picks";
 import type { SendMessageEnv } from "./send-message";
 import { runSendMessage } from "./send-message";
 
@@ -75,6 +76,9 @@ const makeEnv = (overrides: Record<string, unknown> = {}): SendMessageEnv =>
         ...overrides,
     }) as unknown as SendMessageEnv;
 
+/** The loaded chat a send runs in: a plain hosted text chat, which takes a queued message's picks. */
+const THREAD = { _id: "t-1", model: "chat/model" };
+
 const sentBody = (): Record<string, unknown> => JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as Record<string, unknown>;
 
 beforeEach(() => {
@@ -123,5 +127,51 @@ describe("runSendMessage with a queued message's own model and search mode", () 
 
         expect(fetchMock).not.toHaveBeenCalled();
         expect(sendLocalTurn).toHaveBeenCalledOnce();
+    });
+
+    it("runs the recovered draft of a queued send that failed on the picks it was queued with, once", async () => {
+        keepRecoveredPicks("t-1", "dig deeper", { model: "other/model", searchMode: "academic" });
+
+        await runSendMessage(makeEnv({ threadDataRef: { current: THREAD } }), "dig deeper");
+
+        expect(sentBody()).toMatchObject({ model: "other/model", searchMode: "academic" });
+        // Neither the composer's settings nor the next send carry them on.
+        expect(useModelStore.getState().searchMode).toBe("chat");
+
+        fetchMock.mockClear();
+        await runSendMessage(makeEnv({ threadDataRef: { current: THREAD } }), "dig deeper");
+
+        expect(sentBody()).toMatchObject({ model: "chat/model", searchMode: "chat" });
+    });
+
+    it("does not carry recovered picks into a chat that no longer takes them: Auto, or the composer in Audio", async () => {
+        keepRecoveredPicks("t-1", "dig deeper", { model: "other/model", searchMode: "academic" });
+
+        await runSendMessage(makeEnv({ threadDataRef: { current: { ...THREAD, autoModel: true } } }), "dig deeper");
+
+        expect(sentBody()).toMatchObject({ model: "chat/model", searchMode: "chat" });
+
+        fetchMock.mockClear();
+        keepRecoveredPicks("t-1", "dig deeper", { model: "other/model", searchMode: "academic" });
+        useModelStore.getState().setComposerMode("audio", "t-1");
+        await runSendMessage(makeEnv({ threadDataRef: { current: THREAD } }), "dig deeper");
+
+        expect(sentBody()).toMatchObject({ model: "chat/model", searchMode: "chat" });
+    });
+
+    it("drops the recovered picks when another text is sent, or another chat sends", async () => {
+        keepRecoveredPicks("t-1", "dig deeper", { model: "other/model" });
+
+        await runSendMessage(makeEnv(), "something else");
+
+        expect(sentBody()).toMatchObject({ model: "chat/model" });
+
+        fetchMock.mockClear();
+        await runSendMessage(makeEnv(), "something else");
+        keepRecoveredPicks("t-2", "dig deeper", { model: "other/model" });
+        fetchMock.mockClear();
+        await runSendMessage(makeEnv(), "dig deeper");
+
+        expect(sentBody()).toMatchObject({ model: "chat/model" });
     });
 });

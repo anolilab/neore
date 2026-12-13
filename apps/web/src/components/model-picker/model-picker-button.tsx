@@ -42,6 +42,8 @@ interface ModelPickerButtonProps {
     placeholder?: string;
     /** When provided (≥2 ids), renders the multi-model comparison trigger */
     selectedModelIds?: string[];
+    /** Hides the Parallel tab, for a caller that takes one model only (`onSelectMultiple` is never called). */
+    singleOnly?: boolean;
     size?: "default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg";
     /** What a form field gives its control (`FormControl`): the id its label targets and its description and error state. */
     triggerProps?: Pick<ComponentProps<"button">, "aria-describedby" | "aria-invalid" | "id">;
@@ -93,6 +95,7 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
     onSelectMultiple,
     placeholder,
     selectedModelIds,
+    singleOnly = false,
     size = "default",
     triggerProps,
     variant = "outline",
@@ -226,6 +229,7 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
                             onSelectMultiple={handleSelectMultiple}
                             onToggleFavorite={toggleFavorite}
                             panelClassName="h-[50vh]"
+                            singleOnly={singleOnly}
                         />
                     </div>
                 </DrawerContent>
@@ -245,6 +249,7 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
             onSelect={handleSelect}
             onSelectMultiple={handleSelectMultiple}
             onToggleFavorite={toggleFavorite}
+            singleOnly={singleOnly}
         />
     );
 

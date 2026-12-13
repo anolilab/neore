@@ -454,6 +454,9 @@ describe("editing a queued prompt", () => {
     });
 });
 
+/** An enabled text model of the registry: a stored model that is not one is dropped on a reload. */
+const TEXT_MODEL = "meta-llama/llama-3.1-8b-instruct";
+
 describe("editing a queued prompt's model and search mode", () => {
     const state = (): PromptQueueState<never> => {
         return { items: [item("a"), item("b")], paused: false };
@@ -466,6 +469,17 @@ describe("editing a queued prompt's model and search mode", () => {
             { attachments: [], id: "fresh", model: "other/model", text: "text a" },
         ]);
         expect(editQueuedPrompt(state(), "b", "text b", "fresh", { searchMode: "web" }).items.map((entry) => entry.id)).toStrictEqual(["a", "fresh"]);
+    });
+
+    it("saves a pick on an attachments-only message, keeping its attachments and naming a new message", () => {
+        const attachment = { fileId: "file-1" };
+        const onlyFiles: PromptQueueState<typeof attachment> = { items: [{ attachments: [attachment], id: "a", text: "" }], paused: false };
+
+        const edited = editQueuedPrompt(onlyFiles, "a", "", "fresh", { model: TEXT_MODEL });
+
+        expect(edited.items[0]).toStrictEqual({ attachments: [attachment], id: "fresh", model: TEXT_MODEL, text: "" });
+        // With neither text nor attachments there is still no message to save.
+        expect(editQueuedPrompt(state(), "a", "", "fresh", { model: TEXT_MODEL })).toStrictEqual(state());
     });
 
     it("saves the model and search mode together with a changed text", () => {
@@ -505,11 +519,11 @@ describe("editing a queued prompt's model and search mode", () => {
     });
 
     it("keeps the picks across a reload", () => {
-        const picked: PromptQueueState<never> = { items: [{ ...item("a"), model: "other/model", searchMode: "academic" }, item("b")], paused: false };
+        const picked: PromptQueueState<never> = { items: [{ ...item("a"), model: TEXT_MODEL, searchMode: "academic" }, item("b")], paused: false };
 
         const restored = restorePromptQueue(serializePromptQueue(picked));
 
-        expect(restored?.items[0]).toMatchObject({ model: "other/model", searchMode: "academic" });
+        expect(restored?.items[0]).toMatchObject({ model: TEXT_MODEL, searchMode: "academic" });
         expect(restored?.items[1]).not.toHaveProperty("model");
         expect(restored?.items[1]).not.toHaveProperty("searchMode");
     });
@@ -528,18 +542,29 @@ describe("editing a queued prompt's model and search mode", () => {
                     { id: "a", model: 7, searchMode: "everything", text: "go" },
                     { id: "b", model: "", searchMode: 3, text: "go" },
                     { id: "c", model: "m".repeat(500), searchMode: "toString", text: "go" },
+                    // Well-formed, but no model of the registry: retired or never one, and not an image model either.
+                    { id: "d", model: "retired/model", searchMode: "web", text: "go" },
+                    { id: "e", model: "with a space", searchMode: "web", text: "go" },
+                    { id: "f", model: "fal-ai/flux-schnell", searchMode: "web", text: "go" },
                 ],
             }),
         );
 
         const entries = restored?.items ?? [];
 
-        expect(entries).toHaveLength(3);
+        expect(entries).toHaveLength(6);
 
         for (const entry of entries) {
             expect(entry).not.toHaveProperty("model");
-            expect(entry).not.toHaveProperty("searchMode");
         }
+
+        // Only the invalid model is dropped: the message and a valid search mode stay.
+        expect(entries.slice(0, 3).every((entry) => !("searchMode" in entry))).toBe(true);
+        expect(entries.slice(3).map((entry) => [entry.text, entry.searchMode])).toStrictEqual([
+            ["go", "web"],
+            ["go", "web"],
+            ["go", "web"],
+        ]);
     });
 });
 

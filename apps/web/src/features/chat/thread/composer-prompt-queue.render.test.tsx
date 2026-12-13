@@ -8,6 +8,7 @@ import type { QueuedChatPrompt } from "@/features/chat/core/stores/prompt-queue-
 import { clearPromptQueues, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store";
 import { EMPTY_PROMPT_QUEUE, serializePromptQueue } from "@/features/chat/core/utils/prompt-queue";
+import { takeRecoveredPicks } from "@/features/chat/core/utils/recovered-queue-picks";
 import { clearSendStarting, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 
 import ComposerPromptQueue from "./composer-prompt-queue";
@@ -840,6 +841,35 @@ describe("composer prompt queue", () => {
         choice.allowed = false;
         fireEvent.click(screen.getByRole("button", { name: "Send next" }));
         await vi.waitFor(() => expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { draftFrom: undefined }));
+    });
+
+    it("sends a message saved on a model that cannot call tools in Chat, whatever search mode was saved with it", async () => {
+        const { enqueue, setPaused } = usePromptQueueStore.getState();
+
+        enqueue(chat.threadId, { attachments: [], model: "kimi-k2-instruct", searchMode: "web", text: "one" });
+        setPaused(chat.threadId, true);
+        render(<ComposerPromptQueue />);
+        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+
+        await vi.waitFor(() =>
+            expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { draftFrom: undefined, model: "kimi-k2-instruct", searchMode: "chat" }),
+        );
+    });
+
+    it("keeps a saved pick for the draft a send that did not start hands back, not for one that did", async () => {
+        const { enqueue, setPaused } = usePromptQueueStore.getState();
+
+        enqueue(chat.threadId, { attachments: [], text: "one" });
+        setPaused(chat.threadId, true);
+        render(<ComposerPromptQueue />);
+
+        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
+        fireEvent.click(screen.getByRole("button", { name: "Pick other" }));
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+        chat.sendMessage.mockResolvedValueOnce({ refused: false, started: false });
+        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await vi.waitFor(() => expect(takeRecoveredPicks(chat.threadId, "one")).toEqual({ model: "other/model", searchMode: "academic" }));
     });
 
     it("returns focus to the message's Edit button when its editor closes, on Escape and after a save", () => {

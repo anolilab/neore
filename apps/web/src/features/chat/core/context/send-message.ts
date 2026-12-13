@@ -36,7 +36,9 @@ import { useModelStore } from "../stores/model-store";
 import type { DraftOrigin } from "../utils/draft-origin";
 import { draftFromField } from "../utils/draft-origin";
 import { newChatTemporaryFields } from "../utils/new-chat-temporary";
+import { threadTakesQueuedPicks } from "../utils/queued-picks-eligibility";
 import type { ReadinessGate } from "../utils/readiness-gate";
+import { takeRecoveredPicks } from "../utils/recovered-queue-picks";
 import { clearSendStarting, markSendStarting } from "../utils/send-in-flight";
 import type { ChangedSettings, ChatActionBase } from "./chat-action-shared";
 import { afterLastContextReset, localModelError, toAppError, withoutMessage } from "./chat-action-shared";
@@ -251,8 +253,6 @@ const runSendMessageBody = async (
         turnRef,
     } = env;
 
-    // A queued message's own choice, when it has one; the local branch below runs on the chat's model whatever it names.
-    const model = options.model ?? chatModel;
     // The chat that sends: every write-back of this send (the draft, the settings) goes to it, whichever pane has focus by then.
     const owner = threadId || undefined;
     // Read now, before the auth wait: the wait can end after focus has moved to another pane, and this send is still this chat's.
@@ -267,6 +267,12 @@ const runSendMessageBody = async (
     const attachedReferences = guestMessageId === undefined ? useChatUIStore.getState().attachedReferences : [];
     const modelAtStart = useModelStore.getState();
     const currentMode = modelAtStart.getComposerMode(threadId || undefined);
+    // A queued message's own choice, when it has one, or the picks of a failed queued send whose draft is submitted again, if
+    // the chat still takes them (Auto, an agent or a media mode may have come on since). The local branch below runs on the
+    // chat's model whatever they name.
+    const recoveredPicks = owner !== undefined && guestMessageId === undefined ? takeRecoveredPicks(owner, text) : {};
+    const recovered = threadTakesQueuedPicks(threadDataRef.current, currentMode) ? recoveredPicks : {};
+    const model = options.model ?? recovered.model ?? chatModel;
     // The thread the composer showed when the settings were taken: a late failure must not hand them to another thread,
     // nor to another new-chat composer (which has no thread id either; this provider is gone by then).
     const consumedFromThread = modelAtStart.selectedModelThreadId;
@@ -475,7 +481,7 @@ const runSendMessageBody = async (
 
         // Get search mode and research depth from model store
         const { researchDepth } = modelAtStart;
-        const searchMode = options.searchMode ?? modelAtStart.searchMode;
+        const searchMode = options.searchMode ?? recovered.searchMode ?? modelAtStart.searchMode;
 
         const requestBody: Record<string, unknown> = {
             fileIds,
