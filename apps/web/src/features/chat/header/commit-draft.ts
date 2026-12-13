@@ -90,9 +90,9 @@ const textOf = (message: DraftMessage): string =>
         .join("\n");
 
 const JSON_FENCE = /```json/gu;
-/** The title field is one line: a line break in the agent's title becomes a space, so what is reviewed is what is sent. */
 /** The text fields show a carriage return as a line break, so what is shown is what is kept. */
 const CARRIAGE_RETURNS = /\r\n?/gu;
+/** The title field is one line: a line break in the agent's title becomes a space, so what is reviewed is what is sent. */
 const LINE_BREAKS = /[\n\r\u{2028}\u{2029}]+/gu;
 /** A reply with more fences than this is not a draft: each opening is tried against each closing, so the work is bounded. */
 const FENCES_TRIED_MAX = 20;
