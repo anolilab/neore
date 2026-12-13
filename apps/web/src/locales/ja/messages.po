@@ -42211,6 +42211,10 @@ msgstr "これらの組織の Team プランはあなたが支払っています
 msgid "You signed in with"
 msgstr "前回は"
 
+#: src/features/develop/components/review-panel.tsx
+msgid "You were signed in to another account when you confirmed this review. Nothing was posted."
+msgstr "このレビューを確定したときは別のアカウントでサインインしていました。何も投稿されていません。"
+
 #: src/features/auth/components/team/leave-team-dialog.tsx
 msgid "You will need to be added back by a team manager."
 msgstr "再参加するには、チームマネージャーに追加してもらう必要があります。"

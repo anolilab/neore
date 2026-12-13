@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ChecksTab from "./checks-tab";
 
 const { checks } = vi.hoisted(() => {
-    return { checks: { current: {} as { complete: boolean; list?: unknown[] } } };
+    return { checks: { current: {} as { complete: boolean; list?: unknown[]; pending?: boolean } } };
 });
 
 // The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
@@ -41,7 +41,7 @@ vi.mock("../lib/use-develop", () => {
                     total: checks.current.list?.length ?? 1,
                 },
                 isError: false,
-                isPending: false,
+                isPending: checks.current.pending === true,
             };
         },
     };
@@ -145,6 +145,29 @@ describe("ChecksTab copy link", () => {
 
         expect(within(first as HTMLElement).getByRole("status").textContent).toBe("");
         expect(within(second as HTMLElement).getByRole("status").textContent).toBe("Link copied");
+    });
+
+    it("hands keyboard focus to the checks panel when a refresh replaces the list that held it", () => {
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn(async () => {}) } });
+        checks.current = { complete: true, list: [run("1", "build")] };
+
+        const view = renderTab();
+        const copy = screen.getByRole("button", { name: "Copy link to build (run 1)" });
+
+        copy.focus();
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(copy);
+
+        // The new head's checks are loading: a placeholder replaces the list, and the control that held focus goes with it.
+        checks.current = { complete: true, list: [], pending: true } as never;
+        view.rerender(<ChecksTab address={{ number: 7, repository: "octo/hello" }} capabilities={{} as never} headSha={"b".repeat(40)} hostLabel="GitHub" />);
+
+        expect(screen.queryByRole("button", { name: "Copy link to build (run 1)" })).toBeNull();
+        // The panel around the list took focus: not the page.
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).not.toBe(document.body);
+        expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
     });
 
     it('names the check alone, never "run null", when its run has no id but the host gave a link', async () => {

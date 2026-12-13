@@ -152,7 +152,7 @@ export interface HostDriver {
     reviewSubmittedAt: (request: HostRequest, ref: PullRequestRef, reviewId: string) => Promise<number>;
     /**
      * Turns auto-merge on (merging `headSha` with `method` once the host's rules are met) or off. The host's enabling mutation checks only
-     * the head, so `beforeWrite` runs after the lookup the mutation needs and immediately before it (only when turning it on).
+     * the head, so `beforeWrite` runs after the lookup the mutation needs and immediately before it (turning it on or off).
      */
     setAutoMerge: (
         request: HostRequest,

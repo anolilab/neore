@@ -42211,6 +42211,10 @@ msgstr "Vous payez l'offre Team de ces organisations. Supprimer votre compte la 
 msgid "You signed in with"
 msgstr "Vous vous êtes connecté avec"
 
+#: src/features/develop/components/review-panel.tsx
+msgid "You were signed in to another account when you confirmed this review. Nothing was posted."
+msgstr "Vous étiez connecté à un autre compte lorsque vous avez confirmé cette revue. Rien n'a été publié."
+
 #: src/features/auth/components/team/leave-team-dialog.tsx
 msgid "You will need to be added back by a team manager."
 msgstr "Un responsable d’équipe devra vous ajouter à nouveau."

@@ -129,7 +129,7 @@ afterEach(() => {
 });
 
 describe("useCopyLink", () => {
-    it("starts a second copy at its own click, while the first is still writing, and leaves the latest one on the clipboard", async () => {
+    it("leaves the newest link on the clipboard when the older write is the last to settle: the newer one is written after it", async () => {
         const first = deferred();
         let clipboard = "";
         const writeText = vi
@@ -148,23 +148,21 @@ describe("useCopyLink", () => {
         fireEvent.click(screen.getByRole("button", { name: "a" }));
         fireEvent.click(screen.getByRole("button", { name: "b" }));
 
-        // No await between the clicks and this check: each write was asked for inside its own click, not after the earlier one settled.
-        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["line-a", "line-b"]);
+        // The idle clipboard was written inside the first click; the second copy waits for that write instead of racing it.
+        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["line-a"]);
 
-        await act(async () => {
-            await Promise.resolve();
-        });
-        await passFrames();
-
-        expect(clipboard).toBe("line-b");
-        expect(screen.getByRole("status").textContent).toBe("line-b");
-
-        // The earlier write settles last: it is not reported, so the mark stays on the latest copy.
+        // The earlier write settles last of all that were asked for: it is not reported, and the newer link is written after it.
         await act(async () => {
             first.resolve();
+
+            for (let tick = 0; tick < 10; tick += 1) {
+                await Promise.resolve();
+            }
         });
         await passFrames();
 
+        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["line-a", "line-b"]);
+        expect(clipboard).toBe("line-b");
         expect(screen.getByRole("status").textContent).toBe("line-b");
     });
 
@@ -208,14 +206,19 @@ describe("useCopyLink", () => {
             fireEvent.click(screen.getByRole("button", { name }));
         }
 
-        // Every write started inside its own click.
-        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["one", "two", "three"]);
+        // The first write started inside its click; of the two that waited for it, only the newest is written.
+        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["one"]);
 
         await act(async () => {
             first.resolve();
+
+            for (let tick = 0; tick < 10; tick += 1) {
+                await Promise.resolve();
+            }
         });
         await passFrames();
 
+        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["one", "three"]);
         expect(screen.getByLabelText("one").textContent).toBe("none");
         expect(screen.getByLabelText("two").textContent).toBe("none");
         expect(screen.getByLabelText("three").textContent).toBe("three");
@@ -242,13 +245,82 @@ describe("useCopyLink", () => {
         }
 
         await act(async () => {
-            await Promise.resolve();
+            for (let tick = 0; tick < 10; tick += 1) {
+                await Promise.resolve();
+            }
         });
         await passFrames();
 
         expect(screen.getByLabelText("one").textContent).toBe("none");
         expect(screen.getByLabelText("two").textContent).toBe("none");
         expect(screen.getByLabelText("three").textContent).toBe("failed");
+    });
+
+    it("does not show or announce an older copy when another control asked for a copy while its result waited for its frames", async () => {
+        const second = deferred();
+        const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValueOnce(undefined).mockReturnValueOnce(second.promise);
+
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+        render(
+            <>
+                <Control name="one" />
+                <Control name="two" />
+            </>,
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "one" }));
+        await act(async () => {
+            for (let tick = 0; tick < 10; tick += 1) {
+                await Promise.resolve();
+            }
+        });
+
+        // The write of "one" has settled and its result waits for the frames; another control's copy is asked for, and is still writing.
+        fireEvent.click(screen.getByRole("button", { name: "two" }));
+        await passFrames();
+
+        expect(screen.getByLabelText("one").textContent).toBe("none");
+        expect(screen.getByLabelText("two").textContent).toBe("none");
+
+        await act(async () => {
+            second.resolve();
+        });
+        await passFrames();
+
+        expect(screen.getByLabelText("one").textContent).toBe("none");
+        expect(screen.getByLabelText("two").textContent).toBe("two");
+    });
+
+    it("does not write a copy that was waiting for the clipboard when its view goes", async () => {
+        const first = deferred();
+        const writeText = vi
+            .fn<(text: string) => Promise<void>>()
+            .mockImplementationOnce(async () => {
+                await first.promise;
+            })
+            .mockResolvedValue(undefined);
+
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+
+        const { unmount } = render(<Harness />);
+        const { unmount: leaveOther } = render(<Control name="other" />);
+
+        fireEvent.click(screen.getByRole("button", { name: "other" }));
+        fireEvent.click(screen.getByRole("button", { name: "a" }));
+
+        // The second copy waits for the first write; its view is removed before that write ends.
+        unmount();
+
+        await act(async () => {
+            first.resolve();
+
+            for (let tick = 0; tick < 10; tick += 1) {
+                await Promise.resolve();
+            }
+        });
+
+        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["other"]);
+        leaveOther();
     });
 
     it("clears the result while a repeated copy is written, so the same result is announced again", async () => {

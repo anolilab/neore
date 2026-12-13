@@ -42214,6 +42214,10 @@ msgstr "You pay for the Team plan of these organizations. Deleting your account 
 msgid "You signed in with"
 msgstr "You signed in with"
 
+#: src/features/develop/components/review-panel.tsx
+msgid "You were signed in to another account when you confirmed this review. Nothing was posted."
+msgstr "You were signed in to another account when you confirmed this review. Nothing was posted."
+
 #: src/features/auth/components/team/leave-team-dialog.tsx
 msgid "You will need to be added back by a team manager."
 msgstr "You will need to be added back by a team manager."

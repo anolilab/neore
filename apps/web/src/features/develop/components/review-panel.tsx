@@ -12,12 +12,36 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { safeExternalUrl } from "../lib/format";
 import { VERDICT_CAPABILITIES } from "../lib/review";
+import { isSessionUnder } from "../lib/session-live";
 import type { PullRequestAddress } from "../lib/use-develop";
-import { isSessionUnder, useDevelopGrant, useDevelopUser } from "../lib/use-develop";
+import { useDevelopGrant, useDevelopUser } from "../lib/use-develop";
 import { useDraftMutations, useReviewActions, useReviewDraft } from "../lib/use-review";
 import { useReviewMessages } from "../lib/use-review-messages";
 
 type Feedback = { kind: "error"; text: string; unconfirmed?: boolean } | { kind: "success"; url: string | undefined } | { kind: "info"; text: string };
+
+/**
+ * The saves of each review draft (account, repository and pull request), one queue for all panels: a panel that is gone (the reviewer
+ * opened another pull request and came back) still has saves to run, and they must not run after a save the new panel asked for later.
+ */
+const saveQueues = new Map<string, Promise<boolean>>();
+
+const savesOf = (key: string): Promise<boolean> => saveQueues.get(key) ?? Promise.resolve(true);
+
+const queueSave = (key: string, run: () => Promise<boolean>): Promise<boolean> => {
+    const saved = savesOf(key).then(run);
+    const tail = saved.catch(() => false);
+
+    saveQueues.set(key, tail);
+    // Forgets the key once nothing is waiting behind this save, so the map does not grow with every pull request opened.
+    void tail.finally(() => {
+        if (saveQueues.get(key) === tail) {
+            saveQueues.delete(key);
+        }
+    });
+
+    return saved;
+};
 
 /**
  * The review being written: the verdict, a summary and the comments added on the diff. It lives on
@@ -57,7 +81,6 @@ const ReviewPanel = ({
     const [confirmingDiscard, setConfirmingDiscard] = useState(false);
     // Set before the summary is saved, so a second click cannot start another submit while the first is still saving.
     const [submitting, setSubmitting] = useState(false);
-    const saveQueue = useRef<Promise<boolean>>(Promise.resolve(true));
     const pendingSaves = useRef(0);
     const chosenVerdict = useRef<ReviewVerdict | null | undefined>(undefined);
     // What the page says now, for a submit that waited on saves: the `stale` it started with may be behind a refresh that began meanwhile.
@@ -71,6 +94,7 @@ const ReviewPanel = ({
     // authenticates the post, so a submit that waited on saves must not post once the panel, the account or the grant it started under is gone.
     const userId = useDevelopUser();
     const grant = useDevelopGrant(userId);
+    const queueKey = JSON.stringify([userId, address.repository, address.number]);
     const mounted = useRef(true);
     // What the panel's last render saw. Once the panel is gone it is stale, so a save that resumes then asks the session instead.
     const underNow = useRef<{ grant: typeof grant; userId: typeof userId }>({ grant, userId });
@@ -130,13 +154,9 @@ const ReviewPanel = ({
         const calledUnder = { grant, userId };
         const run = async (): Promise<boolean> => {
             // The save names only the pull request, so it lands in whichever account's draft authenticates it: one that waited in the queue
-            // while the account or its grant changed must not overwrite the new account's draft. A panel that is gone (the reviewer opened
-            // another pull request) asks the session itself: the same account and grant keeps the queued summary and verdict.
-            const stillUnder = mounted.current
-                ? underNow.current.userId === calledUnder.userId && underNow.current.grant === calledUnder.grant
-                : isSessionUnder(calledUnder.userId, calledUnder.grant);
-
-            if (!stillUnder) {
+            // while the account or its grant changed must not overwrite the new account's draft. The session is asked at each write, not the
+            // panel's last render: the same account and grant keeps a queued summary and verdict, even after the panel is gone.
+            if (!isSessionUnder(calledUnder.userId, calledUnder.grant)) {
                 return false;
             }
 
@@ -157,9 +177,7 @@ const ReviewPanel = ({
 
         pendingSaves.current += 1;
 
-        const saved = saveQueue.current.then(run);
-
-        saveQueue.current = saved.catch(() => false);
+        const saved = queueSave(queueKey, run);
 
         try {
             return await saved;
@@ -177,6 +195,14 @@ const ReviewPanel = ({
             const outcome = await actions.submit.mutateAsync({ confirmedBy, expected, grant: confirmedGrant });
 
             switch (outcome.status) {
+                case "account_changed": {
+                    setFeedback({
+                        kind: "error",
+                        text: `${t`You were signed in to another account when you confirmed this review. Nothing was posted.`} ${t`Your review is kept.`}`,
+                    });
+
+                    break;
+                }
                 case "in_progress": {
                     setFeedback({ kind: "info", text: t`This review is already being submitted, maybe from another device.` });
 
@@ -247,13 +273,17 @@ const ReviewPanel = ({
         try {
             // A verdict or summary chosen a moment ago may still be saving: the review posts what is stored, so it goes
             // first, and if it did not store, nothing is posted.
-            if (pendingSaves.current > 0 && !(await saveQueue.current)) {
+            if (pendingSaves.current > 0 && !(await savesOf(queueKey))) {
                 return;
             }
 
             // The summary typed last goes with the review even if the box never lost focus; if it is not stored, nothing is posted. When the
             // account or its grant changed while the earlier saves ran, `saveReview` does not write: it would overwrite the new account's draft.
-            if (dirty && !(await saveReview({ body: summary }))) {
+            // A draft without comments follows the head only when it is saved: one left on an earlier commit would be posted against it, so it
+            // is saved again (with the head the reviewer confirmed) even when nothing was typed. A draft with comments is pinned to its commit and warns of it.
+            const onEarlierCommit = stored !== undefined && stored !== null && stored.comments.length === 0 && stored.commitId !== headSha;
+
+            if ((dirty || onEarlierCommit) && !(await saveReview({ body: summary }))) {
                 return;
             }
 
@@ -366,7 +396,7 @@ const ReviewPanel = ({
                             onClick={async () => {
                                 try {
                                     // A summary or verdict still being saved would otherwise put the draft back after it is gone.
-                                    await saveQueue.current;
+                                    await savesOf(queueKey);
 
                                     const outcome = await mutations.discard.mutateAsync(address);
 

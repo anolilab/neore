@@ -10,7 +10,7 @@ import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { safeExternalUrl } from "../lib/format";
 import type { PullRequestAddress } from "../lib/use-develop";
@@ -36,14 +36,17 @@ interface Target {
     name: string;
 }
 
-const ChecksTab = ({
+const ChecksPanel = ({
     address,
     capabilities,
+    focusPanel,
     headSha,
     hostLabel,
 }: {
     address: PullRequestAddress;
     capabilities: HostCapabilityReportInput;
+    /** Hands keyboard focus to the panel around the list, which stays when the list is replaced. */
+    focusPanel: () => void;
     headSha: string;
     hostLabel: string;
 }) => {
@@ -176,6 +179,7 @@ const ChecksTab = ({
                                     <CopyLinkButton
                                         key={href}
                                         label={checkId === null ? t`Copy link to ${check.name}` : t`Copy link to ${check.name} (run ${check.id})`}
+                                        onFocusLost={focusPanel}
                                         url={href}
                                     />
                                 )}
@@ -218,6 +222,17 @@ const ChecksTab = ({
                 open={target !== null}
                 title={t`Re-run ${target?.name ?? ""}?`}
             />
+        </div>
+    );
+};
+
+/** The panel stays while a refresh replaces its list with a placeholder or a notice, so a copy control that held focus has somewhere to hand it to. */
+const ChecksTab = (props: Omit<Parameters<typeof ChecksPanel>[0], "focusPanel">) => {
+    const panel = useRef<HTMLDivElement>(null);
+
+    return (
+        <div ref={panel} tabIndex={-1}>
+            <ChecksPanel {...props} focusPanel={() => panel.current?.focus()} />
         </div>
     );
 };

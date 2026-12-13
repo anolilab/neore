@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { DiffSide } from "@neore/backend/source-control/types";
 import { Button } from "@neore/ui/components/button";
 import { Check, Link as LinkIcon } from "lucide-react";
+import type { RefObject } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { diffLineUrl } from "../lib/deep-links";
@@ -16,36 +17,82 @@ type ScopedOutcome = CopyOutcome & { scope: string };
 /** What a caller of {@link writeLatest} learns when its write did not fail: it wrote, or a later copy was asked for before this one settled. */
 type WriteResult = "superseded" | "written";
 
-/** Which clipboard write was asked for last, across all copy controls: only that one reports, and an older one that settles after it is superseded. */
-const clipboardWrites = { latest: 0 };
+interface WriteJob {
+    reject: (error: unknown) => void;
+    resolve: (result: WriteResult) => void;
+    ticket: number;
+    url: string;
+}
 
 /**
- * Writes an address to the clipboard, at once, inside the click that asked for it: a browser only allows a clipboard write while that click is
- * still active, so a write is never put off behind an earlier one. When copies overlap, only the latest is reported: an older one that settles
- * later is answered as superseded (it neither copied nor failed, as far as its caller can tell). The latest learns the write's own result.
+ * Which clipboard write was asked for last, across all copy controls (`latest`), whether one is under way (`busy`), and the newest one
+ * waiting for it (`queued`). Only the latest reports, and writes never overlap: the clipboard ends up holding the latest address.
  */
-const writeLatest = (url: string): Promise<WriteResult> => {
-    clipboardWrites.latest += 1;
+const clipboardWrites: { busy: boolean; latest: number; queued: WriteJob | undefined } = { busy: false, latest: 0, queued: undefined };
 
-    const mine = clipboardWrites.latest;
-    let write: Promise<void>;
+const runWrite = async (job: WriteJob): Promise<void> => {
+    clipboardWrites.busy = true;
 
     try {
-        write = navigator.clipboard.writeText(url);
+        // Asked for before the first await, so an idle clipboard is written inside the click that asked for it.
+        await navigator.clipboard.writeText(job.url);
+        job.resolve(job.ticket === clipboardWrites.latest ? "written" : "superseded");
     } catch (error) {
-        write = Promise.reject(error);
+        if (job.ticket === clipboardWrites.latest) {
+            job.reject(error);
+        } else {
+            job.resolve("superseded");
+        }
+    } finally {
+        const next = clipboardWrites.queued;
+
+        clipboardWrites.queued = undefined;
+        clipboardWrites.busy = false;
+
+        if (next !== undefined) {
+            void runWrite(next);
+        }
+    }
+};
+
+/**
+ * Writes an address to the clipboard. An idle clipboard is written at once, inside the click that asked for it (a browser only allows a
+ * write while that click is active). While a write is under way, a later copy waits for it and then writes, so an older write can never
+ * land after a newer one; of several waiting, only the newest is written. Only the latest copy is reported: an older one is answered as
+ * superseded (it neither copied nor failed, as far as its caller can tell). `ticket` names the copy, for {@link isLatestWrite}.
+ */
+const writeLatest = (url: string): { result: Promise<WriteResult>; ticket: number } => {
+    clipboardWrites.latest += 1;
+
+    const ticket = clipboardWrites.latest;
+    const result = new Promise<WriteResult>((resolve, reject) => {
+        const job = { reject, resolve, ticket, url };
+
+        clipboardWrites.queued?.resolve("superseded");
+        clipboardWrites.queued = undefined;
+
+        if (clipboardWrites.busy) {
+            clipboardWrites.queued = job;
+        } else {
+            void runWrite(job);
+        }
+    });
+
+    return { result, ticket };
+};
+
+/** Drops the copy `ticket` names if it still waits for the clipboard, answering it as superseded: its view is gone, so it must not write. */
+const dropQueuedWrite = (ticket: number): void => {
+    if (clipboardWrites.queued?.ticket !== ticket) {
+        return;
     }
 
-    return write
-        .then((): WriteResult => (mine === clipboardWrites.latest ? "written" : "superseded"))
-        .catch((error: unknown): WriteResult => {
-            if (mine === clipboardWrites.latest) {
-                throw error;
-            }
-
-            return "superseded";
-        });
+    clipboardWrites.queued.resolve("superseded");
+    clipboardWrites.queued = undefined;
 };
+
+/** Whether no copy anywhere has been asked for since the one `ticket` names. */
+const isLatestWrite = (ticket: number): boolean => ticket === clipboardWrites.latest;
 
 /**
  * Runs `callback` in the second animation frame from now, and returns a function that cancels it. The first frame renders
@@ -94,6 +141,8 @@ export const useCopyLink = (
 
     // Only the most recent copy writes the outcome: an older write that settles later must not move the mark to its line.
     const latestAttempt = useRef(0);
+    // The clipboard ticket of this hook's last copy, so a copy still waiting for the clipboard can be dropped when the view goes.
+    const lastTicket = useRef(0);
     // Cancels the result of the last copy while it waits for its frames; `undefined` when nothing waits.
     const cancelPending = useRef<(() => void) | undefined>(undefined);
 
@@ -108,6 +157,7 @@ export const useCopyLink = (
             latestAttempt.current += 1;
             cancelPending.current?.();
             cancelPending.current = undefined;
+            dropQueuedWrite(lastTicket.current);
             setOutcome(undefined);
         }
     }, [scope]);
@@ -118,6 +168,7 @@ export const useCopyLink = (
             // A copy still writing when the view goes is not the latest any more, so its result is never scheduled.
             latestAttempt.current += 1;
             cancelPending.current?.();
+            dropQueuedWrite(lastTicket.current);
         },
         [],
     );
@@ -132,16 +183,22 @@ export const useCopyLink = (
         setOutcome(undefined);
 
         const made = scopeNow.current;
+        const { result, ticket } = writeLatest(url);
+
+        lastTicket.current = ticket;
         const settle = (next: CopyOutcome) => {
             if (attempt === latestAttempt.current) {
                 cancelPending.current = afterTwoFrames(() => {
-                    setOutcome({ ...next, scope: made });
+                    // Another control's copy may have been asked for in these frames: only the latest copy anywhere is shown or announced.
+                    if (isLatestWrite(ticket)) {
+                        setOutcome({ ...next, scope: made });
+                    }
                 });
             }
         };
 
         try {
-            if ((await writeLatest(url)) === "written") {
+            if ((await result) === "written") {
                 settle({ status: "copied", url });
             }
         } catch {
@@ -150,6 +207,27 @@ export const useCopyLink = (
     }, []);
 
     return { copiedUrl: outcome?.status === "copied" ? outcome.url : undefined, copy, outcome };
+};
+
+/**
+ * Calls `onFocusLost` when the button that holds keyboard focus goes: a layout-effect cleanup of a component that is being removed
+ * runs before its DOM node is, so focus can still be handed on before the browser drops it to the page.
+ */
+const useFocusLost = (button: RefObject<HTMLButtonElement | null>, onFocusLost: (() => void) | undefined): void => {
+    const latest = useRef(onFocusLost);
+
+    useLayoutEffect(() => {
+        latest.current = onFocusLost;
+    });
+
+    useLayoutEffect(
+        () => () => {
+            if (button.current !== null && document.activeElement === button.current) {
+                latest.current?.();
+            }
+        },
+        [button],
+    );
 };
 
 /** The live region that announces the outcome of a copy; empty while there is nothing to say. */
@@ -174,8 +252,11 @@ export const CopyLinkStatus = ({ outcome }: { outcome: CopyOutcome | undefined }
  * An icon button that copies the host's own address for one item (a check run, a commit) and announces the outcome in its own
  * live region. The address is already known when it is clicked, so the write starts inside the click.
  */
-const CopyLinkButton = ({ label, url }: { label: string; url: string }) => {
+const CopyLinkButton = ({ label, onFocusLost, url }: { label: string; onFocusLost?: () => void; url: string }) => {
     const { copiedUrl, copy, outcome } = useCopyLink();
+    const button = useRef<HTMLButtonElement>(null);
+
+    useFocusLost(button, onFocusLost);
 
     return (
         <>
@@ -183,6 +264,7 @@ const CopyLinkButton = ({ label, url }: { label: string; url: string }) => {
                 aria-label={label}
                 className="size-6 shrink-0 any-pointer-coarse:size-11"
                 onClick={() => copy(url)}
+                ref={button}
                 size="icon"
                 title={label}
                 type="button"
@@ -197,26 +279,11 @@ const CopyLinkButton = ({ label, url }: { label: string; url: string }) => {
 
 const GUTTER = "flex w-6 shrink-0 items-center justify-center any-pointer-coarse:w-11";
 
-/**
- * The button of one line. When it goes while it holds keyboard focus, `onFocusLost` runs before the browser drops focus to the page:
- * a layout-effect cleanup of a component that is being removed runs before its DOM node is.
- */
+/** The button of one line. When it goes while it holds keyboard focus, `onFocusLost` runs before the browser drops focus to the page. */
 const LineCopyButton = ({ copied, label, onCopy, onFocusLost }: { copied: boolean; label: string; onCopy: () => void; onFocusLost?: () => void }) => {
     const button = useRef<HTMLButtonElement>(null);
-    const latest = useRef(onFocusLost);
 
-    useLayoutEffect(() => {
-        latest.current = onFocusLost;
-    });
-
-    useLayoutEffect(
-        () => () => {
-            if (button.current !== null && document.activeElement === button.current) {
-                latest.current?.();
-            }
-        },
-        [],
-    );
+    useFocusLost(button, onFocusLost);
 
     return (
         <Button

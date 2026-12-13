@@ -1791,10 +1791,9 @@ const setAutoMerge = async (
 
     const pullRequestId = await pullNodeId(request, ref);
 
-    // The enabling mutation checks only the head: the caller's comparison check runs after the node lookup, right before it.
-    if (enabled) {
-        await beforeWrite?.();
-    }
+    // The enabling mutation checks only the head: the caller's comparison check runs after the node lookup, right before it. For both
+    // directions the caller learns here that the lookup succeeded and the mutation is next.
+    await beforeWrite?.();
 
     const data = await graphqlRequest(
         request,

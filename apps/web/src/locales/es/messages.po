@@ -42211,6 +42211,10 @@ msgstr "Pagas el plan Team de estas organizaciones. Al eliminar tu cuenta se can
 msgid "You signed in with"
 msgstr "Iniciaste sesión con"
 
+#: src/features/develop/components/review-panel.tsx
+msgid "You were signed in to another account when you confirmed this review. Nothing was posted."
+msgstr "Habías iniciado sesión en otra cuenta cuando confirmaste esta revisión. No se publicó nada."
+
 #: src/features/auth/components/team/leave-team-dialog.tsx
 msgid "You will need to be added back by a team manager."
 msgstr "Un responsable del equipo tendrá que volver a añadirte."

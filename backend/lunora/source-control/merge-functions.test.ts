@@ -9,9 +9,11 @@ import schema from "../schema";
 import { DEVELOP_DRIVER } from "./develop-driver";
 import { HostApiError } from "./origin-fetch";
 import { mergePullRequest, setAutoMerge } from "./merge-functions";
+import { MERGE_TIME_PRECISION_MS } from "./pr-thread-links";
 
-const { sessionFrom } = vi.hoisted(() => {
+const { recorded, sessionFrom } = vi.hoisted(() => {
     return {
+        recorded: vi.fn(async () => {}),
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
             context.auth.userId ? { activeOrganization: { id: "org-1" }, id: context.auth.userId, userId: context.auth.userId } : null,
     };
@@ -34,6 +36,10 @@ vi.mock("../auth", async (importOriginal) => {
     };
 });
 
+vi.mock("./pr-merged", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("./pr-merged")>()), recordMergedPullRequest: recorded };
+});
+
 vi.mock("../connectors/lib/github-token", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../connectors/lib/github-token")>()),
@@ -50,6 +56,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    recorded.mockClear();
     harness.close();
     vi.restoreAllMocks();
 });
@@ -142,6 +149,30 @@ describe("a merge held to the comparison the reviewer confirmed", () => {
 
             expect(await merge(seen)).toEqual({ sha: null, status: "ok" });
             expect(sent).not.toHaveBeenCalled();
+        });
+
+        it("records the host's own merge time from the read that confirmed it, with no second read", async () => {
+            gate();
+
+            const reading = vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue({
+                baseBranch: "main",
+                headSha: "head1",
+                mergedAt: 1_700_000_000_000,
+                state: "merged",
+            } as never);
+
+            expect(await merge(seen)).toEqual({ sha: null, status: "ok" });
+            // The merge of another tab, long before this request: its own time, never the time of this request.
+            expect(reading).toHaveBeenCalledTimes(1);
+            expect(recorded).toHaveBeenCalledWith(expect.anything(), "user-a", ref, 1_700_000_000_000, 1_700_000_000_000 + MERGE_TIME_PRECISION_MS, true);
+        });
+
+        it("records no merge time, rather than this request's time, when the host confirms the merge without one", async () => {
+            gate();
+            vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue({ baseBranch: "main", headSha: "head1", state: "merged" } as never);
+
+            expect(await merge(seen)).toEqual({ sha: null, status: "ok" });
+            expect(recorded).not.toHaveBeenCalled();
         });
 
         it.each([
@@ -265,6 +296,15 @@ describe("auto-merge held to the comparison the reviewer confirmed", () => {
         expect(outcome).toMatchObject({ status: "rejected" });
         expect(setting).not.toHaveBeenCalled();
         expect(comparison).not.toHaveBeenCalled();
+    });
+
+    it("is a host error, with nothing sent, when the lookup before turning it off fails with a server error", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "setAutoMerge").mockImplementation(async () => {
+            // The driver's node lookup fails before it reaches the mutation, so `beforeWrite` is never called.
+            throw new HostApiError("bad gateway", 502);
+        });
+
+        expect(await autoMerge(seen, false)).toEqual({ status: "host_error" });
     });
 
     it("is still turned off after a retarget: that only stops a merge", async () => {

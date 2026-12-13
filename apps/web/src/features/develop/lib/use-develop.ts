@@ -413,8 +413,11 @@ const subscribeGrant = (listener: () => void) => {
 };
 const readGrantOf = (account: string | undefined): number => grantState.all + (account === undefined ? 0 : (grantState.byAccount.get(account) ?? 0));
 
-/** Whether the browser session still holds `account` under `grant`: for work that outlives the component that began it, which cannot ask a hook. */
-export const isSessionUnder = (account: string | undefined, grant: number): boolean => sessionAccount.current === account && readGrantOf(account) === grant;
+/** The account the last mounted Develop consumer saw: what is known when the session store itself says nothing. */
+export const lastSeenAccount = (): string | undefined => sessionAccount.current;
+
+/** Whether `account` is still under `grant`: the epoch a confirmation was made under has not moved since (a disconnect moves it). */
+export const isGrantCurrent = (account: string | undefined, grant: number): boolean => readGrantOf(account) === grant;
 
 /**
  * Which response a query holds: how many reads it has answered, and which query it is. Responses are ordered by that count, never by
@@ -561,10 +564,8 @@ const forgetDenialsOf = (account: string): void => {
 
 const bumpGrant = (remote = false, accounts?: ReadonlyArray<string>): void => {
     // Another tab ended it: what this tab cached under the grant goes too, since the denials it just forgot were what hid it. A grant
-    // that ended for named accounts leaves every other account's reads alone, and is no news here when none of them is held.
+    // that ended for named accounts leaves every other account's reads alone.
     if (remote) {
-        let held = accounts === undefined;
-
         for (const ref of watchedClients) {
             const client = ref.deref();
 
@@ -577,26 +578,12 @@ const bumpGrant = (remote = false, accounts?: ReadonlyArray<string>): void => {
             const named = accounts ?? [undefined];
 
             for (const account of named) {
-                const queryKey = account === undefined ? [DEVELOP_QUERY_ROOT] : [DEVELOP_QUERY_ROOT, account];
-
-                held ||= client.getQueryCache().findAll({ queryKey }).length > 0;
-                client.removeQueries({ queryKey });
+                client.removeQueries({ queryKey: account === undefined ? [DEVELOP_QUERY_ROOT] : [DEVELOP_QUERY_ROOT, account] });
             }
-        }
-
-        if (!held) {
-            // No query is held, but the denials are a module-level record that outlives the queries: one of the account's would be
-            // restored by a reopened view after it reconnects, and keep a kept-apart comment unsavable until a read succeeds.
-            const ended = new Set(accounts);
-
-            for (const account of ended) {
-                forgetDenialsOf(account);
-            }
-
-            return;
         }
     }
 
+    // The epoch moves whether or not this tab holds reads: a submit paused in this tab still carries the grant it was confirmed under.
     if (accounts === undefined || accounts.length === 0) {
         grantState.all += 1;
         deniedPulls.clear();

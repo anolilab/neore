@@ -530,6 +530,20 @@ describe("setAutoMerge", () => {
         expect(sent.at(-1)?.json.variables).toEqual({ pullRequestId: "PR_node" });
     });
 
+    it("tells the caller the lookup succeeded, right before the mutation, when turning it off, and sends nothing when the caller refuses", async () => {
+        const { request, sent } = graphql(() => {
+            return { data: { disablePullRequestAutoMerge: { pullRequest: { autoMergeRequest: null } } } };
+        });
+
+        await expect(
+            githubDriver.setAutoMerge(request, REF, false, "merge", SHA, async () => {
+                throw new Error("stop");
+            }),
+        ).rejects.toThrow("stop");
+
+        expect(sent).toHaveLength(1);
+    });
+
     it("does not call it done when the host answers without the state asked for", async () => {
         const { request } = graphql(() => {
             return { data: { enablePullRequestAutoMerge: { pullRequest: { autoMergeRequest: null } } } };

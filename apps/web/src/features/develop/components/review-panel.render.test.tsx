@@ -7,9 +7,11 @@ import ReviewPanel from "./review-panel";
 
 const HEAD_SHA = "a".repeat(40);
 
-const { account, setReview, submit } = vi.hoisted(() => {
+const { account, draftState, setReview, submit } = vi.hoisted(() => {
     return {
         account: { userId: "user" },
+        // The draft the panel reads: the commit it was last saved on.
+        draftState: { commitId: "a".repeat(40) },
         setReview: vi.fn(),
         submit: vi.fn(async () => {
             return { reviewUrl: "https://example.com/review/1", status: "ok" };
@@ -53,14 +55,17 @@ vi.mock("../lib/use-review", () => {
             return { submit: { isPending: false, mutateAsync: submit } };
         },
         useReviewDraft: () => {
-            return { data: { body: "Looks fine", comments: [], commitId: "a".repeat(40), submitting: false, verdict: "comment" } };
+            return { data: { body: "Looks fine", comments: [], commitId: draftState.commitId, submitting: false, verdict: "comment" } };
         },
     };
 });
 
+vi.mock("../lib/session-live", () => {
+    return { isSessionUnder: (user: string | undefined, grant: number) => user === account.userId && grant === 0 };
+});
+
 vi.mock("../lib/use-develop", () => {
     return {
-        isSessionUnder: (user: string | undefined, grant: number) => user === account.userId && grant === 0,
         useDevelopGrant: () => 0,
         useDevelopUser: () => account.userId,
     };
@@ -502,5 +507,114 @@ describe("ReviewPanel", () => {
         expect(submit).not.toHaveBeenCalled();
 
         account.userId = "user";
+    });
+
+    const panelOf = (number: number) => (
+        <ReviewPanel
+            address={{ number, repository: "octo/hello" }}
+            baseBranch="main"
+            baseSha="base1"
+            capabilities={{ groups: [] } as never}
+            headSha={HEAD_SHA}
+            hostLabel="GitHub"
+            requestNoun="pull request"
+        />
+    );
+
+    it("runs the saves of one pull request in order across panels, so the newer text is the one left when the older save answers last", async () => {
+        let answerOlder: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const older = new Promise<{ status: string }>((resolve) => {
+            answerOlder = resolve;
+        });
+
+        account.userId = "user";
+        setReview.mockReset();
+        setReview.mockImplementationOnce(async () => await older).mockResolvedValue({ status: "ok" });
+
+        // The reviewer types, leaves for another pull request while that save is out, comes back, and types again.
+        const view = render(panelOf(21));
+
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Older text" } });
+        fireEvent.blur(screen.getByRole("textbox"));
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(1);
+        });
+        view.unmount();
+
+        render(panelOf(21));
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Newer text" } });
+        fireEvent.blur(screen.getByRole("textbox"));
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        // The newer save waits for the older one: it is not sent beside it, where it could be answered first and then replaced.
+        expect(setReview).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            answerOlder({ status: "ok" });
+            await older;
+        });
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(2);
+        });
+
+        expect(setReview.mock.calls.map(([sent]) => sent.body)).toEqual(["Older text", "Newer text"]);
+    });
+
+    it("does not write a queued save when the account changed after the panel last rendered, and the panel is still mounted", async () => {
+        const { answer, unmount } = await queueSummaryBehindVerdict();
+
+        // The session moves on without this panel rendering again: its own last render still names the account it started under.
+        account.userId = "other";
+        await answer();
+
+        expect(setReview).toHaveBeenCalledTimes(1);
+
+        unmount();
+        account.userId = "user";
+    });
+
+    it("tells the reviewer in its own words, not the raw reason, when the post resumed under another account", async () => {
+        setReview.mockReset();
+        submit.mockResolvedValueOnce({ reason: "RAW ENGLISH REASON FROM THE ACTION", status: "account_changed" } as never);
+
+        const view = render(panelOf(22));
+
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed" } });
+        setReview.mockResolvedValue({ status: "ok" });
+        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toContain("You were signed in to another account when you confirmed this review. Nothing was posted.");
+        expect(alert.textContent).not.toContain("RAW ENGLISH REASON");
+
+        view.unmount();
+    });
+
+    it("saves a draft without comments on the head the reviewer confirmed before posting it, when it was left on an earlier commit", async () => {
+        setReview.mockReset();
+        setReview.mockResolvedValue({ status: "ok" });
+        submit.mockClear();
+        draftState.commitId = "b".repeat(40);
+
+        try {
+            const view = render(panelOf(23));
+
+            fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+
+            await waitFor(() => {
+                expect(submit).toHaveBeenCalledTimes(1);
+            });
+
+            // Nothing was typed, yet the draft is saved again on the head, so the host is not sent the old commit.
+            expect(setReview).toHaveBeenCalledWith(expect.objectContaining({ commitId: HEAD_SHA, number: 23 }));
+
+            view.unmount();
+        } finally {
+            draftState.commitId = "a".repeat(40);
+        }
     });
 });

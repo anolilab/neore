@@ -42211,6 +42211,10 @@ msgstr "Płacisz za plan Team tych organizacji. Usunięcie konta natychmiast go 
 msgid "You signed in with"
 msgstr "Zalogowano się przez"
 
+#: src/features/develop/components/review-panel.tsx
+msgid "You were signed in to another account when you confirmed this review. Nothing was posted."
+msgstr "Podczas potwierdzania tej recenzji byłeś zalogowany na inne konto. Nic nie zostało opublikowane."
+
 #: src/features/auth/components/team/leave-team-dialog.tsx
 msgid "You will need to be added back by a team manager."
 msgstr "Menedżer zespołu będzie musiał dodać cię ponownie."

@@ -15,10 +15,12 @@ vi.mock("@neore/backend/api", () => {
 vi.mock("@/lib/lunora/crpc", () => {
     return { useAction: (reference: string) => (reference === "submitReview" ? submitReview : setViewed), useCRPC: vi.fn() };
 });
+vi.mock("./session-live", () => {
+    return { isSessionUnder: (account: string | undefined, grant: number) => account === session.account && grant === session.grant };
+});
 vi.mock("./use-develop", () => {
     return {
         DEVELOP_QUERY_ROOT: "develop",
-        isSessionUnder: (account: string | undefined, grant: number) => account === session.account && grant === session.grant,
         useDevelopUser: () => "user",
     };
 });
@@ -92,7 +94,7 @@ describe("submit refused by the server's input check", () => {
             outcome = await view.result.current.submit.mutateAsync({ confirmedBy: "user", expected: seen, grant: 0 });
         });
 
-        expect(outcome).toMatchObject({ status: "rejected" });
+        expect(outcome).toMatchObject({ status: "account_changed" });
         expect(submitReview).not.toHaveBeenCalled();
     });
 

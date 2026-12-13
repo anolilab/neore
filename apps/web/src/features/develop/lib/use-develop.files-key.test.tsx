@@ -1675,6 +1675,24 @@ describe("usePullRequestFiles", () => {
         channel.close();
     });
 
+    it("moves the grant of an account another tab names even when this tab holds no read of it, so a paused submit sees the change", async () => {
+        const { isGrantCurrent, useDevelopGrant } = await import("./use-develop");
+        const { result } = renderHook(() => useDevelopGrant("account-no-reads"));
+        const before = result.current;
+        const other = new BroadcastChannel("neore-develop-grant");
+
+        expect(isGrantCurrent("account-no-reads", before)).toBe(true);
+
+        act(() => {
+            other.postMessage({ accounts: ["account-no-reads"], from: "another-tab" });
+        });
+        await waitFor(() => expect(result.current).toBe(before + 1));
+
+        // A submit confirmed under the earlier grant is no longer under the session's.
+        expect(isGrantCurrent("account-no-reads", before)).toBe(false);
+        other.close();
+    });
+
     it("drops what this tab keeps of the grant when another tab ends it", async () => {
         const { useDevelopGrant } = await import("./use-develop");
         const { result } = renderHook(() => useDevelopGrant());
