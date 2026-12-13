@@ -115,6 +115,9 @@ const SAFE_FLAGS = [
     // An empty value clears the push options the person's config names: one can ask a host to open a merge request.
     "-c",
     "push.pushOption=",
+    // The person's own config can turn certificate checks off: a push to a host whose identity was not checked is not made.
+    "-c",
+    "http.sslVerify=true",
     "--literal-pathspecs",
     // A replacement ref in the repository could show the checks a parent other than the one the remote has.
     "--no-replace-objects",

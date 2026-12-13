@@ -17,8 +17,8 @@ const CONTROL_IN_MESSAGE = /(?![\t\n\r])[\p{Cc}\p{Cs}]/u;
 /** Whether the computer takes the commit message: within the size in UTF-8 bytes (not the UTF-16 units `maxLength` counts) and with no refused character. */
 export const commitMessageFits = (message: string): boolean => encoder.encode(message).length <= COMMIT_MESSAGE_MAX && !CONTROL_IN_MESSAGE.test(message);
 
-const hasForbiddenCharacter = (path: string): boolean =>
-    [...path].some((character) => character <= "\u{1F}" || character === "\u{7F}" || character === ":" || character === "\\");
+/** A control character, a lone surrogate, a colon or a backslash: what the backend refuses in a path (`acp/lib/commit-input.ts`). */
+const FORBIDDEN_IN_PATH = /[\p{Cc}\p{Cs}\\:]/u;
 
 /** Whether the computer takes a path (`device-core/src/acp_commit.rs#paths`): one it refuses would fail the whole commit. */
 const isCommitPath = (path: string): boolean =>
@@ -26,7 +26,7 @@ const isCommitPath = (path: string): boolean =>
     encoder.encode(path).length <= COMMIT_PATH_BYTES_MAX &&
     !path.startsWith("/") &&
     !path.startsWith("-") &&
-    !hasForbiddenCharacter(path) &&
+    !FORBIDDEN_IN_PATH.test(path) &&
     path.split("/").every((part) => part !== "" && part !== "." && part !== ".." && part.toLowerCase() !== ".git");
 
 export interface CommitDraft {

@@ -35,7 +35,7 @@ describe(changedPathsOf, () => {
     });
 
     it("leaves out a path the computer would refuse, so one odd name does not block the commit", () => {
-        const bad = ["../x", "/abs", "-flag", "a//b", "./a", "dir/.git/config", "a:b", String.raw`a\b`, "tab\there", "x".repeat(513), ""];
+        const bad = ["../x", "/abs", "-flag", "a//b", "./a", "dir/.git/config", "a:b", String.raw`a\b`, "tab\there", "next\u{85}line", "x".repeat(513), ""];
 
         expect(
             changedPathsOf([
