@@ -372,13 +372,19 @@ export class CloneRuns {
 
     private readonly early = new Map<string, number>();
 
+    private readonly folders = new Map<string, string>();
+
     public constructor(private readonly now: () => number = Date.now) {}
 
-    /** Starts keeping a clone; its signal is aborted already when its cancel came first. */
-    public begin(callId: string): AbortSignal {
+    /** Starts keeping a clone; its signal is aborted already when its cancel came first. A run given its folder is stopped when that folder's approval goes. */
+    public begin(callId: string, folderPath?: string): AbortSignal {
         const controller = new AbortController();
 
         this.running.set(callId, controller);
+
+        if (folderPath !== undefined) {
+            this.folders.set(callId, folderPath);
+        }
 
         if (this.early.delete(callId)) {
             controller.abort();
@@ -390,6 +396,19 @@ export class CloneRuns {
     /** The clone ended, whichever way. */
     public end(callId: string): void {
         this.running.delete(callId);
+        this.folders.delete(callId);
+    }
+
+    /**
+     * Stops every run that was given a folder this list no longer holds: the approval for it was withdrawn while the run was under way.
+     * A git step already finished is not undone; the steps that have not started do not start.
+     */
+    public abortOutside(approvedFolders: ReadonlyArray<string>): void {
+        for (const [callId, folderPath] of this.folders) {
+            if (!approvedFolders.includes(folderPath)) {
+                this.running.get(callId)?.abort();
+            }
+        }
     }
 
     /** Stops every clone and commit that is running: the pairing they were asked under is going away, or the app is quitting. */

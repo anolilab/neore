@@ -581,6 +581,22 @@ describe(CloneRuns, () => {
         expect(ended.aborted).toBe(false);
     });
 
+    it("stops only the runs whose folder is no longer approved", () => {
+        const runs = new CloneRuns();
+        const withdrawn = runs.begin("call-1", "/work/a");
+        const kept = runs.begin("call-2", "/work/b");
+        const noFolder = runs.begin("call-3");
+        const ended = runs.begin("call-4", "/work/a");
+
+        runs.end("call-4");
+        runs.abortOutside(["/work/b"]);
+
+        expect(withdrawn.aborted).toBe(true);
+        expect(kept.aborted).toBe(false);
+        expect(noFolder.aborted).toBe(false);
+        expect(ended.aborted).toBe(false);
+    });
+
     it("meets a cancel that arrived before its clone started", () => {
         const runs = new CloneRuns();
 

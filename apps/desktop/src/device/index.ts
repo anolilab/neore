@@ -511,8 +511,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     const cloneRuns = new CloneRuns();
 
     // A clone or a commit that reaches here while an unpair is under way began after its sweep of the running ones: it is stopped at once.
-    const beginRun = (callId: string): AbortSignal => {
-        const signal = cloneRuns.begin(callId);
+    const beginRun = (callId: string, folderPath?: string): AbortSignal => {
+        const signal = cloneRuns.begin(callId, folderPath);
 
         if (unpairing) {
             cloneRuns.cancel(callId);
@@ -632,7 +632,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 // Like a clone, the call stays open until git ends (the receipt says it was cut off until then): the signed detail is the answer.
                 return (async () => {
-                    const signal = beginRun(call.callId);
+                    const signal = beginRun(call.callId, command.folderPath);
 
                     try {
                         const result = await commitAndPush({
@@ -1074,6 +1074,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         state.acp?.refuseUpdateWhileSigningOut(parsed);
 
         const view = JSON.parse(requireCore().acpUpdate(update)) as AcpView;
+
+        // A commit under way for a folder this update no longer approves: its later git steps do not start.
+        cloneRuns.abortOutside(view.consents.map((consent) => consent.folderPath));
 
         // A plan in flight holds the variables as they were.
         if (op === "setEnv" || op === "removeEnv") {
