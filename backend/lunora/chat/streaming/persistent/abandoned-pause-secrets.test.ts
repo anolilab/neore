@@ -182,21 +182,25 @@ describe("a paused reply that is abandoned", () => {
         expect(await holdsValue(running)).toBe(true);
     });
 
-    it("leaves a sibling regeneration's paused request and ciphertext alone when a run of the same prompt is stopped by its id", async () => {
+    it("drops the stopped run's own paused references and leaves a sibling regeneration's request and ciphertext alone when stopped by its id", async () => {
         const paused = String(await insertStream("done", Date.now(), "prompt"));
         const live = String(await insertStream("streaming", undefined, "prompt"));
+        const own = await storeSecret(live);
         const sibling = await storeSecret(paused);
 
         await insertSnapshot("pending", paused, paused, undefined, true);
+        await insertSnapshot("pending", live, live, undefined, true);
 
         await run(async (ctx) => await ctx.runMutation(stopActiveForThread, { streamId: live, threadId }));
 
         const stopped = await run(async (ctx) => await ctx.db.persistentStreams.findFirst({ where: { _id: live as never } }));
 
         expect(stopped?.status).toBe("done");
+        expect(await holdsValue(own)).toBe(false);
         expect(await holdsValue(sibling)).toBe(true);
 
-        const [snapshot] = await run(async (ctx) => await ctx.db.query("toolApprovalRuns").collect());
+        const snapshots = await run(async (ctx) => await ctx.db.query("toolApprovalRuns").collect());
+        const snapshot = snapshots.find((row: { streamId?: string }) => row.streamId === paused);
 
         expect(snapshot).toMatchObject({ status: "pending" });
         expect(snapshot).not.toHaveProperty("resolvedBy");
@@ -219,19 +223,6 @@ describe("a paused reply that is abandoned", () => {
         expect(stopped?.status).toBe("done");
         expect(replyKeyOfStream).not.toHaveBeenCalled();
         expect(discardPausedSpy).not.toHaveBeenCalled();
-    });
-
-    it("still drops the stopped run's own paused references when it is stopped by its id", async () => {
-        const live = String(await insertStream("streaming", undefined, "prompt"));
-        const own = await storeSecret(live);
-        const sibling = await storeSecret(String(await insertStream("done", Date.now(), "prompt")));
-
-        await insertSnapshot("pending", live, live, undefined, true);
-
-        await run(async (ctx) => await ctx.runMutation(stopActiveForThread, { streamId: live, threadId }));
-
-        expect(await holdsValue(own)).toBe(false);
-        expect(await holdsValue(sibling)).toBe(true);
     });
 
     it("keeps a live continuation's references when it is past the first page of live streams", async () => {
