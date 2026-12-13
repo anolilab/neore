@@ -103,7 +103,21 @@ describe("useConnectorActions: disconnect", () => {
         expect(removeQueries).toHaveBeenCalled();
     });
 
+    it("ends every account's grant and purges all of Develop when the response names no owner, so the owner's reads cannot survive", async () => {
+        state.owner = undefined;
+        state.backsDevelop = true;
+
+        const { result } = renderHook(() => useConnectorActions());
+
+        await result.current.disconnect("connector-4");
+
+        expect(endDevelopGrant).toHaveBeenCalledWith(undefined);
+        expect(removeQueries).toHaveBeenCalledWith({ queryKey: ["develop"] });
+    });
+
     it("ends the grant for the account that asked, whoever the session names by the time the disconnect ends, and purges no other account", async () => {
+        // A current backend names the owner, so the disconnect is scoped to the account that asked.
+        state.owner = "user";
         const { rerender, result } = renderHook(() => useConnectorActions());
         const pending = result.current.disconnect("connector-1");
 

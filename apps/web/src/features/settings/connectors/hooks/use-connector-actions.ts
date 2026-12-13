@@ -43,7 +43,8 @@ const useConnectorActions = () => {
             const { backsDevelop, ownerId, revoked } = await disconnectMutation.mutateAsync({ connectorId: connectorId as Id<"userConnectors"> });
             // Lunora authenticated the disconnect as the connector's owner, which the session read may not name (it can be pending, or
             // have moved to another account): both are purged.
-            const accounts = [...new Set([askedBy, ownerId].filter((account): account is string => account !== undefined))];
+            // A response that names no owner (an older backend) leaves the account Lunora authenticated unknown: every account's reads go.
+            const accounts = ownerId === undefined ? undefined : [...new Set([askedBy, ownerId].filter((account): account is string => account !== undefined))];
 
             // Develop caches the host's pulls per account for minutes; they must not outlive the grant. Only the connector Develop reads
             // from owns them, which the backend says (the page does not tell hosts apart): another provider's disconnect leaves them, and
@@ -56,7 +57,7 @@ const useConnectorActions = () => {
                 endDevelopGrant(accounts);
 
                 // With no account known at all, everything Develop cached goes.
-                const toPurge = accounts.length === 0 ? [undefined] : accounts;
+                const toPurge = accounts === undefined || accounts.length === 0 ? [undefined] : accounts;
 
                 for (const account of toPurge) {
                     queryClient.removeQueries({ queryKey: account === undefined ? [DEVELOP_QUERY_ROOT] : [DEVELOP_QUERY_ROOT, account] });
