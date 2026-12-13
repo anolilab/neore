@@ -53,7 +53,9 @@ describe("pickUtilityModelId", () => {
         expect(pickUtilityModelId(rules)).toBe(UTILITY_FALLBACK_MODELS[1]);
 
         // Past the Workers AI models and gpt-4.1-mini, the paid fallbacks (haiku, ministral) are skipped: the next free one is gemini-2.5-flash-lite.
-        const pastFree = { blockedModels: [DEFAULT_MEMORY_EXTRACTION_MODEL, ...UTILITY_FALLBACK_MODELS.slice(0, 5)] };
+        const pastFree = {
+            blockedModels: [DEFAULT_MEMORY_EXTRACTION_MODEL, ...UTILITY_FALLBACK_MODELS.slice(0, UTILITY_FALLBACK_MODELS.indexOf("openai/gpt-4.1-mini") + 1)],
+        };
 
         expect(pickUtilityModelId(pastFree)).toBe("google/gemini-2.5-flash-lite");
         expect(pickUtilityModelId(withPaidPlanGrant(pastFree, false))).toBe("google/gemini-2.5-flash-lite");

@@ -115,6 +115,8 @@ export interface ModelPickerProps {
     /** Called when the user stars/un-stars a model */
     onToggleFavorite?: (modelId: string, isFavorite: boolean) => void;
     panelClassName?: string;
+    /** Hides the Parallel tab: a caller that takes one model has nothing to do with a multi-selection. */
+    singleOnly?: boolean;
 }
 
 interface ModelItem {
@@ -713,6 +715,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
     onSelectMultiple,
     onToggleFavorite,
     panelClassName,
+    singleOnly = false,
 }) => {
     const { i18n, t } = useLingui();
     // Under invite-only a guest is pointed at sign-in, not sign-up, unless the URL carries an invitation.
@@ -1185,7 +1188,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                         </div>
 
                         {/* Pill toggle — hidden for anonymous users */}
-                        {!isAnonymous && (
+                        {!isAnonymous && !singleOnly && (
                             <div className="mr-2 ml-auto">
                                 <div className="surface-well flex items-center rounded-lg p-0.5">
                                     <button

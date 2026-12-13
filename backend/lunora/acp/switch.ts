@@ -20,6 +20,7 @@
  * Everything is checked before the first write, and a refused `acp_start` throws, which takes the thread, the session
  * and the divider with it.
  */
+import { resolveRetiredModelId } from "@neore/ai/models";
 import { CHARACTERS_PER_TOKEN } from "@neore/ai/models";
 import { LunoraError, v } from "lunorash/server";
 
@@ -408,11 +409,14 @@ const answerRepeatedClick = async (
     const fork = forkId ? await ctx.db.threads.findFirst({ where: { _id: forkId } }) : null;
 
     if (args.target.kind === "model") {
-        if (fork?.activeAgent?.model !== args.target.model) {
+        const recorded = fork?.activeAgent?.model;
+
+        // The fork holds the model that runs: a removed model's id in the click is that model, so a retry is no other agent.
+        if (recorded === undefined || resolveRetiredModelId(recorded) !== resolveRetiredModelId(args.target.model)) {
             return refuse(AGENT_SWITCH_UNSUPPORTED, "That switch was already made for a different agent");
         }
 
-        return ALREADY({ kind: "model", model: args.target.model }, forkedThreadId);
+        return ALREADY({ kind: "model", model: recorded }, forkedThreadId);
     }
 
     if (!session || session.agentKey !== args.target.agentKey || session.folderId !== args.target.folderId || session.deviceId !== args.target.hostId) {

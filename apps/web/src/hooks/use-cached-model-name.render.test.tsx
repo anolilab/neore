@@ -30,6 +30,22 @@ describe(useCachedModelName, () => {
         expect(result.current).toBe("Model One");
     });
 
+    it("names a saved id of a removed model as the model that now runs it, never by the retired id", () => {
+        const queryClient = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+        const { result } = renderHook(() => useCachedModelName("cf-kimi-k2.5"), { wrapper });
+
+        act(() => {
+            queryClient.setQueryData(GATEWAY_MODELS_QUERY_KEY, {
+                data: [{ id: "cf-qwen3.8-27b", name: "Qwen3.8 27B (Workers AI)" }],
+                object: "list",
+                version: "1",
+            } as unknown as GatewayModelsResponse);
+        });
+
+        expect(result.current).toBe("Qwen3.8 27B (Workers AI)");
+    });
+
     it("does not read the catalog again for another query's events", () => {
         const { queryClient } = setup();
         const reads = vi.spyOn(queryClient, "getQueryData");

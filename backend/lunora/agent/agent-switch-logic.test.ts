@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { AGENT_SWITCH_KEY, agentSwitchOf, agentSwitchRowContent, lastAgentSwitch } from "./agent-switch-logic";
+import { AGENT_SWITCH_KEY, agentKeyOf, agentSwitchOf, agentSwitchRowContent, lastAgentSwitch, sameAgent } from "./agent-switch-logic";
 import type { AgentSwitchPart } from "./agent-switch-validators";
 import { docsToModelMessages } from "./mapping";
 import { toUIMessages } from "./ui-messages";
@@ -69,5 +69,23 @@ describe("what readers do with a switch row", () => {
         const [message] = toUIMessages([broken]);
 
         expect(message?.parts.map((p) => p.type)).toStrictEqual(["text"]);
+    });
+});
+
+describe("a model Cloudflare removed", () => {
+    it("is the same agent as the model that now runs it, so naming that model again writes no switch divider", () => {
+        const saved = { kind: "model", model: "cf-kimi-k2.5" } as const;
+        const shown = { kind: "model", model: "cf-qwen3.8-27b" } as const;
+
+        expect(sameAgent(saved, shown)).toBe(true);
+        expect(sameAgent(shown, saved)).toBe(true);
+        expect(sameAgent(saved, { kind: "model", model: "cf-nemotron-3-120b" })).toBe(true);
+        expect(sameAgent(saved, { kind: "model", model: "cf-gpt-oss-120b" })).toBe(false);
+    });
+
+    it("keeps its own key, so the handoff context saved at one removed model's departure is not another's", () => {
+        expect(agentKeyOf({ kind: "model", model: "cf-kimi-k2.5" })).toBe("cf-kimi-k2.5");
+        expect(agentKeyOf({ kind: "model", model: "cf-nemotron-3-120b" })).toBe("cf-nemotron-3-120b");
+        expect(agentKeyOf({ kind: "model", model: "cf-qwen3.8-27b" })).not.toBe(agentKeyOf({ kind: "model", model: "cf-kimi-k2.5" }));
     });
 });

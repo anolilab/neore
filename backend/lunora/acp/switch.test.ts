@@ -688,6 +688,18 @@ describe("host to cloud", () => {
     });
 });
 
+describe("a repeated click on a model Cloudflare removed", () => {
+    it("is answered with the thread the first click made, not refused as another agent", async () => {
+        const device = await pairedDevice(ownerId);
+        const source = await hostThread(device);
+        const first = await switchTo(source, { kind: "model", model: "cf-kimi-k2.5" }, ownerId, "retired-dup");
+        const again = await switchTo(source, { kind: "model", model: "cf-kimi-k2.5" }, ownerId, "retired-dup");
+
+        expect(again.switched).toBe(false);
+        expect(again.forkedThreadId).toBe(first.forkedThreadId);
+    });
+});
+
 describe("the origin of a computer's thread", () => {
     const originOf = async (hostId: string, parentId: string, mode: string | undefined) => {
         await run(async (ctx) => {

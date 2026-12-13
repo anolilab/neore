@@ -1,3 +1,4 @@
+import { MODEL_LOOKUP } from "@neore/ai/models";
 import { v } from "lunorash/server";
 import { LunoraError } from "lunorash/server";
 
@@ -14,6 +15,7 @@ import { canReadSkill, canWriteSkill, isSkillOwner } from "./access";
 import { getSkillsCacheGeneration, invalidateSkillsCache, SKILLS_CACHE_NAME } from "./cache";
 import { FREE_SKILL_LIMIT } from "./constants";
 import { getEnabledSkillsForSystemPrompt } from "./executor";
+import { queuedSkillSettings } from "./slash-command";
 import { getToolRegistry } from "./jit-tool-loader";
 import type { ListedSkill } from "./listing";
 import { idGroups, readSkillPages, SKILLS_PAGE } from "./listing";
@@ -236,6 +238,35 @@ export const getSkills = authAction
         ctx.log.event("skills.list", { count: skills.length, hasCategory: category !== undefined, sortBy });
 
         return skills;
+    });
+
+/**
+ * What the skill a queued message will invoke replaces in its own model and search mode, resolved the way the run resolves
+ * it (`resolveSkillsForRun`): the caller's own skill first, then an installed or organization-shared one, and the unsaved
+ * test-drive draft attached to the thread when no saved skill matches (or when the message names none). Only the model and
+ * search mode come back, never the skill's instructions.
+ */
+export const getQueuedSkillSettings = authAction
+    .use(rateLimit("library/read"))
+    .input({ slug: v.optional(v.string().max(MAX_LENGTH.short)), threadId: v.string().max(MAX_LENGTH.short) })
+    .output(v.object({ modelId: v.optional(v.string()), searchMode: v.optional(v.string()) }))
+    .action(async ({ args: { slug, threadId }, ctx }) => {
+        const { userId } = ctx.user;
+
+        if (!userId) {
+            return {};
+        }
+
+        const resolved = await ctx.runQuery(internal.skills.executor.resolveSkillsForRun, {
+            botThreadId: threadId,
+            organizationId: ctx.user.activeOrganization?.id,
+            rawArgs: "",
+            skillSlug: slug,
+            threadId,
+            userId,
+        });
+
+        return queuedSkillSettings(resolved.invocation?.config, (id) => MODEL_LOOKUP.get(id), false);
     });
 
 /**

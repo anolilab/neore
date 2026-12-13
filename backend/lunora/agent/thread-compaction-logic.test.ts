@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { COMPACT_KEEP_TURNS, compactionFoldCount, compactThresholdTokens, dropCompactedRows } from "./thread-compaction-logic";
+import { COMPACT_KEEP_TURNS, compactionContextWindow, compactionFoldCount, compactThresholdTokens, dropCompactedRows } from "./thread-compaction-logic";
 
 const rowsOfTurns = (turns: number) =>
     Array.from({ length: turns * 2 }, (_, index) => {
@@ -121,5 +121,20 @@ describe("compactThresholdTokens", () => {
         expect.assertions(1);
 
         expect(compactThresholdTokens(100_000, 99)).toBe(95_000);
+    });
+});
+
+describe("compactionContextWindow", () => {
+    it("measures a run on the chat's own model against its own window", () => {
+        expect.assertions(1);
+
+        expect(compactionContextWindow(200_000, undefined)).toBe(200_000);
+    });
+
+    it("never lets a one-off model with a smaller window compact the chat earlier than its saved model would", () => {
+        expect.assertions(2);
+
+        expect(compactionContextWindow(32_000, 200_000)).toBe(200_000);
+        expect(compactionContextWindow(1_000_000, 200_000)).toBe(1_000_000);
     });
 });

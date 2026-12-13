@@ -6935,6 +6935,10 @@ msgstr "Verificando o código…"
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "Verificando se uma mensagem enviada agora interrompe a resposta ou aguarda depois dela."
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Checking which settings this skill sets."
+msgstr "Verificando quais configurações esta habilidade define."
+
 #: src/features/settings/components/chat/mcp/status-indicator.tsx
 msgid "Checking..."
 msgstr "Verificando..."
@@ -9291,6 +9295,14 @@ msgstr "Não foi possível alterar onde este dispositivo é oferecido."
 msgid "Could not check"
 msgstr "Não foi possível verificar"
 
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Could not check your custom endpoint, so this message did not send. Use Send next to send it on the chat's own model."
+msgstr "Não foi possível verificar seu endpoint personalizado, então esta mensagem não foi enviada. Use Enviar a seguir para enviá-la com o modelo do chat."
+
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Could not check your custom endpoint: this message was sent on the chat's own model."
+msgstr "Não foi possível verificar seu endpoint personalizado: esta mensagem foi enviada com o modelo do chat."
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "Could not compact the conversation. Try again."
 msgstr "Não foi possível compactar a conversa. Tente novamente."
@@ -9609,6 +9621,10 @@ msgstr "Não foi possível ler o progresso da importação."
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Could not read the pasted list"
 msgstr "Não foi possível ler a lista colada"
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Could not read this skill's settings."
+msgstr "Não foi possível ler as configurações desta habilidade."
 
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Could not read what blocks {name}. Try again"
@@ -15891,6 +15907,10 @@ msgstr "Pastas"
 msgid "Follow my system (default)"
 msgstr "Seguir o sistema (padrão)"
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Follow the chat's model and the composer's search mode"
+msgstr "Seguir o modelo do chat e o modo de busca do compositor"
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Follow these steps to connect your {platform} account."
 msgstr "Siga estas etapas para conectar sua conta do {platform}."
@@ -17069,8 +17089,8 @@ msgid "Google's Gemini Omni Flash 1.1 reference-to-video, guided by images and s
 msgstr "Referência para vídeo com o Gemini Omni Flash 1.1 do Google, guiado por imagens e vídeos de referência curtos"
 
 #: src/lib/model-descriptions.ts
-msgid "Google's Gemma 3 on Workers AI, without tools"
-msgstr "O Gemma 3 do Google no Workers AI, sem ferramentas"
+msgid "Google's Gemma 4 reasoning and vision model on Workers AI"
+msgstr "Modelo de raciocínio e visão Gemma 4 do Google no Workers AI"
 
 #: src/lib/model-descriptions.ts
 msgid "Google's highest quality image model"
@@ -22336,10 +22356,6 @@ msgstr "O mais recente carro-chefe da Moonshot AI, com visão"
 msgid "MoonShot AI's latest vision-enabled LLM"
 msgstr "O mais recente LLM com visão da MoonShot AI"
 
-#: src/lib/model-descriptions.ts
-msgid "Moonshot's multimodal Kimi K2.5 on Workers AI"
-msgstr "O Kimi K2.5 multimodal da Moonshot no Workers AI"
-
 #: ../../packages/ui/src/components/breadcrumb.tsx
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "More"
@@ -24556,10 +24572,6 @@ msgstr "Número de mensagens"
 msgid "Numbered list"
 msgstr "Lista numerada"
 
-#: src/lib/model-descriptions.ts
-msgid "NVIDIA's Nemotron 3 on Workers AI"
-msgstr "O Nemotron 3 da NVIDIA no Workers AI"
-
 #: src/features/workflow/types/index.ts
 msgid "Object Editor"
 msgstr "Editor de objetos"
@@ -26684,6 +26696,10 @@ msgstr "Escolha uma habilidade para avaliar."
 msgid "Pick a starting point or jump straight into chat."
 msgstr "Escolha um ponto de partida ou vá direto para o chat."
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Pick a text model for a queued message."
+msgstr "Escolha um modelo de texto para uma mensagem na fila."
+
 #: src/features/settings/components/chat/thread-select.tsx
 msgid "Pick a thread"
 msgstr "Escolha uma conversa"
@@ -28260,10 +28276,6 @@ msgid "Qwen's advanced vision LLM with thinking"
 msgstr "O LLM avançado de visão da Qwen, com raciocínio"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's mixture-of-experts model on Workers AI"
-msgstr "O modelo de mistura de especialistas da Qwen no Workers AI"
-
-#: src/lib/model-descriptions.ts
 msgid "Qwen's most advanced instruct LLM"
 msgstr "O LLM instruct mais avançado da Qwen"
 
@@ -28274,6 +28286,10 @@ msgstr "A capacidade de raciocínio mais avançada do Qwen"
 #: src/lib/model-descriptions.ts
 msgid "Qwen's most advanced reasoning LLM"
 msgstr "O LLM de raciocínio mais avançado da Qwen"
+
+#: src/lib/model-descriptions.ts
+msgid "Qwen's reasoning and vision model on Workers AI"
+msgstr "Modelo de raciocínio e visão da Qwen no Workers AI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "R1 reasoning distilled into a compact 32B model"
@@ -33630,6 +33646,10 @@ msgstr "passos"
 msgid "Steps"
 msgstr "Passos"
 
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Still checking your custom endpoint. Your message stays here; send it again in a moment."
+msgstr "Ainda verificando seu endpoint personalizado. Sua mensagem fica aqui; envie-a novamente em instantes."
+
 #: src/features/chat/loading/chat-loading-skeleton.tsx
 msgid "Still connecting to the server..."
 msgstr "Ainda conectando ao servidor..."
@@ -36167,6 +36187,7 @@ msgstr "A página, todas as subpáginas, os comentários e o histórico de vers�
 msgid "The pasted text could not be attached and was not inserted."
 msgstr "Não foi possível anexar o texto colado e ele não foi inserido."
 
+#: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: src/features/canvas/pdf-preview-panel.tsx
 #: src/features/canvas/use-pdf-download.ts
 msgid "The PDF could not be downloaded."
@@ -37294,6 +37315,18 @@ msgstr "Este link de login está incompleto. Inicie o login novamente pela exten
 msgid "This skill is no longer available."
 msgstr "Esta habilidade não está mais disponível."
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model and search mode."
+msgstr "Esta habilidade define o modelo e o modo de busca."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model."
+msgstr "Esta habilidade define o modelo."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the search mode."
+msgstr "Esta habilidade define o modo de busca."
+
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 msgid "This slug is already taken"
 msgstr "Este slug já está em uso"
@@ -38261,6 +38294,7 @@ msgstr "Tente ajustar os termos da pesquisa."
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/thread/follow-up-details.tsx
+#: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
 #: src/features/develop/components/files-tab.tsx
 #: src/features/develop/components/thread-pull-requests.tsx

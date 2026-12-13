@@ -22,7 +22,7 @@
 
 import { create } from "zustand";
 
-import type { PromptQueueState, QueuedPrompt, StoredAttachment } from "@/features/chat/core/utils/prompt-queue";
+import type { PromptQueueState, QueuedOverrides, QueuedPrompt, StoredAttachment } from "@/features/chat/core/utils/prompt-queue";
 import {
     dequeuePrompt,
     editQueuedPrompt,
@@ -52,8 +52,8 @@ export type QueuedChatPrompt = QueuedPrompt<PendingAttachment>;
 type ThreadQueue = PromptQueueState<PendingAttachment>;
 
 interface PromptQueueStore {
-    /** Replaces a queued message's text in place; a steered message is left as it is. */
-    edit: (threadId: string, id: string, text: string) => void;
+    /** Replaces a queued message's text (and, when given, its model and search mode) in place; a steered message is left as it is. */
+    edit: (threadId: string, id: string, text: string, overrides?: QueuedOverrides) => void;
     /** Queues a message. A caller that retries a send it already made passes that send's id, so the backend knows it is the same message. */
     enqueue: (threadId: string, prompt: Omit<QueuedChatPrompt, "id"> & { id?: string }) => void;
     /** Puts the prompt first and lifts a pause, so it is the next one sent. */
@@ -173,7 +173,7 @@ export const usePromptQueueStore = create<PromptQueueStore>()((set, get) => {
     };
 
     return {
-        edit: (threadId, id, text) => update(threadId, (queue) => editQueuedPrompt(queue, id, text, generatePromptId())),
+        edit: (threadId, id, text, overrides) => update(threadId, (queue) => editQueuedPrompt(queue, id, text, generatePromptId(), overrides)),
         enqueue: (threadId, prompt) => update(threadId, (queue) => enqueuePrompt(queue, { ...prompt, id: prompt.id ?? generatePromptId() })),
         enqueueNext: (threadId, prompt) =>
             update(threadId, (queue) => {
