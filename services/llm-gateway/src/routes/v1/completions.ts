@@ -5,7 +5,7 @@
  * auth (gk_* keys) validated via bearerAuth middleware.
  */
 import { OpenAPIHono } from "@hono/zod-openapi";
-import type { ModelMessage, ToolChoice, ToolSet } from "ai";
+import type { ModelMessage, ToolChoice, ToolSet, UserContent } from "ai";
 import { generateText, streamText } from "ai";
 import { z } from "zod";
 
@@ -222,7 +222,7 @@ export const findImageError = (messages: RequestMessage[]): string | undefined =
 };
 
 /** A user message's parts in the AI SDK's shape: an `image_url` part becomes an image, a text part its text, anything else is passed as sent. */
-const userContent = (parts: Record<string, unknown>[]) =>
+const userContent = (parts: Record<string, unknown>[]): UserContent =>
     parts.map((part) => {
         if (part.type === "image_url") {
             const url = imageUrlOf(part);
@@ -237,7 +237,7 @@ const userContent = (parts: Record<string, unknown>[]) =>
         }
 
         return part;
-    });
+    }) as unknown as UserContent; // parts of another type are passed as sent, as they always were
 
 /**
  * Convert OpenAI-format messages to AI SDK ModelMessage format. An assistant's
@@ -293,7 +293,7 @@ export const convertMessages = (messages: RequestMessage[]): ModelMessage[] => {
         }
 
         if (message.role === "user" && Array.isArray(message.content)) {
-            return { content: userContent(message.content), role: "user" } as ModelMessage;
+            return { content: userContent(message.content), role: "user" };
         }
 
         return {
