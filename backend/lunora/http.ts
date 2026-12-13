@@ -81,7 +81,7 @@ export const getAllowedOrigins = (): ((origin: string) => string | null) => {
 app.use(
     "*",
     cors({
-        allowHeaders: ["Authorization", "Content-Type", "Better-Auth-Cookie", "x-captcha-response", ...TUS_REQUEST_HEADERS],
+        allowHeaders: ["Authorization", "Content-Type", "Better-Auth-Cookie", "x-captcha-response", "x-return-to", ...TUS_REQUEST_HEADERS],
         allowMethods: ["GET", "HEAD", "PUT", "POST", "DELETE", "PATCH", "OPTIONS"],
         credentials: true,
         exposeHeaders: ["Accept-Ranges", "Content-Length", "Content-Range", "Set-Better-Auth-Cookie", ...TUS_RESPONSE_HEADERS],

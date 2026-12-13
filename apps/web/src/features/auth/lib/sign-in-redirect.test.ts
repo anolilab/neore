@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+
+import { resolveSignInRedirect, returnToHeader } from "./sign-in-redirect";
+
+describe(resolveSignInRedirect, () => {
+    it("prefers the form's own, then the URL's, then a provider's own choice, then the chat", () => {
+        expect(resolveSignInRedirect("/a", "/b", "/c")).toBe("/a");
+        expect(resolveSignInRedirect(undefined, "/b", "/c")).toBe("/b");
+        expect(resolveSignInRedirect(undefined, undefined, "/c")).toBe("/c");
+        expect(resolveSignInRedirect(undefined, undefined, "/")).toBe("/chat");
+    });
+});
+
+describe(returnToHeader, () => {
+    it("keeps a path with its query and anchor", () => {
+        expect(returnToHeader("/chat/thread-7?model=x#message-1:2")).toEqual({ "x-return-to": "/chat/thread-7?model=x#message-1:2" });
+    });
+
+    it("percent-encodes what a header value cannot carry, without encoding twice", () => {
+        expect(returnToHeader("/chat?q=café%20au")).toEqual({ "x-return-to": "/chat?q=caf%C3%A9%20au" });
+    });
+
+    it("keeps only the path of an address on another origin", () => {
+        expect(returnToHeader("https://evil.test/steal?x=1")).toEqual({ "x-return-to": "/steal?x=1" });
+    });
+});
