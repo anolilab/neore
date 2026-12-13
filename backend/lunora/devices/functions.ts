@@ -91,8 +91,9 @@ const requireOwnDevice = async (
     deviceId: Id<"devices">,
     userId: string,
     viaDeviceId?: Id<"devices">,
+    { primary = false }: { primary?: boolean } = {},
 ): Promise<Doc<"devices">> => {
-    const device = await ctx.db.devices.findFirst({ where: { _id: deviceId, userId } });
+    const device = await ctx.db.devices.findFirst({ where: { _id: deviceId, userId }, ...(primary && { consistency: "primary" as const }) });
 
     if (!device || device.viaDeviceId !== viaDeviceId) {
         throw new LunoraError("NOT_FOUND", "Device not found");
@@ -502,10 +503,11 @@ const guidanceRefusal = async (ctx: Pick<QueryCtx, "db">, call: Doc<"deviceCalls
         return CONTEXT_OFF_NOTICE;
     }
 
-    // From the primary: a replica that has not seen the thread or its project must not read either as missing, and refuse a send the owner sees.
+    // Every row this rests on is read from the primary (the thread, the turn's stream and its stamp, the project; the caller reads the device the
+    // same way): a replica that has not seen one must not read it as missing, and refuse a send the owner sees.
     const thread =
         call.threadId === undefined ? null : await ctx.db.threads.findFirst({ consistency: "primary", where: { _id: call.threadId, userId: call.userId } });
-    const stream = thread === null ? null : await ctx.db.persistentStreams.findFirst({ where: { hostTurnId: turnOf(call) } });
+    const stream = thread === null ? null : await ctx.db.persistentStreams.findFirst({ consistency: "primary", where: { hostTurnId: turnOf(call) } });
     const stamped = stream?.contextStamp === undefined ? undefined : projectOfContextStamp(stream.contextStamp);
 
     // A thread that is gone, a send with no stamp, or a thread that moved since cannot show the computer is in scope for the project whose
@@ -548,14 +550,16 @@ export const listPendingDeviceCalls = authQuery
     .output(v.array(v.object({ callId: v.string(), deviceId: v.string(), envelope: v.string(), signature: v.string() })))
     .query(async ({ args, ctx }) => {
         const { userId } = ctx.user;
-        const primary = await ctx.db.devices.findFirst({ where: { _id: args.deviceId, userId } });
+        const primary = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: args.deviceId, userId } });
 
         // The desktop is the primary device: a server's id is reached only through the desktop that holds it.
         if (!primary || primary.viaDeviceId !== undefined) {
             return [];
         }
 
-        const held = await Promise.all((args.hostDeviceIds ?? []).map(async (id) => await ctx.db.devices.findFirst({ where: { _id: id, userId } })));
+        const held = await Promise.all(
+            (args.hostDeviceIds ?? []).map(async (id) => await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: id, userId } })),
+        );
         const hosts = held.flatMap((host) => (host?.viaDeviceId === args.deviceId ? [host] : []));
         const deviceIds = [args.deviceId, ...hosts.map((host) => host._id)];
         // Whether the request's own sign-in is verifiably the owner's (a live session or grant, from the primary, with no impersonation mark),
@@ -649,7 +653,7 @@ export const claimDeviceCall = authMutation
     .output(v.object({ claimed: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         const { userId } = ctx.user;
-        const call = await ctx.db.deviceCalls.findFirst({ where: { _id: args.callId, deviceId: args.deviceId, userId } });
+        const call = await ctx.db.deviceCalls.findFirst({ consistency: "primary", where: { _id: args.callId, deviceId: args.deviceId, userId } });
         const { now } = ctx;
 
         // A call that carries the account's guidance is acted on, whether taken or failed, only by the owner's own verified sign-in (as the list):
@@ -662,7 +666,7 @@ export const claimDeviceCall = authMutation
         // The same window asking again: its claim was saved and the answer was lost, so it is told so. No other
         // window, and no claim without an id, is ever handed a call that is already taken.
         if (call?.status === "claimed" && args.claimId !== undefined && call.claimId === args.claimId) {
-            const holder = await requireOwnDevice(ctx, args.deviceId, userId, args.viaDeviceId);
+            const holder = await requireOwnDevice(ctx, args.deviceId, userId, args.viaDeviceId, { primary: true });
 
             // It fell below the minimum protocol since the first claim: the retry must not run it. A stop is always let through.
             if (call.toolName !== "acp_cancel" && isDeviceOutdated(holder)) {
@@ -695,7 +699,7 @@ export const claimDeviceCall = authMutation
             return { claimed: false };
         }
 
-        const device = await requireOwnDevice(ctx, args.deviceId, userId, args.viaDeviceId);
+        const device = await requireOwnDevice(ctx, args.deviceId, userId, args.viaDeviceId, { primary: true });
 
         // The computer was marked outdated after this call was queued: it would fail the call, so say why instead. A stop is always let through.
         if (call.toolName !== "acp_cancel" && isDeviceOutdated(device)) {
@@ -736,7 +740,7 @@ export const getClaimedDeviceCall = authQuery
     .output(v.union(v.null(), v.object({ envelope: v.string(), signature: v.string() })))
     .query(async ({ args, ctx }) => {
         const { userId } = ctx.user;
-        const device = await ctx.db.devices.findFirst({ where: { _id: args.deviceId, userId } });
+        const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: args.deviceId, userId } });
         // From the primary: the claim that made it this window's has just committed.
         const call = await ctx.db.deviceCalls.findFirst({ consistency: "primary", where: { _id: args.callId, deviceId: args.deviceId, userId } });
 
