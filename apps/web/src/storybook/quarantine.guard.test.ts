@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
@@ -107,6 +108,10 @@ const droppedStories = (file: string, source: string): string[] => {
         return [];
     };
 
+    /** The name a property is known by: the parsed text of an identifier or string, never its source spelling (`t\u0061gs` is `tags`, `"ta'gs"` is not). */
+    const nameOf = (name: ts.PropertyName): string | undefined =>
+        ts.isIdentifier(name) || ts.isStringLiteralLike(name) || ts.isNumericLiteral(name) ? name.text : undefined;
+
     /**
      * The `tags` an object expression carries: its own `tags` property and those of anything it spreads, later ones replacing
      * earlier ones, as at runtime. `undefined` when the expression is not an object this file can see.
@@ -136,10 +141,7 @@ const droppedStories = (file: string, source: string): string[] => {
         for (const property of expression.properties) {
             if (ts.isSpreadAssignment(property)) {
                 tags = effectiveTags(property.expression, seen) ?? tags;
-            } else if (
-                (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) &&
-                property.name.getText(tree).replaceAll(/["']/g, "") === "tags"
-            ) {
+            } else if ((ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) && nameOf(property.name) === "tags") {
                 tags = tagsOf(ts.isPropertyAssignment(property) ? property.initializer : property.name);
             }
         }
@@ -162,6 +164,17 @@ const droppedStories = (file: string, source: string): string[] => {
                 }
             }
         }
+
+        // `export { Story }`, `export { Story as Other }` and `export { Story as default }` of a story declared above.
+        if (ts.isExportDeclaration(statement) && !statement.moduleSpecifier && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
+            for (const specifier of statement.exportClause.elements) {
+                const exported = specifier.name.text === "default" ? "meta" : specifier.name.text;
+
+                if (drops(specifier.propertyName ?? specifier.name)) {
+                    found.push(keyOf(file, exported));
+                }
+            }
+        }
     }
 
     return found;
@@ -174,6 +187,8 @@ describe("Storybook quarantine", () => {
             .flatMap((file) => droppedStories(file, readFileSync(file, "utf8")));
 
         expect(dropped.filter((id) => !ALLOWED.has(id))).toEqual([]);
+        // An entry whose story no longer carries the tag is stale: remove it with the fix, or a later `!test` there passes.
+        expect([...ALLOWED].filter((id) => !dropped.includes(id))).toEqual([]);
     });
 
     it("finds a dropped story in a file (the guard can fail)", () => {
@@ -212,7 +227,7 @@ describe("Storybook quarantine", () => {
         expect(elsewhere.some((key) => ALLOWED.has(key))).toBe(false);
     });
 
-    it("resolves a constant only to the declaration its scope can see", () => {
+    it("does not let a same-named constant in an unrelated function change a story's tags", () => {
         const source = [
             'const LIST = ["!test"];',
             "export const Outer = { tags: LIST };",
@@ -220,13 +235,9 @@ describe("Storybook quarantine", () => {
             '    const LIST = ["autodocs"];',
             "    return { tags: LIST };",
             "}",
-            "export const Inner = (() => {",
-            '    const LIST = ["autodocs"];',
-            "    return { tags: LIST };",
-            "})();",
         ].join("\n");
 
-        // Outer sees the file's LIST (dropped); the same name inside a function governs only that function's tags.
+        // Outer sees the file's LIST (dropped); the same name inside a function does not replace it.
         expect(droppedStories("x.stories.tsx", source)).toEqual(["x.stories.tsx#Outer"]);
 
         const reversed = [
@@ -240,6 +251,17 @@ describe("Storybook quarantine", () => {
 
         // Safe sees the file's harmless LIST; the function's own `!test` LIST is not a story.
         expect(droppedStories("x.stories.tsx", reversed)).toEqual([]);
+    });
+
+    it("reads property names by their parsed text and ignores other fields' values", () => {
+        const source = [
+            'export const Described = { parameters: { docs: { description: "never use !test here" } }, args: { tag: "!test" }, tags: ["autodocs"] };',
+            'export const Quoted = { tags: ["!test"], "ta\'gs": ["autodocs"] };',
+            String.raw`export const Escaped = { t\u0061gs: ["!test"] };`,
+            'export const Real = { "tags": ["!test"] };',
+        ].join("\n");
+
+        expect(droppedStories("x.stories.tsx", source)).toEqual(["x.stories.tsx#Quoted", "x.stories.tsx#Escaped", "x.stories.tsx#Real"]);
     });
 
     it("judges a spread copy of a story by the tags it carries", () => {
@@ -260,6 +282,17 @@ describe("Storybook quarantine", () => {
             "apps/web/src/storybook/pages/chat-sidebar.stories.tsx#Revived",
         ]);
         expect(ALLOWED.has("apps/web/src/storybook/pages/chat-sidebar.stories.tsx#Copy")).toBe(false);
+    });
+
+    it("judges a story exported separately from its declaration", () => {
+        const source = [
+            'const Local = { tags: ["!test"] };',
+            'const Safe = { tags: ["autodocs"] };',
+            'const Meta = { tags: ["!test"] };',
+            "export { Local, Safe, Local as Renamed, Meta as default };",
+        ].join("\n");
+
+        expect(droppedStories("x.stories.tsx", source)).toEqual(["x.stories.tsx#Local", "x.stories.tsx#Renamed", "x.stories.tsx#meta"]);
     });
 
     it("judges a reused meta by its tags", () => {

@@ -36,7 +36,7 @@
         "test:coverage": "vitest run --coverage --coverage.reporter=lcov --coverage.reporter=text-summary",
         "test:e2e": "playwright test",
         "test:e2e:ui": "playwright test --ui",
-        "test:storybook": "vitest run src/storybook/quarantine.guard.test.ts && vitest run --config vitest.storybook.config.ts",
+        "test:storybook": "vitest run src/storybook/quarantine.guard.test.ts --shard=1/1 && vitest run --config vitest.storybook.config.ts",
         "translate:auto": "node scripts/translate-catalogs.mjs",
         "translate:clean": "lingui extract --clean",
         "translate:compile": "node scripts/check-locale-catalogs.mjs && lingui compile",
