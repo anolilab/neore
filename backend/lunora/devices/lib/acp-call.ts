@@ -173,6 +173,10 @@ export const createAcpCall = async (
         deviceName: device.name,
         envelope: "",
         input,
+        // Which manifest the consent was read from, by the computer's own value: compared with the same field later, never with our clock.
+        ...(kind === "acp_send" &&
+            Object.hasOwn(args.input, "context") &&
+            device.manifestIssuedAt !== undefined && { manifestIssuedAt: device.manifestIssuedAt }),
         signature: "",
         status: "pending",
         taintedBy,

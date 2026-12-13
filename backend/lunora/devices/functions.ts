@@ -12,10 +12,12 @@
 import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { ACP_CLEARED } from "../acp/lib/constants";
 import { onAcpCallEnded, recordRemovedDeviceOptions } from "../acp/lib/calls";
+import { projectOfContextStamp } from "../acp/lib/context-stamp";
 import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE, OUTDATED_NOTICE } from "../acp/lib/start";
+import { callerSignInStanding } from "../auth/lib/caller-session";
 import { endHostSessionsOfDevice } from "../acp/lib/revoke";
 import { internal } from "../_generated/internal";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
@@ -485,6 +487,46 @@ export const updateDeviceManifest = authMutation
     });
 
 /**
+ * Why a send that carries the account's guidance is not handed to this computer now, or `undefined`: its owner switched sharing off, the
+ * thread moved to another project than the one the guidance was read from, or the computer was limited to other projects than that one.
+ * Consent and scope are the computer's as they stand when the call is listed or claimed, not as they stood when the send was queued, and
+ * the text in the envelope is that of the project the turn's stream was stamped with (`context-stamp.ts`). An ordinary send is never
+ * refused here.
+ */
+const guidanceRefusal = async (ctx: Pick<QueryCtx, "db">, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<string | undefined> => {
+    if (!carriesContext(call)) {
+        return undefined;
+    }
+
+    if (!isContextCapable(device)) {
+        return CONTEXT_OFF_NOTICE;
+    }
+
+    const thread = call.threadId === undefined ? null : await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId: call.userId } });
+    const stream = thread === null ? null : await ctx.db.persistentStreams.findFirst({ where: { hostTurnId: turnOf(call) } });
+    const stamped = stream?.contextStamp === undefined ? undefined : projectOfContextStamp(stream.contextStamp);
+
+    // A thread that is gone, a send with no stamped project, or a thread that moved since cannot show the computer is in scope for the project
+    // whose rules the envelope holds: refused, not read as unscoped.
+    if (thread === null || stamped === undefined || stamped !== (thread.projectId ?? "")) {
+        return CONTEXT_SCOPE_NOTICE;
+    }
+
+    return isDeviceInScope(device, await resolveThreadProject(ctx, thread, call.userId, [device])) ? undefined : CONTEXT_SCOPE_NOTICE;
+};
+
+/** The turn an `acp_send` carries, `""` when its input has none. */
+const turnOf = (call: Pick<Doc<"deviceCalls">, "input">): string => {
+    try {
+        const parsed = JSON.parse(call.input) as { turnId?: unknown };
+
+        return typeof parsed.turnId === "string" ? parsed.turnId : "";
+    } catch {
+        return "";
+    }
+};
+
+/**
  * Calls waiting for this device and for the servers it holds — the relay's live
  * query. The page forwards each envelope to the shell, which verifies our
  * signature before anything else. `hostDeviceIds` are the servers the relay
@@ -507,7 +549,8 @@ export const listPendingDeviceCalls = authQuery
         }
 
         const held = await Promise.all((args.hostDeviceIds ?? []).map(async (id) => await ctx.db.devices.findFirst({ where: { _id: id, userId } })));
-        const deviceIds = [args.deviceId, ...held.flatMap((host) => (host?.viaDeviceId === args.deviceId ? [host._id] : []))];
+        const hosts = held.flatMap((host) => (host?.viaDeviceId === args.deviceId ? [host] : []));
+        const deviceIds = [args.deviceId, ...hosts.map((host) => host._id)];
         const pages = await Promise.all(
             deviceIds.map(
                 async (deviceId) =>
@@ -515,18 +558,39 @@ export const listPendingDeviceCalls = authQuery
             ),
         );
 
-        // A send that carries the account's guidance goes only to the paired computer's own relay: an admin acting as the person is not
-        // handed its envelope, which holds the text.
-        const { impersonatedBy } = ctx.user;
-
-        return pages
+        const listed = pages
             .flatMap(({ page }) => page)
-            .filter((call) => !(impersonatedBy && carriesContext(call)))
             .toSorted((a, b) => a.createdAt - b.createdAt)
-            .slice(0, 10)
-            .map((call) => {
-                return { callId: call._id as string, deviceId: call.deviceId as string, envelope: call.envelope, signature: call.signature };
-            });
+            .slice(0, 10);
+        const devicesById = new Map([primary, ...hosts].map((device) => [device._id as string, device]));
+        // Read only when a call carries guidance: whether the request's own sign-in is verifiably the owner's (a live session or grant, from the
+        // primary, with no impersonation mark). A replica that cannot see the session row, or an admin acting as the person, is not that.
+        const verified = listed.some((call) => carriesContext(call)) && (await callerSignInStanding(ctx)) === "own";
+        const calls: { callId: string; deviceId: string; envelope: string; signature: string }[] = [];
+
+        for (const call of listed) {
+            const entry = { callId: call._id as string, deviceId: call.deviceId as string };
+
+            if (!carriesContext(call)) {
+                calls.push({ ...entry, envelope: call.envelope, signature: call.signature });
+                continue;
+            }
+
+            // A send that carries the account's guidance goes only to the paired computer's own relay. Anyone else is not handed the call at all:
+            // listed without its envelope it would still be claimed, and failed on an envelope it cannot run.
+            if (!verified) {
+                continue;
+            }
+
+            const device = devicesById.get(call.deviceId as string);
+            const refusal = device ? await guidanceRefusal(ctx, call, device) : CONTEXT_SCOPE_NOTICE;
+
+            // A call the claim will refuse is listed without its envelope, so the text never leaves; the relay still claims it, the claim fails it and
+            // the turn ends with the notice.
+            calls.push({ ...entry, envelope: refusal === undefined ? call.envelope : "", signature: refusal === undefined ? call.signature : "" });
+        }
+
+        return calls;
     });
 
 /** Ends a call the computer is not given: failed with `notice`, its payload cleared, its turn told (`onAcpCallEnded`). */
@@ -538,26 +602,6 @@ const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: s
         ...(isAcpTool(call.toolName) && ACP_CLEARED),
     });
     await onAcpCallEnded(ctx, call, { error: notice, status: "failed" }, now);
-};
-
-/**
- * Why a send that carries the account's guidance is not handed to this computer now, or `undefined`: its owner switched sharing off, or
- * the computer was limited to other projects than the thread's after the send was queued. Consent and scope are the computer's as they
- * stand at the claim, not as they stood when the send was queued. An ordinary send is never refused here.
- */
-const guidanceRefusal = async (ctx: MutationCtx, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<string | undefined> => {
-    if (!carriesContext(call)) {
-        return undefined;
-    }
-
-    if (!isContextCapable(device)) {
-        return CONTEXT_OFF_NOTICE;
-    }
-
-    const thread = call.threadId === undefined ? null : await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId: call.userId } });
-
-    // A thread that is gone cannot show the computer is in scope for it: refused, not read as unscoped.
-    return thread && isDeviceInScope(device, await resolveThreadProject(ctx, thread, call.userId, [device])) ? undefined : CONTEXT_SCOPE_NOTICE;
 };
 
 /**

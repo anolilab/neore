@@ -201,7 +201,7 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
             end.status !== "completed" && (end.error ?? "").replace(REFUSAL_PREFIX, "").trim() === CONTEXT_OFF_REASON && carriesContext(call);
 
         if (refusedGuidance) {
-            await clearContextPush(ctx, call.deviceId, call.createdAt);
+            await clearContextPush(ctx, call.deviceId, call.manifestIssuedAt);
         }
 
         const stream = await ctx.db.persistentStreams.findFirst({ where: { hostTurnId: input.turnId } });

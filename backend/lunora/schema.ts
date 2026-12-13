@@ -949,6 +949,9 @@ export const schema = defineSchema({
         error: v.optional(v.string()),
         exitCode: v.optional(v.number()),
         input: v.string(),
+        // A send that carries the account's guidance: the computer's `manifestIssuedAt` when it was queued. A refusal that says the computer
+        // switched sharing off clears the switch only while the row still holds this value, so an opt-in renewed since is left alone.
+        manifestIssuedAt: v.optional(v.number()),
         output: v.optional(v.string()),
         // Where a `claimed` call is on the device, from its SIGNED progress
         // reports (`reportDeviceCallProgress`): the approval window shows it,

@@ -22,14 +22,14 @@ export const isContextCapable = (device: Pick<Doc<"devices">, "contextPush" | "h
  * The computer refused guidance because its owner switched sharing off after the backend last heard (`context_off`): the row says so now,
  * so the next send carries none. The computer's next manifest sets it again when the switch comes back on.
  *
- * Only while no manifest was issued since the refused call was made (`manifestIssuedAt` is the computer's own signed clock, the one
- * timestamp the row keeps for it): a refusal that arrives late must not undo an opt-in the person renewed after it. Skew between that clock
- * and ours can only make this clear when it need not, which the next manifest sets right; the refused turn is told either way.
+ * Only while the row's `manifestIssuedAt` still equals the one recorded on the refused call when it was queued (`deviceCalls.manifestIssuedAt`,
+ * the computer's own signed value on both sides, never compared with our clock): a refusal that arrives late must not undo an opt-in the
+ * person renewed after the call was made. The refused turn is told either way.
  */
-export const clearContextPush = async (ctx: Pick<MutationCtx, "db">, deviceId: Id<"devices">, calledAt: number): Promise<void> => {
+export const clearContextPush = async (ctx: Pick<MutationCtx, "db">, deviceId: Id<"devices">, recorded: number | undefined): Promise<void> => {
     const device = await ctx.db.devices.findFirst({ where: { _id: deviceId } });
 
-    if (device && (device.manifestIssuedAt === undefined || device.manifestIssuedAt <= calledAt)) {
+    if (device && device.manifestIssuedAt === recorded) {
         await ctx.db.patch("devices", deviceId, { contextPush: false });
     }
 };

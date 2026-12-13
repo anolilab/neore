@@ -20,6 +20,7 @@ import { readableProject } from "../../projects/functions";
 import { readProjectRuleFiles } from "../../projects/rule-file-rows";
 import { SKILLS_CACHE_NAME } from "../../skills/cache";
 import { ownEnabledSkills } from "../../skills/own-enabled";
+import { contextStampOf } from "./context-stamp";
 import { HOST_CONTEXT_MAX_BYTES, HOST_CONTEXT_RECHECK_MS, HOST_CONTEXT_SKILL_READ_BYTES } from "./constants";
 import { composeHostContext, hostContextAllowed, type HostContextSkill } from "./host-context";
 
@@ -92,7 +93,7 @@ export const hostContextForTurn = async (
         // Rule files of an organization's project are its owner's text: sent to the owner alone.
         const owns = project !== null && mayEditProject(project, userId);
         const generation = filed ? "-" : await readGeneration(ctx, SKILLS_CACHE_NAME, userId, now, { primary: true });
-        const stamp = `${generation}|${project?.updatedAt ?? 0}|${project?._id ?? ""}|${owns ? "own" : "read"}`;
+        const stamp = contextStampOf({ generation, owns, projectId: project?._id ?? "", projectUpdatedAt: project?.updatedAt ?? 0 });
         const checkedAt = session.contextCheckedAt ?? session.contextSentAt ?? 0;
 
         if (session.contextStamp === stamp && now - checkedAt < HOST_CONTEXT_RECHECK_MS) {
