@@ -11,6 +11,8 @@ import storybookConfig from "../../.storybook/main";
  * A `!test` tag drops a story from every Vitest project, and the runner has no per-id list, so any story could carry it.
  * This reads the story files Storybook indexes (`.storybook/main.ts#stories`) and allows it on two named stories only,
  * both tracked in #1189. Remove an entry here with the fix; a new one needs the owner's say-so (see `AGENTS.md`).
+ * Each exported story is judged as the object it is, spreads of same-file objects included; a story spread in from another
+ * file is not followed, so the file it comes from must be allowed or clean.
  */
 const ALLOWED = new Set([
     "apps/web/src/storybook/pages/chat-sidebar.stories.tsx#Search",
@@ -57,16 +59,6 @@ const storyFiles = (directory: string): string[] =>
 const droppedStories = (file: string, source: string): string[] => {
     const found: string[] = [];
     const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
-
-    const owner = (node: ts.Node): string => {
-        for (let current: ts.Node | undefined = node; current; current = current.parent) {
-            if (ts.isVariableDeclaration(current) && ts.isIdentifier(current.name) && ts.isVariableStatement(current.parent.parent)) {
-                return current.parent.parent.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ? current.name.text : "meta";
-            }
-        }
-
-        return "meta";
-    };
 
     /** The initializer of the nearest declaration of `name` that is visible from `from`: a variable statement in an enclosing block or the file. */
     const declarationOf = (name: ts.Identifier): ts.VariableDeclaration | undefined => {
@@ -115,21 +107,62 @@ const droppedStories = (file: string, source: string): string[] => {
         return [];
     };
 
-    const visit = (node: ts.Node): void => {
-        const isTags = (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && node.name.getText(tree).replaceAll(/["']/g, "") === "tags";
+    /**
+     * The `tags` an object expression carries: its own `tags` property and those of anything it spreads, later ones replacing
+     * earlier ones, as at runtime. `undefined` when the expression is not an object this file can see.
+     */
+    const effectiveTags = (expression: ts.Expression, seen: ReadonlySet<ts.Node> = new Set()): string[] | undefined => {
+        if (
+            ts.isAsExpression(expression) ||
+            ts.isSatisfiesExpression(expression) ||
+            ts.isParenthesizedExpression(expression) ||
+            ts.isNonNullExpression(expression)
+        ) {
+            return effectiveTags(expression.expression, seen);
+        }
 
-        if (isTags) {
-            const value = ts.isPropertyAssignment(node) ? node.initializer : node.name;
+        if (ts.isIdentifier(expression)) {
+            const target = declarationOf(expression);
 
-            if (tagsOf(value).some((tag) => tag.startsWith("!") && !HARMLESS.has(tag))) {
-                found.push(keyOf(file, owner(node)));
+            return target?.initializer && !seen.has(target) ? effectiveTags(target.initializer, new Set([...seen, target])) : undefined;
+        }
+
+        if (!ts.isObjectLiteralExpression(expression)) {
+            return undefined;
+        }
+
+        let tags: string[] | undefined;
+
+        for (const property of expression.properties) {
+            if (ts.isSpreadAssignment(property)) {
+                tags = effectiveTags(property.expression, seen) ?? tags;
+            } else if (
+                (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) &&
+                property.name.getText(tree).replaceAll(/["']/g, "") === "tags"
+            ) {
+                tags = tagsOf(ts.isPropertyAssignment(property) ? property.initializer : property.name);
             }
         }
 
-        ts.forEachChild(node, visit);
+        return tags;
     };
 
-    visit(tree);
+    const drops = (expression: ts.Expression): boolean => (effectiveTags(expression) ?? []).some((tag) => tag.startsWith("!") && !HARMLESS.has(tag));
+
+    // Each export is checked as the object it is, so a spread copy of a story carries (and is judged by) the tags it copies.
+    for (const statement of tree.statements) {
+        if (ts.isExportAssignment(statement) && drops(statement.expression)) {
+            found.push(keyOf(file, "meta"));
+        }
+
+        if (ts.isVariableStatement(statement) && statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) {
+            for (const declaration of statement.declarationList.declarations) {
+                if (ts.isIdentifier(declaration.name) && declaration.initializer && drops(declaration.initializer)) {
+                    found.push(keyOf(file, declaration.name.text));
+                }
+            }
+        }
+    }
 
     return found;
 };
@@ -205,8 +238,34 @@ describe("Storybook quarantine", () => {
             "}",
         ].join("\n");
 
-        // Safe sees the file's harmless LIST; only the function's own `{ tags: LIST }` is dropped (it is not an export, so it is "meta").
-        expect(droppedStories("x.stories.tsx", reversed)).toEqual(["x.stories.tsx#meta"]);
+        // Safe sees the file's harmless LIST; the function's own `!test` LIST is not a story.
+        expect(droppedStories("x.stories.tsx", reversed)).toEqual([]);
+    });
+
+    it("judges a spread copy of a story by the tags it carries", () => {
+        const source = [
+            'export const Search = { tags: ["!test"], args: {} };',
+            "export const Copy = { ...Search, args: { a: 1 } };",
+            "const base = { ...Search };",
+            "export const Again = { ...base };",
+            'export const Reset = { ...Search, tags: ["autodocs"] };',
+            'export const Revived = { ...{ tags: ["autodocs"] }, ...Search };',
+        ].join("\n");
+
+        // Copy and Again carry Search's `!test` without writing it; Reset replaces it; the allow list names Search only.
+        expect(droppedStories("apps/web/src/storybook/pages/chat-sidebar.stories.tsx", source)).toEqual([
+            "apps/web/src/storybook/pages/chat-sidebar.stories.tsx#Search",
+            "apps/web/src/storybook/pages/chat-sidebar.stories.tsx#Copy",
+            "apps/web/src/storybook/pages/chat-sidebar.stories.tsx#Again",
+            "apps/web/src/storybook/pages/chat-sidebar.stories.tsx#Revived",
+        ]);
+        expect(ALLOWED.has("apps/web/src/storybook/pages/chat-sidebar.stories.tsx#Copy")).toBe(false);
+    });
+
+    it("judges a reused meta by its tags", () => {
+        const source = 'const meta = { tags: ["!test"] } satisfies object;\nexport default meta;\nexport const Plain = {};';
+
+        expect(droppedStories("x.stories.tsx", source)).toEqual(["x.stories.tsx#meta"]);
     });
 
     it("scans a stories folder added to the config", () => {
