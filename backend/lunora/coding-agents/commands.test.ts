@@ -511,6 +511,17 @@ describe("buildRunScript", () => {
         }
     });
 
+    it.skipIf(NO_BASH)("treats a path it could not resolve as unsafe, instead of probing an empty path that is never writable", () => {
+        const definition = scriptLine("path_unsafe()");
+        // Every probe would answer "not writable"; only the failed `realpath` can make the entry unsafe.
+        const run = (resolver: string): string =>
+            bash(`sudo() { return 43; }; ${resolver}; ${definition}; PATH=/usr/bin:/bin; path_unsafe && echo unsafe || echo safe`);
+
+        expect(run("true")).toBe("safe");
+        expect(run("realpath() { return 127; }")).toBe("unsafe");
+        expect(run("realpath() { echo; }")).toBe("unsafe");
+    });
+
     it.skipIf(NO_BASH)("looks through symlinks and up the parents of every PATH entry, for the typed path and the resolved one", () => {
         const root = mkdtempSync(join(tmpdir(), "neore-path-"));
 
