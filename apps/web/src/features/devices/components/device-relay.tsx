@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { Id } from "@neore/backend/dataModel";
-import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -66,6 +66,7 @@ const toastClockSkew = (error: unknown): void => {
  */
 const DeviceRelay: FC = () => {
     const crpc = useCRPC();
+    const queryClient = useQueryClient();
     const [status, setStatus] = useState<NativeDeviceStatus | undefined>(undefined);
     const [paired, setPaired] = useState(false);
     const deviceId = status?.deviceId ?? undefined;
@@ -79,6 +80,13 @@ const DeviceRelay: FC = () => {
     const complete = useMutation(crpc.devices.functions.completeDeviceCall.mutationOptions());
     const release = useMutation(crpc.devices.functions.releaseDeviceCall.mutationOptions());
     const reportProgress = useMutation(crpc.devices.functions.reportDeviceCallProgress.mutationOptions());
+
+    // What the relay reads a claimed call's payload with, read at call time like the mutations.
+    const reads = useRef({ crpc, queryClient });
+
+    useEffect(() => {
+        reads.current = { crpc, queryClient };
+    }, [crpc, queryClient]);
 
     // The mutation functions, read at call time: the relay outlives renders.
     const mutations = useRef({
@@ -243,6 +251,16 @@ const DeviceRelay: FC = () => {
                 await mutations.current.complete({ ...addressed(call), ...result, claimId: windowId });
             },
             execute: ({ envelope, signature }) => executeOnNativeDevice({ envelope, signature }),
+            payload: async (call) => {
+                // Held no longer than the read: the text is the person's own and is not kept in the query cache.
+                const found = await reads.current.queryClient.fetchQuery({
+                    ...reads.current.crpc.devices.functions.getClaimedDeviceCall.queryOptions({ ...addressed(call), claimId: windowId }, { live: false }),
+                    gcTime: 0,
+                    staleTime: 0,
+                });
+
+                return found ?? undefined;
+            },
             release: async (call, reason) => {
                 await mutations.current.release({ ...addressed(call), reason });
             },

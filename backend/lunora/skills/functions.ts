@@ -666,6 +666,9 @@ export const setSkillAutoRun = authMutation
                 skillId,
                 userId,
             });
+
+            // A new enabled link changes the skills the user sees and the guidance a coding agent is sent; a changed flag on an existing link does not.
+            await invalidateSkillsCache(ctx, userId);
         }
 
         ctx.log.event("skills.set_auto_run", { autoRun, skillId });
