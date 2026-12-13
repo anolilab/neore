@@ -709,11 +709,24 @@ describe("what the repository can make the commit take", () => {
         expect(pushes.calls).toHaveLength(0);
     });
 
+    it("is refused when a remote's fetch mapping records onto local branches, which a push could then move", async () => {
+        const folder = await makeRepo();
+
+        git(folder, "config", "remote.upstream.url", REMOTE);
+        git(folder, "config", "remote.upstream.fetch", "+refs/heads/*:refs/heads/*");
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        const pushes: Pushes = { calls: [] };
+
+        await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(SETTINGS_REFUSED);
+        expect(pushes.calls).toHaveLength(0);
+    });
+
     it("is refused when a remote is named like the address the push goes to", async () => {
         const folder = await makeRepo();
 
         git(folder, "config", `remote.${REMOTE}.url`, "https://github.com/other/place.git");
-        git(folder, "config", `remote.${REMOTE}.fetch`, "+refs/heads/*:refs/heads/*");
+        git(folder, "config", `remote.${REMOTE}.fetch`, "+refs/heads/*:refs/remotes/named/*");
         await writeFile(path.join(folder, "a.txt"), "changed\n");
 
         const pushes: Pushes = { calls: [] };

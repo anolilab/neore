@@ -266,10 +266,23 @@ const LFS_FILTER = new Map([
     ["filter.lfs.smudge", "git-lfs smudge -- %f"],
 ]);
 
+const REMOTE_FETCH = /^remote\..+\.fetch$/u;
+
+/** A fetch mapping that records only under `refs/remotes/`: the place a push records what it sent, so it cannot reach a local branch. */
+const mapsIntoTracking = (refspec: string): boolean => {
+    const destination = refspec.includes(":") ? refspec.slice(refspec.indexOf(":") + 1) : "refs/remotes/";
+
+    return destination.startsWith("refs/remotes/");
+};
+
 const isPlainSetting = (entry: string): boolean => {
     const [key = "", ...value] = entry.split("\n");
     const lowered = key.toLowerCase();
     const lfs = LFS_FILTER.get(lowered);
+
+    if (REMOTE_FETCH.test(lowered)) {
+        return mapsIntoTracking(value.join("\n"));
+    }
 
     if (LFS_ACCESS.test(lowered)) {
         return LFS_ACCESS_VALUES.has(value.join("\n"));
