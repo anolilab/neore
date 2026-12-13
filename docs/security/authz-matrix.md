@@ -694,6 +694,7 @@ for a schema table that is neither policed nor listed:
 | `skills_functions.createSkill` | mutation | authMutation + RL | skillHistory, skillStats, skills, userSkills | caller-scoped (ctx.user) | ok |
 | `skills_functions.deleteSkill` | mutation | authMutation + RL | skillStats, skills | skill access | ok |
 | `skills_functions.getAvailableSkillTools` | query | authQuery | — | static registry | ok |
+| `skills_functions.getQueuedSkillSettings` | action | authAction + RL | — | caller-scoped (ctx.user) | ok — row added with the merge of main, where it was missing; resolves the skill for the caller's own user id and returns only its model id and search mode, never its instructions |
 | `skills_functions.getEnabledSkillsMetadata` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `skills_functions.getSkill` | query | authQuery | skillStats, skills | skill access | **fixed** (low) — non-owners get no owner id, org id or source; `isOwner` discriminates |
 | `skills_functions.getSkillCount` | action | authAction | — | caller-scoped (ctx.user) | ok |
