@@ -173,6 +173,7 @@ for a schema table that is neither policed nor listed:
 | `admin_audit_log.getAuditLogEntry` | query | adminQuery | auditLog | admin role | ok |
 | `admin_audit_log.getAuditLogs` | query | adminQuery | auditLog | admin role | ok |
 | `admin_audit_log.getAuditLogStats` | query | adminQuery | — | admin role | ok |
+| `admin_cleanup.clearCleanupMarker` | mutation | adminMutation | accountMoves | admin role | ok |
 | `admin_cleanup.executeCleanup` | action | adminAction | — | admin role | ok |
 | `admin_cleanup.getCleanupConfig` | query | adminQuery | cleanupConfigs | admin role | ok |
 | `admin_cleanup.getShardFootprint` | action | adminAction | — | admin role; reads each shard through internal `measureShardPage` and returns counts only: totals, a breakdown by thread group and age band, and the largest thread and shard sizes as bare numbers (no thread id or shard key) | ok |

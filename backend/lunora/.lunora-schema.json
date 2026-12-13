@@ -184,12 +184,6 @@
           "optional": true,
           "unique": false
         },
-        "leaseUntil": {
-          "kind": "number",
-          "nullable": false,
-          "optional": true,
-          "unique": false
-        },
         "userId": {
           "kind": "string",
           "nullable": false,
@@ -198,6 +192,12 @@
         }
       },
       "indexes": {
+        "by_kind": {
+          "fields": [
+            "kind"
+          ],
+          "unique": false
+        },
         "by_user": {
           "fields": [
             "userId"

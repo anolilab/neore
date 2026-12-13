@@ -1,0 +1,72 @@
+/** The admin action that clears a crashed cleanup run's erasing marker: one account's erasing marker, nothing else. */
+import { lunoraTest } from "@lunora/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import schema from "../schema";
+
+const { sessionFrom } = vi.hoisted(() => {
+    return {
+        sessionFrom: async (context: { auth: { userId?: string | null } }) => {
+            const { userId } = context.auth;
+
+            return userId
+                ? { activeOrganization: null, email: `${userId}@example.com`, id: userId, isAdmin: userId === "admin-1", name: userId, userId }
+                : null;
+        },
+    };
+});
+
+vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/crpc-auth-helpers")>()),
+        getSessionUser: sessionFrom,
+        getSessionUserForQuery: sessionFrom,
+        getSessionUserForQueryLite: sessionFrom,
+    };
+});
+
+vi.mock("../lib/rate-limiter", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../lib/rate-limiter")>()), rateLimitGuard: async () => undefined };
+});
+
+const { clearCleanupMarker } = await import("./cleanup");
+
+let harness: ReturnType<typeof lunoraTest>;
+
+beforeEach(() => {
+    harness = lunoraTest(schema as never);
+});
+
+afterEach(() => {
+    harness.close();
+});
+
+const kindsOf = async (userId: string): Promise<string[]> => {
+    const { page } = await harness.run(async (context: any) => await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } }));
+
+    return page.map((row: { kind: string }) => row.kind);
+};
+
+describe("clearCleanupMarker", () => {
+    it("clears the named account's erasing marker, and nothing else", async () => {
+        await harness.run(async (context: any) => {
+            await context.db.insert("accountMoves", { createdAt: 1, kind: "erasing", leaseId: "run-crashed", userId: "user-a" });
+            await context.db.insert("accountMoves", { createdAt: Date.now(), kind: "merging", userId: "user-a" });
+            await context.db.insert("accountMoves", { createdAt: 1, kind: "erasing", leaseId: "run-other", userId: "user-b" });
+        });
+
+        expect(await harness.withIdentity({ userId: "admin-1" } as never).mutation(clearCleanupMarker as never, { userId: "user-a" } as never)).toStrictEqual({
+            cleared: 1,
+        });
+        expect(await kindsOf("user-a")).toStrictEqual(["merging"]);
+        expect(await kindsOf("user-b")).toStrictEqual(["erasing"]);
+    });
+
+    it("refuses a caller who is not an admin", async () => {
+        await expect(
+            harness.withIdentity({ userId: "member" } as never).mutation(clearCleanupMarker as never, { userId: "user-a" } as never),
+        ).rejects.toMatchObject({
+            code: "FORBIDDEN",
+        });
+    });
+});

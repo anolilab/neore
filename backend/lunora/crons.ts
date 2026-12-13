@@ -275,6 +275,12 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
         ref: internal.projects.gdpr.sweepUnfinishedRuleFileErasures,
         schedule: { hourUTC: 4, kind: "daily", minuteUTC: 45 },
     },
+    // Erasing markers of the admin cleanup whose user is gone, left by a release that failed every retry (`lib/account-moves-sweep.ts`).
+    {
+        name: "sweepOrphanedEraseMarkers",
+        ref: internal.lib.account_moves_sweep.sweepOrphanedEraseMarkers,
+        schedule: { hourUTC: 4, kind: "daily", minuteUTC: 50 },
+    },
     // 0 */6 * * *
     {
         name: "cleanupExpiredExports",

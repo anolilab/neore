@@ -183,14 +183,15 @@ export const schema = defineSchema({
     accountMoves: defineTable({
         createdAt: v.number(),
         kind: v.union(v.literal("erasing"), v.literal("importing"), v.literal("merging")),
-        // An erasing marker the admin cleanup set (`admin/cleanup.ts`): the run that holds it, and when its hold ends. Another cleanup takes it
-        // over only after `leaseUntil`; a failing run releases only its own `leaseId`. Absent on the account deletion's marker, which never lapses.
+        // The run that set an erasing marker for the admin cleanup (`admin/cleanup.ts`); absent on the account deletion's marker. A run
+        // releases only the marker that names it, and the orphan sweep (`lib/account-moves-sweep.ts`) touches only markers that carry it.
         leaseId: v.optional(v.string()),
-        leaseUntil: v.optional(v.number()),
         userId: v.string(),
     })
         .global()
-        .index("by_user", ["userId"]),
+        .index("by_user", ["userId"])
+        // The orphan sweep pages the erasing markers (`lib/account-moves-sweep.ts`): a kind index reads them alone, never the other kinds.
+        .index("by_kind", ["kind"]),
 
     // One coding-agent session on a paired device (`acp/`): the thread it runs
     // in, which agent and folder (labels only; paths never leave the desktop) and

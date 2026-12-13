@@ -211,54 +211,18 @@ export const pinWritesInFlightUntil = async (context: Pick<QueryCtx, "db">, user
 };
 
 /**
- * How long one admin cleanup run holds an account's erasing marker before a later run may take it over. A run that crashed leaves its
- * marker (erasing markers never lapse otherwise), and this is how the account is freed again.
- */
-export const CLEANUP_LEASE_MS = 30 * 60 * 1000;
-
-/**
- * Takes the erasing marker for one admin cleanup run, as a lease. Refused (`false`) while a live merge is moving the account, while
- * another run's lease is live, and while the marker is the account deletion's (no lease: it never lapses). A run that already holds it
- * renews it, and a lapsed lease is taken over, so a run that crashed does not keep the account locked for good.
+ * Takes the erasing marker for one admin cleanup run, naming the run (`leaseId`). Refused (`false`) while a live merge is moving the
+ * account, and while any erasing marker exists, live or left by a crashed run or by the account deletion: no run takes another's over.
+ * A crashed run's marker is cleared by an admin (`admin/cleanup.ts#clearCleanupMarker`), or by the sweep once its user is gone.
  */
 export const beginCleanupLease = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
     const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
 
-    if (page.some((row) => (row.kind === "merging" || row.kind === "importing") && isLiveMarker(row, now))) {
+    if (page.some((row) => row.kind === "erasing" || ((row.kind === "merging" || row.kind === "importing") && isLiveMarker(row, now)))) {
         return false;
     }
 
-    const marker = page.find((row) => row.kind === "erasing");
-    const leaseUntil = now + CLEANUP_LEASE_MS;
-
-    if (marker === undefined) {
-        await context.db.insert("accountMoves", { createdAt: now, kind: "erasing", leaseId: runId, leaseUntil, userId });
-
-        return true;
-    }
-
-    if (marker.leaseId !== runId && (marker.leaseUntil === undefined || marker.leaseUntil > now)) {
-        return false;
-    }
-
-    await context.db.patch("accountMoves", marker._id, { leaseId: runId, leaseUntil });
-
-    return true;
-};
-
-/**
- * Whether this cleanup run still holds the account's erasing marker: the marker names its run id. A later run that took over a lapsed
- * lease has put its own id there, so the earlier run holds nothing. The hold is renewed, so a run that keeps checking keeps its lease.
- */
-export const holdsCleanupLease = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
-    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
-    const marker = page.find((row) => row.kind === "erasing" && row.leaseId === runId);
-
-    if (marker === undefined) {
-        return false;
-    }
-
-    await context.db.patch("accountMoves", marker._id, { leaseUntil: now + CLEANUP_LEASE_MS });
+    await context.db.insert("accountMoves", { createdAt: now, kind: "erasing", leaseId: runId, userId });
 
     return true;
 };
