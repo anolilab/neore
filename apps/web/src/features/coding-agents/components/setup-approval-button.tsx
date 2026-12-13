@@ -28,8 +28,20 @@ interface SetupApprovalButtonProps {
 const SetupApprovalButton: FC<SetupApprovalButtonProps> = ({ approval, runId }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
-    const [approved, setApproved] = useState(false);
+    // The confirmation is kept here, not read from the request: approving clears the run's request, so the live query
+    // hands this component `null` the moment the approval lands.
+    const [approvedId, setApprovedId] = useState<string | null>(null);
     const approve = useMutation(crpc.coding_agents.functions.approveRepoSetup.mutationOptions());
+
+    if (approvedId !== null) {
+        const shortId = approvedId;
+
+        return (
+            <span className="text-muted-foreground text-xs" role="status">
+                {t`Commit ${shortId} approved. Start a new run to use it; this run has already started without setup.`}
+            </span>
+        );
+    }
 
     if (!approval) {
         return null;
@@ -38,21 +50,13 @@ const SetupApprovalButton: FC<SetupApprovalButtonProps> = ({ approval, runId }) 
     const { repoUrl, setupSha } = approval;
     const shortId = setupSha.slice(0, SHORT_ID_LENGTH);
 
-    if (approved) {
-        return (
-            <span className="text-muted-foreground text-xs" role="status">
-                {t`Commit ${shortId} approved. Start a new run to use it; this run has already started without setup.`}
-            </span>
-        );
-    }
-
     const submit = () => {
         approve.mutate(
             { repoUrl, runId, setupSha },
             {
                 onError: (error: unknown) => showError(error instanceof Error ? error : t`Could not approve the setup script.`),
                 onSuccess: () => {
-                    setApproved(true);
+                    setApprovedId(shortId);
                     showSuccess(t`Setup approved — start a new run to use it`);
                 },
             },

@@ -6129,6 +6129,12 @@
           "optional": true,
           "unique": false
         },
+        "keyProtocol": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "log": {
           "kind": "string",
           "nullable": false,

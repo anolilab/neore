@@ -131,7 +131,8 @@ const describeFailure = (step: string, outcome: CommandOutcome): string => {
 };
 
 const setupFailure = (step: string): string => {
-    const label = SETUP_STEP_LABELS[step];
+    // Own properties only: the status text is the agent's to write, and "constructor" is not a step.
+    const label = Object.hasOwn(SETUP_STEP_LABELS, step) ? SETUP_STEP_LABELS[step] : undefined;
 
     return `${label ? `Setup failed while ${label}` : `Setup failed at step "${step}"`}. See the log for details.`;
 };
@@ -254,9 +255,9 @@ const formatClaudeChunk = (chunk: string): { summary?: string; text: string } =>
  * decision (and the approval request, first time only) before anything is sent. `settle` says how the offer ended.
  */
 export interface KeyHandover {
-    claim: (setupApprovalSha: string | undefined, unrecordedLog: string) => Promise<boolean>;
-    /** Recorded just before the publish runs: from then on the key may have been delivered. */
-    sending: () => Promise<void>;
+    claim: (setupApprovalSha: string | undefined) => Promise<boolean>;
+    /** Recorded just before the publish runs: from then on the key may have been delivered. False: the run ended meanwhile. */
+    sending: () => Promise<boolean>;
     settle: (delivered: boolean) => Promise<void>;
 }
 
@@ -292,7 +293,13 @@ const deliverKey = async (sandbox: Pick<SandboxHandle, "run" | "writeFile">, key
     let sent = false;
 
     try {
-        await handover?.sending();
+        if (handover && !(await handover.sending())) {
+            // The run was cancelled or ended while the key waited: nothing is sent, nothing stays staged.
+            await removeStaged();
+
+            return "";
+        }
+
         sent = true;
         published = await sandbox.run(buildKeyPublishCommand(), { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS });
     } catch (error) {
@@ -349,7 +356,7 @@ export const pollRun = async (
 
     // The request is the sandbox's word, which the agent can repeat once it runs: the backend's own record decides whether
     // the key may go, and the first answer closes both that and the approval prompt for good.
-    if (keyRequested && input.providerKey && (input.handover === undefined || (await input.handover.claim(setupApprovalSha, chunk)))) {
+    if (keyRequested && input.providerKey && (input.handover === undefined || (await input.handover.claim(setupApprovalSha)))) {
         keyFailure = await deliverKey(sandbox, input.providerKey, input.handover);
     }
 

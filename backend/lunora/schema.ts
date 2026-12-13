@@ -840,6 +840,9 @@ export const schema = defineSchema({
         keyHandover: v.optional(v.union(v.literal("offering"), v.literal("sending"), v.literal("delivered"))),
         // When the open offer was made: an offer never settled lapses after `KEY_OFFER_LEASE_MS`.
         keyOfferedAt: v.optional(v.number()),
+        // Set when the run is claimed, before its script exists: this run uses the delayed key hand-over. A run without it
+        // (started by the earlier script, which got the key in its environment) never takes part in a hand-over.
+        keyProtocol: v.optional(v.boolean()),
         log: v.string(),
         // Byte offset into the sandbox's run log the poller has consumed.
         logOffset: v.optional(v.number()),

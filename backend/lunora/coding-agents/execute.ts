@@ -217,17 +217,18 @@ export const pollCodingAgentRun = internalAction
             polled = await pollRun(sandbox, {
                 agent: run.agent,
                 handover: {
-                    claim: async (setupApprovalSha, unrecordedLog) => {
+                    claim: async (setupApprovalSha) => {
                         const claimed = await ctx.runMutation(internal.coding_agents.functions.claimKeyHandover, {
                             runId,
                             ...(setupApprovalSha !== undefined && { setupApprovalSha }),
-                            unrecordedLog,
                         });
 
                         return claimed.granted;
                     },
                     sending: async () => {
-                        await ctx.runMutation(internal.coding_agents.functions.markKeySending, { runId });
+                        const sending = await ctx.runMutation(internal.coding_agents.functions.markKeySending, { runId });
+
+                        return sending.proceed;
                     },
                     settle: async (delivered) => {
                         await ctx.runMutation(internal.coding_agents.functions.settleKeyHandover, { delivered, runId });

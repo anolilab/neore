@@ -22,9 +22,11 @@ The agent runs as the runner's user, so every file in the run directory and ever
   it only beside the key request, and `pollRun` accepts it only as a commit id.
 - The first poll about to send the key calls `claimKeyHandover`: it stores the approval request once (`setupApprovalSha`),
   closes approval intake for good (`setupApprovalClosed`), and grants the key only if no offer is open or delivered
-  (`keyHandover`: `offering`, `sending`, `delivered`). No record is not eligibility by itself: a run with none whose log
-  shows the agent already started (or lost its beginning) is refused, and nothing is stored from its sandbox.
-- `markKeySending` is recorded just before the publish runs: from then on the key may have been delivered, so the offer
+  (`keyHandover`: `offering`, `sending`, `delivered`). Only a run the backend registered for the delayed hand-over
+  (`keyProtocol`, set by `claimRun` before its script exists) takes part: a run of the earlier script already has its key and
+  may be running its agent, so its sandbox's requests and records are ignored whatever its log shows.
+- `markKeySending` is recorded just before the publish runs, and refuses it for a run that is no longer running (cancelling
+  and releasing the key meet there): from then on the key may have been delivered, so the offer
   never lapses and is never made again. An offer that never reached it lapses after `KEY_OFFER_LEASE_MS`.
   `settleKeyHandover` records delivery, or an offer that did not deliver (a refusal, or a failure before anything was
   sent), which can be offered again while the script still asks. A publish that threw after sending is unconfirmed

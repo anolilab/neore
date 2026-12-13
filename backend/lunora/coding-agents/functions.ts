@@ -532,7 +532,7 @@ export const claimRun = internalMutation
 
         const { now } = ctx;
 
-        await patchById(ctx.db, "codingAgentRuns", run._id, { startedAt: now, status: "running", updatedAt: now });
+        await patchById(ctx.db, "codingAgentRuns", run._id, { keyProtocol: true, startedAt: now, status: "running", updatedAt: now });
 
         return {
             agent: run.agent,
@@ -741,10 +741,6 @@ export const getRunForPoll = internalQuery
         };
     });
 
-/** Whether the run's own log shows its agent started: its start line is there, or the log lost its beginning. */
-const agentStartedIn = (log: string, agent: RunDoc["agent"]): boolean =>
-    log.startsWith(LOG_TRUNCATED_MARKER) || log.split("\n").includes(`$ ${CODING_AGENTS[agent].label}`);
-
 /** How long an offer of the key may stay open without being settled before another may be made. */
 export const KEY_OFFER_LEASE_MS = 60_000;
 
@@ -759,8 +755,6 @@ export const claimKeyHandover = internalMutation
     .input({
         runId: v.id("codingAgentRuns"),
         setupApprovalSha: v.optional(v.string()),
-        // What this poll read from the sandbox's log and has not stored yet: the agent may have started in it.
-        unrecordedLog: v.optional(v.string()),
     })
     .output(v.object({ granted: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
@@ -774,11 +768,12 @@ export const claimKeyHandover = internalMutation
         // after a while, so the run is not left waiting on an offer nobody is making. One that reached "sending" may have
         // delivered the key and never lapses: a second key must not reach an agent that is already running.
         const lapsed = run.keyHandover === "offering" && ctx.now - (run.keyOfferedAt ?? 0) > KEY_OFFER_LEASE_MS;
-        // No record is not eligibility by itself: a run from before the record existed, or one whose record was cleared, may
-        // already have started its agent, and a key request in its sandbox is then the agent's. Only a log that shows the
-        // agent has not started (its own start line is absent, and nothing was cut from the log) allows a first offer.
-        const granted = (run.keyHandover === undefined && !agentStartedIn(`${run.log}${args.unrecordedLog ?? ""}`, run.agent)) || lapsed;
-        const open = run.setupApprovalClosed !== true;
+        // No record is not eligibility by itself. A first offer is for a run the backend itself registered for the delayed
+        // hand-over (`keyProtocol`, set when it was claimed, before its script existed): a run of the earlier script already
+        // has its key and may be running its agent, so what its sandbox asks for is the agent's, whatever its log shows.
+        const registered = run.keyProtocol === true;
+        const granted = (registered && run.keyHandover === undefined) || lapsed;
+        const open = registered && run.setupApprovalClosed !== true;
 
         if (granted || open) {
             await patchById(ctx.db, "codingAgentRuns", run._id, {
@@ -796,15 +791,19 @@ export const claimKeyHandover = internalMutation
 /** The publish is about to run: from here on the key may be delivered, whatever happens to the rest of the offer. */
 export const markKeySending = internalMutation
     .input({ runId: v.id("codingAgentRuns") })
-    .output(v.null())
+    .output(v.object({ proceed: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         const run = await ctx.db.get("codingAgentRuns", args.runId);
 
-        if (run?.keyHandover === "offering") {
-            await patchById(ctx.db, "codingAgentRuns", run._id, { keyHandover: "sending" as const });
+        // Cancelling and releasing the key compete here, and this is where one of them wins: a run that is no longer running
+        // gets no key, whether or not its sandbox has been killed yet.
+        if (run?.status !== "running" || run.keyHandover !== "offering") {
+            return { proceed: false };
         }
 
-        return null;
+        await patchById(ctx.db, "codingAgentRuns", run._id, { keyHandover: "sending" as const });
+
+        return { proceed: true };
     });
 
 /** How an offer of the key ended: delivered for good, or not delivered, which allows another offer. */
@@ -1097,11 +1096,16 @@ export const listSetupApprovals = authQuery
  * checked the list once, when it began.
  */
 export const revokeRepoSetup = authMutation
-    .input({ repoUrl: v.string().max(MAX_APPROVAL_REPO_URL), setupSha: v.string() })
+    .input({ repoUrl: v.string().max(MAX_APPROVAL_REPO_URL), setupSha: v.string().max(64) })
     .use(rateLimit("chat/update"))
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         refuseImpersonatedApproval(ctx.user.impersonatedBy);
+
+        // A malformed id is refused, not answered as a revocation that changed nothing.
+        if (!isSetupSha(args.setupSha)) {
+            throw new LunoraError("BAD_REQUEST", "The commit id must be 40 hexadecimal characters");
+        }
 
         const repoUrl = approvalKeyOf(args.repoUrl);
         const prefs = await loadApprovalPrefs(ctx, ctx.user.userId);

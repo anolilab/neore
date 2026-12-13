@@ -419,10 +419,11 @@ describe("setup approval", () => {
         await harness.run(async (ctx: any) => await ctx.runMutation(claimKeyHandover, { runId, ...(setupApprovalSha !== undefined && { setupApprovalSha }) }));
     const settle = async (runId: unknown, delivered: boolean) =>
         await harness.run(async (ctx: any) => await ctx.runMutation(settleKeyHandover, { delivered, runId }));
-    const startedRun = async (log = ""): Promise<unknown> =>
+    const startedRun = async (log = "", registered = true): Promise<unknown> =>
         await harness.run(
             async (ctx: any) =>
                 await ctx.db.insert("codingAgentRuns", {
+                    ...(registered && { keyProtocol: true }),
                     agent: "codex",
                     createdAt: 1,
                     log,
@@ -497,40 +498,40 @@ describe("setup approval", () => {
         expect(await approvalOf(runId)).toBeUndefined();
     });
 
-    it("makes no first offer of the key to a run with no handover record whose agent has already started", async () => {
-        // No keyHandover field: a run from before the record existed, or one whose record was cleared.
-        const started = await startedRun("$ git clone x\n$ OpenAI Codex\nworking\n");
+    it("makes no offer of the key to a run the backend did not register for the delayed hand-over, whatever its log or sandbox says", async () => {
+        // A run of the earlier script already has its key in its environment and may be running its agent; nothing its
+        // sandbox writes (a key request, an approval record) takes part, whether or not the log shows the agent started.
+        for (const log of ["", "$ git clone x\nrepository setup finished\n", "$ OpenAI Codex\nworking\n", "… (earlier output truncated)\nworking\n"]) {
+            const legacy = await startedRun(log, false);
 
-        expect(await claim(started, sha)).toEqual({ granted: false });
-        expect(await handoverOf(started)).toBeUndefined();
-        // The record the sandbox offered is the agent's, not the script's: nothing is stored from it, and intake is closed.
-        expect(await approvalOf(started)).toBeUndefined();
-        const record = await stored(started);
+            expect(await claim(legacy, sha)).toEqual({ granted: false });
+            expect(await handoverOf(legacy)).toBeUndefined();
+            expect(await approvalOf(legacy)).toBeUndefined();
+            const record = await stored(legacy);
 
-        expect(record.setupApprovalClosed).toBe(true);
-
-        // A log that lost its beginning may have lost the start line too.
-        expect(await claim(await startedRun("… (earlier output truncated)\nworking\n"))).toEqual({ granted: false });
-        // A run still waiting for its first key (the script has not started the agent) is offered it.
-        expect(await claim(await startedRun("$ git clone x\nrepository setup finished\n"))).toEqual({ granted: true });
+            expect(record.setupApprovalClosed).toBeUndefined();
+        }
     });
 
-    it("counts the agent's start line from the poll that is being recorded, which the stored log does not hold yet", async () => {
-        const waiting = await startedRun("$ git clone x\nrepository setup finished\n");
-        const started = await harness.run(
-            async (ctx: any) => await ctx.runMutation(claimKeyHandover, { runId: waiting, setupApprovalSha: sha, unrecordedLog: "$ OpenAI Codex\nworking\n" }),
-        );
+    it("offers a registered run its first key whatever its display log holds, even one cut short by a verbose clone", async () => {
+        expect(await claim(await startedRun("… (earlier output truncated)\n$ git clone x\n"), sha)).toEqual({ granted: true });
+    });
 
-        expect(started).toEqual({ granted: false });
-        expect(await handoverOf(waiting)).toBeUndefined();
-        expect(await approvalOf(waiting)).toBeUndefined();
+    it("refuses the key to a run that is no longer running when the publish is about to start", async () => {
+        const runId = await startedRun();
+
+        await claim(runId);
+        await harness.run(async (ctx: any) => await ctx.db.patch("codingAgentRuns", runId, { status: "cancelled" }));
+
+        expect(await harness.run(async (ctx: any) => await ctx.runMutation(markKeySending, { runId }))).toEqual({ proceed: false });
+        expect(await handoverOf(runId)).toBe("offering");
     });
 
     it("never reopens an offer whose publish may have delivered, however long ago, and reopens one that never got that far", async () => {
         const sent = await startedRun();
 
         await claim(sent);
-        await harness.run(async (ctx: any) => await ctx.runMutation(markKeySending, { runId: sent }));
+        expect(await harness.run(async (ctx: any) => await ctx.runMutation(markKeySending, { runId: sent }))).toEqual({ proceed: true });
         // The publish succeeded; the action died before it could settle. A minute and more later, still no second key.
         await harness.run(async (ctx: any) => await ctx.db.patch("codingAgentRuns", sent, { keyOfferedAt: 1 }));
 
@@ -578,6 +579,18 @@ describe("setup approval", () => {
         expect(await claim(refused)).toEqual({ granted: true });
     });
 
+    it("refuses a malformed commit id on revocation instead of answering as if it had revoked something", async () => {
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never);
+
+        for (const bad of ["HEAD", "A".repeat(40), `${sha}0`, "x".repeat(100), ""]) {
+            await expect(as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: bad } as never)).rejects.toThrow();
+        }
+
+        // Untouched, and a well-formed id with no matching grant is still an idempotent no-op.
+        expect(await approvals(USER, "https://github.com/acme/app")).toEqual([sha]);
+        await expect(as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: "b".repeat(40) } as never)).resolves.toBeNull();
+    });
+
     it("refuses what is not a git object id or a repository", async () => {
         await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: "HEAD" } as never)).rejects.toThrow();
         await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "not a repo", setupSha: sha } as never)).rejects.toThrow();
@@ -609,12 +622,14 @@ describe("setup approval", () => {
     });
 
     it("refuses a repository URL too long to store", async () => {
+        // A URL a project may store (up to 2,048) is one an approval can name.
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: `https://git.example.com/${"a".repeat(400)}`, setupSha: sha } as never);
         await expect(
-            as(USER).mutation(approveRepoSetup as never, { repoUrl: `https://git.example.com/${"a".repeat(400)}`, setupSha: sha } as never),
+            as(USER).mutation(approveRepoSetup as never, { repoUrl: `https://git.example.com/${"a".repeat(2100)}`, setupSha: sha } as never),
         ).rejects.toThrow();
         // Short as typed, long once percent-encoded characters are expanded.
         await expect(
-            as(USER).mutation(approveRepoSetup as never, { repoUrl: `https://git.example.com/${"é".repeat(140)}`, setupSha: sha } as never),
+            as(USER).mutation(approveRepoSetup as never, { repoUrl: `https://git.example.com/${"é".repeat(1100)}`, setupSha: sha } as never),
         ).rejects.toThrow();
     });
 

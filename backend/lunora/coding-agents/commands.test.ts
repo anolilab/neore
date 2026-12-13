@@ -261,7 +261,7 @@ describe("buildRunScript", () => {
         const afterSetup = script.slice(script.indexOf(setupLine), script.indexOf('[ "$((1080 - SECONDS))"'));
 
         // The only way setup ends the run: the repository could not be taken back safely.
-        expect(afterSetup.match(STOP_CALL)).toHaveLength(6);
+        expect(afterSetup.match(STOP_CALL)).toHaveLength(7);
         expect(afterSetup).not.toContain("finish ");
         expect(afterSetup).toContain("124 | 137)");
         expect(afterSetup).toContain(`>> ${PROMPT_PATH}`);
@@ -329,7 +329,7 @@ describe("buildRunScript", () => {
         expect(script).toContain("skip_reason='its output log could not be set up'");
         expect(script).toContain('wait "$collector"');
         // Computed before the hand-over (a gate) and again after it, so the hand-over's own time is not setup's.
-        expect(script.match(/setup_s=\$\(\(1080 - SECONDS - 360\)\)/gu)).toHaveLength(2);
+        expect(script.match(/setup_s=\$\(\(1080 - SECONDS - 380\)\)/gu)).toHaveLength(2);
         // After the hand-over, too little time left is a skip with its reason, not a failed script.
         expect(script.lastIndexOf("skip_reason='not enough time was left in the run'")).toBeGreaterThan(script.indexOf("chown -h neore-setup:"));
         expect(script).toContain('[ "$((1080 - SECONDS))" -lt 30 ] && finish agent:124');
@@ -369,6 +369,7 @@ describe("buildRunScript", () => {
             `timeout() { echo "timeout $1" >> "$LOG"; shift; "$@"; }`,
             `sleep() { echo "sleep $1" >> "$LOG"; }`,
             `rm() { :; }`,
+            `find() { echo "find $*" >> "$LOG"; }`,
             `sudo() { echo "sudo $*" >> "$LOG"; case "$*" in *"bash -c"*) n=$((n+1)); [ "$n" -ge 5 ] && return ${String(PGREP_NONE)} || return ${String(PGREP_SOME)};; *) return 0;; esac; }`,
             "id() { echo 1000; }",
         ].join("\n");
@@ -390,6 +391,9 @@ describe("buildRunScript", () => {
             `sudo -n chown -R -h --from=${SETUP_USER}: 1000:1000 ${REPO_DIR}`,
             "timeout 60",
             `sudo -n find ${REPO_DIR} -not -uid 1000 -print -quit`,
+            // The runner itself reads what it was handed back.
+            "timeout 30",
+            `find ${REPO_DIR} ( -type d ( ! -readable -o ! -executable ) -o -type f ! -readable ) -print -quit`,
         ]);
 
         const seconds = ran.reduce((total, line) => total + (TIMED_COMMAND.test(line) ? Number(line.split(" ", 2)[1]) : 0), 0);
@@ -519,6 +523,73 @@ describe("buildRunScript", () => {
         } finally {
             rmSync(root, { force: true, recursive: true });
         }
+    });
+
+    /** Feeds `size` bytes of seeded data through the collector and returns [what went in, what the snapshot holds]. */
+    const throughCollector = (size: number): [Buffer, Buffer] => {
+        const directory = mkdtempSync(join(tmpdir(), "neore-exact-"));
+
+        try {
+            const input = Buffer.alloc(size);
+
+            for (let index = 0; index < size; index += 1) {
+                input[index] = (index * 31 + (index >> 8)) % 251;
+            }
+
+            writeFileSync(join(directory, "input"), input);
+
+            const log = join(directory, "setup.log");
+
+            collect(log, directory, `cat ${shellQuote(join(directory, "input"))} >&8; exec 8>&-; wait "$collector"; setup_snapshot`);
+
+            return [input, readFileSync(log)];
+        } finally {
+            rmSync(directory, { force: true, recursive: true });
+        }
+    };
+
+    it.skipIf(NO_BASH)("keeps every byte of output up to the cap, and exactly the newest cap once it is passed", () => {
+        // Just below the cap, and across the points where the ring evicts a segment: nothing is lost early.
+        for (const size of [1000, 917_504, 1_048_575, 1_048_576]) {
+            const [input, kept] = throughCollector(size);
+
+            expect(kept.equals(input)).toBe(true);
+        }
+
+        for (const size of [1_048_577, 1_300_000, 3_000_011]) {
+            const [input, kept] = throughCollector(size);
+
+            expect(kept).toHaveLength(1_048_576);
+            expect(kept.equals(input.subarray(size - 1_048_576))).toBe(true);
+        }
+    });
+
+    it.skipIf(NO_BASH)("starts the agent with its budget when 30 seconds are left, and records a timeout instead when 29 are", () => {
+        const lines = script.split("\n");
+        const from = lines.findIndex((line) => line.includes("agent_s=$(("));
+        const to = lines.findIndex((line, index) => index > from && line.startsWith('finish "agent:'));
+        const tail = onClock(lines.slice(from, to + 1).join("\n"));
+        const run = (remaining: number): string =>
+            bash(
+                `finish() { echo "FINISH $1"; exit 0; }; timeout() { echo "AGENT timeout=$1"; return 0; }; agent_key=k; CLOCK=${String(1080 - remaining)}; ${tail}`,
+            );
+
+        // The generated tail, in its own order: the guard comes before the agent is started, and `finish` ends the script.
+        expect(run(30)).toContain("AGENT timeout=30");
+        expect(run(30)).toContain("FINISH agent:0");
+        expect(run(29)).toBe("FINISH agent:124");
+        expect(run(1)).toBe("FINISH agent:124");
+    });
+
+    it.skipIf(NO_BASH)("refuses an empty PATH component anywhere, and any pattern character, before looking at directories", () => {
+        const definition = scriptLine("path_unsafe()");
+        const unsafe = (path: string): string => bash(`sudo() { return 1; }; ${definition}; PATH=${shellQuote(path)}; path_unsafe && echo unsafe || echo safe`);
+
+        for (const path of ["/usr/bin:", ":/usr/bin", "/usr/bin::/bin", "", ":", "/usr/b*n:/bin", "/usr/bi?:/bin", "/usr/[b]in:/bin"]) {
+            expect(unsafe(path)).toBe("unsafe");
+        }
+
+        expect(unsafe("/usr/bin:/bin")).toBe("safe");
     });
 
     it.skipIf(NO_BASH)("keeps only the last bytes of a noisy setup's output", () => {

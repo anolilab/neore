@@ -83,6 +83,19 @@ describe("SetupApprovalButton", () => {
         expect(mutate).toHaveBeenCalledWith({ repoUrl: APPROVAL.repoUrl, runId: "run-1", setupSha: SHA }, expect.any(Object));
     });
 
+    it("keeps the confirmation when the run's request is cleared by the approval itself", () => {
+        mutate.mockImplementation((_variables: unknown, options: { onSuccess: () => void }) => options.onSuccess());
+
+        const { rerender } = render(<SetupApprovalButton approval={APPROVAL} runId={"run-1" as never} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Approve setup" }));
+        // The server clears the request as it answers it; the live query then hands the component null.
+        rerender(<SetupApprovalButton approval={null} runId={"run-1" as never} />);
+
+        expect(screen.getByRole("status").textContent).toContain(SHA.slice(0, 12));
+        expect(screen.getByRole("status").textContent).toContain("Start a new run");
+    });
+
     it("tells the person to start a new run once approved", () => {
         mutate.mockImplementation((_variables: unknown, options: { onSuccess: () => void }) => options.onSuccess());
         render(<SetupApprovalButton approval={APPROVAL} runId={"run-1" as never} />);

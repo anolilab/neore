@@ -400,7 +400,7 @@ export const REPO_SETUP_FILE = ".neore/setup";
 export const APPROVED_SETUP_PATH = `${RUN_DIR}/approved-setup`;
 
 /** The longest repository URL an approval stores (its normalised form is checked too). */
-export const MAX_APPROVAL_REPO_URL = 300;
+export const MAX_APPROVAL_REPO_URL = 2048;
 
 /**
  * The identity of a repository for approvals, writes and lookups alike. GitHub owner and repository names are not case
@@ -448,6 +448,9 @@ export const PGREP_SOME_EXIT = 43;
 const PGREP_NONE_SCRIPT = `pgrep -u "$1" >/dev/null; r=$?; [ "$r" -eq 1 ] && exit ${String(PGREP_NONE_EXIT)}; [ "$r" -eq 0 ] && exit ${String(PGREP_SOME_EXIT)}; exit 1`;
 /** Setup's output is kept to its last bytes here, so a noisy script cannot fill the sandbox disk. */
 const SETUP_LOG_MAX_BYTES = 1_048_576;
+/** The collector's ring: segments of 128 KiB, enough of them to hold the cap and one more segment being evicted. */
+const SETUP_SEGMENT_BYTES = 131_072;
+const SETUP_SEGMENTS = 9;
 const SPACE_RESERVE_MB = 16;
 /** What must be free once setup is over, for the agent to work. */
 const MIN_FREE_KB = 262_144;
@@ -457,11 +460,13 @@ const COLLECTOR_WAIT_S = 10;
 /** Each ownership transfer, and each process kill or scan, is bounded; the loop below tries five times. */
 const CHOWN_TIMEOUT_S = 60;
 const SCAN_TIMEOUT_S = 10;
+/** Reading what the runner got back, as the runner. */
+const ACCESS_TIMEOUT_S = 30;
 /**
  * Kept free after setup: the -k 10 grace, five rounds of kill + 1 s + scan, one ownership transfer back (about 175 s,
  * all of it bounded above) plus the key wait and the agent's minimum, with room to spare for the terminal status.
  */
-const SETUP_RESERVE_S = 360;
+const SETUP_RESERVE_S = 380;
 /** Setup is skipped when the budget leaves it less than this. */
 const MIN_SETUP_S = 30;
 /** Most of setup's output copied into the run log: far below {@link READ_CHUNK_BYTES}, so one poll still reaches the agent. */
@@ -523,7 +528,7 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
     // Runner-side commands resolve through PATH: an entry that setup could write, or any directory above it (it could rename
     // the entry), above where a symlink entry lives (it could retarget it) or above where one points, or one that is
     // relative or inside the checkout, would let it replace them. The typed path and the resolved one are both walked.
-    const pathUnsafe = `path_unsafe() { local d r p IFS=:; for d in $PATH; do case "$d" in /*) r=$(realpath -m -- "$d"); case "$r" in ${REPO_DIR}|${REPO_DIR}/*) return 0;; esac; for p in "$d" "$r"; do while :; do sudo -n -u ${SETUP_USER} test -w "$p" && return 0; [ "$p" = / ] && break; p=$(dirname -- "$p") || return 0; [ -n "$p" ] || return 0; done; done;; *) return 0;; esac; done; return 1; }`;
+    const pathUnsafe = String.raw`path_unsafe() { local d r p IFS=:; case "$PATH" in ""|:*|*:|*::*|*[\*\?\[]*) return 0;; esac; for d in $PATH; do case "$d" in /*) r=$(realpath -m -- "$d"); case "$r" in ${REPO_DIR}|${REPO_DIR}/*) return 0;; esac; for p in "$d" "$r"; do while :; do sudo -n -u ${SETUP_USER} test -w "$p" && return 0; [ "$p" = / ] && break; p=$(dirname -- "$p") || return 0; [ -n "$p" ] || return 0; done; done;; *) return 0;; esac; done; return 1; }`;
     // The process check must be usable before setup runs, not only after: it answers 42 (none) or 43 (some) for root.
     const scannerWorks = `{ timeout 10 sudo -n bash -c ${shellQuote(PGREP_NONE_SCRIPT)} _ root; [ "$?" -eq ${String(PGREP_SOME_EXIT)} ]; }`;
     /** Appends a note to the agent's prompt; each `%s` in `text` takes one of `args` (the exit code by default). */
@@ -538,8 +543,9 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         // The collector appends what it reads to one of two segments and starts over in the older one when the current is
         // full, so the newest SETUP_LOG_MAX_BYTES are always on disk: a snapshot is readable with the pipe still open (a
         // surviving writer keeps it from ever ending).
-        `collect_setup_output() { local s=0 n; : > ${SETUP_SEGMENT_PATH}.0; while :; do dd bs=65536 count=1 of=${SETUP_SEGMENT_PATH}.new 2>/dev/null; [ -s ${SETUP_SEGMENT_PATH}.new ] || break; cat ${SETUP_SEGMENT_PATH}.new >> ${SETUP_SEGMENT_PATH}.$((s % 2)); n=$(stat -c %s ${SETUP_SEGMENT_PATH}.$((s % 2))); if [ "$n" -ge ${String(SETUP_LOG_MAX_BYTES / 2 - 65_536)} ]; then s=$((s + 1)); : > ${SETUP_SEGMENT_PATH}.$((s % 2)); fi; echo $s > ${SETUP_SEGMENT_PATH}.cur; done; }`,
-        `setup_snapshot() { local c; c=$(cat ${SETUP_SEGMENT_PATH}.cur 2>/dev/null) || return 0; cat ${SETUP_SEGMENT_PATH}.$(((c + 1) % 2)) ${SETUP_SEGMENT_PATH}.$((c % 2)) > ${SETUP_LOG_PATH} 2>/dev/null; return 0; }`,
+        `collect_setup_output() { local s=0 n; : > ${SETUP_SEGMENT_PATH}.0; while :; do dd bs=65536 count=1 of=${SETUP_SEGMENT_PATH}.new 2>/dev/null; [ -s ${SETUP_SEGMENT_PATH}.new ] || break; cat ${SETUP_SEGMENT_PATH}.new >> ${SETUP_SEGMENT_PATH}.$((s % ${String(SETUP_SEGMENTS)})); n=$(stat -c %s ${SETUP_SEGMENT_PATH}.$((s % ${String(SETUP_SEGMENTS)}))); if [ "$n" -ge ${String(SETUP_SEGMENT_BYTES)} ]; then s=$((s + 1)); : > ${SETUP_SEGMENT_PATH}.$((s % ${String(SETUP_SEGMENTS)})); fi; echo $s > ${SETUP_SEGMENT_PATH}.cur; done; }`,
+        // Oldest segment first, cut to the newest SETUP_LOG_MAX_BYTES: everything up to the cap is kept, and past it exactly the cap.
+        `setup_snapshot() { local c i; c=$(cat ${SETUP_SEGMENT_PATH}.cur 2>/dev/null) || return 0; for i in ${Array.from({ length: SETUP_SEGMENTS }, (_, index) => String(index + 1)).join(" ")}; do cat ${SETUP_SEGMENT_PATH}.$(((c + i) % ${String(SETUP_SEGMENTS)})) 2>/dev/null; done | tail -c ${String(SETUP_LOG_MAX_BYTES)} > ${SETUP_LOG_PATH} 2>/dev/null; return 0; }`,
         `setup_tail() { setup_snapshot; [ -s ${SETUP_LOG_PATH} ] && { echo 'setup output (last lines; full log: ${SETUP_LOG_PATH})'; tail -n 20 ${SETUP_LOG_PATH} | tail -c ${String(SETUP_TAIL_BYTES)} | { iconv -c -f UTF-8 -t UTF-8 2>/dev/null || tr -cd ${asciiOnly}; } | sed 's/^/setup> /'; echo; }; }`,
         pathUnsafe,
         `setup_stop() { rm -f ${SPACE_RESERVE_PATH}*; echo "repository setup stopped: $1"; setup_tail; finish setup-failed:repo-setup; }`,
@@ -619,6 +625,9 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         `    timeout ${String(CHOWN_TIMEOUT_S)} sudo -n chown -R -h --from=${SETUP_USER}: ${owner} ${REPO_DIR} || ${takeBack("could not take the working tree back")}`,
         // `find` must succeed and print nothing: its failure is not an empty tree.
         `    foreign=$(timeout ${String(CHOWN_TIMEOUT_S)} sudo -n find ${REPO_DIR} -not -uid "$(id -u)" -print -quit 2>&1); [ "$?" -eq 0 ] && [ -z "$foreign" ] || ${takeBack("a file in the working tree belongs to neither user, or could not be checked")}`,
+        // The runner must be able to read and enter what it received (`-readable` and `-executable` ask the kernel as this user):
+        // a directory without owner search permission, or a file without owner read, would fail the agent and the diff.
+        String.raw`    unusable=$(timeout ${String(ACCESS_TIMEOUT_S)} find ${REPO_DIR} \( -type d \( ! -readable -o ! -executable \) -o -type f ! -readable \) -print -quit 2>&1); [ "$?" -eq 0 ] && [ -z "$unusable" ] || ${takeBack("the working tree is not readable by the agent after setup")}`,
         // What the build left: the agent needs room to edit and build, not only the control files' reserve.
         `    [ "$(df -Pk /home/user | awk 'NR==2 {print ($4 >= ${String(MIN_FREE_KB)}) ? "ok" : "no"}')" = ok ] && [ "$(df -Pi /home/user | awk 'NR==2 {print ($2 == 0 || $4 >= ${String(MIN_FREE_INODES)}) ? "ok" : "no"}')" = ok ] || ${takeBack("setup left too little disk space for the agent")}`,
         "    git_after=$(stat -c %i:%u .git 2>/dev/null)",

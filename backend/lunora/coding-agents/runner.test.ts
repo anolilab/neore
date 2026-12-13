@@ -321,7 +321,7 @@ describe("pollRun", () => {
 
                     return true;
                 },
-                sending: async () => {},
+                sending: async () => true,
                 settle: async () => {},
             },
             offset: 0,
@@ -349,27 +349,21 @@ describe("pollRun", () => {
         ).toEqual({ claimed: true, sha: COMMIT });
     });
 
-    it("gives the claim the log it has read and not yet stored, so the backend can see the agent start in it", async () => {
-        let seen = "";
-        const sandbox = fakeSandbox(() => runPollOutput("", "$ OpenAI Codex\nworking\n", true));
+    it("sends nothing and leaves nothing staged when the run ended while the key waited", async () => {
+        const sandbox = fakeSandbox(() => runPollOutput("", "", true));
+        const settle = vi.fn(async (_delivered: boolean) => {});
 
         await pollRun(sandbox, {
             agent: "codex",
-            handover: {
-                claim: async (_sha, unrecordedLog) => {
-                    seen = unrecordedLog;
-
-                    return false;
-                },
-                sending: async () => {},
-                settle: async () => {},
-            },
+            handover: { claim: async () => true, sending: async () => false, settle },
             offset: 0,
             providerKey: PROVIDER_KEY,
             secrets,
         });
 
-        expect(seen).toBe("$ OpenAI Codex\nworking\n");
+        expect(sandbox.calls.some((call) => call.command === buildKeyPublishCommand())).toBe(false);
+        expect(sandbox.calls.some((call) => call.command === `rm -f ${AGENT_KEY_STAGE_PATH}`)).toBe(true);
+        expect(settle).not.toHaveBeenCalled();
     });
 
     it("ignores a control record that is not a commit id, and claims nothing once the key is not wanted", async () => {
@@ -397,7 +391,7 @@ describe("pollRun", () => {
 
         await pollRun(sandbox, {
             agent: "codex",
-            handover: { claim: async () => false, sending: async () => {}, settle },
+            handover: { claim: async () => false, sending: async () => true, settle },
             offset: 0,
             providerKey: PROVIDER_KEY,
             secrets,
@@ -410,7 +404,7 @@ describe("pollRun", () => {
 
     it("settles a hand-over by what happened: delivered, refused, or failed to run", async () => {
         const settle = vi.fn(async (_delivered: boolean) => {});
-        const handover = { claim: async () => true, sending: async () => {}, settle };
+        const handover = { claim: async () => true, sending: async () => true, settle };
         const poll = async (publish: () => CommandOutcome): Promise<void> => {
             await pollRun(
                 fakeSandbox((command) => (command === buildKeyPublishCommand() ? publish() : runPollOutput("", "", true, COMMIT))),
@@ -437,7 +431,7 @@ describe("pollRun", () => {
         const settle = vi.fn(async (_delivered: boolean) => {
             throw new Error("backend unreachable");
         });
-        const handover = { claim: async () => true, sending: async () => {}, settle };
+        const handover = { claim: async () => true, sending: async () => true, settle };
         const stagingFails = fakeSandbox(() => runPollOutput("", "", true, COMMIT));
 
         stagingFails.writeFile = async () => {
@@ -580,6 +574,9 @@ describe("finalizeRun", () => {
         ["a setup failure", { kind: "setup-failed", step: "clone" } as const, "Setup failed while cloning the repository"],
         ["a repository setup failure", { kind: "setup-failed", step: "repo-setup" } as const, "after its setup script (.neore/setup)"],
         ["an unknown setup step", { kind: "setup-failed", step: "other" } as const, 'Setup failed at step "other"'],
+        // The status text is the agent's to write: a name every object inherits is not a step.
+        ["a step named like an inherited property", { kind: "setup-failed", step: "constructor" } as const, 'Setup failed at step "constructor"'],
+        ["a step named __proto__", { kind: "setup-failed", step: "__proto__" } as const, 'Setup failed at step "__proto__"'],
         ["a timeout", { exitCode: 124, kind: "agent" } as const, "Timed out after 20 minutes"],
         ["a non-zero exit", { exitCode: 2, kind: "agent" } as const, "exited with code 2"],
     ])("fails on %s and still kills the sandbox", async (_label, status, error) => {
