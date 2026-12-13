@@ -1,6 +1,6 @@
 /** A thread list that is still loading or failed is not "no thread has worked on this yet". */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import WorkOnPullRequest from "./work-on-pull-request";
@@ -51,7 +51,9 @@ describe("WorkOnPullRequest thread list", () => {
 
     it("says it is loading, not that nothing worked on it", () => {
         threads.current = { isPending: true };
-        render(<WorkOnPullRequest address={address} baseBranch="main" canStart headBranch="feature" requestNoun="pull request" />);
+        render(
+            <WorkOnPullRequest address={address} baseBranch="main" baseSha="base1" canStart headBranch="feature" headSha="head1" requestNoun="pull request" />,
+        );
 
         expect(screen.getByText("Loading threads…")).toBeTruthy();
         expect(screen.queryByText(NONE)).toBeNull();
@@ -59,7 +61,9 @@ describe("WorkOnPullRequest thread list", () => {
 
     it("says it failed to load", () => {
         threads.current = { isError: true };
-        render(<WorkOnPullRequest address={address} baseBranch="main" canStart headBranch="feature" requestNoun="pull request" />);
+        render(
+            <WorkOnPullRequest address={address} baseBranch="main" baseSha="base1" canStart headBranch="feature" headSha="head1" requestNoun="pull request" />,
+        );
 
         expect(screen.getByRole("alert").textContent).toContain("Could not load the threads");
         expect(screen.queryByText(NONE)).toBeNull();
@@ -67,14 +71,26 @@ describe("WorkOnPullRequest thread list", () => {
 
     it("says nothing worked on it only when the list is empty", () => {
         threads.current = { data: [], isError: false, isPending: false };
-        render(<WorkOnPullRequest address={address} baseBranch="main" canStart headBranch="feature" requestNoun="pull request" />);
+        render(
+            <WorkOnPullRequest address={address} baseBranch="main" baseSha="base1" canStart headBranch="feature" headSha="head1" requestNoun="pull request" />,
+        );
 
         expect(screen.getByText(NONE)).toBeTruthy();
     });
 
     it("keeps a closed pull request's threads listed, without offering to start work", () => {
         threads.current = { data: [{ kind: "attached", threadId: "t1", title: "Work on o/r#1" }], isError: false, isPending: false };
-        render(<WorkOnPullRequest address={address} baseBranch="main" canStart={false} headBranch="feature" requestNoun="pull request" />);
+        render(
+            <WorkOnPullRequest
+                address={address}
+                baseBranch="main"
+                baseSha="base1"
+                canStart={false}
+                headBranch="feature"
+                headSha="head1"
+                requestNoun="pull request"
+            />,
+        );
 
         expect(screen.getByText("Work on o/r#1")).toBeTruthy();
         expect(screen.queryByRole("button")).toBeNull();
@@ -82,7 +98,18 @@ describe("WorkOnPullRequest thread list", () => {
 
     it("holds starting a thread back, and says why, while the page its branches come from is not confirmed current", () => {
         threads.current = { data: [], isError: false, isPending: false };
-        render(<WorkOnPullRequest address={address} baseBranch="main" canStart headBranch="feature" requestNoun="pull request" stale />);
+        render(
+            <WorkOnPullRequest
+                address={address}
+                baseBranch="main"
+                baseSha="base1"
+                canStart
+                headBranch="feature"
+                headSha="head1"
+                requestNoun="pull request"
+                stale
+            />,
+        );
 
         const button = screen.getByRole("button", { name: "Work on this pull request" });
         const line = screen.getByText("Starting work waits for the latest state of this pull request.");
@@ -95,9 +122,24 @@ describe("WorkOnPullRequest thread list", () => {
 
     it("offers starting a thread, with no waiting line, once the page is confirmed current", () => {
         threads.current = { data: [], isError: false, isPending: false };
-        render(<WorkOnPullRequest address={address} baseBranch="main" canStart headBranch="feature" requestNoun="pull request" />);
+        render(
+            <WorkOnPullRequest address={address} baseBranch="main" baseSha="base1" canStart headBranch="feature" headSha="head1" requestNoun="pull request" />,
+        );
 
         expect(screen.getByRole("button", { name: "Work on this pull request" }).getAttribute("aria-disabled")).not.toBe("true");
         expect(screen.queryByText(STARTING_WAITS)).toBeNull();
+    });
+
+    it("carries the comparison it was confirmed against, so a start that waited is held to it", async () => {
+        threads.current = { data: [], isError: false, isPending: false };
+        startThread.mockResolvedValue({ created: true, threadId: "t1" });
+        render(
+            <WorkOnPullRequest address={address} baseBranch="main" baseSha="base1" canStart headBranch="feature" headSha="head1" requestNoun="pull request" />,
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "Work on this pull request" }));
+
+        await waitFor(() => expect(startThread).toHaveBeenCalledTimes(1));
+        expect(startThread).toHaveBeenCalledWith({ expected: { baseBranch: "main", baseSha: "base1", headSha: "head1" }, headBranch: "feature" });
     });
 });

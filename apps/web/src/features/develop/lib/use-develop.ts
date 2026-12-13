@@ -1196,10 +1196,18 @@ export const usePullRequestThreads = (address: PullRequestAddress | undefined) =
 };
 
 /** Work on this PR: opens a thread with the pull request attached, or names the thread already working on it. */
-export const useStartWorkOnPullRequest = () => {
-    const crpc = useCRPC();
+export const useStartWorkOnPullRequest = (address: PullRequestAddress) => {
+    const queryClient = useQueryClient();
+    const userId = useDevelopUser();
+    const start = useAction(api.source_control.pr_threads.startWorkOnPullRequest);
 
-    return useMutation(crpc.source_control.pr_threads.startWorkOnPullRequest.mutationOptions());
+    return useMutation({
+        // `expected` is the comparison the person confirmed the branches against: the backend holds a start that waited (offline) to it.
+        mutationFn: async (input: { expected: { baseBranch: string; baseSha: string; headSha: string }; headBranch: string }) =>
+            await start({ ...address, ...input }),
+        // A refusal means the pull request moved on: the header is read again, so a retry names the comparison the host has now.
+        onError: async () => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] }),
+    });
 };
 
 /** Every pull request a thread is linked to, for the thread's own header. Live: a link made elsewhere shows up here too. */

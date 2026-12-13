@@ -18,24 +18,29 @@ import { usePullRequestThreads, useStartWorkOnPullRequest } from "../lib/use-dev
 const WorkOnPullRequest = ({
     address,
     baseBranch,
+    baseSha,
     canStart,
     headBranch,
+    headSha,
     requestNoun,
     stale = false,
 }: {
     address: PullRequestAddress;
     baseBranch: string;
+    /** The base commit the page shows: a thread is started only against a comparison that names one. */
+    baseSha: string;
     canStart: boolean;
     headBranch: string;
+    headSha: string;
     requestNoun: string;
-    /** The page the branches come from is not confirmed current (a refresh was refused, failed or is under way): a thread started now could record the wrong base. */
+    /** The page the branches come from is not confirmed current (a refresh was refused, failed or is under way): a thread started now could record the wrong base. The backend holds the start to the comparison sent with it. */
     stale?: boolean;
 }) => {
     const { t } = useLingui();
     const navigate = useNavigate();
     const titleId = useId();
     const threads = usePullRequestThreads(address);
-    const start = useStartWorkOnPullRequest();
+    const start = useStartWorkOnPullRequest(address);
     const [error, setError] = useState<string | null>(null);
 
     const rows = threads.data ?? [];
@@ -47,7 +52,7 @@ const WorkOnPullRequest = ({
 
         setError(null);
 
-        const result = await start.mutateAsync({ baseBranch, headBranch, number: address.number, repository: address.repository }).catch(() => undefined);
+        const result = await start.mutateAsync({ expected: { baseBranch, baseSha, headSha }, headBranch }).catch(() => undefined);
 
         if (result === undefined) {
             setError(t`Could not open a thread for this ${requestNoun}. Try again.`);
