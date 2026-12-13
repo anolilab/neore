@@ -27,7 +27,7 @@ A sent skill whose `source.type` is not `editor` (a repository import, an upload
 ## Text hygiene
 
 - Control characters other than tab, line feed and carriage return are removed (the computer refuses a context holding them), and an unpaired surrogate becomes U+FFFD (the JSON it reads cannot carry one). The send path checks the final text with the call's own rule (`hasRefusedCharacter`) and sends the prompt without the block when it fails.
-- Every entry goes through `lib/secret-redaction.ts`; a match is replaced, and the closing line counts the entries it happened in. A glob pattern is read the way an entry's text is (invisible and control characters taken out and read as a space, placeholders taken out): a pattern in which any reading finds a secret holds its rule file back whole, counted in the closing line, since a rewritten pattern would name other files.
+- Every entry goes through `lib/secret-redaction.ts`; a match is replaced, and the closing line counts the entries it happened in. A glob pattern is scanned raw and read the way an entry's text is (invisible and control characters taken out and read as a space, placeholders taken out): the readings find what a split hides, only the raw scan finds a literal the readings exempt (a quoted placeholder as a setting's value). A pattern in which any of them finds a secret holds its rule file back whole, counted in the closing line, since a rewritten pattern would name other files; a pattern that passes all of them is sent exactly as saved.
 
 ## Digest, replacement, withdrawal
 

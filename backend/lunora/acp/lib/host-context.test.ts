@@ -198,6 +198,20 @@ describe("which skills are sent", () => {
         expect(JSON.stringify(result.omitted)).not.toContain("a1B2c3D4e5");
     });
 
+    it("leaves out a rule whose file pattern holds a literal that only the raw scan finds, never sending the pattern as saved", async () => {
+        // A quoted value of a placeholder alone is exempt in the readings of an entry's text (it is no secret there); in a pattern the raw scan holds it back.
+        const assignment = `${["pass", "word"].join("")}="{{a}}"`;
+        const result = await compose({
+            ruleFiles: [rule({ globs: [assignment], id: "g", mode: "glob", title: "Scoped" }), rule({ id: "a", title: "Plain" })],
+        });
+
+        expect(result.text).not.toContain(assignment);
+        expect(result.text).not.toContain("Applies when working on files matching");
+        expect(result.sent.map((entry) => entry.name)).toEqual(["Plain"]);
+        expect(result.omitted).toEqual([expect.objectContaining({ name: "Scoped", reason: "pattern" })]);
+        expect(result.text).toContain("1 rule file is in the app, not sent: its file pattern held secret-shaped text.");
+    });
+
     it("keeps a well-formed quoted list for patterns that hold no secret", async () => {
         const result = await compose({ ruleFiles: [rule({ globs: ["src/**/*.ts", "docs/*.md"], id: "g", mode: "glob" })] });
 
