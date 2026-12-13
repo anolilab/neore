@@ -6927,6 +6927,10 @@ msgstr "Checking the code…"
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "Checking whether a message sent now interrupts the reply or waits behind it."
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Checking which settings this skill sets."
+msgstr "Checking which settings this skill sets."
+
 #: src/features/settings/components/chat/mcp/status-indicator.tsx
 msgid "Checking..."
 msgstr "Checking..."
@@ -9317,6 +9321,14 @@ msgstr "Could not change where this device is offered."
 msgid "Could not check"
 msgstr "Could not check"
 
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Could not check your custom endpoint, so this message did not send. Use Send next to send it on the chat's own model."
+msgstr "Could not check your custom endpoint, so this message did not send. Use Send next to send it on the chat's own model."
+
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Could not check your custom endpoint: this message was sent on the chat's own model."
+msgstr "Could not check your custom endpoint: this message was sent on the chat's own model."
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "Could not compact the conversation. Try again."
 msgstr "Could not compact the conversation. Try again."
@@ -9632,6 +9644,10 @@ msgstr "Could not read the import's progress."
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Could not read the pasted list"
 msgstr "Could not read the pasted list"
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Could not read this skill's settings."
+msgstr "Could not read this skill's settings."
 
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Could not read what blocks {name}. Try again"
@@ -15879,6 +15895,10 @@ msgstr "Folders"
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Follow my system (default)"
 msgstr "Follow my system (default)"
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Follow the chat's model and the composer's search mode"
+msgstr "Follow the chat's model and the composer's search mode"
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Follow these steps to connect your {platform} account."
@@ -26694,6 +26714,10 @@ msgstr "Pick a skill to evaluate."
 msgid "Pick a starting point or jump straight into chat."
 msgstr "Pick a starting point or jump straight into chat."
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Pick a text model for a queued message."
+msgstr "Pick a text model for a queued message."
+
 #: src/features/settings/components/chat/thread-select.tsx
 msgid "Pick a thread"
 msgstr "Pick a thread"
@@ -33648,6 +33672,10 @@ msgstr "steps"
 msgid "Steps"
 msgstr "Steps"
 
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Still checking your custom endpoint. Your message stays here; send it again in a moment."
+msgstr "Still checking your custom endpoint. Your message stays here; send it again in a moment."
+
 #: src/features/chat/loading/chat-loading-skeleton.tsx
 msgid "Still connecting to the server..."
 msgstr "Still connecting to the server..."
@@ -37418,6 +37446,18 @@ msgstr "This sign-in link is incomplete. Start signing in from the extension aga
 msgid "This skill is no longer available."
 msgstr "This skill is no longer available."
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model and search mode."
+msgstr "This skill sets the model and search mode."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model."
+msgstr "This skill sets the model."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the search mode."
+msgstr "This skill sets the search mode."
+
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 msgid "This slug is already taken"
 msgstr "This slug is already taken"
@@ -38385,6 +38425,7 @@ msgstr "Try adjusting your search terms."
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/thread/follow-up-details.tsx
+#: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
 #: src/features/develop/components/files-tab.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
