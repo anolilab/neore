@@ -115,6 +115,14 @@ describe("pdf viewer save link", () => {
         expect(saveLink()).toBeNull();
     });
 
+    // The positive control for the case above: a non-breaking space leads a same-origin address, so the link is offered, and it
+    // goes to the trimmed address. A check that looked only at the raw prop would drop the link and fail here.
+    it("offers the link to the trimmed address when a non-breaking space leads a same-origin one", () => {
+        render(<PdfViewer filename="report.pdf" url={`\u{A0}${PDF_URL}`} />);
+
+        expect(saveLink()?.getAttribute("href")).toBe(PDF_URL);
+    });
+
     it("saves the link's own href under the file's name when it is clicked", async () => {
         // The click is the save: the fetch goes to the link's href, and the saved file carries the file's name.
         const fetchMock = vi.fn(async () => new Response("%PDF", { headers: { "content-type": "application/pdf" } }));
