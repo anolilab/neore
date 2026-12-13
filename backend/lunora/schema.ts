@@ -1654,6 +1654,8 @@ export const schema = defineSchema({
         progress: v.optional(v.number()),
         requestedAt: v.number(),
         requestType: v.union(v.literal("export"), v.literal("deletion"), v.literal("access")),
+        // An export's second file, the removed callback hosts (`public-api/gdpr.ts`); expires and is erased with `storageId`.
+        revocationsStorageId: v.optional(v.string()),
         status: v.union(v.literal("pending"), v.literal("processing"), v.literal("completed"), v.literal("failed"), v.literal("cancelled")),
         storageId: v.optional(v.string()),
         userEmail: v.string(),

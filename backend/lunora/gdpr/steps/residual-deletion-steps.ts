@@ -572,14 +572,17 @@ export const minimiseUserRecords = async (context: MutationCtx, userId: string, 
     ]);
 
     for (const request of requests) {
-        if (request.storageId) {
-            await scheduleObjectDeletion(context, [request.storageId]);
+        const stored = [request.storageId, request.revocationsStorageId].filter((id): id is string => typeof id === "string" && id !== "");
+
+        if (stored.length > 0) {
+            await scheduleObjectDeletion(context, stored);
         }
 
         // `null` clears an optional column; `undefined` is rejected by `patch`.
         await context.db.patch("gdprRequests", request._id, {
             downloadUrl: null,
             errorMessage: null,
+            revocationsStorageId: null,
             storageId: null,
             ...(request._id !== retainEmailOf && { userEmail: "" }),
         });

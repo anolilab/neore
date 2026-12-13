@@ -21,15 +21,73 @@ export const storeAllRevocationPages = async (storePage: (cursor: string | undef
     }
 };
 
-/** The `pages` stored pages read back in order: every removed host, none left out. */
-export const readAllRevocationPages = async (readPage: (page: number) => Promise<string>, pages: number): Promise<unknown[]> => {
-    const revocations: unknown[] = [];
+/** The name of the removed-hosts file in the export, and the object it is stored as: a file of its own, beside the main export. */
+export const REVOCATIONS_FILE_NAME = "removed-callback-hosts.json";
+export const revocationsExportObjectKey = (requestId: string): string => `gdpr-exports/${requestId}-${REVOCATIONS_FILE_NAME}`;
+
+/** R2 refuses a part smaller than this, the last one aside. */
+export const REVOCATION_PART_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Collects text and hands it on in parts of at least `minBytes` (the last may be smaller), so the file is written as it is read and no
+ * more than one part, plus the page being added, is held at a time.
+ */
+export const createPartBuffer = (
+    minBytes: number,
+    flush: (text: string) => Promise<void>,
+): { append: (text: string) => Promise<void>; finish: () => Promise<void> } => {
+    const encoder = new TextEncoder();
+    let held: string[] = [];
+    let heldBytes = 0;
+
+    const send = async (): Promise<void> => {
+        const text = held.join("");
+
+        held = [];
+        heldBytes = 0;
+
+        await flush(text);
+    };
+
+    return {
+        append: async (text) => {
+            held.push(text);
+            heldBytes += encoder.encode(text).byteLength;
+
+            if (heldBytes >= minBytes) {
+                await send();
+            }
+        },
+        finish: async () => {
+            await send();
+        },
+    };
+};
+
+/**
+ * Writes the removed-hosts file from its `pages` stored pages: `{"eventWebhookRevocations":[ ... ]}`, one entry per row (`host`,
+ * `revokedAt`). One page is read, parsed and appended at a time, so the file is never one JSON value in memory.
+ */
+export const writeRevocationsFile = async (
+    readPage: (page: number) => Promise<string>,
+    pages: number,
+    append: (text: string) => Promise<void>,
+): Promise<number> => {
+    let written = 0;
+
+    await append('{"eventWebhookRevocations":[');
 
     for (let page = 0; page < pages; page += 1) {
         const stored = JSON.parse(await readPage(page)) as { revocations?: unknown[] };
+        const rows = (stored.revocations ?? []).map((row) => JSON.stringify(row));
 
-        revocations.push(...(stored.revocations ?? []));
+        if (rows.length > 0) {
+            await append(`${written > 0 ? "," : ""}${rows.join(",")}`);
+            written += rows.length;
+        }
     }
 
-    return revocations;
+    await append("]}");
+
+    return written;
 };

@@ -74,6 +74,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
             currentStep?: string;
             errorMessage?: string;
             progress?: number;
+            revocationsStorageId?: Id<"_storage">;
             status?: "cancelled" | "completed" | "failed" | "pending" | "processing";
             storageId?: Id<"_storage">;
         }): Promise<boolean> =>
@@ -101,6 +102,19 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
             await context.step.do(
                 "delete-usage-json",
                 async () => await context.run(internal.gdpr.steps.deleteUsageJson, { key }, { dedupId: stepDedupId(scope, "delete-usage-json") }),
+            );
+        };
+
+        const deleteRevocationsObject = async (): Promise<void> => {
+            if (revocationsKey === undefined) {
+                return;
+            }
+
+            const key = revocationsKey;
+
+            await context.step.do(
+                "delete-revocations-file",
+                async () => await context.run(internal.gdpr.steps.deleteUsageJson, { key }, { dedupId: stepDedupId(scope, "delete-revocations-file") }),
             );
         };
 
@@ -140,6 +154,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
 
             // Refused once the export was cancelled: nothing is announced, and the usage is cleared all the same.
             if (failed === false) {
+                await deleteRevocationsObject();
                 await deleteUsageObject();
                 await clearRunPieces();
 
@@ -166,11 +181,14 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
 
             // A failed export keeps nothing: its usage object and its pieces hold the user's usage, and no file was stored from them.
             // The object goes first, so a failed clear cannot leave it behind.
+            await deleteRevocationsObject();
             await deleteUsageObject();
             await clearRunPieces();
         };
 
         let storageId: Id<"_storage"> | undefined;
+        // The removed-hosts file the run wrote, deleted again if the export does not complete.
+        let revocationsKey: string | undefined;
         // The usage JSON the usage action stored for this run, deleted if the export fails.
         let usageKey: string | undefined;
 
@@ -439,6 +457,18 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                 )) as { next?: string };
             });
 
+            // The pages become a file of their own, written a page at a time from the stored ones (`public-api/gdpr.ts`): the main export only
+            // names it, so no step, call body or JSON value carries the rows.
+            revocationsKey = (await context.step.do(
+                "assemble-event-webhook-revocations",
+                async () =>
+                    await context.run(
+                        internal.public_api.gdpr.assembleRevocationsExportFile,
+                        { pages: eventWebhookRevocationPages, prefix: browserPrefix, requestId, runKey: scope, userId },
+                        { dedupId: stepDedupId(scope, "assemble-event-webhook-revocations") },
+                    ),
+            )) as string;
+
             // The user's task suggestions, every status: a page per step, each stored under the run's prefix as the browser pages are
             // (`tasks/export-pages.ts`), so no step result or dispatch body carries the history. Held to its share of the file: past it
             // the section is cut and says so (the pending ones come first), and the rest of the export is written.
@@ -505,7 +535,6 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             conversations,
                             devices,
                             evals,
-                            eventWebhookRevocationPages,
                             eventWebhooks,
                             files,
                             grantRevisionPages,
@@ -553,10 +582,11 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
 
         // The file's record comes first: once the file is stored, a failure in the cleanup below cannot leave it without its record. A
         // refused write here is left to the completion, which a cancelled export refuses too: the refusal deletes the stored file.
-        await progress({ currentStep: "sending_notification", progress: 90, storageId });
+        await progress({ currentStep: "sending_notification", progress: 90, revocationsStorageId: revocationsKey as Id<"_storage"> | undefined, storageId });
 
         // Refused once the export was cancelled: nothing is announced, and the usage is cleared as a failed export's is.
-        if ((await progress({ progress: 100, status: "completed", storageId })) === false) {
+        if ((await progress({ progress: 100, revocationsStorageId: revocationsKey as Id<"_storage"> | undefined, status: "completed", storageId })) === false) {
+            await deleteRevocationsObject();
             await deleteUsageObject();
             await clearRunPieces();
 

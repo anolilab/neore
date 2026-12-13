@@ -15,7 +15,10 @@ import { browserExportUserPrefix } from "../browser/export-pages";
 import { withDependency } from "../lib/dependency";
 import { MAX_LENGTH } from "../lib/validators";
 import { endSubscription } from "./event-webhook-end";
+import { createPartBuffer, REVOCATION_PART_BYTES, revocationsExportObjectKey, revocationsExportPageKey, writeRevocationsFile } from "./export-pages";
 import { MAX_SUBSCRIPTIONS } from "./events-webhook";
+import { readStoredText } from "../lib/storage-read";
+import type { StorageUploadedPart } from "lunorash/server";
 
 /** Host rows read per page of the account export. */
 const EXPORT_HOST_PAGE = 100;
@@ -352,6 +355,22 @@ export const collectEventWebhookRevocationsForExport = internalQuery
         };
     });
 
+/** Stops an export step once its run has stopped: the object it writes under `key` is deleted, and the step fails. */
+const stopIfRunStopped = async (
+    ctx: { runQuery: (reference: never, args: never) => Promise<unknown>; storage: { delete: (key: string) => Promise<void> } },
+    key: string,
+    runKey: string,
+    userId: string,
+): Promise<void> => {
+    if ((await (ctx.runQuery as (reference: unknown, args: unknown) => Promise<unknown>)(internal.usage.gdpr.exportRunStopped, { runKey, userId })) !== true) {
+        return;
+    }
+
+    await withDependency("file storage", () => ctx.storage.delete(key));
+
+    throw new LunoraError("CONFLICT", "The export has stopped: its request ended or the account's deletion is underway");
+};
+
 /** The most a stored removed-host page can be: {@link EXPORT_REVOCATION_PAGE} rows of a host name (253 characters at most) and a time. */
 const REVOCATION_PAGE_MAX_BYTES = 512 * 1024;
 
@@ -374,17 +393,7 @@ export const storeEventWebhookRevocationsExportPage = internalAction
             throw new LunoraError("FORBIDDEN", "A removed-host page belongs under the user's own export prefix");
         }
 
-        const stopIfRunStopped = async (): Promise<void> => {
-            if ((await ctx.runQuery(internal.usage.gdpr.exportRunStopped, { runKey, userId })) !== true) {
-                return;
-            }
-
-            await withDependency("file storage", () => ctx.storage.delete(key));
-
-            throw new LunoraError("CONFLICT", "The export has stopped: its request ended or the account's deletion is underway");
-        };
-
-        await stopIfRunStopped();
+        await stopIfRunStopped(ctx, key, runKey, userId);
 
         const page = (await ctx.runQuery(internal.public_api.gdpr.collectEventWebhookRevocationsForExport, {
             ...(cursor !== undefined && { cursor }),
@@ -396,9 +405,82 @@ export const storeEventWebhookRevocationsExportPage = internalAction
             ctx.storage.store(key, blob, { allowedContentTypes: ["application/json"], contentType: "application/json", maxSize: REVOCATION_PAGE_MAX_BYTES }),
         );
 
-        await stopIfRunStopped();
+        await stopIfRunStopped(ctx, key, runKey, userId);
 
         return page.cursor === null ? {} : { next: page.cursor };
+    });
+
+/**
+ * Writes the removed callback hosts as a file of their own from the `pages` pages the export stored under the run's prefix, and returns
+ * its key. Pages are read, and the file is uploaded in parts, one page at a time (a part is at least 5 MiB, R2's floor), so the rows are
+ * never one value in memory and the file has no size limit of its own. Nothing is written once the run has stopped, and a file whose write
+ * ends after it stopped is deleted again.
+ */
+export const assembleRevocationsExportFile = internalAction
+    .input({
+        pages: v.number(),
+        prefix: v.string().max(MAX_LENGTH.key),
+        requestId: v.string().max(MAX_LENGTH.id),
+        runKey: v.string().max(MAX_LENGTH.key),
+        userId: v.string().max(MAX_LENGTH.id),
+    })
+    .output(v.string())
+    .action(async ({ args: { pages, prefix, requestId, runKey, userId }, ctx }) => {
+        if (!prefix.startsWith(browserExportUserPrefix(userId))) {
+            throw new LunoraError("FORBIDDEN", "The removed-host pages belong under the user's own export prefix");
+        }
+
+        const key = revocationsExportObjectKey(requestId);
+
+        await stopIfRunStopped(ctx, key, runKey, userId);
+
+        const parts: StorageUploadedPart[] = [];
+        let upload: Awaited<ReturnType<typeof ctx.storage.createMultipartUpload>> | undefined;
+        // What has been written so far, kept only while it still fits one part: a file that never reaches R2's 5 MiB part floor is one store.
+        const whole: string[] = [];
+        const buffer = createPartBuffer(REVOCATION_PART_BYTES, async (text) => {
+            upload ??= await withDependency("file storage", () => ctx.storage.createMultipartUpload(key, { contentType: "application/json" }));
+
+            const current = upload;
+
+            whole.length = 0;
+            parts.push(await withDependency("file storage", () => current.uploadPart(parts.length + 1, text)));
+        });
+
+        try {
+            await writeRevocationsFile(
+                async (page) => await readStoredText(ctx.storage, revocationsExportPageKey(prefix, page), { maxBytes: REVOCATION_PAGE_MAX_BYTES }),
+                pages,
+                async (text) => {
+                    if (upload === undefined) {
+                        whole.push(text);
+                    }
+
+                    await buffer.append(text);
+                },
+            );
+
+            if (upload === undefined) {
+                await withDependency("file storage", () =>
+                    ctx.storage.store(key, new Blob(whole, { type: "application/json" }), {
+                        allowedContentTypes: ["application/json"],
+                        contentType: "application/json",
+                    }),
+                );
+            } else {
+                await buffer.finish();
+                await withDependency("file storage", () => upload!.complete(parts));
+            }
+        } catch (error) {
+            await upload?.abort().catch(() => {});
+            await ctx.storage.delete(key).catch(() => {});
+
+            throw error;
+        }
+
+        await stopIfRunStopped(ctx, key, runKey, userId);
+
+        return key;
     });
 
 /**

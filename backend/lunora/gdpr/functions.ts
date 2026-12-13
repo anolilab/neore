@@ -53,6 +53,7 @@ export const getExportStatus = authQuery.query(async ({ ctx }) => {
               errorMessage: request.errorMessage,
               expiresAt: request.expiresAt,
               hasFile: !!request.storageId,
+              hasRevocationsFile: !!request.revocationsStorageId,
               progress: request.progress,
               requestedAt: request.requestedAt,
               requestType: request.requestType,
@@ -203,6 +204,8 @@ const vGdprRequestSummary = <T extends "deletion" | "export">(requestType: T) =>
         errorMessage: v.union(v.string(), v.null()),
         expiresAt: v.union(v.number(), v.null()),
         hasFile: v.boolean(),
+        // The export's second file, the removed callback hosts (`getExportRevocationsDownloadUrl`).
+        hasRevocationsFile: v.boolean(),
         progress: v.union(v.number(), v.null()),
         requestedAt: v.number(),
         requestType: v.literal(requestType),
@@ -246,6 +249,7 @@ export const getGdprStatus = authQuery
                       errorMessage: request.errorMessage ?? null,
                       expiresAt: request.expiresAt ?? null,
                       hasFile: !!request.storageId,
+                      hasRevocationsFile: !!request.revocationsStorageId,
                       progress: request.progress ?? null,
                       requestedAt: request.requestedAt,
                       requestType: type,
@@ -405,6 +409,44 @@ export const getExportDownloadUrl = authAction
         return { expiresAt: request.expiresAt ?? null, url };
     });
 
+/**
+ * A link to the export's second file, the removed callback hosts, under the same rules as the main file's (`getExportDownloadUrl`): the
+ * export is completed and has not expired, and the link is short-lived. `null` when the export has no such file (one made before it).
+ */
+export const getExportRevocationsDownloadUrl = authAction
+    .use(refuseImpersonation("A data export cannot be downloaded"))
+    .use(rateLimit("gdpr/request"))
+    .output(v.object({ expiresAt: v.union(v.number(), v.null()), url: v.union(v.string(), v.null()) }))
+    .action(async ({ ctx }) => {
+        const { userId } = ctx.user;
+        const request = await ctx.runQuery(internal.gdpr.functions.getExportRequest, { userId });
+
+        if (!request || request.status !== "completed") {
+            throw new LunoraError("NOT_FOUND", "No finished export found");
+        }
+
+        if (!request.revocationsStorageId) {
+            return { expiresAt: request.expiresAt ?? null, url: null };
+        }
+
+        const secondsLeft = request.expiresAt ? Math.floor((request.expiresAt - Date.now()) / 1000) : Infinity;
+
+        if (secondsLeft < 1) {
+            throw new LunoraError("BAD_REQUEST", "Export has expired");
+        }
+
+        const { revocationsStorageId } = request;
+        const url = await withDependency("file storage", () => signedReadUrl(ctx.storage, String(revocationsStorageId), Math.min(3600, secondsLeft)));
+
+        if (!url) {
+            throw new LunoraError("INTERNAL_SERVER_ERROR", "Failed to generate download URL. Please try again.");
+        }
+
+        ctx.log.event("gdpr.get_export_revocations_download_url", { hasExpiry: Boolean(request.expiresAt) });
+
+        return { expiresAt: request.expiresAt ?? null, url };
+    });
+
 export const getExportRequest = internalQuery.input({ userId: v.string() }).query(
     async ({ args: { userId }, ctx: context }) =>
         await context.db
@@ -477,6 +519,8 @@ export const updateRequestProgress = internalMutation
         fromStatus: v.optional(v.array(vRequestStatus)),
         progress: v.optional(v.number()),
         requestId: v.id("gdprRequests"),
+        // The export's second file, the removed callback hosts.
+        revocationsStorageId: v.optional(v.id("_storage")),
         status: v.optional(vRequestStatus),
         storageId: v.optional(v.id("_storage")),
     })
@@ -493,8 +537,12 @@ export const updateRequestProgress = internalMutation
         if (fromStatus !== undefined && (current === null || !fromStatus.includes(current.status))) {
             // A refused write that names a stored file would orphan it once the request is cancelled or failed, so that file is deleted. A
             // completed request holds its file: a refused write there names the file it keeps, and nothing is deleted.
-            if (updates.storageId !== undefined && current?.status !== "completed") {
-                await scheduleObjectDeletion(context, [updates.storageId]);
+            if (current?.status !== "completed") {
+                const refused = [updates.storageId, updates.revocationsStorageId].filter((id) => id !== undefined);
+
+                if (refused.length > 0) {
+                    await scheduleObjectDeletion(context, refused);
+                }
             }
 
             return false;
@@ -516,6 +564,10 @@ export const updateRequestProgress = internalMutation
 
         if (updates.storageId !== undefined) {
             patch.storageId = updates.storageId;
+        }
+
+        if (updates.revocationsStorageId !== undefined) {
+            patch.revocationsStorageId = updates.revocationsStorageId;
         }
 
         if (updates.downloadUrl !== undefined) {

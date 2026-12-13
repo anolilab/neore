@@ -10786,6 +10786,12 @@
           "optional": false,
           "unique": false
         },
+        "revocationsStorageId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "status": {
           "kind": "union",
           "nullable": false,

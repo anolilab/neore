@@ -149,7 +149,8 @@ describe("data export workflow: removed callback hosts", () => {
 
         const generated = ran("gdpr_steps:generateExportFile")[0]?.args;
 
-        expect(generated).toMatchObject({ eventWebhookRevocationPages: 3 });
+        expect(ran("public_api_gdpr:assembleRevocationsExportFile")[0]?.args).toMatchObject({ pages: 3 });
+        expect(generated).not.toHaveProperty("eventWebhookRevocationPages");
         expect(generated?.["eventWebhooks"]).not.toHaveProperty("revocations");
         expect(generated?.["eventWebhooks"]).not.toHaveProperty("revocationsTruncated");
     });
@@ -169,7 +170,7 @@ describe("data export workflow: removed callback hosts", () => {
         expect(ran(ref)).toHaveLength(pages);
         expect(new Set(ran(ref).map((call) => call.dedupId)).size).toBe(pages);
         expect(progressWith("failed")).toHaveLength(0);
-        expect(ran("gdpr_steps:generateExportFile")[0]?.args).toMatchObject({ eventWebhookRevocationPages: pages });
+        expect(ran("public_api_gdpr:assembleRevocationsExportFile")[0]?.args).toMatchObject({ pages });
     });
 });
 

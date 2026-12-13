@@ -2,6 +2,7 @@ import { lunoraTest } from "@lunora/testing";
 import { describe, expect, it } from "vitest";
 
 import { schemaWithShardedTables } from "../lib/test-schema";
+import { createPartBuffer, writeRevocationsFile } from "./export-pages";
 import {
     collectEventWebhookRevocationsForExport,
     collectEventWebhooksForExport,
@@ -455,5 +456,54 @@ describe("deleteUserMcpEvents", () => {
         } finally {
             harness.close();
         }
+    });
+});
+
+describe("the removed-hosts file", () => {
+    const row = (index: number) => {
+        return { host: `gone-${String(index)}.example.com`, revokedAt: index };
+    };
+
+    it("holds every row of more pages than any old cap, in order, as one valid JSON file, written a page at a time", async () => {
+        const pages = 130;
+        const readPage = async (page: number): Promise<string> => JSON.stringify({ revocations: [row(page * 2), row(page * 2 + 1)] });
+        const chunks: string[] = [];
+        const parts: string[] = [];
+        // Parts of at least 1 KiB here, to see the file leave in several parts rather than one.
+        const buffer = createPartBuffer(1024, async (text) => {
+            parts.push(text);
+        });
+
+        const written = await writeRevocationsFile(readPage, pages, async (text) => {
+            chunks.push(text);
+            await buffer.append(text);
+        });
+
+        await buffer.finish();
+
+        expect(written).toBe(pages * 2);
+        expect(parts.length).toBeGreaterThan(1);
+        expect(parts.slice(0, -1).every((part) => new TextEncoder().encode(part).byteLength >= 1024)).toBe(true);
+
+        const file = JSON.parse(parts.join("")) as { eventWebhookRevocations: { host: string; revokedAt: number }[] };
+
+        expect(file.eventWebhookRevocations).toHaveLength(pages * 2);
+        expect(file.eventWebhookRevocations.map((entry) => entry.revokedAt)).toStrictEqual(Array.from({ length: pages * 2 }, (_value, index) => index));
+        // No single append held the file: the largest is one page of rows.
+        expect(Math.max(...chunks.map((chunk) => chunk.length))).toBeLessThan(200);
+    });
+
+    it("is an empty list when there are no rows", async () => {
+        const out: string[] = [];
+
+        await writeRevocationsFile(
+            async () => JSON.stringify({ revocations: [] }),
+            1,
+            async (text) => {
+                out.push(text);
+            },
+        );
+
+        expect(JSON.parse(out.join(""))).toStrictEqual({ eventWebhookRevocations: [] });
     });
 });

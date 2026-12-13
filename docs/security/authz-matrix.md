@@ -509,6 +509,7 @@ for a schema table that is neither policed nor listed:
 | `gdpr_functions.getDataAccessSummary` | query | authQuery | gdprRequests | caller-scoped (ctx.user) | ok |
 | `gdpr_functions.getDeletionStatus` | query | authQuery | gdprRequests | caller-scoped (ctx.user) | ok |
 | `gdpr_functions.getExportDownloadUrl` | action | authAction + RL | — | caller-scoped (ctx.user); FORBIDDEN while impersonating (the export holds the whole account), checked before the rate limit so a refused call spends none of the owner's quota | **fixed** — an impersonating admin could download the owner's export |
+| `gdpr_functions.getExportRevocationsDownloadUrl` | action | authAction + RL | — | caller-scoped (ctx.user); FORBIDDEN while impersonating (the export holds the whole account), checked before the rate limit so a refused call spends none of the owner's quota | **fixed** — an impersonating admin could download the owner's export |
 | `gdpr_functions.getExportStatus` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `gdpr_functions.getGdprStatus` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `gdpr_functions.requestAccountDeletion` | mutation | authMutation + RL | gdprAuditLog, gdprRequests | identity (self-resolved) | ok |

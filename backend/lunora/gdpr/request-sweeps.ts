@@ -51,9 +51,11 @@ export const cleanupExpiredExports = internalMutation
                     break;
                 }
 
-                if (request.storageId) {
+                const stored = [request.storageId, request.revocationsStorageId].filter((id): id is string => typeof id === "string" && id !== "");
+
+                if (stored.length > 0) {
                     try {
-                        await scheduleObjectDeletion(context, [request.storageId as string]);
+                        await scheduleObjectDeletion(context, stored);
                     } catch (error) {
                         // Keep the row as it is, so a later run retries the deletion. Clearing
                         // `storageId` here would orphan the stored file, and moving `expiresAt`
@@ -70,6 +72,7 @@ export const cleanupExpiredExports = internalMutation
                     downloadUrl: undefined,
                     errorMessage: "Export expired and has been deleted",
                     expiresAt: undefined,
+                    revocationsStorageId: undefined,
                     status: "completed",
                     storageId: undefined,
                 });
