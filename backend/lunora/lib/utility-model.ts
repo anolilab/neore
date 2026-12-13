@@ -23,6 +23,7 @@ export const UTILITY_FALLBACK_MODELS: ReadonlyArray<string> = [
     "cf-llama-3.3-70b",
     "cf-mistral-small-3.1",
     "cf-gemma-4-26b",
+    "cf-qwen3.8-27b",
     "openai/gpt-4.1-mini",
     "anthropic/claude-haiku-4.5",
     "mistralai/ministral-8b-2501",
