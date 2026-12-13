@@ -479,6 +479,8 @@ const ReviewPanel = ({
                                 // The comments on screen when the discard was confirmed: one saved after (a line comment is not held behind the
                                 // discard) is not among them, and the server then deletes nothing.
                                 const commentIds = (stored?.comments ?? []).map((comment) => comment.id);
+                                // An edit to a comment, the summary or the verdict since then moves the draft's revision and refuses the discard too.
+                                const revision = stored?.revision;
 
                                 try {
                                     // With no save ahead of it the deletion is sent at once; a save asked for meanwhile queues behind it, not beside it.
@@ -491,7 +493,7 @@ const ReviewPanel = ({
                                         }
 
                                         // The server refuses it if it resumes under another sign-in than the one that confirmed it.
-                                        result.outcome = await mutations.discard.mutateAsync({ ...address, commentIds, confirmedBy });
+                                        result.outcome = await mutations.discard.mutateAsync({ ...address, commentIds, confirmedBy, revision });
 
                                         if (result.outcome.status === "ok") {
                                             savedSummaries.delete(queueKey);

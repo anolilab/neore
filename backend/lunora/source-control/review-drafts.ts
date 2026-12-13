@@ -269,11 +269,13 @@ export const setDraftReview = authMutation
             return { status: "too_many" as const };
         }
 
-        // No verdict named: the stored one stays (a summary save must not put back a verdict that was changed meanwhile), except an approval
-        // a comment-free draft holds from an earlier commit: the draft follows the head below, and that approval does not follow it.
-        const approvalFromEarlier = draft?.verdict === "approve" && draft.comments.length === 0 && draft.commitId !== args.commitId;
-        const kept = approvalFromEarlier ? null : (draft?.verdict ?? null);
-        const verdict = args.verdict === undefined ? kept : args.verdict;
+        // No verdict named: the stored one stays (a summary save must not put back a verdict that was changed meanwhile). Commits are not ordered
+        // here, so a comment-free approval on another commit is not told apart as older (a push) or newer (a tab that lags the head just approved
+        // it): the approval is kept and so is its commit, and it never attaches to a commit it was not given on. A tab on a newer head shows it
+        // as an earlier approval until the reviewer chooses Approve again; a verdict named explicitly, `null` included, follows the head.
+        const approvalOnOtherCommit =
+            args.verdict === undefined && draft?.verdict === "approve" && draft.comments.length === 0 && draft.commitId !== args.commitId;
+        const verdict = args.verdict === undefined ? (draft?.verdict ?? null) : args.verdict;
 
         if (draft === null) {
             if (isEmpty({ body: args.body, comments: [], verdict })) {
@@ -311,7 +313,7 @@ export const setDraftReview = authMutation
         }
 
         // A draft with no comments follows the head, so a verdict set earlier goes out on the commit the reviewer now sees.
-        const commitId = commitFor(draft, args.commitId);
+        const commitId = approvalOnOtherCommit ? draft.commitId : commitFor(draft, args.commitId);
 
         await ctx.db.patch("reviewDrafts", draft._id, {
             body: args.body,
@@ -333,12 +335,15 @@ export const setDraftReview = authMutation
 export const discardReviewDraft = authMutation
     .use(rateLimit("sourceControl/draft"))
     // `commentIds` is the comments the reviewer saw when they confirmed: a comment saved after that (the save is not held behind the discard)
-    // is not among them, and the discard then deletes nothing. Absent, the discard takes the whole draft, as it did before.
+    // is not among them, and the discard then deletes nothing. Absent, the discard takes the whole draft, as it did before. `revision` is the
+    // draft's revision when confirmed: every edit (a comment's text, the summary, the verdict) moves it, so an edit made since refuses the discard.
+    // A draft holds at most `MAX_DRAFT_COMMENTS` comments, so a longer list is not a list of its comments.
     .input({
-        commentIds: v.optional(v.array(v.string().max(MAX_LENGTH.id))),
+        commentIds: v.optional(v.array(v.string().max(MAX_LENGTH.id)).check((ids) => ids.length <= MAX_DRAFT_COMMENTS, { message: "Too many comments" })),
         confirmedBy: v.string().max(MAX_LENGTH.id),
         number: v.number(),
         repository: v.string().max(MAX_LENGTH.short),
+        revision: v.optional(v.number()),
     })
     .output(
         v.union(
@@ -363,7 +368,11 @@ export const discardReviewDraft = authMutation
 
         const confirmed = args.commentIds === undefined ? undefined : new Set(args.commentIds);
 
-        if (draft !== null && confirmed !== undefined && draft.comments.some((comment) => !confirmed.has(comment.id))) {
+        if (
+            draft !== null &&
+            ((confirmed !== undefined && draft.comments.some((comment) => !confirmed.has(comment.id))) ||
+                (args.revision !== undefined && draft.revision !== args.revision))
+        ) {
             return { status: "changed" as const };
         }
 

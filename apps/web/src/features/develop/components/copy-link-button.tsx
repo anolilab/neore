@@ -114,8 +114,16 @@ const runWrite = async (job: WriteJob): Promise<void> => {
             clipboardWrites.landed = { ticket: job.ticket, url: job.url };
         } else {
             // Writes started side by side can land in either order, and this older one landed after a newer one: the clipboard now holds
-            // the older address. The newest address is written again, so the newest copy is the last one written.
-            await navigator.clipboard.writeText(clipboardWrites.landed.url).catch(() => {});
+            // the older address. The newest address is written again, so the newest copy is the last one written. A still newer copy can
+            // land while that correction is under way (a plain write is not held behind it): the correction is then repeated with it, so a
+            // correction never ends last with an address that is no longer the newest.
+            for (let target = clipboardWrites.landed; ; target = clipboardWrites.landed) {
+                await navigator.clipboard.writeText(target.url).catch(() => {});
+
+                if (clipboardWrites.landed.ticket === target.ticket) {
+                    break;
+                }
+            }
         }
 
         job.resolve(job.ticket === clipboardWrites.latest ? "written" : "superseded");

@@ -208,6 +208,67 @@ describe("useCopyLink", () => {
         expect(writeText.mock.calls.map(([text]) => text)).toEqual(["line-a", "line-b", "line-b"]);
     });
 
+    it("ends with the newest link when a third copy lands while the correction of an out-of-order write is still under way", async () => {
+        const first = deferred();
+        const correction = deferred();
+        let clipboard = "";
+        const writeText = vi
+            .fn<(text: string) => Promise<void>>()
+            .mockImplementationOnce(async (text) => {
+                await first.promise;
+                clipboard = text;
+            })
+            .mockImplementationOnce(async (text) => {
+                clipboard = text;
+            })
+            .mockImplementationOnce(async (text) => {
+                // The correction of the older write: it lands after the third copy has.
+                await correction.promise;
+                clipboard = text;
+            })
+            .mockImplementation(async (text) => {
+                clipboard = text;
+            });
+
+        vi.stubGlobal("ClipboardItem", undefined);
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+        render(<Harness />);
+
+        fireEvent.click(screen.getByRole("button", { name: "a" }));
+        fireEvent.click(screen.getByRole("button", { name: "b" }));
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        // The older write lands after the newer one and starts its correction, which is slow.
+        await act(async () => {
+            first.resolve();
+
+            for (let tick = 0; tick < 10; tick += 1) {
+                await Promise.resolve();
+            }
+        });
+
+        // A third copy is asked for and lands while the correction is pending.
+        fireEvent.click(screen.getByRole("button", { name: "c" }));
+        await act(async () => {
+            for (let tick = 0; tick < 10; tick += 1) {
+                await Promise.resolve();
+            }
+        });
+
+        await act(async () => {
+            correction.resolve();
+
+            for (let tick = 0; tick < 10; tick += 1) {
+                await Promise.resolve();
+            }
+        });
+        await passFrames();
+
+        expect(clipboard).toBe("line-c");
+    });
+
     it("writes an idle copy synchronously inside the click, while its permission is active", async () => {
         const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
 

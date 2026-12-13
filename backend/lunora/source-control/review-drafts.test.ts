@@ -74,6 +74,12 @@ const commentsOf = async (userId: string): Promise<any[]> => {
     return draft === null ? [] : draft.comments;
 };
 
+const revisionOf = async (userId: string): Promise<number> => {
+    const draft = await read(userId);
+
+    return draft.revision;
+};
+
 const idsOf = async (userId: string): Promise<string[]> => {
     const comments = await commentsOf(userId);
 
@@ -182,11 +188,24 @@ describe("a draft lives on the server", () => {
         expect(await read(A)).toMatchObject({ commitId: NEWER });
     });
 
-    it("drops an approval from an earlier commit when a summary save names no verdict, so it does not follow the head", async () => {
+    it("keeps an approval on the commit it was given on when a summary save from another head names no verdict, so it never follows the head", async () => {
         await as(A).mutation(setDraftReview as never, { ...PULL, body: "ok", commitId: HEAD, verdict: "approve" } as never);
         await as(A).mutation(setDraftReview as never, { ...PULL, body: "ok, edited", commitId: NEWER } as never);
 
-        expect(await read(A)).toMatchObject({ body: "ok, edited", commitId: NEWER, verdict: null });
+        expect(await read(A)).toMatchObject({ body: "ok, edited", commitId: HEAD, verdict: "approve" });
+
+        // Naming the verdict moves the draft to the head: `null` takes the approval back, `approve` gives it again on the new commit.
+        await as(A).mutation(setDraftReview as never, { ...PULL, body: "ok, edited", commitId: NEWER, verdict: null } as never);
+
+        expect(await read(A)).toMatchObject({ commitId: NEWER, verdict: null });
+    });
+
+    it("does not let a summary save from a tab on an older head erase an approval another tab just gave on the newer one", async () => {
+        await as(A).mutation(setDraftReview as never, { ...PULL, body: "", commitId: NEWER, verdict: "approve" } as never);
+        // The stale tab still shows HEAD and saves only its summary.
+        await as(A).mutation(setDraftReview as never, { ...PULL, body: "late note", commitId: HEAD } as never);
+
+        expect(await read(A)).toMatchObject({ body: "late note", commitId: NEWER, verdict: "approve" });
     });
 
     it("keeps the stored verdict when a summary save names none, so a blur save cannot undo a verdict set from another panel", async () => {
@@ -255,6 +274,47 @@ describe("a draft lives on the server", () => {
 
         expect(await as(A).mutation(discardReviewDraft as never, { ...PULL, commentIds: now, confirmedBy: A } as never)).toEqual({ status: "ok" });
         expect(await read(A)).toBeNull();
+    });
+
+    it("deletes nothing when a confirmed comment, the summary or the verdict was edited after the discard was confirmed", async () => {
+        const one = await save(A);
+        const seen = await idsOf(A);
+        const confirmedAt = await revisionOf(A);
+
+        await save(A, { body: "a newer edit", commentId: one.commentId });
+
+        expect(await as(A).mutation(discardReviewDraft as never, { ...PULL, commentIds: seen, confirmedBy: A, revision: confirmedAt } as never)).toEqual({
+            status: "changed",
+        });
+        expect(await read(A)).toMatchObject({ comments: [expect.objectContaining({ body: "a newer edit" })] });
+
+        const afterComment = await revisionOf(A);
+
+        await as(A).mutation(setDraftReview as never, { ...PULL, body: "a summary", commitId: HEAD, verdict: "comment" } as never);
+
+        expect(await as(A).mutation(discardReviewDraft as never, { ...PULL, commentIds: seen, confirmedBy: A, revision: afterComment } as never)).toEqual({
+            status: "changed",
+        });
+        expect(await read(A)).toMatchObject({ body: "a summary", verdict: "comment" });
+
+        const latest = await revisionOf(A);
+
+        expect(await as(A).mutation(discardReviewDraft as never, { ...PULL, commentIds: seen, confirmedBy: A, revision: latest } as never)).toEqual({
+            status: "ok",
+        });
+        expect(await read(A)).toBeNull();
+    });
+
+    it("refuses a discard that names more comments than a draft can hold", async () => {
+        await save(A);
+
+        const ids = Array.from({ length: MAX_DRAFT_COMMENTS + 1 }, (_, index) => `c${index}`);
+
+        await expect(as(A).mutation(discardReviewDraft as never, { ...PULL, commentIds: ids, confirmedBy: A } as never)).rejects.toThrow();
+        expect(await read(A)).not.toBeNull();
+        expect(await as(A).mutation(discardReviewDraft as never, { ...PULL, commentIds: [...(await idsOf(A))], confirmedBy: A } as never)).toEqual({
+            status: "ok",
+        });
     });
 
     it("deletes nothing when a discard confirmed by one account resumes under another", async () => {
