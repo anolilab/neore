@@ -362,9 +362,14 @@ describe("a paused reply that is abandoned", () => {
 
         await insertSnapshot("pending", "stream-A");
 
-        // Every live stream continues the one candidate reply, so whichever the walk meets first settles it.
-        for (let index = 0; index < 51; index += 1) {
+        // 51 live streams cross a page of 50. Two of them continue the one candidate reply, so one is on the first page whatever
+        // the order, and the walk stops after that page; the other 49 streams have no snapshot.
+        for (let index = 0; index < 2; index += 1) {
             await insertSnapshot("approved", "stream-A", String(await insertStream("streaming", Date.now())), `appr-cont-${index}`);
+        }
+
+        for (let index = 0; index < 49; index += 1) {
+            await insertStream("streaming", Date.now());
         }
 
         const lookups: (string | undefined)[] = [];
