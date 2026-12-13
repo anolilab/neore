@@ -441,6 +441,12 @@ const Chat = () => {
                         (message) => toRow(message, id, startedAt),
                     ),
                 gate: readGate.current,
+                // The read succeeded: a refusal older than it is lifted, one that stays (a deleted chat, a lock newer than the read) keeps the page off the disk.
+                isRefused: () => {
+                    returnedPrompts.allow(id, readBeganAt);
+
+                    return returnedPrompts.isRefused(id);
+                },
                 onRefusal: stopWrites,
                 threadId: id,
             });

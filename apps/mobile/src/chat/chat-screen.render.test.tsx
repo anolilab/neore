@@ -856,7 +856,16 @@ describe("the chat screen's composer", () => {
         expect(mounted.container?.textContent).not.toContain("Cached secret");
     });
 
-    it("never shows a deleted chat's message page, though the server still answers the read", async () => {
+    it("never shows or saves a deleted chat's message page, though the server still answers the read", async () => {
+        const saved: string[] = [];
+
+        stable.offline.cache = {
+            forgetThreads: async () => {},
+            loadMessages: async () => [],
+            saveMessages: async (id: string) => {
+                saved.push(id);
+            },
+        } as never;
         // The thread list has seen the chat's delete start; the server still serves its messages until the purge ends.
         returnedPrompts.forget("t1", undefined, { isGone: true });
         harness.newestPageServed = false;
@@ -876,6 +885,8 @@ describe("the chat screen's composer", () => {
 
         expect(mounted.container?.textContent).not.toContain("An earlier answer");
         expect(returnedPrompts.isRefused("t1")).toBe(true);
+        // Its history does not go back to the disk.
+        expect(saved).toStrictEqual([]);
     });
 
     it("treats a start the server refuses for the chat like a refused read: no item is kept or given back", async () => {
