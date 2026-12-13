@@ -329,10 +329,14 @@ const tracksLfsConfig = async (run: Run): Promise<boolean> => {
         return true;
     }
 
+    if (committed.code === 0) {
+        return false;
+    }
+
     // No commit yet: there is nothing to read there, and the missing history is told on its own later.
     const head = await run(["rev-parse", "--verify", "-q", "HEAD"]);
 
-    return committed.code !== 0 && head.code === 0;
+    return head.code === 0;
 };
 
 const hasControl = (character: string): boolean => {
