@@ -766,6 +766,12 @@ const ModelPicker: FC<ModelPickerProps> = ({
             return defaultTab;
         }
 
+        // Until the saved filters are read, a hidden creator's models still look listable: a star that turns out to be hidden
+        // would leave Starred empty, so the tab waits for the filters and opens on All models without them.
+        if (!isRulesLoaded) {
+            return "all";
+        }
+
         const saved = new Set(favorites);
         const canList = sourceModels.some((model) => saved.has(model.id) && (defaultModeFilter === null || getModelMode(model) === defaultModeFilter));
 
@@ -794,7 +800,14 @@ const ModelPicker: FC<ModelPickerProps> = ({
     // `undefined` until the user picks a creator or "All": the scope then follows the selected model's creator, so it
     // waits for the model to arrive in the list and clears itself when that creator is hidden.
     const [chosenProvider, setChosenProvider] = useState<string | null | undefined>(undefined);
-    const selectedProvider = chosenProvider === undefined ? initialCreatorSlug(sourceModels, initialModelId) : chosenProvider;
+    // The creator of the selected model scopes the list at the start, but only when that creator has models of the type the
+    // picker shows: otherwise the list would open empty while other creators have some.
+    const openingCreator = chosenProvider === undefined ? initialCreatorSlug(sourceModels, initialModelId) : null;
+    const openingCreatorListsModels =
+        openingCreator !== null &&
+        sourceModels.some((model) => getCreatorSlug(model) === openingCreator && (modeFilter === null || getModelMode(model) === modeFilter));
+    const openingProvider = openingCreatorListsModels ? openingCreator : null;
+    const selectedProvider = chosenProvider === undefined ? openingProvider : chosenProvider;
 
     const toggleFavorite = useCallback((id: string, setFavorite: boolean) => onToggleFavorite?.(id, setFavorite), [onToggleFavorite]);
 

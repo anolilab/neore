@@ -30,10 +30,14 @@ vi.mock("@/hooks/use-feature-flagged-models", () => {
     return { default: () => [] };
 });
 
+const filters = vi.hoisted(() => {
+    return { loaded: true };
+});
+
 vi.mock("@/hooks/use-model-filter-rules", () => {
     return {
         useBlockedCreators: () => {
-            return { blockedCreators: [], isLoaded: true, setBlockedCreators: vi.fn() };
+            return { blockedCreators: [], isLoaded: filters.loaded, setBlockedCreators: vi.fn() };
         },
         withCreatorHidden: (blocked: string[]) => blocked,
         withoutCreator: (blocked: string[]) => blocked,
@@ -152,6 +156,16 @@ describe("ModelPicker opening scope", () => {
     });
 });
 
+describe("ModelPicker opening creator scope", () => {
+    const flux = { displayProvider: "Black Forest Labs", id: "bfl/flux", mode: "image", name: "Flux", provider: "fal" } as GatewayModel;
+
+    it("lists the other creators' models when the selected model's creator has none of the type shown", () => {
+        render(<ModelPicker defaultModeFilter="text" defaultTab="all" footer={null} initialModelId={flux.id} models={[flux, gpt]} />);
+
+        expect(screen.getByText("GPT-5")).toBeTruthy();
+    });
+});
+
 describe("ModelPicker starting tab", () => {
     const starting = (favorites: string[], models: GatewayModel[] = [kimi, gpt]) => (
         <ModelPicker defaultModeFilter="text" favorites={favorites} footer={null} models={models} />
@@ -170,6 +184,19 @@ describe("ModelPicker starting tab", () => {
 
         expect(screen.getByText("GPT-5")).toBeTruthy();
         expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
+    });
+
+    it("opens on All models while the saved filters are not read, since a star may belong to a creator they hide", () => {
+        filters.loaded = false;
+
+        try {
+            render(starting([gpt.id]));
+
+            expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
+            expect(screen.getByText("GPT-5")).toBeTruthy();
+        } finally {
+            filters.loaded = true;
+        }
     });
 
     it("opens on Starred when something is starred, and lists only the starred models", () => {

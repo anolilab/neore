@@ -463,7 +463,14 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
     // `undefined` until the user picks a creator or "All": the scope then follows the selected model's creator, so it
     // waits for the model to arrive in the list and clears itself when that creator is hidden.
     const [chosenProvider, setChosenProvider] = useState<string | null | undefined>(undefined);
-    const selectedProvider = chosenProvider === undefined ? initialCreatorSlug(models, initialModelId) : chosenProvider;
+    // The creator of the selected model scopes the list at the start, but only when that creator has models of the type the
+    // picker shows: otherwise the list would open empty while other creators have some.
+    const openingCreator = chosenProvider === undefined ? initialCreatorSlug(models, initialModelId) : null;
+    const openingCreatorListsModels =
+        openingCreator !== null &&
+        models.some((model) => getCreatorSlug(model) === openingCreator && (modeFilter === null || getModelMode(model) === modeFilter));
+    const openingProvider = openingCreatorListsModels ? openingCreator : null;
+    const selectedProvider = chosenProvider === undefined ? openingProvider : chosenProvider;
 
     const pickerRef = useRef<HTMLDivElement>(null);
     const onSelectRef = useRef(onSelect);

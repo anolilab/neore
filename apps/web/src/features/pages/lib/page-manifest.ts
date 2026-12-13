@@ -41,7 +41,7 @@ export const buildPageManifest = (pageId: string): PageManifest | undefined => {
         icons: [
             { sizes: "192x192", src: "/pwa-icon-192x192.png", type: "image/png" },
             { sizes: "512x512", src: "/pwa-icon-512x512.png", type: "image/png" },
-            { purpose: "maskable", sizes: "512x512", src: "/pwa-icon-512x512.png", type: "image/png" },
+            { purpose: "maskable", sizes: "512x512", src: "/pwa-icon-maskable-512x512.png", type: "image/png" },
         ],
         id: path,
         name: "Neore page",

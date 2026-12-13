@@ -17,8 +17,12 @@ describe("buildPageManifest", () => {
     it("offers a maskable icon, so Android does not box the icon in a white circle", () => {
         const icons = buildPageManifest(FIRST)?.icons ?? [];
 
-        expect(icons.filter((icon) => icon.purpose === "maskable").map((icon) => icon.src)).toStrictEqual(["/pwa-icon-512x512.png"]);
+        expect(icons.filter((icon) => icon.purpose === "maskable").map((icon) => icon.src)).toStrictEqual(["/pwa-icon-maskable-512x512.png"]);
         expect(icons.some((icon) => icon.purpose === undefined)).toBe(true);
+        // The ordinary icons have transparent corners; a mask over one would show the launcher's backdrop at its edge.
+        const maskable = icons.find((icon) => icon.purpose === "maskable");
+
+        expect(icons.filter((icon) => icon.purpose === undefined).map((icon) => icon.src)).not.toContain(maskable?.src);
     });
 
     it("refuses an id that is not a plain URL segment, and never echoes it", () => {

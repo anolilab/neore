@@ -7,7 +7,6 @@
     "implicitDependencies": [],
     "targets": {
         "dev": {
-            "//": "Calls vite directly, not `pnpm dev`: its `predev` starts a nested `vis run codegen`, which waits forever inside this run (idle, 0% CPU). The backend's codegen is a dependency here instead, cached on its sources.",
             "command": "pnpm exec vite dev --port 5173",
             "dependsOn": ["^codegen"],
             "preset": "server",

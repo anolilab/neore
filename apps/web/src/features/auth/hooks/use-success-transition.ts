@@ -3,7 +3,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState, useTransition
 
 import { useSession } from "@/features/auth/hooks/session-user-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
-import { SIGN_IN_REDIRECT } from "@/features/auth/lib/sign-in-redirect";
+import { resolveSignInRedirect } from "@/features/auth/lib/sign-in-redirect";
 
 /**
  * `stayOnPage`: refresh the session and notify, but do not navigate. For a
@@ -14,7 +14,11 @@ import { SIGN_IN_REDIRECT } from "@/features/auth/lib/sign-in-redirect";
 const useOnSuccessTransition = ({ redirectTo: redirectToProperty, stayOnPage = false }: { redirectTo?: string; stayOnPage?: boolean }) => {
     const search = useSearch({ strict: false });
 
-    const getRedirectTo = useCallback(() => redirectToProperty || search?.redirectTo || SIGN_IN_REDIRECT, [redirectToProperty, search?.redirectTo]);
+    const { redirectTo: providerRedirectTo } = useAuth();
+    const getRedirectTo = useCallback(
+        () => resolveSignInRedirect(redirectToProperty, search?.redirectTo, providerRedirectTo),
+        [redirectToProperty, search?.redirectTo, providerRedirectTo],
+    );
 
     const [isPending, startTransition] = useTransition();
     // Counts successful sign-ins on this mounted form, so each one navigates once.
