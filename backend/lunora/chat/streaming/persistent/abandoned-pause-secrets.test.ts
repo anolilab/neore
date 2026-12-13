@@ -153,7 +153,7 @@ const holdsValue = async (ref: string): Promise<boolean> =>
     });
 
 /** Records, into `sink`, every `toolApprovalRuns` read made on `ctx` from here on: a query's index, or "findMany" for a batched lookup. */
-const recordApprovalIndexes = (ctx: any, sink: (string | undefined)[]) => {
+const recordApprovalIndexes = (ctx: any, sink: (string | undefined)[], rowsRead?: { count: number }) => {
     const findMany = ctx.db.toolApprovalRuns.findMany.bind(ctx.db.toolApprovalRuns);
 
     ctx.db.toolApprovalRuns.findMany = (...parameters: unknown[]) => {
@@ -180,7 +180,24 @@ const recordApprovalIndexes = (ctx: any, sink: (string | undefined)[]) => {
         builder.withIndex = (index: string, ...rest: unknown[]) => {
             sink[slot] = index;
 
-            return withIndex(index, ...rest);
+            const indexed = withIndex(index, ...rest);
+
+            // The rows each indexed read returns, so a lookup that drops its key predicate and reads the thread's rows shows.
+            for (const method of ["collect", "first", "take"] as const) {
+                const original = indexed[method].bind(indexed);
+
+                indexed[method] = async (...parameters: unknown[]) => {
+                    const result = await original(...parameters);
+
+                    if (rowsRead !== undefined) {
+                        rowsRead.count += Array.isArray(result) ? result.length : Number(result !== null && result !== undefined);
+                    }
+
+                    return result;
+                };
+            }
+
+            return indexed;
         };
 
         return builder;
@@ -244,7 +261,7 @@ describe("a paused reply that is abandoned", () => {
     it("does not read the approval history when a claimed run is stopped by its id and nothing is paused on a request", async () => {
         const live = String(await insertStream("streaming", Date.now(), "prompt"));
 
-        for (let index = 0; index < 300; index += 1) {
+        for (let index = 0; index < 26; index += 1) {
             await insertSnapshot("approved", live, live, `appr-history-${index}`);
         }
 
@@ -362,27 +379,40 @@ describe("a paused reply that is abandoned", () => {
 
         await insertKeyedSnapshot("pending", live, "appr-own-pending", true);
 
-        for (let index = 0; index < 300; index += 1) {
+        for (let index = 0; index < 26; index += 1) {
             await insertKeyedSnapshot("pending", `other-${index}`, `appr-other-${index}`, true);
         }
 
         const reads: (string | undefined)[] = [];
+        const rowsRead = { count: 0 };
 
         await run(async (ctx) => {
-            recordApprovalIndexes(ctx, reads);
+            recordApprovalIndexes(ctx, reads, rowsRead);
 
             return await ctx.runMutation(stopActiveForThread, { streamId: live, threadId });
         });
 
+        // What the stop read, before this test's own reads below (the recorder stays on the harness's ctx).
+        const stopReads = [...reads];
+        const stopRows = rowsRead.count;
+
         const snapshots: { approvalId: string; status: string }[] = await run(async (ctx) => await ctx.db.query("toolApprovalRuns").collect());
 
         expect(snapshots.find((row) => row.approvalId === "appr-own-pending")).toMatchObject({ status: "denied" });
-        expect(snapshots.filter((row) => row.status === "pending")).toHaveLength(300);
+        expect(snapshots.filter((row) => row.status === "pending")).toHaveLength(26);
         expect(await holdsValue(own)).toBe(false);
-        // The thread-wide pending read (`by_threadId_status_createdAt`) is the stop's own `take(1)` check only; the cleanup reads
-        // the reply's rows through the reply-key index, twice (rows with the key, then rows without the field).
-        expect(reads.filter((index) => index === "by_threadId_status_createdAt")).toHaveLength(1);
-        expect(reads.filter((index) => index === "by_threadId_status_replyKey")).toHaveLength(2);
+        // Exactly these approval-table reads, and no broad one (not `by_threadId`, not an unindexed scan): the stop's own `take(1)`
+        // probe of pending requests, the point read by approval id in the goal cleanup, the stopped stream's reply key by its id, and the
+        // reply's rows through the reply-key index twice (rows with the key, then rows without the field).
+        expect(stopReads.toSorted((a, b) => String(a).localeCompare(String(b)))).toEqual([
+            "by_approvalId",
+            "by_threadId_status_createdAt",
+            "by_threadId_status_replyKey",
+            "by_threadId_status_replyKey",
+            "by_threadId_streamId",
+        ]);
+        // And they return only the probe's one row and the stopped reply's own: the 26 unrelated pending requests are never read.
+        expect(stopRows).toBe(2);
     });
 
     it("indexes a pause reached again by a legacy continuation under the continuation's stream, and its stop clears that request", async () => {

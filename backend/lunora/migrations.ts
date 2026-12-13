@@ -589,8 +589,9 @@ export const addConnectorEventCursor = defineMigration({
  * has none. The key is a function of the row alone, so this fills it in place; a row that has it, or has neither a
  * `config.replyKey` nor a `streamId` yet (a pending request of a reply whose first run has not been named), is skipped.
  * `discardPausedThreadSecrets` still reads the pending rows without the field and reads them as before, until this has run
- * everywhere: the fallback goes (and the field becomes required) in a later change, once the deploy's data migration has
- * succeeded on every environment.
+ * everywhere. The migration does not guarantee every row has a key: a row with neither source stays without one, and a key is
+ * never invented for a reply that cannot be identified. So the field stays optional, and the fallback stays, until a later
+ * change has checked that no such row is left (expired, or handled explicitly) and that the writers no longer create one.
  */
 export const backfillApprovalReplyKey = defineMigration({
     id: "backfill-approval-reply-key",
