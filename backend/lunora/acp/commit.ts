@@ -248,6 +248,7 @@ export const cancelHostCommit = authMutation
         if (call.status === "pending" && call.claimedAt === undefined) {
             await patchDeviceCall(ctx, call._id, { completedAt: ctx.now, error: COMMIT_CANCELLED_REASON, status: "failed", ...ACP_CLEARED });
             await onAcpCallEnded(ctx, call, { error: COMMIT_CANCELLED_REASON, status: "failed" }, ctx.now);
+            ctx.log.event("acp.cancel_commit", { sent: true, unclaimed: true });
 
             return { sent: true };
         }

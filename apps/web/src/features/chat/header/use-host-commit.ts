@@ -233,7 +233,16 @@ const useHostCommit = (threadId: string) => {
 
         if (announceable.current === callId && ["done", "failed", "unknown"].includes(kind)) {
             announceable.current = undefined;
-            void notifyNative({ title: kind === "done" ? t`Commit finished` : t`Commit did not finish` });
+            // An outcome the page could not read is not told as a failure.
+            let title = t`Commit did not finish`;
+
+            if (kind === "done") {
+                title = t`Commit finished`;
+            } else if (kind === "unknown") {
+                title = t`Commit outcome not known`;
+            }
+
+            void notifyNative({ title });
         }
     }, [callId, kind, t]);
 

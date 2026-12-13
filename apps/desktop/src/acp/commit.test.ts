@@ -680,7 +680,7 @@ describe("what the repository can make the commit take", () => {
         expect(git(folder, "rev-parse", "refs/remotes/origin/feature").trim()).toBe(newer);
     });
 
-    it("records the push on the tracking ref itself, though that ref points at another local branch", async () => {
+    it("is refused when the branch's tracking ref is a symbolic ref, which a push would write through to another local branch", async () => {
         const folder = await makeRepo();
         const other = git(folder, "rev-parse", "HEAD").trim();
 
@@ -688,9 +688,22 @@ describe("what the repository can make the commit take", () => {
         git(folder, "update-ref", "-d", "refs/remotes/origin/feature");
         git(folder, "symbolic-ref", "refs/remotes/origin/feature", "refs/heads/other");
         await writeFile(path.join(folder, "a.txt"), "changed\n");
-        await commitAndPush(request(folder), withPush({ calls: [] }));
 
+        const pushes: Pushes = { calls: [] };
+
+        await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(SETTINGS_REFUSED);
+        expect(pushes.calls).toHaveLength(0);
         expect(git(folder, "rev-parse", "refs/heads/other").trim()).toBe(other);
+    });
+
+    it("is refused when the branch's name is not valid UTF-8, since it would be named by another spelling", async () => {
+        const folder = await makeRepo();
+
+        // eslint-disable-next-line sonarjs/no-os-command-from-path -- a fixed command, in a temp folder of the test
+        execFileSync("sh", ["-c", String.raw`git checkout -q -b "bad$(printf '\377')name"`], { cwd: folder, env: fixtureEnvironment() });
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(folder), withPush({ calls: [] }))).rejects.toThrow(BRANCH_UNREPORTABLE);
     });
 
     it("does not record a push to a fork's address as the upstream's branch", async () => {

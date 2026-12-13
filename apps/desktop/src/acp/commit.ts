@@ -407,8 +407,9 @@ const requireBranch = async (run: Run): Promise<string> => {
         throw new Error(BRANCH_UNREPORTABLE);
     }
 
-    // The signed line is read as plain text on the other side: a control character, whatever git allows, would fail it after the push.
-    if ([...branch].some((character) => hasControl(character))) {
+    // The signed line is read as plain text on the other side: a control character, whatever git allows, would fail it after the push. A name
+    // that is not UTF-8 reads here with a replacement character, and the push would then name another branch than the one committed to.
+    if ([...branch].some((character) => hasControl(character) || character === "\u{FFFD}")) {
         throw new Error(BRANCH_UNREPORTABLE);
     }
 
@@ -421,6 +422,11 @@ const requireBranch = async (run: Run): Promise<string> => {
     // this app cannot recognise would go straight to it.
     if (defaultBranch === "") {
         throw new Error(DEFAULT_UNKNOWN);
+    }
+
+    // A push to the repository's address also writes its tracking ref, through a symbolic ref if it is one, and that could move a local branch.
+    if ((await exitOf(run, ["symbolic-ref", "-q", `${ORIGIN_HEADS_PREFIX}${branch}`])) === 0) {
+        throw new Error(SETTINGS_REFUSED);
     }
 
     if (branch === defaultBranch || DEFAULT_BRANCH_NAMES.has(branch)) {

@@ -180,6 +180,20 @@ describe("useHostCommit", () => {
         expect(notified).toStrictEqual([{ title: "Commit finished" }]);
     });
 
+    it("does not tell an outcome it could not read as a failure to the desktop shell", async () => {
+        backend.statuses = [{ state: "running" }, { state: "unknown" }];
+
+        const { result } = mount();
+
+        act(() => {
+            result.current.start(INPUT);
+        });
+        await waitFor(() => expect(result.current.state.kind).toBe("running"));
+        await waitFor(() => expect(result.current.state.kind).toBe("unknown"), { timeout: COMMIT_POLL_MS * 3 });
+
+        expect(notified).toStrictEqual([{ title: "Commit outcome not known" }]);
+    });
+
     it("shows the computer's phrase when the commit failed", async () => {
         backend.statuses = [{ reason: "This is the default branch; start a branch for this work first.", state: "failed" }];
 
