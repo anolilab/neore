@@ -387,6 +387,16 @@ export const setMemoryVectorScope = async (db: Database, vectorId: Id<"embedding
 };
 
 /**
+ * Marks a project changed BEFORE a save writes its rule files (`projects.functions.setProjectRuleFiles`). The rule row and the project are
+ * two `.global()` writes, which do not roll back together, so the save marks the project first and again after ({@link markRuleFilesSaved}):
+ * a write that fails between the two leaves new rules under a project that already reads as changed, never under the old mark, and what a
+ * coding agent was last told is stamped with that mark (`acp/lib/context-stamp.ts`). A failed rule write only costs a recompose.
+ */
+export const markRuleFilesSaving = async (db: Database, projectId: Id<"projects">, now: number): Promise<void> => {
+    await db.patch("projects", projectId, { updatedAt: now });
+};
+
+/**
  * Marks a project changed by a save of its rule files (`projects.functions.setProjectRuleFiles`), and with
  * `clearContext`, the legacy `context` text the save moved into the list, empties it while it is still that text, in
  * one conditional write (`patchIf`): a `.global()` read and a later write are not one transaction, and removing the

@@ -206,6 +206,15 @@ export const schema = defineSchema({
         // arrives, so the fallback summary of a fork that did not fork lands before the first prompt. Cleared by that open.
         awaitingForkResult: v.optional(v.boolean()),
         capabilities: v.optional(vCapabilityReport),
+        // The account guidance the agent holds (`acp/lib/host-context-send.ts`): a stamp and a digest, never text. `contextDigest` is the SHA-256 of
+        // what the agent was last handed and is set only at the first agent event of a turn that carried it (`ingest.ts`), never at `turn_start`,
+        // so a send that failed before the agent saw it records nothing. `contextStamp` is what the set was read under, `contextSentAt` when it
+        // was handed over, `contextCheckedAt` when the stamp was last confirmed, also by a compose that found nothing new to send.
+        // Unset on a new session. Left out of the export, as `availableCommands` is.
+        contextCheckedAt: v.optional(v.number()),
+        contextDigest: v.optional(v.string()),
+        contextSentAt: v.optional(v.number()),
+        contextStamp: v.optional(v.string()),
         createdAt: v.number(),
         deviceId: v.id("devices"),
         folderId: v.string(),
@@ -940,6 +949,9 @@ export const schema = defineSchema({
         error: v.optional(v.string()),
         exitCode: v.optional(v.number()),
         input: v.string(),
+        // A send that carries the account's guidance: the computer's `manifestIssuedAt` when it was queued. A refusal that says the computer
+        // switched sharing off clears the switch only while the row still holds this value, so an opt-in renewed since is left alone.
+        manifestIssuedAt: v.optional(v.number()),
         output: v.optional(v.string()),
         // Where a `claimed` call is on the device, from its SIGNED progress
         // reports (`reportDeviceCallProgress`): the approval window shows it,
@@ -2545,6 +2557,10 @@ export const schema = defineSchema({
         beatAt: v.optional(v.number()),
         // The turn's prompt carried a handoff; `turn_start` is the proof the agent received it (`acpSessions.handoffSentAt`).
         carriesHandoff: v.optional(v.boolean()),
+        // The turn's prompt carried account guidance for the agent: its digest and the stamp it was read under. The session records both at the
+        // turn's first agent event (`ingest.ts`), the proof the agent received it; a turn that ends before that records nothing.
+        contextDigest: v.optional(v.string()),
+        contextStamp: v.optional(v.string()),
         // The steps whose pause "Retry now" cut short (`retryPausedRunsNow`): the provider's limit may not have lifted, so
         // such a step may pause once more. It still counts toward the cap on pauses.
         earlySteps: v.optional(v.array(v.string())),
