@@ -34753,6 +34753,13 @@
           ],
           "unique": false
         },
+        "by_threadId_streamId": {
+          "fields": [
+            "threadId",
+            "streamId"
+          ],
+          "unique": false
+        },
         "by_userId_status_createdAt": {
           "fields": [
             "userId",

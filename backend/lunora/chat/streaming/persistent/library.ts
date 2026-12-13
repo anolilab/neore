@@ -394,18 +394,7 @@ export const stopActiveForThread = internalMutation
         const streams = named.length > 0 ? named : live;
         const stoppedWholeThread = args.messageId !== undefined && named.length === 0 && live.length > 0;
 
-        // The thread's approval snapshots, read once and only when a reply key is needed: a thread can hold thousands.
-        let approvalRuns: Promise<Doc<"toolApprovalRuns">[]> | undefined;
-        const loadApprovalRuns = async () => {
-            approvalRuns ??= ctx.db
-                .query("toolApprovalRuns")
-                .withIndex("by_threadId", (q) => q.eq("threadId", args.threadId as Id<"threads">))
-                .collect();
-
-            return await approvalRuns;
-        };
-        const replyKeyOf = async (streamId: string): Promise<string> =>
-            await replyKeyOfStream(ctx, { runs: await loadApprovalRuns(), streamId, threadId: args.threadId as Id<"threads"> });
+        const replyKeyOf = async (streamId: string): Promise<string> => await replyKeyOfStream(ctx, { streamId, threadId: args.threadId as Id<"threads"> });
 
         // Replies that stay live share a reply key with a stopped continuation when one pause started several: its
         // references are theirs too, so they are not discarded under them.

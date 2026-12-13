@@ -14,12 +14,6 @@ const registry = vi.hoisted(() => new Map<string, unknown>());
 vi.mock("../../../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../../../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
-vi.mock("../../lib/secret-requests", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("../../lib/secret-requests")>();
-
-    return { ...actual, discardPausedThreadSecrets: vi.fn(actual.discardPausedThreadSecrets), replyKeyOfStream: vi.fn(actual.replyKeyOfStream) };
-});
-
 // `lib/encryption` reads the key when it loads.
 const keyBytes = new Uint8Array(32);
 
@@ -30,7 +24,7 @@ const { default: schema } = await import("../../../schema");
 const { createStreamWithMessage } = await import("../index");
 const { stopActiveForThread } = await import("./library");
 const { discardSecretsOfThread } = await import("../../request-secret");
-const { discardPausedThreadSecrets: discardPausedSpy, replyKeyOfStream, storeRequestedSecret } = await import("../../lib/secret-requests");
+const { storeRequestedSecret } = await import("../../lib/secret-requests");
 
 const OWNER = "user-owner";
 const CONFIG = {
@@ -213,11 +207,8 @@ describe("a paused reply that is abandoned", () => {
             await insertSnapshot("approved", live, live, `appr-history-${index}`);
         }
 
-        vi.mocked(replyKeyOfStream).mockClear();
-        vi.mocked(discardPausedSpy).mockClear();
-
         // The index of every approval-table query the stop's own transaction makes: a read of the thread's whole history
-        // (`by_threadId`, or no index) counts as well as one through a helper. Only the pending lookup and a point read by id remain.
+        // (`by_threadId`, or no index) counts, whoever reads it. Only the pending lookup and a point read by id remain.
         const approvalIndexes: (string | undefined)[] = [];
         const stoppedRun = await run(async (ctx) => {
             const query = ctx.db.query.bind(ctx.db);
@@ -248,12 +239,36 @@ describe("a paused reply that is abandoned", () => {
 
         expect(stoppedRun).toBe(true);
         expect(approvalIndexes.toSorted((a, b) => String(a).localeCompare(String(b)))).toEqual(["by_approvalId", "by_threadId_status_createdAt"]);
-        expect(replyKeyOfStream).not.toHaveBeenCalled();
-        expect(discardPausedSpy).not.toHaveBeenCalled();
 
         const stopped = await run(async (ctx) => await ctx.db.persistentStreams.findFirst({ where: { _id: live as never } }));
 
         expect(stopped?.status).toBe("done");
+    });
+
+    it("stops an unclaimed approval continuation under its original reply's key and leaves a sibling reply's request and ciphertext alone", async () => {
+        const original = String(await insertStream("done", Date.now(), "prompt"));
+        const sibling = String(await insertStream("done", Date.now(), "prompt"));
+        const continuation = String(await insertStream("streaming", undefined, "prompt"));
+        const own = await storeSecret(original);
+        const other = await storeSecret(sibling);
+
+        // The answered request started the continuation; the pause's other request is still pending under the original key.
+        await insertSnapshot("approved", original, continuation, "appr-answered");
+        await insertSnapshot("pending", original, original, "appr-own-pending", true);
+        await insertSnapshot("pending", sibling, sibling, "appr-sibling-pending", true);
+
+        await run(async (ctx) => await ctx.runMutation(stopActiveForThread, { streamId: continuation, threadId }));
+
+        const snapshots: { approvalId: string; resolvedBy?: string; status: string }[] = await run(
+            async (ctx) => await ctx.db.query("toolApprovalRuns").collect(),
+        );
+        const byApproval = (approvalId: string) => snapshots.find((row) => row.approvalId === approvalId);
+
+        expect(byApproval("appr-own-pending")).toMatchObject({ status: "denied" });
+        expect(await holdsValue(own)).toBe(false);
+        expect(byApproval("appr-sibling-pending")).toMatchObject({ status: "pending" });
+        expect(byApproval("appr-sibling-pending")).not.toHaveProperty("resolvedBy");
+        expect(await holdsValue(other)).toBe(true);
     });
 
     it("keeps a live continuation's references when it is past the first page of live streams", async () => {

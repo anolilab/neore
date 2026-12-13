@@ -4670,6 +4670,8 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_approvalId", ["approvalId"])
         .index("by_threadId", ["threadId"])
+        // The reply a stream belongs to (`replyKeyOfStream`): one stream's snapshots, not the thread's whole history.
+        .index("by_threadId_streamId", ["threadId", "streamId"])
         // Auto-archive's "does this thread still wait on a person" (`agent/auto-archive.ts`).
         .index("by_threadId_status_createdAt", ["threadId", "status", "createdAt"])
         .index("by_status_createdAt", ["status", "createdAt"])

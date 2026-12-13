@@ -172,19 +172,13 @@ export const takeRequestedSecret = async (
  * The reply a stream belongs to: the key its approval snapshot carries when the stream is a continuation, or the
  * stream's own id when it is the reply's first run (whose snapshot is stamped with that id).
  */
-export const replyKeyOfStream = async (
-    ctx: Database,
-    args: { runs?: ReadonlyArray<{ config: { replyKey?: string }; streamId?: string }>; streamId: string; threadId: Id<"threads"> },
-): Promise<string> => {
-    // `runs` is the thread's snapshots when the caller already read them: a caller asking for several keys reads them once.
-    const runs =
-        args.runs ??
-        (await ctx.db
-            .query("toolApprovalRuns")
-            .withIndex("by_threadId", (q) => q.eq("threadId", args.threadId))
-            .collect());
+export const replyKeyOfStream = async (ctx: Database, args: { streamId: string; threadId: Id<"threads"> }): Promise<string> => {
+    const run = await ctx.db
+        .query("toolApprovalRuns")
+        .withIndex("by_threadId_streamId", (q) => q.eq("threadId", args.threadId).eq("streamId", args.streamId))
+        .first();
 
-    return runs.find((run) => run.streamId === args.streamId)?.config.replyKey ?? args.streamId;
+    return run?.config.replyKey ?? args.streamId;
 };
 
 /**
@@ -286,18 +280,32 @@ export const discardPausedThreadSecrets = async (
     ctx: Database,
     args: { keep?: ReadonlySet<string>; messageId?: string; replyKey?: string; threadId: Id<"threads"> },
 ): Promise<number> => {
-    const runs = await ctx.db
+    // Only the pending snapshots are read: the thread's resolved history is not needed to tell what is still waiting.
+    const pending = await ctx.db
         .query("toolApprovalRuns")
-        .withIndex("by_threadId", (q) => q.eq("threadId", args.threadId))
+        .withIndex("by_threadId_status_createdAt", (q) => q.eq("threadId", args.threadId).eq("status", "pending"))
         .collect();
-    const pending = runs.filter((run) => run.status === "pending");
 
     if (pending.length === 0) {
         return 0;
     }
 
-    const keyOfStream = (streamId: string): string => runs.find((run) => run.streamId === streamId)?.config.replyKey ?? streamId;
+    const keyOfStream = async (streamId: string): Promise<string> => await replyKeyOfStream(ctx, { streamId, threadId: args.threadId });
     const keys = new Set(pending.map((run) => run.config.replyKey ?? run.streamId).filter((key): key is string => key !== undefined));
+
+    // One reply, by its key: several replies (regenerations) can share a prompt id, so a stop of one never reaches a sibling's.
+    // Narrowed before anything else is read for the other replies.
+    if (args.replyKey !== undefined) {
+        for (const key of keys) {
+            if (key !== args.replyKey) {
+                keys.delete(key);
+            }
+        }
+    }
+
+    if (keys.size === 0) {
+        return 0;
+    }
 
     let cursor: string | undefined;
 
@@ -309,24 +317,17 @@ export const discardPausedThreadSecrets = async (
         });
 
         for (const stream of page.page) {
-            keys.delete(keyOfStream(stream._id));
+            keys.delete(await keyOfStream(stream._id));
         }
 
         cursor = page.isDone ? undefined : (page.continueCursor ?? undefined);
     } while (cursor);
 
-    // One reply, by its key: several replies (regenerations) can share a prompt id, so a stop of one never reaches a sibling's.
-    if (args.replyKey !== undefined) {
-        for (const key of keys) {
-            if (key !== args.replyKey) {
-                keys.delete(key);
-            }
-        }
-    } else if (args.messageId !== undefined) {
+    if (args.replyKey === undefined && args.messageId !== undefined) {
         const named = await ctx.db.persistentStreams.findMany({ where: { messageId: args.messageId, threadId: args.threadId } });
 
         if (named.page.length > 0) {
-            const own = new Set(named.page.map((stream) => keyOfStream(stream._id)));
+            const own = new Set(await Promise.all(named.page.map(async (stream) => await keyOfStream(stream._id))));
 
             for (const key of keys) {
                 if (!own.has(key)) {
