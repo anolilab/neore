@@ -179,6 +179,12 @@ export const getHostCommit = authQuery
 
         if (call.status === "completed") {
             const detail = parseCommitDetail(call.output);
+            // The branch and the repository are the chat's own: a chat locked since the commit shows nothing of them.
+            const thread = detail ? await ctx.db.threads.findFirst({ where: { _id: args.threadId, userId: ctx.user.userId } }) : null;
+
+            if (detail && (!thread || thread.deleted === true || isThreadLocked(thread))) {
+                return { state: "unknown" as const };
+            }
 
             return detail
                 ? {

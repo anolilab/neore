@@ -59,6 +59,7 @@ const REMOTE_HOSTS = new Set(["bitbucket.org", "codeberg.org", "github.com", "gi
 const SEGMENT = /^[\w.-]{1,100}$/u;
 const ORIGIN_HEADS_PREFIX = "refs/remotes/origin/";
 const HEADS_PREFIX = "refs/heads/";
+const TRAILING_DOT_GIT = /\.git$/u;
 const TRAILING_NEWLINE = /\n$/u;
 /** The longest branch name, in bytes: the signed detail (branch, commit id, address) must fit `acp_commit.rs#DETAIL_MAX`. */
 const BRANCH_MAX_BYTES = 200;
@@ -148,6 +149,13 @@ export const findWindowsGit = (pathValue: string | undefined, isFile: (candidate
 
     return undefined;
 };
+
+/**
+ * The certificate and redirect settings again for the owner's address and for the repository's own: git prefers the most specific
+ * setting that matches, so one of the person's for this repository would otherwise outrank the generic ones.
+ */
+const urlScopedFlags = (remote: string): string[] =>
+    [path.posix.dirname(remote.replace(TRAILING_DOT_GIT, "")), remote].flatMap((prefix) => ["-c", `http.${prefix}.sslVerify=true`, "-c", `http.${prefix}.followRedirects=false`]);
 
 /** The real git, run with `execFile` (no shell): the arguments are fixed flags and values this file checked. */
 export const runGitCommand: Git = async (args, { cwd, env, signal, timeoutMs }) =>
@@ -686,7 +694,9 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
     const tracking = tracked ? await run(["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`]) : undefined;
 
     // To the address that was checked, as a literal, and not to the name `origin`: a plain push of this branch, no force, no tags.
-    const pushed = await run(["push", "--no-follow-tags", "--recurse-submodules=no", "--", remote, `${sha}:refs/heads/${branch}`], { untilDeadline: true });
+    const pushed = await run([...urlScopedFlags(remote), "push", "--no-follow-tags", "--recurse-submodules=no", "--", remote, `${sha}:refs/heads/${branch}`], {
+        untilDeadline: true,
+    });
 
     if (pushed.code !== 0) {
         throw new Error(PUSH_FAILED);

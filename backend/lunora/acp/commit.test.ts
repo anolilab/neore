@@ -407,6 +407,17 @@ describe("a queued commit at the claim", () => {
 });
 
 describe("getHostCommit", () => {
+    it("shows nothing of the branch and the repository once the chat is locked", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await start(threadId)) as { callId: string };
+
+        await answer(device, callId, { output: DETAIL, status: "completed" });
+        await expect(status(threadId, callId)).resolves.toMatchObject({ state: "done" });
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: 1 }));
+
+        await expect(status(threadId, callId)).resolves.toEqual({ state: "unknown" });
+    });
+
     it("reads running, then the branch, commit id and address the computer signed", async () => {
         const { device, threadId } = await readySession();
         const { callId } = (await start(threadId)) as { callId: string };

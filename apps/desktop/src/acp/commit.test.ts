@@ -191,6 +191,8 @@ describe(commitAndPush, () => {
         expect(push).toContain("push.pushOption=");
         expect(push).toContain("http.sslVerify=true");
         expect(push).toContain("http.https://github.com/.followRedirects=false");
+        expect(push).toContain("http.https://github.com/acme.sslVerify=true");
+        expect(push).toContain("http.https://github.com/acme/app.git.followRedirects=false");
         expect(push?.slice(push.indexOf("push"))).toStrictEqual(["push", "--no-follow-tags", "--recurse-submodules=no", "--", REMOTE, `${result.sha}:refs/heads/feature`]);
         expect(push?.join(" ")).not.toMatch(FORCE_OR_TAGS);
         expect(detailOf(result)).toBe(`feature\t${result.sha}\t${REMOTE}`);
