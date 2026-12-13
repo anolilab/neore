@@ -125,11 +125,18 @@ export const useReviewActions = (address: PullRequestAddress) => {
                 confirmedBy,
                 expected,
                 grant,
+                stillOpen,
             }: {
                 confirmedBy: string;
                 expected: { baseBranch: string; baseSha: string; headSha: string };
                 grant: number;
+                /** Whether the panel that confirmed the review is still on screen: a post paused offline does not go out after it is gone. */
+                stillOpen: () => boolean;
             }) => {
+                if (!stillOpen()) {
+                    return { reason: "The panel was closed before the review was sent", status: "panel_closed" as const };
+                }
+
                 // The mutation may have waited (paused offline) between the panel's check and now: when the session has moved to another
                 // account or its grant has ended, nothing is sent. The panel words this refusal; `reason` is for logs only.
                 if (!isSessionUnder(confirmedBy, grant)) {

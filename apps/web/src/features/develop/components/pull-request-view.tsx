@@ -81,7 +81,7 @@ const PullRequestView = ({
     // The denial is remembered beyond this view (a reopened one finds the query still holding the response from before it), and holds
     // until a read brings a response after the one held then, whatever the failures in between.
     const held = pull.response;
-    const remembered = pullDenialOf(owner, held.count, held.query);
+    const remembered = pullDenialOf(owner, held.count, held.query, pull.data?.status === "ok");
 
     // A response that names the account it was read under is shown only to that account: the session the page holds can have moved on.
     const foreign = pull.data?.status === "ok" && pull.data.readAs !== undefined && userId !== undefined && pull.data.readAs !== userId;

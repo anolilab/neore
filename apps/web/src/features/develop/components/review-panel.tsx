@@ -225,7 +225,7 @@ const ReviewPanel = ({
 
     const post = async (confirmedBy: string, confirmedGrant: number, expected: { baseBranch: string; baseSha: string; headSha: string }) => {
         try {
-            const outcome = await actions.submit.mutateAsync({ confirmedBy, expected, grant: confirmedGrant });
+            const outcome = await actions.submit.mutateAsync({ confirmedBy, expected, grant: confirmedGrant, stillOpen: () => mounted.current });
 
             switch (outcome.status) {
                 case "account_changed": {
@@ -267,6 +267,10 @@ const ReviewPanel = ({
                 case "ok": {
                     setFeedback({ kind: "success", url: safeExternalUrl(outcome.reviewUrl) });
 
+                    break;
+                }
+                case "panel_closed": {
+                    // The panel is gone: nothing is shown, and the review stays a draft.
                     break;
                 }
                 case "unconfirmed": {

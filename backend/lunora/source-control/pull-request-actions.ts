@@ -42,7 +42,8 @@ const normalizeLineEndings = (text: string): string => text.replaceAll("\r\n", "
 /**
  * Whether a field the editor changed has been changed on the host since the editor read it. Each field is compared with the text the
  * editor started from (a title trimmed, as the host keeps it); a field they did not change is never compared. A description the host
- * cuts short is not compared here: the driver refuses to write over it.
+ * cuts short is compared as cut: one that changed since the read is refused here, and one that still reads the same is left to the
+ * driver, which refuses to write over a cut description.
  */
 export const changedSinceRead = (
     original: { body?: string; title?: string },
@@ -50,10 +51,7 @@ export const changedSinceRead = (
     edit: { body?: string; title?: string },
 ): boolean =>
     (edit.title !== undefined && original.title !== undefined && current.title.trim() !== original.title.trim()) ||
-    (edit.body !== undefined &&
-        original.body !== undefined &&
-        !current.bodyTruncated &&
-        normalizeLineEndings(current.body) !== normalizeLineEndings(original.body));
+    (edit.body !== undefined && original.body !== undefined && normalizeLineEndings(current.body) !== normalizeLineEndings(original.body));
 
 const vChanged = v.object({ status: v.literal("changed") });
 

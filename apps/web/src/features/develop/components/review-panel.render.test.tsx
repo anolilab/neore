@@ -130,7 +130,12 @@ describe("ReviewPanel", () => {
 
         // The post carries the comparison the reviewer confirmed, so the server can refuse it after a retarget with the same head, and the
         // account that confirmed it, so the server can refuse it if it resumes under another sign-in.
-        expect(submit).toHaveBeenCalledWith({ confirmedBy: "user", expected: { baseBranch: "main", baseSha: "base1", headSha: HEAD_SHA }, grant: 0 });
+        expect(submit).toHaveBeenCalledWith({
+            confirmedBy: "user",
+            expected: { baseBranch: "main", baseSha: "base1", headSha: HEAD_SHA },
+            grant: 0,
+            stillOpen: expect.any(Function),
+        });
     });
 
     it("does not carry an approval given on an earlier commit to the new head: it shows as unchosen and Submit posts nothing until approved again", async () => {

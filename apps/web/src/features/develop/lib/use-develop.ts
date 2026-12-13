@@ -331,7 +331,7 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
     const denialOwner = `${String(userId)}|commits|${keyText}`;
     const refused = deniedNow !== undefined;
     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
-    const denial = deniedNow ?? pullDenialOf(denialOwner, response.count, response.query);
+    const denial = deniedNow ?? pullDenialOf(denialOwner, response.count, response.query, query.data?.pages.every((read) => read.status === "ok") === true);
 
     useEffect(() => {
         // Recorded against the response held at the time: a denial after access came back (a newer response) is a new one.
@@ -537,8 +537,11 @@ export const rememberPullDenial = (owner: string, at: number, status: PullDenial
     deniedPulls.set(owner, { at, query: query === undefined ? undefined : new WeakRef(query), status });
 };
 
-/** The denial recorded for this pull request, unless a read has brought a response since. */
-export const pullDenialOf = (owner: string, count: number, query?: object): PullDenial | undefined => {
+/**
+ * The denial recorded for this pull request, unless a read has brought a response since. A newer response clears it only when it
+ * authorizes the read (`authorized`): a rate limit or a host error says nothing about access.
+ */
+export const pullDenialOf = (owner: string, count: number, query?: object, authorized = true): PullDenial | undefined => {
     const denial = deniedPulls.get(owner);
 
     if (denial === undefined) {
@@ -550,7 +553,7 @@ export const pullDenialOf = (owner: string, count: number, query?: object): Pull
         return undefined;
     }
 
-    return count <= denial.at ? denial.status : undefined;
+    return count <= denial.at || !authorized ? denial.status : undefined;
 };
 
 /** The grant the Develop reads were made under: it changes when a connector that backs Develop is disconnected. */

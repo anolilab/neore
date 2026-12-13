@@ -1891,6 +1891,16 @@ describe("usePullRequestFiles", () => {
         expect(pullDenialOf("account-b|octo/hello#7|0", 1)).toBe("forbidden");
     });
 
+    it("keeps a recorded denial when a newer response does not authorize the read (a rate limit or host error), and clears it for a successful read", async () => {
+        const { rememberPullDenial, pullDenialOf } = await import("./use-develop");
+        const owner = "account-c|octo/hello#7|0";
+
+        rememberPullDenial(owner, 2, "forbidden");
+
+        expect(pullDenialOf(owner, 3, undefined, false)).toBe("forbidden");
+        expect(pullDenialOf(owner, 3, undefined, true)).toBeUndefined();
+    });
+
     it("moves the grant of the accounts another tab names, when this tab holds reads of theirs, and no other", async () => {
         const { usePullRequest, useDevelopGrant } = await import("./use-develop");
         const client = new QueryClient();

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { createElement } from "react";
@@ -94,7 +94,7 @@ describe("submit refused by the server's input check", () => {
         let outcome: unknown;
 
         await act(async () => {
-            outcome = await view.result.current.submit.mutateAsync({ confirmedBy: "user", expected: seen, grant: 0 });
+            outcome = await view.result.current.submit.mutateAsync({ confirmedBy: "user", expected: seen, grant: 0, stillOpen: () => true });
         });
 
         expect(outcome).toMatchObject({ status });
@@ -109,7 +109,7 @@ describe("submit refused by the server's input check", () => {
         let outcome: unknown;
 
         await act(async () => {
-            outcome = await view.result.current.submit.mutateAsync({ confirmedBy: "user", expected: seen, grant: 0 });
+            outcome = await view.result.current.submit.mutateAsync({ confirmedBy: "user", expected: seen, grant: 0, stillOpen: () => true });
         });
 
         expect(outcome).toEqual({ reason: null, status: "rejected" });
@@ -122,7 +122,9 @@ describe("submit refused by the server's input check", () => {
         const { view } = mount();
 
         await act(async () => {
-            await expect(view.result.current.submit.mutateAsync({ confirmedBy: "user", expected: seen, grant: 0 })).rejects.toThrow("connection lost");
+            await expect(view.result.current.submit.mutateAsync({ confirmedBy: "user", expected: seen, grant: 0, stillOpen: () => true })).rejects.toThrow(
+                "connection lost",
+            );
         });
     });
 
@@ -132,9 +134,37 @@ describe("submit refused by the server's input check", () => {
         const { view } = mount();
 
         await act(async () => {
-            await view.result.current.submit.mutateAsync({ confirmedBy: "user", expected: seen, grant: 0 });
+            await view.result.current.submit.mutateAsync({ confirmedBy: "user", expected: seen, grant: 0, stillOpen: () => true });
         });
 
         expect(submitReview).toHaveBeenCalledWith({ ...address, confirmedBy: "user", expected: seen });
+    });
+
+    it("sends nothing when the panel that confirmed the review is gone by the time a post paused offline resumes", async () => {
+        let open = true;
+
+        onlineManager.setOnline(false);
+
+        try {
+            const { view } = mount();
+            let outcome: unknown;
+
+            await act(async () => {
+                outcome = view.result.current.submit.mutateAsync({ confirmedBy: "user", expected: seen, grant: 0, stillOpen: () => open });
+                await Promise.resolve();
+            });
+
+            // The reviewer leaves the panel while the browser is still offline, then the connection returns.
+            open = false;
+            await act(async () => {
+                onlineManager.setOnline(true);
+                outcome = await outcome;
+            });
+
+            expect(outcome).toMatchObject({ status: "panel_closed" });
+            expect(submitReview).not.toHaveBeenCalled();
+        } finally {
+            onlineManager.setOnline(true);
+        }
     });
 });

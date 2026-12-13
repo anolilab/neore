@@ -116,4 +116,12 @@ describe("changedSinceRead", () => {
         expect(changedSinceRead({ body: "Their text" }, { ...current, body: "Their text" }, { body: "Mine" })).toBe(false);
         expect(changedSinceRead({ title: "Old title" }, current, { body: "Mine" })).toBe(false);
     });
+
+    it("compares a description the host cuts short: one lengthened or changed since the read is a conflict, one that still reads the same is not", () => {
+        const cut = { body: "x".repeat(100), bodyTruncated: true, title: "Their title" };
+
+        expect(changedSinceRead({ body: "Short text" }, cut, { body: "Mine" })).toBe(true);
+        expect(changedSinceRead({ body: "y".repeat(100) }, cut, { body: "Mine" })).toBe(true);
+        expect(changedSinceRead({ body: "x".repeat(100) }, cut, { body: "Mine" })).toBe(false);
+    });
 });
