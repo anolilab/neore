@@ -34,8 +34,8 @@
  *   running, because a row landing after the run's pending row would split the
  *   reply across branches.
  */
-import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
-import { isCustomModelId, MODEL_LOOKUP, parseCustomModelId, resolveRetiredModelId } from "@neore/ai/models";
+import { isDefaultChatModel } from "@neore/ai/constants";
+import { isCustomModelId, MODEL_LOOKUP, parseCustomModelId } from "@neore/ai/models";
 import type { LanguageModel, ModelMessage } from "ai";
 import { generateText } from "ai";
 import { LunoraError, v } from "lunorash/server";
@@ -367,10 +367,9 @@ export const askAside = authAction
                 resolveRunModel(ctx, chosen.model, userId),
             ]);
             // A thread on the Workers AI default under a region rule asks a default the rules allow.
-            const runModelId =
-                resolveRetiredModelId(chosen.model) === DEFAULT_CHAT_MODEL
-                    ? defaultModelUnderRules(chosen.model, modelFilterRules, readsImagesAndCallsTools)
-                    : chosen.model;
+            const runModelId = isDefaultChatModel(chosen.model)
+                ? defaultModelUnderRules(chosen.model, modelFilterRules, readsImagesAndCallsTools)
+                : chosen.model;
             const agent = await getAgent(runModelId, {
                 customProvider: runModel.customProvider,
                 gateway,

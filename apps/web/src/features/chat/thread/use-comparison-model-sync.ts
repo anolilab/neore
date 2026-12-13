@@ -1,3 +1,4 @@
+import { resolveRetiredModelId } from "@neore/ai/models";
 import { useEffect } from "react";
 
 import { useModelStore } from "@/features/chat/core/stores/model-store";
@@ -16,7 +17,8 @@ export const useComparisonModelSync = ({ active, branches }: { active: boolean; 
 
         const store = useModelStore.getState();
 
-        store.setSelectedModelsForComparison(branches.map((b) => b.model));
+        // A branch saved under a removed model's id is the model that now runs it, once: an id with no row could not be deselected.
+        store.setSelectedModelsForComparison([...new Set(branches.map((b) => resolveRetiredModelId(b.model)))]);
         store.setComparisonMode(true);
     }, [active, branches]);
 };

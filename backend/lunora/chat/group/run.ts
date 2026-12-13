@@ -25,9 +25,9 @@
  * the same branch, not a sibling of the first reply (which would read as a
  * regenerate).
  */
-import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
+import { isDefaultChatModel } from "@neore/ai/constants";
 import type { MCPClient } from "@ai-sdk/mcp";
-import { MODEL_LOOKUP, type ModelFilterRules, resolveRetiredModelId } from "@neore/ai/models";
+import { MODEL_LOOKUP, type ModelFilterRules } from "@neore/ai/models";
 import type { ModelMessage } from "ai";
 import { generateText, Output } from "ai";
 import z from "zod/v4";
@@ -278,10 +278,7 @@ const runSpeaker = async (
         const modelFilterRules = await loadModelFilterRules(ctx, turn.userId);
         const skillModel = resolveSkillModel(turn.baseModel, speaker.config?.preferredModel, (id) => MODEL_LOOKUP.get(id), turn.isAnonymous);
         // The Workers AI default cannot keep to a region rule: a user with one runs on a default their rules allow.
-        const model =
-            resolveRetiredModelId(skillModel) === DEFAULT_CHAT_MODEL
-                ? defaultModelUnderRules(skillModel, modelFilterRules, readsImagesAndCallsTools)
-                : skillModel;
+        const model = isDefaultChatModel(skillModel) ? defaultModelUnderRules(skillModel, modelFilterRules, readsImagesAndCallsTools) : skillModel;
         const searchMode = (speaker.config?.searchMode ?? turn.searchMode) as SearchMode;
         const { allowTools, customProvider } = await resolveRunModel(ctx, model, turn.userId);
 

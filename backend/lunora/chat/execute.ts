@@ -14,9 +14,9 @@
  * continuation into `persistentChunks` exactly like the original run. What the
  * two share lives in `lib/agent-run.ts`.
  */
-import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
+import { isDefaultChatModel } from "@neore/ai/constants";
 import { promptCannotBeQuoted, typedTextOf } from "./lib/attached-text";
-import { estimateTokensFromCharacters, hasActiveFilters, MODEL_LOOKUP, parseCustomModelId, resolveRetiredModelId } from "@neore/ai/models";
+import { estimateTokensFromCharacters, hasActiveFilters, MODEL_LOOKUP, parseCustomModelId } from "@neore/ai/models";
 import { withoutMemoryContext } from "@neore/ai/prompts";
 import { v } from "lunorash/server";
 
@@ -524,11 +524,7 @@ export const runStreamingAgent = internalAction
                 // The Workers AI default cannot keep to a region rule: a user with one runs on a default their rules allow, with
                 // the plan grant (`loadModelFilterRules`) so a paid user may land on a paid model. Recorded like an Auto route,
                 // so a resume continues on the same model even if the rules changed meanwhile.
-                if (
-                    resume === undefined &&
-                    resolveRetiredModelId(model) === DEFAULT_CHAT_MODEL &&
-                    hasActiveFilters(agentModulePrefs.modelFilterRules ?? undefined)
-                ) {
+                if (resume === undefined && isDefaultChatModel(model) && hasActiveFilters(agentModulePrefs.modelFilterRules ?? undefined)) {
                     const standIn = defaultModelUnderRules(model, await loadModelFilterRules(ctx, userId), readsImagesAndCallsTools);
 
                     if (standIn !== model) {

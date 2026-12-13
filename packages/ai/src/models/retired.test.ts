@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { DEFAULT_CHAT_MODEL, isDefaultChatModel } from "../constants";
 import { FREE_TIER_TEXT_MODELS } from "./free-tier";
 import { buildAgents, MODEL_LOOKUP, MODEL_REGISTRY } from "./registry";
 import { resolveRetiredModelId, RETIRED_MODEL_ALIASES } from "./retired";
@@ -44,5 +45,15 @@ describe("retired model ids", () => {
         expect(agents["cf-kimi-k2.5"]).toBe(agents["cf-qwen3.8-27b"]);
         expect(Object.keys(agents)).not.toContain("cf-kimi-k2.5");
         expect(Object.values(agents)).toHaveLength(Object.keys(agents).length);
+    });
+});
+
+describe("the platform default", () => {
+    it("is the current default and the one it replaced, not another removed model that was only ever a pin", () => {
+        expect(isDefaultChatModel(DEFAULT_CHAT_MODEL)).toBe(true);
+        expect(isDefaultChatModel("cf-kimi-k2.5")).toBe(true);
+        expect(isDefaultChatModel("cf-nemotron-3-120b")).toBe(false);
+        expect(isDefaultChatModel("cf-qwen3-30b-a3b")).toBe(false);
+        expect(isDefaultChatModel("cf-gpt-oss-120b")).toBe(false);
     });
 });
