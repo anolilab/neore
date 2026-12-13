@@ -14,7 +14,7 @@ const encoder = new TextEncoder();
 /** A control character other than tab, line feed and carriage return, or a lone surrogate: the backend's own rule (`acp/lib/commit-input.ts`). */
 const CONTROL_IN_MESSAGE = /(?![\t\n\r])[\p{Cc}\p{Cs}]/u;
 
-/** The commit message's size as the computer counts it: in UTF-8 bytes, not the UTF-16 units `maxLength` counts. */
+/** Whether the computer takes the commit message: within the size in UTF-8 bytes (not the UTF-16 units `maxLength` counts) and with no refused character. */
 export const commitMessageFits = (message: string): boolean => encoder.encode(message).length <= COMMIT_MESSAGE_MAX && !CONTROL_IN_MESSAGE.test(message);
 
 const hasForbiddenCharacter = (path: string): boolean =>
