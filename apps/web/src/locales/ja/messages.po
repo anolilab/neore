@@ -4759,8 +4759,8 @@ msgid "Ask anything to start a new chat…"
 msgstr "何でも質問して新しいチャットを始めましょう…"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Ask GPT-4, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default."
-msgstr "GPT-4、Claude、Gemini に同じ質問をしましょう。同じプロンプトを FLUX、Imagen、Stable Diffusion で実行できます。既定ではなく、勝者を選びましょう。"
+msgid "Ask GPT-5, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default."
+msgstr "GPT-5、Claude、Gemini に同じ質問をしましょう。同じプロンプトを FLUX、Imagen、Stable Diffusion で実行できます。既定ではなく、勝者を選びましょう。"
 
 #: src/features/chat/thread/composer.tsx
 msgid "Ask me anything..."
@@ -6799,8 +6799,8 @@ msgid "ChatGPT ($20), Midjourney ($10–30), Runway ($15), Claude ($20) — that
 msgstr "ChatGPT（$20）、Midjourney（$10〜30）、Runway（$15）、Claude（$20）で月額 $85 以上。Neore なら、そのすべてが $20 で使えます。"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "ChatGPT gives you one model family. Neore gives you 30+ models from 12 providers — chat, image generation, video creation, a canvas editor, code execution, and deep research. Same $20/month, but you get GPT-4 plus Claude, Gemini, FLUX, Runway, and 25 more."
-msgstr "ChatGPT で使えるのは 1 つのモデルファミリーだけ。Neore なら 12 のプロバイダーの 30 以上のモデルに加え、チャット、画像生成、動画作成、キャンバスエディター、コード実行、ディープリサーチが使えます。同じ月額 $20 で、GPT-4 に加えて Claude、Gemini、FLUX、Runway など 25 以上のモデルが利用できます。"
+msgid "ChatGPT gives you one model family. Neore gives you 30+ models from 12 providers — chat, image generation, video creation, a canvas editor, code execution, and deep research. Same $20/month, but you get GPT-5 plus Claude, Gemini, FLUX, Runway, and 25 more."
+msgstr "ChatGPT で使えるのは 1 つのモデルファミリーだけ。Neore なら 12 のプロバイダーの 30 以上のモデルに加え、チャット、画像生成、動画作成、キャンバスエディター、コード実行、ディープリサーチが使えます。同じ月額 $20 で、GPT-5 に加えて Claude、Gemini、FLUX、Runway など 25 以上のモデルが利用できます。"
 
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 msgid "Chats"
@@ -17158,10 +17158,6 @@ msgstr "Google の実績あるフォトリアリズム品質"
 msgid "Google's state-of-the-art image generation and editing model"
 msgstr "Google の最先端の画像生成・編集モデル"
 
-#: src/features/marketing/components/landing-page.tsx
-msgid "GPT-4, Claude, Gemini, FLUX, Runway, Luma, and 25 more — one subscription replaces $100+/month in separate tools."
-msgstr "GPT-4、Claude、Gemini、FLUX、Runway、Luma ほか 25 種類。1 つのサブスクリプションで、月 $100 以上かかる個別ツールを置き換えます。"
-
 #: src/features/marketing/data/models-data.ts
 msgid "GPT-4.1 architecture in a compact form"
 msgstr "コンパクトな GPT-4.1 アーキテクチャ"
@@ -17173,6 +17169,10 @@ msgstr "GPT-4o、GPT-4o Mini、o1、o3、DALL-E、Whisper"
 #: src/features/marketing/data/models-data.ts
 msgid "GPT-5 architecture in a faster, more affordable size"
 msgstr "より高速で手頃なサイズの GPT-5 アーキテクチャ"
+
+#: src/features/marketing/components/landing-page.tsx
+msgid "GPT-5, Claude, Gemini, FLUX, Runway, Luma, and 25 more — one subscription replaces $100+/month in separate tools."
+msgstr "GPT-5、Claude、Gemini、FLUX、Runway、Luma ほか 25 種類。1 つのサブスクリプションで、月 $100 以上かかる個別ツールを置き換えます。"
 
 #: src/features/evals/components/dataset-form-dialog.tsx
 msgid "Grade answers with an AI judge"
@@ -22978,8 +22978,8 @@ msgid "Neore Gateway supports OpenAI (GPT-4o, o1, o3, DALL-E), Google (Gemini 2.
 msgstr "Neore Gateway は OpenAI (GPT-4o、o1、o3、DALL-E)、Google (Gemini 2.5、Imagen、Veo)、Anthropic (Claude 4)、xAI (Grok 3)、Groq (LLaMA、Mixtral)、Mistral (Large、Codestral) に加え、OpenRouter 経由でさらに多くのプロバイダーに対応しています。新しいプロバイダーは定期的に追加されます。"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Neore includes 30+ models: GPT-4, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation."
-msgstr "Neore には 30 以上のモデルが含まれています。チャットには GPT-4、Claude、Gemini、DeepSeek、画像には FLUX、Imagen、Stable Diffusion、Recraft、動画には Runway、Luma、Kling、Pika。会話の途中でいつでも切り替えられます。"
+msgid "Neore includes 30+ models: GPT-5, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation."
+msgstr "Neore には 30 以上のモデルが含まれています。チャットには GPT-5、Claude、Gemini、DeepSeek、画像には FLUX、Imagen、Stable Diffusion、Recraft、動画には Runway、Luma、Kling、Pika。会話の途中でいつでも切り替えられます。"
 
 #: src/features/download/components/download-page.tsx
 msgid "Neore is installed on this device."
@@ -34463,8 +34463,8 @@ msgid "Switch AI model"
 msgstr "AI モデルを切り替え"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Switch between GPT-4, Claude, Gemini, and DeepSeek mid-conversation. Compare answers, pick the best one — no extra tabs, no extra logins."
-msgstr "会話の途中で GPT-4、Claude、Gemini、DeepSeek を切り替え。回答を比較して最適なものを選べます — 余計なタブも、余計なログインも不要です。"
+msgid "Switch between GPT-5, Claude, Gemini, and DeepSeek mid-conversation. Compare answers, pick the best one — no extra tabs, no extra logins."
+msgstr "会話の途中で GPT-5、Claude、Gemini、DeepSeek を切り替え。回答を比較して最適なものを選べます — 余計なタブも、余計なログインも不要です。"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Switch between OpenAI, Google, Anthropic, and more with a single parameter. No SDK changes, no migration."

@@ -758,7 +758,25 @@ const ModelPicker: FC<ModelPickerProps> = ({
     });
     // Read out after a starred move, so a screen-reader user hears the result and the model's new place.
     const [moveAnnouncement, setMoveAnnouncement] = useState("");
-    const [activeTab, setActiveTab] = useState<ModelPickerTab>(defaultTab);
+    // The tab is chosen once, as the picker opens. With no starred model the Starred tab can list (a saved id the catalog no longer has, or the
+    // opening mode filter hides, shows nothing) it would open empty, and a search there only looks through stars. Favorites load with the
+    // settings, before the picker can be opened, and a person who beat them is one click from Starred.
+    const [activeTab, setActiveTab] = useState<ModelPickerTab>(() => {
+        if (defaultTab !== "starred") {
+            return defaultTab;
+        }
+
+        // Until the saved filters are read, a hidden creator's models still look listable: a star that turns out to be hidden
+        // would leave Starred empty, so the tab waits for the filters and opens on All models without them.
+        if (!isRulesLoaded) {
+            return "all";
+        }
+
+        const saved = new Set(favorites);
+        const canList = sourceModels.some((model) => saved.has(model.id) && (defaultModeFilter === null || getModelMode(model) === defaultModeFilter));
+
+        return canList ? "starred" : "all";
+    });
     const [selectionMode, setSelectionMode] = useState<ModelPickerSelectionMode>(() => ((initialModelIds?.length ?? 0) > 0 ? "parallel" : "single"));
     const [infoModelId, setInfoModelId] = useState<string | undefined>();
     const [modeFilter, setModeFilter] = useState<ModelModeFilter>(defaultModeFilter);
@@ -778,12 +796,20 @@ const ModelPicker: FC<ModelPickerProps> = ({
 
     const favoriteModelIds = favorites;
     const isFavorite = useCallback((id: string) => favorites.includes(id), [favorites]);
-    const toggleFavorite = useCallback((id: string, setFavorite: boolean) => onToggleFavorite?.(id, setFavorite), [onToggleFavorite]);
 
     // `undefined` until the user picks a creator or "All": the scope then follows the selected model's creator, so it
     // waits for the model to arrive in the list and clears itself when that creator is hidden.
     const [chosenProvider, setChosenProvider] = useState<string | null | undefined>(undefined);
-    const selectedProvider = chosenProvider === undefined ? initialCreatorSlug(sourceModels, initialModelId) : chosenProvider;
+    // The creator of the selected model scopes the list at the start, but only when that creator has models of the type the
+    // picker shows: otherwise the list would open empty while other creators have some.
+    const openingCreator = chosenProvider === undefined ? initialCreatorSlug(sourceModels, initialModelId) : null;
+    const openingCreatorListsModels =
+        openingCreator !== null &&
+        sourceModels.some((model) => getCreatorSlug(model) === openingCreator && (modeFilter === null || getModelMode(model) === modeFilter));
+    const openingProvider = openingCreatorListsModels ? openingCreator : null;
+    const selectedProvider = chosenProvider === undefined ? openingProvider : chosenProvider;
+
+    const toggleFavorite = useCallback((id: string, setFavorite: boolean) => onToggleFavorite?.(id, setFavorite), [onToggleFavorite]);
 
     const handleModelSelect = useCallback(
         (modelId: string) => {

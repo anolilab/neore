@@ -4759,8 +4759,8 @@ msgid "Ask anything to start a new chat…"
 msgstr "Pregunta lo que quieras para iniciar un chat…"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Ask GPT-4, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default."
-msgstr "Haz la misma pregunta a GPT-4, Claude y Gemini. Ejecuta el mismo prompt en FLUX, Imagen y Stable Diffusion. Quédate con el ganador, no con el predeterminado."
+msgid "Ask GPT-5, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default."
+msgstr "Haz la misma pregunta a GPT-5, Claude y Gemini. Ejecuta el mismo prompt en FLUX, Imagen y Stable Diffusion. Quédate con el ganador, no con el predeterminado."
 
 #: src/features/chat/thread/composer.tsx
 msgid "Ask me anything..."
@@ -6799,8 +6799,8 @@ msgid "ChatGPT ($20), Midjourney ($10–30), Runway ($15), Claude ($20) — that
 msgstr "ChatGPT (20 $), Midjourney (10–30 $), Runway (15 $), Claude (20 $): más de 85 $/mes. Neore te los da todos por 20 $."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "ChatGPT gives you one model family. Neore gives you 30+ models from 12 providers — chat, image generation, video creation, a canvas editor, code execution, and deep research. Same $20/month, but you get GPT-4 plus Claude, Gemini, FLUX, Runway, and 25 more."
-msgstr "ChatGPT te da una sola familia de modelos. Neore te da más de 30 modelos de 12 proveedores: chat, generación de imágenes, creación de video, un editor de lienzo, ejecución de código e investigación profunda. Los mismos 20 $/mes, pero con GPT-4 además de Claude, Gemini, FLUX, Runway y 25 más."
+msgid "ChatGPT gives you one model family. Neore gives you 30+ models from 12 providers — chat, image generation, video creation, a canvas editor, code execution, and deep research. Same $20/month, but you get GPT-5 plus Claude, Gemini, FLUX, Runway, and 25 more."
+msgstr "ChatGPT te da una sola familia de modelos. Neore te da más de 30 modelos de 12 proveedores: chat, generación de imágenes, creación de video, un editor de lienzo, ejecución de código e investigación profunda. Los mismos 20 $/mes, pero con GPT-5 además de Claude, Gemini, FLUX, Runway y 25 más."
 
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 msgid "Chats"
@@ -17158,10 +17158,6 @@ msgstr "La probada calidad fotorrealista de Google"
 msgid "Google's state-of-the-art image generation and editing model"
 msgstr "El modelo de última generación de Google para generación y edición de imágenes"
 
-#: src/features/marketing/components/landing-page.tsx
-msgid "GPT-4, Claude, Gemini, FLUX, Runway, Luma, and 25 more — one subscription replaces $100+/month in separate tools."
-msgstr "GPT-4, Claude, Gemini, FLUX, Runway, Luma y 25 más: una sola suscripción sustituye más de 100 $/mes en herramientas separadas."
-
 #: src/features/marketing/data/models-data.ts
 msgid "GPT-4.1 architecture in a compact form"
 msgstr "La arquitectura de GPT-4.1 en formato compacto"
@@ -17173,6 +17169,10 @@ msgstr "GPT-4o, GPT-4o Mini, o1, o3, DALL-E, Whisper"
 #: src/features/marketing/data/models-data.ts
 msgid "GPT-5 architecture in a faster, more affordable size"
 msgstr "La arquitectura de GPT-5 en un tamaño más rápido y asequible"
+
+#: src/features/marketing/components/landing-page.tsx
+msgid "GPT-5, Claude, Gemini, FLUX, Runway, Luma, and 25 more — one subscription replaces $100+/month in separate tools."
+msgstr "GPT-5, Claude, Gemini, FLUX, Runway, Luma y 25 más: una sola suscripción sustituye más de 100 $/mes en herramientas separadas."
 
 #: src/features/evals/components/dataset-form-dialog.tsx
 msgid "Grade answers with an AI judge"
@@ -22978,8 +22978,8 @@ msgid "Neore Gateway supports OpenAI (GPT-4o, o1, o3, DALL-E), Google (Gemini 2.
 msgstr "Neore Gateway es compatible con OpenAI (GPT-4o, o1, o3, DALL-E), Google (Gemini 2.5, Imagen, Veo), Anthropic (Claude 4), xAI (Grok 3), Groq (LLaMA, Mixtral), Mistral (Large, Codestral) y más a través de OpenRouter. Se añaden nuevos proveedores con regularidad."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Neore includes 30+ models: GPT-4, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation."
-msgstr "Neore incluye más de 30 modelos: GPT-4, Claude, Gemini y DeepSeek para chatear; FLUX, Imagen, Stable Diffusion y Recraft para imágenes; Runway, Luma, Kling y Pika para vídeo. Cambia entre cualquiera de ellos en mitad de una conversación."
+msgid "Neore includes 30+ models: GPT-5, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation."
+msgstr "Neore incluye más de 30 modelos: GPT-5, Claude, Gemini y DeepSeek para chatear; FLUX, Imagen, Stable Diffusion y Recraft para imágenes; Runway, Luma, Kling y Pika para vídeo. Cambia entre cualquiera de ellos en mitad de una conversación."
 
 #: src/features/download/components/download-page.tsx
 msgid "Neore is installed on this device."
@@ -34463,8 +34463,8 @@ msgid "Switch AI model"
 msgstr "Cambiar de modelo de IA"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Switch between GPT-4, Claude, Gemini, and DeepSeek mid-conversation. Compare answers, pick the best one — no extra tabs, no extra logins."
-msgstr "Cambia entre GPT-4, Claude, Gemini y DeepSeek en mitad de una conversación. Compara respuestas y elige la mejor, sin pestañas ni inicios de sesión adicionales."
+msgid "Switch between GPT-5, Claude, Gemini, and DeepSeek mid-conversation. Compare answers, pick the best one — no extra tabs, no extra logins."
+msgstr "Cambia entre GPT-5, Claude, Gemini y DeepSeek en mitad de una conversación. Compara respuestas y elige la mejor, sin pestañas ni inicios de sesión adicionales."
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Switch between OpenAI, Google, Anthropic, and more with a single parameter. No SDK changes, no migration."

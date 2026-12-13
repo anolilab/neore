@@ -219,7 +219,7 @@ const SignInForm = ({ className, classNames, isSubmitting, passwordValidation, r
                 inFlightRef.current = null;
 
                 if (response.twoFactorRedirect) {
-                    navigate(`${basePath}/${viewPaths.TWO_FACTOR}${globalThis.location.search}`);
+                    navigate(`${basePath}/${viewPaths.TWO_FACTOR}${authViewSearch(redirectTo)}`);
                 } else {
                     await onSuccess();
                 }
@@ -292,7 +292,7 @@ const SignInForm = ({ className, classNames, isSubmitting, passwordValidation, r
             setUnverifiedEmail(null);
 
             if (response.twoFactorRedirect) {
-                navigate(`${basePath}/${viewPaths.TWO_FACTOR}${globalThis.location.search}`);
+                navigate(`${basePath}/${viewPaths.TWO_FACTOR}${authViewSearch(redirectTo)}`);
             } else {
                 await onSuccess();
             }
