@@ -450,8 +450,13 @@ describe("setup approval", () => {
         const cut = `… (earlier output truncated)\nworking\n`;
 
         expect(await promptAfter(cut, FORGED)).toBeUndefined();
-        // Also when the poll itself pushes the start line out of the capped log.
-        expect(await promptAfter("x".repeat(96 * 1024 - 40), `$ OpenAI Codex\n${"y".repeat(200)}\n${FORGED}`)).toBeUndefined();
+        // A long poll: the script's line is still the script's however much the agent wrote after it, and an imitation deep
+        // in that output is not.
+        const long = `${"y".repeat(100 * 1024)}\n`;
+
+        expect(await promptAfter("", `${FORGED}$ OpenAI Codex\n${long}`)).toBe(sha);
+        expect(await promptAfter("", `$ OpenAI Codex\n${long}${FORGED}`)).toBeUndefined();
+        expect(await promptAfter(`${"x".repeat(96 * 1024 - 40)}\n`, `$ OpenAI Codex\n${"y".repeat(200)}\n${FORGED}`)).toBeUndefined();
     });
 
     it("refuses what is not a git object id or a repository", async () => {

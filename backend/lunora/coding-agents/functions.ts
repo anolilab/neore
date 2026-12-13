@@ -779,7 +779,9 @@ export const recordPoll = internalMutation
         }
 
         const log = args.text ? appendToLog(run.log, args.text) : run.log;
-        const setupApprovalSha = run.setupApprovalSha === undefined ? unapprovedSetupIn(log, run.agent) : undefined;
+        // Read from what was stored plus this poll, before the display cap cuts anything: a long poll must not hide the
+        // script's line, and a cut log must not let the agent's output stand in for it (`unapprovedSetupIn`).
+        const setupApprovalSha = run.setupApprovalSha === undefined ? unapprovedSetupIn(run.log + args.text, run.agent) : undefined;
 
         await patchById(ctx.db, "codingAgentRuns", run._id, {
             ...(args.text && { log }),
