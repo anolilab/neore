@@ -15,8 +15,8 @@
  * branch to the address that was checked. Never a force, never tags.
  */
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { access, lstat, realpath } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { gitEnvironment, SIGN_MARGIN_MS } from "./clone";
@@ -126,16 +126,44 @@ const SAFE_FLAGS = [
     "--no-replace-objects",
 ];
 
+const WINDOWS_PATH_ENTRY_QUOTES = /^"(.*)"$/u;
+
+/**
+ * The `git.exe` on a Windows PATH, as an absolute path, or `undefined`. Only absolute entries are looked in: the folder a program starts in
+ * is searched first by the system, and the shared folder is a repository's own, so a bare `git` could be one of its files.
+ */
+export const findWindowsGit = (pathValue: string | undefined, isFile: (candidate: string) => boolean): string | undefined => {
+    const entries = (pathValue ?? "").split(";");
+
+    for (const entry of entries) {
+        const directory = entry.trim().replace(WINDOWS_PATH_ENTRY_QUOTES, "$1");
+        const candidate = directory !== "" && path.win32.isAbsolute(directory) ? path.win32.join(directory, "git.exe") : "";
+
+        if (candidate !== "" && isFile(candidate)) {
+            return candidate;
+        }
+    }
+
+    return undefined;
+};
+
 /** The real git, run with `execFile` (no shell): the arguments are fixed flags and values this file checked. */
 export const runGitCommand: Git = async (args, { cwd, env, signal, timeoutMs }) =>
     await new Promise<GitResult>((resolve, reject) => {
-        // `git` is the person's own, found on their PATH like the agents they run. It starts in a neutral folder and is pointed at the repository
-        // with `-C`: on Windows the folder a program starts in is searched for `git.exe` first, and the shared folder is a repository's own.
+        // `git` is the person's own, found on their PATH like the agents they run; on Windows by its absolute path, never by a bare name.
+        const program = process.platform === "win32" ? findWindowsGit(env.PATH ?? env.Path, existsSync) : "git";
+
+        if (program === undefined) {
+            reject(new Error(GIT_MISSING));
+
+            return;
+        }
+
         execFile(
-            // eslint-disable-next-line sonarjs/no-os-command-from-path -- see above
-            "git",
-            ["-C", cwd, ...args],
-            { cwd: tmpdir(), env, killSignal: "SIGKILL", maxBuffer: MAX_OUTPUT_BYTES, signal, timeout: timeoutMs, windowsHide: true },
+
+            program,
+            [...args],
+            { cwd, env, killSignal: "SIGKILL", maxBuffer: MAX_OUTPUT_BYTES, signal, timeout: timeoutMs, windowsHide: true },
             (error, stdout) => {
                 if (error === null) {
                     resolve({ code: 0, stdout });

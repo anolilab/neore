@@ -15,6 +15,7 @@ import {
     DEFAULT_UNKNOWN,
     DETACHED,
     detailOf,
+    findWindowsGit,
     HOOK_CHANGED_COMMIT,
     isApprovedFolder,
     LOCAL_COMMITS,
@@ -132,6 +133,20 @@ const withPush = (pushes: Pushes, code = 0): Git => async (args, options): Promi
 const request = (folderPath: string, overrides: Partial<CommitRequest> = {}): CommitRequest => {
     return { expiresAt: Date.now() + 120_000, folderPath, message: "fix: change a", paths: ["a.txt"], ...overrides };
 };
+
+describe(findWindowsGit, () => {
+    const present = new Set([String.raw`C:\Git\cmd\git.exe`, String.raw`D:\Repo\git.exe`, String.raw`relative\git.exe`]);
+    const isFile = (candidate: string) => present.has(candidate);
+
+    it("finds git.exe on the first absolute PATH entry that has one", () => {
+        expect(findWindowsGit(String.raw`C:\Windows;"C:\Git\cmd";D:\Repo`, isFile)).toBe(String.raw`C:\Git\cmd\git.exe`);
+    });
+
+    it("never looks in a relative entry or an empty one, so a file of the folder git starts in is not taken", () => {
+        expect(findWindowsGit("relative;;.", isFile)).toBeUndefined();
+        expect(findWindowsGit(undefined, isFile)).toBeUndefined();
+    });
+});
 
 describe(isApprovedFolder, () => {
     it("is the same folder on a POSIX system only when the spelling is the same", () => {
