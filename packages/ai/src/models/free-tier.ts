@@ -1,14 +1,4 @@
-/**
- * Workers AI models Cloudflare removed (2026-11-20), by the id a thread, setting or task may still hold, mapped to
- * the registry id whose model now runs it. The rows are hidden (`enabled: false`) and point at the replacement's
- * `modelApiId`, so a saved id keeps working instead of failing on a dead model. Each is free, like the model it was.
- */
-export const RETIRED_FREE_TIER_ALIASES: Readonly<Record<string, string>> = {
-    "cf-gemma-3-12b": "cf-gemma-4-26b",
-    "cf-kimi-k2.5": "cf-qwen3.8-27b",
-    "cf-nemotron-3-120b": "cf-qwen3.8-27b",
-    "cf-qwen3-30b-a3b": "cf-qwen3.8-27b",
-};
+import { resolveRetiredModelId } from "./retired";
 
 /**
  * The text models a user without a paid plan may run on the platform's keys.
@@ -17,11 +7,7 @@ export const RETIRED_FREE_TIER_ALIASES: Readonly<Record<string, string>> = {
  * are not listed: their free use is capped per day by the rate limiter instead.
  * Guests are pinned to `ANONYMOUS_FREE_MODEL` before this is consulted.
  */
-/** The id a chat should use for `id`: the model that now runs a retired one, else `id` itself. */
-export const resolveRetiredModelId = (id: string): string => (Object.hasOwn(RETIRED_FREE_TIER_ALIASES, id) ? (RETIRED_FREE_TIER_ALIASES[id] as string) : id);
-
 export const FREE_TIER_TEXT_MODELS: ReadonlySet<string> = new Set([
-    ...Object.keys(RETIRED_FREE_TIER_ALIASES),
     "cf-gemma-4-26b",
     "cf-glm-4.7-flash",
     "cf-gpt-oss-20b",
@@ -52,4 +38,4 @@ export const FREE_TIER_TEXT_MODELS: ReadonlySet<string> = new Set([
 
 /** Whether running `model` on the platform's keys needs a paid plan. */
 export const requiresPaidPlan = (model: { id: string; isPremium?: boolean; mode?: string }): boolean =>
-    model.isPremium === true || ((model.mode === undefined || model.mode === "text") && !FREE_TIER_TEXT_MODELS.has(model.id));
+    model.isPremium === true || ((model.mode === undefined || model.mode === "text") && !FREE_TIER_TEXT_MODELS.has(resolveRetiredModelId(model.id)));

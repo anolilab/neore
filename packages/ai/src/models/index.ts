@@ -42,7 +42,7 @@ export {
     type VideoOptions,
     videoOptionsOf,
 } from "./fal-video-inputs";
-export { FREE_TIER_TEXT_MODELS, requiresPaidPlan, resolveRetiredModelId } from "./free-tier";
+export { FREE_TIER_TEXT_MODELS, requiresPaidPlan } from "./free-tier";
 export {
     DEFAULT_SPEECH_MODEL,
     deriveImageModels,
@@ -121,6 +121,7 @@ export {
     TEXT_CATALOG,
     VIDEO_CATALOG,
 } from "./registry";
+export { resolveRetiredModelId, RETIRED_MODEL_ALIASES, RetiredAliasMap } from "./retired";
 export { isSelectableTextModel, type ModelCandidate } from "./selectable-text-model";
 export { isVisiblePart } from "./stream-parts";
 export type { AgentConfig, ContextOptions, ModelDefinition, ProviderKind, StorageOptions, UsageHandler } from "./types";

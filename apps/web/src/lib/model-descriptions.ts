@@ -245,7 +245,6 @@ export const MODEL_DESCRIPTIONS: Record<string, MessageDescriptor> = {
     "Vision-capable model from Z.AI": msg`Vision-capable model from Z.AI`,
     "Xiaomi's fast Mimo V2 Flash model via OpenRouter (thinking disabled)": msg`Xiaomi's fast Mimo V2 Flash model via OpenRouter (thinking disabled)`,
     "Z.AI's most capable frontier model": msg`Z.AI's most capable frontier model`,
-    "Z.ai's agentic coding model with a 1M-token context on Workers AI": msg`Z.ai's agentic coding model with a 1M-token context on Workers AI`,
     "Z.ai's fast GLM model on Workers AI": msg`Z.ai's fast GLM model on Workers AI`,
     "Zhipu AI's fast vision reasoning LLM": msg`Zhipu AI's fast vision reasoning LLM`,
     "Zhipu AI's latest fast vision reasoning LLM": msg`Zhipu AI's latest fast vision reasoning LLM`,

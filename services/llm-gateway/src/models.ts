@@ -9,7 +9,7 @@
  *   node tools/generate-gateway-models.mjs
  */
 
-import { GLOBAL_REGION } from "@neore/ai/models";
+import { GLOBAL_REGION, RetiredAliasMap } from "@neore/ai/models";
 
 import type { GatewayModelDefinition } from "./models.generated.js";
 import { GATEWAY_MODELS as CATALOG, MODEL_MAP as CATALOG_MAP } from "./models.generated.js";
@@ -23,7 +23,7 @@ export const GATEWAY_MODEL_CATALOG: GatewayModelDefinition[] = CATALOG;
 /**
  * Catalog lookup by model ID.
  */
-export const GATEWAY_MODEL_CATALOG_MAP: ReadonlyMap<string, GatewayModelDefinition> = CATALOG_MAP;
+export const GATEWAY_MODEL_CATALOG_MAP: ReadonlyMap<string, GatewayModelDefinition> = new RetiredAliasMap(CATALOG_MAP);
 
 // ── Routing-specific candidates ──────────────────────────────────────────────
 // These models are used by TIER_MODEL_POOLS for auto-routing. They may use
@@ -257,65 +257,6 @@ const ROUTING_CANDIDATES: ModelCandidate[] = [
         supportsMultimodal: true,
         supportsTools: true,
     },
-    {
-        contextWindow: 1_048_576,
-        costPerMillionInput: 1.4,
-        costPerMillionOutput: 4.4,
-        modelApiId: "@cf/zai-org/glm-5.3",
-        modelId: "cf-glm-5.3",
-        provider: "cloudflare",
-        regions: [GLOBAL_REGION],
-        supportsMultimodal: false,
-        supportsTools: true,
-    },
-    // Retired alias: a saved `cf-kimi-k2.5` runs on its replacement (Cloudflare removed the model on 2026-11-20).
-    {
-        contextWindow: 262_144,
-        costPerMillionInput: 0.45,
-        costPerMillionOutput: 3.2,
-        modelApiId: "@cf/qwen/qwen3.8-27b",
-        modelId: "cf-kimi-k2.5",
-        provider: "cloudflare",
-        regions: [GLOBAL_REGION],
-        supportsMultimodal: true,
-        supportsTools: true,
-    },
-    // Retired alias: a saved `cf-qwen3-30b-a3b` runs on its replacement (Cloudflare removed the model on 2026-11-20).
-    {
-        contextWindow: 262_144,
-        costPerMillionInput: 0.45,
-        costPerMillionOutput: 3.2,
-        modelApiId: "@cf/qwen/qwen3.8-27b",
-        modelId: "cf-qwen3-30b-a3b",
-        provider: "cloudflare",
-        regions: [GLOBAL_REGION],
-        supportsMultimodal: true,
-        supportsTools: true,
-    },
-    // Retired alias: a saved `cf-nemotron-3-120b` runs on its replacement (Cloudflare removed the model on 2026-11-20).
-    {
-        contextWindow: 262_144,
-        costPerMillionInput: 0.45,
-        costPerMillionOutput: 3.2,
-        modelApiId: "@cf/qwen/qwen3.8-27b",
-        modelId: "cf-nemotron-3-120b",
-        provider: "cloudflare",
-        regions: [GLOBAL_REGION],
-        supportsMultimodal: true,
-        supportsTools: true,
-    },
-    // Retired alias: a saved `cf-gemma-3-12b` runs on its replacement (Cloudflare removed the model on 2026-11-20).
-    {
-        contextWindow: 256_000,
-        costPerMillionInput: 0.1,
-        costPerMillionOutput: 0.3,
-        modelApiId: "@cf/google/gemma-4-26b-a4b-it",
-        modelId: "cf-gemma-3-12b",
-        provider: "cloudflare",
-        regions: [GLOBAL_REGION],
-        supportsMultimodal: true,
-        supportsTools: true,
-    },
 ];
 
 /** Convert a GatewayModelDefinition to a ModelCandidate with default cost estimates. */
@@ -356,6 +297,6 @@ export const GATEWAY_MODELS: ModelCandidate[] = [
  * Includes both routing-specific IDs (e.g. "gemini-2.5-flash") and
  * registry IDs (e.g. "google/gemini-2.5-flash").
  */
-export const MODEL_MAP = new Map<string, ModelCandidate>(GATEWAY_MODELS.map((m) => [m.modelId, m]));
+export const MODEL_MAP: ReadonlyMap<string, ModelCandidate> = new RetiredAliasMap(GATEWAY_MODELS.map((m) => [m.modelId, m] as const));
 
 export { type GatewayModelDefinition, type ModelMode, MODELS_VERSION } from "./models.generated.js";

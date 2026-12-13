@@ -1,6 +1,7 @@
 import {
     deriveModelRegions,
     parseCustomModelId,
+    resolveRetiredModelId,
     getModelRejectionReason,
     hasActiveFilters,
     MODEL_LOOKUP,
@@ -30,7 +31,7 @@ export const storedBackupModels = (settings: { backupModel?: string | null; back
  * checked on write and again per run.
  */
 export const eligibleBackupModel = (backupModel: string | undefined, primaryModel: string): ModelDefinition | undefined => {
-    if (!backupModel || backupModel === primaryModel) {
+    if (!backupModel || resolveRetiredModelId(backupModel) === resolveRetiredModelId(primaryModel)) {
         return undefined;
     }
 
@@ -49,11 +50,11 @@ export const eligibleBackupModels = (backupModels: ReadonlyArray<string>, primar
     const eligible: ModelDefinition[] = [];
 
     for (const id of backupModels) {
-        const definition = seen.has(id) ? undefined : eligibleBackupModel(id, primaryModel);
+        const definition = eligibleBackupModel(id, primaryModel);
 
-        seen.add(id);
-
-        if (definition) {
+        // By the row's own id: a retired id and the model that now runs it are one backup.
+        if (definition && !seen.has(definition.id)) {
+            seen.add(definition.id);
             eligible.push(definition);
         }
     }

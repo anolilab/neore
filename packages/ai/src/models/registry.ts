@@ -16,6 +16,7 @@
 
 import type { LanguageModelV3 } from "@ai-sdk/provider";
 
+import { resolveRetiredModelId, RETIRED_MODEL_ALIASES, RetiredAliasMap } from "./retired";
 import type { AgentConfig, ModelDefinition } from "./types";
 
 // Preset voices of FAL's MiniMax Speech 02 (`voice_setting.voice_id`), listed on
@@ -275,22 +276,6 @@ const REGISTRY_ENTRIES: ModelDefinition[] = [
     },
     {
         contextOptions: { recentMessages: 10 },
-        desc: "Qwen's mixture-of-experts model on Workers AI",
-        displayProvider: "Qwen",
-        // Retired: Cloudflare removed this model (2026-11-20). Hidden, but a saved id (thread, setting, task) still runs, on its replacement.
-        enabled: false,
-        id: "cf-qwen3-30b-a3b",
-        listed: true,
-        maxRetries: 2,
-        maxSteps: 5,
-        modelApiId: "@cf/qwen/qwen3.8-27b",
-        name: "Qwen3 30B A3B (now Qwen3.8 27B)",
-        provider: "cloudflare",
-        slug: "workers-ai-qwen3-30b-a3b",
-        tier: "fast",
-    },
-    {
-        contextOptions: { recentMessages: 10 },
         desc: "Z.ai's fast GLM model on Workers AI",
         displayProvider: "Z.ai",
         enabled: true,
@@ -352,23 +337,6 @@ const REGISTRY_ENTRIES: ModelDefinition[] = [
     },
     {
         contextOptions: { recentMessages: 10 },
-        desc: "Google's Gemma 3 on Workers AI, without tools",
-        displayProvider: "Google",
-        // Retired: Cloudflare removed this model (2026-11-20). Hidden, but a saved id (thread, setting, task) still runs, on its replacement.
-        enabled: false,
-        id: "cf-gemma-3-12b",
-        listed: true,
-        maxRetries: 2,
-        maxSteps: 5,
-        modelApiId: "@cf/google/gemma-4-26b-a4b-it",
-        name: "Gemma 3 12B (now Gemma 4 26B)",
-        provider: "cloudflare",
-        slug: "workers-ai-gemma-3-12b",
-        supportsToolCalling: false,
-        tier: "budget",
-    },
-    {
-        contextOptions: { recentMessages: 10 },
         desc: "OpenAI's open-weight 120B model on Workers AI",
         displayProvider: "OpenAI",
         enabled: true,
@@ -397,39 +365,6 @@ const REGISTRY_ENTRIES: ModelDefinition[] = [
         slug: "workers-ai-mistral-small-3.1",
         supportsImages: true,
         tier: "medium",
-    },
-    {
-        contextOptions: { recentMessages: 10 },
-        desc: "NVIDIA's Nemotron 3 on Workers AI",
-        displayProvider: "NVIDIA",
-        // Retired: Cloudflare removed this model (2026-11-20). Hidden, but a saved id (thread, setting, task) still runs, on its replacement.
-        enabled: false,
-        id: "cf-nemotron-3-120b",
-        listed: true,
-        maxRetries: 2,
-        maxSteps: 5,
-        modelApiId: "@cf/qwen/qwen3.8-27b",
-        name: "Nemotron 3 120B (now Qwen3.8 27B)",
-        provider: "cloudflare",
-        slug: "workers-ai-nemotron-3-120b",
-        tier: "high-quality",
-    },
-    {
-        contextOptions: { recentMessages: 10 },
-        desc: "Moonshot's multimodal Kimi K2.5 on Workers AI",
-        displayProvider: "Moonshot",
-        // Retired: Cloudflare removed this model (2026-11-20). Hidden, but a saved id (thread, setting, task) still runs, on its replacement.
-        enabled: false,
-        id: "cf-kimi-k2.5",
-        listed: true,
-        maxRetries: 2,
-        maxSteps: 5,
-        modelApiId: "@cf/qwen/qwen3.8-27b",
-        name: "Kimi K2.5 (now Qwen3.8 27B)",
-        provider: "cloudflare",
-        slug: "workers-ai-kimi-k2.5",
-        supportsImages: true,
-        tier: "high-quality",
     },
     {
         contextOptions: { recentMessages: 10 },
@@ -462,21 +397,6 @@ const REGISTRY_ENTRIES: ModelDefinition[] = [
         slug: "workers-ai-gemma-4-26b",
         supportsImages: true,
         tier: "budget",
-    },
-    {
-        contextOptions: { recentMessages: 10 },
-        desc: "Z.ai's agentic coding model with a 1M-token context on Workers AI",
-        displayProvider: "Z.ai",
-        enabled: true,
-        id: "cf-glm-5.3",
-        listed: true,
-        maxRetries: 2,
-        maxSteps: 5,
-        modelApiId: "@cf/zai-org/glm-5.3",
-        name: "GLM 5.3 (Workers AI)",
-        provider: "cloudflare",
-        slug: "workers-ai-glm-5.3",
-        tier: "high-quality",
     },
 
     // ── OpenRouter — Anthropic Claude ────────────────────────────
@@ -5961,6 +5881,15 @@ export const buildAgents = async (): Promise<Record<string, AgentConfig>> => {
         };
     }
 
+    // A retired id reads the replacement's agent, but stays out of `Object.keys`/`Object.values`, so no listing shows it.
+    for (const [retired, replacement] of Object.entries(RETIRED_MODEL_ALIASES)) {
+        const agent = result[replacement];
+
+        if (agent !== undefined) {
+            Object.defineProperty(result, retired, { enumerable: false, value: agent });
+        }
+    }
+
     return result;
 };
 
@@ -5971,7 +5900,8 @@ export const buildAgents = async (): Promise<Record<string, AgentConfig>> => {
  * Uses dynamic import() for provider SDKs (same reason as buildAgents).
  */
 export const buildDynamicAgent = async (modelId: string, apiKey: string | Record<string, string>): Promise<AgentConfig | null> => {
-    const definition = MODEL_REGISTRY.find((m) => m.id === modelId);
+    const canonicalId = resolveRetiredModelId(modelId);
+    const definition = MODEL_REGISTRY.find((m) => m.id === canonicalId);
 
     if (!definition || definition.provider === "external") {
         return null;
@@ -6157,8 +6087,8 @@ export type ModelFilterCapability =
  * Keyed by model ID, value is the raw ModelDefinition from MODEL_REGISTRY.
  * Raw ModelDefinition — just the fields the backend needs.
  */
-export const MODEL_LOOKUP: ReadonlyMap<string, ModelDefinition> = new Map(
-    MODEL_REGISTRY.filter((definition) => definition.provider !== "external").map((definition) => [definition.id, definition]),
+export const MODEL_LOOKUP: ReadonlyMap<string, ModelDefinition> = new RetiredAliasMap(
+    MODEL_REGISTRY.filter((definition) => definition.provider !== "external").map((definition) => [definition.id, definition] as const),
 );
 
 /**

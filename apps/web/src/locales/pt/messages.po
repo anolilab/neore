@@ -42064,10 +42064,6 @@ msgid "Z.AI"
 msgstr "Z.AI"
 
 #: src/lib/model-descriptions.ts
-msgid "Z.ai's agentic coding model with a 1M-token context on Workers AI"
-msgstr "Modelo de programação agêntica da Z.ai com contexto de 1 M de tokens no Workers AI"
-
-#: src/lib/model-descriptions.ts
 msgid "Z.ai's fast GLM model on Workers AI"
 msgstr "O modelo GLM rápido da Z.ai no Workers AI"
 

@@ -42064,10 +42064,6 @@ msgid "Z.AI"
 msgstr "Z.AI"
 
 #: src/lib/model-descriptions.ts
-msgid "Z.ai's agentic coding model with a 1M-token context on Workers AI"
-msgstr "Workers AI 上の Z.ai のエージェント型コーディングモデル(100万トークンのコンテキスト)"
-
-#: src/lib/model-descriptions.ts
 msgid "Z.ai's fast GLM model on Workers AI"
 msgstr "Workers AI 上で動く Z.ai の高速 GLM モデル"
 
