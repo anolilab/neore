@@ -737,6 +737,26 @@ describe("what the repository can make the commit take", () => {
         expect(pushes.calls).toHaveLength(0);
     });
 
+    it("records nothing on the origin tracking ref when origin maps its branches elsewhere", async () => {
+        const folder = await makeRepo();
+
+        git(folder, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/mirror/*");
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+        await commitAndPush(request(folder), withPush({ calls: [] }));
+
+        expect(git(folder, "for-each-ref", "refs/remotes/origin/feature")).toBe("");
+    });
+
+    it("records the push on the origin tracking ref when origin uses git's default mapping", async () => {
+        const folder = await makeRepo();
+
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        const result = await commitAndPush(request(folder), withPush({ calls: [] }));
+
+        expect(git(folder, "rev-parse", "refs/remotes/origin/feature").trim()).toBe(result.sha);
+    });
+
     it("is refused when a remote is named like the address the push goes to", async () => {
         const folder = await makeRepo();
 

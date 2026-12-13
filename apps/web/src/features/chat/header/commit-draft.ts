@@ -91,6 +91,8 @@ const textOf = (message: DraftMessage): string =>
 
 const JSON_FENCE = /```json/gu;
 /** The title field is one line: a line break in the agent's title becomes a space, so what is reviewed is what is sent. */
+/** The text fields show a carriage return as a line break, so what is shown is what is kept. */
+const CARRIAGE_RETURNS = /\r\n?/gu;
 const LINE_BREAKS = /[\n\r\u{2028}\u{2029}]+/gu;
 /** A reply with more fences than this is not a draft: each opening is tried against each closing, so the work is bounded. */
 const FENCES_TRIED_MAX = 20;
@@ -131,7 +133,11 @@ export const parseDraft = (text: string): CommitDraft | undefined => {
             typeof value.body === "string" &&
             value.body.length <= PULL_REQUEST_BODY_MAX
         ) {
-            return { body: value.body.trim(), commit: value.commit.trimEnd(), title: value.title.replaceAll(LINE_BREAKS, " ").trim() };
+            return {
+                body: value.body.replaceAll(CARRIAGE_RETURNS, "\n").trim(),
+                commit: value.commit.replaceAll(CARRIAGE_RETURNS, "\n").trimEnd(),
+                title: value.title.replaceAll(LINE_BREAKS, " ").trim(),
+            };
         }
     }
 

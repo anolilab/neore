@@ -512,7 +512,11 @@ const requireRemote = async (run: Run): Promise<{ remote: string; tracked: boole
     // The remote-tracking branches are for what is fetched from `origin`: a push to another address (a fork) is not recorded on them.
     const fetched = await run(["remote", "get-url", "origin"]);
 
-    return { remote, tracked: pushAddress(fetched.stdout) === remote };
+    // Recorded only where git's own default puts a remote's branches: under another mapping the ref could belong to a remote that is not this one.
+    const mapping = await run(["config", "--get-all", "remote.origin.fetch"]);
+    const isDefaultMapping = mapping.code === 0 && mapping.stdout.trim() === "+refs/heads/*:refs/remotes/origin/*";
+
+    return { remote, tracked: isDefaultMapping && pushAddress(fetched.stdout) === remote };
 };
 
 /** Nothing but this commit goes with the push: no commit that is on no remote, and nothing else staged. */

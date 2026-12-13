@@ -109,6 +109,12 @@ describe(parseDraft, () => {
         expect(parseDraft(reply(json))).toBeUndefined();
     });
 
+    it("keeps the line breaks of an agent's text as the fields show them, a carriage return included", () => {
+        const json = JSON.stringify({ body: "one\r\ntwo\rthree", commit: "fix: a\r\n\r\nWhy.\r", title: "t" });
+
+        expect(parseDraft(reply(json))).toStrictEqual({ body: "one\ntwo\nthree", commit: "fix: a\n\nWhy.", title: "t" });
+    });
+
     it("makes an agent's multi-line pull request title one line, as the field shows it", () => {
         const json = JSON.stringify({ body: "", commit: "fix: a", title: "Fix a\nthing\r\nnow" });
 
