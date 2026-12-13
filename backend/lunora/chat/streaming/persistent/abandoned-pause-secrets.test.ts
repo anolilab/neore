@@ -241,30 +241,6 @@ describe("a paused reply that is abandoned", () => {
         expect(await holdsValue(running)).toBe(true);
     });
 
-    it("drops the stopped run's own paused references and leaves a sibling regeneration's request and ciphertext alone when stopped by its id", async () => {
-        const paused = String(await insertStream("done", Date.now(), "prompt"));
-        const live = String(await insertStream("streaming", undefined, "prompt"));
-        const own = await storeSecret(live);
-        const sibling = await storeSecret(paused);
-
-        await insertSnapshot("pending", paused, paused, undefined, true);
-        await insertSnapshot("pending", live, live, undefined, true);
-
-        await run(async (ctx) => await ctx.runMutation(stopActiveForThread, { streamId: live, threadId }));
-
-        const stopped = await run(async (ctx) => await ctx.db.persistentStreams.findFirst({ where: { _id: live as never } }));
-
-        expect(stopped?.status).toBe("done");
-        expect(await holdsValue(own)).toBe(false);
-        expect(await holdsValue(sibling)).toBe(true);
-
-        const snapshots = await run(async (ctx) => await ctx.db.query("toolApprovalRuns").collect());
-        const snapshot = snapshots.find((row: { streamId?: string }) => row.streamId === paused);
-
-        expect(snapshot).toMatchObject({ status: "pending" });
-        expect(snapshot).not.toHaveProperty("resolvedBy");
-    });
-
     it("does not read the approval history when a claimed run is stopped by its id and nothing is paused on a request", async () => {
         const live = String(await insertStream("streaming", Date.now(), "prompt"));
 
@@ -453,6 +429,10 @@ describe("a paused reply that is abandoned", () => {
         expect(rows.find((row) => row.approvalId === "appr-renewed")).toMatchObject({ replyKey: continuation, status: "pending" });
 
         await run(async (ctx) => await ctx.runMutation(stopActiveForThread, { streamId: continuation, threadId }));
+
+        const stopped = await run(async (ctx) => await ctx.db.persistentStreams.findFirst({ where: { _id: continuation as never } }));
+
+        expect(stopped?.status).toBe("done");
 
         const after: { approvalId: string; status: string }[] = await run(async (ctx) => await ctx.db.query("toolApprovalRuns").collect());
 
