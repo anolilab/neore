@@ -9,17 +9,23 @@ import { internal } from "../_generated/internal";
 import { internalMutation } from "../_generated/server";
 import { MAX_LENGTH } from "./validators";
 
+/**
+ * A marker younger than this is kept: an active cleanup run deletes its user, then releases its marker in a call of its own, and the sweep
+ * must not take the marker out from under it.
+ */
+export const ORPHAN_MARKER_GRACE_MS = 60 * 60 * 1000;
+
 /** Erasing markers one sweep run reads. */
 export const ORPHAN_MARKER_SWEEP_PAGE = 100;
 
 /**
  * Deletes the cleanup's erasing markers (those that name a run, `leaseId`) whose user record is gone. A marker whose user still exists, a
  * marker of the account deletion (no `leaseId`: its workflow ends it, and the user row goes before it does) and every other kind stay.
- * One page of the `by_kind` index per run, then the next page by cursor.
+ * A marker younger than {@link ORPHAN_MARKER_GRACE_MS} stays. One page of the `by_kind` index per run, then the next page by cursor.
  */
 export const sweepOrphanedEraseMarkers = internalMutation
     .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)) })
-    .output(v.object({ deleted: v.number() }))
+    .output(v.object({ cursor: v.union(v.string(), v.null()), deleted: v.number() }))
     .mutation(async ({ args, ctx }) => {
         const page = await ctx.db.accountMoves.findMany({
             consistency: "primary",
@@ -30,7 +36,7 @@ export const sweepOrphanedEraseMarkers = internalMutation
         let deleted = 0;
 
         for (const marker of page.page) {
-            if (marker.kind !== "erasing" || marker.leaseId === undefined || marker.leaseId === null) {
+            if (marker.kind !== "erasing" || marker.leaseId === undefined || marker.leaseId === null || marker.createdAt > ctx.now - ORPHAN_MARKER_GRACE_MS) {
                 continue;
             }
 
@@ -42,9 +48,13 @@ export const sweepOrphanedEraseMarkers = internalMutation
             }
         }
 
-        if (!page.isDone && page.continueCursor !== null && page.continueCursor !== undefined) {
-            await ctx.scheduler.runAfter(0, internal.lib.account_moves_sweep.sweepOrphanedEraseMarkers, { cursor: page.continueCursor });
+        const next = page.isDone ? null : (page.continueCursor ?? null);
+
+        // The next page is its own run, carrying the cursor in its arguments: a chain that breaks is started again from the first page by
+        // the next daily run, and what it already cleared is gone, so nothing is repeated or skipped.
+        if (next !== null) {
+            await ctx.scheduler.runAfter(0, internal.lib.account_moves_sweep.sweepOrphanedEraseMarkers, { cursor: next });
         }
 
-        return { deleted };
+        return { cursor: next, deleted };
     });

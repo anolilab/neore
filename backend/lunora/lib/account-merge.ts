@@ -1253,6 +1253,14 @@ export const recordGuestMerge = internalMutation
     .mutation(async ({ args, ctx }) => {
         await recordMergeStart(ctx, args.from, args.to, ctx.now);
 
+        // The guest's `merging` marker, set before the job is queued: `accountMoves` is global, so the guest's side sees it from here. Until the
+        // job takes its first lease and marks the guest itself (`markGuestMerging`), an admin cleanup would otherwise find nothing and set its
+        // erasing marker, and the job would then stop and drop its progress before copying a row. A merge with no record (finished or stopped
+        // for good) gets none, and one whose job never runs lapses with the marker's age (`MERGE_MARKER_MAX_AGE_MS`).
+        if ((await storedClaim(ctx.db, MERGE_PROGRESS_SCOPE, args.from)) !== null) {
+            await beginAccountMove(ctx, args.from, "merging", ctx.now);
+        }
+
         return null;
     });
 

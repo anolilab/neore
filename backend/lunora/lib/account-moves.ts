@@ -222,7 +222,39 @@ export const beginCleanupLease = async (context: Pick<MutationCtx, "db">, userId
         return false;
     }
 
+    await insertCleanupMarker(context, userId, runId, now);
+
+    return await confirmCleanupMarker(context, userId, runId, now);
+};
+
+/** The marker insert of {@link beginCleanupLease}: its own statement, so another start may write between the read and this. */
+export const insertCleanupMarker = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<void> => {
     await context.db.insert("accountMoves", { createdAt: now, kind: "erasing", leaseId: runId, userId });
+};
+
+/**
+ * Lunora runs a mutation's `.global()` statements without a transaction and enforces no unique index across them, so the read-then-insert
+ * of {@link beginCleanupLease} is not atomic: another cleanup, or a merge marking the guest, may write between the two. The insert is
+ * therefore checked by reading the account's markers again. A live merge or import marker refuses the cleanup; among several erasing
+ * markers the lowest `_id` wins, and a run that does not hold it removes its own and refuses. Every run reads the same rows and picks the
+ * same winner, so exactly one proceeds.
+ */
+export const confirmCleanupMarker = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+    const own = page.find((row) => row.kind === "erasing" && row.leaseId === runId);
+
+    if (own === undefined) {
+        return false;
+    }
+
+    const merging = page.some((row) => (row.kind === "merging" || row.kind === "importing") && isLiveMarker(row, now));
+    const winner = page.filter((row) => row.kind === "erasing").toSorted((first, second) => String(first._id).localeCompare(String(second._id)))[0];
+
+    if (merging || winner?._id !== own._id) {
+        await context.db.delete("accountMoves", own._id);
+
+        return false;
+    }
 
     return true;
 };

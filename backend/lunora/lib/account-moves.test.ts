@@ -7,7 +7,8 @@ import { lunoraTest } from "@lunora/testing";
 import { describe, expect, it } from "vitest";
 
 import { beginCleanupErasure } from "../admin/cleanup";
-import { ORPHAN_MARKER_SWEEP_PAGE, sweepOrphanedEraseMarkers } from "./account-moves-sweep";
+import { recordGuestMerge } from "./account-merge";
+import { ORPHAN_MARKER_GRACE_MS, ORPHAN_MARKER_SWEEP_PAGE, sweepOrphanedEraseMarkers } from "./account-moves-sweep";
 import schema from "../schema";
 import {
     ADMISSION_RECLAIM_BATCH,
@@ -15,6 +16,8 @@ import {
     admitPinWrite,
     admitPinWriteAs,
     beginAccountMove,
+    confirmCleanupMarker,
+    insertCleanupMarker,
     endAccountMove,
     endAccountMoveFor,
     eraseWaitUntil,
@@ -499,6 +502,41 @@ describe("the admin cleanup's erasing marker", () => {
         }
     });
 
+    it("lets only one of two starts that both read no marker proceed", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const step = async (run: (context: any) => Promise<unknown>) => await harness.run(async (context: any) => await run(context));
+
+            // Both starts have read the account and found no marker; both insert; then each confirms.
+            await step(async (context) => await insertCleanupMarker(context, "user-race", "run-a", Date.now()));
+            await step(async (context) => await insertCleanupMarker(context, "user-race", "run-b", Date.now()));
+
+            const a = await step(async (context) => await confirmCleanupMarker(context, "user-race", "run-a", Date.now()));
+            const b = await step(async (context) => await confirmCleanupMarker(context, "user-race", "run-b", Date.now()));
+
+            expect([a, b].filter(Boolean)).toHaveLength(1);
+            expect(await markers(harness, "user-race")).toStrictEqual(["erasing"]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("refuses and removes its marker when a merge marked the guest between the read and the insert", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => await insertCleanupMarker(context, "guest-race", "run-a", Date.now()));
+            // The merge's marker lands after the cleanup's read, before its confirmation.
+            await harness.run(async (context: any) => await beginAccountMove(context, "guest-race", "merging", Date.now()));
+
+            expect(await harness.run(async (context: any) => await confirmCleanupMarker(context, "guest-race", "run-a", Date.now()))).toBe(false);
+            expect(await markers(harness, "guest-race")).toStrictEqual(["merging"]);
+        } finally {
+            harness.close();
+        }
+    });
+
     it("refuses a new run while a lapsed marker is there, whoever left it", async () => {
         const harness = lunoraTest(schema as never);
 
@@ -516,16 +554,56 @@ describe("the admin cleanup's erasing marker", () => {
     });
 });
 
+describe("a guest whose merge is handed off", () => {
+    const begin = async (harness: ReturnType<typeof lunoraTest>, userId: string) =>
+        await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId }));
+
+    it("is refused by the cleanup from the hand-off on, before the merge job has marked it", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => await context.runMutation(recordGuestMerge, { from: "guest-queued", to: "user-new" }));
+
+            expect(await begin(harness, "guest-queued")).toStrictEqual({ started: false });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("is not refused when no merge was handed off", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            expect(await begin(harness, "guest-idle")).toStrictEqual({ started: true });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("is cleaned up once the marker lapses, when the job never ran", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => await context.runMutation(recordGuestMerge, { from: "guest-stale", to: "user-new" }));
+            await harness.run(async (context: any) => {
+                const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId: "guest-stale" } });
+
+                await context.db.patch("accountMoves", page[0]._id, { createdAt: Date.now() - MERGE_MARKER_MAX_AGE_MS - 1000 });
+            });
+
+            expect(await begin(harness, "guest-stale")).toStrictEqual({ started: true });
+        } finally {
+            harness.close();
+        }
+    });
+});
+
 describe("the orphan sweep of the cleanup's erasing markers", () => {
-    const sweep = async (harness: ReturnType<typeof lunoraTest>, cursor?: string): Promise<number> => {
-        const { deleted } = (await harness.run(
-            async (context: any) => await context.runMutation(sweepOrphanedEraseMarkers, cursor === undefined ? {} : { cursor }),
-        )) as {
+    const sweep = async (harness: ReturnType<typeof lunoraTest>, cursor?: string): Promise<{ cursor: string | null; deleted: number }> =>
+        (await harness.run(async (context: any) => await context.runMutation(sweepOrphanedEraseMarkers, cursor === undefined ? {} : { cursor }))) as {
+            cursor: string | null;
             deleted: number;
         };
-
-        return deleted;
-    };
     const left = async (harness: ReturnType<typeof lunoraTest>): Promise<string[]> => {
         const { page } = await harness.run(async (context: any) => await context.db.accountMoves.findMany({ consistency: "primary" }));
 
@@ -548,7 +626,9 @@ describe("the orphan sweep of the cleanup's erasing markers", () => {
                 await context.db.insert("accountMoves", { createdAt: Date.now(), kind: "merging", userId: "k17gone0000000000000000000000000" });
             });
 
-            expect(await sweep(harness)).toBe(1);
+            const swept = await sweep(harness);
+
+            expect(swept.deleted).toBe(1);
             const remaining = await left(harness);
 
             expect(remaining.filter((entry) => entry.startsWith("erasing:k17gone0"))).toStrictEqual([]);
@@ -558,12 +638,45 @@ describe("the orphan sweep of the cleanup's erasing markers", () => {
         }
     });
 
-    it("stops at its page bound and resumes from its cursor", async () => {
+    it("keeps a marker younger than the grace period on a deleted user, and clears it once it is older", async () => {
         const harness = lunoraTest(schema as never);
 
         try {
             await harness.run(async (context: any) => {
-                for (let index = 0; index < ORPHAN_MARKER_SWEEP_PAGE + 5; index += 1) {
+                await context.db.insert("accountMoves", { createdAt: Date.now(), kind: "erasing", leaseId: "run", userId: "k17gone0000000000000000000000000" });
+            });
+
+            const kept = await sweep(harness);
+
+            expect(kept.deleted).toBe(0);
+            expect(await left(harness)).toHaveLength(1);
+
+            await harness.run(async (context: any) => {
+                const { page } = await context.db.accountMoves.findMany({ consistency: "primary" });
+
+                await context.db.patch("accountMoves", page[0]._id, { createdAt: Date.now() - ORPHAN_MARKER_GRACE_MS - 1000 });
+            });
+
+            const cleared = await sweep(harness);
+
+            expect(cleared.deleted).toBe(1);
+            expect(await left(harness)).toHaveLength(0);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("stops at its page bound with a cursor, and the next run continues from it without skipping an orphan", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const total = ORPHAN_MARKER_SWEEP_PAGE * 2 + 5;
+            const alive = await harness.run(async (context: any) => {
+                const user = await context.db.insert("user", { createdAt: 0, email: "a@example.com", emailVerified: false, name: "A", updatedAt: 0 });
+
+                await context.db.insert("accountMoves", { createdAt: 1, kind: "erasing", leaseId: "run", userId: user });
+
+                for (let index = 0; index < total; index += 1) {
                     await context.db.insert("accountMoves", {
                         createdAt: 1,
                         kind: "erasing",
@@ -571,12 +684,30 @@ describe("the orphan sweep of the cleanup's erasing markers", () => {
                         userId: `k17gone${String(index).padStart(25, "0")}`,
                     });
                 }
+
+                return user;
             });
 
-            expect(await sweep(harness)).toBe(ORPHAN_MARKER_SWEEP_PAGE);
-            expect(await left(harness)).toHaveLength(5);
-            expect(await sweep(harness)).toBe(5);
-            expect(await left(harness)).toHaveLength(0);
+            // The first run reads one page and hands back where the next starts.
+            const first = await sweep(harness);
+
+            expect(first.cursor).not.toBeNull();
+            expect(first.deleted).toBeLessThanOrEqual(ORPHAN_MARKER_SWEEP_PAGE);
+            expect(await left(harness)).toHaveLength(total + 1 - first.deleted);
+
+            // The next run starts from that cursor, as the scheduled one does, and so on to the end.
+            let { cursor, deleted } = first;
+
+            for (let run = 0; cursor !== null && run < 10; run += 1) {
+                const next = await sweep(harness, cursor);
+
+                deleted += next.deleted;
+                cursor = next.cursor;
+            }
+
+            expect(cursor).toBeNull();
+            expect(deleted).toBe(total);
+            expect(await left(harness)).toStrictEqual([`erasing:${alive}`]);
         } finally {
             harness.close();
         }
