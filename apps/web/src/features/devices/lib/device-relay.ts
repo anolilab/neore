@@ -21,17 +21,23 @@ export interface PendingDeviceCall {
     signature: string;
 }
 
-/** What an approved claim of a call that carries the account's guidance hands back: the call as it is to be run, which its blank listing was not. */
+/** The call as it is to be run. */
 export interface ClaimedPayload {
     envelope: string;
     signature: string;
 }
 
 export interface DeviceRelayPorts {
-    /** Whether the call is now this window's; a claim that hands back a payload names the envelope to run instead of the listed one. */
-    claim: (call: PendingDeviceCall) => Promise<boolean | ClaimedPayload>;
+    claim: (call: PendingDeviceCall) => Promise<boolean>;
     complete: (call: PendingDeviceCall, result: NativeSigned) => Promise<void>;
     execute: (call: PendingDeviceCall) => Promise<NativeSigned>;
+
+    /**
+     * What to run for a call this window claimed whose listed entry was blank (the computer was refused the account's guidance when it was
+     * listed, and the claim approved it since): read by a query, as a claim's result is not the place for the text. `undefined` when it cannot
+     * be run now.
+     */
+    payload: (call: PendingDeviceCall) => Promise<ClaimedPayload | undefined>;
     /** The shell refused the envelope itself: fail the call now rather than at its deadline. */
     release: (call: PendingDeviceCall, reason: string) => Promise<void>;
 }
@@ -121,14 +127,24 @@ const untilDeadline = async <T>(step: () => Promise<T>, deadline: number, clock:
 export const relayDeviceCall = async (call: PendingDeviceCall, ports: DeviceRelayPorts, clock: RelayClock = REAL_CLOCK): Promise<DeviceRelayOutcome> => {
     const deadline = deadlineOf(call, clock.now());
 
-    const claimed = await untilDeadline(async () => await ports.claim(call), deadline, clock);
-
-    if (claimed === false) {
+    if (!(await untilDeadline(async () => await ports.claim(call), deadline, clock))) {
         return "not-claimed";
     }
 
-    // A call listed without its envelope (the computer was refused its guidance then) is run from what its approving claim returned.
-    const runnable = typeof claimed === "object" ? { ...call, envelope: claimed.envelope, signature: claimed.signature } : call;
+    let runnable = call;
+
+    // A call listed without its envelope is run from what its owner's own query now gives, never the blank it was listed with. When none can
+    // be given the call is left claimed: its lease lapses, it is listed again, and the next claim decides it.
+    if (call.envelope === "") {
+        const payload = await untilDeadline(async () => await ports.payload(call), deadline, clock);
+
+        if (payload === undefined) {
+            return "not-claimed";
+        }
+
+        runnable = { ...call, ...payload };
+    }
+
     let result: NativeSigned;
 
     try {

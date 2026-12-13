@@ -644,9 +644,9 @@ const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: s
 export const claimDeviceCall = authMutation
     .use(rateLimit("devices/relay"))
     .input({ callId: v.id("deviceCalls"), claimId: v.optional(v.string().max(MAX_LENGTH.id)), deviceId: v.id("devices"), viaDeviceId: vViaDeviceId })
-    // A guidance-bearing call comes back with its envelope and signature: its listed entry may have been blank while the computer was refused
-    // (`listPendingDeviceCalls`), and it may have been approved since, so the relay runs what the claim hands it, never the blank it listed.
-    .output(v.object({ claimed: v.boolean(), envelope: v.optional(v.string()), signature: v.optional(v.string()) }))
+    // Never the call's text: the runtime keeps a mutation's result for a day (`IDEMPOTENCY_TABLE`, past the call's own cleanup), so a call whose
+    // listed entry was blank is read by the relay it was claimed for through `getClaimedDeviceCall`, a query.
+    .output(v.object({ claimed: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         const { userId } = ctx.user;
         const call = await ctx.db.deviceCalls.findFirst({ where: { _id: args.callId, deviceId: args.deviceId, userId } });
@@ -658,9 +658,6 @@ export const claimDeviceCall = authMutation
         if (call !== null && carriesContext(call) && (await callerSignInStanding(ctx)) !== "own") {
             return { claimed: false };
         }
-
-        const approved = (taken: Doc<"deviceCalls">) =>
-            carriesContext(taken) ? { claimed: true, envelope: taken.envelope, signature: taken.signature } : { claimed: true };
 
         // The same window asking again: its claim was saved and the answer was lost, so it is told so. No other
         // window, and no claim without an id, is ever handed a call that is already taken.
@@ -684,7 +681,7 @@ export const claimDeviceCall = authMutation
                 return { claimed: false };
             }
 
-            return approved(call);
+            return { claimed: true };
         }
 
         if (call?.status !== "pending" || now >= call.deadline) {
@@ -725,7 +722,33 @@ export const claimDeviceCall = authMutation
 
         ctx.log.event("devices.claim_device_call", { claimed: true });
 
-        return approved(call);
+        return { claimed: true };
+    });
+
+/**
+ * What the relay that claimed a guidance-bearing call runs, when the entry it was listed with was blank (the computer was refused the
+ * guidance at that moment and the claim approved it since). A query, because a claim's result is kept by the runtime beyond the call's own
+ * cleanup and must not carry the text. The same checks as the list: the owner's own verified sign-in, the call this window's own claim
+ * (`claimId`), and the computer still allowed it. `null` otherwise, which the relay treats as not runnable now.
+ */
+export const getClaimedDeviceCall = authQuery
+    .input({ callId: v.id("deviceCalls"), claimId: v.string().max(MAX_LENGTH.id), deviceId: v.id("devices"), viaDeviceId: vViaDeviceId })
+    .output(v.union(v.null(), v.object({ envelope: v.string(), signature: v.string() })))
+    .query(async ({ args, ctx }) => {
+        const { userId } = ctx.user;
+        const device = await ctx.db.devices.findFirst({ where: { _id: args.deviceId, userId } });
+        // From the primary: the claim that made it this window's has just committed.
+        const call = await ctx.db.deviceCalls.findFirst({ consistency: "primary", where: { _id: args.callId, deviceId: args.deviceId, userId } });
+
+        if (!device || device.viaDeviceId !== args.viaDeviceId || call?.status !== "claimed" || call.claimId !== args.claimId || !carriesContext(call)) {
+            return null;
+        }
+
+        if ((await callerSignInStanding(ctx)) !== "own" || (await guidanceRefusal(ctx, call, device)) !== undefined) {
+            return null;
+        }
+
+        return { envelope: call.envelope, signature: call.signature };
     });
 
 /**

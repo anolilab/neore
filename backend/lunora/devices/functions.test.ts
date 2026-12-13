@@ -597,7 +597,7 @@ describe("a send queued with guidance when the computer opts out before it is cl
 
         const guided = await queue(deviceId, threadId, "t1", true);
 
-        await expect(claim(deviceId, guided.callId)).resolves.toMatchObject({ claimed: true, envelope: expect.any(String), signature: expect.any(String) });
+        await expect(claim(deviceId, guided.callId)).resolves.toEqual({ claimed: true });
         await expect(claim(deviceId, guided.callId, "again")).resolves.toEqual({ claimed: false });
     });
 });

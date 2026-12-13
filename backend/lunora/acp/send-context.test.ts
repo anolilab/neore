@@ -1156,7 +1156,13 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
         });
     });
 
-    it("hands an approving claim the envelope and signature the listing had blanked, once the scope is restored", async () => {
+    const payloadOf = async (identity: ReturnType<typeof as>, call: Row, deviceId: string, claimId = "window-a") =>
+        (await identity.query(devices.getClaimedDeviceCall as never, { callId: call._id, claimId, deviceId } as never)) as {
+            envelope: string;
+            signature: string;
+        } | null;
+
+    it("approves, once the scope is restored, a call that was listed blank, with a claim that carries no text, and gives the relay its payload by query", async () => {
         const { call, device, moved, original } = await queued();
         const relay = await signedIn(ownerId);
 
@@ -1165,16 +1171,53 @@ describe("a queued send's guidance when the computer's scope or the thread's pro
 
         await limitTo(device, [original]);
 
-        const claimed = (await relay.mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never)) as {
-            claimed: boolean;
-            envelope?: string;
-            signature?: string;
-        };
+        // The result a runtime keeps for a day: nothing of the call in it.
+        const claimed = await relay.mutation(devices.claimDeviceCall as never, { callId: call._id, claimId: "window-a", deviceId: device.deviceId } as never);
 
-        expect(claimed.claimed).toBe(true);
-        expect(claimed.envelope).toContain("Original project rules.");
-        expect(claimed.envelope).toBe(call.envelope);
-        expect(claimed.signature).toBe(call.signature);
+        expect(claimed).toEqual({ claimed: true });
+        expect(JSON.stringify(claimed)).not.toContain("Original project rules.");
+
+        const payload = await payloadOf(relay, call, device.deviceId);
+
+        expect(payload?.envelope).toContain("Original project rules.");
+        expect(payload).toEqual({ envelope: call.envelope, signature: call.signature });
+    });
+
+    it("gives the payload of a claimed call only to the owner's verified sign-in, for the window that claimed it, while the computer is still allowed", async () => {
+        const { call, device, moved, original } = await queued();
+        const relay = await signedIn(ownerId);
+
+        // Not claimed yet.
+        expect(await payloadOf(relay, call, device.deviceId)).toBeNull();
+
+        await relay.mutation(devices.claimDeviceCall as never, { callId: call._id, claimId: "window-a", deviceId: device.deviceId } as never);
+
+        expect(await payloadOf(relay, call, device.deviceId)).not.toBeNull();
+        // Another window, an admin acting as the person, a sign-in that cannot be verified.
+        expect(await payloadOf(relay, call, device.deviceId, "window-b")).toBeNull();
+        expect(await payloadOf(await impersonating(ownerId), call, device.deviceId)).toBeNull();
+        expect(await payloadOf(as(ownerId), call, device.deviceId)).toBeNull();
+
+        // The computer was narrowed away meanwhile.
+        await limitTo(device, [moved]);
+        expect(await payloadOf(relay, call, device.deviceId)).toBeNull();
+
+        await limitTo(device, [original]);
+        expect(await payloadOf(relay, call, device.deviceId)).not.toBeNull();
+    });
+
+    it("gives no payload for a call that carries no guidance", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await sendText(threadId);
+
+        const call = await lastCall();
+        const relay = await signedIn(ownerId);
+
+        await relay.mutation(devices.claimDeviceCall as never, { callId: call._id, claimId: "window-a", deviceId: device.deviceId } as never);
+
+        expect(await payloadOf(relay, call, device.deviceId)).toBeNull();
     });
 
     it("does not take a guidance-bearing call for a sign-in that cannot be handed it, and leaves it for the relay", async () => {
