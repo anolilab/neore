@@ -81,14 +81,14 @@ export const parseCommitDetail = (output: string | undefined): CommitDetail | un
     return { branch, canOpenPullRequest: repo.url.startsWith("https://github.com/"), repository: repo.url, sha };
 };
 
-/**
- * The only phrases a failed commit shows: the computer signs one of these (`apps/desktop/src/acp/commit.ts`, `acp_commit.rs`). What else a
- * failed call carries can quote git's output or a local path, so it is never shown, and neither is the call's input.
- */
 /** The reasons the backend itself ends a queued commit with, when the computer is about to take it (`claimDeviceCall`). */
 export const COMMIT_OUTDATED_REASON = "the app on that computer is out of date; update it, then try again";
 export const COMMIT_LOCKED_REASON = "this chat was locked or removed before the computer took the commit";
 
+/**
+ * The only phrases a failed commit shows: the computer signs one of these (`apps/desktop/src/acp/commit.ts`, `acp_commit.rs`). What else a
+ * failed call carries can quote git's output or a local path, so it is never shown, and neither is the call's input.
+ */
 export const COMMIT_REASONS: ReadonlySet<string> = new Set([
     "a commit has a message",
     "a commit message is plain text",
