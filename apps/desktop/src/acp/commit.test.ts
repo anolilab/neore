@@ -144,6 +144,9 @@ describe(findWindowsGit, () => {
 
     it("never looks in a relative entry or an empty one, so a file of the folder git starts in is not taken", () => {
         expect(findWindowsGit("relative;;.", isFile)).toBeUndefined();
+        // A root without a drive is read against whichever drive the process is on.
+        expect(findWindowsGit(String.raw`\Repo;/Repo`, (candidate) => candidate.endsWith("git.exe"))).toBeUndefined();
+        expect(findWindowsGit(String.raw`\\server\share\bin`, (candidate) => candidate === String.raw`\\server\share\bin\git.exe`)).toBe(String.raw`\\server\share\bin\git.exe`);
         expect(findWindowsGit(undefined, isFile)).toBeUndefined();
     });
 });

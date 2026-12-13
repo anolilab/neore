@@ -127,6 +127,8 @@ const SAFE_FLAGS = [
 ];
 
 const WINDOWS_PATH_ENTRY_QUOTES = /^"(.*)"$/u;
+/** A drive letter and a root, or a network share: a path with a root and no drive is read against the drive the process happens to be on. */
+const WINDOWS_FULL_PATH = /^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/u;
 
 /**
  * The `git.exe` on a Windows PATH, as an absolute path, or `undefined`. Only absolute entries are looked in: the folder a program starts in
@@ -137,7 +139,7 @@ export const findWindowsGit = (pathValue: string | undefined, isFile: (candidate
 
     for (const entry of entries) {
         const directory = entry.trim().replace(WINDOWS_PATH_ENTRY_QUOTES, "$1");
-        const candidate = directory !== "" && path.win32.isAbsolute(directory) ? path.win32.join(directory, "git.exe") : "";
+        const candidate = WINDOWS_FULL_PATH.test(directory) ? path.win32.join(directory, "git.exe") : "";
 
         if (candidate !== "" && isFile(candidate)) {
             return candidate;
