@@ -482,13 +482,19 @@ export const stopActiveForThread = internalMutation
         // own (a stopped run drops them when it ends; one still running needs them). A stop by run id cleans up as a stop of its
         // prompt does: it is the thread's only live run, and the other prompts' replies are left alone.
         const threadId = args.threadId as Id<"threads">;
-        // Nothing is paused on a request: there is nothing to discard, so the approval history is not read for it.
-        const [pendingRun] = await ctx.db
-            .query("toolApprovalRuns")
-            .withIndex("by_threadId_status_createdAt", (q) => q.eq("threadId", threadId).eq("status", "pending"))
-            .take(1);
+        // With a live reply, a cheap look first: when nothing is paused on a request there is nothing to discard, and the
+        // reply keys of the live streams are not looked up for it. With none live there are no keys to look up, so the cleanup
+        // reads the pending requests itself, once, and returns at once when there are none.
+        const anyPending = async (): Promise<boolean> => {
+            const [pendingRun] = await ctx.db
+                .query("toolApprovalRuns")
+                .withIndex("by_threadId_status_createdAt", (q) => q.eq("threadId", threadId).eq("status", "pending"))
+                .take(1);
 
-        if (pendingRun !== undefined) {
+            return pendingRun !== undefined;
+        };
+
+        if (live.length === 0 || (await anyPending())) {
             const settling = live.filter((stream) => stream.runClaimedAt !== undefined);
             const keep = new Set(await Promise.all(settling.map(async (stream) => await replyKeyOf(stream._id))));
             // A stale id that fell back to the whole thread must not narrow the cleanup to some older reply.

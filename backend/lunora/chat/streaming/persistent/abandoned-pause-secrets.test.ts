@@ -460,6 +460,25 @@ describe("a paused reply that is abandoned", () => {
         expect(await holdsValue(ref)).toBe(false);
     });
 
+    it("reads the pending approvals once when a stop finds a chat that is paused only, with nothing live", async () => {
+        const paused = await storeSecret("stream-A");
+
+        await insertKeyedSnapshot("pending", "stream-A", "appr-paused", true);
+        await insertStream("done", Date.now());
+
+        const reads: (string | undefined)[] = [];
+
+        await run(async (ctx) => {
+            recordApprovalIndexes(ctx, reads);
+
+            return await ctx.runMutation(stopActiveForThread, { threadId });
+        });
+
+        expect(await holdsValue(paused)).toBe(false);
+        // The pending set is read by the cleanup alone: no earlier look for it, and no reply-key lookup, as nothing is live.
+        expect(reads).toEqual(["by_threadId_status_createdAt"]);
+    });
+
     it("abandons the stopped replies' pending requests when the named prompt matches no live reply", async () => {
         await insertStream("done", Date.now(), "old-prompt");
 
