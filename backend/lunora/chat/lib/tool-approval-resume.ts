@@ -81,7 +81,9 @@ export const resumeClaimedRun = async (ctx: MutationCtx, args: ResumeClaimedRunA
         ...(answerFileIds !== undefined && answerFileIds.length > 0 && { answerFileIds }),
         approvalId,
         approved,
-        config,
+        // A snapshot from before reply keys has none: the continuation's own stream names the reply, so a pause it reaches again
+        // records that key (an existing key is carried through unchanged).
+        config: config.replyKey === undefined ? { ...config, replyKey: streamId } : config,
         ...(denyReason !== undefined && { denyReason }),
         streamId,
         threadId,

@@ -14,6 +14,17 @@ const registry = vi.hoisted(() => new Map<string, unknown>());
 vi.mock("../../../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../../../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
+const queuedJobs = vi.hoisted(() => [] as { args: Record<string, any> }[]);
+
+vi.mock("../../../lib/job-queue", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../../../lib/job-queue")>()),
+        enqueueJob: vi.fn(async (_ref: unknown, args: Record<string, any>) => {
+            queuedJobs.push({ args });
+        }),
+    };
+});
+
 // `lib/encryption` reads the key when it loads.
 const keyBytes = new Uint8Array(32);
 
@@ -23,6 +34,8 @@ vi.stubEnv("ENCRYPTION_KEY", btoa(String.fromCodePoint(...keyBytes)));
 const { default: schema } = await import("../../../schema");
 const { createStreamWithMessage } = await import("../index");
 const { stopActiveForThread } = await import("./library");
+const { resumeClaimedRun } = await import("../../lib/tool-approval-resume");
+const { recordPendingToolApprovals } = await import("../../tool-permissions");
 const { discardSecretsOfThread } = await import("../../request-secret");
 const { storeRequestedSecret } = await import("../../lib/secret-requests");
 
@@ -176,6 +189,7 @@ const recordApprovalIndexes = (ctx: any, sink: (string | undefined)[]) => {
 
 beforeAll(async () => {
     registerModule(registry, "chat_streaming_persistent_library", await import("./library"));
+    registerModule(registry, "chat_tool_permissions", await import("../../tool-permissions"));
 }, 60_000);
 
 beforeEach(async () => {
@@ -388,6 +402,57 @@ describe("a paused reply that is abandoned", () => {
         // the reply's rows through the reply-key index, twice (rows with the key, then rows without the field).
         expect(reads.filter((index) => index === "by_threadId_status_createdAt")).toHaveLength(1);
         expect(reads.filter((index) => index === "by_threadId_status_replyKey")).toHaveLength(2);
+    });
+
+    it("indexes a pause reached again by a legacy continuation under the continuation's stream, and its stop clears that request", async () => {
+        queuedJobs.length = 0;
+
+        const keyless: Omit<typeof CONFIG, "replyKey"> & { replyKey?: string } = { ...CONFIG, replyKey: undefined };
+        // A snapshot from before reply keys: no `config.replyKey`, no `streamId` yet.
+        const runId = await run(
+            async (ctx) =>
+                await ctx.db.insert("toolApprovalRuns", {
+                    approvalId: "appr-legacy",
+                    config: keyless,
+                    createdAt: Date.now(),
+                    status: "approved",
+                    threadId,
+                    userId: OWNER,
+                }),
+        );
+        const continuation = await run(
+            async (ctx) =>
+                await resumeClaimedRun(ctx, { approvalId: "appr-legacy", approved: true, config: keyless, ownerId: OWNER, runId, threadId: threadId as never }),
+        );
+
+        // The queued continuation runs under the stream's own key, the one a pause it reaches again records.
+        const queued = queuedJobs.at(-1)?.args.config;
+
+        expect(queued).toMatchObject({ replyKey: continuation });
+
+        const ref = await storeSecret(continuation);
+
+        await run(
+            async (ctx) =>
+                await ctx.runMutation(recordPendingToolApprovals, {
+                    approvalIds: ["appr-renewed"],
+                    config: queued,
+                    secretApprovalIds: ["appr-renewed"],
+                    threadId,
+                    userId: OWNER,
+                }),
+        );
+
+        const rows: { approvalId: string; replyKey?: string; status: string }[] = await run(async (ctx) => await ctx.db.query("toolApprovalRuns").collect());
+
+        expect(rows.find((row) => row.approvalId === "appr-renewed")).toMatchObject({ replyKey: continuation, status: "pending" });
+
+        await run(async (ctx) => await ctx.runMutation(stopActiveForThread, { streamId: continuation, threadId }));
+
+        const after: { approvalId: string; status: string }[] = await run(async (ctx) => await ctx.db.query("toolApprovalRuns").collect());
+
+        expect(after.find((row) => row.approvalId === "appr-renewed")).toMatchObject({ status: "denied" });
+        expect(await holdsValue(ref)).toBe(false);
     });
 
     it("abandons the stopped replies' pending requests when the named prompt matches no live reply", async () => {
