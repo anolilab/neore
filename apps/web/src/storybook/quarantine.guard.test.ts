@@ -1,8 +1,11 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+
+import storybookConfig from "../../.storybook/main";
 
 /**
  * A `!test` tag drops a story from every Vitest project, and the runner has no per-id list, so any story could carry it.
@@ -14,11 +17,22 @@ const ALLOWED = new Set(["chat-sidebar.stories.tsx#Search", "documents.stories.t
 // A negated tag takes that tag off the story; these two do not change what the test run covers.
 const HARMLESS = new Set(["!autodocs", "!dev"]);
 
-const ROOTS = [
-    resolve(import.meta.dirname, ".."),
-    resolve(import.meta.dirname, "../../../../packages/ui/src"),
-    resolve(import.meta.dirname, "../../../../packages/chat-ui/src"),
-];
+const CONFIG_DIR = resolve(import.meta.dirname, "../../.storybook");
+
+/**
+ * The folders Storybook scans, from the `stories` globs of `.storybook/main.ts`, so a folder added there is scanned too.
+ * Only `<folder>/**\/*.stories.@(ts|tsx)` globs are read; any other shape fails here instead of being skipped.
+ */
+const rootsOf = (globs: ReadonlyArray<unknown>, base: string): string[] =>
+    globs.map((glob) => {
+        const folder = typeof glob === "string" ? /^(.+?)\/\*\*\/\*\.stories\.@\(ts\|tsx\)$/.exec(glob)?.[1] : undefined;
+
+        if (folder === undefined) {
+            throw new Error(`Unreadable stories glob in .storybook/main.ts: ${JSON.stringify(glob)}. Teach rootsOf this shape.`);
+        }
+
+        return resolve(base, folder);
+    });
 
 const storyFiles = (directory: string): string[] =>
     readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -108,7 +122,9 @@ const droppedStories = (file: string, source: string): string[] => {
 
 describe("Storybook quarantine", () => {
     it("drops only the allowed stories from the test run", () => {
-        const dropped = ROOTS.flatMap((root) => storyFiles(root)).flatMap((file) => droppedStories(file, readFileSync(file, "utf8")));
+        const dropped = rootsOf(storybookConfig.stories as unknown[], CONFIG_DIR)
+            .flatMap((root) => storyFiles(root))
+            .flatMap((file) => droppedStories(file, readFileSync(file, "utf8")));
 
         expect(dropped.filter((id) => !ALLOWED.has(id))).toEqual([]);
     });
@@ -136,5 +152,30 @@ describe("Storybook quarantine", () => {
         ].join("\n");
 
         expect(droppedStories("x.stories.tsx", source)).toEqual(["x.stories.tsx#A", "x.stories.tsx#B", "x.stories.tsx#C", "x.stories.tsx#D"]);
+    });
+
+    it("scans a stories folder added to the config", () => {
+        const base = mkdtempSync(join(tmpdir(), "stories-guard-"));
+
+        try {
+            mkdirSync(join(base, "new-area/src/deep"), { recursive: true });
+            writeFileSync(join(base, "new-area/src/deep/x.stories.tsx"), 'export const Hidden = { tags: ["!test"] };');
+
+            const roots = rootsOf(["../new-area/src/**/*.stories.@(ts|tsx)"], join(base, ".storybook"));
+            const dropped = roots.flatMap((root) => storyFiles(root)).flatMap((file) => droppedStories(file, readFileSync(file, "utf8")));
+
+            expect(dropped).toEqual(["x.stories.tsx#Hidden"]);
+        } finally {
+            rmSync(base, { force: true, recursive: true });
+        }
+    });
+
+    it("reads the three folders the config lists today and refuses a glob it cannot read", () => {
+        expect(rootsOf(storybookConfig.stories as unknown[], CONFIG_DIR).map((root) => root.split("/").slice(-3).join("/"))).toEqual([
+            "apps/web/src",
+            "packages/ui/src",
+            "packages/chat-ui/src",
+        ]);
+        expect(() => rootsOf(["../src/*.stories.tsx"], CONFIG_DIR)).toThrow(/Unreadable stories glob/);
     });
 });
