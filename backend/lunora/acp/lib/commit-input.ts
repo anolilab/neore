@@ -81,7 +81,7 @@ export const parseCommitDetail = (output: string | undefined): CommitDetail | un
     return { branch, canOpenPullRequest: repo.url.startsWith("https://github.com/"), repository: repo.url, sha };
 };
 
-/** The reasons the backend itself ends a queued commit with, when the computer is about to take it (`claimDeviceCall`). */
+/** The reasons the backend itself ends a queued commit with: at the claim (`claimDeviceCall`), or when a stop finds the computer has not taken it. */
 export const COMMIT_OUTDATED_REASON = "the app on that computer is out of date; update it, then try again";
 export const COMMIT_LOCKED_REASON = "this chat was locked or removed before the computer took the commit";
 export const COMMIT_CANCELLED_REASON = "the commit was cancelled";
