@@ -577,6 +577,28 @@ describe("what the repository can make the commit take", () => {
         await expect(commitAndPush(request(folder), withPush({ calls: [] }))).rejects.toThrow(SETTINGS_REFUSED);
     });
 
+    it("is refused when a .lfsconfig is committed or staged though the working tree has none", async () => {
+        const committed = await makeRepo();
+
+        await writeFile(path.join(committed, ".lfsconfig"), "[lfs]\nurl = https://elsewhere.example/lfs\n");
+        git(committed, "add", ".lfsconfig");
+        git(committed, "commit", "-q", "-m", "lfs config");
+        git(committed, "update-ref", "refs/remotes/origin/feature", "HEAD");
+        await rm(path.join(committed, ".lfsconfig"));
+        await writeFile(path.join(committed, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(committed), withPush({ calls: [] }))).rejects.toThrow(SETTINGS_REFUSED);
+
+        const staged = await makeRepo();
+
+        await writeFile(path.join(staged, ".lfsconfig"), "[lfs]\nurl = https://elsewhere.example/lfs\n");
+        git(staged, "add", ".lfsconfig");
+        await rm(path.join(staged, ".lfsconfig"));
+        await writeFile(path.join(staged, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(staged), withPush({ calls: [] }))).rejects.toThrow(SETTINGS_REFUSED);
+    });
+
     it("does not record a push to a fork's address as the upstream's branch", async () => {
         const folder = await makeRepo();
 

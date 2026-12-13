@@ -311,10 +311,19 @@ const requireRepo = async (run: Run, folder: string): Promise<void> => {
 
     const settings = await run(["config", "--local", "--list", "-z"]);
 
-    // `.lfsconfig` is read from the working tree, so what it names for large files is the repository's own say, which the allowlist cannot see.
-    if (settings.code !== 0 || !settingsArePlain(settings.stdout) || (await exists(path.join(folder, ".lfsconfig")))) {
+    // `.lfsconfig` is read from the working tree, and from the index or the last commit when it is absent there, so what it names for large
+    // files is the repository's own say, which the allowlist cannot see.
+    if (settings.code !== 0 || !settingsArePlain(settings.stdout) || (await exists(path.join(folder, ".lfsconfig"))) || (await tracksLfsConfig(run))) {
         throw new Error(SETTINGS_REFUSED);
     }
+};
+
+/** Whether the index or the last commit holds a `.lfsconfig`, even when the working tree has none. */
+const tracksLfsConfig = async (run: Run): Promise<boolean> => {
+    const indexed = await run(["ls-files", "--cached", "-z", "--", ".lfsconfig"]);
+    const committed = await run(["ls-tree", "-z", "HEAD", "--", ".lfsconfig"]);
+
+    return indexed.code !== 0 || committed.code !== 0 || indexed.stdout !== "" || committed.stdout !== "";
 };
 
 const hasControl = (character: string): boolean => {
