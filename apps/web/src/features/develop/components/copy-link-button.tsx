@@ -30,22 +30,21 @@ interface WriteJob {
  */
 const clipboardWrites: {
     busy: boolean;
-    /** What the last write put (or is putting) on the clipboard, for a deferred write whose own copy was dropped. */
-    lastUrl: string;
     latest: number;
-    /** Deferred writes (started inside their click, their text decided once the write before them settled) whose text is not decided yet. */
+    /** Deferred writes (started inside their click, their text decided once the write before them settled) that are still wanted. */
     pending: WriteJob[];
     queued: WriteJob | undefined;
     /** Settles when the write under way has ended. */
     settled: Promise<void>;
-} = { busy: false, lastUrl: "", latest: 0, pending: [], queued: undefined, settled: Promise.resolve() };
+} = { busy: false, latest: 0, pending: [], queued: undefined, settled: Promise.resolve() };
 
 /** Whether a browser can start a write now and decide its text later (`ClipboardItem` takes a promise), which WebKit needs to write inside the click. */
 const canDeferWrite = (): boolean => typeof ClipboardItem !== "undefined" && typeof navigator.clipboard.write === "function";
 
 /**
  * Starts the write for a copy asked for while another write is under way, inside the click that asked for it. Its text is decided only when the
- * write before it has ended, and is the newest copy still wanted then, so writes still end in order with the newest link last.
+ * write before it has ended: its own link if its copy is still wanted then, and no write at all if its view is gone, so a write never carries
+ * another copy's link. Writes end in order, so the newest link is last.
  */
 const runDeferredWrite = (job: WriteJob): void => {
     const previous = clipboardWrites.settled;
@@ -53,13 +52,18 @@ const runDeferredWrite = (job: WriteJob): void => {
     clipboardWrites.pending.push(job);
 
     const text = previous.then(() => {
-        const newest = clipboardWrites.pending.at(-1)?.url ?? clipboardWrites.lastUrl;
+        if (!clipboardWrites.pending.includes(job)) {
+            // Dropped while it waited: failing the promised text writes nothing.
+            throw new Error("The copy was dropped before it was written");
+        }
 
         clipboardWrites.pending = clipboardWrites.pending.filter((other) => other !== job);
-        clipboardWrites.lastUrl = newest;
 
-        return new Blob([newest], { type: "text/plain" });
+        return new Blob([job.url], { type: "text/plain" });
     });
+
+    // A refused text rejects the write, which is handled below; the text promise itself must not also report as unhandled.
+    text.catch(() => {});
     // Asked for here, inside the click: only the text it will carry is still to come.
     const write = navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
     const settled = (async (): Promise<void> => {
@@ -91,7 +95,6 @@ const runDeferredWrite = (job: WriteJob): void => {
 
 const runWrite = async (job: WriteJob): Promise<void> => {
     clipboardWrites.busy = true;
-    clipboardWrites.lastUrl = job.url;
 
     let finish: () => void = () => {};
 
@@ -163,7 +166,7 @@ const dropQueuedWrite = (ticket: number): void => {
     const deferred = clipboardWrites.pending.find((job) => job.ticket === ticket);
 
     if (deferred !== undefined) {
-        // Its write is already under way and cannot be cancelled: it will carry the newest copy still wanted instead of this one.
+        // Its write is already under way and cannot be cancelled: its text is refused when it comes, so nothing is written.
         clipboardWrites.pending = clipboardWrites.pending.filter((job) => job !== deferred);
         deferred.resolve("superseded");
 

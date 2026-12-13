@@ -149,6 +149,7 @@ const ReviewPanel = ({
     const emulated = !batched.supported || batched.degradation !== "none";
     const verdictLabels: Record<ReviewVerdict, string> = { approve: t`Approve`, comment: t`Comment`, request_changes: t`Request changes` };
 
+    const baseUnconfirmed = t`The base of this ${requestNoun} is not confirmed. Reload the page, then submit again. Your review is kept.`;
     const dirty = typed !== null;
     const summary = typed ?? stored?.body ?? "";
 
@@ -162,7 +163,6 @@ const ReviewPanel = ({
             chosenVerdict.current = next.verdict;
         }
 
-        const verdict = next.verdict ?? chosenVerdict.current ?? stored?.verdict ?? null;
         const calledUnder = { grant, userId };
         const run = async (): Promise<boolean> => {
             // The save names only the pull request, so it lands in whichever account's draft authenticates it: one that waited in the queue
@@ -172,6 +172,8 @@ const ReviewPanel = ({
                 return false;
             }
 
+            // A save that names no verdict keeps the one stored when it runs, not the one this render saw: a save queued ahead of it may have changed it.
+            const verdict = next.verdict ?? chosenVerdict.current ?? storedNow.current?.verdict ?? null;
             const outcome = await mutations.setReview.mutateAsync({ ...address, body: next.body, commitId: headSha, verdict });
 
             if (outcome.status === "ok") {
@@ -280,7 +282,7 @@ const ReviewPanel = ({
 
         // The page did not name the base commit: the server holds a post to the comparison the reviewer confirmed, and none was.
         if (baseSha === "") {
-            setFeedback({ kind: "error", text: t`The base of this ${requestNoun} is not confirmed. Reload the page, then submit again. Your review is kept.` });
+            setFeedback({ kind: "error", text: baseUnconfirmed });
 
             return;
         }
@@ -399,7 +401,8 @@ const ReviewPanel = ({
             )}
             {stale && (
                 <p className="text-muted-foreground text-xs" id={`${summaryId}-stale`} role="status">
-                    {t`Submitting waits for the latest state of this ${requestNoun}.`}
+                    {/* An unknown base commit is not a refresh in progress, and waiting would not change it: say what is wrong. */}
+                    {baseSha === "" ? baseUnconfirmed : t`Submitting waits for the latest state of this ${requestNoun}.`}
                 </p>
             )}
             <div className="flex flex-wrap items-center gap-2">
@@ -421,23 +424,41 @@ const ReviewPanel = ({
                                 const confirmedUnder = { grant, userId };
                                 const stillUnder = () => isSessionUnder(confirmedUnder.userId, confirmedUnder.grant);
 
-                                if (!stillUnder()) {
+                                if (confirmedUnder.userId === undefined || !stillUnder()) {
                                     return;
                                 }
 
-                                try {
-                                    // A summary or verdict still being saved would otherwise put the draft back after it is gone.
-                                    await savesOf(queueKey);
+                                const { userId: confirmedBy } = confirmedUnder;
 
-                                    // The wait may have outlasted the sign-in or the grant it began under.
-                                    if (!stillUnder()) {
+                                try {
+                                    // The deletion waits in the same queue as the saves, so a summary or verdict still being saved cannot put the draft
+                                    // back after it is gone, and a save asked for meanwhile runs after it instead of beside it.
+                                    const result: { outcome?: Awaited<ReturnType<typeof mutations.discard.mutateAsync>> } = {};
+
+                                    await queueSave(queueKey, async () => {
+                                        // The wait may have outlasted the sign-in or the grant it began under.
+                                        if (!stillUnder()) {
+                                            return false;
+                                        }
+
+                                        // The server refuses it if it resumes under another sign-in than the one that confirmed it.
+                                        result.outcome = await mutations.discard.mutateAsync({ ...address, confirmedBy });
+
+                                        if (result.outcome.status === "ok") {
+                                            // A save queued behind the deletion starts from nothing: the verdict of the draft just thrown away must not come back with it.
+                                            chosenVerdict.current = undefined;
+                                            storedNow.current = null;
+                                        }
+
+                                        return result.outcome.status === "ok";
+                                    });
+
+                                    if (result.outcome === undefined) {
                                         return;
                                     }
 
-                                    const outcome = await mutations.discard.mutateAsync(address);
-
-                                    if (outcome.status !== "ok") {
-                                        setFeedback({ kind: "error", text: messages.edit(outcome.status) });
+                                    if (result.outcome.status !== "ok") {
+                                        setFeedback({ kind: "error", text: messages.edit(result.outcome.status) });
 
                                         return;
                                     }

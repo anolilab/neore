@@ -479,6 +479,43 @@ describe("useCopyLink", () => {
         leaveOther();
     });
 
+    it("never gives an older copy the link of a newer view that closed: a write carries only its own link, or none when its view is gone", async () => {
+        const first = deferred();
+        const gate = deferred();
+        const written: string[] = [];
+        const writeText = vi.fn<(text: string) => Promise<void>>().mockImplementationOnce(async (text) => {
+            await first.promise;
+            written.push(text);
+        });
+        const write = vi.fn(async (items: { data: Record<string, Promise<Blob>> }[]) => {
+            const blob = await items[0]?.data["text/plain"];
+
+            // The browser takes its time after it has the text: the newer view closes in between.
+            await gate.promise;
+            written.push((await blob?.text()) ?? "");
+        });
+
+        vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write, writeText } });
+        render(<Control name="other" />);
+        fireEvent.click(screen.getByRole("button", { name: "other" }));
+
+        render(<Control name="older" />);
+        fireEvent.click(screen.getByRole("button", { name: "older" }));
+
+        const { unmount: closeNewer } = render(<Control name="newer" />);
+
+        fireEvent.click(screen.getByRole("button", { name: "newer" }));
+        first.resolve();
+        await settleAll();
+        // The older write has its text and waits on the browser; the newer view goes now.
+        closeNewer();
+        gate.resolve();
+        await settleAll();
+
+        expect(written).toEqual(["other", "older"]);
+    });
+
     it("keeps a later copy behind the write before it when a deferred write fails early, so the older write cannot land after the newer one", async () => {
         const first = deferred();
         const { state, write, writeText } = promisedClipboard(first, true);

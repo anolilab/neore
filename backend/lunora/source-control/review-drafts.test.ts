@@ -215,9 +215,18 @@ describe("a draft lives on the server", () => {
 
     it("discards a draft", async () => {
         await save(A);
-        await as(A).mutation(discardReviewDraft as never, PULL as never);
+        await as(A).mutation(discardReviewDraft as never, { ...PULL, confirmedBy: A } as never);
 
         expect(await read(A)).toBeNull();
+    });
+
+    it("deletes nothing when a discard confirmed by one account resumes under another", async () => {
+        await save(A);
+        await save(B);
+
+        expect(await as(B).mutation(discardReviewDraft as never, { ...PULL, confirmedBy: A } as never)).toEqual({ status: "account_changed" });
+        expect(await read(A)).not.toBeNull();
+        expect(await read(B)).not.toBeNull();
     });
 });
 
@@ -281,7 +290,7 @@ describe("submitting", () => {
         expect(second.posted).toEqual([]);
         // Edits wait too: the draft being posted must not change under it.
         expect(await save(A, { line: 99 })).toEqual({ status: "submitting" });
-        expect(await as(A).mutation(discardReviewDraft as never, PULL as never)).toEqual({ status: "submitting" });
+        expect(await as(A).mutation(discardReviewDraft as never, { ...PULL, confirmedBy: A } as never)).toEqual({ status: "submitting" });
 
         answered = true;
 

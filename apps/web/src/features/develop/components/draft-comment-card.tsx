@@ -34,7 +34,9 @@ const DraftCommentCard = ({
     const edit = useSyncExternalStore(subscribe, read, read);
     const [error, setError] = useState<string | null>(null);
     const editButton = useRef<HTMLButtonElement>(null);
-    // Cancelling ends the edit before the editor can hand its focus on, so the comment's own Edit button takes it once it is shown again.
+    const card = useRef<HTMLDivElement>(null);
+    // Cancelling ends the edit before the editor can hand its focus on, so the comment's own Edit button takes it once it is shown again (the card
+    // itself when a locked review shows no Edit button, so focus stays in the review).
     const refocusEdit = useRef(false);
     const editing = edit !== undefined;
 
@@ -44,11 +46,15 @@ const DraftCommentCard = ({
         }
 
         refocusEdit.current = false;
-        editButton.current?.focus();
+        (editButton.current ?? card.current)?.focus();
     }, [editing]);
 
     return (
-        <div className="bg-surface-panel text-foreground border-border sticky left-0 mx-3 my-2 max-w-3xl space-y-2 rounded-xl border border-dashed p-3 font-sans text-sm whitespace-normal">
+        <div
+            className="bg-surface-panel text-foreground border-border sticky left-0 mx-3 my-2 max-w-3xl space-y-2 rounded-xl border border-dashed p-3 font-sans text-sm whitespace-normal focus-visible:outline-2"
+            ref={card}
+            tabIndex={-1}
+        >
             <Badge variant="outline">{t`Pending: posted when you submit the review`}</Badge>
             {edit === undefined ? (
                 <>

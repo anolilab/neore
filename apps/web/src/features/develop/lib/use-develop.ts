@@ -842,7 +842,8 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
             if (
                 read !== undefined &&
                 (read.headSha !== headSha || read.baseBranch !== baseBranch || (baseSha !== "" && read.baseSha !== baseSha)) &&
-                !obsolete
+                !obsolete &&
+                !grantEnded()
             ) {
                 void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
             }

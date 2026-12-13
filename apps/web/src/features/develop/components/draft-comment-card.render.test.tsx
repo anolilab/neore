@@ -26,6 +26,20 @@ describe("DraftCommentCard", () => {
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit" }));
     });
 
+    it("keeps focus on the comment's card when the editor is cancelled and the review is locked, so no Edit button is there to take it", () => {
+        const { rerender } = render(<DraftCommentCard body="Looks odd" editKey="k3" locked={false} onDelete={async () => null} onEdit={async () => null} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+        screen.getByRole("button", { name: "Cancel" }).focus();
+        // Submitting locks the review while the editor is open.
+        rerender(<DraftCommentCard body="Looks odd" editKey="k3" locked onDelete={async () => null} onEdit={async () => null} />);
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+        expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+        // eslint-disable-next-line testing-library/no-node-access -- where focus is, is what is asserted
+        expect(document.activeElement).toBe(screen.getByText("Looks odd").parentElement);
+    });
+
     it("gives focus to the comment's Edit button when a save succeeds while Save holds focus", async () => {
         let finish: (failure: string | null) => void = () => {};
         const onEdit = () =>

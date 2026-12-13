@@ -863,6 +863,33 @@ describe("usePullRequestFiles", () => {
         },
     );
 
+    it("does not read the header again for a successful files page of another comparison that lands after the grant it was read under ended", async () => {
+        const late = deferred<unknown>();
+
+        getFiles.mockReset();
+        getFiles.mockReturnValueOnce(late.promise);
+
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { unmount } = renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+        unmount();
+        act(() => {
+            endDevelopGrant(["user"]);
+        });
+        invalidate.mockClear();
+
+        await act(async () => {
+            late.resolve({ ...page("old.ts"), comparison: { baseBranch: "main", baseSha: "s", headSha: "z".repeat(40) } });
+            await late.promise;
+            await Promise.resolve();
+        });
+
+        expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
+    });
+
     it("starts the commit list over, and appends nothing, when the commit set changes between page reads", async () => {
         getFiles.mockReset();
         getFiles

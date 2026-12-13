@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import ReviewPanel from "./review-panel";
 
 const HEAD_SHA = "a".repeat(40);
+const BASE_NOTE = /The base of this pull request is not confirmed/;
 
 const { account, discard, draftState, setReview, submit } = vi.hoisted(() => {
     return {
@@ -181,6 +182,28 @@ describe("ReviewPanel", () => {
         expect(alert.textContent).not.toContain("Check on GitHub");
         expect(submit).not.toHaveBeenCalled();
         expect(setReview).not.toHaveBeenCalled();
+    });
+
+    it("tells the reviewer the base is not confirmed, not that a refresh is under way, when the held Submit has no base commit to go on", () => {
+        render(
+            <ReviewPanel
+                address={{ number: 7, repository: "octo/hello" }}
+                baseBranch="main"
+                baseSha=""
+                capabilities={{ groups: [] } as never}
+                headSha={HEAD_SHA}
+                hostLabel="GitHub"
+                requestNoun="pull request"
+                stale
+            />,
+        );
+
+        const note = screen.getByText(BASE_NOTE);
+
+        expect(note.getAttribute("role")).toBe("status");
+        expect(note.textContent).toContain("The base of this pull request is not confirmed. Reload the page");
+        expect(note.textContent).not.toContain("Submitting waits");
+        expect(screen.getByRole("button", { name: "Submit review" }).getAttribute("aria-describedby")).toBe(note.id);
     });
 
     it("holds Submit review and posts nothing while the page it was written on is not confirmed current", async () => {
@@ -741,6 +764,124 @@ describe("ReviewPanel", () => {
         } finally {
             draftState.verdict = "comment";
         }
+    });
+
+    it("keeps the verdict stored when a summary-only save runs, not the one a reopened panel rendered with", async () => {
+        let answerVerdict: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const verdictSave = new Promise<{ status: string }>((resolve) => {
+            answerVerdict = resolve;
+        });
+
+        account.userId = "user";
+        setReview.mockReset();
+        setReview.mockImplementationOnce(async () => await verdictSave).mockResolvedValue({ status: "ok" });
+
+        try {
+            const { unmount: leaveFirst } = render(panelOf(31));
+
+            fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+            await waitFor(() => {
+                expect(setReview).toHaveBeenCalledTimes(1);
+            });
+            leaveFirst();
+
+            // The reopened panel still renders the old verdict and queues a blur save behind the verdict save.
+            const { rerender, unmount } = render(panelOf(31));
+
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: "Summary only" } });
+            fireEvent.blur(screen.getByRole("textbox"));
+
+            // The verdict reaches the live query before the queued save runs.
+            draftState.verdict = "approve";
+            rerender(panelOf(31));
+            await act(async () => {
+                answerVerdict({ status: "ok" });
+                await verdictSave;
+            });
+            await waitFor(() => {
+                expect(setReview).toHaveBeenCalledTimes(2);
+            });
+
+            expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Summary only", verdict: "approve" }));
+            unmount();
+        } finally {
+            draftState.verdict = "comment";
+        }
+    });
+
+    it("sends the account that confirmed the discard with the deletion", async () => {
+        account.userId = "user";
+        setReview.mockReset();
+        discard.mockClear();
+
+        const { unmount } = render(panelOf(33));
+
+        fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+        fireEvent.click(screen.getByRole("button", { name: "Discard the review" }));
+        await waitFor(() => {
+            expect(discard).toHaveBeenCalledTimes(1);
+        });
+
+        expect(discard).toHaveBeenCalledWith({ confirmedBy: "user", number: 33, repository: expect.any(String) });
+        unmount();
+    });
+
+    it("runs a discard in the save queue, so a save asked for while it waits runs after it and is not deleted by it", async () => {
+        let answerVerdict: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const verdictSave = new Promise<{ status: string }>((resolve) => {
+            answerVerdict = resolve;
+        });
+        let finishDiscard: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const discarding = new Promise<{ status: string }>((resolve) => {
+            finishDiscard = resolve;
+        });
+
+        account.userId = "user";
+        setReview.mockReset();
+        setReview.mockImplementationOnce(async () => await verdictSave).mockResolvedValue({ status: "ok" });
+        discard.mockReset();
+        discard.mockImplementationOnce(async () => await discarding);
+
+        const { unmount } = render(panelOf(32));
+
+        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(1);
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+        fireEvent.click(screen.getByRole("button", { name: "Discard the review" }));
+        // A summary is typed and saved while the discard waits.
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Written during the discard" } });
+        fireEvent.blur(screen.getByRole("textbox"));
+
+        await act(async () => {
+            answerVerdict({ status: "ok" });
+            await verdictSave;
+        });
+        await waitFor(() => {
+            expect(discard).toHaveBeenCalledTimes(1);
+        });
+
+        // The deletion is under way: the newer save is not sent beside it.
+        expect(setReview).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            finishDiscard({ status: "ok" });
+            await discarding;
+        });
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(2);
+        });
+
+        expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Written during the discard", verdict: null }));
+        unmount();
+        discard.mockReset();
+        discard.mockImplementation(async () => {
+            return { status: "ok" };
+        });
     });
 
     it("saves typed text with the verdict just chosen in this panel, even though the draft has not rendered it yet", async () => {

@@ -320,13 +320,22 @@ export const setDraftReview = authMutation
         return { commentId: null, revision: draft.revision + 1, status: "ok" as const };
     });
 
-/** Throws the whole draft away. Refused while a submit holds it. */
+/**
+ * Throws the whole draft away. Refused while a submit holds it. `confirmedBy` is the account that confirmed the discard: the draft is picked by
+ * whoever authenticates the call, so one that resumes under another sign-in deletes nothing.
+ */
 export const discardReviewDraft = authMutation
     .use(rateLimit("sourceControl/draft"))
-    .input({ number: v.number(), repository: v.string().max(MAX_LENGTH.short) })
-    .output(v.union(v.object({ status: v.literal("ok") }), v.object({ status: v.literal("submitting") })))
+    .input({ confirmedBy: v.string().max(MAX_LENGTH.id), number: v.number(), repository: v.string().max(MAX_LENGTH.short) })
+    .output(v.union(v.object({ status: v.literal("ok") }), v.object({ status: v.union(v.literal("submitting"), v.literal("account_changed")) })))
     .mutation(async ({ args, ctx }) => {
         requireAddress(args.number);
+
+        if (args.confirmedBy !== ctx.user.userId) {
+            ctx.log.event("source_control.discard_review_draft", { status: "account_changed" });
+
+            return { status: "account_changed" as const };
+        }
 
         const draft = await draftFor(ctx, ctx.user.userId, args.repository, args.number);
 
