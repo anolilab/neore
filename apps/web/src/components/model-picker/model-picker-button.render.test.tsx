@@ -23,7 +23,7 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 vi.mock("@neore/ai/models", () => {
-    return { enabledModelOf: (id: string) => (id.startsWith("txt/") ? { id } : undefined) };
+    return { enabledModelOf: (id: string) => (id.startsWith("txt/") ? { id } : undefined), resolveRetiredModelId: (id: string) => id };
 });
 vi.mock("@neore/ui/components/ai-elements/provider-icon", () => {
     return { ProviderIcon: () => null };

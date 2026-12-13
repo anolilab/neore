@@ -26,6 +26,7 @@ import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { findModelById } from "@/components/model-picker/utilities";
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { useUpdateUserSettings, useUserSettings } from "@/features/auth/hooks/use-user-settings";
@@ -85,9 +86,10 @@ export const ModelSelect = <Field extends string>({
 }: ModelSelectProps<Field>) => {
     const { t } = useLingui();
     const labelId = useId();
-    const selectedModel = models.find((m) => m.id === value);
+    // A saved retired id shows the model that now runs it, and is selected as that one.
+    const selectedModel = findModelById(models, value);
     const allModels = useFeatureFlaggedModels();
-    const systemDefaultModel = systemDefaultId ? allModels.find((m) => m.id === systemDefaultId) : undefined;
+    const systemDefaultModel = findModelById(allModels, systemDefaultId);
 
     const systemDefaultLabel = systemDefaultModel ? systemDefaultModel.name : (emptyLabel ?? t`System default`);
     // A list still being read offers nothing yet, whatever it holds so far.
@@ -95,7 +97,7 @@ export const ModelSelect = <Field extends string>({
     const emptyListLabel = loading === true ? t`Loading models…` : t`No models available`;
 
     const picker = (
-        <Select<string> disabled={disabled || empty} onValueChange={(v) => onChange(field, v)} value={value ?? null}>
+        <Select<string> disabled={disabled || empty} onValueChange={(v) => onChange(field, v)} value={selectedModel?.id ?? value ?? null}>
             <SelectTrigger aria-labelledby={labelId} className="w-48 shrink-0">
                 <SelectValue placeholder={empty ? emptyListLabel : systemDefaultLabel}>
                     {selectedModel && (
@@ -362,7 +364,8 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
                 {chosen.length > 0 && (
                     <ol aria-labelledby={labelId} className="space-y-1">
                         {chosen.map((id, index) => {
-                            const model = catalog.find((m) => m.id === id);
+                            // A saved retired id lists the model that now runs it, but stays the entry that is moved and removed.
+                            const model = findModelById(catalog, id);
                             const name = model?.name ?? id;
 
                             return (
@@ -377,7 +380,7 @@ export const BackupModelsSetting: FC<{ disabled?: boolean; models: GatewayModel[
                                             />
                                         )}
                                         <span className="truncate">{name}</span>
-                                        {availabilityKnown && !usable.has(id) && (
+                                        {availabilityKnown && !usable.has(model?.id ?? id) && (
                                             <span className="text-muted-foreground shrink-0 text-xs">{t`Unavailable`}</span>
                                         )}
                                     </span>
