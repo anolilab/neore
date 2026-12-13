@@ -692,6 +692,7 @@ for a schema table that is neither policed nor listed:
 | `skills_functions.deleteSkill` | mutation | authMutation + RL | skillStats, skills | skill access | ok |
 | `skills_functions.getAvailableSkillTools` | query | authQuery | — | static registry | ok |
 | `skills_functions.getEnabledSkillsMetadata` | query | authQuery | — | caller-scoped (ctx.user) | ok |
+| `skills_functions.getQueuedSkillSettings` | action | authAction + RL (library/read) | skills, userSkills, temporaryThreads (through `resolveSkillsForRun`) | caller-scoped (ctx.user): the user id and the active organization come from `ctx.user`, never from the client; the skill is resolved as the run resolves it, by the caller's own, installed or organization-shared skill access, narrowed by a bot only when the caller owns that bot; the unsaved test-drive draft is read only when its row belongs to the caller and has not expired; no user id returns nothing; returns only the model and search mode, never instructions or ids | ok — new |
 | `skills_functions.getSkill` | query | authQuery | skillStats, skills | skill access | **fixed** (low) — non-owners get no owner id, org id or source; `isOwner` discriminates |
 | `skills_functions.getSkillCount` | action | authAction | — | caller-scoped (ctx.user) | ok |
 | `skills_functions.getSkills` | action | authAction | — | caller-scoped (ctx.user) | ok |
