@@ -1392,6 +1392,38 @@ export const schema = defineSchema({
         .index("by_user_and_status", ["userId", "status"])
         .index("by_dataset_and_createdAt", ["datasetId", "createdAt"]),
 
+    // One queued Events webhook delivery (`public-api/event-webhook-deliveries.ts`): a matched log position (`kind` "event") or a
+    // gap ("gap"). `status` is "pending", "delivered" or "abandoned"; `webhookId` is stable across its attempts.
+    eventWebhookDeliveries: defineTable({
+        attempts: v.number(),
+        createdAt: v.number(),
+        eventId: v.string(),
+        firstAttemptAt: v.number(),
+        // The attempt in flight: a claim is refused until it lapses. Optional, so rows written before it read as none in flight.
+        inFlightUntil: v.optional(v.number()),
+        keyHash: v.string(),
+        kind: v.string(),
+        lastError: v.string(),
+        leaseUntil: v.number(),
+        name: v.string(),
+        nextAttemptAt: v.number(),
+        seq: v.number(),
+        status: v.string(),
+        // The lifetime of the subscription that queued the row (`subscriptionLifetime` there). A row whose lifetime no live
+        // subscription holds is an orphan: it is never claimed and is drained (`dispatchOn`).
+        subscriptionLifetime: v.string(),
+        timestamp: v.number(),
+        updatedAt: v.number(),
+        userId: v.string(),
+        webhookId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_status_nextAttemptAt", ["status", "nextAttemptAt"])
+        // Settled rows by when they settled, for the retention purge.
+        .index("by_status_updatedAt", ["status", "updatedAt"])
+        .index("by_userId_keyHash", ["userId", "keyHash"])
+        .index("by_userId_keyHash_lifetime_status_seq", ["userId", "keyHash", "subscriptionLifetime", "status", "seq"]),
+
     // The owner's approved callback hosts for Events webhooks (`auth/event-webhook-hosts.ts`). Written only from the owner's session.
     eventWebhookHosts: defineTable({
         createdAt: v.number(),
@@ -1414,6 +1446,10 @@ export const schema = defineSchema({
         principal: v.string(),
         scanSeq: v.number(),
         secretCiphertext: v.string(),
+        // A fresh random id for each lifetime of the subscription: set when a subscribe creates the row or renews an expired one, and
+        // kept by a refresh of a live one. Its queued deliveries carry it, so a re-subscribe under the same key never claims the old ones.
+        // Optional for the same reason: every subscribe that writes the row sets it, and the sweep neither scans nor sends a row that has none.
+        subscriptionLifetime: v.optional(v.string()),
         updatedAt: v.number(),
         url: v.string(),
         userId: v.string(),
@@ -1421,6 +1457,17 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId_keyHash", ["userId", "keyHash"])
         .index("by_expiresAt", ["expiresAt"]),
+
+    // The verification handshake's cache (SEP-3415): one row per (principal, callback URL), valid until `verifiedUntil`.
+    eventWebhookVerifications: defineTable({
+        createdAt: v.number(),
+        principal: v.string(),
+        url: v.string(),
+        userId: v.string(),
+        verifiedUntil: v.number(),
+    })
+        .shardBy("userId")
+        .index("by_userId_principal_url", ["userId", "principal", "url"]),
 
     /**
      * What a user sent through "Send feedback": a kind, their text, up to

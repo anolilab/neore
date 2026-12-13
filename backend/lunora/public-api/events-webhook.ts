@@ -3,15 +3,15 @@
  * key and its derived `id`, the `whsec_` secret rule, the TTL grant and the callback host rule. Pure, so the dispatcher, the
  * store and the tests share one definition.
  *
- * Spec compliance, part 2a: `events/subscribe` and `events/unsubscribe` (the key, the idempotent upsert, the refresh and the
- * TTL grant, expiry, the cursor and `truncated`, and the InvalidParams / NotFound / Forbidden / ResourceExhausted answers).
- * Not here yet, part 2b: the endpoint verification handshake, signed deliveries, `gap` and `terminated` envelopes, retries,
- * and `deliveryStatus`. Until 2b, no request leaves the Worker for a callback URL: a subscription is stored and waits.
+ * Spec compliance: `events/subscribe` and `events/unsubscribe` (the key, the idempotent upsert, the refresh and the TTL grant,
+ * expiry, the cursor and `truncated`, and the InvalidParams / NotFound / Forbidden / ResourceExhausted answers), the endpoint
+ * verification handshake, signed deliveries, `gap` and `terminated` envelopes, and bounded retries (part 2b).
+ * Not implemented: `deliveryStatus`, which the spec allows a server to omit.
  *
- * Residual DNS-rebinding window (also in the PR body): the callback host is resolved at subscribe time (`events-webhook-address.ts`),
- * which is an early refusal only. A delivery (part 2b, #917) connects to the address it checks at connect time (`lib/egress.ts`),
- * so no delivery connects to the subscribe-time answer. `postCheckedHttps` reads no reply, so the verification's echoed challenge
- * needs the reply read, which part 2b's request function does.
+ * Address checks: every callback POST goes through `requestCheckedHttps` (`lib/egress.ts`), which resolves the host name, refuses
+ * any private or reserved answer, and then connects by host name. The runtime resolves the name again, so a name that changes
+ * its answer between the check and the connect is not caught. The subscribe-time check in `events-webhook-address.ts` and the
+ * connect-time check are both early refusals.
  */
 import { base64ToBytes, bytesToBase64, sha256Hex } from "../lib/crypto";
 import { type EventArguments, findEvent, parseEventArguments } from "./events-catalog";
