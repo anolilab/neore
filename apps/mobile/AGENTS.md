@@ -43,7 +43,7 @@
     says which). An item leaves only when the start answers or the person discards it; it outlives the screen (in memory:
     a relaunch clears it). The reason is on the item only, not repeated in the red notice. The list is height-bounded and
     scrolls, so the message box stays in view. An item being resent is marked in the shared store (`setResending`), so its
-    Discard and Resend are off in every screen until it settles. A new chat's items follow it to its thread id (`move`).
+    Discard and Resend are off in every screen until it settles. An unsaved chat has its own key until the server gives it a thread id (two new chats never share items); its items then follow it there (`move`).
     A send stopped before any try went out says so, not "may have been sent". A chat the server refuses forgets its
     items (`forget`), and a send settling after the refusal gives none back. An item shows three lines of its text and opens all of it in a read-only, scrolling view (`View full message`).
   - A send stopped before its first try sends nothing; sign-out ends the mint epoch before its first await (`runSignOut`).

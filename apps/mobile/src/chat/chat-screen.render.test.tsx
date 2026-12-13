@@ -497,7 +497,7 @@ describe("the chat screen's composer", () => {
         expect(buttonNamed("Resend")?.disabled).toBe(false);
     });
 
-    it("resends a prompt that moved to the thread another send made under its own id and target, so the server answers it as the first send", async () => {
+    it("resends a refused prompt that moved to the thread another send made under its own id, to the chat it now sits in", async () => {
         harness.routeThreadId = "new";
         act(() => {
             mounted.root?.render(createElement(ChatScreen));
@@ -530,7 +530,8 @@ describe("the chat screen's composer", () => {
 
         expect(harness.startedIds[2]).toBe(harness.startedIds[0]);
         expect(harness.startedTargets[0]).toBeUndefined();
-        expect(harness.startedTargets[2]).toBeUndefined();
+        // It was refused, so it never reached the server: it goes to the chat it moved into.
+        expect(harness.startedTargets[2]).toBe("t1");
         await vi.waitFor(() => {
             expect(returnedPrompts.list("t1")).toStrictEqual([]);
         });
@@ -570,15 +571,16 @@ describe("the chat screen's composer", () => {
         act(() => {
             mounted.root?.render(createElement(ChatScreen));
         });
-        act(() => {
-            returnedPrompts.add("new", { clientMessageId: "lost-id", mayHaveBeenSent: true, prompt: "Lost answer", reason: "x" });
-        });
+        await sendAndRefuse("Lost answer");
+
+        harness.startedIds.length = 0;
+        harness.holdStart = false;
 
         await act(async () => {
             buttonNamed("Resend")?.click();
         });
         await vi.waitFor(() => {
-            expect(returnedPrompts.list("new")).toStrictEqual([]);
+            expect(buttonNamed("Resend")).toBeUndefined();
         });
 
         expect(harness.startedIds).toHaveLength(0);
@@ -603,6 +605,30 @@ describe("the chat screen's composer", () => {
 
         expect(harness.startedIds).toHaveLength(1);
         expect(messageBox().value).toBe("Go on");
+    });
+
+    it("keeps two unsaved chats' returned prompts apart: each shows only its own", async () => {
+        harness.routeThreadId = "new";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await sendAndRefuse("First chat's prompt");
+
+        // Leave that new chat and open another one.
+        act(() => {
+            mounted.root?.unmount();
+        });
+        mounted.root = createRoot(mounted.container as HTMLElement);
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+
+        expect(mounted.container?.textContent).not.toContain("First chat's prompt");
+
+        await sendAndRefuse("Second chat's prompt");
+
+        expect(mounted.container?.textContent).toContain("Second chat's prompt");
+        expect(mounted.container?.textContent).not.toContain("First chat's prompt");
     });
 
     it("never sends typed text under an earlier send's id in a new chat: only the item's own Resend does", async () => {

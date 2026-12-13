@@ -44,6 +44,8 @@ const state = vi.hoisted(() => {
         goalFails: false,
         /** The ids of every prompt the no-id path saved from the HTTP action. */
         legacySaves: 0,
+        /** The thread this id names is locked just before its stream is made: a lock that lands after the send's gate. */
+        lockBeforeStream: undefined as string | undefined,
         /** The next save of a prompt (into a thread, or with a new chat) fails, once: after the charge, before anything is saved. */
         saveFails: false,
         /** The references the HTTP scheduler was handed. */
@@ -239,6 +241,13 @@ const HANDLERS: Record<string, (args: any) => Promise<unknown>> = {
             state.streamFails = false;
 
             throw new Error("the stream could not be made");
+        }
+
+        if (state.lockBeforeStream !== undefined) {
+            const locked = state.lockBeforeStream;
+
+            state.lockBeforeStream = undefined;
+            await run(async (ctx) => await ctx.db.patch("threads", locked, { lockedAt: Date.now() }));
         }
 
         return await run(async (ctx) => await (createStreamWithMessage as any).handler(withoutNestedMutations(ctx), args));
@@ -929,6 +938,54 @@ describe("/chat/start with clientMessageId", () => {
         await run(async (ctx) => await ctx.db.patch("threads", found.threadId, { lockedAt: Date.now() }));
         expect(await lookup("lost-answer")).toStrictEqual({ outcome: "locked", threadId: found.threadId });
         expect(await lookup("never-sent")).toStrictEqual({ outcome: "none" });
+    });
+
+    it("answers 403 when a lock lands after the send's gate and its stream is refused, whatever the error carries", async () => {
+        state.lockBeforeStream = threadId;
+
+        const response = await send({ clientMessageId: "late-lock", threadId });
+
+        expect(response.status).toBe(403);
+        expect(await countRows("persistentStreams")).toBe(0);
+    });
+
+    it("leaves a deleted chat's tombstone alone when a late send gives its claim back, and a resend still creates nothing", async () => {
+        const created = await send({ clientMessageId: "tomb" });
+        const row = async () =>
+            await run(async (ctx) => (await ctx.db.query("idempotencyClaims").collect()).find((claim: { key: string }) => claim.key === `${OWNER}:tomb`));
+        const fence = { claimedAt: (await row()).claimedAt, key: `${OWNER}:tomb` };
+
+        await run(async (ctx) => await ctx.runMutation(deleteAllForThreadIdAsync, { threadId: created.json.threadId }));
+
+        // A late send that still holds the fence it was handed gives it back.
+        await run(async (ctx) => await ctx.runMutation(releaseChatStart, { claim: fence }));
+
+        expect(await row()).toBeDefined();
+
+        const threadsBefore = await countRows("threads");
+
+        expect((await send({ clientMessageId: "tomb" })).status).toBe(404);
+        expect(await countRows("threads")).toBe(threadsBefore);
+    });
+
+    it("keeps a collaborator's saved claim for the day, not the year: it sits on the owner's shard, out of reach of their erasure", async () => {
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId: "collaborator" }),
+        );
+
+        const savedAt = Date.now();
+        const own = await send({ clientMessageId: "own-year", threadId });
+
+        state.userId = "collaborator";
+
+        const theirs = await send({ clientMessageId: "their-day", threadId });
+        const expiry = async (key: string) =>
+            await run(async (ctx) => (await ctx.db.query("idempotencyClaims").collect()).find((claim: { key: string }) => claim.key === key)?.expiresAt);
+
+        expect([own.status, theirs.status]).toStrictEqual([200, 200]);
+        expect(await expiry(`${OWNER}:own-year`)).toBeGreaterThan(savedAt + CHAT_START_CLAIM_TTL_MS * 2);
+        expect(await expiry("collaborator:their-day")).toBeLessThanOrEqual(savedAt + CHAT_START_CLAIM_TTL_MS + 1000);
     });
 
     it("answers a late resend of a saved send with no stream when its stream row is gone, so the client reads the saved reply", async () => {

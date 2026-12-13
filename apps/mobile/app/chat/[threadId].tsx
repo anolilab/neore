@@ -81,6 +81,17 @@ const rowKey = (row: Row): string => row.id;
 
 const NEW_THREAD = "new";
 
+/** Each unsaved chat gets its own returned-prompt key, so two new chats never share one; it lasts until the server gives the chat its thread id. */
+const nextUnsavedChat = ((): () => string => {
+    let count = 0;
+
+    return () => {
+        count += 1;
+
+        return `${NEW_THREAD}:${String(count)}`;
+    };
+})();
+
 /** A new chat's screen moves to the chat its start opened, unless the send was stopped meanwhile (sign-out, leaving, a refusal). */
 const shouldMoveRoute = (routeThreadId: string, startedThreadId: string, signal: AbortSignal): boolean => routeThreadId !== startedThreadId && !signal.aborted;
 const RESENT_ELSEWHERE_MESSAGE = "The message was sent to the chat it first reached. Open it from your chats to see the reply.";
@@ -237,7 +248,8 @@ const Chat = () => {
     const [sending, setSending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     // The chat's prompts that did not go through, kept on the device until resent or discarded (`returned-prompts.ts`).
-    const chatKey = threadId ?? NEW_THREAD;
+    const [unsavedChatKey] = useState(nextUnsavedChat);
+    const chatKey = threadId ?? unsavedChatKey;
     const returned = useReturnedPrompts(returnedPrompts, chatKey);
     const resending = useResendingPrompts(returnedPrompts);
     const listRef = useRef<LegendListRef>(null);
@@ -658,7 +670,7 @@ const Chat = () => {
     }) => {
         // A new chat's other returned prompts follow it to its thread, before the screen reads that thread's list.
         if (threadId === undefined) {
-            returnedPrompts.move(NEW_THREAD, started.threadId);
+            returnedPrompts.move(unsavedChatKey, started.threadId);
         }
 
         setThreadId(started.threadId);
@@ -685,6 +697,8 @@ const Chat = () => {
             return false;
         }
 
+        // When the lookup began: a refusal it reports is ordered against reads of the chat from here, not from when it lands.
+        const lookedUpAt = Date.now();
         const saved = await withCatch(
             async () => await findSavedStart(getClient(), item.clientMessageId as string),
             () => undefined,
@@ -700,9 +714,10 @@ const Chat = () => {
             return false;
         }
 
-        returnedPrompts.forget(saved.threadId);
+        returnedPrompts.forget(saved.threadId, lookedUpAt);
 
-        return true;
+        // A chat read successfully since the lookup began is open: the stale refusal stops nothing.
+        return returnedPrompts.isRefused(saved.threadId);
     };
 
     // Sends the composer's prompt, or resends a returned prompt (`from`), which leaves the composer as it is.

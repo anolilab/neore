@@ -1868,6 +1868,23 @@ const runChatStartOnShard = async (
                 goalId = started.goalId;
             }
 
+            const startRefusalByGate = async (): Promise<Response | undefined> => {
+                const gate = await context
+                    .runQuery(internal.chat.functions.gateThreadAction, {
+                        level: "write",
+                        threadId: threadId as Id<"threads">,
+                        unlockProof: body.unlockProof,
+                        userId,
+                    })
+                    .catch(() => undefined);
+
+                if (gate?.outcome === "locked") {
+                    return threadLockedResponse();
+                }
+
+                return gate?.outcome === "denied" ? Response.json({ code: THREAD_NOT_FOUND_CODE, error: "Thread not found" }, { status: 404 }) : undefined;
+            };
+
             try {
                 streamId = await context.runMutation(internal.chat.streaming.createStreamWithMessage, {
                     ...(goalId && { goalId }),
@@ -1880,7 +1897,8 @@ const runChatStartOnShard = async (
                 });
             } catch (error) {
                 // A lock or a revoked share that landed after the send's gate passed: the stream's own check refused it.
-                const refusal = startRefusalOf(error);
+                // The worker may rebuild the error without its `data`, so the code is not the only way to know: the chat's own gate says.
+                const refusal = startRefusalOf(error) ?? (await startRefusalByGate());
 
                 if (refusal !== undefined) {
                     await releaseStartClaim();

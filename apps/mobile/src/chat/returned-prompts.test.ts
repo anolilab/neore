@@ -149,9 +149,23 @@ describe(createReturnedPrompts, () => {
 
         expect(store.list("new").map((item) => item.prompt)).toStrictEqual(["unlinked"]);
 
+        // A refused destination takes nothing, and nothing is dropped for it.
         store.move("new", "t7");
         expect(store.list("t7")).toStrictEqual([]);
-        expect(store.list("new")).toStrictEqual([]);
+        expect(store.list("new").map((item) => item.prompt)).toStrictEqual(["unlinked"]);
+    });
+
+    it("sends an item that never reached the server to the chat it moved into, and keeps a maybe-saved one's own target", () => {
+        const store = createReturnedPrompts();
+
+        store.add("new", { clientMessageId: "a", prompt: "never sent", reason: "x" });
+        store.add("new", { clientMessageId: "b", mayHaveBeenSent: true, prompt: "maybe saved", reason: "x" });
+        store.move("new", "t1");
+
+        expect(store.list("t1").map((item) => [item.prompt, item.threadId])).toStrictEqual([
+            ["never sent", "t1"],
+            ["maybe saved", undefined],
+        ]);
     });
 
     it("forgets one chat's items and leaves the others", () => {

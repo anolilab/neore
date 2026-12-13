@@ -370,7 +370,7 @@ export const tombstoneStartClaimsOfThread = async (ctx: Pick<MutationCtx, "db">,
 
             await patchRow(ctx.db, "idempotencyClaims", row, {
                 result: JSON.stringify({ fingerprint: record?.fingerprint ?? "", gone: true } satisfies StartRecord),
-                threadId: null,
+                threadId: undefined,
             });
         }),
     );
@@ -415,7 +415,8 @@ export const releaseChatStart = internalMutation
     .mutation(async ({ args: { claim }, ctx }) => {
         const existing = await claimRow(ctx, CHAT_START_SCOPE, claim.key);
 
-        if (existing?.claimedAt === claim.claimedAt && !isSaved(recordOf(existing.result))) {
+        // A "gone" record is the deletion's tombstone, not a claim to give back: a late refusal must not undo it.
+        if (existing?.claimedAt === claim.claimedAt && !isSaved(recordOf(existing.result)) && recordOf(existing.result)?.gone !== true) {
             await ctx.db.delete("idempotencyClaims", existing._id);
         }
 
@@ -427,7 +428,8 @@ const heldClaim = async (ctx: Pick<MutationCtx, "db">, claim: StartClaim) => {
     const existing = await claimRow(ctx, CHAT_START_SCOPE, claim.key);
     const record = recordOf(existing?.result);
 
-    if (!existing || !record || existing.claimedAt !== claim.claimedAt) {
+    // A "gone" record (its chat was deleted) holds nothing: no late save, goal or stream may write under it.
+    if (!existing || !record || record.gone === true || existing.claimedAt !== claim.claimedAt) {
         throw new LunoraError("CONFLICT", "This message was already sent.");
     }
 
@@ -450,9 +452,13 @@ export const recordStartSaved = async (
     saved: { messageId: string; model: string; newThread?: boolean; threadId: string },
 ): Promise<void> => {
     const { existing, record } = await heldClaim(ctx, claim);
+    // The year is for the thread owner's own sends: their account erasure and the chat's deletion reach the claim on their shard. A
+    // collaborator's claim sits on the owner's shard, out of reach of their erasure, so it keeps the one day.
+    const thread = await ctx.db.get("threads", saved.threadId as Id<"threads">);
+    const keepsAYear = thread !== null && thread.userId === existing.userId;
 
     await patchRow(ctx.db, "idempotencyClaims", existing, {
-        expiresAt: Math.max(existing.expiresAt, Date.now() + CHAT_START_SAVED_TTL_MS),
+        expiresAt: keepsAYear ? Math.max(existing.expiresAt, Date.now() + CHAT_START_SAVED_TTL_MS) : existing.expiresAt,
         result: JSON.stringify({ ...record, ...saved } satisfies StartRecord),
         // Indexed by chat, so deleting the chat for good takes its saved ids with it (`purgeClaimsOfThread`).
         threadId: saved.threadId,

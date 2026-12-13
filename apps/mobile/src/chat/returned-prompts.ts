@@ -62,6 +62,15 @@ export interface ReturnedPrompts {
 
 const NONE: ReadonlyArray<ReturnedPrompt> = [];
 
+/** An item that may have been saved keeps the target of its first request; any other goes to the chat it now sits in. */
+const retargeted = (item: ReturnedPrompt, chat: string): ReturnedPrompt => {
+    if (item.mayHaveBeenSent === true) {
+        return item;
+    }
+
+    return { ...item, threadId: chat };
+};
+
 /**
  * The app's returned prompts, per chat key. They live outside any screen, so a prompt whose send failed while its chat was
  * left is still there when the chat is opened again. They do not outlive the app: nothing is written to storage.
@@ -150,15 +159,15 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
                 return;
             }
 
-            // A destination the server refused takes nothing: the items are dropped, not shown there.
+            // A destination the server refused takes nothing, and nothing is dropped for it: the items stay where they are.
             if (refused.has(to)) {
-                replace(from, []);
-
                 return;
             }
 
             chats.delete(from);
-            replace(to, [...itemsOf(to), ...items]);
+            // An item that never reached the server (or was refused) is sent to the chat it now sits in; one that may have been saved
+            // keeps the target of its first request, so a retry matches the server's record.
+            replace(to, [...itemsOf(to), ...items.map((item) => retargeted(item, to))]);
         },
         remove: (id) => {
             const chat = chatOf(id);
