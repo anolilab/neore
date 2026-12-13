@@ -11,7 +11,10 @@ export const RETURN_TO_HEADER = "x-return-to";
 const MAX_RETURN_TO_LENGTH = 2048;
 // A control character, which a path never holds.
 // eslint-disable-next-line no-control-regex
-const CONTROL_CHARACTER = /[\u{0}-\u{1F}\u{7F}]/u;
+const CONTROL_CHARACTER = /[\u{0}-\u{1F}\u{7F}-\u{9F}]/u;
+// better-auth refuses a path holding an encoded `/` or `\`, so a link carrying one could never be followed.
+const ENCODED_PATH_SEPARATOR = /%2f|%5c/iu;
+const QUERY_OR_FRAGMENT = /[?#]/u;
 const LOCAL_ORIGIN = "https://local.invalid";
 
 /** `value` when it is a path on this origin (`/chat/…`, not `//host`, `/\host` or an address), else `undefined`. */
@@ -24,6 +27,12 @@ export const parseReturnTo = (value: string | null | undefined): string | undefi
         value.includes("\\") ||
         CONTROL_CHARACTER.test(value)
     ) {
+        return undefined;
+    }
+
+    const pathEnd = value.search(QUERY_OR_FRAGMENT);
+
+    if (ENCODED_PATH_SEPARATOR.test(pathEnd === -1 ? value : value.slice(0, pathEnd))) {
         return undefined;
     }
 

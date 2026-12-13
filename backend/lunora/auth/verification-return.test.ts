@@ -8,14 +8,25 @@ describe(parseReturnTo, () => {
     it("takes a path on this origin, with its query and anchor", () => {
         expect(parseReturnTo("/chat")).toBe("/chat");
         expect(parseReturnTo("/chat/thread-7?model=x#message-1:2")).toBe("/chat/thread-7?model=x#message-1:2");
+        // An encoded slash in the query or anchor is no path separator.
+        expect(parseReturnTo("/chat?next=%2Fa#x%2Fy")).toBe("/chat?next=%2Fa#x%2Fy");
     });
 
-    it.each([undefined, null, "", "chat", "//evil.test", String.raw`/\evil.test`, "https://evil.test/chat", "/chat\nx", `/${"a".repeat(2100)}`])(
-        "refuses %j",
-        (value) => {
-            expect(parseReturnTo(value)).toBeUndefined();
-        },
-    );
+    it.each([
+        undefined,
+        null,
+        "",
+        "chat",
+        "//evil.test",
+        String.raw`/\evil.test`,
+        "https://evil.test/chat",
+        "/chat\nx",
+        "/chat%2F..%2Fadmin",
+        "/chat%5Cx",
+        `/${"a".repeat(2100)}`,
+    ])("refuses %j", (value) => {
+        expect(parseReturnTo(value)).toBeUndefined();
+    });
 });
 
 describe(withVerificationReturn, () => {
