@@ -2401,10 +2401,6 @@ msgstr "毎朝、完了したこと、実行中のこと、対応が必要なこ
 msgid "A skill is a reusable set of instructions you can run with a slash command."
 msgstr "スキルとは、スラッシュコマンドで実行できる再利用可能な指示のセットです。"
 
-#: src/features/chat/thread/queue-chip-options.tsx
-msgid "A skill may set this message's model and search mode."
-msgstr "スキルがこのメッセージのモデルと検索モードを設定する場合があります。"
-
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "開始できないスロット（実行中、レビュー待ち、ブロック中）はタスク上に表示され、後から実行されることはありません。"
@@ -6931,6 +6927,10 @@ msgstr "コードを確認しています…"
 #: src/features/chat/host/host-composer.tsx
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "今送信するメッセージが返信を中断するか、その後ろで待つかを確認しています。"
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Checking which settings this skill sets."
+msgstr "このスキルが設定する項目を確認しています。"
 
 #: src/features/settings/components/chat/mcp/status-indicator.tsx
 msgid "Checking..."
@@ -37433,6 +37433,18 @@ msgstr "このサインインリンクは不完全です。拡張機能からも
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "This skill is no longer available."
 msgstr "このスキルは利用できなくなりました。"
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model and search mode."
+msgstr "このスキルがモデルと検索モードを設定します。"
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model."
+msgstr "このスキルがモデルを設定します。"
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the search mode."
+msgstr "このスキルが検索モードを設定します。"
 
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 msgid "This slug is already taken"

@@ -22,9 +22,7 @@ import { showError } from "@/lib/toast";
 
 import ComposerSearchMode from "./composer-search-mode";
 import useQueuedModelChoice from "./use-queued-model-choice";
-
-/** A message that starts with `/name` may invoke a skill, which runs on the model and search mode it names (`chat/execute.ts`) whatever was picked here. */
-const SKILL_COMMAND = /^\s*\/[\w-]+(?:\s|$)/;
+import useQueuedSkillControls from "./use-queued-skill-controls";
 
 interface QueueChipOptionsProps extends QueuedOverrides {
     /** The text being edited: a skill it invokes takes over the model and search mode. */
@@ -38,22 +36,26 @@ const QueueChipOptions: FC<QueueChipOptionsProps> = ({ draft, model, onChange, s
     const { model: chatModel } = useChatThread();
     const composerSearchMode = useModelStore(selectSearchMode);
     const canChooseModel = useQueuedModelChoice();
+    // An invoked skill runs on its own preferred model and search mode, whatever was picked here (`chat/execute.ts`).
+    const skill = useQueuedSkillControls(draft);
 
     if (!canChooseModel) {
         return null;
     }
 
-    if (SKILL_COMMAND.test(draft)) {
-        return <span className="text-muted-foreground text-[11px]">{t`A skill may set this message's model and search mode.`}</span>;
-    }
-
     // A model that cannot call tools gets none of a search mode's tools, so Chat is the only mode it can run.
     const withoutTools = staticUnsupportedModels.has(model ?? chatModel);
+    const skillNotice = skill.known
+        ? (skill.model && skill.searchMode && t`This skill sets the model and search mode.`) ||
+          (skill.model && t`This skill sets the model.`) ||
+          t`This skill sets the search mode.`
+        : t`Checking which settings this skill sets.`;
 
     return (
         <div className="flex shrink-0 items-center gap-1">
             <ModelPickerButton
                 className="hover:bg-surface-row-hover text-foreground h-6 max-w-[160px] rounded-lg bg-transparent"
+                disabled={skill.model}
                 modelId={model ?? chatModel}
                 onSelect={(picked) => {
                     // A queued message is a text turn: the composer's mode is not this message's to change.
@@ -71,12 +73,17 @@ const QueueChipOptions: FC<QueueChipOptionsProps> = ({ draft, model, onChange, s
                 variant="ghost"
             />
             <ComposerSearchMode
-                disabled={withoutTools}
+                disabled={withoutTools || skill.searchMode}
                 mode={withoutTools ? "chat" : (searchMode ?? composerSearchMode)}
                 onModeChange={(picked) => {
                     onChange({ model, searchMode: picked });
                 }}
             />
+            {(skill.model || skill.searchMode) && (
+                <span className="text-muted-foreground text-[11px]" role="note">
+                    {skillNotice}
+                </span>
+            )}
             {(model !== undefined || searchMode !== undefined) && (
                 <Button
                     aria-label={t`Follow the chat's model and the composer's search mode`}

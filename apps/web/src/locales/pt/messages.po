@@ -2401,10 +2401,6 @@ msgstr "Um breve resumo toda manhã do que terminou, do que está em execução 
 msgid "A skill is a reusable set of instructions you can run with a slash command."
 msgstr "Uma habilidade é um conjunto reutilizável de instruções que você pode executar com um comando de barra."
 
-#: src/features/chat/thread/queue-chip-options.tsx
-msgid "A skill may set this message's model and search mode."
-msgstr "Uma habilidade pode definir o modelo e o modo de busca desta mensagem."
-
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "Um slot que não pode começar (ainda em execução, aguardando revisão, bloqueado) aparece na tarefa e não é executado depois."
@@ -6931,6 +6927,10 @@ msgstr "Verificando o código…"
 #: src/features/chat/host/host-composer.tsx
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "Verificando se uma mensagem enviada agora interrompe a resposta ou aguarda depois dela."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Checking which settings this skill sets."
+msgstr "Verificando quais configurações esta habilidade define."
 
 #: src/features/settings/components/chat/mcp/status-indicator.tsx
 msgid "Checking..."
@@ -37433,6 +37433,18 @@ msgstr "Este link de login está incompleto. Inicie o login novamente pela exten
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "This skill is no longer available."
 msgstr "Esta habilidade não está mais disponível."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model and search mode."
+msgstr "Esta habilidade define o modelo e o modo de busca."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model."
+msgstr "Esta habilidade define o modelo."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the search mode."
+msgstr "Esta habilidade define o modo de busca."
 
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 msgid "This slug is already taken"

@@ -10,7 +10,7 @@ import QueueChipOptions from "./queue-chip-options";
 const FOLLOW_THE_CHAT = /Follow the chat/;
 
 const state = vi.hoisted(() => {
-    return { allowed: true, model: "chat/model" };
+    return { allowed: true, model: "chat/model", skill: { known: true, model: false, searchMode: false, skill: false } };
 });
 const toast = vi.hoisted(() => {
     return { showError: vi.fn() };
@@ -38,6 +38,10 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
     };
 });
 // Who may carry a pick is `use-queued-model-choice.test.tsx`'s matrix; the chip only hides itself when it says no.
+// Which settings a skill sets is read from the person's skills (`use-queued-skill-controls`); here it is what the test says.
+vi.mock("./use-queued-skill-controls", () => {
+    return { default: () => state.skill };
+});
 vi.mock("./use-queued-model-choice", () => {
     return { default: () => state.allowed };
 });
@@ -58,9 +62,20 @@ const picks = (values: string[], onPick: (value: string) => void) =>
 
 vi.mock("@/components/model-picker", () => {
     return {
-        ModelPickerButton: ({ modelId, onSelect, singleOnly }: { modelId?: string; onSelect?: (id: string) => void; singleOnly?: boolean }) => (
+        ModelPickerButton: ({
+            disabled,
+            modelId,
+            onSelect,
+            singleOnly,
+        }: {
+            disabled?: boolean;
+            modelId?: string;
+            onSelect?: (id: string) => void;
+            singleOnly?: boolean;
+        }) => (
             <div>
                 <span data-testid="model">{modelId}</span>
+                <span data-testid="model-disabled">{String(disabled === true)}</span>
                 <span data-testid="single-only">{String(singleOnly)}</span>
                 {picks(["other/model", "image/model", "chat/model", "no-tools/model"], (id) => onSelect?.(id))}
             </div>
@@ -80,7 +95,7 @@ vi.mock("./composer-search-mode", () => {
 });
 
 beforeEach(() => {
-    Object.assign(state, { allowed: true, model: "chat/model" });
+    Object.assign(state, { allowed: true, model: "chat/model", skill: { known: true, model: false, searchMode: false, skill: false } });
     toast.showError.mockReset();
     useModelStore.getState().setSearchMode("chat");
 });
@@ -173,11 +188,39 @@ describe("a queued message's model and search mode controls", () => {
         expect(screen.getByTestId("mode-disabled").textContent).toBe("true");
     });
 
-    it("says a skill may set the model and search mode, instead of offering them, for a message that invokes one", () => {
-        render(<QueueChipOptions draft="/summarize the thread" onChange={vi.fn()} />);
+    it("disables only what the message's skill sets, and says so: its model, its search mode, or both", () => {
+        const { rerender } = render(<QueueChipOptions draft="/review the diff" onChange={vi.fn()} />);
 
-        expect(screen.queryByTestId("model")).toBeNull();
-        expect(screen.getByText("A skill may set this message's model and search mode.")).toBeTruthy();
+        expect(screen.queryByRole("note")).toBeNull();
+
+        state.skill = { known: true, model: true, searchMode: false, skill: true };
+        rerender(<QueueChipOptions draft="/review the diff" onChange={vi.fn()} />);
+
+        expect(screen.getByRole("note").textContent).toBe("This skill sets the model.");
+        expect(screen.getByTestId("model-disabled").textContent).toBe("true");
+        expect(screen.getByTestId("mode-disabled").textContent).toBe("false");
+
+        state.skill = { known: true, model: false, searchMode: true, skill: true };
+        rerender(<QueueChipOptions draft="/review the diff" onChange={vi.fn()} />);
+
+        expect(screen.getByRole("note").textContent).toBe("This skill sets the search mode.");
+        expect(screen.getByTestId("model-disabled").textContent).toBe("false");
+        expect(screen.getByTestId("mode-disabled").textContent).toBe("true");
+
+        state.skill = { known: true, model: true, searchMode: true, skill: true };
+        rerender(<QueueChipOptions draft="/review the diff" onChange={vi.fn()} />);
+
+        expect(screen.getByRole("note").textContent).toBe("This skill sets the model and search mode.");
+    });
+
+    it("holds both picks back while the skill's settings are not known yet", () => {
+        state.skill = { known: false, model: true, searchMode: true, skill: true };
+
+        render(<QueueChipOptions draft="/review the diff" onChange={vi.fn()} />);
+
+        expect(screen.getByRole("note").textContent).toBe("Checking which settings this skill sets.");
+        expect(screen.getByTestId("model-disabled").textContent).toBe("true");
+        expect(screen.getByTestId("mode-disabled").textContent).toBe("true");
     });
 
     it("offers nothing in a chat that may not carry a pick", () => {

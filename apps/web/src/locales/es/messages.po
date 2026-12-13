@@ -2401,10 +2401,6 @@ msgstr "Un breve resumen cada mañana de lo que terminó, lo que está en curso 
 msgid "A skill is a reusable set of instructions you can run with a slash command."
 msgstr "Una habilidad es un conjunto reutilizable de instrucciones que puedes ejecutar con un comando de barra."
 
-#: src/features/chat/thread/queue-chip-options.tsx
-msgid "A skill may set this message's model and search mode."
-msgstr "Una habilidad puede definir el modelo y el modo de búsqueda de este mensaje."
-
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "Una ranura que no puede iniciarse (sigue en marcha, espera revisión o está bloqueada) se muestra en la tarea y no se ejecuta después."
@@ -6931,6 +6927,10 @@ msgstr "Comprobando el código…"
 #: src/features/chat/host/host-composer.tsx
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "Comprobando si un mensaje enviado ahora interrumpe la respuesta o espera detrás de ella."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Checking which settings this skill sets."
+msgstr "Comprobando qué ajustes define esta habilidad."
 
 #: src/features/settings/components/chat/mcp/status-indicator.tsx
 msgid "Checking..."
@@ -37433,6 +37433,18 @@ msgstr "Este enlace de inicio de sesión está incompleto. Vuelve a iniciar sesi
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "This skill is no longer available."
 msgstr "Esta habilidad ya no está disponible."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model and search mode."
+msgstr "Esta habilidad define el modelo y el modo de búsqueda."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model."
+msgstr "Esta habilidad define el modelo."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the search mode."
+msgstr "Esta habilidad define el modo de búsqueda."
 
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 msgid "This slug is already taken"

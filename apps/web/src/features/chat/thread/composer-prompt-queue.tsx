@@ -62,7 +62,7 @@ import type { HeldSend } from "@/features/chat/core/stores/queue-edit-store";
 import { selectThreadEdit, useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store";
 import type { QueuedOverrides, QueuedSteer, SteerWithdrawal } from "@/features/chat/core/utils/prompt-queue";
 import { cleanPromptText, decideAutoSend, deliveredSteerItems, takeNextToSend } from "@/features/chat/core/utils/prompt-queue";
-import { keepRecoveredPicks } from "@/features/chat/core/utils/recovered-queue-picks";
+import { keepRecoveredPicks, recoveredPicksGeneration } from "@/features/chat/core/utils/recovered-queue-picks";
 import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
@@ -166,6 +166,9 @@ const useSendQueuedPrompt = () => {
                     }),
             };
 
+            // The session this send began under: its late failure writes nothing once the session has ended.
+            const startedIn = recoveredPicksGeneration();
+
             // The call runs synchronously, before the composer's draft is put back below; only the outcome is awaited.
             void (async () => {
                 try {
@@ -173,7 +176,7 @@ const useSendQueuedPrompt = () => {
 
                     // A send that did not start hands its text back to the composer: the picks wait for that draft's next send.
                     if (outcome && !outcome.started && threadId) {
-                        keepRecoveredPicks(threadId, prompt.text, overrides);
+                        keepRecoveredPicks(threadId, prompt.text, overrides, startedIn);
                     }
                 } catch {
                     // `sendMessage` reports its own failures; there is nothing to keep for one that threw before it could.

@@ -2401,10 +2401,6 @@ msgstr "Un court résumé chaque matin de ce qui est terminé, de ce qui tourne 
 msgid "A skill is a reusable set of instructions you can run with a slash command."
 msgstr "Une compétence est un ensemble d’instructions réutilisable que vous pouvez lancer avec une commande slash."
 
-#: src/features/chat/thread/queue-chip-options.tsx
-msgid "A skill may set this message's model and search mode."
-msgstr "Une compétence peut définir le modèle et le mode de recherche de ce message."
-
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "Un créneau qui ne peut pas démarrer (encore en cours, en attente de relecture, bloqué) est affiché sur la tâche et n’est pas exécuté plus tard."
@@ -6931,6 +6927,10 @@ msgstr "Vérification du code…"
 #: src/features/chat/host/host-composer.tsx
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "Vérification en cours : un message envoyé maintenant interrompt-il la réponse ou attend-il derrière elle ?"
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Checking which settings this skill sets."
+msgstr "Vérification des réglages que définit cette compétence."
 
 #: src/features/settings/components/chat/mcp/status-indicator.tsx
 msgid "Checking..."
@@ -37433,6 +37433,18 @@ msgstr "Ce lien de connexion est incomplet. Relancez la connexion depuis l’ext
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "This skill is no longer available."
 msgstr "Cette compétence n’est plus disponible."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model and search mode."
+msgstr "Cette compétence définit le modèle et le mode de recherche."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model."
+msgstr "Cette compétence définit le modèle."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the search mode."
+msgstr "Cette compétence définit le mode de recherche."
 
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 msgid "This slug is already taken"

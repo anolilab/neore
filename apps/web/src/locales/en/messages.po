@@ -2400,10 +2400,6 @@ msgstr "A short summary each morning of what finished, what is running and what 
 msgid "A skill is a reusable set of instructions you can run with a slash command."
 msgstr "A skill is a reusable set of instructions you can run with a slash command."
 
-#: src/features/chat/thread/queue-chip-options.tsx
-msgid "A skill may set this message's model and search mode."
-msgstr "A skill may set this message's model and search mode."
-
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
@@ -6930,6 +6926,10 @@ msgstr "Checking the code…"
 #: src/features/chat/host/host-composer.tsx
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "Checking whether a message sent now interrupts the reply or waits behind it."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Checking which settings this skill sets."
+msgstr "Checking which settings this skill sets."
 
 #: src/features/settings/components/chat/mcp/status-indicator.tsx
 msgid "Checking..."
@@ -37436,6 +37436,18 @@ msgstr "This sign-in link is incomplete. Start signing in from the extension aga
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "This skill is no longer available."
 msgstr "This skill is no longer available."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model and search mode."
+msgstr "This skill sets the model and search mode."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model."
+msgstr "This skill sets the model."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the search mode."
+msgstr "This skill sets the search mode."
 
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 msgid "This slug is already taken"

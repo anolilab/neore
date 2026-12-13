@@ -2401,10 +2401,6 @@ msgstr "Krótkie podsumowanie każdego ranka: co się zakończyło, co trwa i co
 msgid "A skill is a reusable set of instructions you can run with a slash command."
 msgstr "Umiejętność to zestaw instrukcji wielokrotnego użytku, który uruchamiasz komendą z ukośnikiem."
 
-#: src/features/chat/thread/queue-chip-options.tsx
-msgid "A skill may set this message's model and search mode."
-msgstr "Umiejętność może ustawić model i tryb wyszukiwania tej wiadomości."
-
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "Slot, którego nie można uruchomić (nadal działa, czeka na przegląd, jest zablokowany), jest pokazany przy zadaniu i nie jest uruchamiany później."
@@ -6931,6 +6927,10 @@ msgstr "Sprawdzanie kodu…"
 #: src/features/chat/host/host-composer.tsx
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "Sprawdzanie, czy wiadomość wysłana teraz przerwie odpowiedź, czy poczeka za nią."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Checking which settings this skill sets."
+msgstr "Sprawdzanie, jakie ustawienia określa ta umiejętność."
 
 #: src/features/settings/components/chat/mcp/status-indicator.tsx
 msgid "Checking..."
@@ -37433,6 +37433,18 @@ msgstr "Ten link logowania jest niekompletny. Rozpocznij logowanie z rozszerzeni
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "This skill is no longer available."
 msgstr "Ta umiejętność nie jest już dostępna."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model and search mode."
+msgstr "Ta umiejętność ustawia model i tryb wyszukiwania."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the model."
+msgstr "Ta umiejętność ustawia model."
+
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "This skill sets the search mode."
+msgstr "Ta umiejętność ustawia tryb wyszukiwania."
 
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 msgid "This slug is already taken"
