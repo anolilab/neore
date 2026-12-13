@@ -14,6 +14,12 @@ const registry = vi.hoisted(() => new Map<string, unknown>());
 vi.mock("../../../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../../../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
+vi.mock("../../lib/secret-requests", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../../lib/secret-requests")>();
+
+    return { ...actual, discardPausedThreadSecrets: vi.fn(actual.discardPausedThreadSecrets), replyKeyOfStream: vi.fn(actual.replyKeyOfStream) };
+});
+
 // `lib/encryption` reads the key when it loads.
 const keyBytes = new Uint8Array(32);
 
@@ -24,7 +30,7 @@ const { default: schema } = await import("../../../schema");
 const { createStreamWithMessage } = await import("../index");
 const { stopActiveForThread } = await import("./library");
 const { discardSecretsOfThread } = await import("../../request-secret");
-const { storeRequestedSecret } = await import("../../lib/secret-requests");
+const { discardPausedThreadSecrets: discardPausedSpy, replyKeyOfStream, storeRequestedSecret } = await import("../../lib/secret-requests");
 
 const OWNER = "user-owner";
 const CONFIG = {
@@ -194,6 +200,25 @@ describe("a paused reply that is abandoned", () => {
 
         expect(snapshot).toMatchObject({ status: "pending" });
         expect(snapshot).not.toHaveProperty("resolvedBy");
+    });
+
+    it("does not read the approval history when a claimed run is stopped by its id and nothing is paused on a request", async () => {
+        const live = String(await insertStream("streaming", Date.now(), "prompt"));
+
+        for (let index = 0; index < 300; index += 1) {
+            await insertSnapshot("approved", live, live, `appr-history-${index}`);
+        }
+
+        vi.mocked(replyKeyOfStream).mockClear();
+        vi.mocked(discardPausedSpy).mockClear();
+
+        expect(await run(async (ctx) => await ctx.runMutation(stopActiveForThread, { streamId: live, threadId }))).toBe(true);
+
+        const stopped = await run(async (ctx) => await ctx.db.persistentStreams.findFirst({ where: { _id: live as never } }));
+
+        expect(stopped?.status).toBe("done");
+        expect(replyKeyOfStream).not.toHaveBeenCalled();
+        expect(discardPausedSpy).not.toHaveBeenCalled();
     });
 
     it("still drops the stopped run's own paused references when it is stopped by its id", async () => {

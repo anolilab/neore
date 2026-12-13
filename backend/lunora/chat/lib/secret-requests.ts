@@ -172,11 +172,17 @@ export const takeRequestedSecret = async (
  * The reply a stream belongs to: the key its approval snapshot carries when the stream is a continuation, or the
  * stream's own id when it is the reply's first run (whose snapshot is stamped with that id).
  */
-export const replyKeyOfStream = async (ctx: Database, args: { streamId: string; threadId: Id<"threads"> }): Promise<string> => {
-    const runs = await ctx.db
-        .query("toolApprovalRuns")
-        .withIndex("by_threadId", (q) => q.eq("threadId", args.threadId))
-        .collect();
+export const replyKeyOfStream = async (
+    ctx: Database,
+    args: { runs?: ReadonlyArray<{ config: { replyKey?: string }; streamId?: string }>; streamId: string; threadId: Id<"threads"> },
+): Promise<string> => {
+    // `runs` is the thread's snapshots when the caller already read them: a caller asking for several keys reads them once.
+    const runs =
+        args.runs ??
+        (await ctx.db
+            .query("toolApprovalRuns")
+            .withIndex("by_threadId", (q) => q.eq("threadId", args.threadId))
+            .collect());
 
     return runs.find((run) => run.streamId === args.streamId)?.config.replyKey ?? args.streamId;
 };

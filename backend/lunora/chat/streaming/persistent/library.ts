@@ -394,20 +394,36 @@ export const stopActiveForThread = internalMutation
         const streams = named.length > 0 ? named : live;
         const stoppedWholeThread = args.messageId !== undefined && named.length === 0 && live.length > 0;
 
+        // The thread's approval snapshots, read once and only when a reply key is needed: a thread can hold thousands.
+        let approvalRuns: Promise<Doc<"toolApprovalRuns">[]> | undefined;
+        const loadApprovalRuns = async () => {
+            approvalRuns ??= ctx.db
+                .query("toolApprovalRuns")
+                .withIndex("by_threadId", (q) => q.eq("threadId", args.threadId as Id<"threads">))
+                .collect();
+
+            return await approvalRuns;
+        };
+        const replyKeyOf = async (streamId: string): Promise<string> =>
+            await replyKeyOfStream(ctx, { runs: await loadApprovalRuns(), streamId, threadId: args.threadId as Id<"threads"> });
+
         // Replies that stay live share a reply key with a stopped continuation when one pause started several: its
         // references are theirs too, so they are not discarded under them.
         const stopping = new Set(streams.map((stream) => stream._id));
         // A selected stream that is claimed and executing keeps its key too: its run drops the references at its own end.
-        const keptKeys = new Set(
-            await Promise.all(
+        let keptKeys: Promise<Set<string>> | undefined;
+        const loadKeptKeys = async () => {
+            keptKeys ??= Promise.all(
                 live
                     .filter(
                         (stream) =>
                             !stopping.has(stream._id) || (stream.runClaimedAt !== undefined && stream.pausedRun === undefined && stream.producer !== "host"),
                     )
-                    .map(async (stream) => await replyKeyOfStream(ctx, { streamId: stream._id, threadId: stream.threadId as Id<"threads"> })),
-            ),
-        );
+                    .map(async (stream) => await replyKeyOf(stream._id)),
+            ).then((keys) => new Set(keys));
+
+            return await keptKeys;
+        };
 
         for (const stream of streams) {
             // A coding agent's turn has no run here to notice the stop: end it now, keep the text written so
@@ -440,9 +456,11 @@ export const stopActiveForThread = internalMutation
             if (waiting || stream.runClaimedAt === undefined) {
                 const threadId = stream.threadId as Id<"threads">;
 
-                const replyKey = await replyKeyOfStream(ctx, { streamId: stream._id, threadId });
+                const replyKey = await replyKeyOf(stream._id);
 
-                if (!keptKeys.has(replyKey)) {
+                const kept = await loadKeptKeys();
+
+                if (!kept.has(replyKey)) {
                     // Nothing will spend them now: a late spend reads `abandoned`, not `used`.
                     await discardThreadSecrets(ctx, { abandon: true, replyKey, threadId });
                 }
@@ -464,15 +482,23 @@ export const stopActiveForThread = internalMutation
         // own (a stopped run drops them when it ends; one still running needs them). A stop by run id cleans up as a stop of its
         // prompt does: it is the thread's only live run, and the other prompts' replies are left alone.
         const threadId = args.threadId as Id<"threads">;
-        const settling = live.filter((stream) => stream.runClaimedAt !== undefined);
-        const keep = new Set(await Promise.all(settling.map(async (stream) => await replyKeyOfStream(ctx, { streamId: stream._id, threadId }))));
-        // A stale id that fell back to the whole thread must not narrow the cleanup to some older reply.
-        const cleanupMessageId = namedRun?.messageId ?? (stoppedWholeThread ? undefined : args.messageId);
+        // Nothing is paused on a request: there is nothing to discard, so the approval history is not read for it.
+        const [pendingRun] = await ctx.db
+            .query("toolApprovalRuns")
+            .withIndex("by_threadId_status_createdAt", (q) => q.eq("threadId", threadId).eq("status", "pending"))
+            .take(1);
 
-        // A stop by run id ends that reply only: its key, not its prompt's, which a regenerated sibling shares.
-        const namedReplyKey = namedRun === undefined ? undefined : await replyKeyOfStream(ctx, { streamId: namedRun._id, threadId });
+        if (pendingRun !== undefined) {
+            const settling = live.filter((stream) => stream.runClaimedAt !== undefined);
+            const keep = new Set(await Promise.all(settling.map(async (stream) => await replyKeyOf(stream._id))));
+            // A stale id that fell back to the whole thread must not narrow the cleanup to some older reply.
+            const cleanupMessageId = namedRun?.messageId ?? (stoppedWholeThread ? undefined : args.messageId);
 
-        await discardPausedThreadSecrets(ctx, { keep, messageId: cleanupMessageId, replyKey: namedReplyKey, threadId });
+            // A stop by run id ends that reply only: its key, not its prompt's, which a regenerated sibling shares.
+            const namedReplyKey = namedRun === undefined ? undefined : await replyKeyOf(namedRun._id);
+
+            await discardPausedThreadSecrets(ctx, { keep, messageId: cleanupMessageId, replyKey: namedReplyKey, threadId });
+        }
 
         // A goal ends with the stop, whether or not a reply is live: between its rounds there is none to stop. A stop of one
         // named stream (`onlyNamed`, a sub-agent's continuation ended by its run, or a stop by run id) ends only that stream's goal, if any.
