@@ -182,6 +182,25 @@ describe("pdf viewer save link", () => {
         expect(saveLink()?.getAttribute("href")).toBe(`${ORIGIN}/report.pdf?sig=3`);
     });
 
+    it("says the PDF could not be downloaded when the save fails, so an expired link is not saved silently", async () => {
+        const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response("expired", { status: 403 })),
+        );
+        render(<PdfViewer filename="report.pdf" url={PDF_URL} />);
+
+        act(() => {
+            saveLink()?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+        });
+
+        await vi.waitFor(() => {
+            expect(host.querySelector('[role="alert"]')?.textContent).toBe("The PDF could not be downloaded.");
+        });
+        expect(clickSpy).toHaveBeenCalled();
+    });
+
     it("holds a slow save open past the one-second default, then saves the file under its name", async () => {
         vi.useFakeTimers();
         const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});

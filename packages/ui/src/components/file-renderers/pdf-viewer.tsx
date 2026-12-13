@@ -70,6 +70,8 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
     // trimmed href the link actually navigates to, not the raw prop: whitespace the URL parser keeps can make the raw
     // string look same-origin while the link goes elsewhere.
     // Read again at each use: a signed URL can expire while the PDF stays open, and latestPdfUrl holds the newest one for the file.
+    // Set when a save fails: a long-open PDF's link may have expired, and the alert says the save did not happen.
+    const [saveFailed, setSaveFailed] = useState(false);
     const saveTargetNow = (): string | undefined => {
         const href = pdfSaveHref(latestPdfUrl(url));
 
@@ -214,6 +216,11 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
                     </button>
                 </div>
 
+                {saveFailed && (
+                    <p className="text-destructive px-1 text-xs" role="alert">
+                        {t`The PDF could not be downloaded.`}
+                    </p>
+                )}
                 {(filename || saveTarget !== undefined) && (
                     <div className="flex min-w-0 items-center gap-2">
                         {filename && <span className="text-muted-foreground max-w-[120px] truncate text-xs">{filename}</span>}
@@ -225,7 +232,13 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
                                 href={saveTarget}
                                 // A middle click, a context menu or a focus uses the link's href without a click: it is read again first.
                                 onAuxClick={refreshSaveHref}
-                                onClick={(event) => saveOnClick(saveTargetNow(), filename, "document.pdf", { headersDeadlineMs: PDF_LOAD_TIMEOUT_MS })(event)}
+                                onClick={(event) => {
+                                    setSaveFailed(false);
+                                    saveOnClick(saveTargetNow(), filename, "document.pdf", {
+                                        headersDeadlineMs: PDF_LOAD_TIMEOUT_MS,
+                                        onFailure: () => setSaveFailed(true),
+                                    })(event);
+                                }}
                                 onContextMenu={refreshSaveHref}
                                 onFocus={refreshSaveHref}
                                 onPointerDown={refreshSaveHref}
