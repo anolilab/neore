@@ -77,6 +77,8 @@ const useHostCommit = (threadId: string) => {
 
     const { data: status, isError: statusFailed } = useQuery({
         ...crpc.acp.commit.getHostCommit.queryOptions(callId === undefined ? skipToken : { callId, threadId: threadId as Id<"threads"> }, { live: false }),
+        // A hidden tab keeps asking: a push that finishes meanwhile is told when the person is back.
+        refetchIntervalInBackground: true,
         refetchInterval: (query) => (query.state.data?.state === "running" && query.state.status !== "error" && timedOut !== callId ? COMMIT_POLL_MS : false),
     });
 

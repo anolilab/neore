@@ -582,14 +582,7 @@ export const claimDeviceCall = authMutation
                 return { claimed: false };
             }
 
-            const refusal = await commitRefusalNow(ctx, call, holder);
-
-            if (refusal !== undefined) {
-                await refuseClaim(ctx, call, refusal, now);
-
-                return { claimed: false };
-            }
-
+            // A commit is judged at its first hand-out only: this window may already be running it, and its result is still wanted.
             return { claimed: true };
         }
 

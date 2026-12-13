@@ -388,6 +388,16 @@ describe("a queued commit at the claim", () => {
         });
     });
 
+    it("tells the window that asks again with its own claim that it still holds it, even once the chat was locked", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await start(threadId)) as { callId: string };
+
+        await claim(device, callId);
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: 1 }));
+
+        await expect(claim(device, callId)).resolves.toEqual({ claimed: true });
+    });
+
     it("is handed out when nothing changed", async () => {
         const { device, threadId } = await readySession();
         const { callId } = (await start(threadId)) as { callId: string };
