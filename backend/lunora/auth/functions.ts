@@ -1,3 +1,4 @@
+import { resolveRetiredModelId } from "@neore/ai/models";
 import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 import { LunoraError } from "lunorash/server";
@@ -165,7 +166,8 @@ const assertBackupModelsAllowed = async (context: MutationContext, userId: strin
         throw new LunoraError("BAD_REQUEST", `At most ${MAX_BACKUP_MODELS} backup models`);
     }
 
-    if (new Set(backupModels).size !== backupModels.length) {
+    // A model Cloudflare removed and the model that now runs it are one backup.
+    if (new Set(backupModels.map((id) => resolveRetiredModelId(id))).size !== backupModels.length) {
         throw new LunoraError("BAD_REQUEST", "A backup model is listed twice");
     }
 

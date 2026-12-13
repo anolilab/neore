@@ -408,3 +408,12 @@ describe("buildRunStreamArgs", () => {
         assertWellFormed(big, stepped!.messages);
     });
 });
+
+describe("getModelContextWindow on Workers AI models", () => {
+    it("sizes the new models at their own windows, and a removed model's id as the model that now runs it", () => {
+        expect(getModelContextWindow("cf-qwen3.8-27b")).toBe(262_144);
+        expect(getModelContextWindow("cf-gemma-4-26b")).toBe(256_000);
+        expect(getModelContextWindow("cf-kimi-k2.5")).toBe(262_144);
+        expect(getModelContextWindow("cf-gemma-3-12b")).toBe(256_000);
+    });
+});

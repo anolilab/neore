@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { FREE_TIER_TEXT_MODELS } from "./free-tier";
 import { buildAgents, MODEL_LOOKUP, MODEL_REGISTRY } from "./registry";
-import { resolveRetiredModelId, RETIRED_MODEL_ALIASES, RetiredAliasMap } from "./retired";
+import { resolveRetiredModelId, RETIRED_MODEL_ALIASES } from "./retired";
 
 describe("retired model ids", () => {
     it("name a live, enabled, free model, and are no row of their own", () => {
@@ -44,18 +44,5 @@ describe("retired model ids", () => {
         expect(agents["cf-kimi-k2.5"]).toBe(agents["cf-qwen3.8-27b"]);
         expect(Object.keys(agents)).not.toContain("cf-kimi-k2.5");
         expect(Object.values(agents)).toHaveLength(Object.keys(agents).length);
-    });
-});
-
-describe("RetiredAliasMap", () => {
-    it("answers a retired key with the replacement's value only through get and has", () => {
-        const map = new RetiredAliasMap<number>([["cf-qwen3.8-27b", 1]]);
-
-        expect(map.get("cf-kimi-k2.5")).toBe(1);
-        expect(map.has("cf-kimi-k2.5")).toBe(true);
-        const keys = new Set(map.keys());
-
-        expect(keys.has("cf-kimi-k2.5")).toBe(false);
-        expect(keys.size).toBe(1);
     });
 });

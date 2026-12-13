@@ -35,7 +35,7 @@
  *   reply across branches.
  */
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
-import { isCustomModelId, MODEL_LOOKUP, parseCustomModelId } from "@neore/ai/models";
+import { isCustomModelId, MODEL_LOOKUP, parseCustomModelId, resolveRetiredModelId } from "@neore/ai/models";
 import type { LanguageModel, ModelMessage } from "ai";
 import { generateText } from "ai";
 import { LunoraError, v } from "lunorash/server";
@@ -368,7 +368,9 @@ export const askAside = authAction
             ]);
             // A thread on the Workers AI default under a region rule asks a default the rules allow.
             const runModelId =
-                chosen.model === DEFAULT_CHAT_MODEL ? defaultModelUnderRules(chosen.model, modelFilterRules, readsImagesAndCallsTools) : chosen.model;
+                resolveRetiredModelId(chosen.model) === DEFAULT_CHAT_MODEL
+                    ? defaultModelUnderRules(chosen.model, modelFilterRules, readsImagesAndCallsTools)
+                    : chosen.model;
             const agent = await getAgent(runModelId, {
                 customProvider: runModel.customProvider,
                 gateway,

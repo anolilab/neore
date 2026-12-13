@@ -320,17 +320,22 @@ export const loadTierPools = async (env: AppEnv, candidates?: ModelCandidate[]):
 
         if (stored && typeof stored === "object" && "pools" in stored) {
             const persisted = stored as PersistedPools;
+            // A snapshot written before a deploy can name a model the catalogue no longer routes to (a removed one): drop
+            // those ids, and rebuild from the current candidates when a tier is left with none.
+            const live = candidates && candidates.length > 0 ? new Set(candidates.map((candidate) => candidate.modelId)) : undefined;
+            const pools = {} as Record<QueryTier, string[]>;
+
+            for (const tier of Object.values(QueryTier)) {
+                const list = persisted.pools[tier as QueryTier];
+
+                pools[tier as QueryTier] = Array.isArray(list) ? list.filter((id) => live === undefined || live.has(id)) : [];
+            }
+
             // Defence-in-depth: ensure every tier still has at least one model
             // before honouring the snapshot. A pool with all empty arrays would
             // route every request into the fallback path.
-            const allTiersPopulated = Object.values(QueryTier).every((t) => {
-                const list = persisted.pools[t as QueryTier];
-
-                return Array.isArray(list) && list.length > 0;
-            });
-
-            if (allTiersPopulated) {
-                return persisted.pools;
+            if (Object.values(QueryTier).every((tier) => pools[tier as QueryTier].length > 0)) {
+                return pools;
             }
         }
     } catch {

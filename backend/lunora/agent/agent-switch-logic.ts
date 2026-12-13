@@ -4,6 +4,8 @@
  * it, and the transcript shows it as a divider. Its payload rides in `providerMetadata`,
  * which already holds opaque per-row facts (`neoreJob`) and is nobody's model input.
  */
+import { resolveRetiredModelId } from "@neore/ai/models";
+
 import { type AgentSwitchPart, type SwitchAgentRef, vAgentSwitch } from "./agent-switch-validators";
 
 import { AGENT_SWITCH_KEY } from "./agent-switch-shape";
@@ -33,10 +35,11 @@ export const agentSwitchRowContent = (
 
 /**
  * The string that tells agents apart where a map or a comparison needs one: a model's id, or the host triple.
- * A model keeps its bare id, so callers that hold only a model id compare against it directly.
+ * A model keeps its bare id, so callers that hold only a model id compare against it directly. A model Cloudflare removed
+ * keeps the id of the model that now runs it, so naming that model again is not a switch.
  */
 export const agentKeyOf = (agent: SwitchAgentRef): string =>
-    agent.kind === "model" ? agent.model : `host:${JSON.stringify([agent.hostId, agent.agentKey, agent.folderId])}`;
+    agent.kind === "model" ? resolveRetiredModelId(agent.model) : `host:${JSON.stringify([agent.hostId, agent.agentKey, agent.folderId])}`;
 
 export const sameAgent = (a: SwitchAgentRef, b: SwitchAgentRef): boolean => agentKeyOf(a) === agentKeyOf(b);
 

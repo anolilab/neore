@@ -16,11 +16,7 @@ const RETIRED = Object.entries(RETIRED_MODEL_ALIASES);
 
 /** A saved id for a model Cloudflare removed must behave, in every check that reads its row, as the model that runs it. */
 describe.each(RETIRED)("retired model id %s", (retired, replacement) => {
-    it("reads as the replacement's row, free, and enabled", () => {
-        const row = MODEL_LOOKUP.get(retired);
-
-        expect(row?.id).toBe(replacement);
-        expect(row?.enabled).not.toBe(false);
+    it("is free and enabled where a plan or an action reads it", () => {
         expect(requiresPaidPlan({ id: retired })).toBe(false);
         expect(enabledModelOf(retired, { mode: "text" })?.id).toBe(replacement);
     });
