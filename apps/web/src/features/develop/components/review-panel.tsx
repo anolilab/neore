@@ -31,10 +31,11 @@ const saveQueues = new Map<string, Promise<boolean>>();
 /**
  * The summary the last save of each queue stored: a verdict save names no text of its own (the render it was chosen in may hold a summary
  * an earlier save, here or in another panel, has since replaced), so it takes this one, and the render's only when no summary was saved
- * before it. It outlives the queue going idle; a panel drops it once the live draft shows a text that is not this one (another device
- * edited), and a discard drops it with the draft.
+ * before it. It outlives the queue going idle, but only while the live draft still shows a text this browser knows (`seen`: the stored
+ * summaries the saves started from, which the live query may still show while it catches up, and the saved one). A draft that shows
+ * another text, or none (another device posted, discarded or edited it), makes the next verdict save drop it, and a discard drops it too.
  */
-const savedSummaries = new Map<string, string>();
+const savedSummaries = new Map<string, { body: string; seen: Set<string | undefined> }>();
 
 const savesOf = (key: string): Promise<boolean> => saveQueues.get(key) ?? Promise.resolve(true);
 
@@ -131,21 +132,6 @@ const ReviewPanel = ({
         underNow.current = { grant, userId };
     });
 
-    // The stored summary the live draft showed last: when it changes to a text this browser did not save, another device edited the draft,
-    // and the summary kept for verdict saves is older than the draft.
-    const shownBody = useRef(draft.data?.body);
-    const storedBody = draft.data?.body;
-
-    useLayoutEffect(() => {
-        const before = shownBody.current;
-
-        shownBody.current = storedBody;
-
-        if (before !== storedBody && !saveQueues.has(queueKey) && savedSummaries.get(queueKey) !== storedBody) {
-            savedSummaries.delete(queueKey);
-        }
-    }, [queueKey, storedBody]);
-
     useLayoutEffect(() => {
         mounted.current = true;
 
@@ -187,7 +173,15 @@ const ReviewPanel = ({
                 return false;
             }
 
-            const body = next.body ?? savedSummaries.get(queueKey) ?? summary;
+            // The kept summary is a source only while the live draft still shows a text this browser knows: another tab that posted or
+            // discarded the draft (or replaced its summary) while this panel was closed must not get its old text back. Not judged while loading.
+            const kept = savedSummaries.get(queueKey);
+
+            if (kept && !draft.isPending && !kept.seen.has(stored?.body)) {
+                savedSummaries.delete(queueKey);
+            }
+
+            const body = next.body ?? savedSummaries.get(queueKey)?.body ?? summary;
             const outcome = await mutations.setReview.mutateAsync({
                 ...address,
                 body,
@@ -196,7 +190,9 @@ const ReviewPanel = ({
             });
 
             if (outcome.status === "ok") {
-                savedSummaries.set(queueKey, body);
+                const seen = savedSummaries.get(queueKey)?.seen ?? new Set<string | undefined>();
+
+                savedSummaries.set(queueKey, { body, seen: seen.add(stored?.body).add(body) });
                 // Text typed while this save ran stays, and is saved by its own blur.
                 setTyped((current) => (current === body ? null : current));
                 setFeedback(null);

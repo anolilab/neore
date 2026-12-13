@@ -15,7 +15,7 @@ const { account, discard, draftState, setReview, submit } = vi.hoisted(() => {
             return { status: "ok" };
         }),
         // The draft the panel reads: the commit it was last saved on.
-        draftState: { body: "Looks fine", commitId: "a".repeat(40), verdict: "comment" },
+        draftState: { body: "Looks fine", commitId: "a".repeat(40), gone: false, verdict: "comment" },
         setReview: vi.fn(),
         submit: vi.fn(async () => {
             return { reviewUrl: "https://example.com/review/1", status: "ok" };
@@ -59,7 +59,11 @@ vi.mock("../lib/use-review", () => {
             return { submit: { isPending: false, mutateAsync: submit } };
         },
         useReviewDraft: () => {
-            return { data: { body: draftState.body, comments: [], commitId: draftState.commitId, submitting: false, verdict: draftState.verdict } };
+            return {
+                data: draftState.gone
+                    ? undefined
+                    : { body: draftState.body, comments: [], commitId: draftState.commitId, submitting: false, verdict: draftState.verdict },
+            };
         },
     };
 });
@@ -966,6 +970,42 @@ describe("ReviewPanel", () => {
 
         expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Newer summary", verdict: "approve" }));
         unmount();
+    });
+
+    it("does not bring back a summary saved here when another tab discarded the draft while the panel was closed", async () => {
+        account.userId = "user";
+        setReview.mockReset();
+        setReview.mockResolvedValue({ status: "ok" });
+
+        try {
+            // A summary is saved here, and the live draft catches up with it.
+            const { unmount: leaveFirst } = render(panelOf(34));
+
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: "Removed summary" } });
+            fireEvent.blur(screen.getByRole("textbox"));
+            await waitFor(() => {
+                expect(setReview).toHaveBeenCalledTimes(1);
+            });
+            await act(async () => {
+                await Promise.resolve();
+            });
+            leaveFirst();
+
+            // Another tab discards the draft while the panel is closed; the reopened panel finds none.
+            draftState.gone = true;
+
+            const { unmount } = render(panelOf(34));
+
+            fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+            await waitFor(() => {
+                expect(setReview).toHaveBeenCalledTimes(2);
+            });
+
+            expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "", verdict: "approve" }));
+            unmount();
+        } finally {
+            draftState.gone = false;
+        }
     });
 
     it("keeps the summary typed while a discard waits for its answer, and clears only the text the discard was confirmed with", async () => {
