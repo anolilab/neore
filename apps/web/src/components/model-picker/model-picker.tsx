@@ -758,7 +758,8 @@ const ModelPicker: FC<ModelPickerProps> = ({
     });
     // Read out after a starred move, so a screen-reader user hears the result and the model's new place.
     const [moveAnnouncement, setMoveAnnouncement] = useState("");
-    const [activeTab, setActiveTab] = useState<ModelPickerTab>(defaultTab);
+    // A person with no starred model would open on an empty list, and a search there only looks through stars.
+    const [activeTab, setActiveTab] = useState<ModelPickerTab>(() => (defaultTab === "starred" && favorites.length === 0 ? "all" : defaultTab));
     const [selectionMode, setSelectionMode] = useState<ModelPickerSelectionMode>(() => ((initialModelIds?.length ?? 0) > 0 ? "parallel" : "single"));
     const [infoModelId, setInfoModelId] = useState<string | undefined>();
     const [modeFilter, setModeFilter] = useState<ModelModeFilter>(defaultModeFilter);

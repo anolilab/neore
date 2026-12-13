@@ -9,7 +9,7 @@ export const isPageId = (pageId: string): boolean => PAGE_ID_PATTERN.test(pageId
 export interface PageManifest {
     background_color: string;
     display: "standalone";
-    icons: { sizes: string; src: string; type: string }[];
+    icons: { purpose?: string; sizes: string; src: string; type: string }[];
     id: string;
     name: string;
     scope: string;
@@ -41,6 +41,7 @@ export const buildPageManifest = (pageId: string): PageManifest | undefined => {
         icons: [
             { sizes: "192x192", src: "/pwa-icon-192x192.png", type: "image/png" },
             { sizes: "512x512", src: "/pwa-icon-512x512.png", type: "image/png" },
+            { purpose: "maskable", sizes: "512x512", src: "/pwa-icon-512x512.png", type: "image/png" },
         ],
         id: path,
         name: "Neore page",

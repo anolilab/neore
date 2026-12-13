@@ -150,6 +150,25 @@ describe("ModelPicker opening scope", () => {
     });
 });
 
+describe("ModelPicker starting tab", () => {
+    const starting = (favorites: string[]) => <ModelPicker defaultModeFilter="text" favorites={favorites} footer={null} models={[kimi, gpt]} />;
+
+    it("opens on All models when nothing is starred, so a new person sees models and a search finds them", () => {
+        render(starting([]));
+
+        expect(screen.queryByText("No starred models")).toBeNull();
+        expect(screen.getByText("GPT-5")).toBeTruthy();
+        expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
+    });
+
+    it("opens on Starred when something is starred, and lists only the starred models", () => {
+        render(starting([gpt.id]));
+
+        expect(screen.getByText("GPT-5")).toBeTruthy();
+        expect(screen.queryByText("Kimi K2.5 (Workers AI)")).toBeNull();
+    });
+});
+
 describe("ModelPicker guest banner", () => {
     const guestPicker = () => <ModelPicker defaultModeFilter="text" defaultTab="all" footer={null} initialModelId={kimi.id} isAnonymous models={[kimi, gpt]} />;
 

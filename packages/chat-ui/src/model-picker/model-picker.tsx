@@ -447,7 +447,8 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
     const [parallelSelectedIds, setParallelSelectedIds] = useState<Set<string>>(() => new Set(initialModelIds));
     const [searchQuery, setSearchQuery] = useState("");
     const [groupCache] = useState((): GroupCache => new WeakMap());
-    const [activeTab, setActiveTab] = useState<ModelPickerTab>(defaultTab);
+    // A person with no starred model would open on an empty list, and a search there only looks through stars.
+    const [activeTab, setActiveTab] = useState<ModelPickerTab>(() => (defaultTab === "starred" && favoriteSet.size === 0 ? "all" : defaultTab));
     const [selectionMode, setSelectionMode] = useState<"parallel" | "single">(() => ((initialModelIds?.length ?? 0) > 0 ? "parallel" : "single"));
     const [modeFilter, setModeFilter] = useState<ModelModeFilter>(defaultModeFilter);
     // `undefined` until the user picks a creator or "All": the scope then follows the selected model's creator, so it

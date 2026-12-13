@@ -530,6 +530,7 @@ const RootComponent = () => {
                                             onSessionChange={handleSessionChange}
                                             onSessionSwitch={closeSidePanel}
                                             persistClient={false}
+                                            redirectTo="/chat"
                                             replace={handleReplace}
                                             twoFactor={TWO_FACTOR_METHODS}
                                         >
@@ -646,7 +647,7 @@ export const Route = createRootRouteWithContext<AppContext>()({
                 // after the stylesheet has downloaded and parsed.
                 { as: "font", crossOrigin: "anonymous", href: geistLatinFont, rel: "preload", type: "font/woff2" },
                 { href: "/favicon.ico", rel: "icon" },
-                { href: "/manifest.json", rel: "manifest" },
+                { crossOrigin: "use-credentials", href: "/manifest.json", rel: "manifest" },
                 { href: "/pwa-icon-192x192.png", rel: "apple-touch-icon", sizes: "192x192" },
             ],
             meta: [

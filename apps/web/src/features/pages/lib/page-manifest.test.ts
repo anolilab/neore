@@ -14,6 +14,13 @@ describe("buildPageManifest", () => {
         expect(second).toMatchObject({ id: `/pages/${SECOND}`, scope: `/pages/${SECOND}`, start_url: `/pages/${SECOND}` });
     });
 
+    it("offers a maskable icon, so Android does not box the icon in a white circle", () => {
+        const icons = buildPageManifest(FIRST)?.icons ?? [];
+
+        expect(icons.filter((icon) => icon.purpose === "maskable").map((icon) => icon.src)).toStrictEqual(["/pwa-icon-512x512.png"]);
+        expect(icons.some((icon) => icon.purpose === undefined)).toBe(true);
+    });
+
     it("refuses an id that is not a plain URL segment, and never echoes it", () => {
         expect(buildPageManifest("")).toBeUndefined();
         expect(buildPageManifest("../settings")).toBeUndefined();
