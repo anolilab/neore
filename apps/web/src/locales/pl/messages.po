@@ -29034,6 +29034,10 @@ msgstr "Przeładuj stronę"
 msgid "Reload preview"
 msgstr "Przeładuj podgląd"
 
+#: src/components/settings/settings-tab-error.tsx
+msgid "Reload the page"
+msgstr "Odśwież stronę"
+
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Reload their version"
 msgstr "Wczytaj ich wersję"

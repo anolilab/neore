@@ -29034,6 +29034,10 @@ msgstr "Ricarica pagina"
 msgid "Reload preview"
 msgstr "Ricarica anteprima"
 
+#: src/components/settings/settings-tab-error.tsx
+msgid "Reload the page"
+msgstr "Ricarica la pagina"
+
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Reload their version"
 msgstr "Ricarica la loro versione"

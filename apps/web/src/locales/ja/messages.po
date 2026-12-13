@@ -29034,6 +29034,10 @@ msgstr "ページを再読み込み"
 msgid "Reload preview"
 msgstr "プレビューを再読み込み"
 
+#: src/components/settings/settings-tab-error.tsx
+msgid "Reload the page"
+msgstr "ページを再読み込み"
+
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Reload their version"
 msgstr "相手のバージョンを再読み込み"

@@ -111,6 +111,8 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
     const loadingMore = cursors.length > 0 && lastQuery?.isPending === true && lastQuery.fetchStatus !== "paused";
     // Offline, the continuation read waits for the network and resumes by itself when it returns: say so, instead of a load that never ends.
     const waitingForNetwork = cursors.length > 0 && lastQuery?.isPending === true && lastQuery.fetchStatus === "paused";
+    // A first read that waits for the network is no plain load either: the owner is told, whether or not there is a continuation yet.
+    const offline = pages.some((page) => page.isPending && page.fetchStatus === "paused");
     // Load more waits while any page is read again: a continuation read before a write may name a boundary the write has moved.
     const refreshing = pages.some((page) => page.isFetching);
     // A page that failed leaves its cached continuation stale: Load more waits for Try again, which reads that page again.
@@ -205,6 +207,8 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
     const returnFocusTo = useRef<string | null>(null);
     // Counts the owner's edits to the host field, so a rejection that arrives after an edit is not shown against the new text.
     const draftEdits = useRef(0);
+    // Counts removals started: an approval saved before one began must not announce itself after the removal has run.
+    const removalsStarted = useRef(0);
 
     const [draft, setDraft] = useState("");
     const [hostError, setHostError] = useState<string | null>(null);
@@ -293,6 +297,7 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
 
         const submitted = draft;
         const editsAtSubmit = draftEdits.current;
+        const removalsAtSubmit = removalsStarted.current;
 
         setHostError(null);
         setHostInvalid(false);
@@ -310,7 +315,9 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
 
             await refresh();
 
-            setApprovalSaved(savedHost);
+            if (removalsStarted.current === removalsAtSubmit) {
+                setApprovalSaved(savedHost);
+            }
         } catch (error_) {
             const reason = rejectionText(error_, t`Could not approve the host. Try again.`);
 
@@ -337,7 +344,8 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
         }
 
         setRemoveError(null);
-        // The approval notice is about a list that is changing: it does not outlive a removal.
+        // The approval notice is about a list that is changing: it does not outlive a removal, nor is it set by a save still refreshing.
+        removalsStarted.current += 1;
         setApprovalSaved(null);
 
         try {
@@ -388,9 +396,13 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
 
     // A confirmation whose row has left the list (a reset of the later pages, say) is not carried back when the row returns.
     useEffect(() => {
-        if (pendingRemoval !== null && hosts.every((row) => row.host !== pendingRemoval.host)) {
-            setPendingRemoval(null);
+        if (pendingRemoval === null || hosts.some((row) => row.host === pendingRemoval.host)) {
+            return;
         }
+
+        // The prompt, and the Confirm button that held focus, leave with the row: the host field takes focus if it was lost.
+        focusInputAfterRemoval.current = true;
+        setPendingRemoval(null);
     }, [hosts, pendingRemoval]);
 
     let listBody: ReactNode;
@@ -507,7 +519,7 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
                     <p className="text-muted-foreground text-sm">{t`Callback hosts can't be changed while impersonating.`}</p>
                 ) : null}
                 {listBody}
-                {waitingForNetwork ? (
+                {offline ? (
                     <p className="text-muted-foreground text-sm" role="status">
                         {t`You are offline. More hosts load when the connection returns.`}
                     </p>

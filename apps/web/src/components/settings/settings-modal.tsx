@@ -9,13 +9,14 @@ import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
 import cn from "@neore/ui/utils/cn";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { AlertTriangle, ArrowLeft, Lock, RefreshCw, Settings } from "lucide-react";
+import { ArrowLeft, Lock, Settings } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { createElement, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { ErrorBoundary } from "@/components/error-boundary";
 import retryableLazy from "@/components/settings/retryable-lazy";
 import { SettingsSearchField, SettingsSearchResults, useSettingsSearch } from "@/components/settings/settings-search";
+import SettingsTabError from "@/components/settings/settings-tab-error";
 import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import useInviteOnly from "@/features/auth/hooks/use-invite-only";
 import { hasNoAccount } from "@/features/auth/lib/account-state";
@@ -27,7 +28,6 @@ import type { SettingsTab } from "@/features/settings/lib/settings-navigation";
 import { isSettingsTab, resolveSettingsNavigation, SETTINGS_NAVIGATION } from "@/features/settings/lib/settings-navigation";
 import { useSettingsRequest } from "@/features/settings/lib/settings-request";
 import type { SettingsSearchEntry } from "@/features/settings/lib/settings-search";
-import { ErrorUtilities } from "@/lib/errors";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 // Lazy load settings components
@@ -121,25 +121,6 @@ const SettingsLoadingFallback: FC = () => (
         <div className="border-primary h-8 w-8 animate-spin rounded-full border-2 border-t-transparent" />
     </div>
 );
-
-const SettingsTabError: FC<{ error: Error; onRetry: () => void }> = ({ error, onRetry }) => {
-    const { i18n, t } = useLingui();
-    const userMessage = ErrorUtilities.getUserMessage(error, i18n);
-
-    return (
-        <div className="flex h-64 flex-col items-center justify-center gap-4 p-6 text-center">
-            <AlertTriangle className="text-destructive h-8 w-8" />
-            <div>
-                <p className="font-medium">{t`Something went wrong`}</p>
-                <p className="text-muted-foreground mt-1 text-sm">{userMessage}</p>
-            </div>
-            <Button onClick={onRetry} size="sm" variant="outline">
-                <RefreshCw className="mr-2 h-4 w-4" />
-                {t`Try Again`}
-            </Button>
-        </div>
-    );
-};
 
 // Its own boundary and Suspense: a failed load of this card must leave the API keys card beside it usable.
 const EventWebhookHostsSection: FC = () => {

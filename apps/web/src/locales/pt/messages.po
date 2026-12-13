@@ -29034,6 +29034,10 @@ msgstr "Recarregar página"
 msgid "Reload preview"
 msgstr "Recarregar pré-visualização"
 
+#: src/components/settings/settings-tab-error.tsx
+msgid "Reload the page"
+msgstr "Recarregar a página"
+
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Reload their version"
 msgstr "Recarregar a versão da outra pessoa"

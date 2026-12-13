@@ -5,7 +5,7 @@
  * The approved-host card: what an account switch, an impersonated session, a removal in flight and a server refusal each show.
  * The list and both mutations are faked here; the server's own checks are pinned backend-side (`event-webhook-hosts.test.ts`).
  */
-import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +20,7 @@ const state = vi.hoisted(() => {
         failList: false,
         failPageTwo: 0,
         failPageTwoWith: undefined as unknown,
+        listGate: undefined as Promise<void> | undefined,
         listArguments: [] as { cursor?: string; userId?: string }[],
         requests: [] as (string | null)[],
         unbindOnFailure: false,
@@ -113,6 +114,8 @@ vi.mock("@/lib/lunora/crpc", () => {
                                     queryFn: async ({ queryKey }: { queryKey: ReadonlyArray<unknown> }) => {
                                         state.requests.push(queryKey.at(-1) as string | null);
 
+                                        await state.listGate;
+
                                         if (state.failList) {
                                             throw new Error("offline");
                                         }
@@ -195,6 +198,7 @@ describe("EventWebhookHostsCard", () => {
         state.failList = false;
         state.failPageTwo = 0;
         state.failPageTwoWith = undefined;
+        state.listGate = undefined;
         state.listArguments = [];
         state.requests = [];
         state.unbindOnFailure = false;
@@ -497,6 +501,87 @@ describe("EventWebhookHostsCard", () => {
         await waitFor(() => {
             expect(screen.queryByText(SAVED_X)).toBeNull();
         });
+    });
+
+    it("moves focus to the host field when a page reset closes the removal prompt that held it", async () => {
+        state.hostsByUser["user-a"] = [
+            { createdAt: 1, host: "a.example.com" },
+            { createdAt: 2, host: "b.example.com" },
+            { createdAt: 3, host: "c.example.com" },
+        ];
+        state.paged = true;
+        state.pageTwoNext = "page-3";
+
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+        fireEvent.click(screen.getByRole("button", { name: "Load more hosts" }));
+        await screen.findByText("b.example.com");
+        fireEvent.click(screen.getByRole("button", { name: "Load more hosts" }));
+        await screen.findByText("c.example.com");
+        fireEvent.click(screen.getByRole("button", { name: "Remove b.example.com" }));
+
+        await waitFor(() => {
+            expect(document.activeElement).toBe(screen.getByRole("button", { name: "Confirm removal of b.example.com" }));
+        });
+
+        state.pageTwoNext = "page-3-moved";
+        act(() => {
+            returnToWindow();
+        });
+
+        await waitFor(() => {
+            expect(screen.queryByRole("button", { name: "Confirm removal of b.example.com" })).toBeNull();
+        });
+        expect(document.activeElement).toBe(hostInput());
+    });
+
+    it("does not announce an approval after a removal that began while the list was still refreshing", async () => {
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+
+        let release = () => {};
+
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the TypeScript lib of this project predates Promise.withResolvers
+        state.listGate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        fireEvent.change(hostInput(), { target: { value: "x.example.com" } });
+        fireEvent.click(approveButton());
+
+        await waitFor(() => {
+            expect(mocks.add).toHaveBeenCalledTimes(1);
+            expect((screen.getByRole("button", { name: "Remove a.example.com" }) as HTMLButtonElement).disabled).toBe(false);
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Remove a.example.com" }));
+        fireEvent.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
+        await waitFor(() => {
+            expect(mocks.remove).toHaveBeenCalledTimes(1);
+        });
+
+        await act(async () => {
+            release();
+        });
+        await waitFor(() => {
+            expect(screen.queryByRole("button", { name: "Confirm removal of a.example.com" })).toBeNull();
+        });
+
+        expect(screen.queryByText(SAVED_X)).toBeNull();
+    });
+
+    it("says the list is waiting for the network while the first page is paused offline", async () => {
+        onlineManager.setOnline(false);
+
+        try {
+            render(<Harness client={newClient()} />);
+
+            expect(await screen.findByText("You are offline. More hosts load when the connection returns.")).toBeTruthy();
+            expect(screen.getByText("Loading approved hosts…")).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "Load more hosts" })).toBeNull();
+        } finally {
+            onlineManager.setOnline(true);
+        }
     });
 
     it("moves focus from Load more to Try again when a background refresh fails and removes the button", async () => {

@@ -29034,6 +29034,10 @@ msgstr "重新加载页面"
 msgid "Reload preview"
 msgstr "重新加载预览"
 
+#: src/components/settings/settings-tab-error.tsx
+msgid "Reload the page"
+msgstr "重新加载页面"
+
 #: src/features/pages/components/page-conflict-banner.tsx
 msgid "Reload their version"
 msgstr "重新加载对方的版本"
