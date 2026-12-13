@@ -401,6 +401,32 @@ describe("pollRun", () => {
         expect(settle.mock.calls).toEqual([[true], [false], [false]]);
     });
 
+    it("settles a failed offer as not delivered whichever step threw, and keeps the original error if settling fails too", async () => {
+        const settle = vi.fn(async (_delivered: boolean) => {
+            throw new Error("backend unreachable");
+        });
+        const handover = { claim: async () => true, settle };
+        const stagingFails = fakeSandbox(() => runPollOutput("", "", true, COMMIT));
+
+        stagingFails.writeFile = async () => {
+            throw new Error("disk full");
+        };
+
+        // Before the publish runs: the offer is settled, and the staging error is the one reported.
+        await expect(pollRun(stagingFails, { agent: "codex", handover, offset: 0, providerKey: PROVIDER_KEY, secrets })).rejects.toThrow("disk full");
+
+        const publishFails = fakeSandbox((command) => {
+            if (command === buildKeyPublishCommand()) {
+                throw new Error("response lost");
+            }
+
+            return runPollOutput("", "", true, COMMIT);
+        });
+
+        await expect(pollRun(publishFails, { agent: "codex", handover, offset: 0, providerKey: PROVIDER_KEY, secrets })).rejects.toThrow("response lost");
+        expect(settle.mock.calls).toEqual([[false], [false]]);
+    });
+
     it("removes the staged key when the hand-over cannot run, so a late write does not outlive its request", async () => {
         const sandbox = fakeSandbox((command) => {
             if (command === buildKeyPublishCommand()) {

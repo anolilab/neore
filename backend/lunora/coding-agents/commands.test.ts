@@ -447,6 +447,8 @@ describe("buildRunScript", () => {
     });
 
     const scriptLine = (needle: string): string => (script.split("\n").find((line) => line.includes(needle)) ?? "").trim();
+    /** The script's clock is Bash's SECONDS, which keeps counting after it is set: a test reads a variable it controls instead. */
+    const onClock = (line: string): string => line.replaceAll("SECONDS", "CLOCK");
     const bash = (code: string): string => execFileSync("/bin/bash", ["-c", code], { encoding: "utf8" }).trim();
 
     it.skipIf(NO_BASH)("stops before the key when the final ownership scan fails, even if it prints nothing", () => {
@@ -464,7 +466,9 @@ describe("buildRunScript", () => {
     it.skipIf(NO_BASH)("claims the deadline fired only when the time setup was given has passed", () => {
         const check = scriptLine('case "$setup_exit" in 124 | 137)');
         const run = (exit: number, elapsed: number): string =>
-            bash(`setup_exit=${String(exit)}; setup_deadline=0; setup_s=300; SECONDS=${String(1000 + elapsed)}; setup_t0=1000; ${check}; echo $setup_deadline`);
+            bash(
+                `setup_exit=${String(exit)}; setup_deadline=0; setup_s=300; CLOCK=${String(1000 + elapsed)}; setup_t0=1000; ${onClock(check)}; echo $setup_deadline`,
+            );
 
         // The script exited 124 by itself, or was killed, early: a failure, not a timeout.
         expect(run(124, 5)).toBe("0");
@@ -611,7 +615,7 @@ describe("buildRunScript", () => {
 
     it.skipIf(NO_BASH)("records an outcome instead of starting the agent with less than its minimum time left", () => {
         const line = scriptLine("agent_s=$((");
-        const run = (elapsed: number): string => bash(`finish() { echo "FINISH $1"; }; SECONDS=${String(elapsed)}; ${line}; echo "agent_s=$agent_s"`);
+        const run = (elapsed: number): string => bash(`finish() { echo "FINISH $1"; }; CLOCK=${String(elapsed)}; ${onClock(line)}; echo "agent_s=$agent_s"`);
 
         // 1080 s of budget and a 30 s minimum: at 30 s left the agent starts, a second less and the run is recorded as timed out.
         expect(run(1050)).toBe("agent_s=30");

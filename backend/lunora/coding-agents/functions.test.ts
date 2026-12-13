@@ -503,6 +503,13 @@ describe("setup approval", () => {
 
         expect(await claim(open)).toEqual({ granted: false });
 
+        // An offer nobody settles (the action died, or an answer was lost) lapses, so the run is not left waiting on it.
+        await harness.run(async (ctx: any) => await ctx.db.patch("codingAgentRuns", open, { keyOfferedAt: 1 }));
+
+        expect(await claim(open)).toEqual({ granted: true });
+        // The approval intake stays closed through all of it.
+        expect(await approvalOf(open)).toBeUndefined();
+
         const refused = await startedRun();
 
         await claim(refused);

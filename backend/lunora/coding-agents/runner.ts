@@ -272,7 +272,7 @@ const deliverKey = async (sandbox: Pick<SandboxHandle, "run" | "writeFile">, key
         await sandbox.writeFile(AGENT_KEY_STAGE_PATH, key);
     } catch (error) {
         await removeStaged();
-        await handover?.settle(false);
+        await handover?.settle(false).catch(() => {});
 
         throw error;
     }
@@ -285,7 +285,7 @@ const deliverKey = async (sandbox: Pick<SandboxHandle, "run" | "writeFile">, key
         // A publish that threw follows the path of one that answered "not delivered": nothing stays staged and the offer is
         // not left open, so the next poll may offer the key again while the script still asks for it.
         await removeStaged();
-        await handover?.settle(false);
+        await handover?.settle(false).catch(() => {});
 
         throw error;
     }

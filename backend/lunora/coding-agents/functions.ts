@@ -741,6 +741,9 @@ export const getRunForPoll = internalQuery
         };
     });
 
+/** How long an offer of the key may stay open without being settled before another may be made. */
+export const KEY_OFFER_LEASE_MS = 60_000;
+
 /**
  * The first poll that is about to give a run its provider key claims the hand-over here, before the key leaves. What the
  * sandbox says (the key request, the approval record) can be written by the agent once it runs, so the backend's own record
@@ -758,12 +761,15 @@ export const claimKeyHandover = internalMutation
             return { granted: false };
         }
 
-        const granted = run.keyHandover === undefined;
+        // An offer is open until it is settled; one whose settling never came (the action died, an answer was lost) lapses
+        // after a while, so the run is never left waiting on an offer nobody is making.
+        const lapsed = run.keyHandover === "offering" && ctx.now - (run.keyOfferedAt ?? 0) > KEY_OFFER_LEASE_MS;
+        const granted = run.keyHandover === undefined || lapsed;
         const open = run.setupApprovalClosed !== true;
 
         if (granted || open) {
             await patchById(ctx.db, "codingAgentRuns", run._id, {
-                ...(granted && { keyHandover: "offering" as const }),
+                ...(granted && { keyHandover: "offering" as const, keyOfferedAt: ctx.now }),
                 ...(open && {
                     setupApprovalClosed: true,
                     ...(args.setupApprovalSha !== undefined && isSetupSha(args.setupApprovalSha) && { setupApprovalSha: args.setupApprovalSha }),
