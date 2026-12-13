@@ -13,6 +13,7 @@ import { enabledModelOf, staticUnsupportedModels } from "@neore/ai/models";
 import { Button } from "@neore/ui/components/button";
 import { RotateCcwIcon } from "lucide-react";
 import type { FC } from "react";
+import { useId } from "react";
 
 import { ModelPickerButton } from "@/components/model-picker";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
@@ -38,6 +39,7 @@ const QueueChipPickers: FC<QueueChipOptionsProps> = ({ draft, model, onChange, s
     const composerSearchMode = useModelStore(selectSearchMode);
     // An invoked skill runs on its own preferred model and search mode, whatever was picked here (`chat/execute.ts`).
     const skill = useQueuedSkillControls(draft);
+    const noticeId = useId();
     const unknown = skill.state === "loading" || skill.state === "failed";
     const modelLocked = unknown || skill.modelId !== undefined;
     const searchLocked = unknown || skill.searchMode;
@@ -79,9 +81,11 @@ const QueueChipPickers: FC<QueueChipOptionsProps> = ({ draft, model, onChange, s
                 singleOnly
                 size="sm"
                 textOnly
+                triggerProps={modelLocked && skillNotice !== undefined ? { "aria-describedby": noticeId } : undefined}
                 variant="ghost"
             />
             <ComposerSearchMode
+                describedBy={searchLocked && skillNotice !== undefined ? noticeId : undefined}
                 disabled={withoutTools || searchLocked}
                 mode={withoutTools ? "chat" : (searchMode ?? composerSearchMode)}
                 onModeChange={(picked) => {
@@ -89,7 +93,7 @@ const QueueChipPickers: FC<QueueChipOptionsProps> = ({ draft, model, onChange, s
                 }}
             />
             {skillNotice !== undefined && (
-                <span className="text-muted-foreground text-[11px]" role="note">
+                <span className="text-muted-foreground text-[11px]" id={noticeId} role="status">
                     {skillNotice}
                 </span>
             )}

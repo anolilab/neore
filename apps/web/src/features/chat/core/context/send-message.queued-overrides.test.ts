@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "../stores/chat-ui-store";
 import { useModelStore } from "../stores/model-store";
+import { clearPromptQueues } from "../stores/prompt-queue-session";
 import { draftKeyOf, keepRecoveredPicks, takeRecoveredPicks } from "../utils/recovered-queue-picks";
 import type { SendMessageEnv } from "./send-message";
 import { runSendMessage } from "./send-message";
@@ -213,6 +214,20 @@ describe("runSendMessage with a queued message's own model and search mode", () 
         });
 
         await runSendMessage(makeEnv({ threadDataRef: { current: THREAD } }), "dig deeper", undefined, { model: "other/model" });
+
+        expect(takeRecoveredPicks("t-1", DRAFT)).toEqual({});
+    });
+
+    it("keeps nothing for a send that fails after the session ended, and no picks reach the next account's matching send", async () => {
+        useChatUIStore.setState({ composerAttachments: [], composerText: "dig deeper" });
+        // The account switches while the request is out; the request then fails.
+        fetchMock.mockImplementationOnce(async () => {
+            clearPromptQueues();
+
+            throw new Error("offline");
+        });
+
+        await runSendMessage(makeEnv({ threadDataRef: { current: THREAD } }), "dig deeper", undefined, { model: "other/model", searchMode: "academic" });
 
         expect(takeRecoveredPicks("t-1", DRAFT)).toEqual({});
     });

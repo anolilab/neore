@@ -9318,6 +9318,14 @@ msgstr "无法更改此设备的可用范围。"
 msgid "Could not check"
 msgstr "无法检查"
 
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Could not check your custom endpoint, so this message did not send. Use Send next to send it on the chat's own model."
+msgstr "无法检查你的自定义端点，因此这条消息未发送。使用“发送下一条”可用聊天的模型发送。"
+
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Could not check your custom endpoint: this message was sent on the chat's own model."
+msgstr "无法检查你的自定义端点：这条消息已用聊天的模型发送。"
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "Could not compact the conversation. Try again."
 msgstr "无法压缩对话，请重试。"

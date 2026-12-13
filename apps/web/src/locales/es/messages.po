@@ -9318,6 +9318,14 @@ msgstr "No se pudo cambiar dónde se ofrece este dispositivo."
 msgid "Could not check"
 msgstr "No se pudo comprobar"
 
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Could not check your custom endpoint, so this message did not send. Use Send next to send it on the chat's own model."
+msgstr "No se pudo comprobar tu endpoint personalizado, así que este mensaje no se envió. Usa Enviar siguiente para enviarlo con el modelo del chat."
+
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Could not check your custom endpoint: this message was sent on the chat's own model."
+msgstr "No se pudo comprobar tu endpoint personalizado: este mensaje se envió con el modelo del chat."
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "Could not compact the conversation. Try again."
 msgstr "No se pudo compactar la conversación. Inténtalo de nuevo."

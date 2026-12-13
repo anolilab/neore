@@ -71,6 +71,24 @@ export const resolveSkillModel = (
     return preferredModel;
 };
 
+/**
+ * What an invoked skill replaces in a queued message's own picks, for the editor: the skill's preferred model when the run
+ * would use it (`resolveSkillModel`, so a retired or disabled one leaves the message's own), and its search mode when it
+ * configures one. Nothing else of the skill's config is returned.
+ */
+export const queuedSkillSettings = (
+    config: { preferredModel?: string; searchMode?: string } | undefined,
+    lookup: (modelId: string) => SkillModelCandidate | undefined,
+    isAnonymous: boolean,
+): { modelId?: string; searchMode?: string } => {
+    const modelId =
+        config?.preferredModel && resolveSkillModel("", config.preferredModel, lookup, isAnonymous) === config.preferredModel
+            ? config.preferredModel
+            : undefined;
+
+    return { ...(modelId !== undefined && { modelId }), ...(config?.searchMode && { searchMode: config.searchMode }) };
+};
+
 /** A persisted user message's content: plain text or AI SDK parts. */
 type MessageContent = string | ReadonlyArray<{ providerOptions?: unknown; text?: unknown; type?: unknown }> | null | undefined;
 

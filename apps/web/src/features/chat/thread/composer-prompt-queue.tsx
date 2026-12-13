@@ -238,14 +238,27 @@ const useQueueActions = () => {
         latestRef.current = { hasError: Boolean(error), isStreaming, offline, threadId: currentThreadId };
     }, [currentThreadId, error, isStreaming, offline]);
 
-    // The endpoint list answered: the message that waited for it goes on, as it would have.
+    // A send that reached the endpoint guard while its list had not answered: the thread, the message held and whether Send next
+    // asked. Only that request is replayed once the list answers, and only if the same message still heads the same thread.
+    const endpointDeferredRef = useRef<{ explicit: boolean; headId: string; threadId: string } | undefined>(undefined);
+
     useEffect(() => {
         const was = choiceRef.current;
 
         choiceRef.current = choice;
 
-        if (was === "pending" && choice !== "pending" && currentThreadId && !latestRef.current.isStreaming && !latestRef.current.hasError) {
-            void sendNextPromptRef.current(currentThreadId);
+        const deferred = endpointDeferredRef.current;
+
+        if (was !== "pending" || choice === "pending" || deferred === undefined) {
+            return;
+        }
+
+        endpointDeferredRef.current = undefined;
+
+        const head = usePromptQueueStore.getState().queues[deferred.threadId]?.items[0];
+
+        if (deferred.threadId === currentThreadId && head?.id === deferred.headId) {
+            void sendNextPromptRef.current(deferred.threadId, { explicit: deferred.explicit });
         }
     }, [choice, currentThreadId]);
 
@@ -384,8 +397,13 @@ const useQueueActions = () => {
                         const latest = latestRef.current;
                         const head = usePromptQueueStore.getState().queues[threadId]?.items[0];
 
-                        // Sent now it would go without its picks, which the endpoint list may still allow: it stays queued.
-                        if (choiceRef.current === "pending" && (head?.model !== undefined || head?.searchMode !== undefined)) {
+                        const hasPicks = head?.model !== undefined || head?.searchMode !== undefined;
+
+                        // Sent now it would go without its picks, which the endpoint list may still allow: it stays queued, and this
+                        // send is remembered so the list's answer can replay it.
+                        if (hasPicks && choiceRef.current === "pending") {
+                            endpointDeferredRef.current = { explicit, headId: head?.id ?? "", threadId };
+
                             if (explicit) {
                                 showInfo(t`Still checking your custom endpoint. Your message stays here; send it again in a moment.`, {
                                     id: "queue-endpoint-pending",
@@ -393,6 +411,23 @@ const useQueueActions = () => {
                             }
 
                             return false;
+                        }
+
+                        // The list could not be read, so the picks cannot be honoured. Nothing sends by itself; Send next sends the
+                        // message on the chat's own model and says so, and the message stays queued until then.
+                        if (hasPicks && choiceRef.current === "failed") {
+                            if (!explicit) {
+                                showError(
+                                    t`Could not check your custom endpoint, so this message did not send. Use Send next to send it on the chat's own model.`,
+                                    {
+                                        id: "queue-endpoint-failed",
+                                    },
+                                );
+
+                                return false;
+                            }
+
+                            showInfo(t`Could not check your custom endpoint: this message was sent on the chat's own model.`, { id: "queue-endpoint-failed" });
                         }
 
                         return (

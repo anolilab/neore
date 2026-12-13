@@ -401,7 +401,7 @@ export const getEnabledSkillsForSystemPromptQuery = internalQuery
  * user gets it, and only while the temporary row is live — the draft is deleted
  * with the row, and a thread converted to permanent loses it.
  */
-const loadTestDriveDraft = async (
+export const loadTestDriveDraft = async (
     context: QueryContext,
     threadId: string,
     userId: string,

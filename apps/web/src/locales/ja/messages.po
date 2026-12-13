@@ -9318,6 +9318,14 @@ msgstr "このデバイスの提供先を変更できませんでした。"
 msgid "Could not check"
 msgstr "確認できませんでした"
 
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Could not check your custom endpoint, so this message did not send. Use Send next to send it on the chat's own model."
+msgstr "カスタムエンドポイントを確認できなかったため、このメッセージは送信されませんでした。「次を送信」でチャットのモデルを使って送信できます。"
+
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Could not check your custom endpoint: this message was sent on the chat's own model."
+msgstr "カスタムエンドポイントを確認できなかったため、このメッセージはチャットのモデルで送信されました。"
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "Could not compact the conversation. Try again."
 msgstr "会話の圧縮に失敗しました。もう一度お試しください。"

@@ -1,30 +1,24 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import useQueuedSkillControls, { skillSlugOf } from "./use-queued-skill-controls";
 
 const state = vi.hoisted(() => {
     return {
-        anonymous: false,
-        getSkills: undefined as unknown as ReturnType<typeof vi.fn>,
-        skills: [] as Record<string, unknown>[],
+        getSettings: undefined as unknown as ReturnType<typeof vi.fn>,
+        thread: { _id: "t-1" } as Record<string, unknown>,
     };
 });
 
-vi.mock("@neore/ai/models", () => {
-    return {
-        enabledModelOf: (id: string) => (id.startsWith("retired/") || id.startsWith("image/") ? undefined : { id }),
-    };
-});
 vi.mock("@neore/backend/api", () => {
-    return { api: { skills: { functions: { getSkills: "getSkills" } } } };
+    return { api: { skills: { functions: { getQueuedSkillSettings: "getQueuedSkillSettings" } } } };
 });
 vi.mock("@/lib/lunora/crpc", () => {
-    return { useAction: () => state.getSkills };
+    return { useAction: () => state.getSettings };
 });
 vi.mock("@/features/auth/hooks/use-auth-session", () => {
     return {
@@ -33,10 +27,10 @@ vi.mock("@/features/auth/hooks/use-auth-session", () => {
         },
     };
 });
-vi.mock("@/features/auth/hooks/use-is-anonymous", () => {
+vi.mock("@/features/chat/core/context/chat-context", () => {
     return {
-        default: () => {
-            return { isAnonymous: state.anonymous };
+        useChatThread: () => {
+            return { thread: state.thread, threadId: "t-1" };
         },
     };
 });
@@ -47,10 +41,27 @@ const wrapper = ({ children }: { children: ReactNode }) => {
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 };
 
+/** The slug has to stay put this long before it is looked up. */
+const settle = async () => {
+    await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+    });
+    // The answer the lookup then gets lands a few turns later.
+    await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+    });
+};
+
 beforeEach(() => {
-    state.anonymous = false;
-    state.skills = [];
-    state.getSkills = vi.fn(async () => state.skills);
+    vi.useFakeTimers();
+    state.thread = { _id: "t-1" };
+    state.getSettings = vi.fn(async () => {
+        return {};
+    });
+});
+
+afterEach(() => {
+    vi.useRealTimers();
 });
 
 describe("which of a queued message's picks its skill replaces", () => {
@@ -61,86 +72,77 @@ describe("which of a queued message's picks its skill replaces", () => {
         expect(skillSlugOf("/Bad_Slug x")).toBeUndefined();
     });
 
-    it("reads nothing for a draft that invokes no skill", () => {
+    it("reads nothing for a draft that invokes no skill in an ordinary chat", async () => {
         const { result } = renderHook(() => useQueuedSkillControls("plain text"), { wrapper });
 
+        await settle();
+
         expect(result.current.state).toBe("none");
-        expect(state.getSkills).not.toHaveBeenCalled();
+        expect(state.getSettings).not.toHaveBeenCalled();
     });
 
-    it("takes the caller's own skill over a newer one with the same slug, as the run does", async () => {
-        state.skills = [
-            { config: { searchMode: "web" }, slug: "review", userId: "someone" },
-            { config: { preferredModel: "own/model" }, slug: "review", userId: "me" },
-        ];
+    it("takes what the server resolved for the slug in this chat: the caller's own skill over a newer shared one", async () => {
+        // The server resolves the caller's own skill first (`findSkillBySlug`); the editor shows what it returns.
+        state.getSettings = vi.fn(async () => {
+            return { modelId: "own/model" };
+        });
 
         const { result } = renderHook(() => useQueuedSkillControls("/review x"), { wrapper });
 
-        await waitFor(() => expect(result.current.state).toBe("ready"));
-        expect(result.current).toMatchObject({ modelId: "own/model", searchMode: false });
+        await settle();
+
+        expect(state.getSettings).toHaveBeenCalledWith({ slug: "review", threadId: "t-1" });
+        expect(result.current).toMatchObject({ modelId: "own/model", searchMode: false, state: "ready" });
     });
 
-    it("does not lock the model for a preference the run would not use: retired, a skill owner's endpoint, or a guest", async () => {
-        state.skills = [{ config: { preferredModel: "retired/model" }, slug: "old", userId: "me" }];
-
-        const { result } = renderHook(() => useQueuedSkillControls("/old x"), { wrapper });
-
-        await waitFor(() => expect(result.current.state).toBe("ready"));
-        expect(result.current.modelId).toBeUndefined();
-
-        state.skills = [{ config: { preferredModel: "custom:p:m" }, slug: "own-endpoint", userId: "me" }];
-
-        const view = renderHook(() => useQueuedSkillControls("/own-endpoint x"), { wrapper });
-
-        await waitFor(() => expect(view.result.current.state).toBe("ready"));
-        expect(view.result.current.modelId).toBeUndefined();
-    });
-
-    it("leaves both picks to a slash word that is no skill", async () => {
-        const { result } = renderHook(() => useQueuedSkillControls("/nothing here"), { wrapper });
-
-        await waitFor(() => expect(result.current.state).toBe("none"));
-    });
-
-    it("reads the skill list once while the slug is typed, and again only on a retry after a failure", async () => {
-        const pending: { promise: Promise<Record<string, unknown>[]>; resolve: (skills: Record<string, unknown>[]) => void } = {
-            promise: undefined as never,
-            resolve: () => undefined,
-        };
-
-        // The library's lib target predates `Promise.withResolvers`.
-
-        pending.promise = new Promise((resolve) => {
-            pending.resolve = resolve;
+    it("reads a temporary chat's test-drive skill for a draft that names no skill, and holds the picks back until it answers", async () => {
+        state.thread = { _id: "t-1", isTemporary: true };
+        state.getSettings = vi.fn(async () => {
+            return { searchMode: "web" };
         });
 
-        state.getSkills = vi.fn(async () => await pending.promise);
+        const { result } = renderHook(() => useQueuedSkillControls("no slash here"), { wrapper });
 
+        expect(result.current.state).toBe("loading");
+
+        await settle();
+
+        expect(state.getSettings).toHaveBeenCalledWith({ slug: undefined, threadId: "t-1" });
+        expect(result.current).toMatchObject({ modelId: undefined, searchMode: true, state: "ready" });
+    });
+
+    it("leaves both picks to a slash word the server found no skill for", async () => {
+        const { result } = renderHook(() => useQueuedSkillControls("/nothing here"), { wrapper });
+
+        await settle();
+
+        expect(result.current).toMatchObject({ modelId: undefined, searchMode: false, state: "ready" });
+    });
+
+    it("looks a slug up once after it has stopped changing, not once per letter", async () => {
         const { rerender, result } = renderHook(({ draft }) => useQueuedSkillControls(draft), { initialProps: { draft: "/r" }, wrapper });
 
         rerender({ draft: "/re" });
         rerender({ draft: "/rev" });
         rerender({ draft: "/review" });
 
-        expect(state.getSkills).toHaveBeenCalledTimes(1);
         expect(result.current.state).toBe("loading");
+        expect(state.getSettings).not.toHaveBeenCalled();
 
-        await act(async () => {
-            pending.resolve([]);
-        });
+        await settle();
 
-        await waitFor(() => expect(result.current.state).toBe("none"));
+        expect(state.getSettings).toHaveBeenCalledTimes(1);
+        expect(state.getSettings).toHaveBeenCalledWith({ slug: "review", threadId: "t-1" });
     });
 
     it("says the settings could not be read after a failure, and a retry reads them again", async () => {
-        state.getSkills = vi
-            .fn()
-            .mockRejectedValueOnce(new Error("offline"))
-            .mockResolvedValueOnce([{ config: { searchMode: "web" }, slug: "review", userId: "me" }]);
+        state.getSettings = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ searchMode: "web" });
 
         const { result } = renderHook(() => useQueuedSkillControls("/review x"), { wrapper });
 
-        await waitFor(() => expect(result.current.state).toBe("failed"));
+        await settle();
+
+        expect(result.current.state).toBe("failed");
         // Unknown settings keep both picks held back.
         expect(result.current.searchMode).toBe(true);
 
@@ -148,8 +150,9 @@ describe("which of a queued message's picks its skill replaces", () => {
             result.current.retry();
         });
 
-        await waitFor(() => expect(result.current.state).toBe("ready"));
-        expect(result.current.searchMode).toBe(true);
-        expect(state.getSkills).toHaveBeenCalledTimes(2);
+        await settle();
+
+        expect(result.current.state).toBe("ready");
+        expect(state.getSettings).toHaveBeenCalledTimes(2);
     });
 });

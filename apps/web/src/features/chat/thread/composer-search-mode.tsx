@@ -27,6 +27,8 @@ export interface SearchModeInfo {
 }
 
 interface ComposerSearchModeProps {
+    /** The id of a note that says why the control is disabled, so a screen reader reads it with the control. */
+    describedBy?: string;
     disabled?: boolean;
     mode: SearchMode;
     onModeChange: (mode: SearchMode) => void;
@@ -69,7 +71,7 @@ export const useSearchModeInfo = (mode: SearchMode): SearchModeInfo => {
     return modes.find((m) => m.id === mode) ?? (modes[0] as SearchModeInfo);
 };
 
-const ComposerSearchMode: FC<ComposerSearchModeProps> = ({ disabled, mode, onModeChange }) => {
+const ComposerSearchMode: FC<ComposerSearchModeProps> = ({ describedBy, disabled, mode, onModeChange }) => {
     const { t } = useLingui();
     const modes = useSearchModes();
     const enabledModes = modes.filter((m) => m.enabled);
@@ -83,6 +85,7 @@ const ComposerSearchMode: FC<ComposerSearchModeProps> = ({ disabled, mode, onMod
                 <TooltipTrigger
                     render={
                         <DropdownMenuTrigger
+                            aria-describedby={describedBy}
                             disabled={disabled}
                             render={
                                 <Button

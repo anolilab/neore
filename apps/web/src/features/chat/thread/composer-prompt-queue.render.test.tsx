@@ -105,15 +105,19 @@ const toast = vi.hoisted(() => {
 vi.mock("@/lib/toast", () => toast);
 // Whether the thread takes a queued message's own picks now (false under Auto, a media mode, a bot or an agent).
 const choice = vi.hoisted(() => {
-    return { allowed: true, pending: false };
+    return { allowed: true, failed: false, pending: false };
 });
 
 vi.mock("./use-queued-model-choice", () => {
     return {
-        default: () => choice.allowed,
+        default: () => choice.allowed && !choice.pending && !choice.failed,
         useQueuedModelChoiceState: () => {
             if (choice.pending) {
                 return "pending";
+            }
+
+            if (choice.failed) {
+                return "failed";
             }
 
             return choice.allowed ? "yes" : "no";
@@ -163,6 +167,15 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
     };
 });
 
+/** Lets what a click started settle, rather than polling for its effect. */
+const drain = async () => {
+    await act(async () => {
+        await new Promise<void>((resolve) => {
+            setTimeout(resolve, 0);
+        });
+    });
+};
+
 const nextFrame = async () => {
     await act(async () => {
         await new Promise<void>((resolve) => {
@@ -188,6 +201,8 @@ describe("composer prompt queue", () => {
         chat.threadId = "thread-1";
         choice.allowed = true;
         choice.pending = false;
+        choice.failed = false;
+        choice.failed = false;
         sessionStorage.clear();
         chat.error = new Error("the reply failed");
         chat.isStreaming = false;
@@ -879,7 +894,7 @@ describe("composer prompt queue", () => {
         chat.model = "chat/model";
     });
 
-    it("keeps a message with saved picks queued while the custom endpoint list has not answered, and sends it with them once it has", async () => {
+    it("keeps a message with saved picks queued while the custom endpoint list has not answered, and replays that send once it has", async () => {
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
         choice.pending = true;
@@ -889,25 +904,82 @@ describe("composer prompt queue", () => {
         const view = render(<ComposerPromptQueue />);
 
         fireEvent.click(screen.getByRole("button", { name: "Send next" }));
-        await act(async () => {
-            await Promise.resolve();
-        });
+        await drain();
 
         expect(chat.sendMessage).not.toHaveBeenCalled();
         expect(usePromptQueueStore.getState().queues[chat.threadId]?.items).toHaveLength(1);
 
         choice.pending = false;
         view.rerender(<ComposerPromptQueue />);
-        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
-
-        // The send is settled by draining what the click started, not by polling for it.
-        await act(async () => {
-            await new Promise<void>((resolve) => {
-                setTimeout(resolve, 0);
-            });
-        });
+        await drain();
 
         expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { draftFrom: undefined, model: "other/model", searchMode: "academic" });
+    });
+
+    it("does not send an old unpaused queue's head when the endpoint list answers, as no send was waiting for it", async () => {
+        const { enqueue } = usePromptQueueStore.getState();
+
+        chat.error = undefined;
+        choice.pending = true;
+        enqueue(chat.threadId, { attachments: [], model: "other/model", text: "old" });
+
+        const view = render(<ComposerPromptQueue />);
+
+        choice.pending = false;
+        view.rerender(<ComposerPromptQueue />);
+        await drain();
+
+        expect(chat.sendMessage).not.toHaveBeenCalled();
+        expect(usePromptQueueStore.getState().queues[chat.threadId]?.items).toHaveLength(1);
+    });
+
+    it("does not replay a deferred send onto a different message that heads the queue by then", async () => {
+        const { enqueue, remove, setPaused } = usePromptQueueStore.getState();
+
+        choice.pending = true;
+        enqueue(chat.threadId, { attachments: [], id: "first", model: "other/model", text: "first" });
+        setPaused(chat.threadId, true);
+
+        const view = render(<ComposerPromptQueue />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await drain();
+        act(() => {
+            remove(chat.threadId, "first");
+            enqueue(chat.threadId, { attachments: [], id: "second", text: "second" });
+        });
+        choice.pending = false;
+        view.rerender(<ComposerPromptQueue />);
+        await drain();
+
+        expect(chat.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it("keeps the draft queued when the custom endpoint list could not be read, tells the user, and lets Send next send it on the chat's own model", async () => {
+        const { enqueue } = usePromptQueueStore.getState();
+
+        chat.error = undefined;
+        choice.failed = true;
+        enqueue(chat.threadId, { attachments: [], model: "other/model", searchMode: "academic", text: "one" });
+        chat.isStreaming = true;
+
+        const view = render(<ComposerPromptQueue />);
+
+        // The reply ends: nothing sends by itself on picks it cannot honour, and the user is told.
+        chat.isStreaming = false;
+        view.rerender(<ComposerPromptQueue />);
+        await drain();
+
+        expect(chat.sendMessage).not.toHaveBeenCalled();
+        expect(toast.showError).toHaveBeenCalledOnce();
+        expect(usePromptQueueStore.getState().queues[chat.threadId]?.items).toHaveLength(1);
+
+        // Not blocked for good: Send next sends it, without the picks, and says so.
+        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await drain();
+
+        expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { draftFrom: undefined });
+        expect(toast.showInfo).toHaveBeenCalled();
     });
 
     it("returns focus to the message's Edit button when its editor closes, on Escape and after a save", () => {

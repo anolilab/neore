@@ -39,7 +39,7 @@ import { newChatTemporaryFields } from "../utils/new-chat-temporary";
 import type { QueuedOverrides } from "../utils/prompt-queue";
 import { threadTakesQueuedPicks } from "../utils/queued-picks-eligibility";
 import type { ReadinessGate } from "../utils/readiness-gate";
-import { draftKeyOf, keepRecoveredPicks, takeRecoveredPicks } from "../utils/recovered-queue-picks";
+import { draftKeyOf, keepRecoveredPicks, recoveredPicksGeneration, takeRecoveredPicks } from "../utils/recovered-queue-picks";
 import { clearSendStarting, markSendStarting } from "../utils/send-in-flight";
 import type { ChangedSettings, ChatActionBase } from "./chat-action-shared";
 import { afterLastContextReset, localModelError, toAppError, withoutMessage } from "./chat-action-shared";
@@ -813,6 +813,8 @@ export const runSendMessage = async (
 
     const outcome: SendOutcome = { refused: false, started: false };
     let applied: QueuedOverrides = {};
+    // The session this send began under: a failure that lands after the session has ended keeps nothing.
+    const startedIn = recoveredPicksGeneration();
 
     try {
         await runSendMessageBody(env, rawText, attachments, options, {
@@ -837,7 +839,7 @@ export const runSendMessage = async (
 
             // Only a draft the composer now holds is the one that was handed back; a newer draft there keeps what it has.
             if (draftKeyOf(held?.composerText ?? "", held?.composerAttachments) === draftKeyOf(stripped, attachments)) {
-                keepRecoveredPicks(env.threadId, draftKeyOf(stripped, attachments), applied);
+                keepRecoveredPicks(env.threadId, draftKeyOf(stripped, attachments), applied, startedIn);
             }
         }
 

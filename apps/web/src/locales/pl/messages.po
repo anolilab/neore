@@ -9318,6 +9318,14 @@ msgstr "Nie udało się zmienić, gdzie to urządzenie jest oferowane."
 msgid "Could not check"
 msgstr "Nie udało się sprawdzić"
 
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Could not check your custom endpoint, so this message did not send. Use Send next to send it on the chat's own model."
+msgstr "Nie udało się sprawdzić Twojego własnego punktu końcowego, więc ta wiadomość nie została wysłana. Użyj opcji Wyślij następną, aby wysłać ją na modelu czatu."
+
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Could not check your custom endpoint: this message was sent on the chat's own model."
+msgstr "Nie udało się sprawdzić Twojego własnego punktu końcowego: ta wiadomość została wysłana na modelu czatu."
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "Could not compact the conversation. Try again."
 msgstr "Nie udało się skompresować rozmowy. Spróbuj ponownie."
