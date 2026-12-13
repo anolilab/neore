@@ -74,7 +74,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
     const [saveFailed, setSaveFailed] = useState(false);
     const saveTargetNow = (): string | undefined => {
         // A data URL is its own file: the remembered-URL key drops everything after a `?`, which can be part of its payload.
-        const href = pdfSaveHref(url.startsWith("data:") ? url : latestPdfUrl(url));
+        const href = pdfSaveHref(DATA_URL.test(url) ? url : latestPdfUrl(url));
 
         return !hideSave && !refused && href !== undefined && isFetchableUrl(href, origins) ? href : undefined;
     };

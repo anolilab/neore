@@ -177,6 +177,16 @@ describe("pdf viewer save link", () => {
         expect(clickSpy).not.toHaveBeenCalled();
     });
 
+    it.each(["data:", "DATA:"])("saves a %s URL from its own bytes, not from another PDF whose remembered address shares its prefix", (scheme) => {
+        const first = `${scheme}application/pdf;base64,QUFB?part=1`;
+        const second = `${scheme}application/pdf;base64,QUFB?part=2`;
+
+        rememberPdfUrl(first);
+        render(<PdfViewer filename="report.pdf" url={second} />);
+
+        expect(saveLink()?.getAttribute("href")).toBe(second);
+    });
+
     it("holds a slow save open past the one-second default, then saves the file under its name", async () => {
         vi.useFakeTimers();
         const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
