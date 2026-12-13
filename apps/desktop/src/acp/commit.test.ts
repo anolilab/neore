@@ -655,6 +655,29 @@ describe("what the repository can make the commit take", () => {
         expect(new Set(seen)).toStrictEqual(new Set(["1"]));
     });
 
+    it("leaves the tracking ref alone when a fetch moved it while the push ran", async () => {
+        const folder = await makeRepo();
+        let newer = "";
+
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        const fetching: Git = async (args, options) => {
+            if (args.includes("push")) {
+                // A fetch lands the remote's own newer tip while the push is on its way.
+                newer = git(folder, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "elsewhere").trim();
+                git(folder, "update-ref", "refs/remotes/origin/feature", newer);
+
+                return { code: 0, stdout: "" };
+            }
+
+            return await runGitCommand(args, options);
+        };
+
+        await commitAndPush(request(folder), fetching);
+
+        expect(git(folder, "rev-parse", "refs/remotes/origin/feature").trim()).toBe(newer);
+    });
+
     it("records the push on the tracking ref itself, though that ref points at another local branch", async () => {
         const folder = await makeRepo();
         const other = git(folder, "rev-parse", "HEAD").trim();

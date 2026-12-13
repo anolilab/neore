@@ -639,9 +639,10 @@ const unstagePaths = async (git: Git, where: { cwd: string; env: NodeJS.ProcessE
 };
 
 /** Records the pushed commit as the branch on the remote. After the push: no deadline and no cancel is read, and a failure changes nothing that was signed. */
-const recordPushed = async (git: Git, record: { branch: string; cwd: string; env: NodeJS.ProcessEnv; sha: string }): Promise<void> => {
+const recordPushed = async (git: Git, record: { branch: string; cwd: string; env: NodeJS.ProcessEnv; expected: string; sha: string }): Promise<void> => {
     try {
-        await git([...SAFE_FLAGS, "update-ref", "--no-deref", `refs/remotes/origin/${record.branch}`, record.sha], { cwd: record.cwd, env: record.env, timeoutMs: RECORD_TIMEOUT_MS });
+        // Only if the ref still holds what it held before the push (an empty value: still none): a fetch that ran meanwhile has the newer tip.
+        await git([...SAFE_FLAGS, "update-ref", "--no-deref", `refs/remotes/origin/${record.branch}`, record.sha, record.expected], { cwd: record.cwd, env: record.env, timeoutMs: RECORD_TIMEOUT_MS });
     } catch {
         // The next commit on the branch is refused as one that is on no remote; the person asks the agent.
     }
@@ -682,6 +683,9 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
 
     const sha = await stageAndCommit(run, folder, request, async (paths) => await unstagePaths(git, { cwd: folder, env }, paths));
 
+    const trackingRef = `refs/remotes/origin/${branch}`;
+    const tracking = tracked ? await run(["rev-parse", "--verify", "-q", trackingRef]) : undefined;
+
     // To the address that was checked, as a literal, and not to the name `origin`: a plain push of this branch, no force, no tags.
     const pushed = await run(["push", "--no-follow-tags", "--recurse-submodules=no", "--", remote, `${sha}:refs/heads/${branch}`], { untilDeadline: true });
 
@@ -692,7 +696,7 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
     // A push to an address records the branch on the remote only when the address is the one the remote is named by, spelled the same. This
     // one was normalised, so it is recorded here: the next commit on the branch must not see this one as a commit that is on no remote.
     if (tracked) {
-        await recordPushed(git, { branch, cwd: folder, env, sha });
+        await recordPushed(git, { branch, cwd: folder, env, expected: tracking?.code === 0 ? tracking.stdout.trim() : "", sha });
     }
 
     return { branch, remote, sha };

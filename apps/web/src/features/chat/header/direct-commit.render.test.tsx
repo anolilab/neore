@@ -336,6 +336,24 @@ describe("the direct commit dialog", () => {
         expect((screen.getByRole("button", { name: "Use the agent's text" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
+    it("does not offer another commit while the pull request is being opened", () => {
+        setState(
+            {
+                commit: {
+                    branch: "feature",
+                    canOpenPullRequest: true,
+                    repository: "https://github.com/a/b.git",
+                    sha: "0123456789abcdef0123456789abcdef01234567",
+                },
+                kind: "done",
+            },
+            { kind: "opening" },
+        );
+        openDialog();
+
+        expect((screen.getByRole("button", { name: "Commit more changes" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
     it("locks the title and the description while the pull request is being opened, so what is shown is what was sent", () => {
         setState(
             {
