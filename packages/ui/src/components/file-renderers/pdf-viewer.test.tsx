@@ -198,6 +198,23 @@ describe("pdf viewer save link", () => {
         expect(saveLink()?.getAttribute("href")).toBe(`${ORIGIN}/report.pdf?sig=4`);
     });
 
+    it("leaves a data URL's download to the browser, without fetching it or preventing the click", () => {
+        const fetchMock = vi.fn();
+        const pdfData = "data:application/pdf;base64,JVBERi0=";
+
+        vi.stubGlobal("fetch", fetchMock);
+        render(<PdfViewer filename="report.pdf" url={pdfData} />);
+
+        let proceeded = false;
+
+        act(() => {
+            proceeded = saveLink()?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })) ?? false;
+        });
+
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(proceeded).toBe(true);
+    });
+
     it("holds a slow save open past the one-second default, then saves the file under its name", async () => {
         vi.useFakeTimers();
         const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});

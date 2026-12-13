@@ -240,7 +240,14 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
                                         setSaveFailed(false);
                                     }
 
-                                    saveOnClick(saveTargetNow(), filename, "document.pdf", {
+                                    // A data URL is already in the link: the browser saves it natively, since a fetch of it is blocked by the page's policy.
+                                    const target = saveTargetNow();
+
+                                    if (target !== undefined && DATA_URL.test(target)) {
+                                        return;
+                                    }
+
+                                    saveOnClick(target, filename, "document.pdf", {
                                         // The alert says the save did not happen: the browser's error tab for the expired link is not opened as well.
                                         fallback: false,
                                         headersDeadlineMs: PDF_LOAD_TIMEOUT_MS,
