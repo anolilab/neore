@@ -63,8 +63,10 @@
   `aiUserPreferences.codingAgentSetupApprovals` (capped, server-written; the field is named
   `setupSha`). `startRun` writes the approved ids of the run's repository to
   `APPROVED_SETUP_PATH`; the script reads `git rev-parse HEAD` and skips setup, with a run-log
-  reason naming the commit, when it is not listed. No file means none approved. `recordPoll`
-  stores the id on the run (`setupApprovalSha`) from the script's own line only: text from the
-  agent's start line on is the agent's. The view carries it as `setupApprovalNeeded`, the setup
+  reason naming the commit, when it is not listed. No file means none approved. The script
+  writes the commit to a control record (`SETUP_UNAPPROVED_PATH`) only when it skips setup for
+  that reason; the poll hands it over beside the key request, `pollRun` validates it as a commit
+  id, and `recordPoll` stores it on the run (`setupApprovalSha`). Never derive it from the log:
+  clone, install and setup output can print anything. The view carries it as `setupApprovalNeeded`, the setup
   card shows "Approve setup", and the approval clears it. The run it is shown on has already
   started without setup.

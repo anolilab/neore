@@ -215,6 +215,8 @@ export interface PollResult {
     keyRequested?: boolean;
     /** Byte offset to resume from next time. */
     offset: number;
+    /** The commit the script skipped setup for, for lack of approval: its own control record, never the log. */
+    setupApprovalSha?: string;
     /** Set once the script has written its status. */
     status?: RunStatus;
     /** Claude's final `result` text, when this chunk carried it. */
@@ -287,11 +289,14 @@ export const pollRun = async (
 ): Promise<PollResult> => {
     const result = await sandbox.run(buildPollCommand(input.offset), { cwd: "/home/user", timeoutMs: COMMAND_TIMEOUT_MS });
     const [statusLine, afterStatus] = splitLine(result.stdout);
-    const [keyLine, chunk] = splitLine(afterStatus);
+    const [keyLine, afterKey] = splitLine(afterStatus);
+    const [approvalLine, chunk] = splitLine(afterKey);
     const status = parseRunStatus(statusLine);
     let keyFailure = "";
 
     const keyRequested = !status && keyLine.trim() === KEY_WANTED_MARK;
+    // The script's own record of why it skipped setup, valid only as a commit id, and only while it still waits for the key.
+    const setupApprovalSha = keyRequested && isSetupSha(approvalLine.trim()) ? approvalLine.trim() : undefined;
 
     if (keyRequested && input.providerKey) {
         const published = await stageAndPublishKey(sandbox, input.providerKey);
@@ -316,6 +321,7 @@ export const pollRun = async (
 
     return {
         offset: input.offset + utf8Length(consumed),
+        ...(setupApprovalSha !== undefined && { setupApprovalSha }),
         ...(keyRequested && { keyRequested }),
         ...(status && { status }),
         ...rendered,

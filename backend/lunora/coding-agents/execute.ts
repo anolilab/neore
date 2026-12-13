@@ -246,6 +246,7 @@ export const pollCodingAgentRun = internalAction
             runId,
             ...(polled.status?.kind === "setup-failed" && { setupFailedStep: polled.status.step }),
             ...(setupFailedTail !== undefined && { setupFailedTail }),
+            ...(polled.setupApprovalSha !== undefined && { setupApprovalSha: polled.setupApprovalSha }),
             ...(polled.summary !== undefined && { summary: polled.summary }),
             text: polled.text,
         });

@@ -346,6 +346,13 @@ export const RUN_STATUS_PATH = `${RUN_DIR}/status`;
 /** Present while the script waits for the provider key; the poller then writes {@link AGENT_KEY_PATH}. */
 export const KEY_WANTED_PATH = `${RUN_DIR}/key-wanted`;
 
+/**
+ * Written by the script alone, and only when it decides to skip setup because the commit it cloned is not approved: the
+ * verified `git rev-parse HEAD`, on one line. The poll hands it over while the script waits for the key, before the agent
+ * exists to write here; nothing printed to the log can set it.
+ */
+export const SETUP_UNAPPROVED_PATH = `${RUN_DIR}/setup-unapproved`;
+
 /** The provider key, written by the poller once setup has ended, read into the agent's environment and deleted. */
 export const AGENT_KEY_PATH = `${RUN_DIR}/agent-key`;
 
@@ -388,15 +395,6 @@ export const REPO_SETUP_FILE = ".neore/setup";
  * before the script starts. Setup runs only when the clone's commit is listed; a missing or empty file runs none.
  */
 export const APPROVED_SETUP_PATH = `${RUN_DIR}/approved-setup`;
-
-/**
- * The line the script prints, before the agent starts, when it skips an unapproved commit's setup. Only a line before
- * {@link agentStartLine} is the script's own: the agent can print anything after it.
- */
-export const SETUP_UNAPPROVED_LINE = /^repository setup skipped: repository commit ([\da-f]{40}) is not approved to run its setup script$/mu;
-
-/** The line the script prints just before it starts the agent. */
-export const agentStartLine = (agent: CodingAgentId): RegExp => new RegExp(String.raw`^\$ ${CODING_AGENTS[agent].label}$`, "mu");
 
 /** The longest repository URL an approval stores (its normalised form is checked too). */
 export const MAX_APPROVAL_REPO_URL = 300;
@@ -541,13 +539,13 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         `  [ "$setup_s" -gt ${String(SETUP_TIMEOUT_S)} ] && setup_s=${String(SETUP_TIMEOUT_S)}`,
         `  : > ${CODEX_LAST_MESSAGE_PATH}`,
         // Why setup does not run, in the words of the log and of the agent's note.
-        "  skip_reason=",
+        "  skip_reason=; approval_needed=",
         `  if [ -z "$git_id" ]; then skip_reason='the .git directory could not be read'`,
         `  elif [ "$setup_s" -lt ${String(MIN_SETUP_S)} ]; then skip_reason='not enough time was left in the run'`,
         // A link may point outside the commit, so what runs is not what the approval names.
         `  elif [ -n "$setup_link" ]; then skip_reason='the setup script is a symbolic link'`,
         // Repository code runs only once a person approved this exact script for this repository; no list means none.
-        `  elif ! { [ -n "$setup_sha" ] && grep -qx "$setup_sha" ${APPROVED_SETUP_PATH}; } 2>/dev/null; then skip_reason="repository commit $setup_sha is not approved to run its setup script"`,
+        `  elif ! { [ -n "$setup_sha" ] && grep -qx "$setup_sha" ${APPROVED_SETUP_PATH}; } 2>/dev/null; then skip_reason="repository commit $setup_sha is not approved to run its setup script"; approval_needed=$setup_sha`,
         `  elif ! { sudo -n true && command -v pkill && command -v pgrep && ${scannerWorks} && { id -u ${SETUP_USER} || sudo -n useradd -m -s /bin/bash ${SETUP_USER}; } && chmod o+x /home/user && ${distinctIdentity}; } >/dev/null 2>&1; then skip_reason='this sandbox cannot run it as a separate user'`,
         `  elif path_unsafe; then skip_reason='a directory on PATH can be written by the setup account'`,
         // Blocks for the log and the status, and a few directory entries: a build can run out of inodes as well as space.
@@ -555,6 +553,8 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         // A process the account already has could change the tree while it is handed over.
         `  elif ! { timeout ${String(SCAN_TIMEOUT_S)} sudo -n bash -c ${shellQuote(PGREP_NONE_SCRIPT)} _ ${SETUP_USER}; [ "$?" -eq ${String(PGREP_NONE_EXIT)} ]; }; then skip_reason='a process of the setup account was already running'`,
         "  fi",
+        // The control record of that decision (see SETUP_UNAPPROVED_PATH): the commit is the one `git rev-parse HEAD` named above.
+        String.raw`  [ -n "$approval_needed" ] && printf '%s\n' "$approval_needed" > ${SETUP_UNAPPROVED_PATH}`,
         '  if [ -z "$skip_reason" ]; then',
         `    sudo -n -u ${SETUP_USER} env HOME=/home/${SETUP_USER} git config --global --add safe.directory ${REPO_DIR} >/dev/null 2>&1`,
         // Setup's output goes through a collector that keeps its last SETUP_LOG_MAX_BYTES: a noisy script cannot fill the disk.
@@ -707,7 +707,8 @@ export const READ_CHUNK_BYTES = 256 * 1024;
 export const KEY_WANTED_MARK = "key-wanted";
 
 /**
- * The status (possibly empty), {@link KEY_WANTED_MARK} or an empty line, and up to {@link READ_CHUNK_BYTES} of log from
+ * The status (possibly empty), {@link KEY_WANTED_MARK} or an empty line, the approval request ({@link SETUP_UNAPPROVED_PATH},
+ * only beside the mark) or an empty line, and up to {@link READ_CHUNK_BYTES} of log from
  * byte `offset`.
  */
 export const buildPollCommand = (offset: number): string => {
@@ -717,7 +718,9 @@ export const buildPollCommand = (offset: number): string => {
 
     // The private directory marks a run of this protocol (the runner creates it before the script starts); only a run
     // without it, started by the earlier script, is read from the shared legacy path.
-    return `if [ -d ${RUN_DIR} ]; then cat ${RUN_STATUS_PATH} 2>/dev/null; else cat ${LEGACY_RUN_STATUS_PATH} 2>/dev/null; fi; echo; [ ! -e ${RUN_STATUS_PATH} ] && [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ] && printf ${KEY_WANTED_MARK}; echo; tail -c +${String(offset + 1)} ${RUN_LOG_PATH} 2>/dev/null | head -c ${String(READ_CHUNK_BYTES)}`;
+    // The approval request is read only in the same breath as the key request: the script waits for the key before it starts
+    // the agent, so nothing the agent could write reaches the poll.
+    return `if [ -d ${RUN_DIR} ]; then cat ${RUN_STATUS_PATH} 2>/dev/null; else cat ${LEGACY_RUN_STATUS_PATH} 2>/dev/null; fi; echo; if [ ! -e ${RUN_STATUS_PATH} ] && [ -e ${KEY_WANTED_PATH} ] && [ ! -e ${AGENT_KEY_PATH} ]; then printf ${KEY_WANTED_MARK}; echo; head -c 41 ${SETUP_UNAPPROVED_PATH} 2>/dev/null; echo; else echo; echo; fi; tail -c +${String(offset + 1)} ${RUN_LOG_PATH} 2>/dev/null | head -c ${String(READ_CHUNK_BYTES)}`;
 };
 
 /** Stage everything (the agent may also have committed) and diff against the clone's HEAD. */

@@ -28,13 +28,11 @@ import { notifyQuietly } from "../notifications/notify";
 import { loadTaskAccount } from "../tasks/account";
 import type { CommitAuthor } from "./commands";
 import {
-    agentStartLine,
     approvalRepoKey,
     CODING_AGENTS,
     isSetupSha,
     isValidBranchName,
     MAX_APPROVAL_REPO_URL,
-    SETUP_UNAPPROVED_LINE,
     missingKeyMessage,
     parseRepoUrl,
     prBranchName,
@@ -743,26 +741,13 @@ export const getRunForPoll = internalQuery
         };
     });
 
-/**
- * The commit a run's own log says it skipped for lack of approval. Only the script's lines count: everything from the
- * agent's start line on is the agent's output, which can print anything.
- */
-export const unapprovedSetupIn = (log: string, agent: Doc<"codingAgentRuns">["agent"]): string | undefined => {
-    // A log that lost its beginning may have lost the agent's start line with it: nothing after that can be told from the script's.
-    if (log.startsWith(LOG_TRUNCATED_MARKER)) {
-        return undefined;
-    }
-
-    const start = agentStartLine(agent).exec(log);
-
-    return SETUP_UNAPPROVED_LINE.exec(start ? log.slice(0, start.index) : log)?.[1];
-};
-
 /** One poll's worth of redacted log. Answers whether the run was cancelled meanwhile. */
 export const recordPoll = internalMutation
     .input({
         offset: v.number(),
         runId: v.id("codingAgentRuns"),
+        // The commit the script's control record says it skipped for lack of approval (`SETUP_UNAPPROVED_PATH`), from the poll.
+        setupApprovalSha: v.optional(v.string()),
         // The poll that saw `setup-failed:<step>`: the end of the log is kept with the step, for "Fix setup".
         setupFailedStep: v.optional(v.string()),
         // That log's end, read from the sandbox itself: the poll's own chunk may stop short of it (see `readSetupLogTail`).
@@ -779,9 +764,6 @@ export const recordPoll = internalMutation
         }
 
         const log = args.text ? appendToLog(run.log, args.text) : run.log;
-        // Read from what was stored plus this poll, before the display cap cuts anything: a long poll must not hide the
-        // script's line, and a cut log must not let the agent's output stand in for it (`unapprovedSetupIn`).
-        const setupApprovalSha = run.setupApprovalSha === undefined ? unapprovedSetupIn(run.log + args.text, run.agent) : undefined;
 
         await patchById(ctx.db, "codingAgentRuns", run._id, {
             ...(args.text && { log }),
@@ -791,7 +773,9 @@ export const recordPoll = internalMutation
                     step: args.setupFailedStep.slice(0, SETUP_STEP_MAX),
                 },
             }),
-            ...(setupApprovalSha !== undefined && { setupApprovalSha }),
+            ...(args.setupApprovalSha !== undefined &&
+                run.setupApprovalSha === undefined &&
+                isSetupSha(args.setupApprovalSha) && { setupApprovalSha: args.setupApprovalSha }),
             logOffset: args.offset,
             ...(args.summary !== undefined && { summary: args.summary.slice(0, 20_000) }),
             updatedAt: ctx.now,

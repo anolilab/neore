@@ -9,6 +9,8 @@ import {
     AGENT_KEY_PATH,
     APPROVED_SETUP_PATH,
     AGENT_KEY_STAGE_PATH,
+    KEY_WANTED_MARK,
+    SETUP_UNAPPROVED_PATH,
     buildKeyPublishCommand,
     agentEnv,
     buildAgentCommand,
@@ -675,6 +677,44 @@ describe("buildRunScript", () => {
         } finally {
             rmSync(directory, { force: true, recursive: true });
         }
+    });
+
+    it("records the decision to skip an unapproved commit in a control record of its own, and nowhere else", () => {
+        const record = String.raw`[ -n "$approval_needed" ] && printf '%s\n' "$approval_needed" > ${SETUP_UNAPPROVED_PATH}`;
+
+        expect(script).toContain(record);
+        // Only the approval branch sets what the record holds; the other reasons for skipping leave it empty.
+        expect(script.match(/approval_needed=\$setup_sha/gu)).toHaveLength(1);
+        expect(script.indexOf("approval_needed=$setup_sha")).toBeLessThan(script.indexOf(record));
+        expect(script.indexOf(record)).toBeLessThan(script.indexOf(`touch ${KEY_WANTED_PATH}`));
+    });
+
+    /** Runs the poll command against a private copy of the run directory holding `files`, and returns its first three lines. */
+    const pollWith = (files: Record<string, string>): string[] => {
+        const directory = mkdtempSync(join(tmpdir(), "neore-poll-"));
+
+        try {
+            for (const [name, content] of Object.entries(files)) {
+                writeFileSync(join(directory, name), content);
+            }
+
+            const command = buildPollCommand(0).replaceAll("/home/user/.neore-run", () => directory);
+
+            return execFileSync("/bin/bash", ["-c", command], { encoding: "utf8" }).split("\n").slice(0, 3);
+        } finally {
+            rmSync(directory, { force: true, recursive: true });
+        }
+    };
+
+    it.skipIf(NO_BASH)("hands the approval request over only beside the key request", () => {
+        const commit = "c".repeat(40);
+
+        expect(pollWith({ "key-wanted": "", "setup-unapproved": `${commit}\n` })).toEqual(["", KEY_WANTED_MARK, commit]);
+        // Without the request for the key (the agent may have started), a record in the directory is not offered.
+        expect(pollWith({ "setup-unapproved": `${commit}\n` })).toEqual(["", "", ""]);
+        expect(pollWith({ "agent-key": "k", "key-wanted": "", "setup-unapproved": `${commit}\n` })).toEqual(["", "", ""]);
+        // A record longer than a commit id is cut, never passed on whole.
+        expect(pollWith({ "key-wanted": "", "setup-unapproved": `${"d".repeat(500)}\n` })[2]).toHaveLength(41);
     });
 
     it("does not run a setup script that is a symbolic link, which would be hashed as the link and run as its target", () => {

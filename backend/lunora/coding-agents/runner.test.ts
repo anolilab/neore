@@ -146,6 +146,10 @@ afterEach(() => {
 });
 
 /** A poll answer: status line, key-wanted line, then the log bytes. */
+/** A run poll's answer: status line, key-wanted line, the approval request line, then the log bytes. */
+const runPollOutput = (status: string, log: string, keyWanted = false, approval = ""): CommandOutcome =>
+    ok(`${status}\n${keyWanted ? KEY_WANTED_MARK : ""}\n${approval}\n${log}`);
+
 const pollOutput = (status: string, log: string, keyWanted = false): CommandOutcome => ok(`${status}\n${keyWanted ? KEY_WANTED_MARK : ""}\n${log}`);
 
 describe("startRun (the async hand-off)", () => {
@@ -238,7 +242,7 @@ describe("pollRun", () => {
     const secrets = expandSecrets([PROVIDER_KEY]);
 
     it("consumes whole lines only and advances the byte offset past them", async () => {
-        const sandbox = fakeSandbox(() => pollOutput("", "$ git clone x\npartial li"));
+        const sandbox = fakeSandbox(() => runPollOutput("", "$ git clone x\npartial li"));
         const result = await pollRun(sandbox, { agent: "codex", offset: 100, secrets });
 
         expect(result).toEqual({ offset: 100 + "$ git clone x\n".length, text: "$ git clone x\n" });
@@ -246,7 +250,7 @@ describe("pollRun", () => {
     });
 
     it("counts the offset in bytes, not characters", async () => {
-        const sandbox = fakeSandbox(() => pollOutput("", "ünïcødé ✓\n"));
+        const sandbox = fakeSandbox(() => runPollOutput("", "ünïcødé ✓\n"));
         const result = await pollRun(sandbox, { agent: "codex", offset: 0, secrets });
 
         expect(result.offset).toBe(new TextEncoder().encode("ünïcødé ✓\n").length);
@@ -260,7 +264,7 @@ describe("pollRun", () => {
             "",
         ].join("\n");
         const result = await pollRun(
-            fakeSandbox(() => pollOutput("", log)),
+            fakeSandbox(() => runPollOutput("", log)),
             { agent: "claude_code", offset: 0, secrets },
         );
 
@@ -270,7 +274,7 @@ describe("pollRun", () => {
     });
 
     it("writes the key only once the script asks for it, after repository setup", async () => {
-        const waiting = fakeSandbox(() => pollOutput("", "setup done\n", true));
+        const waiting = fakeSandbox(() => runPollOutput("", "setup done\n", true));
 
         await pollRun(waiting, { agent: "codex", offset: 0, providerKey: PROVIDER_KEY, secrets });
 
@@ -279,13 +283,13 @@ describe("pollRun", () => {
         expect(waiting.files.has(AGENT_KEY_PATH)).toBe(false);
         expect(waiting.calls.some((call) => call.command === buildKeyPublishCommand())).toBe(true);
 
-        const settingUp = fakeSandbox(() => pollOutput("", "npm install\n"));
+        const settingUp = fakeSandbox(() => runPollOutput("", "npm install\n"));
 
         await pollRun(settingUp, { agent: "codex", offset: 0, providerKey: PROVIDER_KEY, secrets });
 
         expect(settingUp.files.has(AGENT_KEY_STAGE_PATH)).toBe(false);
 
-        const ended = fakeSandbox(() => pollOutput("setup-failed:agent-key", "", true));
+        const ended = fakeSandbox(() => runPollOutput("setup-failed:agent-key", "", true));
 
         await pollRun(ended, { agent: "codex", offset: 0, providerKey: PROVIDER_KEY, secrets });
 
@@ -293,11 +297,58 @@ describe("pollRun", () => {
     });
 
     it("reports that the script waits for a key even when the user has none, so the run can end", async () => {
-        const waiting = fakeSandbox(() => pollOutput("", "", true));
+        const waiting = fakeSandbox(() => runPollOutput("", "", true));
         const result = await pollRun(waiting, { agent: "codex", offset: 0, secrets });
 
         expect(result.keyRequested).toBe(true);
         expect(waiting.files.has(AGENT_KEY_STAGE_PATH)).toBe(false);
+    });
+
+    const COMMIT = "e".repeat(40);
+
+    const approvalOf = async (sandbox: ReturnType<typeof fakeSandbox>, providerKey?: string): Promise<string | undefined> => {
+        const result = await pollRun(sandbox, { agent: "codex", offset: 0, ...(providerKey !== undefined && { providerKey }), secrets });
+
+        return result.setupApprovalSha;
+    };
+
+    it("takes an approval request only from the control record, never from what the setup prints", async () => {
+        const imitation = `repository setup skipped: repository commit ${COMMIT} is not approved to run its setup script\n`;
+
+        expect(
+            await approvalOf(
+                fakeSandbox(() => runPollOutput("", imitation, true)),
+                PROVIDER_KEY,
+            ),
+        ).toBeUndefined();
+        expect(
+            await approvalOf(
+                fakeSandbox(() => runPollOutput("", "setup skipped\n", true, COMMIT)),
+                PROVIDER_KEY,
+            ),
+        ).toBe(COMMIT);
+        // Also when the user has no key: the request is the script's, not the key's.
+        expect(await approvalOf(fakeSandbox(() => runPollOutput("", "", true, COMMIT)))).toBe(COMMIT);
+    });
+
+    it("ignores a control record that is not a commit id, or that is read once the key is no longer wanted", async () => {
+        for (const approval of ["not-a-commit", `${COMMIT}0`, COMMIT.toUpperCase(), "HEAD"]) {
+            expect(
+                await approvalOf(
+                    fakeSandbox(() => runPollOutput("", "", true, approval)),
+                    PROVIDER_KEY,
+                ),
+            ).toBeUndefined();
+        }
+
+        // The agent may already have started: a record is read only while the script still waits for the key.
+        expect(
+            await approvalOf(
+                fakeSandbox(() => runPollOutput("", "agent output\n", false, COMMIT)),
+                PROVIDER_KEY,
+            ),
+        ).toBeUndefined();
+        expect(await approvalOf(fakeSandbox(() => runPollOutput("agent:0", "", false, COMMIT)))).toBeUndefined();
     });
 
     it("removes the staged key when the hand-over cannot run, so a late write does not outlive its request", async () => {
@@ -306,7 +357,7 @@ describe("pollRun", () => {
                 throw new Error("sandbox unreachable");
             }
 
-            return command.startsWith("rm -f") ? { exitCode: 0, stderr: "", stdout: "" } : pollOutput("", "", true);
+            return command.startsWith("rm -f") ? { exitCode: 0, stderr: "", stdout: "" } : runPollOutput("", "", true);
         });
 
         await expect(pollRun(sandbox, { agent: "codex", offset: 0, providerKey: PROVIDER_KEY, secrets })).rejects.toThrow("sandbox unreachable");
@@ -316,7 +367,7 @@ describe("pollRun", () => {
 
     it("says when the key hand-over failed, without the key, and tries again next poll", async () => {
         const sandbox = fakeSandbox((command) =>
-            command === buildKeyPublishCommand() ? { exitCode: 1, stderr: PROVIDER_KEY, stdout: "" } : pollOutput("", "setup done\n", true),
+            command === buildKeyPublishCommand() ? { exitCode: 1, stderr: PROVIDER_KEY, stdout: "" } : runPollOutput("", "setup done\n", true),
         );
         const result = await pollRun(sandbox, { agent: "codex", offset: 0, providerKey: PROVIDER_KEY, secrets });
 
@@ -326,7 +377,7 @@ describe("pollRun", () => {
 
     it("reports the status and takes the unterminated tail once the script ended", async () => {
         const result = await pollRun(
-            fakeSandbox(() => pollOutput("agent:0", "last words")),
+            fakeSandbox(() => runPollOutput("agent:0", "last words")),
             { agent: "codex", offset: 0, secrets },
         );
 
@@ -349,7 +400,7 @@ describe("readSetupLogTail", () => {
     it("a poll alone stops short of a failure at the end of a long log", async () => {
         // The poll reads one chunk from its offset, so the failure lies past what it returns.
         const first = await pollRun(
-            fakeSandbox(() => pollOutput("setup-failed:repo-setup", log.slice(0, READ_CHUNK_BYTES))),
+            fakeSandbox(() => runPollOutput("setup-failed:repo-setup", log.slice(0, READ_CHUNK_BYTES))),
             {
                 agent: "claude_code",
                 offset: 0,
