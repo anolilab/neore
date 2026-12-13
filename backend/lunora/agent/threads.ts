@@ -672,7 +672,7 @@ export const deleteAllForThreadIdAsync = internalMutation
 
             // Its saved send claims hold its thread and message ids: they must not outlive it, but each claim stays as a "gone" record.
             if (await tombstoneStartClaimsOfThread(ctx, args.threadId)) {
-                await ctx.scheduler.runAfter(0, internal.chat.start_claim.tombstoneStartClaims, { threadId: args.threadId });
+                await runAfterWithRetry(ctx.scheduler, 0, internal.chat.start_claim.tombstoneStartClaims, { threadId: args.threadId }, CLEANUP_RETRY);
             }
 
             // A chat deleted for good without passing the trash keeps no grant either, nor any grant's revision.

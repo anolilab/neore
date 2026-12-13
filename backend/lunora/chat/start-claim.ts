@@ -30,6 +30,8 @@ import { claimFence, claimRow, recordClaimResult } from "../lib/claim-once";
 import { sha256Hex } from "../lib/crypto";
 import { authQuery } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
+import { runAfterWithRetry } from "../lib/shard-scheduler";
+import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
 import { MAX_LENGTH } from "../lib/validators";
 import { savePromptInTransaction } from "./lib/save-prompt";
 import { threadGateOutcome } from "./lib/thread-gate";
@@ -243,7 +245,13 @@ export const lookupSavedStart = authQuery
             v.object({ outcome: v.union(v.literal("denied"), v.literal("locked"), v.literal("ok")), threadId: v.string() }),
         ),
     )
-    .query(async ({ args: { clientMessageId }, ctx }) => await savedStartOf(ctx, ctx.user.userId, clientMessageId));
+    .query(async ({ args: { clientMessageId }, ctx }) => {
+        const saved = await savedStartOf(ctx, ctx.user.userId, clientMessageId);
+
+        ctx.log.event("chat.lookup_saved_start", { outcome: saved.outcome });
+
+        return saved;
+    });
 
 export const claimChatStart = internalMutation
     .input({
@@ -384,7 +392,8 @@ export const tombstoneStartClaims = internalMutation
     .output(v.null())
     .mutation(async ({ args: { threadId }, ctx }) => {
         if (await tombstoneStartClaimsOfThread(ctx, threadId)) {
-            await ctx.scheduler.runAfter(0, internal.chat.start_claim.tombstoneStartClaims, { threadId });
+            // Retried without a cap, as the thread purge's own chain is: once the thread row is gone nothing else would find what is left.
+            await runAfterWithRetry(ctx.scheduler, 0, internal.chat.start_claim.tombstoneStartClaims, { threadId }, CLEANUP_RETRY);
         }
 
         return null;
@@ -447,7 +456,7 @@ export const assertStartClaimHeld = async (ctx: Pick<MutationCtx, "db">, claim: 
 
 /** In the save's transaction, after it wrote: what a resend of this send answers with. */
 export const recordStartSaved = async (
-    ctx: Pick<MutationCtx, "db">,
+    ctx: Pick<MutationCtx, "db" | "now">,
     claim: StartClaim,
     saved: { messageId: string; model: string; newThread?: boolean; threadId: string },
 ): Promise<void> => {
@@ -458,7 +467,7 @@ export const recordStartSaved = async (
     const keepsAYear = thread !== null && thread.userId === existing.userId;
 
     await patchRow(ctx.db, "idempotencyClaims", existing, {
-        expiresAt: keepsAYear ? Math.max(existing.expiresAt, Date.now() + CHAT_START_SAVED_TTL_MS) : existing.expiresAt,
+        expiresAt: keepsAYear ? Math.max(existing.expiresAt, ctx.now + CHAT_START_SAVED_TTL_MS) : existing.expiresAt,
         result: JSON.stringify({ ...record, ...saved } satisfies StartRecord),
         // Indexed by chat, so deleting the chat for good takes its saved ids with it (`purgeClaimsOfThread`).
         threadId: saved.threadId,

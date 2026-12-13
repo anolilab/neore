@@ -32,6 +32,8 @@ const harness = vi.hoisted(() => {
         listRenders: [] as number[],
         /** Holds a read of the newest page until it resolves, when a test sets it. */
         newestPageGate: undefined as (() => Promise<void>) | undefined,
+        /** Set when a newest page was handed back, after its gate: the read has landed. */
+        newestPageServed: false,
         olderPage: async (_cursor: string): Promise<unknown> => { throw new Error("This test has no older page."); },
         /** The delta handler the screen gave the stream. */
         onDelta: undefined as ((delta: { reasoning: string; text: string }) => void) | undefined,
@@ -39,6 +41,8 @@ const harness = vi.hoisted(() => {
         routeThreadId: "t1",
         /** What the lookup of a saved send answers. */
         savedStart: { outcome: "none" } as { outcome: string; threadId?: string },
+        /** The `clientMessageId` the lookup answers `savedStart` for: any other id was never saved. */
+        savedStartFor: undefined as string | undefined,
         /** Settles a held start, as the gateway would. */
         settleStart: undefined as ((outcome: Error) => void) | undefined,
         /** The `clientMessageId` of each start the screen sent, in order. */
@@ -62,7 +66,7 @@ const stable = vi.hoisted(() => {
             query: async (_query: unknown, args: { clientMessageId?: string; paginationOpts: { cursor: string | null } }) => {
                 // The lookup of a send whose answer was lost.
                 if (args.clientMessageId !== undefined) {
-                    return harness.savedStart;
+                    return args.clientMessageId === harness.savedStartFor ? harness.savedStart : { outcome: "none" };
                 }
 
                 if (args.paginationOpts.cursor !== null) {
@@ -70,6 +74,7 @@ const stable = vi.hoisted(() => {
                 }
 
                 await harness.newestPageGate?.();
+                harness.newestPageServed = true;
 
                 return {
                     continueCursor: "older",
@@ -415,6 +420,14 @@ describe("the chat screen's composer", () => {
         act(() => {
             mounted.root?.unmount();
         });
+        // Shared fixtures go back whether the test passed or not, so one failure does not leak into the next.
+        harness.newestPageGate = undefined;
+        harness.newestPageServed = false;
+        harness.savedStart = { outcome: "none" };
+        harness.savedStartFor = undefined;
+        stable.offline.cache = undefined;
+        stable.offline.refreshTick = 0;
+        stable.router.setParams = () => {};
     });
 
     it("types into the real composer without rendering the screen or its message list again", async () => {
@@ -559,6 +572,8 @@ describe("the chat screen's composer", () => {
 
         // The draft is still the composer's, the chat on screen is still t1's, and no route moved.
         expect(messageBox().value).toBe("Mine, not sent yet");
+        // The resent prompt is not left in this chat's transcript.
+        expect(mounted.container?.textContent).not.toContain("From elsewhere");
         expect(mounted.container?.textContent).toContain("An earlier answer");
         expect(stable.router.setParams).not.toHaveBeenCalled();
         expect(mounted.container?.textContent).toContain("sent to the chat it first reached");
@@ -576,6 +591,7 @@ describe("the chat screen's composer", () => {
         } as never;
         harness.routeThreadId = "new";
         harness.savedStart = { outcome: "locked", threadId: "t7" };
+        harness.savedStartFor = "client-message-id-1";
         act(() => {
             mounted.root?.render(createElement(ChatScreen));
         });
@@ -751,19 +767,19 @@ describe("the chat screen's composer", () => {
         await act(async () => {
             release?.();
         });
-        // The read has landed once the screen has asked for the chat's messages again or settled: nothing of it is written or painted.
+        // The read has landed when its page was handed back; the screen then settles it within the microtasks the act flushes.
+        await vi.waitFor(() => {
+            expect(harness.newestPageServed).toBe(true);
+        });
         await act(async () => {
-            await Promise.resolve();
-            await Promise.resolve();
-            await new Promise((resolve) => {
-                setTimeout(resolve, 0);
-            });
+            for (let turn = 0; turn < 5; turn += 1) {
+                // eslint-disable-next-line no-await-in-loop -- each turn lets the next microtask of the read run
+                await Promise.resolve();
+            }
         });
 
         expect(saved).toStrictEqual([]);
         expect(mounted.container?.textContent).not.toContain("An earlier answer");
-        harness.newestPageGate = undefined;
-        stable.offline.cache = undefined;
     });
 
     it("clears the chat on screen, and sets it refused, when another screen refuses it, however many times", async () => {
