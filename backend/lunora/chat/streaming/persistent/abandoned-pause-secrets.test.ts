@@ -316,11 +316,14 @@ describe("a paused reply that is abandoned", () => {
     it("keeps the references of live continuations on every page of live streams, in one send", async () => {
         const first = await storeSecret("stream-A");
         const second = await storeSecret("stream-B");
+        const abandoned = await storeSecret("stream-C");
 
         await insertSnapshot("pending", "stream-A");
         await insertSnapshot("pending", "stream-B");
+        // A third candidate no live stream continues keeps the set from emptying, so the walk reads both pages whatever their order.
+        await insertSnapshot("pending", "stream-C");
 
-        // 56 live streams span two pages: one candidate's continuation is reached first, the other's may be on the later page.
+        // 56 live streams span two pages of 50: the continuations of the first two candidates are on either.
         await insertSnapshot("approved", "stream-A", String(await insertStream("streaming", Date.now())), "appr-cont-A");
 
         for (let index = 0; index < 54; index += 1) {
@@ -335,8 +338,9 @@ describe("a paused reply that is abandoned", () => {
 
         expect(await holdsValue(first)).toBe(true);
         expect(await holdsValue(second)).toBe(true);
-        // One lookup per page of 50 live streams, not one per stream.
-        expect(lookups.filter((index) => index === "findMany").length).toBeLessThanOrEqual(2);
+        expect(await holdsValue(abandoned)).toBe(false);
+        // One lookup per page of 50 live streams (two pages), not one per stream.
+        expect(lookups.filter((index) => index === "findMany")).toHaveLength(2);
     });
 
     it("stops looking up live streams' reply keys once every candidate reply has a live run", async () => {
