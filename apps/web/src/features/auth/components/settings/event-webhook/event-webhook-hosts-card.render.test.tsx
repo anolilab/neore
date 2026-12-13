@@ -164,6 +164,8 @@ const Harness = ({ client }: { client: QueryClient }) => (
     </QueryClientProvider>
 );
 
+const SAVED_X = /Approved x\.example\.com\./;
+const LOAD_MORE_GUIDANCE = /Load more hosts to see it in the list\./;
 const approveButton = () => screen.getByRole("button", { name: "Approve host" });
 const hostInput = () => screen.getByRole("textbox", { name: "Approve a callback host" }) as HTMLInputElement;
 
@@ -377,6 +379,45 @@ describe("EventWebhookHostsCard", () => {
 
         expect(contentWrapper).not.toBeNull();
         expect(document.activeElement).toBe(contentWrapper);
+    });
+
+    it("points to Load more after a save only while a next page is waiting", async () => {
+        state.hostsByUser["user-a"] = [
+            { createdAt: 1, host: "a.example.com" },
+            { createdAt: 2, host: "b.example.com" },
+        ];
+        state.paged = true;
+
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+        fireEvent.change(hostInput(), { target: { value: "x.example.com" } });
+        fireEvent.click(approveButton());
+
+        expect(await screen.findByText(SAVED_X)).toBeTruthy();
+        expect(screen.getByText(LOAD_MORE_GUIDANCE)).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Load more hosts" })).toBeTruthy();
+    });
+
+    it("gives no Load more guidance after a save when the last of several pages is complete", async () => {
+        state.hostsByUser["user-a"] = [
+            { createdAt: 1, host: "a.example.com" },
+            { createdAt: 2, host: "b.example.com" },
+        ];
+        state.paged = true;
+
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+        fireEvent.click(screen.getByRole("button", { name: "Load more hosts" }));
+        await screen.findByText("b.example.com");
+
+        fireEvent.change(hostInput(), { target: { value: "x.example.com" } });
+        fireEvent.click(approveButton());
+
+        expect(await screen.findByText(SAVED_X)).toBeTruthy();
+        expect(screen.queryByText(LOAD_MORE_GUIDANCE)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Load more hosts" })).toBeNull();
     });
 
     it("moves focus from Load more to Try again when a background refresh fails and removes the button", async () => {

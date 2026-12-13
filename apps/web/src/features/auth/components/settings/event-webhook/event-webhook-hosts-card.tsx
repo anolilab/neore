@@ -210,7 +210,7 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
     // A refusal of an approval the owner has since edited past: announced for the list, not attached to the field.
     const [approvalNotice, setApprovalNotice] = useState<string | null>(null);
     // Said after an approval is saved, with the host: the list may not show it when it sorts past the pages already loaded.
-    const [approvalSaved, setApprovalSaved] = useState<{ host: string; loadMore: boolean } | null>(null);
+    const [approvalSaved, setApprovalSaved] = useState<string | null>(null);
     // The host the owner is asked to confirm removing, and the approval date the owner saw: the server refuses if the host was approved again since.
     const [pendingRemoval, setPendingRemoval] = useState<{ approvedAt: number; host: string } | null>(null);
 
@@ -301,16 +301,7 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
 
             await refresh();
 
-            const loaded = queryClient
-                .getQueryCache()
-                .findAll({ queryKey: accountKey })
-                .map((query) => query.state.data as ApprovalPage | undefined);
-            const listed = loaded.some((page) => page?.hosts.some((row) => row.host === savedHost));
-            // Guidance only where there is a Load more button to follow: a complete list that lacks the host has no next page.
-            // Any loaded page that has a continuation: the cache does not keep pages in order, so the last entry may be a complete one.
-            const morePages = loaded.some((page) => page !== undefined && !page.isDone && Boolean(page.continueCursor));
-
-            setApprovalSaved({ host: savedHost, loadMore: !listed && morePages });
+            setApprovalSaved(savedHost);
         } catch (error_) {
             const reason = rejectionText(error_, t`Could not approve the host. Try again.`);
 
@@ -578,8 +569,9 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
                 ) : null}
                 {approvalSaved ? (
                     <p className="text-sm" role="status">
-                        {t`Approved ${approvalSaved.host}.`}
-                        {approvalSaved.loadMore ? ` ${t`Load more hosts to see it in the list.`}` : null}
+                        {t`Approved ${approvalSaved}.`}
+                        {/* The same condition that renders Load more, read from the pages now on screen. */}
+                        {nextCursor !== null && hosts.every((row) => row.host !== approvalSaved) ? ` ${t`Load more hosts to see it in the list.`}` : null}
                     </p>
                 ) : null}
                 {approvalNotice ? (
