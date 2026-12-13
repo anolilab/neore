@@ -146,12 +146,19 @@ export const deleteUserRecord = async (ctx: MutationCtx, userId: Id<"user">): Pr
     }
 };
 
-/** Erases the account's approved hosts: account deletion (`gdpr/steps/deletion-steps.ts`) and the admin cleanup (`auth/hooks.ts`). */
-export const deleteEventWebhookHostsOf = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<void> => {
+/**
+ * Erases one batch of the account's approved hosts and revocations: account deletion (`gdpr/steps/deletion-steps.ts`) drains it, and
+ * the admin cleanup (`auth/hooks.ts`) repeats it. Each round reads from the start, since the rows read are the rows deleted.
+ */
+export const deleteEventWebhookHostsOf = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<BatchResult> => {
     // From the primary: a replica that has not seen an approval would leave it behind the erasure.
-    const { page } = await ctx.db.eventWebhookHosts.findMany({ consistency: "primary", where: { userId } });
+    const hosts = await ctx.db.eventWebhookHosts.findMany({ consistency: "primary", limit: BATCH, where: { userId } });
 
-    for (const row of page) {
-        await ctx.db.delete("eventWebhookHosts", row._id);
-    }
+    await deleteOneByOne(hosts.page, async (row) => await ctx.db.delete("eventWebhookHosts", row._id));
+
+    const revocations = await ctx.db.eventWebhookRevocations.findMany({ consistency: "primary", limit: BATCH, where: { userId } });
+
+    await deleteOneByOne(revocations.page, async (row) => await ctx.db.delete("eventWebhookRevocations", row._id));
+
+    return { hasMore: !hosts.isDone || !revocations.isDone };
 };

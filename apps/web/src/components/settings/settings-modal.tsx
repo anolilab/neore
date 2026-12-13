@@ -33,6 +33,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 const AccountSettingsCards = lazy(() => import("@/features/auth/components/settings/account-settings-cards"));
 const SecuritySettingsCards = lazy(() => import("@/features/auth/components/settings/security-settings-cards"));
 const APIKeysCard = lazy(() => import("@/features/auth/components/settings/api-key/api-keys-card"));
+const EventWebhookHostsCard = lazy(() => import("@/features/auth/components/settings/event-webhook/event-webhook-hosts-card"));
 const OrganizationsCard = lazy(() => import("@/features/auth/components/organization/organizations-card"));
 const OrganizationSettingsCards = lazy(() => import("@/features/auth/components/organization/organization-settings-cards"));
 const OrganizationMembersCard = lazy(() => import("@/features/auth/components/organization/organization-members-card"));
@@ -66,7 +67,10 @@ const preloadTab: Record<string, () => void> = {
     "app-customization": () => import("@/features/settings/components/account/account-settings"),
     "app-keyboard": () => import("@/features/settings/components/keyboard/keyboard-shortcuts-settings"),
     "auth-account": () => import("@/features/auth/components/settings/account-settings-cards"),
-    "auth-api-keys": () => import("@/features/auth/components/settings/api-key/api-keys-card"),
+    "auth-api-keys": () => {
+        import("@/features/auth/components/settings/api-key/api-keys-card");
+        import("@/features/auth/components/settings/event-webhook/event-webhook-hosts-card");
+    },
     "auth-billing": () => {
         import("@/features/auth/components/organization/billing-settings-card");
         import("@/features/billing/components/personal-plan-card");
@@ -521,7 +525,12 @@ export const SettingsModal: FC = () => {
                 return <AccountSettingsCards />;
             }
             case "auth-api-keys": {
-                return <APIKeysCard />;
+                return (
+                    <div className="space-y-6">
+                        <APIKeysCard />
+                        <EventWebhookHostsCard />
+                    </div>
+                );
             }
             case "auth-billing": {
                 return (

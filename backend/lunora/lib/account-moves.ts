@@ -80,6 +80,13 @@ export const isAccountMerging = async (context: Pick<QueryCtx, "db">, userId: st
     return page.some((row) => row.kind === "merging" && isLiveMarker(row, now));
 };
 
+/** Whether an incoming merge is importing into the account right now: a live `importing` marker. */
+export const isAccountImporting = async (context: Pick<QueryCtx, "db">, userId: string, now: number): Promise<boolean> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+
+    return page.some((row) => row.kind === "importing" && isLiveMarker(row, now));
+};
+
 /**
  * Marks the account as moving for one operation. Idempotent for that operation: a retry or a redelivery keeps its one marker, renewed, so a
  * move that runs over several jobs (a guest merge marks again at each run) stays live past {@link MERGE_MARKER_MAX_AGE_MS}. Another

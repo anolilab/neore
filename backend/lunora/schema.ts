@@ -1431,6 +1431,17 @@ export const schema = defineSchema({
         userId: v.string(),
     })
         .shardBy("userId")
+        .index("by_userId_createdAt", ["userId", "createdAt"])
+        .index("by_userId_host", ["userId", "host"]),
+
+    // A host the owner removed: a merge that resumes after the removal skips it rather than copy the approval back. Cleared when the owner
+    // approves the host again (`auth/event-webhook-hosts.ts`).
+    eventWebhookRevocations: defineTable({
+        createdAt: v.number(),
+        host: v.string(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
         .index("by_userId_host", ["userId", "host"]),
 
     // An Events webhook subscription (`public-api/event-webhooks.ts`): one row per subscription key. The secret is encrypted

@@ -96,10 +96,30 @@ export const promoteVerifiedAdmin = internalMutation.input({ userId: v.id("user"
     }
 });
 
+/**
+ * Batches of approved hosts one cleanup mutation erases at most. A batch deletes up to 100 host rows and 100 revocation
+ * rows, so 100 rounds keep one transaction near 20,000 writes, under the per-transaction write budget. An account past
+ * 10,000 rows throws instead of leaving rows behind; the erasure workflow's drain step is the primary path.
+ */
+const MAX_HOST_ERASURE_ROUNDS = 100;
+
 /** Cascade-delete everything keyed to a user that better-auth does not own. */
 export const cascadeDeleteUser = internalMutation.input({ userId: v.id("user") }).mutation(async ({ args, ctx }) => {
     await cascadeDelete(ctx, args.userId);
-    await deleteEventWebhookHostsOf(ctx, args.userId);
+
+    // One batch per call, so repeat until none is left; the cap stops a loop that never empties.
+    for (let round = 0; ; round += 1) {
+        if (round >= MAX_HOST_ERASURE_ROUNDS) {
+            throw new Error(`cascadeDeleteUser: approved hosts still left after ${String(MAX_HOST_ERASURE_ROUNDS)} batches`);
+        }
+
+        const { hasMore } = await deleteEventWebhookHostsOf(ctx, args.userId);
+
+        if (!hasMore) {
+            break;
+        }
+    }
+
     await deleteEventSubscriptionsOf(ctx, args.userId, ctx.now);
 });
 

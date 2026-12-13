@@ -174,7 +174,14 @@ const NOT_MOVED = new Set(["cronRuns", "idempotencyClaims", "rateLimits"]);
  * scan position: its rows are made by the `threads` triggers as the guest's threads are imported, and the guest's "complete" mark
  * says nothing about the new account's own threads, so it is never carried over.
  */
-const NOT_COPIED = new Set(["eventWebhookDeliveries", "eventWebhookSubscriptions", "groupChatSkillIndex", "groupChatSkills", "pullRequestStateScans"]);
+const NOT_COPIED = new Set([
+    "eventWebhookDeliveries",
+    "eventWebhookRevocations",
+    "eventWebhookSubscriptions",
+    "groupChatSkillIndex",
+    "groupChatSkills",
+    "pullRequestStateScans",
+]);
 
 /**
  * The tables whose rows live on a user's shard — everything but `.global()` — sorted, but `threads` just before
@@ -1535,6 +1542,13 @@ const olderVersionOfDeleted = async (ctx: Pick<MutationCtx, "db">, from: string,
     return (await storedClaim(ctx.db, IMPORT_MARKER_SCOPE, markerKey(from, "memories", newer))) !== null;
 };
 
+/** Whether the account has removed this host and not approved it again: an incoming merge skips the host rather than copy it back. */
+const hostRevokedOn = async (ctx: Pick<MutationCtx, "db">, userId: string, host: string): Promise<boolean> => {
+    const revoked = await ctx.db.eventWebhookRevocations.findFirst({ consistency: "primary", where: { host, userId } });
+
+    return revoked !== null && revoked !== undefined;
+};
+
 /**
  * On the NEW user's shard: insert `rows` of `table` under their own ids, re-owned. An id already here is brought up to
  * the guest's row as it is now (a row edited after the copy) only while it still holds what the merge last wrote there
@@ -1752,7 +1766,11 @@ export const importShardRows = internalMutation
                 // No marker: never here. A marker: the merge wrote it and the new account deleted it since.
                 write = written === null;
 
-                const skipped = write && (filteredDigest === null || (args.table === "memories" && (await olderVersionOfDeleted(ctx, args.from, row))));
+                const skipped =
+                    write &&
+                    (filteredDigest === null ||
+                        (args.table === "memories" && (await olderVersionOfDeleted(ctx, args.from, row))) ||
+                        (args.table === "eventWebhookHosts" && (await hostRevokedOn(ctx, args.to, String(row["host"])))));
 
                 if (skipped) {
                     // An older version of a memory the account deleted after the merge copied it (the delete's walk ran before this

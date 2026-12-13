@@ -904,6 +904,17 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                 ),
         );
 
+        // The erasing marker set earlier refuses a new approval, so this drain ends.
+        await drain(
+            "delete-user-event-webhook-hosts",
+            async (round) =>
+                await context.run(
+                    internal.gdpr.steps.deletion_steps.deleteUserEventWebhookHosts,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "delete-user-event-webhook-hosts", round) },
+                ),
+        );
+
         // --- Phase 4: Delete auth records (must be last) ---
 
         await context.run(internal.gdpr.functions.updateRequestProgress, {

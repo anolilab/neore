@@ -195,13 +195,27 @@ export const executeCleanup = adminAction
                         throw new LunoraError("CONFLICT", "A thread of this account could not be deleted, so the account is kept", { cause: refused.reason });
                     }
 
-                    // `auth_hooks.cascadeDeleteUser` already deletes the session and
-                    // account rows, by index, along with the other four user-owned tables — so
-                    // this is the same work through the one function that owns it.
-                    await callOnShard(internal.auth.hooks.cascadeDeleteUser, { userId: userId as Id<"user"> }, onUserShard);
+                    // The account is marked as erasing from the cascade until its record is gone: a bearer still valid meanwhile is refused
+                    // when it adds or removes a callback host, so no row or revocation is written after the cascade drained them.
+                    await callOnShard(internal.lib.account_moves.beginAccountMoveFor, { kind: "erasing", userId }, onUserShard);
 
-                    // Delete the user record itself
-                    await ctx.runMutation(internal.auth.hooks.deleteUserRecord, { userDocId: user._id });
+                    try {
+                        // `auth_hooks.cascadeDeleteUser` already deletes the session and
+                        // account rows, by index, along with the other four user-owned tables — so
+                        // this is the same work through the one function that owns it.
+                        await callOnShard(internal.auth.hooks.cascadeDeleteUser, { userId: userId as Id<"user"> }, onUserShard);
+
+                        // Delete the user record itself
+                        await ctx.runMutation(internal.auth.hooks.deleteUserRecord, { userDocId: user._id });
+                    } catch (error) {
+                        // The account stays: it must not be left locked as being deleted.
+                        await callOnShard(internal.lib.account_moves.endAccountMoveFor, { kind: "erasing", userId }, onUserShard);
+
+                        throw error;
+                    }
+
+                    // The record is gone, and an erasing marker never expires: it goes with the account.
+                    await callOnShard(internal.lib.account_moves.endAccountMoveFor, { kind: "erasing", userId }, onUserShard);
                 }),
             );
 

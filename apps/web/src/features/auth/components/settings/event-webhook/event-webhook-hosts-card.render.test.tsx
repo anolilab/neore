@@ -1,0 +1,574 @@
+// @vitest-environment jsdom
+/* eslint-disable testing-library/no-node-access -- focus placement (document.activeElement) and the ids that aria-describedby names are what these tests assert */
+
+/**
+ * The approved-host card: what an account switch, an impersonated session, a removal in flight and a server refusal each show.
+ * The list and both mutations are faked here; the server's own checks are pinned backend-side (`event-webhook-hosts.test.ts`).
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+interface Row {
+    createdAt: number;
+    host: string;
+}
+
+const state = vi.hoisted(() => {
+    return {
+        failList: false,
+        failPageTwo: 0,
+        failPageTwoWith: undefined as unknown,
+        requests: [] as (string | null)[],
+        unbindOnFailure: false,
+        hostsByUser: {} as Record<string, Row[]>,
+        paged: false,
+        rpcSubject: "user-a" as string,
+        impersonation: "self" as "impersonating" | "self" | "unknown",
+        userId: "user-a" as string | undefined,
+    };
+});
+
+const mocks = vi.hoisted(() => {
+    return {
+        add: vi.fn<(variables: { host: string; userId: string }) => Promise<unknown>>(),
+        remove: vi.fn<(variables: { approvedAt?: number; host: string; userId: string }) => Promise<unknown>>(),
+    };
+});
+
+vi.mock("@lunora/react", () => {
+    return {
+        // The bearer the RPC client carries: its subject is the account it reads and changes, which can lag the session.
+        useAuth: () => {
+            return {
+                token: `h.${btoa(JSON.stringify({ sub: state.rpcSubject }))
+                    .replaceAll("+", "-")
+                    .replaceAll("/", "_")}.s`,
+            };
+        },
+    };
+});
+
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return {
+                i18n: { locale: "en" },
+                t: (strings: TemplateStringsArray | string, ...values: unknown[]) =>
+                    typeof strings === "string" ? strings : String.raw({ raw: strings }, ...values),
+            };
+        },
+    };
+});
+
+vi.mock("@/components/settings/settings-card", () => {
+    return {
+        default: ({ children, header, instructions }: { children?: ReactNode; header?: string; instructions?: ReactNode }) => (
+            <section>
+                <h2>{header}</h2>
+                {instructions ? <p>{instructions}</p> : null}
+                {children}
+            </section>
+        ),
+    };
+});
+
+vi.mock("@/features/auth/hooks/use-auth-session", () => {
+    return {
+        useAuthSession: () => {
+            return { data: state.userId === undefined ? undefined : { user: { id: state.userId } } };
+        },
+    };
+});
+
+vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
+    return {
+        useImpersonationState: () => state.impersonation,
+    };
+});
+
+vi.mock("@/lib/lunora/crpc", () => {
+    const listKey = ["lunora", "listEventWebhookHosts"];
+
+    return {
+        useCRPC: () => {
+            return {
+                auth: {
+                    event_webhook_hosts: {
+                        addEventWebhookHost: {
+                            mutationOptions: () => {
+                                return { mutationFn: (variables: { host: string; userId: string }) => mocks.add(variables) };
+                            },
+                        },
+                        listEventWebhookHosts: {
+                            queryKey: () => listKey,
+                            queryOptions: () => {
+                                return {
+                                    // The key ends with the page's cursor and holds the account before it: a list is only fetched for its own account.
+                                    queryFn: async ({ queryKey }: { queryKey: ReadonlyArray<unknown> }) => {
+                                        state.requests.push(queryKey.at(-1) as string | null);
+
+                                        if (state.failList) {
+                                            throw new Error("offline");
+                                        }
+
+                                        if (queryKey.at(-1) === "page-2" && state.failPageTwo > 0) {
+                                            state.failPageTwo -= 1;
+
+                                            // The bearer moves to another account as the read fails: the card is unbound when it shows the failure.
+                                            if (state.unbindOnFailure) {
+                                                state.rpcSubject = "user-b";
+                                            }
+
+                                            throw state.failPageTwoWith ?? new Error("offline");
+                                        }
+
+                                        const rows = state.hostsByUser[String(queryKey.at(-2))] ?? [];
+
+                                        if (!state.paged) {
+                                            return { continueCursor: null, hosts: rows, isDone: true };
+                                        }
+
+                                        // Paged: the first page holds one row and asks for the rest.
+                                        return queryKey.at(-1) === null
+                                            ? { continueCursor: "page-2", hosts: rows.slice(0, 1), isDone: false }
+                                            : { continueCursor: null, hosts: rows.slice(1), isDone: true };
+                                    },
+                                    queryKey: listKey,
+                                };
+                            },
+                        },
+                        removeEventWebhookHost: {
+                            mutationOptions: () => {
+                                return { mutationFn: (variables: { approvedAt?: number; host: string; userId: string }) => mocks.remove(variables) };
+                            },
+                        },
+                    },
+                },
+            };
+        },
+    };
+});
+
+const { default: EventWebhookHostsCard } = await import("./event-webhook-hosts-card");
+
+const newClient = () => new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
+
+const Harness = ({ client }: { client: QueryClient }) => (
+    <QueryClientProvider client={client}>
+        <EventWebhookHostsCard />
+    </QueryClientProvider>
+);
+
+const approveButton = () => screen.getByRole("button", { name: "Approve host" });
+const hostInput = () => screen.getByRole("textbox", { name: "Approve a callback host" }) as HTMLInputElement;
+
+describe("EventWebhookHostsCard", () => {
+    beforeEach(() => {
+        state.hostsByUser = {
+            "user-a": [{ createdAt: 1, host: "a.example.com" }],
+            "user-b": [{ createdAt: 2, host: "b.example.com" }],
+        };
+        state.failList = false;
+        state.failPageTwo = 0;
+        state.failPageTwoWith = undefined;
+        state.requests = [];
+        state.unbindOnFailure = false;
+        state.paged = false;
+        state.rpcSubject = "user-a";
+        state.impersonation = "self";
+        state.userId = "user-a";
+        mocks.add.mockReset().mockResolvedValue({ host: "x.example.com" });
+        mocks.remove.mockReset().mockResolvedValue({ removed: true });
+    });
+
+    it("drops the previous account's list and any pending confirmation when the account changes", async () => {
+        const client = newClient();
+        const { rerender } = render(<Harness client={client} />);
+
+        await screen.findByText("a.example.com");
+        fireEvent.click(screen.getByRole("button", { name: "Remove a.example.com" }));
+        expect(screen.getByRole("button", { name: "Confirm removal" })).toBeTruthy();
+
+        state.userId = "user-b";
+        state.rpcSubject = "user-b";
+        rerender(<Harness client={client} />);
+
+        // Until the new account's list arrives, the card shows loading, never the previous account's rows.
+        expect(screen.getByText("Loading approved hosts…")).toBeTruthy();
+        expect(screen.queryByText("a.example.com")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Confirm removal" })).toBeNull();
+
+        await screen.findByText("b.example.com");
+    });
+
+    it("keeps Cancel and the other Remove buttons disabled while a removal is in flight", async () => {
+        state.hostsByUser["user-a"] = [
+            { createdAt: 1, host: "a.example.com" },
+            { createdAt: 2, host: "c.example.com" },
+        ];
+        mocks.remove.mockReturnValue(
+            new Promise<never>(() => {
+                // Never settles: the removal stays in flight for the assertions.
+            }),
+        );
+
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+        fireEvent.click(screen.getByRole("button", { name: "Remove a.example.com" }));
+        fireEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
+
+        await waitFor(() => {
+            expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(true);
+        });
+        expect((screen.getByRole("button", { name: "Remove c.example.com" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("marks the host field invalid for a host error, and keeps a removal error off the field", async () => {
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+
+        fireEvent.change(hostInput(), { target: { value: "bad host!" } });
+        fireEvent.click(approveButton());
+
+        const hostError = await screen.findByText("A host name can contain only letters, digits, dots and hyphens.");
+
+        expect(hostInput().getAttribute("aria-invalid")).toBe("true");
+        expect(hostInput().getAttribute("aria-describedby")?.split(" ")).toContain(hostError.id);
+
+        // A removal failure is reported in the list, and the host field stays valid.
+        fireEvent.change(hostInput(), { target: { value: "" } });
+        mocks.remove.mockRejectedValue({ data: { code: "ACCOUNT_MERGING" } });
+        fireEvent.click(screen.getByRole("button", { name: "Remove a.example.com" }));
+        fireEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
+
+        await screen.findByText("This account is being merged, so its hosts can't be changed right now.");
+        expect(hostInput().getAttribute("aria-invalid")).toBeNull();
+    });
+
+    it("locks the controls and explains why while impersonating", async () => {
+        state.impersonation = "impersonating";
+
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+
+        expect(screen.getByText("Callback hosts can't be changed while impersonating.")).toBeTruthy();
+        expect((screen.getByRole("button", { name: "Remove a.example.com" }) as HTMLButtonElement).disabled).toBe(true);
+        expect((approveButton() as HTMLButtonElement).disabled).toBe(true);
+        expect(hostInput().disabled).toBe(true);
+    });
+
+    it("shows a host that two approval rows name once", async () => {
+        state.hostsByUser["user-a"] = [
+            { createdAt: 5, host: "a.example.com" },
+            { createdAt: 1, host: "a.example.com" },
+        ];
+
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+        expect(screen.getAllByText("a.example.com")).toHaveLength(1);
+    });
+
+    it("keeps text typed while an approval is pending", async () => {
+        let finish: () => void = () => {
+            // Replaced once the approval is pending.
+        };
+
+        mocks.add.mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    finish = () => {
+                        resolve({ host: "x.example.com" });
+                    };
+                }),
+        );
+
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+
+        fireEvent.change(hostInput(), { target: { value: "x.example.com" } });
+        fireEvent.click(approveButton());
+        // The approval reaches the mock after the click's own updates: flush them, rather than poll for the call.
+        await act(async () => {
+            await Promise.resolve();
+        });
+        expect(mocks.add).toHaveBeenCalledTimes(1);
+
+        fireEvent.change(hostInput(), { target: { value: "y.example.com" } });
+        await act(async () => {
+            finish();
+        });
+
+        expect(hostInput().value).toBe("y.example.com");
+    });
+
+    it("loads the next page of approvals on request, and lists the rows of every page", async () => {
+        state.hostsByUser["user-a"] = [
+            { createdAt: 1, host: "a.example.com" },
+            { createdAt: 2, host: "b.example.com" },
+        ];
+        state.paged = true;
+
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+        expect(screen.queryByText("b.example.com")).toBeNull();
+
+        fireEvent.click(screen.getByRole("button", { name: "Load more hosts" }));
+
+        expect(await screen.findByText("b.example.com")).toBeTruthy();
+        expect(screen.getByText("a.example.com")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Load more hosts" })).toBeNull();
+    });
+
+    it("offers Try again when the next page fails, and loads it on retry without asking for the same page twice", async () => {
+        state.hostsByUser["user-a"] = [
+            { createdAt: 1, host: "a.example.com" },
+            { createdAt: 2, host: "b.example.com" },
+        ];
+        state.paged = true;
+        state.failPageTwo = 1;
+
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+        fireEvent.click(screen.getByRole("button", { name: "Load more hosts" }));
+
+        fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+
+        expect(await screen.findByText("b.example.com")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Load more hosts" })).toBeNull();
+    });
+
+    it("keeps focus inside the card when a failed read leaves it unbound, where Try again is not shown", async () => {
+        state.hostsByUser["user-a"] = [
+            { createdAt: 1, host: "a.example.com" },
+            { createdAt: 2, host: "b.example.com" },
+        ];
+        state.paged = true;
+        state.failPageTwo = 1;
+        state.unbindOnFailure = true;
+
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+
+        const loadMore = screen.getByRole("button", { name: "Load more hosts" });
+
+        loadMore.focus();
+        fireEvent.click(loadMore);
+
+        expect(await screen.findByText("Could not load approved hosts. Try again later.")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+
+        // The error paragraph is a direct child of the card's content wrapper, the card's focus fallback.
+        const contentWrapper = screen.getByText("Could not load approved hosts. Try again later.").closest('[tabindex="-1"]');
+
+        expect(contentWrapper).not.toBeNull();
+        expect(document.activeElement).toBe(contentWrapper);
+    });
+
+    it("starts the list over from the first page when Try again meets a cursor the server refuses", async () => {
+        state.hostsByUser["user-a"] = [
+            { createdAt: 1, host: "a.example.com" },
+            { createdAt: 2, host: "b.example.com" },
+        ];
+        state.paged = true;
+        state.failPageTwo = 1;
+        state.failPageTwoWith = Object.assign(new Error("stale"), { data: { code: "INVALID_CURSOR" } });
+
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+        fireEvent.click(screen.getByRole("button", { name: "Load more hosts" }));
+
+        const tryAgain = await screen.findByRole("button", { name: "Try again" });
+
+        state.requests = [];
+        fireEvent.click(tryAgain);
+
+        // The first page is read again, and the refused cursor is not sent a second time; Load more offers the fresh one.
+        expect(await screen.findByRole("button", { name: "Load more hosts" })).toBeTruthy();
+        expect(state.requests).toContain(null);
+        expect(state.requests).not.toContain("page-2");
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    });
+
+    it("does not list an account's hosts until the RPC client carries that account's token", async () => {
+        state.hostsByUser["user-a"] = [{ createdAt: 1, host: "a.example.com" }];
+        // The session already reads account A, but the RPC client still carries account B's bearer.
+        state.rpcSubject = "user-b";
+
+        const client = newClient();
+        const { rerender } = render(<Harness client={client} />);
+
+        expect(screen.getByText("Loading approved hosts…")).toBeTruthy();
+        expect(screen.queryByText("a.example.com")).toBeNull();
+
+        state.rpcSubject = "user-a";
+        rerender(<Harness client={client} />);
+
+        expect(await screen.findByText("a.example.com")).toBeTruthy();
+    });
+
+    it("does not show a refusal of an earlier host against the one the owner has typed since", async () => {
+        // The approval is refused only when the test says so, after the owner has typed a different host: the order is the test's, not a timer's.
+        const gate: { refuse: (reason: unknown) => void } = {
+            refuse: () => {
+                // Replaced once the approval is pending.
+            },
+        };
+
+        mocks.add.mockImplementation(
+            () =>
+                new Promise((_resolve, reject) => {
+                    gate.refuse = reject;
+                }),
+        );
+
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+
+        fireEvent.change(hostInput(), { target: { value: "first.example.com" } });
+        fireEvent.click(approveButton());
+        await act(async () => {
+            await Promise.resolve();
+        });
+        expect(mocks.add).toHaveBeenCalledTimes(1);
+
+        fireEvent.change(hostInput(), { target: { value: "second.example.com" } });
+        await act(async () => {
+            gate.refuse(Object.assign(new Error("refused"), { data: { code: "HOST_LIMIT" } }));
+        });
+
+        expect(hostInput().value).toBe("second.example.com");
+        // The refusal is of the earlier host: it is announced for the list, and the field stays valid.
+        expect(await screen.findByText("This account has reached its limit of approved hosts. Remove one to approve another.")).toBeTruthy();
+        expect(hostInput().getAttribute("aria-invalid")).toBeNull();
+    });
+
+    it("keeps the last list and says it could not be refreshed when the read after an approval fails", async () => {
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+
+        state.failList = true;
+        fireEvent.change(hostInput(), { target: { value: "x.example.com" } });
+        fireEvent.click(approveButton());
+
+        expect(await screen.findByText("Could not load approved hosts. Try again later.")).toBeTruthy();
+        expect(screen.getByText("a.example.com")).toBeTruthy();
+    });
+
+    it("moves focus into the confirmation, and back to Remove when it is cancelled", async () => {
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+
+        const remove = screen.getByRole("button", { name: "Remove a.example.com" });
+
+        remove.focus();
+        fireEvent.click(remove);
+
+        const confirm = screen.getByRole("button", { name: "Confirm removal" });
+
+        await waitFor(() => {
+            expect(document.activeElement).toBe(confirm);
+        });
+
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+        await waitFor(() => {
+            expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove a.example.com" }));
+        });
+    });
+
+    it("shows the translated message for a refusal it knows, and the fallback for any other", async () => {
+        mocks.add.mockRejectedValueOnce({ data: { code: "HOST_LIMIT" } });
+
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+
+        fireEvent.change(hostInput(), { target: { value: "hooks.example.com" } });
+        fireEvent.click(approveButton());
+
+        expect(await screen.findByText("This account has reached its limit of approved hosts. Remove one to approve another.")).toBeTruthy();
+
+        mocks.add.mockRejectedValueOnce(new Error("Something unexpected"));
+        fireEvent.click(approveButton());
+
+        expect(await screen.findByText("Could not approve the host. Try again.")).toBeTruthy();
+    });
+
+    it("names the displayed account in each host request", async () => {
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+
+        fireEvent.change(hostInput(), { target: { value: "hooks.example.com" } });
+        fireEvent.click(approveButton());
+        await waitFor(() => expect(mocks.add).toHaveBeenCalledWith({ host: "hooks.example.com", userId: "user-a" }));
+
+        fireEvent.click(screen.getByRole("button", { name: "Remove a.example.com" }));
+        fireEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
+        await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith({ approvedAt: 1, host: "a.example.com", userId: "user-a" }));
+    });
+
+    it("closes the confirmation and says the host was approved again when the server removes nothing", async () => {
+        mocks.remove.mockResolvedValue({ removed: false });
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+        fireEvent.click(screen.getByRole("button", { name: "Remove a.example.com" }));
+        fireEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
+
+        expect(await screen.findByText("This host was approved again, so it was not removed. The list is now up to date.")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Confirm removal" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Remove a.example.com" })).toBeTruthy();
+    });
+
+    it("keeps the confirmation open on the newest approval the server reports, and removes the host on the next confirm", async () => {
+        mocks.remove.mockResolvedValueOnce({ approvedAt: 500, removed: false });
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+        fireEvent.click(screen.getByRole("button", { name: "Remove a.example.com" }));
+        fireEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
+
+        expect(await screen.findByText("This host was approved again since you opened this prompt. Confirm to remove that approval.")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Confirm removal" })).toBeTruthy();
+
+        mocks.remove.mockResolvedValueOnce({ removed: true });
+        fireEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
+
+        await waitFor(() => expect(mocks.remove).toHaveBeenLastCalledWith({ approvedAt: 500, host: "a.example.com", userId: "user-a" }));
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm removal" })).toBeNull());
+        expect(screen.queryByText("This host was approved again since you opened this prompt. Confirm to remove that approval.")).toBeNull();
+    });
+
+    it("keeps the host field valid when the server refuses a valid host, and still shows the refusal", async () => {
+        mocks.add.mockRejectedValueOnce({ data: { code: "HOST_LIMIT" } });
+
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+
+        fireEvent.change(hostInput(), { target: { value: "hooks.example.com" } });
+        fireEvent.click(approveButton());
+
+        const refusal = await screen.findByText("This account has reached its limit of approved hosts. Remove one to approve another.");
+
+        expect(refusal).toBeTruthy();
+        expect(hostInput().getAttribute("aria-invalid")).toBeNull();
+        expect(hostInput().getAttribute("aria-describedby")?.split(" ")).not.toContain(refusal.id);
+    });
+});
