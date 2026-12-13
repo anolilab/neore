@@ -756,7 +756,12 @@ export const KEY_OFFER_LEASE_MS = 60_000;
  * the script's control record named, accepted only here and only as a commit id.
  */
 export const claimKeyHandover = internalMutation
-    .input({ runId: v.id("codingAgentRuns"), setupApprovalSha: v.optional(v.string()) })
+    .input({
+        runId: v.id("codingAgentRuns"),
+        setupApprovalSha: v.optional(v.string()),
+        // What this poll read from the sandbox's log and has not stored yet: the agent may have started in it.
+        unrecordedLog: v.optional(v.string()),
+    })
     .output(v.object({ granted: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
         const run = await ctx.db.get("codingAgentRuns", args.runId);
@@ -772,7 +777,7 @@ export const claimKeyHandover = internalMutation
         // No record is not eligibility by itself: a run from before the record existed, or one whose record was cleared, may
         // already have started its agent, and a key request in its sandbox is then the agent's. Only a log that shows the
         // agent has not started (its own start line is absent, and nothing was cut from the log) allows a first offer.
-        const granted = (run.keyHandover === undefined && !agentStartedIn(run.log, run.agent)) || lapsed;
+        const granted = (run.keyHandover === undefined && !agentStartedIn(`${run.log}${args.unrecordedLog ?? ""}`, run.agent)) || lapsed;
         const open = run.setupApprovalClosed !== true;
 
         if (granted || open) {

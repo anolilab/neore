@@ -349,6 +349,29 @@ describe("pollRun", () => {
         ).toEqual({ claimed: true, sha: COMMIT });
     });
 
+    it("gives the claim the log it has read and not yet stored, so the backend can see the agent start in it", async () => {
+        let seen = "";
+        const sandbox = fakeSandbox(() => runPollOutput("", "$ OpenAI Codex\nworking\n", true));
+
+        await pollRun(sandbox, {
+            agent: "codex",
+            handover: {
+                claim: async (_sha, unrecordedLog) => {
+                    seen = unrecordedLog;
+
+                    return false;
+                },
+                sending: async () => {},
+                settle: async () => {},
+            },
+            offset: 0,
+            providerKey: PROVIDER_KEY,
+            secrets,
+        });
+
+        expect(seen).toBe("$ OpenAI Codex\nworking\n");
+    });
+
     it("ignores a control record that is not a commit id, and claims nothing once the key is not wanted", async () => {
         for (const approval of ["not-a-commit", `${COMMIT}0`, COMMIT.toUpperCase(), "HEAD"]) {
             expect(

@@ -515,6 +515,17 @@ describe("setup approval", () => {
         expect(await claim(await startedRun("$ git clone x\nrepository setup finished\n"))).toEqual({ granted: true });
     });
 
+    it("counts the agent's start line from the poll that is being recorded, which the stored log does not hold yet", async () => {
+        const waiting = await startedRun("$ git clone x\nrepository setup finished\n");
+        const started = await harness.run(
+            async (ctx: any) => await ctx.runMutation(claimKeyHandover, { runId: waiting, setupApprovalSha: sha, unrecordedLog: "$ OpenAI Codex\nworking\n" }),
+        );
+
+        expect(started).toEqual({ granted: false });
+        expect(await handoverOf(waiting)).toBeUndefined();
+        expect(await approvalOf(waiting)).toBeUndefined();
+    });
+
     it("never reopens an offer whose publish may have delivered, however long ago, and reopens one that never got that far", async () => {
         const sent = await startedRun();
 

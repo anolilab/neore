@@ -217,10 +217,11 @@ export const pollCodingAgentRun = internalAction
             polled = await pollRun(sandbox, {
                 agent: run.agent,
                 handover: {
-                    claim: async (setupApprovalSha) => {
+                    claim: async (setupApprovalSha, unrecordedLog) => {
                         const claimed = await ctx.runMutation(internal.coding_agents.functions.claimKeyHandover, {
                             runId,
                             ...(setupApprovalSha !== undefined && { setupApprovalSha }),
+                            unrecordedLog,
                         });
 
                         return claimed.granted;
