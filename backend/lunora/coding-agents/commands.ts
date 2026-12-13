@@ -442,6 +442,14 @@ const CLONE_TIMEOUT_S = 180;
 const INSTALL_TIMEOUT_S = 300;
 
 /** Exit code of {@link PGREP_NONE_SCRIPT} when pgrep itself reported no process of the setup user. */
+/**
+ * The write probe for the PATH check, run as the setup account. `sudo` itself exits 1 when it refuses, as `test` does for "not
+ * writable", so the probe answers with exit codes of its own: only {@link WRITE_PROBE_NOT_WRITABLE} is "the account cannot
+ * write it"; "writable" and every failure to run the probe (a refusal, a timeout, no `bash` or `test`) are not.
+ */
+const WRITE_PROBE_SCRIPT = `test -w "$1"; r=$?; [ "$r" -eq 0 ] && exit 42; [ "$r" -eq 1 ] && exit 43; exit 1`;
+const WRITE_PROBE_NOT_WRITABLE = 43;
+
 export const PGREP_NONE_EXIT = 42;
 /** The same script's exit code when pgrep found one. Any other code (a denial, a failure, a timeout) is neither answer. */
 export const PGREP_SOME_EXIT = 43;
@@ -528,7 +536,7 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
     // Runner-side commands resolve through PATH: an entry that setup could write, or any directory above it (it could rename
     // the entry), above where a symlink entry lives (it could retarget it) or above where one points, or one that is
     // relative or inside the checkout, would let it replace them. The typed path and the resolved one are both walked.
-    const pathUnsafe = String.raw`path_unsafe() { local d r p IFS=:; case "$PATH" in ""|:*|*:|*::*|*[\*\?\[]*) return 0;; esac; for d in $PATH; do case "$d" in /*) r=$(realpath -m -- "$d"); case "$r" in ${REPO_DIR}|${REPO_DIR}/*) return 0;; esac; for p in "$d" "$r"; do while :; do sudo -n -u ${SETUP_USER} test -w "$p" && return 0; [ "$p" = / ] && break; p=$(dirname -- "$p") || return 0; [ -n "$p" ] || return 0; done; done;; *) return 0;; esac; done; return 1; }`;
+    const pathUnsafe = String.raw`path_unsafe() { local d r p IFS=:; case "$PATH" in ""|:*|*:|*::*|*[\*\?\[]*) return 0;; esac; for d in $PATH; do case "$d" in /*) r=$(realpath -m -- "$d"); case "$r" in ${REPO_DIR}|${REPO_DIR}/*) return 0;; esac; for p in "$d" "$r"; do while :; do sudo -n -u ${SETUP_USER} bash -c ${shellQuote(WRITE_PROBE_SCRIPT)} _ "$p"; case "$?" in ${String(WRITE_PROBE_NOT_WRITABLE)}) ;; *) return 0;; esac; [ "$p" = / ] && break; p=$(dirname -- "$p") || return 0; [ -n "$p" ] || return 0; done; done;; *) return 0;; esac; done; return 1; }`;
     // The process check must be usable before setup runs, not only after: it answers 42 (none) or 43 (some) for root.
     const scannerWorks = `{ timeout 10 sudo -n bash -c ${shellQuote(PGREP_NONE_SCRIPT)} _ root; [ "$?" -eq ${String(PGREP_SOME_EXIT)} ]; }`;
     /** Appends a note to the agent's prompt; each `%s` in `text` takes one of `args` (the exit code by default). */
@@ -571,7 +579,7 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         // A link may point outside the commit, so what runs is not what the approval names.
         `  elif [ -n "$setup_link" ]; then skip_reason='the setup script, or a link in the repository, leads outside the commit'`,
         `  elif ! { sudo -n true && command -v pkill && command -v pgrep && ${scannerWorks} && { id -u ${SETUP_USER} || sudo -n useradd -m -s /bin/bash ${SETUP_USER}; } && chmod o+x /home/user && ${distinctIdentity}; } >/dev/null 2>&1; then skip_reason='this sandbox cannot run it as a separate user'`,
-        `  elif path_unsafe; then skip_reason='a directory on PATH can be written by the setup account'`,
+        `  elif path_unsafe; then skip_reason='a directory on PATH could not be shown unwritable by the setup account'`,
         // Blocks for the log and the status, and a few directory entries: a build can run out of inodes as well as space.
         `  elif ! { { fallocate -l ${String(SPACE_RESERVE_MB)}M ${SPACE_RESERVE_PATH} || head -c ${String(SPACE_RESERVE_MB * 1_048_576)} /dev/zero > ${SPACE_RESERVE_PATH}; } && touch ${SPACE_RESERVE_PATH}.{1..16}; } 2>/dev/null; then skip_reason='the sandbox has too little free disk space'`,
         // A process the account already has could change the tree while it is handed over.

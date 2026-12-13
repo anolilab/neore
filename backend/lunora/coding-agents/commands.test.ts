@@ -486,7 +486,7 @@ describe("buildRunScript", () => {
     it.skipIf(NO_BASH)("refuses a PATH that runs commands from the checkout, from a relative entry, or from a directory setup can write", () => {
         const definition = scriptLine("path_unsafe()");
         const unsafe = (path: string, writable = false): string =>
-            bash(`sudo() { return ${writable ? "0" : "1"}; }; ${definition}; PATH=${shellQuote(path)}; path_unsafe && echo unsafe || echo safe`);
+            bash(`sudo() { return ${writable ? "42" : "43"}; }; ${definition}; PATH=${shellQuote(path)}; path_unsafe && echo unsafe || echo safe`);
 
         expect(unsafe("/usr/bin:/bin")).toBe("safe");
         expect(unsafe("/usr/bin:/home/user/repo/node_modules/.bin")).toBe("unsafe");
@@ -497,6 +497,20 @@ describe("buildRunScript", () => {
         expect(unsafe("/bin")).toBe("safe");
     });
 
+    it.skipIf(NO_BASH)("treats a write check that could not run as unsafe, whatever status it fails with", () => {
+        const definition = scriptLine("path_unsafe()");
+        const unsafe = (status: number): string =>
+            bash(`sudo() { return ${String(status)}; }; ${definition}; PATH=/usr/bin:/bin; path_unsafe && echo unsafe || echo safe`);
+
+        // Only the check's own "not writable" answer (43) passes: sudo refusing (1), a timeout (124), a missing binary (127) do not,
+        // and neither does "writable" (42).
+        expect(unsafe(43)).toBe("safe");
+
+        for (const status of [0, 1, 2, 42, 124, 126, 127]) {
+            expect(unsafe(status)).toBe("unsafe");
+        }
+    });
+
     it.skipIf(NO_BASH)("looks through symlinks and up the parents of every PATH entry, for the typed path and the resolved one", () => {
         const root = mkdtempSync(join(tmpdir(), "neore-path-"));
 
@@ -505,7 +519,7 @@ describe("buildRunScript", () => {
             // `writable` is the one directory the setup account can write; everything else answers "not writable".
             const unsafe = (path: string, writable: string): string =>
                 bash(
-                    `sudo() { [ "$6" = ${shellQuote(writable)} ] && return 0; return 1; }; ${definition}; PATH=${shellQuote(`${path}:/usr/bin:/bin`)}; path_unsafe && echo unsafe || echo safe`,
+                    `sudo() { [ "$8" = ${shellQuote(writable)} ] && return 42; return 43; }; ${definition}; PATH=${shellQuote(`${path}:/usr/bin:/bin`)}; path_unsafe && echo unsafe || echo safe`,
                 );
 
             bash(
@@ -584,7 +598,8 @@ describe("buildRunScript", () => {
 
     it.skipIf(NO_BASH)("refuses an empty PATH component anywhere, and any pattern character, before looking at directories", () => {
         const definition = scriptLine("path_unsafe()");
-        const unsafe = (path: string): string => bash(`sudo() { return 1; }; ${definition}; PATH=${shellQuote(path)}; path_unsafe && echo unsafe || echo safe`);
+        const unsafe = (path: string): string =>
+            bash(`sudo() { return 43; }; ${definition}; PATH=${shellQuote(path)}; path_unsafe && echo unsafe || echo safe`);
 
         for (const path of ["/usr/bin:", ":/usr/bin", "/usr/bin::/bin", "", ":", "/usr/b*n:/bin", "/usr/bi?:/bin", "/usr/[b]in:/bin"]) {
             expect(unsafe(path)).toBe("unsafe");
@@ -872,8 +887,10 @@ describe("buildRunScript", () => {
     });
 
     it("skips setup when a directory on PATH could let it replace what the runner runs", () => {
-        expect(script).toContain(`sudo -n -u ${SETUP_USER} test -w "$p" && return 0; [ "$p" = / ] && break; p=$(dirname -- "$p") || return 0;`);
-        expect(script).toContain("elif path_unsafe; then skip_reason='a directory on PATH can be written by the setup account'");
+        // Only the check's own "not writable" answer is safe; a writable path and a check that could not run are both unsafe.
+        expect(script).toContain(`sudo -n -u ${SETUP_USER} bash -c`);
+        expect(script).toContain('case "$?" in 43) ;; *) return 0;; esac; [ "$p" = / ] && break;');
+        expect(script).toContain("elif path_unsafe; then skip_reason='a directory on PATH could not be shown unwritable by the setup account'");
     });
 
     it("reserves directory entries as well as blocks, and frees them before the output pipe is closed", () => {
