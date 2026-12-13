@@ -66,8 +66,15 @@ const render = (element: ReactElement): void => {
 
 const saveLink = (): HTMLAnchorElement | null => host.querySelector<HTMLAnchorElement>("a[download]");
 
+const { createObjectURL, revokeObjectURL } = URL;
+const { fetch: realFetch } = globalThis;
+
 afterEach(() => {
     act(() => root.render(<></>));
+    vi.useRealTimers();
+    // Only what the save tests replace: the fetch and the object-URL methods. The module's own global stubs stay.
+    vi.stubGlobal("fetch", realFetch);
+    Object.assign(URL, { createObjectURL, revokeObjectURL });
     vi.restoreAllMocks();
 });
 
@@ -158,6 +165,7 @@ describe("pdf viewer save link", () => {
         });
 
         expect(fetchMock).toHaveBeenCalledWith(`${ORIGIN}/report.pdf?sig=2`, expect.anything());
+        // The save clicks only after its fetch resolves, so the click is awaited.
         await vi.waitFor(() => {
             expect((clickSpy.mock.contexts as HTMLAnchorElement[]).map((anchor) => anchor.download)).toEqual(["report.pdf"]);
         });
@@ -187,14 +195,21 @@ describe("pdf viewer save link", () => {
         act(() => {
             saveLink()?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
         });
-        vi.advanceTimersByTime(2000);
 
-        expect(held.signal?.aborted).toBe(false);
-        vi.useRealTimers();
-        held.answer(new Response("%PDF", { headers: { "content-type": "application/pdf" } }));
+        try {
+            vi.advanceTimersByTime(2000);
 
+            expect(held.signal?.aborted).toBe(false);
+        } finally {
+            vi.useRealTimers();
+            held.answer(new Response("%PDF", { headers: { "content-type": "application/pdf" } }));
+        }
+
+        // The blob path clicks a link to the local copy. The fallback would click a link to the original address instead.
         await vi.waitFor(() => {
-            expect((clickSpy.mock.contexts as HTMLAnchorElement[]).map((anchor) => anchor.download)).toEqual(["report.pdf"]);
+            expect((clickSpy.mock.contexts as HTMLAnchorElement[]).map((anchor) => [anchor.download, anchor.href])).toEqual([
+                ["report.pdf", "blob:https://files.example/1"],
+            ]);
         });
     });
 
