@@ -1,0 +1,37 @@
+# Coding agents: repository setup, approval and the key hand-over
+
+Reference for `backend/lunora/coding-agents/AGENTS.md`.
+
+## Approval
+
+- Setup (`.neore/setup`) runs only for a commit a person approved. `approveRepoSetup` stores the repository (clone form,
+  GitHub names lower-cased, `approvalRepoKey`) and the commit id in `aiUserPreferences.codingAgentSetupApprovals`
+  (capped at `MAX_SETUP_APPROVALS`, written only by the server; the field is named `setupSha`). The approval covers the
+  whole checkout at that commit, not the script alone: the script calls the repository's build tooling. It does not
+  cover what the build downloads. `listSetupApprovals` and `revokeRepoSetup` list and withdraw; a withdrawal affects
+  runs that start afterwards.
+- `startRun` writes the approved ids of the run's repository to `APPROVED_SETUP_PATH`. The script reads
+  `git rev-parse HEAD` and skips setup when it is not listed (no file: none approved). A link that leads outside the clone
+  also skips it. The run log names the reason; the agent still starts.
+
+## The sandbox is not trusted after the agent starts
+
+The agent runs as the runner's user, so every file in the run directory and every log line is writable by it once it runs.
+
+- When the script skips setup for lack of approval it writes the verified commit to `SETUP_UNAPPROVED_PATH`. The poll prints
+  it only beside the key request, and `pollRun` accepts it only as a commit id.
+- The first poll about to send the key calls `claimKeyHandover`: it stores the approval request once (`setupApprovalSha`),
+  closes approval intake for good (`setupApprovalClosed`), and grants the key only if no offer is open or delivered
+  (`keyHandover`). `settleKeyHandover` records delivery, or a refused offer, which can be offered again. A publish whose
+  answer was lost stays `offering`: the key is not offered again for that run.
+- Never derive approval or key state from the display log or from a sandbox file after the first claim.
+- The view carries `setupApprovalNeeded`; the web card (`setup-approval-button.tsx`, keyed by run) calls
+  `approveRepoSetup` with the run, which clears it. The run it is shown on has already started without setup.
+
+## Hand-back and output
+
+- Setup runs as `neore-setup` with `.git` kept out of the hand-over and read-only; its output goes through a collector
+  that keeps the last 1 MiB; disk space and directory entries are reserved and freed before the key is requested.
+- The take-back only chowns what the setup user owns and stops the run on any other owner or a failed check; every
+  command of the hand-back has a timeout and the sum is inside `SETUP_RESERVE_S` (`commands.test.ts` runs the section
+  with stubs and checks the exact sequence).

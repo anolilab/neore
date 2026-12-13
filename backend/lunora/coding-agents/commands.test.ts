@@ -10,6 +10,9 @@ import {
     APPROVED_SETUP_PATH,
     AGENT_KEY_STAGE_PATH,
     KEY_WANTED_MARK,
+    PGREP_NONE_EXIT as PGREP_NONE,
+    PGREP_SOME_EXIT as PGREP_SOME,
+    REPO_DIR,
     SETUP_UNAPPROVED_PATH,
     buildKeyPublishCommand,
     agentEnv,
@@ -25,6 +28,7 @@ import {
     KEY_WANTED_PATH,
     LEGACY_RUN_STATUS_PATH,
     RUN_DIR,
+    RUN_LOG_PATH,
     parsePullRequestStatus,
     parseRunStatus,
     PROMPT_PATH,
@@ -77,6 +81,8 @@ const SCAN_TIMEOUT = /timeout (\d+) sudo -n pkill/u;
 const CLEANUP_ROUNDS = /for _ in ((?:\d ?)+); do timeout/u;
 const UNBOUNDED_PRIVILEGED = /(?<!timeout \d+ )sudo -n (?:chown|find|pkill)/u;
 const WITHDRAW = /\( flock -w 10 9 \|\| echo [^)]*\) 9> \S+key\.lock/u;
+const TIMED_COMMAND = /^(?:timeout|sleep) \d+$/u;
+const COLLECTOR_LINE = /^(?:collect_setup_output\(\)|setup_snapshot\(\)|.*collector_ok=0;)/u;
 const CASE_END = / ;;$/u;
 const STOP_CALL = /setup_stop '[^']+'/gu;
 const BRANCH_ERROR = /branch/u;
@@ -239,7 +245,10 @@ describe("buildRunScript", () => {
         expect(afterSetup).toContain(
             `timeout 60 sudo -n chown -R -h --from=${SETUP_USER}: "$(id -u):$(id -g)" /home/user/repo || setup_stop 'could not take the working tree back'`,
         );
-        expect(afterSetup).toContain(`-not -uid "$(id -u)" -print -quit 2>/dev/null)" ] || setup_stop 'a file in the working tree belongs to neither user'`);
+        // `find` must succeed and print nothing: its failure is not an empty tree.
+        expect(afterSetup).toContain(
+            `-not -uid "$(id -u)" -print -quit 2>&1); [ "$?" -eq 0 ] && [ -z "$foreign" ] || setup_stop 'a file in the working tree belongs to neither user, or could not be checked'`,
+        );
         // Owning the working tree is enough to swap `.git` for one whose config runs a command.
         expect(afterSetup).toContain(
             '[ -n "$git_after" ] && [ "$git_after" = "$git_id" ] || setup_stop \'the .git directory changed or could not be checked\'',
@@ -252,7 +261,7 @@ describe("buildRunScript", () => {
         const afterSetup = script.slice(script.indexOf(setupLine), script.indexOf('[ "$((1080 - SECONDS))"'));
 
         // The only way setup ends the run: the repository could not be taken back safely.
-        expect(afterSetup.match(STOP_CALL)).toHaveLength(5);
+        expect(afterSetup.match(STOP_CALL)).toHaveLength(6);
         expect(afterSetup).not.toContain("finish ");
         expect(afterSetup).toContain("124 | 137)");
         expect(afterSetup).toContain(`>> ${PROMPT_PATH}`);
@@ -315,7 +324,7 @@ describe("buildRunScript", () => {
 
     it("bounds setup's output and time, and keeps its tail valid UTF-8", () => {
         expect(script).toContain(
-            "{ : > /tmp/neore-setup.log; } 2>/dev/null && mkfifo -m 600 /home/user/.neore-run/setup.fifo && exec 8<>/home/user/.neore-run/setup.fifo 9</home/user/.neore-run/setup.fifo && { tail -c 1048576 <&9 9<&- 8>&- > /tmp/neore-setup.log & collector=$!; exec 9<&-; } && collector_ok=1",
+            "{ : > /tmp/neore-setup.log; } 2>/dev/null && mkfifo -m 600 /home/user/.neore-run/setup.fifo && exec 8<>/home/user/.neore-run/setup.fifo 9</home/user/.neore-run/setup.fifo && { collect_setup_output <&9 9<&- 8>&- & collector=$!; exec 9<&-; } && collector_ok=1",
         );
         expect(script).toContain("skip_reason='its output log could not be set up'");
         expect(script).toContain('wait "$collector"');
@@ -343,12 +352,60 @@ describe("buildRunScript", () => {
         expect(afterSetup).not.toMatch(UNBOUNDED_PRIVILEGED);
     });
 
+    it.skipIf(NO_BASH)("runs the hand-back in the order it should, and its recorded timeouts and sleeps fit the reserve on the worst path", () => {
+        const start = script.indexOf("    setup_gone=0");
+        const end = script.indexOf("    git_after=$(stat");
+        const section = script.slice(start, end);
+        const reserve = Number(script.match(RESERVE_SECONDS)?.[1]);
+        // Every external command is a stub that records what it was asked and how long it may take. The scanner reports
+        // survivors four times and only then none (the worst path), and nothing is left running or foreign.
+        const prelude = [
+            "LOG=$(mktemp)",
+            "n=0",
+            "collector=",
+            "setup_snapshot() { :; }",
+            `df() { echo header; case "$*" in *-Pi*) echo "fs 5000 1 4999 1% /";; *) echo "fs 1 1 999999 1% /";; esac; }`,
+            `setup_stop() { echo "STOP: $1" >> "$LOG"; exit 9; }`,
+            `timeout() { echo "timeout $1" >> "$LOG"; shift; "$@"; }`,
+            `sleep() { echo "sleep $1" >> "$LOG"; }`,
+            `rm() { :; }`,
+            `sudo() { echo "sudo $*" >> "$LOG"; case "$*" in *"bash -c"*) n=$((n+1)); [ "$n" -ge 5 ] && return ${String(PGREP_NONE)} || return ${String(PGREP_SOME)};; *) return 0;; esac; }`,
+            "id() { echo 1000; }",
+        ].join("\n");
+        const ran = execFileSync("/bin/bash", ["-c", `${prelude}\n${section}\ncat "$LOG"`], { encoding: "utf8" })
+            .trim()
+            .split("\n");
+        const scan = `sudo -n bash -c`;
+        const round = ["timeout 10", `sudo -n pkill -KILL -u ${SETUP_USER}`, "sleep 1", "timeout 10", scan];
+        const commands = ran.map((line) => (line.startsWith("sudo -n bash -c") ? scan : line));
+
+        // The exact sequence: five rounds of kill, wait, scan; then the take-back and the check of what it left, each bounded.
+        expect(commands).toEqual([
+            ...round,
+            ...round,
+            ...round,
+            ...round,
+            ...round,
+            "timeout 60",
+            `sudo -n chown -R -h --from=${SETUP_USER}: 1000:1000 ${REPO_DIR}`,
+            "timeout 60",
+            `sudo -n find ${REPO_DIR} -not -uid 1000 -print -quit`,
+        ]);
+
+        const seconds = ran.reduce((total, line) => total + (TIMED_COMMAND.test(line) ? Number(line.split(" ", 2)[1]) : 0), 0);
+
+        // Plus the kill grace and the collector's deadline, then the key wait and the agent's minimum.
+        expect(seconds + 10 + 10 + 60 + 30).toBeLessThanOrEqual(reserve);
+    });
+
     /** Runs the collector start-up line against `log` and a pipe in `directory`, then `after`. */
     const collect = (log: string, directory: string, after: string): string => {
-        const prepare = (script.split("\n").find((candidate) => candidate.includes("collector_ok=0;")) ?? "").trim();
-        const adapted = prepare
-            .replaceAll("/tmp/neore-setup.log", () => log)
-            .replaceAll("/home/user/.neore-run/setup.fifo", () => join(directory, "setup.fifo"));
+        const lines = script.split("\n").filter((candidate) => COLLECTOR_LINE.test(candidate));
+        const adapted = lines
+            .map((line) => line.trim())
+            .join("\n")
+            .replaceAll("/tmp/neore-setup.log", () => shellQuote(log))
+            .replaceAll("/home/user/.neore-run", () => shellQuote(directory));
 
         return execFileSync("/bin/bash", ["-c", `${adapted}; ${after}`], { encoding: "utf8", timeout: 10_000 });
     };
@@ -360,12 +417,73 @@ describe("buildRunScript", () => {
             // A writable log: output sent through fd 8 is kept, and the collector ends once fd 8 is closed.
             const log = join(directory, "setup.log");
 
-            expect(collect(log, directory, `echo "ok=$collector_ok"; echo hello >&8; exec 8>&-; wait "$collector"; cat ${log}`)).toBe("ok=1\nhello\n");
+            expect(
+                collect(log, directory, `echo "ok=$collector_ok"; echo hello >&8; exec 8>&-; wait "$collector"; setup_snapshot; cat ${shellQuote(log)}`),
+            ).toBe("ok=1\nhello\n");
             // A log that cannot be opened (a directory stands in for an unwritable file): no collector, no hang, not ready.
             expect(collect(directory, directory, 'echo "ok=$collector_ok collector=$collector"')).toBe("ok=0 collector=\n");
         } finally {
             rmSync(directory, { force: true, recursive: true });
         }
+    });
+
+    it.skipIf(NO_BASH)("has a readable snapshot of the setup output while a writer still holds the pipe open", () => {
+        const directory = mkdtempSync(join(tmpdir(), "neore-snapshot-"));
+
+        try {
+            const log = join(directory, "setup.log");
+            // The writer (fd 8) is never closed: nothing here reaches end-of-file. The loop waits, bounded, for the collector
+            // to have taken the line, then reads what a stop would publish.
+            const output = collect(
+                log,
+                directory,
+                `echo "npm ERR! the build failed" >&8; for _ in $(seq 1 100); do [ -s ${shellQuote(join(directory, "setup-out.cur"))} ] && break; /bin/sleep 0.05; done; setup_snapshot; cat ${shellQuote(log)}; kill "$collector"`,
+            );
+
+            expect(output).toBe("npm ERR! the build failed\n");
+        } finally {
+            rmSync(directory, { force: true, recursive: true });
+        }
+    });
+
+    const scriptLine = (needle: string): string => (script.split("\n").find((line) => line.includes(needle)) ?? "").trim();
+    const bash = (code: string): string => execFileSync("/bin/bash", ["-c", code], { encoding: "utf8" }).trim();
+
+    it.skipIf(NO_BASH)("stops before the key when the final ownership scan fails, even if it prints nothing", () => {
+        const check = scriptLine("foreign=$(");
+        const run = (sudo: string): string =>
+            bash(`setup_stop() { echo STOPPED; }; timeout() { shift; "$@"; }; id() { echo 1000; }; sudo() { ${sudo}; }; ${check}; echo CONTINUED`);
+
+        expect(run("return 0")).toBe("CONTINUED");
+        // A scan that times out or fails prints nothing, which is not the same as a tree with nothing foreign in it.
+        expect(run("return 1")).toContain("STOPPED");
+        expect(run("return 124")).toContain("STOPPED");
+        expect(run("echo /home/user/repo/hardlink")).toContain("STOPPED");
+    });
+
+    it.skipIf(NO_BASH)("claims the deadline fired only when the time setup was given has passed", () => {
+        const check = scriptLine('case "$setup_exit" in 124 | 137)');
+        const run = (exit: number, elapsed: number): string =>
+            bash(`setup_exit=${String(exit)}; setup_deadline=0; setup_s=300; SECONDS=${String(1000 + elapsed)}; setup_t0=1000; ${check}; echo $setup_deadline`);
+
+        // The script exited 124 by itself, or was killed, early: a failure, not a timeout.
+        expect(run(124, 5)).toBe("0");
+        expect(run(137, 60)).toBe("0");
+        expect(run(124, 300)).toBe("1");
+        expect(run(137, 299)).toBe("1");
+        expect(run(1, 400)).toBe("0");
+    });
+
+    it.skipIf(NO_BASH)("refuses a PATH that runs commands from the checkout, from a relative entry, or from a directory setup can write", () => {
+        const definition = scriptLine("path_unsafe()");
+        const unsafe = (path: string, writable = false): string =>
+            bash(`sudo() { return ${writable ? "0" : "1"}; }; ${definition}; PATH=${shellQuote(path)}; path_unsafe && echo unsafe || echo safe`);
+
+        expect(unsafe("/usr/bin:/bin")).toBe("safe");
+        expect(unsafe("/usr/bin:/home/user/repo/node_modules/.bin")).toBe("unsafe");
+        expect(unsafe("/usr/bin:/home/user/repo/../repo/bin")).toBe("unsafe");
+        expect(unsafe("/usr/bin:bin")).toBe("unsafe");
+        expect(unsafe("/usr/bin", true)).toBe("unsafe");
     });
 
     it.skipIf(NO_BASH)("keeps only the last bytes of a noisy setup's output", () => {
@@ -376,11 +494,12 @@ describe("buildRunScript", () => {
             const output = collect(
                 log,
                 directory,
-                String.raw`head -c 3000000 /dev/zero | tr '\0' x >&8; echo end >&8; exec 8>&-; wait "$collector"; wc -c < ${log}`,
+                String.raw`head -c 3000000 /dev/zero | tr '\0' x >&8; echo end >&8; exec 8>&-; wait "$collector"; setup_snapshot; wc -c < ${shellQuote(log)}`,
             );
 
             expect(Number(output.trim())).toBeLessThanOrEqual(1_048_576);
-            expect(Number(output.trim())).toBeGreaterThan(1_000_000);
+            // The newest two segments: more than one, within the cap.
+            expect(Number(output.trim())).toBeGreaterThan(458_752);
             // The last bytes are the ones kept: the end marker is there, and what came first is not.
             expect(readFileSync(log, "utf8").endsWith("xend\n")).toBe(true);
         } finally {
@@ -402,8 +521,13 @@ describe("buildRunScript", () => {
         expect(script).toContain(`finish() { rm -f ${reserve}`);
         expect(script).toContain(`setup_stop() { rm -f ${reserve}`);
         expect(script).toContain("skip_reason='the sandbox has too little free disk space'");
+        expect(script.indexOf(`fallocate -l 16M ${reserve}`)).toBeGreaterThan(0);
         expect(script.indexOf(`fallocate -l 16M ${reserve}`)).toBeLessThan(script.indexOf("chown -h neore-setup:"));
-        expect(script.indexOf(`wait "$collector"; rm -f ${reserve}`)).toBeLessThan(script.indexOf(`touch ${KEY_WANTED_PATH}`));
+        const freed = script.indexOf(`rm -f ${reserve}*; exec 8>&-`);
+
+        // Both lines exist (an index of -1 would satisfy any "less than"), and the space is freed before the key is requested.
+        expect(freed).toBeGreaterThan(0);
+        expect(script.indexOf(`touch ${KEY_WANTED_PATH}`)).toBeGreaterThan(freed);
         expect(script).toContain("could not write the key request");
     });
 
@@ -417,14 +541,14 @@ describe("buildRunScript", () => {
         const directory = mkdtempSync(join(tmpdir(), "neore-lock-"));
 
         try {
-            const adapted = operation.replaceAll("/home/user/.neore-run", () => directory);
-            const seen = `for f in ${files.map((file) => `${directory}/${file}`).join(" ")}; do [ -e "$f" ] && printf '%s ' "\${f##*/}"; done; echo`;
+            const adapted = operation.replaceAll("/home/user/.neore-run", () => shellQuote(directory));
+            const seen = `for f in ${files.map((file) => shellQuote(`${directory}/${file}`)).join(" ")}; do [ -e "$f" ] && printf '%s ' "\${f##*/}"; done; echo`;
             const output = execFileSync(
                 "/bin/bash",
                 [
                     "-c",
                     [
-                        `cd ${directory}; mkfifo release; : > key-wanted; : > agent-key.stage`,
+                        `cd ${shellQuote(directory)}; mkfifo release; : > key-wanted; : > agent-key.stage`,
                         "( flock 9; : > ready; read -r _ < release ) 9> key.lock & holder=$!",
                         "for _ in $(seq 1 400); do [ -e ready ] && break; sleep 0.025; done",
                         "[ -e ready ] || { echo NOT-READY; exit 1; }",
@@ -465,10 +589,10 @@ describe("buildRunScript", () => {
         const directory = mkdtempSync(join(tmpdir(), "neore-withdraw-"));
 
         try {
-            const withdraw = (script.match(WITHDRAW)?.[0] ?? "").replaceAll("/home/user/.neore-run", () => directory);
+            const withdraw = (script.match(WITHDRAW)?.[0] ?? "").replaceAll("/home/user/.neore-run", () => shellQuote(directory));
             const output = execFileSync(
                 "/bin/bash",
-                ["-c", `cd ${directory}; : > key-wanted; : > agent-key.stage; : > agent-key; ${withdraw} > /dev/null; ls`],
+                ["-c", `cd ${shellQuote(directory)}; : > key-wanted; : > agent-key.stage; : > agent-key; ${withdraw} > /dev/null; ls`],
                 { encoding: "utf8" },
             );
 
@@ -523,7 +647,7 @@ describe("buildRunScript", () => {
         expect(() => new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(content.subarray(-4096))).toThrow();
 
         try {
-            const definition = (script.split("\n").find((line) => line.startsWith("setup_tail()")) ?? "").replaceAll(SETUP_LOG_PATH, () => log);
+            const definition = (script.split("\n").find((line) => line.startsWith("setup_tail()")) ?? "").replaceAll(SETUP_LOG_PATH, () => shellQuote(log));
             const output = execFileSync("/bin/bash", ["-c", `${definition}; setup_tail`]);
 
             expect(() => new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(output)).not.toThrow();
@@ -569,7 +693,7 @@ describe("buildRunScript", () => {
         writeFileSync(log, `${"x".repeat(20_000)}\n${result}\n${assistant}\nplain\n`);
 
         try {
-            const definition = (script.split("\n").find((line) => line.startsWith("setup_tail()")) ?? "").replaceAll(SETUP_LOG_PATH, () => log);
+            const definition = (script.split("\n").find((line) => line.startsWith("setup_tail()")) ?? "").replaceAll(SETUP_LOG_PATH, () => shellQuote(log));
             const output = execFileSync("/bin/bash", ["-c", `${definition}; setup_tail`], { encoding: "utf8" });
             const lines = output.split("\n").filter(Boolean);
 
@@ -636,9 +760,16 @@ describe("buildRunScript", () => {
 
         expect(gate).toContain(`grep -qx "$setup_sha" ${APPROVED_SETUP_PATH}`);
         expect(script).toContain("setup_sha=$(git rev-parse HEAD");
-        // Checked before anything is handed to the setup user, and before the account is even created.
-        expect(script.indexOf("is not approved to run its setup script")).toBeLessThan(script.indexOf("useradd"));
-        expect(script.indexOf("is not approved to run its setup script")).toBeLessThan(script.indexOf("chown -h neore-setup:"));
+        // Checked before anything is handed to the setup user, but only after every check of the sandbox's own ability: the
+        // person is asked to approve only what would then run.
+        const approval = script.indexOf("is not approved to run its setup script");
+
+        for (const capability of ["useradd", "elif path_unsafe", "too little free disk space", "was already running"]) {
+            expect(script.indexOf(capability)).toBeGreaterThan(0);
+            expect(approval).toBeGreaterThan(script.indexOf(capability));
+        }
+
+        expect(approval).toBeLessThan(script.indexOf("chown -h neore-setup:"));
     });
 
     const HAS_GIT = ["/usr/bin/git", "/bin/git", "/usr/local/bin/git"].some((path) => existsSync(path));
@@ -648,7 +779,8 @@ describe("buildRunScript", () => {
 
         try {
             const line = (script.split("\n").find((candidate) => candidate.includes("setup_sha=$(")) ?? "").trim();
-            const run = (command: string): string => execFileSync("/bin/bash", ["-c", `cd ${directory} && ${command}`], { encoding: "utf8" }).trim();
+            const run = (command: string): string =>
+                execFileSync("/bin/bash", ["-c", `cd ${shellQuote(directory)} && ${command}`], { encoding: "utf8" }).trim();
             const git = "git -c user.email=a@b.c -c user.name=n";
 
             run(`git init -q && mkdir .neore && echo 'npm run build' > .neore/setup && echo '{"scripts":{"build":"tsc"}}' > package.json`);
@@ -690,7 +822,7 @@ describe("buildRunScript", () => {
     });
 
     /** Runs the poll command against a private copy of the run directory holding `files`, and returns its first three lines. */
-    const pollWith = (files: Record<string, string>): string[] => {
+    const pollWith = (files: Record<string, string>, lines = 3): string[] => {
         const directory = mkdtempSync(join(tmpdir(), "neore-poll-"));
 
         try {
@@ -698,9 +830,13 @@ describe("buildRunScript", () => {
                 writeFileSync(join(directory, name), content);
             }
 
-            const command = buildPollCommand(0).replaceAll("/home/user/.neore-run", () => directory);
+            writeFileSync(join(directory, "run.log"), "first\nsecond\n");
 
-            return execFileSync("/bin/bash", ["-c", command], { encoding: "utf8" }).split("\n").slice(0, 3);
+            const command = buildPollCommand(0)
+                .replaceAll(RUN_LOG_PATH, () => shellQuote(join(directory, "run.log")))
+                .replaceAll("/home/user/.neore-run", () => shellQuote(directory));
+
+            return execFileSync("/bin/bash", ["-c", command], { encoding: "utf8" }).split("\n").slice(0, lines);
         } finally {
             rmSync(directory, { force: true, recursive: true });
         }
@@ -710,6 +846,8 @@ describe("buildRunScript", () => {
         const commit = "c".repeat(40);
 
         expect(pollWith({ "key-wanted": "", "setup-unapproved": `${commit}\n` })).toEqual(["", KEY_WANTED_MARK, commit]);
+        // The record's own newline is not doubled: nothing but the log follows the three header lines.
+        expect(pollWith({ "key-wanted": "", "setup-unapproved": `${commit}\n` }, 4)).toEqual(["", KEY_WANTED_MARK, commit, "first"]);
         // Without the request for the key (the agent may have started), a record in the directory is not offered.
         expect(pollWith({ "setup-unapproved": `${commit}\n` })).toEqual(["", "", ""]);
         expect(pollWith({ "agent-key": "k", "key-wanted": "", "setup-unapproved": `${commit}\n` })).toEqual(["", "", ""]);
@@ -717,10 +855,36 @@ describe("buildRunScript", () => {
         expect(pollWith({ "key-wanted": "", "setup-unapproved": `${"d".repeat(500)}\n` })[2]).toHaveLength(41);
     });
 
-    it("does not run a setup script that is a symbolic link, which would be hashed as the link and run as its target", () => {
-        expect(script).toContain("setup_link=; [ -L .neore/setup ] && setup_link=1");
-        expect(script).toContain(`elif [ -n "$setup_link" ]; then skip_reason='the setup script is a symbolic link'`);
-        expect(script.indexOf("the setup script is a symbolic link")).toBeLessThan(script.indexOf("is not approved to run its setup script"));
+    it("skips setup when the script or a link in the repository leads outside the commit", () => {
+        expect(script).toContain(`elif [ -n "$setup_link" ]; then skip_reason='the setup script, or a link in the repository, leads outside the commit'`);
+        expect(script.indexOf("leads outside the commit")).toBeLessThan(script.indexOf("is not approved to run its setup script"));
+    });
+
+    /** Runs the two link checks in a fresh clone-like directory built by `build`, and says whether setup would be skipped. */
+    const linkedOutside = (build: string): boolean => {
+        const directory = mkdtempSync(join(tmpdir(), "neore-links-"));
+
+        try {
+            const lines = script.split("\n").filter((line) => line.includes("setup_link=1"));
+            const checks = lines.filter((line) => line.includes("realpath")).map((line) => line.trim());
+
+            execFileSync("/bin/bash", ["-c", `cd ${shellQuote(directory)} && mkdir -p .git .neore && ${build}`]);
+
+            const out = execFileSync("/bin/bash", ["-c", `cd ${shellQuote(directory)} && setup_link=; ${checks.join("\n")}\necho "[$setup_link]"`], {
+                encoding: "utf8",
+            });
+
+            return out.trim() === "[1]";
+        } finally {
+            rmSync(directory, { force: true, recursive: true });
+        }
+    };
+
+    it.skipIf(NO_BASH)("detects links that lead outside the clone, and leaves its own files and inner links alone", () => {
+        expect(linkedOutside("echo hi > .neore/setup && echo x > a.txt && ln -s a.txt inner-link")).toBe(false);
+        expect(linkedOutside("echo hi > /tmp/neore-outside-file && ln -s /tmp/neore-outside-file .neore/setup")).toBe(true);
+        expect(linkedOutside("echo hi > .neore/setup && ln -s /etc/passwd package.json")).toBe(true);
+        expect(linkedOutside("mkdir real && echo hi > real/setup && rm -r .neore && ln -s real .neore")).toBe(true);
     });
 
     /** Runs the approval gate against an approved-list file with `approved` lines (or none), for a setup file of `sha`. */

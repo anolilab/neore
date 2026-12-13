@@ -12,8 +12,9 @@ A run can take up to 20 minutes.
 
 ## Repository setup: `.neore/setup`
 
-A fresh clone has no dependencies installed. Commit a script at `.neore/setup` and every run executes it after the
-clone and before the agent starts. The agent then begins with dependencies installed and the project built.
+A fresh clone has no dependencies installed. Commit a script at `.neore/setup` and, once you have approved that commit,
+every run executes it after the clone and before the agent starts. The agent then begins with dependencies installed
+and the project built. A commit you have not approved runs without setup (see Approval below).
 
 Setup needs a sandbox that can run it as a separate, unprivileged user, and it runs the repository's own code, which
 can read the checkout and reach the network. Only commit a setup script for a repository you trust. When the sandbox
@@ -22,7 +23,7 @@ starts without its preparation.
 
 ```bash
 #!/usr/bin/env bash
-# .neore/setup — runs from the repository root in every coding-agent sandbox
+# .neore/setup — runs from the repository root in a coding-agent sandbox, for a commit you approved
 set -euo pipefail
 
 npm ci

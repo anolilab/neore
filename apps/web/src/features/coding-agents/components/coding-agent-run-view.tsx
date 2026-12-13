@@ -269,7 +269,7 @@ const CodingAgentRunView: FC<CodingAgentRunViewProps> = ({ className, run }) => 
                         step={run.setupFix.step}
                     />
                 )}
-                <SetupApprovalButton approval={run.setupApprovalNeeded} runId={run._id} />
+                <SetupApprovalButton approval={run.setupApprovalNeeded} key={run._id} runId={run._id} />
                 {run.prUrl?.startsWith("https://github.com/") && (
                     <a className={buttonVariants({ size: "sm", variant: "outline" })} href={run.prUrl} rel="noopener noreferrer" target="_blank">
                         <ExternalLink aria-hidden="true" />
