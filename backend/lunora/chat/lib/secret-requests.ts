@@ -272,12 +272,13 @@ const secretApprovalIdsOf = async (ctx: Database, threadId: Id<"threads">, wante
  * A pause with several requests shares one reply key, so answering one starts a continuation while another stays
  * pending: a key whose reply has a live stream is skipped, the live run still needs its references. `messageId` narrows
  * it to the reply of that prompt (a Stop that names one); when no stream of the thread carries it, every paused reply goes.
+ * `replyKey` narrows it to that one reply (a Stop that names a run), and wins over `messageId`: a prompt can have several replies.
  * `keep` names reply keys whose references stay (a stop has just ended a claimed run that drops its own); their
  * requests are still denied.
  */
 export const discardPausedThreadSecrets = async (
     ctx: Database,
-    args: { keep?: ReadonlySet<string>; messageId?: string; threadId: Id<"threads"> },
+    args: { keep?: ReadonlySet<string>; messageId?: string; replyKey?: string; threadId: Id<"threads"> },
 ): Promise<number> => {
     const runs = await ctx.db
         .query("toolApprovalRuns")
@@ -308,7 +309,14 @@ export const discardPausedThreadSecrets = async (
         cursor = page.isDone ? undefined : (page.continueCursor ?? undefined);
     } while (cursor);
 
-    if (args.messageId !== undefined) {
+    // One reply, by its key: several replies (regenerations) can share a prompt id, so a stop of one never reaches a sibling's.
+    if (args.replyKey !== undefined) {
+        for (const key of keys) {
+            if (key !== args.replyKey) {
+                keys.delete(key);
+            }
+        }
+    } else if (args.messageId !== undefined) {
         const named = await ctx.db.persistentStreams.findMany({ where: { messageId: args.messageId, threadId: args.threadId } });
 
         if (named.page.length > 0) {

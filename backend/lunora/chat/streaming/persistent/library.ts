@@ -469,7 +469,10 @@ export const stopActiveForThread = internalMutation
         // A stale id that fell back to the whole thread must not narrow the cleanup to some older reply.
         const cleanupMessageId = namedRun?.messageId ?? (stoppedWholeThread ? undefined : args.messageId);
 
-        await discardPausedThreadSecrets(ctx, { keep, messageId: cleanupMessageId, threadId });
+        // A stop by run id ends that reply only: its key, not its prompt's, which a regenerated sibling shares.
+        const namedReplyKey = namedRun === undefined ? undefined : await replyKeyOfStream(ctx, { streamId: namedRun._id, threadId });
+
+        await discardPausedThreadSecrets(ctx, { keep, messageId: cleanupMessageId, replyKey: namedReplyKey, threadId });
 
         // A goal ends with the stop, whether or not a reply is live: between its rounds there is none to stop. A stop of one
         // named stream (`onlyNamed`, a sub-agent's continuation ended by its run, or a stop by run id) ends only that stream's goal, if any.
