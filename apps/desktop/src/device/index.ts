@@ -19,7 +19,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSave
 import { cloneRepo, CloneRuns } from "../acp/clone";
 import type { AcpCommand, AppliedCall } from "../acp/commands";
 import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
-import { commitAndPush, detailOf, PAIRING_CHANGED } from "../acp/commit";
+import { commitAndPush, detailOf, FOLDER_NOT_APPROVED, PAIRING_CHANGED } from "../acp/commit";
 import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sends";
 import { HookApprovals } from "../acp/hooks/approvals";
 import { AcpImporter } from "../acp/import";
@@ -623,6 +623,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // The pairing it was prepared under has changed since its receipt was written (an unpair, or a new pairing): it is not made.
                 if (call.guidanceEpoch !== undefined && requireCore().guidanceEpoch(call.deviceId) !== call.guidanceEpoch) {
                     throw new Error(PAIRING_CHANGED);
+                }
+
+                // The folder was approved when the call was prepared; its approval may have been withdrawn since, and the withdrawal ends the agent's session, not this.
+                if ((JSON.parse(core.acpView()) as AcpView).consents.every((consent) => consent.folderPath !== command.folderPath)) {
+                    throw new Error(FOLDER_NOT_APPROVED);
                 }
 
                 // Like a clone, the call stays open until git ends (the receipt says it was cut off until then): the signed detail is the answer.

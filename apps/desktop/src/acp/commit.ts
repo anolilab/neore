@@ -50,6 +50,7 @@ export const COMMIT_FAILED = "git could not make the commit (a hook or signing m
 export const PUSH_FAILED = "the commit was made here, but the push was refused or failed, and nothing was forced";
 export const TIMED_OUT = "git did not finish in time";
 export const CANCELLED = "the commit was cancelled";
+export const FOLDER_NOT_APPROVED = "not approved on this computer";
 export const PAIRING_CHANGED = "the pairing changed before the commit started, so it was not made";
 
 /** Branches never committed to from here, besides the one the repository itself names as its default. */
