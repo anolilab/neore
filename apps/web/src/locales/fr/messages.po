@@ -4771,8 +4771,8 @@ msgid "Ask anything to start a new chat…"
 msgstr "Posez une question pour démarrer une discussion…"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Ask GPT-4, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default."
-msgstr "Posez la même question à GPT-4, Claude et Gemini. Lancez le même prompt sur FLUX, Imagen et Stable Diffusion. Choisissez le meilleur — pas celui par défaut."
+msgid "Ask GPT-5, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default."
+msgstr "Posez la même question à GPT-5, Claude et Gemini. Lancez le même prompt sur FLUX, Imagen et Stable Diffusion. Choisissez le meilleur — pas celui par défaut."
 
 #: src/features/chat/thread/composer.tsx
 msgid "Ask me anything..."
@@ -6811,8 +6811,8 @@ msgid "ChatGPT ($20), Midjourney ($10–30), Runway ($15), Claude ($20) — that
 msgstr "ChatGPT (20 $), Midjourney (10–30 $), Runway (15 $), Claude (20 $) — soit plus de 85 $/mois. Neore vous les offre tous pour 20 $."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "ChatGPT gives you one model family. Neore gives you 30+ models from 12 providers — chat, image generation, video creation, a canvas editor, code execution, and deep research. Same $20/month, but you get GPT-4 plus Claude, Gemini, FLUX, Runway, and 25 more."
-msgstr "ChatGPT vous donne une seule famille de modèles. Neore vous donne plus de 30 modèles de 12 fournisseurs — chat, génération d’images, création vidéo, éditeur de canevas, exécution de code et recherche approfondie. Les mêmes 20 $/mois, mais vous avez GPT-4 plus Claude, Gemini, FLUX, Runway et 25 autres."
+msgid "ChatGPT gives you one model family. Neore gives you 30+ models from 12 providers — chat, image generation, video creation, a canvas editor, code execution, and deep research. Same $20/month, but you get GPT-5 plus Claude, Gemini, FLUX, Runway, and 25 more."
+msgstr "ChatGPT vous donne une seule famille de modèles. Neore vous donne plus de 30 modèles de 12 fournisseurs — chat, génération d’images, création vidéo, éditeur de canevas, exécution de code et recherche approfondie. Les mêmes 20 $/mois, mais vous avez GPT-5 plus Claude, Gemini, FLUX, Runway et 25 autres."
 
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 msgid "Chats"
@@ -17182,10 +17182,6 @@ msgstr "La qualité photoréaliste éprouvée de Google"
 msgid "Google's state-of-the-art image generation and editing model"
 msgstr "Le modèle de pointe de Google pour la génération et la retouche d’images"
 
-#: src/features/marketing/components/landing-page.tsx
-msgid "GPT-4, Claude, Gemini, FLUX, Runway, Luma, and 25 more — one subscription replaces $100+/month in separate tools."
-msgstr "GPT-4, Claude, Gemini, FLUX, Runway, Luma et 25 autres — un seul abonnement remplace plus de 100 $/mois d’outils séparés."
-
 #: src/features/marketing/data/models-data.ts
 msgid "GPT-4.1 architecture in a compact form"
 msgstr "L’architecture GPT-4.1 en format compact"
@@ -17197,6 +17193,10 @@ msgstr "GPT-4o, GPT-4o Mini, o1, o3, DALL-E, Whisper"
 #: src/features/marketing/data/models-data.ts
 msgid "GPT-5 architecture in a faster, more affordable size"
 msgstr "L’architecture GPT-5 dans un format plus rapide et plus abordable"
+
+#: src/features/marketing/components/landing-page.tsx
+msgid "GPT-5, Claude, Gemini, FLUX, Runway, Luma, and 25 more — one subscription replaces $100+/month in separate tools."
+msgstr "GPT-5, Claude, Gemini, FLUX, Runway, Luma et 25 autres — un seul abonnement remplace plus de 100 $/mois d’outils séparés."
 
 #: src/features/evals/components/dataset-form-dialog.tsx
 msgid "Grade answers with an AI judge"
@@ -23002,8 +23002,8 @@ msgid "Neore Gateway supports OpenAI (GPT-4o, o1, o3, DALL-E), Google (Gemini 2.
 msgstr "Neore Gateway prend en charge OpenAI (GPT-4o, o1, o3, DALL-E), Google (Gemini 2.5, Imagen, Veo), Anthropic (Claude 4), xAI (Grok 3), Groq (LLaMA, Mixtral), Mistral (Large, Codestral) et d’autres via OpenRouter. De nouveaux fournisseurs sont ajoutés régulièrement."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Neore includes 30+ models: GPT-4, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation."
-msgstr "Neore propose plus de 30 modèles : GPT-4, Claude, Gemini et DeepSeek pour le chat. FLUX, Imagen, Stable Diffusion et Recraft pour les images. Runway, Luma, Kling et Pika pour la vidéo. Passez de l’un à l’autre en pleine conversation."
+msgid "Neore includes 30+ models: GPT-5, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation."
+msgstr "Neore propose plus de 30 modèles : GPT-5, Claude, Gemini et DeepSeek pour le chat. FLUX, Imagen, Stable Diffusion et Recraft pour les images. Runway, Luma, Kling et Pika pour la vidéo. Passez de l’un à l’autre en pleine conversation."
 
 #: src/features/download/components/download-page.tsx
 msgid "Neore is installed on this device."
@@ -34508,8 +34508,8 @@ msgid "Switch AI model"
 msgstr "Changer de modèle d’IA"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Switch between GPT-4, Claude, Gemini, and DeepSeek mid-conversation. Compare answers, pick the best one — no extra tabs, no extra logins."
-msgstr "Passez de GPT-4 à Claude, Gemini ou DeepSeek en pleine conversation. Comparez les réponses, choisissez la meilleure — sans onglets ni connexions supplémentaires."
+msgid "Switch between GPT-5, Claude, Gemini, and DeepSeek mid-conversation. Compare answers, pick the best one — no extra tabs, no extra logins."
+msgstr "Passez de GPT-5 à Claude, Gemini ou DeepSeek en pleine conversation. Comparez les réponses, choisissez la meilleure — sans onglets ni connexions supplémentaires."
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Switch between OpenAI, Google, Anthropic, and more with a single parameter. No SDK changes, no migration."

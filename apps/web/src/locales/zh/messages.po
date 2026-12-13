@@ -4771,8 +4771,8 @@ msgid "Ask anything to start a new chat…"
 msgstr "输入任何问题来开始新对话…"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Ask GPT-4, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default."
-msgstr "向 GPT-4、Claude 和 Gemini 提出同一个问题。在 FLUX、Imagen 和 Stable Diffusion 上运行同一个提示词。选出最优的——而不是默认的。"
+msgid "Ask GPT-5, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default."
+msgstr "向 GPT-5、Claude 和 Gemini 提出同一个问题。在 FLUX、Imagen 和 Stable Diffusion 上运行同一个提示词。选出最优的——而不是默认的。"
 
 #: src/features/chat/thread/composer.tsx
 msgid "Ask me anything..."
@@ -6811,8 +6811,8 @@ msgid "ChatGPT ($20), Midjourney ($10–30), Runway ($15), Claude ($20) — that
 msgstr "ChatGPT（$20）、Midjourney（$10–30）、Runway（$15）、Claude（$20）——每月合计 $85+。Neore 只需 $20 就能全部拥有。"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "ChatGPT gives you one model family. Neore gives you 30+ models from 12 providers — chat, image generation, video creation, a canvas editor, code execution, and deep research. Same $20/month, but you get GPT-4 plus Claude, Gemini, FLUX, Runway, and 25 more."
-msgstr "ChatGPT 只提供一个模型系列。Neore 提供来自 12 家提供商的 30+ 个模型——聊天、图像生成、视频创作、画布编辑器、代码执行和深度研究。同样每月 $20，你却能同时获得 GPT-4 以及 Claude、Gemini、FLUX、Runway 等 25 个以上模型。"
+msgid "ChatGPT gives you one model family. Neore gives you 30+ models from 12 providers — chat, image generation, video creation, a canvas editor, code execution, and deep research. Same $20/month, but you get GPT-5 plus Claude, Gemini, FLUX, Runway, and 25 more."
+msgstr "ChatGPT 只提供一个模型系列。Neore 提供来自 12 家提供商的 30+ 个模型——聊天、图像生成、视频创作、画布编辑器、代码执行和深度研究。同样每月 $20，你却能同时获得 GPT-5 以及 Claude、Gemini、FLUX、Runway 等 25 个以上模型。"
 
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 msgid "Chats"
@@ -17182,10 +17182,6 @@ msgstr "Google 久经验证的照片级真实感品质"
 msgid "Google's state-of-the-art image generation and editing model"
 msgstr "Google 最先进的图像生成与编辑模型"
 
-#: src/features/marketing/components/landing-page.tsx
-msgid "GPT-4, Claude, Gemini, FLUX, Runway, Luma, and 25 more — one subscription replaces $100+/month in separate tools."
-msgstr "GPT-4、Claude、Gemini、FLUX、Runway、Luma 等 25+ 个模型——一份订阅替代每月 $100+ 的多个独立工具。"
-
 #: src/features/marketing/data/models-data.ts
 msgid "GPT-4.1 architecture in a compact form"
 msgstr "紧凑形态的 GPT-4.1 架构"
@@ -17197,6 +17193,10 @@ msgstr "GPT-4o、GPT-4o Mini、o1、o3、DALL-E、Whisper"
 #: src/features/marketing/data/models-data.ts
 msgid "GPT-5 architecture in a faster, more affordable size"
 msgstr "更快、更实惠尺寸的 GPT-5 架构"
+
+#: src/features/marketing/components/landing-page.tsx
+msgid "GPT-5, Claude, Gemini, FLUX, Runway, Luma, and 25 more — one subscription replaces $100+/month in separate tools."
+msgstr "GPT-5、Claude、Gemini、FLUX、Runway、Luma 等 25+ 个模型——一份订阅替代每月 $100+ 的多个独立工具。"
 
 #: src/features/evals/components/dataset-form-dialog.tsx
 msgid "Grade answers with an AI judge"
@@ -23002,8 +23002,8 @@ msgid "Neore Gateway supports OpenAI (GPT-4o, o1, o3, DALL-E), Google (Gemini 2.
 msgstr "Neore Gateway 支持 OpenAI（GPT-4o、o1、o3、DALL-E）、Google（Gemini 2.5、Imagen、Veo）、Anthropic（Claude 4）、xAI（Grok 3）、Groq（LLaMA、Mixtral）、Mistral（Large、Codestral），并可通过 OpenRouter 使用更多模型。我们会定期添加新的提供商。"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Neore includes 30+ models: GPT-4, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation."
-msgstr "Neore 包含 30+ 个模型：聊天有 GPT-4、Claude、Gemini 和 DeepSeek；图像有 FLUX、Imagen、Stable Diffusion 和 Recraft；视频有 Runway、Luma、Kling 和 Pika。可在对话中随时切换。"
+msgid "Neore includes 30+ models: GPT-5, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation."
+msgstr "Neore 包含 30+ 个模型：聊天有 GPT-5、Claude、Gemini 和 DeepSeek；图像有 FLUX、Imagen、Stable Diffusion 和 Recraft；视频有 Runway、Luma、Kling 和 Pika。可在对话中随时切换。"
 
 #: src/features/download/components/download-page.tsx
 msgid "Neore is installed on this device."
@@ -34508,8 +34508,8 @@ msgid "Switch AI model"
 msgstr "切换 AI 模型"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Switch between GPT-4, Claude, Gemini, and DeepSeek mid-conversation. Compare answers, pick the best one — no extra tabs, no extra logins."
-msgstr "在对话中随时切换 GPT-4、Claude、Gemini 和 DeepSeek。对比回答，挑选最佳——无需额外标签页，无需额外登录。"
+msgid "Switch between GPT-5, Claude, Gemini, and DeepSeek mid-conversation. Compare answers, pick the best one — no extra tabs, no extra logins."
+msgstr "在对话中随时切换 GPT-5、Claude、Gemini 和 DeepSeek。对比回答，挑选最佳——无需额外标签页，无需额外登录。"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Switch between OpenAI, Google, Anthropic, and more with a single parameter. No SDK changes, no migration."
