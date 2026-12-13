@@ -68,21 +68,27 @@ const droppedStories = (file: string, source: string): string[] => {
         return "meta";
     };
 
-    // A `const` declared anywhere in the file, by name, so a tag list or tag can be written as a constant.
-    const declarations = new Map<string, ts.Expression>();
+    /** The initializer of the nearest declaration of `name` that is visible from `from`: a variable statement in an enclosing block or the file. */
+    const declarationOf = (name: ts.Identifier): ts.VariableDeclaration | undefined => {
+        for (let scope: ts.Node | undefined = name.parent; scope; scope = scope.parent) {
+            if (ts.isBlock(scope) || ts.isSourceFile(scope) || ts.isModuleBlock(scope) || ts.isCaseClause(scope) || ts.isDefaultClause(scope)) {
+                for (const statement of scope.statements) {
+                    const match = ts.isVariableStatement(statement)
+                        ? statement.declarationList.declarations.find((declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === name.text)
+                        : undefined;
 
-    const collect = (node: ts.Node): void => {
-        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-            declarations.set(node.name.text, node.initializer);
+                    if (match) {
+                        return match;
+                    }
+                }
+            }
         }
 
-        ts.forEachChild(node, collect);
+        return undefined;
     };
 
-    collect(tree);
-
-    /** The tag strings an expression holds, looking through `as`, `satisfies`, `!`, parentheses, spreads and same-file constants. */
-    const tagsOf = (expression: ts.Expression, seen: ReadonlySet<string> = new Set()): string[] => {
+    /** The tag strings an expression holds, looking through `as`, `satisfies`, `!`, parentheses, spreads and the constants it can see. */
+    const tagsOf = (expression: ts.Expression, seen: ReadonlySet<ts.Node> = new Set()): string[] => {
         if (
             ts.isAsExpression(expression) ||
             ts.isSatisfiesExpression(expression) ||
@@ -97,9 +103,9 @@ const droppedStories = (file: string, source: string): string[] => {
         }
 
         if (ts.isIdentifier(expression)) {
-            const target = declarations.get(expression.text);
+            const target = declarationOf(expression);
 
-            return target && !seen.has(expression.text) ? tagsOf(target, new Set([...seen, expression.text])) : [];
+            return target?.initializer && !seen.has(target) ? tagsOf(target.initializer, new Set([...seen, target])) : [];
         }
 
         if (ts.isArrayLiteralExpression(expression)) {
@@ -171,6 +177,36 @@ describe("Storybook quarantine", () => {
         expect(allowed.every((key) => ALLOWED.has(key))).toBe(true);
         expect(elsewhere).toEqual(["apps/web/src/features/chat-sidebar.stories.tsx#Search"]);
         expect(elsewhere.some((key) => ALLOWED.has(key))).toBe(false);
+    });
+
+    it("resolves a constant only to the declaration its scope can see", () => {
+        const source = [
+            'const LIST = ["!test"];',
+            "export const Outer = { tags: LIST };",
+            "function later() {",
+            '    const LIST = ["autodocs"];',
+            "    return { tags: LIST };",
+            "}",
+            "export const Inner = (() => {",
+            '    const LIST = ["autodocs"];',
+            "    return { tags: LIST };",
+            "})();",
+        ].join("\n");
+
+        // Outer sees the file's LIST (dropped); the same name inside a function governs only that function's tags.
+        expect(droppedStories("x.stories.tsx", source)).toEqual(["x.stories.tsx#Outer"]);
+
+        const reversed = [
+            'const LIST = ["autodocs"];',
+            "export const Safe = { tags: LIST };",
+            "function f() {",
+            '    const LIST = ["!test"];',
+            "    return { tags: LIST };",
+            "}",
+        ].join("\n");
+
+        // Safe sees the file's harmless LIST; only the function's own `{ tags: LIST }` is dropped (it is not an export, so it is "meta").
+        expect(droppedStories("x.stories.tsx", reversed)).toEqual(["x.stories.tsx#meta"]);
     });
 
     it("scans a stories folder added to the config", () => {
