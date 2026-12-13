@@ -582,3 +582,27 @@ export const addConnectorEventCursor = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * `toolApprovalRuns.replyKey` is new: the reply a request belongs to, `config.replyKey` else the stream that answered it
+ * (`replyKeyOfStream`), indexed so a stop that names a reply reads only that reply's pending requests. A row written before it
+ * has none. The key is a function of the row alone, so this fills it in place; a row that has it, or has neither a
+ * `config.replyKey` nor a `streamId` yet (a pending request of a reply whose first run has not been named), is skipped.
+ * `discardPausedThreadSecrets` still reads the pending rows without the field and reads them as before, until this has run
+ * everywhere: the fallback goes (and the field becomes required) in a later change, once the deploy's data migration has
+ * succeeded on every environment.
+ */
+export const backfillApprovalReplyKey = defineMigration({
+    id: "backfill-approval-reply-key",
+    table: "toolApprovalRuns",
+    // `undefined` leaves the row untouched: skipped, not rewritten (`MigrationTransform`).
+    up: (document) => {
+        if (document.replyKey !== undefined) {
+            return undefined;
+        }
+
+        const replyKey = (document.config as { replyKey?: string }).replyKey ?? (document.streamId as string | undefined);
+
+        return replyKey === undefined ? undefined : { ...document, replyKey };
+    },
+});

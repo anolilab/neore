@@ -86,6 +86,22 @@ const insertSnapshot = async (
             }),
     );
 
+/** A pending request as the pause writer stores it now: with the indexed `replyKey` field. */
+const insertKeyedSnapshot = async (status: "approved" | "pending", replyKey: string, approvalId: string, secretRequest = false) =>
+    await run(
+        async (ctx) =>
+            await ctx.db.insert("toolApprovalRuns", {
+                approvalId,
+                config: { ...CONFIG, replyKey },
+                createdAt: Date.now(),
+                replyKey,
+                secretRequest,
+                status,
+                threadId,
+                userId: OWNER,
+            }),
+    );
+
 const insertStream = async (status: "done" | "streaming", runClaimedAt?: number, messageId = "prompt") =>
     await run(
         async (ctx) =>
@@ -123,8 +139,16 @@ const holdsValue = async (ref: string): Promise<boolean> =>
         return rows.find((row) => row.ref === ref)?.encryptedValue !== undefined;
     });
 
-/** Records, into `sink`, the index of every `toolApprovalRuns` query made on `ctx` from here on. */
+/** Records, into `sink`, every `toolApprovalRuns` read made on `ctx` from here on: a query's index, or "findMany" for a batched lookup. */
 const recordApprovalIndexes = (ctx: any, sink: (string | undefined)[]) => {
+    const findMany = ctx.db.toolApprovalRuns.findMany.bind(ctx.db.toolApprovalRuns);
+
+    ctx.db.toolApprovalRuns.findMany = (...parameters: unknown[]) => {
+        sink.push("findMany");
+
+        return findMany(...parameters);
+    };
+
     const query = ctx.db.query.bind(ctx.db);
 
     ctx.db.query = (table: string) => {
@@ -277,31 +301,6 @@ describe("a paused reply that is abandoned", () => {
         expect(await holdsValue(other)).toBe(true);
     });
 
-    it("keeps a live continuation's references when it is past the first page of live streams", async () => {
-        const ref = await storeSecret("stream-A");
-
-        await insertSnapshot("pending", "stream-A");
-
-        for (let index = 0; index < 55; index += 1) {
-            await insertStream("streaming", Date.now());
-        }
-
-        const continuation = await insertStream("streaming", Date.now());
-
-        await insertSnapshot("approved", "stream-A", continuation);
-        await run(
-            async (ctx) =>
-                await ctx.runMutation(createStreamWithMessage, {
-                    messageId: "m2",
-                    streamingConfig: { contentType: "text", model: "m" },
-                    threadId,
-                    userId: OWNER,
-                }),
-        );
-
-        expect(await holdsValue(ref)).toBe(true);
-    });
-
     const newMessage = async (sink: (string | undefined)[]) =>
         await run(async (ctx) => {
             recordApprovalIndexes(ctx, sink);
@@ -313,6 +312,32 @@ describe("a paused reply that is abandoned", () => {
                 userId: OWNER,
             });
         });
+
+    it("keeps the references of live continuations on every page of live streams, in one send", async () => {
+        const first = await storeSecret("stream-A");
+        const second = await storeSecret("stream-B");
+
+        await insertSnapshot("pending", "stream-A");
+        await insertSnapshot("pending", "stream-B");
+
+        // 56 live streams span two pages: one candidate's continuation is reached first, the other's may be on the later page.
+        await insertSnapshot("approved", "stream-A", String(await insertStream("streaming", Date.now())), "appr-cont-A");
+
+        for (let index = 0; index < 54; index += 1) {
+            await insertStream("streaming", Date.now());
+        }
+
+        await insertSnapshot("approved", "stream-B", String(await insertStream("streaming", Date.now())), "appr-cont-B");
+
+        const lookups: (string | undefined)[] = [];
+
+        await newMessage(lookups);
+
+        expect(await holdsValue(first)).toBe(true);
+        expect(await holdsValue(second)).toBe(true);
+        // One lookup per page of 50 live streams, not one per stream.
+        expect(lookups.filter((index) => index === "findMany").length).toBeLessThanOrEqual(2);
+    });
 
     it("stops looking up live streams' reply keys once every candidate reply has a live run", async () => {
         const ref = await storeSecret("stream-A");
@@ -329,30 +354,36 @@ describe("a paused reply that is abandoned", () => {
         await newMessage(lookups);
 
         expect(await holdsValue(ref)).toBe(true);
-        expect(lookups.filter((index) => index === "by_threadId_streamId")).toHaveLength(1);
+        expect(lookups.filter((index) => index === "findMany")).toHaveLength(1);
     });
 
-    it("keeps looking up live streams while a candidate reply remains, so a later continuation still protects its reply", async () => {
-        const first = await storeSecret("stream-A");
-        const second = await storeSecret("stream-B");
+    it("reads only the stopped reply's pending requests when a stop names a run among many unrelated pending ones", async () => {
+        const live = String(await insertStream("streaming", undefined, "prompt"));
+        const own = await storeSecret(live);
 
-        await insertSnapshot("pending", "stream-A");
-        await insertSnapshot("pending", "stream-B");
-        await insertSnapshot("approved", "stream-A", String(await insertStream("streaming", Date.now())), "appr-cont-A");
-        await insertSnapshot("approved", "stream-B", String(await insertStream("streaming", Date.now())), "appr-cont-B");
+        await insertKeyedSnapshot("pending", live, "appr-own-pending", true);
 
-        for (let index = 0; index < 54; index += 1) {
-            await insertStream("streaming", Date.now());
+        for (let index = 0; index < 300; index += 1) {
+            await insertKeyedSnapshot("pending", `other-${index}`, `appr-other-${index}`, true);
         }
 
-        const lookups: (string | undefined)[] = [];
+        const reads: (string | undefined)[] = [];
 
-        await newMessage(lookups);
+        await run(async (ctx) => {
+            recordApprovalIndexes(ctx, reads);
 
-        expect(await holdsValue(first)).toBe(true);
-        expect(await holdsValue(second)).toBe(true);
-        // Both continuations were reached, wherever they sit among the 56 live streams.
-        expect(lookups.filter((index) => index === "by_threadId_streamId").length).toBeGreaterThanOrEqual(2);
+            return await ctx.runMutation(stopActiveForThread, { streamId: live, threadId });
+        });
+
+        const snapshots: { approvalId: string; status: string }[] = await run(async (ctx) => await ctx.db.query("toolApprovalRuns").collect());
+
+        expect(snapshots.find((row) => row.approvalId === "appr-own-pending")).toMatchObject({ status: "denied" });
+        expect(snapshots.filter((row) => row.status === "pending")).toHaveLength(300);
+        expect(await holdsValue(own)).toBe(false);
+        // The thread-wide pending read (`by_threadId_status_createdAt`) is the stop's own `take(1)` check only; the cleanup reads
+        // the reply's rows through the reply-key index, twice (rows with the key, then rows without the field).
+        expect(reads.filter((index) => index === "by_threadId_status_createdAt")).toHaveLength(1);
+        expect(reads.filter((index) => index === "by_threadId_status_replyKey")).toHaveLength(2);
     });
 
     it("abandons the stopped replies' pending requests when the named prompt matches no live reply", async () => {

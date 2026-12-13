@@ -799,6 +799,8 @@ export const recordPendingToolApprovals = internalMutation
                     config,
                     createdAt,
                     ...(pauseId !== undefined && { pauseId }),
+                    // The same key `replyKeyOfStream` resolves: a first run's snapshot is stamped with it.
+                    ...(config.replyKey !== undefined && { replyKey: config.replyKey }),
                     secretRequest: secretIds.has(approvalId),
                     status: "pending",
                     threadId,

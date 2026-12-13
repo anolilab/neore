@@ -181,6 +181,49 @@ export const replyKeyOfStream = async (ctx: Database, args: { streamId: string; 
     return run?.config.replyKey ?? args.streamId;
 };
 
+/** Stream ids per approval lookup of {@link replyKeysOfStreams}. */
+const REPLY_KEY_BATCH = 50;
+
+/**
+ * The reply keys of several streams, resolved as {@link replyKeyOfStream} does but with one thread-scoped query per
+ * {@link REPLY_KEY_BATCH} stream ids, not one per stream. Every id is in the result: a stream with no snapshot is its own key.
+ */
+const replyKeysOfStreams = async (ctx: Database, args: { streamIds: ReadonlyArray<string>; threadId: Id<"threads"> }): Promise<Map<string, string>> => {
+    const keys = new Map(args.streamIds.map((streamId) => [streamId, streamId]));
+
+    for (let start = 0; start < args.streamIds.length; start += REPLY_KEY_BATCH) {
+        const page = await ctx.db.toolApprovalRuns.findMany({
+            where: { streamId: { in: args.streamIds.slice(start, start + REPLY_KEY_BATCH) }, threadId: args.threadId },
+        });
+
+        for (const run of page.page) {
+            if (run.streamId !== undefined && run.config.replyKey !== undefined) {
+                keys.set(run.streamId, run.config.replyKey);
+            }
+        }
+    }
+
+    return keys;
+};
+
+/**
+ * The pending requests of one reply: through the `replyKey` index, so another reply's are never read. A row written before
+ * the field existed (`backfill-approval-reply-key`) has none: those pending rows are read through the same index and
+ * matched on `config.replyKey ?? streamId`. Remove that second read, and the match, once the backfill has run everywhere.
+ */
+const pendingOfReply = async (ctx: Database, args: { replyKey: string; threadId: Id<"threads"> }) => {
+    const keyed = await ctx.db
+        .query("toolApprovalRuns")
+        .withIndex("by_threadId_status_replyKey", (q) => q.eq("threadId", args.threadId).eq("status", "pending").eq("replyKey", args.replyKey))
+        .collect();
+    const unkeyed = await ctx.db
+        .query("toolApprovalRuns")
+        .withIndex("by_threadId_status_replyKey", (q) => q.eq("threadId", args.threadId).eq("status", "pending").eq("replyKey", null))
+        .collect();
+
+    return [...keyed, ...unkeyed.filter((run) => (run.config.replyKey ?? run.streamId) === args.replyKey)];
+};
+
 /**
  * Drop the ciphertext of the references of one reply (`replyKey`) that are still saved on `threadId`, keeping the rows
  * (a later spend reads `used`). Called when that reply ends for good — finished, failed or stopped, never at a pause —
@@ -280,17 +323,19 @@ export const discardPausedThreadSecrets = async (
     ctx: Database,
     args: { keep?: ReadonlySet<string>; messageId?: string; replyKey?: string; threadId: Id<"threads"> },
 ): Promise<number> => {
-    // Only the pending snapshots are read: the thread's resolved history is not needed to tell what is still waiting.
-    const pending = await ctx.db
-        .query("toolApprovalRuns")
-        .withIndex("by_threadId_status_createdAt", (q) => q.eq("threadId", args.threadId).eq("status", "pending"))
-        .collect();
+    // Only pending snapshots are read, never the thread's resolved history. A stop that names a reply reads that reply's only.
+    const pending =
+        args.replyKey === undefined
+            ? await ctx.db
+                  .query("toolApprovalRuns")
+                  .withIndex("by_threadId_status_createdAt", (q) => q.eq("threadId", args.threadId).eq("status", "pending"))
+                  .collect()
+            : await pendingOfReply(ctx, { replyKey: args.replyKey, threadId: args.threadId });
 
     if (pending.length === 0) {
         return 0;
     }
 
-    const keyOfStream = async (streamId: string): Promise<string> => await replyKeyOfStream(ctx, { streamId, threadId: args.threadId });
     const keys = new Set(pending.map((run) => run.config.replyKey ?? run.streamId).filter((key): key is string => key !== undefined));
 
     // One reply, by its key: several replies (regenerations) can share a prompt id, so a stop of one never reaches a sibling's.
@@ -316,24 +361,42 @@ export const discardPausedThreadSecrets = async (
             where: { status: { in: ["pending", "streaming"] }, threadId: args.threadId },
         });
 
-        for (const stream of page.page) {
-            keys.delete(await keyOfStream(stream._id));
+        const liveKeys = await replyKeysOfStreams(ctx, { streamIds: page.page.map((stream) => stream._id), threadId: args.threadId });
 
-            // Every candidate reply has a live run: nothing is left to discard, so no further stream needs its key looked up.
-            if (keys.size === 0) {
-                return 0;
-            }
+        for (const key of liveKeys.values()) {
+            keys.delete(key);
+        }
+
+        // Every candidate reply has a live run: nothing is left to discard, so no further page needs its keys looked up.
+        if (keys.size === 0) {
+            return 0;
         }
 
         cursor = page.isDone ? undefined : (page.continueCursor ?? undefined);
     } while (cursor);
 
     if (args.replyKey === undefined && args.messageId !== undefined) {
-        const named = await ctx.db.persistentStreams.findMany({ where: { messageId: args.messageId, threadId: args.threadId } });
+        const own = new Set<string>();
+        let namedCursor: string | undefined;
 
-        if (named.page.length > 0) {
-            const own = new Set(await Promise.all(named.page.map(async (stream) => await keyOfStream(stream._id))));
+        // The prompt's streams in pages, each page's keys in one lookup: a regenerated prompt has many.
+        do {
+            const named = await ctx.db.persistentStreams.findMany({
+                cursor: namedCursor,
+                limit: 50,
+                where: { messageId: args.messageId, threadId: args.threadId },
+            });
 
+            const namedKeys = await replyKeysOfStreams(ctx, { streamIds: named.page.map((stream) => stream._id), threadId: args.threadId });
+
+            for (const key of namedKeys.values()) {
+                own.add(key);
+            }
+
+            namedCursor = named.isDone ? undefined : (named.continueCursor ?? undefined);
+        } while (namedCursor);
+
+        if (own.size > 0) {
             for (const key of keys) {
                 if (!own.has(key)) {
                     keys.delete(key);
