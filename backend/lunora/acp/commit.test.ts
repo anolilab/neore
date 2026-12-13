@@ -429,6 +429,16 @@ describe("a queued commit at the claim", () => {
 });
 
 describe("getHostCommit", () => {
+    it("shows nothing of the branch and the repository once the chat is being erased", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await start(threadId)) as { callId: string };
+
+        await answer(device, callId, { output: DETAIL, status: "completed" });
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { deletingAt: 2 }));
+
+        await expect(status(threadId, callId)).resolves.toEqual({ state: "unknown" });
+    });
+
     it("shows nothing of the branch and the repository once the chat is locked", async () => {
         const { device, threadId } = await readySession();
         const { callId } = (await start(threadId)) as { callId: string };
