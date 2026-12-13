@@ -258,25 +258,6 @@ export const holdClaim = async (ctx: ClaimCtx, scope: string, key: string, claim
     return true;
 };
 
-/** Rows deleted per batch when a chat's claims go: bounded writes in one transaction, looped until none are left. */
-const THREAD_CLAIMS_BATCH = 200;
-
-/** Every claim of `scope` that holds `threadId` (`idempotencyClaims.threadId`), expired or not: the chat is gone, so are its ids. */
-export const purgeClaimsOfThread = async (ctx: ClaimCtx, scope: string, threadId: string): Promise<void> => {
-    for (;;) {
-        const rows = await ctx.db
-            .query("idempotencyClaims")
-            .withIndex("by_scope_threadId", (q) => q.eq("scope", scope).eq("threadId", threadId))
-            .take(THREAD_CLAIMS_BATCH);
-
-        await Promise.all(rows.map((row) => ctx.db.delete("idempotencyClaims", row._id)));
-
-        if (rows.length < THREAD_CLAIMS_BATCH) {
-            return;
-        }
-    }
-};
-
 /** `true` while an unexpired claim for `(scope, key)` exists. Reads only, so a caller can decide before it acts. */
 export const hasClaim = async (ctx: Pick<QueryCtx, "db">, scope: string, key: string): Promise<boolean> => {
     const existing = await findClaim(ctx, scope, key);

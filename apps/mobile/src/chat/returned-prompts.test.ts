@@ -140,6 +140,20 @@ describe(createReturnedPrompts, () => {
         expect(store.isRefused("t1")).toBe(false);
     });
 
+    it("drops an item the server saved into a refused chat, wherever it is shown, and takes nothing into a refused chat", () => {
+        const store = createReturnedPrompts();
+
+        store.add("new", { clientMessageId: "a", prompt: "linked", reason: "x", savedThreadId: "t7" });
+        store.add("new", { clientMessageId: "b", prompt: "unlinked", reason: "x" });
+        store.forget("t7");
+
+        expect(store.list("new").map((item) => item.prompt)).toStrictEqual(["unlinked"]);
+
+        store.move("new", "t7");
+        expect(store.list("t7")).toStrictEqual([]);
+        expect(store.list("new")).toStrictEqual([]);
+    });
+
     it("forgets one chat's items and leaves the others", () => {
         const store = createReturnedPrompts();
 

@@ -23,10 +23,12 @@ import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { internal } from "../_generated/internal";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { claimFence, claimRow, recordClaimResult } from "../lib/claim-once";
 import { sha256Hex } from "../lib/crypto";
+import { authQuery } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
 import { savePromptInTransaction } from "./lib/save-prompt";
@@ -122,6 +124,8 @@ interface StartRecord {
     fingerprint: string;
     /** The goal the send started: a resumed send runs it, and starts no second one. */
     goalId?: string;
+    /** The chat was deleted for good: its ids are gone from this record, and the id answers "not found" so a resend makes nothing again. */
+    gone?: boolean;
     messageId?: string;
     /** The model the prompt was saved with: a resend runs on it, whatever the thread's agent resolves to by then. */
     model?: string;
@@ -206,6 +210,41 @@ export const peekChatStart = internalQuery
         return { saved: isSaved(recordOf(existing?.result)) };
     });
 
+/**
+ * Where a send whose answer the client never received ended up, for the caller's own `clientMessageId`: the chat its first try
+ * saved the prompt into, and whether that chat still takes the caller's write. A client with a returned prompt of a new chat
+ * (it never got a thread id) asks this before resending, so the prompt is linked to its chat and a lock or a delete on it is
+ * applied to the item first. Read-only; `none` when nothing was saved under the id (or the chat is gone).
+ */
+type SavedStart = { outcome: "none" } | { outcome: "denied" | "locked" | "ok"; threadId: string };
+
+export const savedStartOf = async (ctx: Pick<QueryCtx, "db">, userId: string, clientMessageId: string): Promise<SavedStart> => {
+    const existing = await claimRow(ctx, CHAT_START_SCOPE, startKey(userId, clientMessageId));
+    const record = recordOf(existing?.result);
+
+    if (!isSaved(record)) {
+        return { outcome: "none" };
+    }
+
+    const thread = await ctx.db.get("threads", record.threadId as Id<"threads">);
+    const outcome =
+        thread === null || thread.deleted === true || thread.deletingAt !== undefined
+            ? ("denied" as const)
+            : await threadGateOutcome(ctx, { level: "write", primary: true, threadId: record.threadId as Id<"threads">, userId });
+
+    return { outcome, threadId: record.threadId };
+};
+
+export const lookupSavedStart = authQuery
+    .input({ clientMessageId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.union(
+            v.object({ outcome: v.literal("none") }),
+            v.object({ outcome: v.union(v.literal("denied"), v.literal("locked"), v.literal("ok")), threadId: v.string() }),
+        ),
+    )
+    .query(async ({ args: { clientMessageId }, ctx }) => await savedStartOf(ctx, ctx.user.userId, clientMessageId));
+
 export const claimChatStart = internalMutation
     .input({
         clientMessageId: v.string().max(MAX_LENGTH.id),
@@ -228,6 +267,10 @@ export const claimChatStart = internalMutation
 
         if (existing && record?.fingerprint !== fingerprint) {
             return { outcome: "mismatch" as const };
+        }
+
+        if (record?.gone === true) {
+            return { outcome: "denied" as const };
         }
 
         if (record?.refused !== undefined) {
@@ -305,6 +348,46 @@ export const claimChatStart = internalMutation
         await recordClaimResult(ctx, CHAT_START_SCOPE, key, claimedAt, JSON.stringify({ fingerprint } satisfies StartRecord));
 
         return { claim: { claimedAt, key }, outcome: "claimed" as const };
+    });
+
+/** Claims rewritten per call when a chat is deleted: bounded writes, the rest follow in a scheduled call. */
+const TOMBSTONE_BATCH = 200;
+
+/**
+ * Takes the thread and message ids out of a deleted chat's claims, so they never outlive it, but keeps each claim (its key and
+ * request fingerprint) as a "gone" record: a resend of a send whose answer was lost must be told the chat is gone, not make a
+ * new chat of the prompt. Returns whether more claims are left than one batch covers.
+ */
+export const tombstoneStartClaimsOfThread = async (ctx: Pick<MutationCtx, "db">, threadId: string): Promise<boolean> => {
+    const rows = await ctx.db
+        .query("idempotencyClaims")
+        .withIndex("by_scope_threadId", (q) => q.eq("scope", CHAT_START_SCOPE).eq("threadId", threadId))
+        .take(TOMBSTONE_BATCH);
+
+    await Promise.all(
+        rows.map(async (row) => {
+            const record = recordOf(row.result);
+
+            await patchRow(ctx.db, "idempotencyClaims", row, {
+                result: JSON.stringify({ fingerprint: record?.fingerprint ?? "", gone: true } satisfies StartRecord),
+                threadId: null,
+            });
+        }),
+    );
+
+    return rows.length === TOMBSTONE_BATCH;
+};
+
+/** The rest of a deleted chat's claims, one batch per call, until none is left. */
+export const tombstoneStartClaims = internalMutation
+    .input({ threadId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args: { threadId }, ctx }) => {
+        if (await tombstoneStartClaimsOfThread(ctx, threadId)) {
+            await ctx.scheduler.runAfter(0, internal.chat.start_claim.tombstoneStartClaims, { threadId });
+        }
+
+        return null;
     });
 
 /** After a try scheduled some of a send's title jobs (its first, a resume or a resend): no resend schedules those again. Throws when the claim moved. */

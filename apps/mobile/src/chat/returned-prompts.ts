@@ -13,6 +13,8 @@ export interface ReturnedPrompt {
     prompt: string;
     /** Why the send failed, and whether it may have reached the server. */
     reason: string;
+    /** The chat the server saved this prompt into, once a lookup found it (`findSavedStart`): a refusal of that chat drops the item. */
+    savedThreadId?: string;
 
     /**
      * The thread the failed request named, `undefined` for a new chat. A resend names the same one, whichever chat the item is
@@ -128,6 +130,16 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
 
             refused.set(chat, Date.now());
             replace(chat, []);
+
+            // An item the server saved into this chat is its content wherever the item is shown now.
+            for (const [bucket, items] of chats) {
+                if (items.some((item) => item.savedThreadId === chat)) {
+                    replace(
+                        bucket,
+                        items.filter((item) => item.savedThreadId !== chat),
+                    );
+                }
+            }
         },
         isRefused: (chat) => refused.has(chat),
         list: itemsOf,
@@ -135,6 +147,13 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
             const items = itemsOf(from);
 
             if (from === to || items.length === 0) {
+                return;
+            }
+
+            // A destination the server refused takes nothing: the items are dropped, not shown there.
+            if (refused.has(to)) {
+                replace(from, []);
+
                 return;
             }
 

@@ -1884,6 +1884,8 @@ const runChatStartOnShard = async (
 
                 if (refusal !== undefined) {
                     await releaseStartClaim();
+                    // The prompt is saved (and a goal may have started): what waits on a new message in this chat is settled as for any save.
+                    await afterSave(threadId);
 
                     return refusal;
                 }

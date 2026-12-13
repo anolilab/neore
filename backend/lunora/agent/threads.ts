@@ -25,8 +25,7 @@ import { deleteGoalsForThread, endActiveGoals, hasLiveStream } from "../chat/goa
  * Migrated from `@neore/backend-agent` component.
  */
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
-import { CHAT_START_SCOPE } from "../chat/start-claim";
-import { purgeClaimsOfThread } from "../lib/claim-once";
+import { tombstoneStartClaimsOfThread } from "../chat/start-claim";
 import { omit } from "../lib/collections";
 import { assert } from "../lib/error-helpers";
 import { patchById, patchRow, withoutUndefined } from "../lib/patch";
@@ -670,8 +669,12 @@ export const deleteAllForThreadIdAsync = internalMutation
             }
 
             await deleteThreadSummaries(ctx, args.threadId);
-            // Its saved send claims hold its thread and message ids: they must not outlive it.
-            await purgeClaimsOfThread(ctx, CHAT_START_SCOPE, args.threadId);
+
+            // Its saved send claims hold its thread and message ids: they must not outlive it, but each claim stays as a "gone" record.
+            if (await tombstoneStartClaimsOfThread(ctx, args.threadId)) {
+                await ctx.scheduler.runAfter(0, internal.chat.start_claim.tombstoneStartClaims, { threadId: args.threadId });
+            }
+
             // A chat deleted for good without passing the trash keeps no grant either, nor any grant's revision.
             // The purge's first page ended the organization share (and set `deletingAt`, which sharing refuses), so the grants'
             // revoke does not end it again: that would spend global statements this page has already planned for the pin routes.

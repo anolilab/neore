@@ -27,6 +27,7 @@ import {
     recordStartTitlesScheduled,
     releaseChatStart,
     saveStartPrompt,
+    savedStartOf,
 } from "./start-claim";
 import { createStreamWithMessage } from "./streaming";
 
@@ -882,25 +883,52 @@ describe("/chat/start with clientMessageId", () => {
         expect(await countRows("persistentStreams")).toBe(1);
     });
 
-    it("drops a deleted chat's saved start claims with it, and keeps a live chat's", async () => {
+    it("drops a deleted chat's saved ids but keeps its claim, so a resend after the delete creates nothing", async () => {
         const otherThread = await run(async (ctx) => await ctx.db.insert("threads", { model: MODEL, status: "active", title: "Other", userId: OWNER }));
+        const created = await send({ clientMessageId: "doomed-new" });
 
-        await send({ clientMessageId: "doomed", threadId });
         await send({ clientMessageId: "kept", threadId: otherThread });
 
-        const keys = async (): Promise<string[]> =>
+        const claims = async (): Promise<Record<string, { result?: string; threadId?: string | null }>> =>
             await run(async (ctx) =>
-                (await ctx.db.query("idempotencyClaims").collect())
-                    .filter((claim: { scope: string }) => claim.scope === CHAT_START_SCOPE)
-                    .map((claim: { key: string }) => claim.key)
-                    .toSorted((left: string, right: string) => left.localeCompare(right, "en")),
+                Object.fromEntries(
+                    (await ctx.db.query("idempotencyClaims").collect())
+                        .filter((claim: { scope: string }) => claim.scope === CHAT_START_SCOPE)
+                        .map((claim: { key: string }) => [claim.key, claim]),
+                ),
             );
 
-        expect(await keys()).toStrictEqual([`${OWNER}:doomed`, `${OWNER}:kept`]);
+        await run(async (ctx) => await ctx.runMutation(deleteAllForThreadIdAsync, { threadId: created.json.threadId }));
 
-        await run(async (ctx) => await ctx.runMutation(deleteAllForThreadIdAsync, { threadId }));
+        const after = await claims();
 
-        expect(await keys()).toStrictEqual([`${OWNER}:kept`]);
+        // The deleted chat's ids are gone from its claim; the live chat's claim is untouched.
+        expect(after[`${OWNER}:doomed-new`]?.result).not.toContain(created.json.threadId);
+        expect(after[`${OWNER}:doomed-new`]?.result).not.toContain(created.json.messageId);
+        expect(after[`${OWNER}:doomed-new`]?.threadId ?? null).toBeNull();
+        expect(after[`${OWNER}:kept`]?.threadId).toBe(otherThread);
+
+        // A resend of the lost send does not make the chat again: it is told the chat is gone.
+        const threadsBefore = await countRows("threads");
+        const resent = await send({ clientMessageId: "doomed-new" });
+
+        expect(resent.status).toBe(404);
+        expect(await countRows("threads")).toBe(threadsBefore);
+    });
+
+    it("tells a client that lost the answer of a new chat's send where it went, and that its chat has been locked since", async () => {
+        const lookup = async (clientMessageId: string): Promise<any> => await run(async (ctx) => await savedStartOf(ctx, OWNER, clientMessageId));
+
+        state.streamFails = true;
+        await expect(send({ clientMessageId: "lost-answer" })).rejects.toThrow();
+
+        const found = await lookup("lost-answer");
+
+        expect(found).toMatchObject({ outcome: "ok" });
+
+        await run(async (ctx) => await ctx.db.patch("threads", found.threadId, { lockedAt: Date.now() }));
+        expect(await lookup("lost-answer")).toStrictEqual({ outcome: "locked", threadId: found.threadId });
+        expect(await lookup("never-sent")).toStrictEqual({ outcome: "none" });
     });
 
     it("answers a late resend of a saved send with no stream when its stream row is gone, so the client reads the saved reply", async () => {

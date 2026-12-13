@@ -14,7 +14,7 @@ import { fetchAccessToken } from "@/auth/grant";
 import { secureGrantStore } from "@/auth/secure-store";
 import { BrowserLink } from "@/browser/browser-link";
 import type { StartedChat } from "@/chat/chat-api";
-import { ChatError, isThreadRefusal, startChat } from "@/chat/chat-api";
+import { ChatError, isStartInProgress, isThreadRefusal, startChat } from "@/chat/chat-api";
 import { ChatComposer } from "@/chat/chat-composer";
 import type { ChatHistory, HistoryGap, HistoryPage } from "@/chat/chat-history";
 import {
@@ -41,6 +41,7 @@ import { MessageRowView } from "@/chat/message-row";
 import type { ReturnedPrompt } from "@/chat/returned-prompts";
 import { returnedPrompts, useResendingPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
 import { ReturnedPromptList } from "@/chat/returned-prompts-list";
+import { findSavedStart } from "@/chat/saved-start";
 import { isScrolledToEnd, scrollToLatestLabel, scrollToLatestText, shouldShowScrollToLatest } from "@/chat/scroll-to-latest";
 import type { SendSession } from "@/chat/send-sessions";
 import { sendSessions } from "@/chat/send-sessions";
@@ -82,6 +83,7 @@ const NEW_THREAD = "new";
 
 /** A new chat's screen moves to the chat its start opened, unless the send was stopped meanwhile (sign-out, leaving, a refusal). */
 const shouldMoveRoute = (routeThreadId: string, startedThreadId: string, signal: AbortSignal): boolean => routeThreadId !== startedThreadId && !signal.aborted;
+const RESENT_ELSEWHERE_MESSAGE = "The message was sent to the chat it first reached. Open it from your chats to see the reply.";
 const ALREADY_RESENDING_MESSAGE = "This message is already being sent from another screen. Wait for it to finish.";
 const REFUSED_MESSAGE = "This chat is locked or no longer available.";
 const SHARE_FAILED_MESSAGE = "The message could not be shared. Try again.";
@@ -569,6 +571,7 @@ const Chat = () => {
         held,
         ids,
         isAborted,
+        mayHaveSaved,
         prompt,
         stage,
         target,
@@ -580,6 +583,8 @@ const Chat = () => {
         held: ReturnedPrompt | undefined;
         ids: { assistant: string; user: string };
         isAborted: boolean;
+        /** An earlier automatic try of this very send got no answer: it may have been saved. */
+        mayHaveSaved: boolean;
         prompt: string;
         stage: SendStage;
         /** The thread the request named: none for a new chat. */
@@ -602,7 +607,7 @@ const Chat = () => {
 
         // An earlier attempt may have reached the server: a later one stopped before its request does not erase that.
         const isRefusal = failure instanceof ChatError && failure.isRefusal;
-        const isMayHaveBeenSent = held?.mayHaveBeenSent === true || (stage === "requested" && !isRefusal);
+        const isMayHaveBeenSent = held?.mayHaveBeenSent === true || mayHaveSaved || (stage === "requested" && !isRefusal);
         const reason = failedSendMessage(failure, stage, isAborted);
         const kept = {
             clientMessageId: shouldKeepClientMessageId(failure) ? clientMessageId : null,
@@ -641,30 +646,16 @@ const Chat = () => {
 
     // A start accepted: its chat is this screen's, the prompt is complete, and a new chat's screen moves to it.
     const acceptStart = ({
-        assistantId,
         controller,
         sender,
         started,
         userId,
     }: {
-        assistantId: string;
         controller: AbortController;
         sender: string | undefined;
         started: StartedChat;
         userId: string;
     }) => {
-        // A resend the server answered with another chat (the one the prompt first reached): the rows, cursor and reads of the chat
-        // this screen showed are not that chat's. Only this send's own two rows go along.
-        if (threadId !== undefined && started.threadId !== threadId) {
-            readGate.current.invalidate();
-            fillEpoch.current += 1;
-            historyRef.current = { olderCursor: undefined };
-            hasLiveRows.current = false;
-            writeRows((current) =>
-                current.filter((row) => row.id === userId || row.id === assistantId).map((row) => { return { ...row, threadId: started.threadId }; }));
-            setCanLoadOlder(false);
-        }
-
         // A new chat's other returned prompts follow it to its thread, before the screen reads that thread's list.
         if (threadId === undefined) {
             returnedPrompts.move(NEW_THREAD, started.threadId);
@@ -684,6 +675,34 @@ const Chat = () => {
         if (shouldMoveRoute(routeThreadId, started.threadId, controller.signal)) {
             router.setParams({ threadId: started.threadId });
         }
+    };
+
+    // For a returned prompt of a new chat whose answer was lost: finds the chat the server saved it into and links the item to it, so a
+    // lock or delete on that chat applies to the item before it is sent again (`lookupSavedStart`). `true` when that chat refuses now.
+    // A failed lookup lets the resend go: the server checks the same chat when it answers.
+    const isSavedChatRefused = async (item: ReturnedPrompt, target: string | undefined): Promise<boolean> => {
+        if (target !== undefined || item.clientMessageId === null || item.savedThreadId !== undefined) {
+            return false;
+        }
+
+        const saved = await withCatch(
+            async () => await findSavedStart(getClient(), item.clientMessageId as string),
+            () => undefined,
+        );
+
+        if (saved === undefined || saved.outcome === "none") {
+            return false;
+        }
+
+        returnedPrompts.update(item.id, { savedThreadId: saved.threadId });
+
+        if (saved.outcome === "ok") {
+            return false;
+        }
+
+        returnedPrompts.forget(saved.threadId);
+
+        return true;
     };
 
     // Sends the composer's prompt, or resends a returned prompt (`from`), which leaves the composer as it is.
@@ -752,7 +771,7 @@ const Chat = () => {
         ]);
 
         // How far the send got decides whether a failure gives the prompt back (`settleFailedSend`).
-        const progress: { stage: SendStage } = { stage: "before-request" };
+        const progress: { mayHaveSaved: boolean; stage: SendStage } = { mayHaveSaved: false, stage: "before-request" };
 
         // The send as a closure run by `withCatch` and `withFinally` below, not a `try` around it: the React Compiler skips
         // a component that holds a `finally`, or a `throw` inside a `try`.
@@ -766,6 +785,11 @@ const Chat = () => {
 
             getClient().setAuthToken(jwt);
 
+            // A prompt of a new chat whose answer was lost: its chat may have been locked or deleted since (`isSavedChatRefused`).
+            if (resent && await isSavedChatRefused(resent, target)) {
+                throw new ChatError("This chat is locked or no longer available.", { code: "thread_locked", isRefusal: true, status: 403 });
+            }
+
             // Nothing is held back for later: a send that finds the app offline is refused, not queued. Online, the same send
             // is tried again while its first try is still being saved, or when a try gets no answer (`startWithRetries`). A
             // resend the server already took answers with that send's ids (`duplicate`), and opens that chat like any start.
@@ -774,12 +798,21 @@ const Chat = () => {
                     // A request goes out with the first try: a send stopped before it sent nothing.
                     progress.stage = "requested";
 
-                    return await startChat({
-                        body: { clientMessageId, model: DEFAULT_CHAT_MODEL, prompt, threadId: target },
-                        fetch,
-                        gatewayUrl: config.gatewayUrl,
-                        jwt,
-                    });
+                    try {
+                        return await startChat({
+                            body: { clientMessageId, model: DEFAULT_CHAT_MODEL, prompt, threadId: target },
+                            fetch,
+                            gatewayUrl: config.gatewayUrl,
+                            jwt,
+                        });
+                    } catch (attemptError) {
+                        // A try with no answer may have been saved; a later try's refusal says nothing of it.
+                        if (!(attemptError instanceof ChatError && attemptError.isRefusal) && !isStartInProgress(attemptError)) {
+                            progress.mayHaveSaved = true;
+                        }
+
+                        throw attemptError;
+                    }
                 },
                 signal: controller.signal,
                 // Cut short when the send is stopped, so a stopped send settles at once, not after its retry delay.
@@ -797,8 +830,18 @@ const Chat = () => {
                 return;
             }
 
+            // A resend of an item from another chat, answered with the chat the prompt first reached: the composer and the chat on
+            // screen stay as they were. The reply is not followed here; the person is told where the message went.
+            if (resent && threadId !== undefined && started.threadId !== threadId) {
+                writeRows((current) => withoutUnsentRows(current, [userId, assistantId]));
+                setError(RESENT_ELSEWHERE_MESSAGE);
+                AccessibilityInfo.announceForAccessibility(RESENT_ELSEWHERE_MESSAGE);
+
+                return;
+            }
+
             progress.stage = "accepted";
-            acceptStart({ assistantId, controller, sender, started, userId });
+            acceptStart({ controller, sender, started, userId });
 
             const replyStream = replyStreamOf(started);
 
@@ -940,6 +983,7 @@ const Chat = () => {
                 held: resent,
                 ids: { assistant: assistantId, user: userId },
                 isAborted: controller.signal.aborted,
+                mayHaveSaved: progress.mayHaveSaved,
                 prompt,
                 stage: progress.stage,
                 target,
@@ -947,7 +991,7 @@ const Chat = () => {
 
             // The failure is on the item, which a screen reader does not reach by itself: say where it is.
             if (!controller.signal.aborted && failedSendOutcome(progress.stage) !== "accepted") {
-                AccessibilityInfo.announceForAccessibility(failedSendAnnouncement(error_, progress.stage, resent?.mayHaveBeenSent === true));
+                AccessibilityInfo.announceForAccessibility(failedSendAnnouncement(error_, progress.stage, resent?.mayHaveBeenSent === true || progress.mayHaveSaved));
             }
 
             // A failure that kept its prompt says why on the item; the notice is for one that has no item (the reply failed).

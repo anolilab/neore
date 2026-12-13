@@ -37,6 +37,8 @@ const harness = vi.hoisted(() => {
         onDelta: undefined as ((delta: { reasoning: string; text: string }) => void) | undefined,
         /** The route's thread id: `new` opens a chat that has none yet. */
         routeThreadId: "t1",
+        /** What the lookup of a saved send answers. */
+        savedStart: { outcome: "none" } as { outcome: string; threadId?: string },
         /** Settles a held start, as the gateway would. */
         settleStart: undefined as ((outcome: Error) => void) | undefined,
         /** The `clientMessageId` of each start the screen sent, in order. */
@@ -57,7 +59,12 @@ const stable = vi.hoisted(() => {
 
     return {
         client: {
-            query: async (_query: unknown, args: { paginationOpts: { cursor: string | null } }) => {
+            query: async (_query: unknown, args: { clientMessageId?: string; paginationOpts: { cursor: string | null } }) => {
+                // The lookup of a send whose answer was lost.
+                if (args.clientMessageId !== undefined) {
+                    return harness.savedStart;
+                }
+
                 if (args.paginationOpts.cursor !== null) {
                     return await harness.olderPage(args.paginationOpts.cursor);
                 }
@@ -392,6 +399,7 @@ describe("the chat screen's composer", () => {
         harness.holdStart = true;
         harness.startedIds = [];
         harness.announcements = [];
+        harness.savedStart = { outcome: "none" };
         harness.startedTargets = [];
         harness.startedThreadId = "t1";
         harness.uuids = 0;
@@ -528,13 +536,15 @@ describe("the chat screen's composer", () => {
         });
     });
 
-    it("shows none of the chat it was in when a resend is answered with another chat", async () => {
+    it("leaves the composer's draft and chat as they were when a resend of another chat's item is answered elsewhere", async () => {
         await openChat();
+        typeInto("Mine, not sent yet");
         act(() => {
             returnedPrompts.add("t1", { clientMessageId: "first-id", prompt: "From elsewhere", reason: "x" });
         });
         harness.startedThreadId = "t9";
         harness.holdStart = false;
+        stable.router.setParams = vi.fn();
 
         await act(async () => {
             buttonNamed("Resend")?.click();
@@ -546,7 +556,33 @@ describe("the chat screen's composer", () => {
             expect(returnedPrompts.list("t1")).toStrictEqual([]);
         });
 
-        expect(mounted.container?.textContent).not.toContain("An earlier answer");
+        // The draft is still the composer's, the chat on screen is still t1's, and no route moved.
+        expect(messageBox().value).toBe("Mine, not sent yet");
+        expect(mounted.container?.textContent).toContain("An earlier answer");
+        expect(stable.router.setParams).not.toHaveBeenCalled();
+        expect(mounted.container?.textContent).toContain("sent to the chat it first reached");
+        stable.router.setParams = () => {};
+    });
+
+    it("finds the chat of a prompt whose answer was lost, and drops the item without resending when that chat was locked since", async () => {
+        harness.routeThreadId = "new";
+        harness.savedStart = { outcome: "locked", threadId: "t7" };
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        act(() => {
+            returnedPrompts.add("new", { clientMessageId: "lost-id", mayHaveBeenSent: true, prompt: "Lost answer", reason: "x" });
+        });
+
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+        });
+        await vi.waitFor(() => {
+            expect(returnedPrompts.list("new")).toStrictEqual([]);
+        });
+
+        expect(harness.startedIds).toHaveLength(0);
+        expect(returnedPrompts.isRefused("t7")).toBe(true);
     });
 
     it("starts no second resend from the composer while the item is being resent elsewhere", async () => {
