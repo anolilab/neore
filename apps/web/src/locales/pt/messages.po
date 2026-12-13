@@ -36253,6 +36253,10 @@ msgstr "A página que você abriu ainda está carregando."
 msgid "The page, every sub-page, its comments and its version history are deleted. This cannot be undone."
 msgstr "A página, todas as subpáginas, os comentários e o histórico de versões serão excluídos. Isso não pode ser desfeito."
 
+#: src/features/chat/header/commit-reasons.ts
+msgid "The pairing changed before the commit started, so it was not made."
+msgstr "O pareamento mudou antes de o commit começar, então ele não foi feito."
+
 #: src/features/chat/thread/composer-input.tsx
 msgid "The pasted text could not be attached and was not inserted."
 msgstr "Não foi possível anexar o texto colado e ele não foi inserido."

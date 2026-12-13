@@ -43,6 +43,7 @@ const REASONS: ReadonlyMap<string, ReturnType<typeof msg>> = new Map([
     ],
     ["The computer could not commit and push.", msg`The computer could not commit and push.`],
     ["The computer did not answer.", msg`The computer did not answer.`],
+    ["The pairing changed before the commit started, so it was not made.", msg`The pairing changed before the commit started, so it was not made.`],
     ["The repository's origin is not an https address this app will push to.", msg`The repository's origin is not an https address this app will push to.`],
     [
         "The repository does not say which branch is its default, so this app cannot tell.",

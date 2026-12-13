@@ -110,6 +110,7 @@ export const COMMIT_REASONS: ReadonlySet<string> = new Set([
     "none of this chat's files has a change to commit",
     "not approved on this computer",
     "other files are already staged in this repository",
+    "the pairing changed before the commit started, so it was not made",
     "that commit message is too long",
     "that folder is not the top of a git repository",
     "the app restarted before the commit finished, so the commit or the push may or may not have been made",
