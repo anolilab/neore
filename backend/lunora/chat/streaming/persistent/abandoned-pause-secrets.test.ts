@@ -216,13 +216,44 @@ describe("a paused reply that is abandoned", () => {
         vi.mocked(replyKeyOfStream).mockClear();
         vi.mocked(discardPausedSpy).mockClear();
 
-        expect(await run(async (ctx) => await ctx.runMutation(stopActiveForThread, { streamId: live, threadId }))).toBe(true);
+        // The index of every approval-table query the stop's own transaction makes: a read of the thread's whole history
+        // (`by_threadId`, or no index) counts as well as one through a helper. Only the pending lookup and a point read by id remain.
+        const approvalIndexes: (string | undefined)[] = [];
+        const stoppedRun = await run(async (ctx) => {
+            const query = ctx.db.query.bind(ctx.db);
+
+            ctx.db.query = (table: string) => {
+                const builder = query(table);
+
+                if (table !== "toolApprovalRuns") {
+                    return builder;
+                }
+
+                const slot = approvalIndexes.length;
+
+                approvalIndexes.push(undefined);
+                const withIndex = builder.withIndex.bind(builder);
+
+                builder.withIndex = (index: string, ...rest: unknown[]) => {
+                    approvalIndexes[slot] = index;
+
+                    return withIndex(index, ...rest);
+                };
+
+                return builder;
+            };
+
+            return await ctx.runMutation(stopActiveForThread, { streamId: live, threadId });
+        });
+
+        expect(stoppedRun).toBe(true);
+        expect(approvalIndexes.toSorted((a, b) => String(a).localeCompare(String(b)))).toEqual(["by_approvalId", "by_threadId_status_createdAt"]);
+        expect(replyKeyOfStream).not.toHaveBeenCalled();
+        expect(discardPausedSpy).not.toHaveBeenCalled();
 
         const stopped = await run(async (ctx) => await ctx.db.persistentStreams.findFirst({ where: { _id: live as never } }));
 
         expect(stopped?.status).toBe("done");
-        expect(replyKeyOfStream).not.toHaveBeenCalled();
-        expect(discardPausedSpy).not.toHaveBeenCalled();
     });
 
     it("keeps a live continuation's references when it is past the first page of live streams", async () => {
