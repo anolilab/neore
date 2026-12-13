@@ -538,34 +538,27 @@ const stageAndCommit = async (run: Run, folder: string, request: CommitRequest, 
         throw new Error(NOTHING_TO_COMMIT);
     }
 
-    let before: GitResult;
+    let sha: string;
 
     try {
         if (changes.toAdd.length > 0 && (await exitOf(run, ["add", "--", ...changes.toAdd], { untilDeadline: true })) !== 0) {
             throw new Error(STAGE_FAILED);
         }
 
-        before = await run(["rev-parse", "HEAD"]);
+        const before = await run(["rev-parse", "HEAD"]);
 
         // `--only` commits these paths and leaves any other staged change; nothing is skipped (`--no-verify` is never passed).
         if ((await exitOf(run, ["commit", "--only", "-m", request.message, "--", ...changes.all], { untilDeadline: true })) !== 0) {
             throw new Error(COMMIT_FAILED);
         }
-    } catch (error) {
-        // Whatever stopped it (a refusal, a cancel, the deadline): what `add` staged goes back. None of it was staged before, since a file
-        // staged in part is refused.
-        await unstage(changes.toAdd);
 
-        throw error;
-    }
+        const after = await run(["rev-parse", "HEAD"]);
 
-    const after = await run(["rev-parse", "HEAD"]);
-    const sha = after.stdout.trim();
-
-    try {
+        sha = after.stdout.trim();
         await requireOnlyTheseFiles(run, { expected: changes.all, parent: before.stdout.trim(), paths: request.paths, sha });
     } catch (error) {
-        // The commit stays here and is not pushed; what this call staged is taken out again, so the person's next commit starts clean.
+        // Whatever stopped it (a refusal, a cancel, the deadline, a commit a hook changed): what `add` staged goes back, and a commit that was
+        // made stays here and is not pushed. None of it was staged before, since a file staged in part is refused.
         await unstage(changes.toAdd);
 
         throw error;
