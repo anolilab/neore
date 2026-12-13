@@ -153,7 +153,9 @@ describe("ModelPicker opening scope", () => {
 });
 
 describe("ModelPicker starting tab", () => {
-    const starting = (favorites: string[]) => <ModelPicker defaultModeFilter="text" favorites={favorites} footer={null} models={[kimi, gpt]} />;
+    const starting = (favorites: string[], models: GatewayModel[] = [kimi, gpt]) => (
+        <ModelPicker defaultModeFilter="text" favorites={favorites} footer={null} models={models} />
+    );
 
     it("opens on All models when nothing is starred, so a new person sees models and a search finds them", () => {
         render(starting([]));
@@ -172,6 +174,26 @@ describe("ModelPicker starting tab", () => {
 
         expect(screen.getByText("GPT-5")).toBeTruthy();
         expect(screen.queryByText("Kimi K2.5 (Workers AI)")).toBeNull();
+    });
+
+    it("keeps a search of All models when a favorite arrives after the person started typing", () => {
+        const view = render(starting([]));
+
+        fireEvent.change(screen.getByPlaceholderText("Search models..."), { target: { value: "Kimi" } });
+        view.rerender(starting([gpt.id]));
+
+        expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
+        expect(screen.queryByText("GPT-5")).toBeNull();
+    });
+
+    it("returns to All models when the starred models stop being listable before the person has acted", () => {
+        const view = render(starting([gpt.id]));
+
+        expect(screen.queryByText("Kimi K2.5 (Workers AI)")).toBeNull();
+
+        view.rerender(starting([gpt.id], [kimi]));
+
+        expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
     });
 
     it("stays on All when the person picked All before the favorites arrived", () => {
