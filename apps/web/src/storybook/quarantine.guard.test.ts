@@ -112,6 +112,51 @@ const droppedStories = (file: string, source: string): string[] => {
     const nameOf = (name: ts.PropertyName): string | undefined =>
         ts.isIdentifier(name) || ts.isStringLiteralLike(name) || ts.isNumericLiteral(name) ? name.text : undefined;
 
+    /** The `tags` of what a same-file function returns, over every `return` outside nested functions. */
+    const effectiveTagsOfCall = (callee: ts.Identifier, seen: ReadonlySet<ts.Node>): string[] | undefined => {
+        const declared = declarationOf(callee)?.initializer;
+        const factory =
+            declared && (ts.isArrowFunction(declared) || ts.isFunctionExpression(declared))
+                ? declared
+                : tree.statements.find(
+                      (statement): statement is ts.FunctionDeclaration => ts.isFunctionDeclaration(statement) && statement.name?.text === callee.text,
+                  );
+
+        if (!factory || seen.has(factory)) {
+            return undefined;
+        }
+
+        const results: string[] = [];
+        let seenReturn = false;
+        const returned = (expression: ts.Expression): void => {
+            // Mutual recursion with `effectiveTags`, which is declared after this.
+            // eslint-disable-next-line @typescript-eslint/no-use-before-define
+            const tags = effectiveTags(expression, new Set([...seen, factory]));
+
+            if (tags) {
+                seenReturn = true;
+                results.push(...tags);
+            }
+        };
+        const walk = (node: ts.Node): void => {
+            if (ts.isReturnStatement(node) && node.expression) {
+                returned(node.expression);
+            }
+
+            if (!ts.isFunctionLike(node)) {
+                ts.forEachChild(node, walk);
+            }
+        };
+
+        if (ts.isArrowFunction(factory) && !ts.isBlock(factory.body)) {
+            returned(factory.body);
+        } else if (factory.body) {
+            ts.forEachChild(factory.body, walk);
+        }
+
+        return seenReturn ? results : undefined;
+    };
+
     /**
      * The `tags` an object expression carries: its own `tags` property and those of anything it spreads, later ones replacing
      * earlier ones, as at runtime. `undefined` when the expression is not an object this file can see.
@@ -130,6 +175,12 @@ const droppedStories = (file: string, source: string): string[] => {
             const target = declarationOf(expression);
 
             return target?.initializer && !seen.has(target) ? effectiveTags(target.initializer, new Set([...seen, target])) : undefined;
+        }
+
+        // A story made by a same-file factory, `sideStory("left")`: judged by the objects the factory returns. A call to a
+        // function from another file, or a method call, is out of scope: the guard cannot see what it returns.
+        if (ts.isCallExpression(expression) && ts.isIdentifier(expression.expression)) {
+            return effectiveTagsOfCall(expression.expression, seen);
         }
 
         if (!ts.isObjectLiteralExpression(expression)) {
@@ -293,6 +344,23 @@ describe("Storybook quarantine", () => {
         ].join("\n");
 
         expect(droppedStories("x.stories.tsx", source)).toEqual(["x.stories.tsx#Local", "x.stories.tsx#Renamed", "x.stories.tsx#meta"]);
+    });
+
+    it("judges a story made by a same-file factory; a call it cannot see into is out of scope", () => {
+        const source = [
+            'const side = (name: string) => ({ tags: ["!test"], args: { name } });',
+            'export const Made = side("left");',
+            "function plain() {",
+            '    return { tags: ["autodocs"] };',
+            "}",
+            "export const Fine = plain();",
+            'export const Wrapped = (() => ({ tags: ["!test"] }))();',
+            'export const Imported = fromElsewhere({ tags: ["!test"] });',
+        ].join("\n");
+
+        // Made is dropped. Wrapped (an immediately-invoked function) and Imported (a function from another file) are out of
+        // scope: the guard follows only `name(...)` where `name` is declared in the same file.
+        expect(droppedStories("x.stories.tsx", source)).toEqual(["x.stories.tsx#Made"]);
     });
 
     it("judges a reused meta by its tags", () => {
