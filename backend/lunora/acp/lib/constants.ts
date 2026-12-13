@@ -135,6 +135,13 @@ export const HOST_CONTEXT_MAX_BYTES = 64 * 1024;
 export const HOST_CONTEXT_BUDGET_BYTES = HOST_CONTEXT_MAX_BYTES - 1024;
 
 /**
+ * What the send may read of the caller's skill rows before it goes without guidance: 8 MiB, a quarter of the 32 MiB a transaction may read.
+ * Each row is charged whole and holds up to 2 MB, so 50 enabled skills could not all be read; the rest of the transaction (the thread, the
+ * session, the project and its rule row, the writes that queue the turn) needs the remainder.
+ */
+export const HOST_CONTEXT_SKILL_READ_BYTES = 8 * 1024 * 1024;
+
+/**
  * After this long the composer reads the account's guidance again even when its stamp is unchanged: an agent that compacted its own history
  * has lost the block, and a skills-cache bump that failed (logged, not thrown) never changed the stamp. A digest that did not change sends nothing.
  */

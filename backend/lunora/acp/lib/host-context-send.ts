@@ -14,12 +14,13 @@ import { utf8Length } from "../../devices/lib/signing";
 import { isContextCapable } from "../../devices/lib/state";
 import { readGeneration } from "../../lib/action-cache";
 import { logger } from "../../lib/logger";
+import { isDeviceInScope, resolveThreadProject } from "../../devices/lib/scope";
 import { mayEditProject } from "../../projects/edit-access";
 import { readableProject } from "../../projects/functions";
 import { readProjectRuleFiles } from "../../projects/rule-file-rows";
 import { SKILLS_CACHE_NAME } from "../../skills/cache";
 import { ownEnabledSkills } from "../../skills/own-enabled";
-import { HOST_CONTEXT_MAX_BYTES, HOST_CONTEXT_RECHECK_MS } from "./constants";
+import { HOST_CONTEXT_MAX_BYTES, HOST_CONTEXT_RECHECK_MS, HOST_CONTEXT_SKILL_READ_BYTES } from "./constants";
 import { composeHostContext, hostContextAllowed, type HostContextSkill } from "./host-context";
 
 /** What a turn does with the guidance. `text` is `""` when the session already has it: only the stamp is recorded. */
@@ -33,10 +34,14 @@ export interface HostContextForTurn {
 
 /**
  * The composer's view of the caller's own enabled skills: the fields it reads and no others. Each row is a `.global()` read charged
- * whole, so this runs only when the stamp differs.
+ * whole, so this runs only when the stamp differs, and `null` when the rows read passed their share of the transaction's budget.
  */
-const skillsToTell = async (ctx: MutationCtx, userId: string): Promise<HostContextSkill[]> => {
-    const skills = await ownEnabledSkills(ctx, userId);
+const skillsToTell = async (ctx: MutationCtx, userId: string): Promise<HostContextSkill[] | null> => {
+    const skills = await ownEnabledSkills(ctx, userId, HOST_CONTEXT_SKILL_READ_BYTES);
+
+    if (skills === null) {
+        return null;
+    }
 
     return skills.map((skill) => {
         return {
@@ -72,6 +77,12 @@ export const hostContextForTurn = async (
         return undefined;
     }
 
+    // The computer may have been limited to other projects: a project's rule files and the account's skills go only where the computer may work on
+    // that project (the claim checks it again, so a change after this send was queued cannot authorize delivery).
+    if (!isDeviceInScope(device, await resolveThreadProject(ctx, thread, userId, [device]))) {
+        return undefined;
+    }
+
     try {
         // An organization-filed thread gets no personal skills, so the skills token is not part of what it is told.
         const filed = Boolean(thread.organizationId);
@@ -88,12 +99,21 @@ export const hostContextForTurn = async (
             return undefined;
         }
 
+        const skills = filed ? [] : await skillsToTell(ctx, userId);
+
+        // More skill text than one transaction may read: the prompt goes without guidance, and the session's digest and stamp stay as they were.
+        if (skills === null) {
+            logger.warn("host context: the skills are too large to read with this send, sending the prompt without guidance");
+
+            return undefined;
+        }
+
         const composed = await composeHostContext({
             callerOwnsProject: owns,
             organizationId: thread.organizationId,
             previousDigest: session.contextDigest,
             ruleFiles: project && owns ? await readProjectRuleFiles(ctx, project, { primary: true }) : [],
-            skills: filed ? [] : await skillsToTell(ctx, userId),
+            skills,
             userId,
         });
 

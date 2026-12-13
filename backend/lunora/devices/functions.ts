@@ -15,7 +15,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { ACP_CLEARED } from "../acp/lib/constants";
 import { onAcpCallEnded, recordRemovedDeviceOptions } from "../acp/lib/calls";
-import { CONTEXT_OFF_NOTICE, OUTDATED_NOTICE } from "../acp/lib/start";
+import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE, OUTDATED_NOTICE } from "../acp/lib/start";
 import { endHostSessionsOfDevice } from "../acp/lib/revoke";
 import { internal } from "../_generated/internal";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
@@ -39,8 +39,17 @@ import { scheduleClearDeviceProjects, scheduleRemovedDeviceAlert } from "./inter
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { announceNewDevice, assertRoomForDevice, insertDevice } from "./lib/register";
 import { parseAcpOffers, parseManifestTools } from "./lib/manifest";
-import { filterOwnProjectIds, ownProjectTitles } from "./lib/scope";
-import { carriesContext, claimWindowMs, expireOpenCalls, isAcpTool, isContextCapable, isDeviceOutdated, isForwardPhase } from "./lib/state";
+import { filterOwnProjectIds, isDeviceInScope, ownProjectTitles, resolveThreadProject } from "./lib/scope";
+import {
+    carriesContext,
+    claimWindowMs,
+    expireOpenCalls,
+    inputWithoutContext,
+    isAcpTool,
+    isContextCapable,
+    isDeviceOutdated,
+    isForwardPhase,
+} from "./lib/state";
 import { capUtf8, clockSkewData, clockSkewMessage, isFreshTimestamp, parseSignedPayload, verifyDevicePayload } from "./lib/signing";
 import { vDeviceCallView, vDevicePlatform, vDeviceView, vDeviceCallStatusView } from "./validators";
 
@@ -506,8 +515,13 @@ export const listPendingDeviceCalls = authQuery
             ),
         );
 
+        // A send that carries the account's guidance goes only to the paired computer's own relay: an admin acting as the person is not
+        // handed its envelope, which holds the text.
+        const { impersonatedBy } = ctx.user;
+
         return pages
             .flatMap(({ page }) => page)
+            .filter((call) => !(impersonatedBy && carriesContext(call)))
             .toSorted((a, b) => a.createdAt - b.createdAt)
             .slice(0, 10)
             .map((call) => {
@@ -524,6 +538,26 @@ const refuseClaim = async (ctx: MutationCtx, call: Doc<"deviceCalls">, notice: s
         ...(isAcpTool(call.toolName) && ACP_CLEARED),
     });
     await onAcpCallEnded(ctx, call, { error: notice, status: "failed" }, now);
+};
+
+/**
+ * Why a send that carries the account's guidance is not handed to this computer now, or `undefined`: its owner switched sharing off, or
+ * the computer was limited to other projects than the thread's after the send was queued. Consent and scope are the computer's as they
+ * stand at the claim, not as they stood when the send was queued. An ordinary send is never refused here.
+ */
+const guidanceRefusal = async (ctx: MutationCtx, call: Doc<"deviceCalls">, device: Doc<"devices">): Promise<string | undefined> => {
+    if (!carriesContext(call)) {
+        return undefined;
+    }
+
+    if (!isContextCapable(device)) {
+        return CONTEXT_OFF_NOTICE;
+    }
+
+    const thread = call.threadId === undefined ? null : await ctx.db.threads.findFirst({ where: { _id: call.threadId, userId: call.userId } });
+
+    // A thread that is gone cannot show the computer is in scope for it: refused, not read as unscoped.
+    return thread && isDeviceInScope(device, await resolveThreadProject(ctx, thread, call.userId, [device])) ? undefined : CONTEXT_SCOPE_NOTICE;
 };
 
 /**
@@ -555,9 +589,12 @@ export const claimDeviceCall = authMutation
                 return { claimed: false };
             }
 
-            // The computer reported its switch off (or an app that cannot take guidance) after the first claim: the retry must not run it.
-            if (carriesContext(call) && !isContextCapable(holder)) {
-                await refuseClaim(ctx, call, CONTEXT_OFF_NOTICE, now);
+            // The computer reported its switch off (or an app that cannot take guidance), or was narrowed away from the thread's project,
+            // after the first claim: the retry must not run it.
+            const retryRefusal = await guidanceRefusal(ctx, call, holder);
+
+            if (retryRefusal !== undefined) {
+                await refuseClaim(ctx, call, retryRefusal, now);
 
                 return { claimed: false };
             }
@@ -585,10 +622,12 @@ export const claimDeviceCall = authMutation
             return { claimed: false };
         }
 
-        // Consent is the computer's as it stands now, not as it stood when the send was queued: a guidance-bearing send is never
-        // handed out once the computer reported its switch off. An ordinary send is unaffected.
-        if (carriesContext(call) && !isContextCapable(device)) {
-            await refuseClaim(ctx, call, CONTEXT_OFF_NOTICE, now);
+        // A guidance-bearing send is never handed out once the computer reported its switch off or was narrowed away from the
+        // thread's project. An ordinary send is unaffected.
+        const refusal = await guidanceRefusal(ctx, call, device);
+
+        if (refusal !== undefined) {
+            await refuseClaim(ctx, call, refusal, now);
 
             return { claimed: false };
         }
@@ -789,7 +828,8 @@ export const listDeviceCalls = authQuery
                 createdAt: call.createdAt,
                 deviceId: call.deviceId as string,
                 deviceName: call.deviceName,
-                input: call.input.slice(0, OUTPUT_PREVIEW_CHARS),
+                // A send's guidance is the person's own text and is never previewed, to an admin acting as them or to anyone else.
+                input: (inputWithoutContext(call) ?? "").slice(0, OUTPUT_PREVIEW_CHARS),
                 status: call.status,
                 taintedBy: call.taintedBy,
                 toolName: call.toolName,

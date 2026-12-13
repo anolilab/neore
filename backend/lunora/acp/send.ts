@@ -261,6 +261,8 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
 
 export const sendToHost = internalMutation
     .input({
+        // An admin acting as the person (the verified sign-in's mark, `getSessionOrganizationForCap`): their send carries no account guidance.
+        impersonated: v.optional(v.boolean()),
         // The caller's verified active organization (`getSessionOrganizationForCap`).
         organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         // The caller's tier, as `/chat/start` takes it: the limit a paying account has is its own.
@@ -273,8 +275,8 @@ export const sendToHost = internalMutation
         userId: v.string().max(MAX_LENGTH.id),
     })
     .output(vSendResult)
-    // This is the person's own send, from `/hosts/send`: the one send that carries their account guidance.
-    .mutation(async ({ args, ctx }) => await sendToHostFor(ctx, { ...args, hostContext: true }));
+    // This is the person's own send, from `/hosts/send`: the one send that carries their account guidance, unless an admin is acting as them.
+    .mutation(async ({ args: { impersonated, ...args }, ctx }) => await sendToHostFor(ctx, { ...args, hostContext: impersonated !== true }));
 
 const json = (body: unknown, status: number): Response => Response.json(body, { status });
 
@@ -369,7 +371,16 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
     const plan = getUserTier({ plan: user?.plan ?? null }) === "premium" ? "premium" : "free";
     const organizationId = placed.organizationId ?? undefined;
 
-    const result = await context.runMutation(internal.acp.send.sendToHost, { organizationId, plan, requestId, text, threadId, unlockProof, userId });
+    const result = await context.runMutation(internal.acp.send.sendToHost, {
+        impersonated: placed.impersonating === true,
+        organizationId,
+        plan,
+        requestId,
+        text,
+        threadId,
+        unlockProof,
+        userId,
+    });
 
     if (result.outcome === "sent") {
         const streamToken = await createStreamToken(result.streamId, userId, threadId, signingSecret);

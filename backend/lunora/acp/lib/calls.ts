@@ -26,7 +26,7 @@ import { finishHostTurn } from "./finish";
 import { dropBranchLinks } from "./fork-fallback";
 import { markReattachFailed } from "./reattach";
 import { endSessionRow } from "./sessions";
-import { CONTEXT_OFF_NOTICE } from "./start";
+import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE } from "./start";
 
 type Call = Doc<"deviceCalls">;
 
@@ -201,7 +201,7 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
             end.status !== "completed" && (end.error ?? "").replace(REFUSAL_PREFIX, "").trim() === CONTEXT_OFF_REASON && carriesContext(call);
 
         if (refusedGuidance) {
-            await clearContextPush(ctx, call.deviceId);
+            await clearContextPush(ctx, call.deviceId, call.createdAt);
         }
 
         const stream = await ctx.db.persistentStreams.findFirst({ where: { hostTurnId: input.turnId } });
@@ -217,9 +217,9 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
         } else if (stream.hostState === "accepted") {
             // The person is told to send again: their text is the saved message. A claim that was refused for the same reason
             // (`refuseClaim`) already carries the notice, which is shown as it is.
-            const notice = refusedGuidance || end.error === CONTEXT_OFF_NOTICE;
+            const refusedAtClaim = end.error === CONTEXT_OFF_NOTICE || end.error === CONTEXT_SCOPE_NOTICE ? end.error : undefined;
 
-            await finishHostTurn(ctx, stream, { error: notice ? CONTEXT_OFF_NOTICE : reasonOf(end), reason: "failed" }, now);
+            await finishHostTurn(ctx, stream, { error: (refusedGuidance ? CONTEXT_OFF_NOTICE : refusedAtClaim) ?? reasonOf(end), reason: "failed" }, now);
         }
 
         return;

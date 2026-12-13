@@ -34,7 +34,7 @@ const { queueHostTurn } = await import("./lib/send-turn");
 const { sessionOfThread } = await import("./lib/sessions");
 const { HOST_CONTEXT_RECHECK_MS } = await import("./lib/constants");
 const { HOST_CONTEXT_REPLACEMENT, HOST_CONTEXT_WITHDRAWAL } = await import("./lib/host-context");
-const { CONTEXT_OFF_NOTICE } = await import("./lib/start");
+const { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE } = await import("./lib/start");
 const { stopHostTurn } = await import("./lib/finish");
 const { runAgentSwitch } = await import("../chat/agent-switch");
 const actionCache = await import("../lib/action-cache");
@@ -86,20 +86,12 @@ interface Device {
     secret: string;
 }
 
-let manifestAt = 0;
-
-/** A paired, online computer. `protocol` and `acpContext` are what its signed manifest reports; `undefined` leaves the key out. */
-const ON: { acpContext?: boolean; protocol?: number } = { acpContext: true, protocol: 4 };
-
-const pairedDevice = async (userId: string, reported: { acpContext?: boolean; protocol?: number } = ON): Promise<Device> => {
-    const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
-
-    manifestAt += 1;
-
+/** A signed manifest for `device`, issued at `issuedAt` (the computer's own clock). */
+const issueManifest = async (userId: string, device: Device, reported: { acpContext?: boolean; protocol?: number }, issuedAt: number) => {
     const payload = JSON.stringify({
         acpOffers: [CLAUDE, CODEX],
-        deviceId,
-        issuedAt: Date.now() + manifestAt,
+        deviceId: device.deviceId,
+        issuedAt,
         kind: "manifest",
         tools: [],
         v: 1,
@@ -109,10 +101,20 @@ const pairedDevice = async (userId: string, reported: { acpContext?: boolean; pr
 
     await as(userId).mutation(
         devices.updateDeviceManifest as never,
-        { deviceId, payload, signature: await signDevicePayload(secret, "manifest", payload) } as never,
+        { deviceId: device.deviceId, payload, signature: await signDevicePayload(device.secret, "manifest", payload) } as never,
     );
+};
 
-    return { deviceId, secret };
+/** A paired, online computer. `protocol` and `acpContext` are what its signed manifest reports; `undefined` leaves the key out. */
+const ON: { acpContext?: boolean; protocol?: number } = { acpContext: true, protocol: 4 };
+
+const pairedDevice = async (userId: string, reported: { acpContext?: boolean; protocol?: number } = ON): Promise<Device> => {
+    const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+    const device = { deviceId, secret };
+
+    await issueManifest(userId, device, reported, Date.now());
+
+    return device;
 };
 
 /** A host thread of `userId` whose agent is open and idle. */
@@ -384,13 +386,21 @@ describe("the first send and the ones after", () => {
         await sendText(threadId);
         await deliverTurn(device, threadId);
 
-        const before = (await sessionOf(threadId)).contextStamp;
+        const before = await sessionOf(threadId);
 
         await as(ownerId).mutation(projectFunctions.updateProject as never, { patch: { title: "Renamed" }, projectId } as never);
         await sendText(threadId);
 
+        // Nothing is sent, and the session holds the stamp of the project as it stands now: `generation|updatedAt|projectId|own`.
+        const [project] = await rows("projects", { _id: projectId });
+        const generation = await run(async (ctx) => await readGeneration(ctx, SKILLS_CACHE_NAME, ownerId, Date.now()));
+        const after = await sessionOf(threadId);
+
         expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
-        expect((await sessionOf(threadId)).contextStamp).not.toBe(before);
+        expect(project?.updatedAt).toBeGreaterThan(0);
+        expect(after.contextStamp).toBe(`${generation}|${String(project?.updatedAt)}|${projectId}|own`);
+        expect(after.contextStamp).not.toBe(before.contextStamp);
+        expect(after.contextDigest).toBe(before.contextDigest);
     });
 
     it("recomposes after the recheck interval even when the stamp did not move, and sends only what differs", async () => {
@@ -431,7 +441,7 @@ describe("which computers are sent guidance", () => {
             const device = await pairedDevice(ownerId, reported);
             const threadId = await hostThread(device, `host-${JSON.stringify(reported)}`);
 
-            await ownSkill({ slug: `s${String(manifestAt)}` });
+            await ownSkill({ slug: `s${String(reported.protocol ?? "none")}` });
 
             expect((await sendText(threadId)).outcome).toBe("sent");
             expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
@@ -839,5 +849,242 @@ describe("size and well-formedness", () => {
 
             await run(async (ctx) => await stopHostTurn(ctx, stream as never, Date.now()));
         }
+    });
+});
+
+/** The caller as an admin acting as them: a live session row marked `impersonatedBy`. */
+const impersonating = async (userId: string) => {
+    const sessionId = (await run(
+        async (ctx) =>
+            await ctx.db.insert("session", {
+                createdAt: 0,
+                expiresAt: Date.now() + 86_400_000,
+                impersonatedBy: "admin-1",
+                token: `impersonated-${String(Math.random())}`,
+                updatedAt: 0,
+                userId,
+            }),
+    )) as string;
+
+    return harness.withIdentity({ sessionId, userId } as never);
+};
+
+const pendingFor = async (identity: ReturnType<typeof as>, deviceId: string) =>
+    (await identity.query(devices.listPendingDeviceCalls as never, { deviceId } as never)) as { callId: string; envelope: string }[];
+
+const previewsFor = async (identity: ReturnType<typeof as>, deviceId: string) =>
+    (await identity.query(devices.listDeviceCalls as never, { deviceId } as never)) as { input: string; toolName: string }[];
+
+describe("who can read a queued send's guidance", () => {
+    it("hands the pending envelope to the owner's relay, and none to an admin acting as them", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill({ instructions: "Private team notes." });
+        await sendText(threadId);
+
+        const owner = await pendingFor(as(ownerId), device.deviceId);
+
+        expect(owner).toHaveLength(1);
+        expect(owner[0]?.envelope).toContain("Private team notes.");
+        expect(await pendingFor(await impersonating(ownerId), device.deviceId)).toEqual([]);
+    });
+
+    it("still hands an admin the calls that carry no guidance", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await sendText(threadId);
+
+        expect(await pendingFor(await impersonating(ownerId), device.deviceId)).toHaveLength(1);
+    });
+
+    it("previews a send's input without its guidance, for the owner and for an admin acting as them", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill({ instructions: "Private team notes." });
+        await sendText(threadId, "fix the failing test");
+
+        for (const identity of [as(ownerId), await impersonating(ownerId)]) {
+            const preview = (await previewsFor(identity, device.deviceId)).find((call) => call.toolName === "acp_send");
+
+            expect(preview?.input).toContain("fix the failing test");
+            expect(preview?.input).not.toContain("Private team notes.");
+            expect(preview?.input).not.toContain("context");
+        }
+    });
+
+    it("omits the preview of a send whose input cannot be read, instead of showing it raw", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill({ instructions: "Private team notes." });
+        await sendText(threadId);
+
+        const call = await lastCall();
+
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", call._id, { input: `{"context":"Private team notes.` } as never));
+
+        const preview = (await previewsFor(as(ownerId), device.deviceId)).find((entry) => entry.toolName === "acp_send");
+
+        expect(preview?.input).toBe("");
+    });
+
+    it("sends the typed text alone for an admin acting as the person, and records nothing on the session", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill();
+
+        const sent = await run(
+            async (ctx) =>
+                await ctx.runMutation(send.sendToHost, {
+                    impersonated: true,
+                    plan: "free",
+                    requestId: crypto.randomUUID(),
+                    text: "fix it",
+                    threadId,
+                    userId: ownerId,
+                }),
+        );
+
+        expect(sent.outcome).toBe("sent");
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
+        expect((await sessionOf(threadId)).contextStamp).toBeUndefined();
+    });
+});
+
+describe("a computer limited to some projects", () => {
+    const limitTo = async (device: Device, projectIds: string[]) =>
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId as never, { projectIds } as never));
+
+    it("is sent a project's rule files only while the project is in its scope", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const projectId = await newProject();
+        const other = await newProject({ title: "Other" });
+
+        await fileUnder(threadId, { projectId });
+        await saveRules(projectId, [ALWAYS("Use pnpm.")], EMPTY_REVISION);
+        await limitTo(device, [other]);
+
+        expect((await sendText(threadId)).outcome).toBe("sent");
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
+        expect((await sessionOf(threadId)).contextStamp).toBeUndefined();
+        await deliverTurn(device, threadId);
+
+        await limitTo(device, [projectId]);
+        await sendText(threadId);
+
+        expect(await lastContext()).toContain("Use pnpm.");
+    });
+
+    it("refuses a queued send's guidance at the claim once the computer was narrowed away from the project", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const projectId = await newProject();
+        const other = await newProject({ title: "Other" });
+
+        await fileUnder(threadId, { projectId });
+        await saveRules(projectId, [ALWAYS("Use pnpm.")], EMPTY_REVISION);
+        await sendText(threadId);
+        expect(await lastContext()).toContain("Use pnpm.");
+
+        await limitTo(device, [other]);
+
+        const call = await lastCall();
+        const claimed = await as(ownerId).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never);
+
+        expect(claimed).toEqual({ claimed: false });
+
+        const [ended] = await rows("deviceCalls", { _id: call._id });
+
+        expect(ended?.status).toBe("failed");
+        expect(ended?.error).toBe(CONTEXT_SCOPE_NOTICE);
+        expect(ended?.input).toBe("");
+
+        const failed = (await rows("messages", { threadId })).find((message) => message.error !== undefined);
+
+        expect(failed?.error).toBe(CONTEXT_SCOPE_NOTICE);
+    });
+
+    it("still claims a queued send that carries no guidance after the computer was narrowed", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const other = await newProject({ title: "Other" });
+
+        await sendText(threadId);
+        await limitTo(device, [other]);
+
+        const call = await lastCall();
+
+        expect(await as(ownerId).mutation(devices.claimDeviceCall as never, { callId: call._id, deviceId: device.deviceId } as never)).toEqual({
+            claimed: true,
+        });
+    });
+});
+
+describe("skills too large to read with one send", () => {
+    it("sends the prompt without guidance, and leaves the session's digest and stamp as they were", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        // Five skills of 1.9 MB: 9.5 MB of rows, past the 8 MiB the send may read of them. The reader stops as soon as it has.
+        for (let index = 0; index < 5; index += 1) {
+            const skillId = await newSkill({ instructions: "x".repeat(1_900_000), name: `Big ${index}`, slug: `big${index}` });
+
+            await run(async (ctx) => await ctx.db.insert("userSkills", { addedAt: 0, autoRun: false, enabled: true, skillId, userId: ownerId } as never));
+        }
+
+        expect((await sendText(threadId, "fix the failing test")).outcome).toBe("sent");
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
+        expect(inputOf(await lastCall()).text).toBe("fix the failing test");
+
+        const session = await sessionOf(threadId);
+
+        expect(session.contextStamp).toBeUndefined();
+        expect(session.contextDigest).toBeUndefined();
+        expect(session.contextCheckedAt).toBeUndefined();
+    });
+});
+
+describe("a refusal that arrives after the opt-in was renewed", () => {
+    it("tells the person to send again, and leaves sharing on", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill();
+        await sendText(threadId);
+
+        const call = await lastCall();
+
+        // The person switched sharing off and on again: a newer manifest, issued after the call was made, reports it on.
+        await issueManifest(ownerId, device, ON, call.createdAt + 5000);
+        await endLastCall("refused: context_off");
+
+        expect(((await rows("devices", { _id: device.deviceId }))[0] as Row).contextPush).toBe(true);
+
+        const failed = (await rows("messages", { threadId })).find((message) => message.error !== undefined);
+
+        expect(failed?.error).toBe(CONTEXT_OFF_NOTICE);
+    });
+});
+
+describe("setting a skill to run automatically", () => {
+    it("moves the skills token when it creates the enabled link, and not when it only changes the flag of one", async () => {
+        const skillId = await newSkill();
+        const token = async () => await run(async (ctx) => await readGeneration(ctx, SKILLS_CACHE_NAME, ownerId, Date.now()));
+        const before = await token();
+
+        await as(ownerId).mutation(skillFunctions.setSkillAutoRun as never, { autoRun: true, skillId } as never);
+
+        const created = await token();
+
+        expect(created).not.toBe(before);
+
+        await as(ownerId).mutation(skillFunctions.setSkillAutoRun as never, { autoRun: false, skillId } as never);
+
+        expect(await token()).toBe(created);
     });
 });
