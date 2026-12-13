@@ -9,7 +9,7 @@
  *   node tools/generate-gateway-models.mjs
  */
 
-import { GLOBAL_REGION } from "@neore/ai/models";
+import { GLOBAL_REGION, RetiredAliasMap } from "@neore/ai/models";
 
 import type { GatewayModelDefinition } from "./models.generated.js";
 import { GATEWAY_MODELS as CATALOG, MODEL_MAP as CATALOG_MAP } from "./models.generated.js";
@@ -23,7 +23,7 @@ export const GATEWAY_MODEL_CATALOG: GatewayModelDefinition[] = CATALOG;
 /**
  * Catalog lookup by model ID.
  */
-export const GATEWAY_MODEL_CATALOG_MAP: ReadonlyMap<string, GatewayModelDefinition> = CATALOG_MAP;
+export const GATEWAY_MODEL_CATALOG_MAP: ReadonlyMap<string, GatewayModelDefinition> = new RetiredAliasMap(CATALOG_MAP);
 
 // ── Routing-specific candidates ──────────────────────────────────────────────
 // These models are used by TIER_MODEL_POOLS for auto-routing. They may use
@@ -171,17 +171,6 @@ const ROUTING_CANDIDATES: ModelCandidate[] = [
     },
     {
         contextWindow: 131_072,
-        costPerMillionInput: 0.051,
-        costPerMillionOutput: 0.335,
-        modelApiId: "@cf/qwen/qwen3-30b-a3b-fp8",
-        modelId: "cf-qwen3-30b-a3b",
-        provider: "cloudflare",
-        regions: [GLOBAL_REGION],
-        supportsMultimodal: false,
-        supportsTools: true,
-    },
-    {
-        contextWindow: 131_072,
         costPerMillionInput: 0.06,
         costPerMillionOutput: 0.4,
         modelApiId: "@cf/zai-org/glm-4.7-flash",
@@ -225,17 +214,6 @@ const ROUTING_CANDIDATES: ModelCandidate[] = [
         supportsTools: true,
     },
     {
-        contextWindow: 128_000,
-        costPerMillionInput: 0.345,
-        costPerMillionOutput: 0.556,
-        modelApiId: "@cf/google/gemma-3-12b-it",
-        modelId: "cf-gemma-3-12b",
-        provider: "cloudflare",
-        regions: [GLOBAL_REGION],
-        supportsMultimodal: false,
-        supportsTools: false,
-    },
-    {
         contextWindow: 131_072,
         costPerMillionInput: 0.35,
         costPerMillionOutput: 0.75,
@@ -258,22 +236,22 @@ const ROUTING_CANDIDATES: ModelCandidate[] = [
         supportsTools: true,
     },
     {
-        contextWindow: 131_072,
-        costPerMillionInput: 0.5,
-        costPerMillionOutput: 1.5,
-        modelApiId: "@cf/nvidia/nemotron-3-120b-a12b",
-        modelId: "cf-nemotron-3-120b",
+        contextWindow: 262_144,
+        costPerMillionInput: 0.45,
+        costPerMillionOutput: 3.2,
+        modelApiId: "@cf/qwen/qwen3.8-27b",
+        modelId: "cf-qwen3.8-27b",
         provider: "cloudflare",
         regions: [GLOBAL_REGION],
-        supportsMultimodal: false,
+        supportsMultimodal: true,
         supportsTools: true,
     },
     {
         contextWindow: 256_000,
-        costPerMillionInput: 0.6,
-        costPerMillionOutput: 3,
-        modelApiId: "@cf/moonshotai/kimi-k2.5",
-        modelId: "cf-kimi-k2.5",
+        costPerMillionInput: 0.1,
+        costPerMillionOutput: 0.3,
+        modelApiId: "@cf/google/gemma-4-26b-a4b-it",
+        modelId: "cf-gemma-4-26b",
         provider: "cloudflare",
         regions: [GLOBAL_REGION],
         supportsMultimodal: true,
@@ -319,6 +297,6 @@ export const GATEWAY_MODELS: ModelCandidate[] = [
  * Includes both routing-specific IDs (e.g. "gemini-2.5-flash") and
  * registry IDs (e.g. "google/gemini-2.5-flash").
  */
-export const MODEL_MAP = new Map<string, ModelCandidate>(GATEWAY_MODELS.map((m) => [m.modelId, m]));
+export const MODEL_MAP: ReadonlyMap<string, ModelCandidate> = new RetiredAliasMap(GATEWAY_MODELS.map((m) => [m.modelId, m] as const));
 
 export { type GatewayModelDefinition, type ModelMode, MODELS_VERSION } from "./models.generated.js";

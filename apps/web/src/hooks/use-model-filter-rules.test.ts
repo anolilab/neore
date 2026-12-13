@@ -465,6 +465,17 @@ describe(useFilteredModels, () => {
         return result.current.map((model: GatewayModel) => model.id);
     };
 
+    it("applies a saved block of a removed model to the model that now runs it", async () => {
+        const qwen = { id: "cf-qwen3.8-27b", provider: "cloudflare", regions: ["GLOBAL"] } as GatewayModel;
+
+        server.rules = { blockedModels: ["cf-kimi-k2.5"] };
+        const { result } = renderHook(() => useFilteredModels([qwen, openRouter]), { wrapper: wrapperFor(newClient()) });
+
+        await waitFor(() => expect(result.current).toHaveLength(1));
+
+        expect(result.current.map((model: GatewayModel) => model.id)).toStrictEqual(["openai/gpt-5"]);
+    });
+
     it("hides the Workers AI models under either privacy setting alone, as the gateway refuses them", async () => {
         await expect(filtered({ requireZDR: true })).resolves.toStrictEqual(["openai/gpt-5"]);
         await expect(filtered({ denyDataCollection: true })).resolves.toStrictEqual(["openai/gpt-5"]);

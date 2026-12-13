@@ -40,3 +40,21 @@ describe("data-handling rules for Workers AI", () => {
         expect(getModelRejectionReason(usAndEu, { denyDataCollection: true, requireZDR: true })).toBeNull();
     });
 });
+
+describe("model filters and a model Cloudflare removed", () => {
+    const qwen = { modelId: "cf-qwen3.8-27b", provider: "cloudflare", regions: ["GLOBAL"] };
+
+    it("keeps a saved block on the model that now runs the blocked one, whichever id the candidate carries", () => {
+        expect(getModelRejectionReason(qwen, { blockedModels: ["cf-kimi-k2.5"] })).toContain("blocked");
+        expect(getModelRejectionReason({ ...qwen, modelId: "cf-kimi-k2.5" }, { blockedModels: ["cf-qwen3.8-27b"] })).toContain("blocked");
+    });
+
+    it("lets a saved allow-list entry for the removed model allow the model that now runs it", () => {
+        expect(getModelRejectionReason(qwen, { allowedModels: ["cf-kimi-k2.5"] })).toBeNull();
+        expect(getModelRejectionReason(qwen, { allowedModels: ["cf-gpt-oss-120b"] })).toContain("not in the allowed models list");
+    });
+
+    it("leaves ids that were never removed as they were", () => {
+        expect(getModelRejectionReason({ modelId: "cf-gpt-oss-120b", provider: "cloudflare" }, { blockedModels: ["cf-kimi-k2.5"] })).toBeNull();
+    });
+});

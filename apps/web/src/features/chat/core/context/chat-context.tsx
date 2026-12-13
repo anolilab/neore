@@ -12,6 +12,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
+import { resolveRetiredModelId } from "@neore/ai/models";
 import type { Id } from "@neore/backend/dataModel";
 import { markdownToPlainText } from "@neore/chat-ui/utils/markdown-text";
 import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
@@ -402,17 +403,17 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
 
             if (userChanged) {
                 // User picked a different model for this thread → use store value
-                return modelStore.selectedModel || DEFAULT_CHAT_MODEL;
+                return resolveRetiredModelId(modelStore.selectedModel || DEFAULT_CHAT_MODEL);
             }
 
             // Use thread's saved model (from initialThread or threadData)
             if (threadModel) {
-                return threadModel;
+                return resolveRetiredModelId(threadModel);
             }
         }
 
         // New thread or fallback: use store's selected model (user's last choice or default)
-        return modelStore.selectedModel || DEFAULT_CHAT_MODEL;
+        return resolveRetiredModelId(modelStore.selectedModel || DEFAULT_CHAT_MODEL);
     }, [modelProp, modelStore.selectedModel, modelStore.selectedModelThreadId, modelStore.userChangedModel, threadId, threadModel]);
 
     const {

@@ -2,7 +2,13 @@
 // provider key to chat. OpenRouter and the other providers stay selectable.
 export const ANONYMOUS_FREE_MODEL = "cf-gpt-oss-20b";
 
-export const DEFAULT_CHAT_MODEL = "cf-kimi-k2.5";
+export const DEFAULT_CHAT_MODEL = "cf-qwen3.8-27b";
+
+/** The default before it was removed from Workers AI: a saved choice of it was a choice of "the default", and still reads as one. */
+export const PREVIOUS_DEFAULT_CHAT_MODELS: ReadonlyArray<string> = ["cf-kimi-k2.5"];
+
+/** Whether `model` names the platform's default: the current one, or one it replaced. Another removed model was a pin, not the default. */
+export const isDefaultChatModel = (model: string): boolean => model === DEFAULT_CHAT_MODEL || PREVIOUS_DEFAULT_CHAT_MODELS.includes(model);
 export const DEFAULT_PROMPT_IMPROVEMENT_MODEL = "cf-gpt-oss-120b";
 /** Model used for user-prompt optimization (the composer Sparkles button). */
 export const DEFAULT_USER_PROMPT_OPTIMIZATION_MODEL = "cf-gpt-oss-120b";

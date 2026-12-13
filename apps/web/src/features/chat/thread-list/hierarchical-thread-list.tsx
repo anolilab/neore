@@ -4,6 +4,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { plural } from "@lingui/core/macro";
 import { Plural, useLingui } from "@lingui/react/macro";
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
+import { resolveRetiredModelId } from "@neore/ai/models";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
@@ -596,7 +597,8 @@ const HierarchicalThreadList: FC<
 
         const saved = (aiPreferences?.defaultModels ?? {}) as Record<string, string | undefined>;
 
-        return new Set([DEFAULT_CHAT_MODEL, ...Object.values(saved).filter((model): model is string => typeof model === "string")]);
+        // A saved default may name a model Cloudflare removed: the row compares it as the model that now runs it.
+        return new Set([DEFAULT_CHAT_MODEL, ...Object.values(saved).flatMap((model) => (typeof model === "string" ? [resolveRetiredModelId(model)] : []))]);
     }, [aiPreferences, preferencesFailed]);
     // The project list is one page. When it is cut, the projects of the rows on screen (search results included, collapsed
     // groups and closed branches not) that the page lacks are read by id, a few at most: each costs a request.

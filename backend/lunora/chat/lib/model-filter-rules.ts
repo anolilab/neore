@@ -1,5 +1,6 @@
 import type { ModelFilterRules } from "@neore/ai/models";
 
+import { resolveRetiredModelId } from "@neore/ai/models";
 import { LunoraError } from "lunorash/server";
 
 import { internal } from "../../_generated/internal";
@@ -83,6 +84,9 @@ const intersect = (a: string[] | undefined, b: string[] | undefined): string[] |
 
 const NOTHING_ALLOWED = "\u{0}none";
 
+/** An allow-list with each entry as the model that runs it, so a removed model's id and its replacement are one entry. */
+const canonicalModels = (ids: string[] | undefined): string[] | undefined => (ids ? [...new Set(ids.map((id) => resolveRetiredModelId(id)))] : undefined);
+
 const union = (a: string[] | undefined, b: string[] | undefined): string[] | undefined => (a || b ? [...new Set([...(a ?? []), ...(b ?? [])])] : undefined);
 
 /**
@@ -93,7 +97,7 @@ const union = (a: string[] | undefined, b: string[] | undefined): string[] | und
 export const mergeModelFilterRules = (payer: ModelFilterRules, other: ModelFilterRules): ModelFilterRules => {
     const merged: ModelFilterRules = {
         ...payer,
-        allowedModels: intersect(payer.allowedModels, other.allowedModels),
+        allowedModels: intersect(canonicalModels(payer.allowedModels), canonicalModels(other.allowedModels)),
         allowedProviders: intersect(payer.allowedProviders, other.allowedProviders),
         allowedRegions: intersect(payer.allowedRegions, other.allowedRegions),
         blockedModels: union(payer.blockedModels, other.blockedModels),

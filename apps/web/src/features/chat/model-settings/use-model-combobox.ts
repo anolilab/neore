@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { resolveRetiredModelId } from "@neore/ai/models";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { skipToken, useMutation as useReactQueryMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -74,7 +75,7 @@ const useModelCombobox = ({ threadId }: UseModelComboboxProps) => {
     }, [thread]);
 
     // Get effective model (the agent of a switched thread, then the thread's model, then the pick)
-    const effectiveModel = thread?.activeAgent?.model ?? thread?.model ?? selectedModel;
+    const effectiveModel = resolveRetiredModelId(thread?.activeAgent?.model ?? thread?.model ?? selectedModel);
 
     // A thread that runs on its own model chooses Auto; a switched thread's path decides its agent, so Auto is off there.
     // An existing thread that has not loaded yet has no Auto state to show, and the new-thread draft is not its own.
@@ -276,7 +277,7 @@ const useModelCombobox = ({ threadId }: UseModelComboboxProps) => {
         // A text thread records the change as a switch in its transcript; the thread's own model stays
         // what it was created with, which is what a branch from before the switch runs on.
         // Naming the model the thread already runs is not a switch: it only ends Auto, with no divider.
-        if (threadId && thread && autoModel && thread.model === newModel) {
+        if (threadId && thread && autoModel && thread.model !== undefined && resolveRetiredModelId(thread.model) === newModel) {
             try {
                 await writeThread({ autoModel: false, threadId: threadId as Id<"threads"> });
             } catch (error) {
