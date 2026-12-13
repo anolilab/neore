@@ -321,12 +321,28 @@ export const collectEventWebhooksForExport = internalQuery
         };
     });
 
-/** Erases the account's Events webhook subscriptions, with their callback URLs and secrets (the admin cleanup, `auth/hooks.ts`). */
+/**
+ * Erases the account's Events webhook subscriptions, with their callback URLs and secrets, and its verification records (the
+ * admin cleanup, `auth/hooks.ts`).
+ */
 export const deleteEventSubscriptionsOf = async (ctx: Pick<MutationCtx, "db">, userId: string, now: number): Promise<void> => {
     const { page } = await ctx.db.eventWebhookSubscriptions.findMany({ consistency: "primary", where: { userId } });
 
     // Each ends through the shared path, which arms the shard so the sweep drains the deliveries it queued.
     for (const row of page) {
         await endSubscription(ctx, row, now);
+    }
+
+    // Deleted rows leave the query, so each pass starts from the front until a page comes back done.
+    for (;;) {
+        const { isDone, page: verifications } = await ctx.db.eventWebhookVerifications.findMany({ consistency: "primary", limit: BATCH, where: { userId } });
+
+        for (const row of verifications) {
+            await ctx.db.delete("eventWebhookVerifications", row._id);
+        }
+
+        if (isDone || verifications.length === 0) {
+            break;
+        }
     }
 };

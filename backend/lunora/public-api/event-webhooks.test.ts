@@ -108,6 +108,17 @@ describe("events/subscribe store", () => {
         expect(census?.nextDueAt).toBe(NOW + TTL + 1);
     });
 
+    it("wakes the owner's shard now when a new subscription starts behind retained events, so they are queued without other activity", async () => {
+        await approve();
+        await seed([1, 2, 3]);
+
+        expect(await subscribe(writeOf({ cursorSeq: 0 }))).toMatchObject({ kind: "granted" });
+
+        const census = await harness.run(async (ctx: any) => await ctx.db.shardActivity.findFirst({ where: { shardKey: OWNER } }));
+
+        expect(census?.nextDueAt).toBe(NOW);
+    });
+
     it("reaps the account's expired subscriptions at the cap, so they hold no slot", async () => {
         await approve();
         await harness.run(async (ctx: any) => {

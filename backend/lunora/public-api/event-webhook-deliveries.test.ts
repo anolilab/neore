@@ -371,14 +371,11 @@ describe("the sweep", () => {
 });
 
 describe("a sweep over a partial read, and hidden chats", () => {
-    it("leaves a live pending delivery alone when the subscriptions do not fit in one read, and re-arms", async () => {
+    it("scans every subscription of a shard past one page, drains its orphans, and does not re-arm for the page alone", async () => {
         await approve();
-        await subscribe(writeOf());
-
-        const lifetime = await lifetimeOf();
 
         await harness.run(async (ctx: any) => {
-            // More subscription rows than one read holds, so the live set is only a page of them.
+            // More subscription rows than one read holds, inserted before the live one so it sits on a later page.
             for (let index = 0; index < MAX_SUBSCRIPTIONS + 1; index += 1) {
                 await ctx.db.insert("eventWebhookSubscriptions", {
                     argumentsKey: "{}",
@@ -398,14 +395,88 @@ describe("a sweep over a partial read, and hidden chats", () => {
                 });
             }
 
-            await ctx.db.insert("eventWebhookDeliveries", { ...orphanRow(7, "pending"), subscriptionLifetime: lifetime });
+            await ctx.db.insert("eventWebhookSubscriptions", {
+                argumentsKey: "{}",
+                createdAt: NOW,
+                expiresAt: NOW + TTL,
+                id: "live",
+                keyHash: "hash-1",
+                minTimestamp: 0,
+                name: "run.completed",
+                principal: "key-1",
+                scanSeq: 0,
+                secretCiphertext: "ciphertext",
+                subscriptionLifetime: "live-life",
+                updatedAt: NOW,
+                url: CALLBACK_URL,
+                userId: OWNER,
+            });
+            await ctx.db.insert("eventWebhookDeliveries", { ...orphanRow(7, "pending"), subscriptionLifetime: "live-life" });
             await ctx.db.insert("eventWebhookDeliveries", orphanRow(8, "pending"));
         });
-        await sweep(NOW);
+        await seed([{ seq: 1 }]);
 
-        // Neither is drained: the live set is unknown for this sweep. The shard is armed to come back.
-        expect(await seqsOf()).toStrictEqual([7, 8]);
-        expect(await censusDueAt()).toBe(NOW);
+        const { effect } = await sweep(NOW);
+
+        // The live subscription on the last page was scanned (seq 1 queued) and its pending row sent; the orphan is deleted, not sent.
+        expect(await seqsOf()).toStrictEqual([1, 7]);
+        expect(effect.deliver).toHaveBeenCalledTimes(2);
+        // Nothing is left unread, so the shard is armed only for the leases, not for now.
+        expect(await censusDueAt()).toBe(NOW + LEASE_MS);
+    });
+
+    it("neither scans nor sends a subscription row written before lifetimes existed, and sends no notice for it", async () => {
+        await approve();
+        await seed([{ seq: 1 }]);
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("eventWebhookSubscriptions", {
+                argumentsKey: "{}",
+                createdAt: NOW,
+                expiresAt: NOW + TTL,
+                id: "legacy",
+                keyHash: "hash-1",
+                minTimestamp: 0,
+                name: "run.completed",
+                principal: "key-1",
+                scanSeq: 0,
+                secretCiphertext: "ciphertext",
+                updatedAt: NOW,
+                url: CALLBACK_URL,
+                userId: OWNER,
+            });
+            await ctx.db.insert("eventWebhookDeliveries", orphanRow(5, "pending"));
+        });
+
+        const { effect } = await sweep(NOW);
+
+        expect(effect.deliver).not.toHaveBeenCalled();
+        expect(effect.terminate).not.toHaveBeenCalled();
+        expect(await deliveries()).toHaveLength(0);
+        expect(await harness.run(async (ctx: any) => await ctx.db.eventWebhookSubscriptions.findFirst({ where: { userId: OWNER } }))).toMatchObject({
+            id: "legacy",
+        });
+        expect(
+            await harness.run(
+                async (ctx: any) => await ctx.db.eventWebhookSubscriptions.findFirst({ where: { subscriptionLifetime: { isNull: true }, userId: OWNER } }),
+            ),
+        ).not.toBeNull();
+    });
+
+    it("arms the shard for the earliest lease it skipped, so a crashed send is retried when the lease lapses", async () => {
+        await approve();
+        await subscribe(writeOf());
+
+        const lifetime = await lifetimeOf();
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("eventWebhookDeliveries", { ...orphanRow(7, "pending"), leaseUntil: NOW + 5000, subscriptionLifetime: lifetime });
+            await ctx.db.insert("eventWebhookDeliveries", { ...orphanRow(8, "pending"), leaseUntil: NOW + 9000, subscriptionLifetime: lifetime });
+        });
+
+        const { effect } = await sweep(NOW);
+
+        expect(effect.deliver).not.toHaveBeenCalled();
+        expect(await censusDueAt()).toBe(NOW + 5000);
     });
 
     it("queues nothing for a locked chat's or a trashed chat's event, and still queues a visible chat's", async () => {
@@ -508,6 +579,36 @@ describe("the claim", () => {
 
         expect(await claim(await idAt(2), NOW)).toBeNull();
         expect(await deliveryAt(2)).toMatchObject({ lastError: "event_removed", status: "abandoned" });
+    });
+
+    it("abandons a queued delivery whose chat was locked or trashed after it was queued, handing the callback no event data", async () => {
+        await approve();
+
+        const [lockedId, trashedId, visibleId] = await harness.run(async (ctx: any) => [
+            await ctx.db.insert("threads", { deleted: false, status: "active", title: "A", userId: OWNER }),
+            await ctx.db.insert("threads", { deleted: false, status: "active", title: "B", userId: OWNER }),
+            await ctx.db.insert("threads", { deleted: false, status: "active", title: "C", userId: OWNER }),
+        ]);
+
+        await seed([
+            { seq: 1, threadId: lockedId },
+            { seq: 2, threadId: trashedId },
+            { seq: 3, threadId: visibleId },
+        ]);
+        await subscribe(writeOf({ cursorSeq: 0 }));
+        await sweep(NOW);
+        expect(await seqsOf()).toStrictEqual([1, 2, 3]);
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("threads", lockedId, { lockedAt: NOW });
+            await ctx.db.patch("threads", trashedId, { deleted: true, deletedAt: NOW });
+        });
+
+        expect(await claim(await idAt(1), NOW)).toBeNull();
+        expect(await claim(await idAt(2), NOW)).toBeNull();
+        expect(await deliveryAt(1)).toMatchObject({ attempts: 0, lastError: "event_hidden", status: "abandoned" });
+        expect(await deliveryAt(2)).toMatchObject({ attempts: 0, lastError: "event_hidden", status: "abandoned" });
+        expect(await claim(await idAt(3), NOW)).toMatchObject({ kind: "event" });
     });
 
     it("never claims a delivery the key's earlier lifetime queued, after an unsubscribe and a re-subscribe", async () => {
@@ -716,7 +817,8 @@ describe("ending a subscription", () => {
             }
         }
 
-        expect(sweeps).toBe(3);
+        // The first sweep drains one batch and deletes the due page it meets; the second finds the rest.
+        expect(sweeps).toBe(2);
         expect(await deliveries()).toHaveLength(0);
     });
 
@@ -752,7 +854,8 @@ describe("settled rows", () => {
         });
         await sweep(NOW);
 
-        expect(await deliveryCount()).toBeGreaterThan(2);
+        // 1003 delivered + 1 abandoned + 1 recent delivered + 1 pending were inserted; one batch of DRAIN_BATCH delivered rows and the abandoned one are gone.
+        expect(await deliveryCount()).toBe(5);
         expect(await censusDueAt()).toBe(NOW);
 
         await sweep(NOW);

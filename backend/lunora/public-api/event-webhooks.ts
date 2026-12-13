@@ -217,6 +217,11 @@ export const subscribeOn = async (ctx: Pick<MutationCtx, "db">, input: Subscribe
         throw new LunoraError("INTERNAL", WAKE_NOT_WRITTEN);
     }
 
+    // Events the log retains past the starting position are queued by the next sweep: wake the shard for it now, not at the expiry.
+    if (scanSeq < latestSeq) {
+        await noteShardDue(ctx, now, input.userId);
+    }
+
     const watermark = await watermarkFor(ctx, input.userId, input.keyHash, fields.subscriptionLifetime, scanSeq);
 
     return { cursorSeq: watermark, expiresAt, kind: "granted", truncated };

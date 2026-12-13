@@ -361,6 +361,16 @@ describe("postCheckedHttps", () => {
         expect(connection.connect).not.toHaveBeenCalled();
     });
 
+    it("maps a truncated DNS answer to dns_failed", async () => {
+        const connection = fakeConnect("HTTP/1.1 204 No Content\r\n\r\n");
+        const fetch = vi.fn(async () => Response.json({ Answer: [{ data: "93.184.216.34", type: 1 }], Status: 0, TC: true }));
+
+        await expect(postCheckedHttps({ body: "", headers: {}, url: HOOK }, dependencies(fetch, connection))).rejects.toMatchObject({
+            code: "dns_failed",
+        });
+        expect(connection.connect).not.toHaveBeenCalled();
+    });
+
     it("returns the final status after an interim response", async () => {
         const connection = fakeConnect("HTTP/1.1 103 Early Hints\r\nLink: </style.css>\r\n\r\nHTTP/1.1 204 No Content\r\n\r\n");
 

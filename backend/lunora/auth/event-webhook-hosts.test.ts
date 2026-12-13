@@ -51,6 +51,33 @@ describe("the owner's approved callback hosts", () => {
         }
     });
 
+    it("erases the account's webhook verification records with the cascade delete, past one batch", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const identity = await signedIn(harness);
+
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < 205; index += 1) {
+                    await context.db.insert("eventWebhookVerifications", {
+                        createdAt: index,
+                        principal: "key-1",
+                        url: `https://hooks.example.com/${index}`,
+                        userId: identity.userId,
+                        verifiedUntil: 9,
+                    });
+                }
+            });
+            await harness.run(async (context: any) => await context.runMutation(cascadeDeleteUser, { userId: identity.userId }));
+
+            const left = await harness.run(async (context: any) => await context.db.eventWebhookVerifications.findMany({ where: { userId: identity.userId } }));
+
+            expect(left.page).toStrictEqual([]);
+        } finally {
+            harness.close();
+        }
+    });
+
     it("refuses a host approved once the account's erasure has begun, and stores nothing", async () => {
         const harness = lunoraTest(schema as never);
 

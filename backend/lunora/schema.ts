@@ -1433,7 +1433,7 @@ export const schema = defineSchema({
         secretCiphertext: v.string(),
         // A fresh random id for each lifetime of the subscription: set when a subscribe creates the row or renews an expired one, and
         // kept by a refresh of a live one. Its queued deliveries carry it, so a re-subscribe under the same key never claims the old ones.
-        // Optional for the same reason: every subscribe that writes the row sets it, and the sweep sets it on a row that has none.
+        // Optional for the same reason: every subscribe that writes the row sets it, and the sweep neither scans nor sends a row that has none.
         subscriptionLifetime: v.optional(v.string()),
         updatedAt: v.number(),
         url: v.string(),

@@ -12,7 +12,7 @@
  *
  * Every queued row carries the `subscriptionLifetime` of the subscription that queued it. Ending a subscription deletes its row only
  * (`event-webhook-end.ts`); the rows it queued then belong to no live lifetime. They are orphans: never claimed, never counted in a
- * watermark, and drained here in bounded batches. Settled rows are purged after `SETTLED_RETENTION_MS`.
+ * watermark, and drained here in bounded batches (as the due loop meets them while another subscription is live). Settled rows are purged after `SETTLED_RETENTION_MS`.
  */
 import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
@@ -38,6 +38,8 @@ export const LEASE_MS = 2 * 60 * 1000;
 
 export const SCAN_BATCH = 100;
 const DUE_BATCH = 50;
+/** Pages of subscriptions one sweep reads: a ceiling, far above the one account's cap a shard holds. */
+const MAX_SUBSCRIPTION_PAGES = 50;
 
 /** Rows one sweep deletes per kind (orphans, settled): far below the 50,000-write limit of a transaction, and a page small enough to read. */
 export const DRAIN_BATCH = 1000;
@@ -118,7 +120,12 @@ const hiddenThreadsOf = (ctx: Db) => {
             return known;
         }
 
-        const thread = await ctx.db.threads.findFirst({ consistency: "primary", where: { _id: threadId as Id<"threads"> } });
+        // Only the lock and trash state are needed, so the rest of a large chat's document is not returned.
+        const thread = (await ctx.db.threads.findFirst({
+            consistency: "primary",
+            select: ["lockedAt", "deleted"],
+            where: { _id: threadId as Id<"threads"> },
+        })) as { deleted?: boolean; lockedAt?: number | null } | null;
         const isHidden = thread !== null && (isThreadLocked(thread) || thread.deleted === true);
 
         cache.set(threadId, isHidden);
@@ -217,6 +224,13 @@ export const claimOn = async (ctx: Db, deliveryId: Id<"eventWebhookDeliveries">,
         const event = await ctx.db.mcpEvents.findFirst({ where: { seq: row.seq, userId: row.userId } });
 
         if (event) {
+            // The chat may have been locked or trashed since the row was queued: the payload is not handed to the callback then.
+            if (await hiddenThreadsOf(ctx)(event.data)) {
+                await finish(ctx, row, "abandoned", "event_hidden", now);
+
+                return null;
+            }
+
             data = event.data;
         } else if (row.seq <= (await prunedThroughOf(ctx, row.userId))) {
             kind = "gap";
@@ -322,19 +336,33 @@ export interface DispatchEffects {
  */
 export const dispatchOn = async (ctx: Db, now: number, effects: DispatchEffects): Promise<{ queued: number }> => {
     // Every subscription row of the shard, expired ones included: an expired row still owns its lifetime until it is reaped, and
-    // `claimOn` settles its deliveries. A page that is exactly full but done (a shard at the subscription cap) does not re-arm the shard.
-    const { isDone: subsDone, page: stored } = await ctx.db.eventWebhookSubscriptions.findMany({ consistency: "primary", limit: MAX_SUBSCRIPTIONS });
-    // A row written before lifetimes existed takes one here; its earlier deliveries then belong to none and are drained.
+    // `claimOn` settles its deliveries. Read page by page up to a ceiling, so a shard with more rows than one page is still scanned
+    // whole; only a read that hit the ceiling is partial and re-arms the shard.
+    const stored: Doc<"eventWebhookSubscriptions">[] = [];
+    let subsDone = false;
+    let subsCursor: string | undefined;
+
+    for (let read = 0; read < MAX_SUBSCRIPTION_PAGES && !subsDone; read += 1) {
+        const subsPage = await ctx.db.eventWebhookSubscriptions.findMany({
+            consistency: "primary",
+            cursor: subsCursor,
+            limit: MAX_SUBSCRIPTIONS,
+            orderBy: [{ _creationTime: "asc" }],
+        });
+
+        stored.push(...subsPage.page);
+        subsDone = subsPage.isDone;
+        subsCursor = subsPage.continueCursor ?? undefined;
+    }
+
+    // A row written before lifetimes existed has no verification record to rely on: it is not scanned and not sent, and its owner's
+    // next subscribe gives it one. `claimOn` settles anything queued for it.
     const all: (Doc<"eventWebhookSubscriptions"> & { subscriptionLifetime: string })[] = [];
 
     for (const sub of stored) {
-        const subscriptionLifetime = sub.subscriptionLifetime ?? crypto.randomUUID();
-
-        if (sub.subscriptionLifetime === undefined) {
-            await ctx.db.patch("eventWebhookSubscriptions", sub._id, { subscriptionLifetime });
+        if (sub.subscriptionLifetime !== undefined) {
+            all.push({ ...sub, subscriptionLifetime: sub.subscriptionLifetime });
         }
-
-        all.push({ ...sub, subscriptionLifetime });
     }
 
     const known = new Set(all.map((sub) => sub.subscriptionLifetime));
@@ -424,13 +452,12 @@ export const dispatchOn = async (ctx: Db, now: number, effects: DispatchEffects)
         }
     }
 
-    // Orphans: rows whose lifetime no subscription holds. One batch per sweep, and the shard is armed again while more remain. Only
-    // when the subscription read was complete: `known` is then every live lifetime, where a partial page would drain a live row.
-    if (subsDone) {
-        const { isDone: orphansDone, page: orphans } = await ctx.db.eventWebhookDeliveries.findMany({
-            limit: DRAIN_BATCH,
-            where: known.size === 0 ? {} : { subscriptionLifetime: { notIn: [...known] } },
-        });
+    // Orphans: rows whose lifetime no subscription holds. With no live lifetime every row is one, so a batch is read and deleted whole.
+    // With live ones no index can seek "not in", so an orphan is deleted where the due loop meets it instead, and a settled one by the
+    // retention purge: nothing is read here that is not deleted. Only when the subscription read was complete: `known` is then
+    // every live lifetime, where a partial page would drain a live row.
+    if (subsDone && known.size === 0) {
+        const { isDone: orphansDone, page: orphans } = await ctx.db.eventWebhookDeliveries.findMany({ limit: DRAIN_BATCH, where: {} });
 
         for (const row of orphans) {
             await ctx.db.delete("eventWebhookDeliveries", row._id);
@@ -460,15 +487,25 @@ export const dispatchOn = async (ctx: Db, now: number, effects: DispatchEffects)
     });
     let queued = 0;
     let leased = false;
+    let earliestLease = Infinity;
 
     morePending ||= !dueDone;
 
     for (const row of due) {
         shardKey ??= row.userId;
 
-        // An orphan left by a drain batch that ran out is not sent: its subscription has ended. With a partial subscription read the
-        // live set is unknown, so the check is left to the claim, which reads the row's own subscription.
-        if (row.leaseUntil > now || (subsDone && !known.has(row.subscriptionLifetime))) {
+        // An orphan is not sent: its subscription has ended, so it is deleted here. With a partial subscription read the live set is
+        // unknown, so the check is left to the claim, which reads the row's own subscription.
+        if (subsDone && !known.has(row.subscriptionLifetime)) {
+            await ctx.db.delete("eventWebhookDeliveries", row._id);
+
+            continue;
+        }
+
+        if (row.leaseUntil > now) {
+            // Its lease may lapse after this sweep's wake fires, so the shard is armed for the earliest one.
+            earliestLease = Math.min(earliestLease, row.leaseUntil);
+
             continue;
         }
 
@@ -481,7 +518,11 @@ export const dispatchOn = async (ctx: Db, now: number, effects: DispatchEffects)
     // A leased delivery whose outcome is lost is due again when its lease lapses: the shard is armed for that moment, since the
     // sweep may not come back for it. Work a full page left behind is armed for now.
     if (leased) {
-        await noteShardDue(ctx, now + LEASE_MS, shardKey);
+        earliestLease = Math.min(earliestLease, now + LEASE_MS);
+    }
+
+    if (earliestLease !== Infinity) {
+        await noteShardDue(ctx, earliestLease, shardKey);
     }
 
     if (morePending) {

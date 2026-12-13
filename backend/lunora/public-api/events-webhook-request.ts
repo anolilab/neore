@@ -1,6 +1,6 @@
 /**
  * The live callback request for Events webhooks: `requestCheckedHttps` with the Workers socket and the DNS-over-HTTPS fetch. Both
- * the subscribe handshake and the delivery sender use it, so every callback POST has its address checked at connect time.
+ * the subscribe handshake and the delivery sender use it, so every callback POST has its address checked before it connects (an early refusal, not a pin).
  */
 import type { EgressDependencies } from "../lib/egress";
 import { postCheckedHttps, requestCheckedHttps } from "../lib/egress";

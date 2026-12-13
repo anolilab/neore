@@ -3,8 +3,8 @@
  * Standard Webhooks signature, the headers, the four bodies, one POST, and the verification handshake.
  *
  * Every POST goes through the injected `CallbackRequest`. The live one (`events-webhook-request.ts`) is `requestCheckedHttps`
- * (`lib/egress.ts`): the callback's address is checked when the socket connects, so there is no window between a check and the
- * request. It never follows a redirect, and it has a deadline. Tests inject a fake and run without a network.
+ * (`lib/egress.ts`): the callback's address is checked before the socket opens. That is an early refusal, not a pin: the
+ * connection is not tied to the address that was checked. It never follows a redirect, and it has a deadline. Tests inject a fake and run without a network.
  */
 import { bytesToBase64, hmacSha256, timingSafeEqual } from "../lib/crypto";
 import { EgressError } from "../lib/egress";

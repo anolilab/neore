@@ -281,6 +281,7 @@ export interface EgressBodyResponse extends EgressResponse {
 interface DnsBody {
     Answer?: { data?: unknown; type?: unknown }[];
     Status?: unknown;
+    TC?: unknown;
 }
 
 interface Target {
@@ -341,6 +342,11 @@ const queryAddresses = async (hostname: string, type: number, dependencies: Egre
 
     if (body.Status !== DNS_STATUS_OK && body.Status !== DNS_STATUS_NXDOMAIN) {
         throw new EgressError("dns_failed", "The host name could not be looked up.");
+    }
+
+    // A truncated answer may leave out the address that is private, so it cannot be classed as public.
+    if (body.TC === true) {
+        throw new EgressError("dns_failed", "The DNS answer was truncated.");
     }
 
     return (body.Answer ?? []).filter((answer) => answer.type === type && typeof answer.data === "string").map((answer) => answer.data as string);
@@ -812,7 +818,7 @@ export const postCheckedHttps = async (request: EgressRequest, dependencies: Egr
 
 /**
  * The same POST, and the answer's status with its body: the body is read up to `MAX_REPLY_BYTES`, and a longer one is cut there.
- * The reply is read to the server's close, so a server that holds the connection open runs into the deadline. Errors are as
+ * The reply is read until its framing is complete, so a server that never completes it runs into the deadline. Errors are as
  * `postCheckedHttps`.
  */
 export const requestCheckedHttps = async (request: EgressRequest, dependencies: EgressDependencies): Promise<EgressBodyResponse> =>
