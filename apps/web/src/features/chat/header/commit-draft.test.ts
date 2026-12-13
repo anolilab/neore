@@ -58,8 +58,8 @@ describe(changedPathsOf, () => {
 
         const paths = changedPathsOf([{ hostChanges: { files }, role: "assistant" }]);
 
-        expect(paths.length).toBeGreaterThan(0);
-        expect(paths.length).toBeLessThan(COMMIT_PATHS_MAX);
+        // Ten 305-byte names, then 306-byte ones, each with its quotes and comma, into 20,000 bytes of json: 64 names.
+        expect(paths).toHaveLength(64);
         expect(JSON.stringify(paths).length).toBeLessThanOrEqual(20_000);
     });
 

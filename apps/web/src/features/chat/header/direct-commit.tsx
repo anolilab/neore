@@ -198,7 +198,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                 <Input
                     aria-describedby={titleBlocks ? ids.titleHint : undefined}
                     aria-invalid={titleBlocks}
-                    disabled={pullRequest.kind === "opened"}
+                    disabled={pullRequest.kind === "opened" || pullRequest.kind === "opening"}
                     id={ids.title}
                     maxLength={PULL_REQUEST_TITLE_MAX}
                     onChange={(event) => onDraft({ ...draft, title: event.target.value })}
@@ -214,7 +214,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     <Trans>Pull request description</Trans>
                 </Label>
                 <Textarea
-                    disabled={pullRequest.kind === "opened"}
+                    disabled={pullRequest.kind === "opened" || pullRequest.kind === "opening"}
                     id={ids.body}
                     maxLength={PULL_REQUEST_BODY_MAX}
                     onChange={(event) => onDraft({ ...draft, body: event.target.value })}

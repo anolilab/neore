@@ -305,6 +305,25 @@ describe("the direct commit dialog", () => {
         expect(closes).toContain(document.activeElement);
     });
 
+    it("locks the title and the description while the pull request is being opened, so what is shown is what was sent", () => {
+        setState(
+            {
+                commit: {
+                    branch: "feature",
+                    canOpenPullRequest: true,
+                    repository: "https://github.com/a/b.git",
+                    sha: "0123456789abcdef0123456789abcdef01234567",
+                },
+                kind: "done",
+            },
+            { kind: "opening" },
+        );
+        openDialog();
+
+        expect((screen.getByLabelText("Pull request title") as HTMLInputElement).disabled).toBe(true);
+        expect((screen.getByLabelText("Pull request description") as HTMLTextAreaElement).disabled).toBe(true);
+    });
+
     it("tells the hourly limit apart from another failure to open the pull request", () => {
         setState(
             {
