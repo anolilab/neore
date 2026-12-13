@@ -147,7 +147,8 @@ describe("SignInForm", () => {
         expect(harness.saveLastSignIn).not.toHaveBeenCalled();
     });
 
-    it("gets an unverified visitor a new link by signing in again with the kept password", async () => {
+    it("gets an unverified visitor a new link by signing in again with the kept password, sending where they are going each time", async () => {
+        harness.getRedirectTo.mockReturnValue("/chat/thread-7?model=x#message-1");
         harness.signInEmail.mockRejectedValue({ error: { code: "EMAIL_NOT_VERIFIED" }, status: 403 });
         render(<SignInForm />);
         fill("ada@example.com", "correct horse battery");
@@ -164,17 +165,6 @@ describe("SignInForm", () => {
         expect(harness.signInEmail).toHaveBeenCalledTimes(2);
         expect(harness.signInEmail).toHaveBeenLastCalledWith(expect.objectContaining({ email: "ada@example.com", password: "correct horse battery" }));
         expect(passwordInput().value).toBe("correct horse battery");
-    });
-
-    it("sends where the visitor is going with every password sign-in, so a verification link comes back there", async () => {
-        harness.getRedirectTo.mockReturnValue("/chat/thread-7?model=x#message-1");
-        harness.signInEmail.mockRejectedValue({ error: { code: "EMAIL_NOT_VERIFIED" }, status: 403 });
-        render(<SignInForm />);
-        fill("ada@example.com", "correct horse battery");
-        submit();
-
-        fireEvent.click(await screen.findByRole("button", { name: "Send a new verification link" }));
-        await waitFor(() => expect(harness.signInEmail).toHaveBeenCalledTimes(2));
 
         // A header, not `callbackURL`: that one makes a verified sign-in a hard page load.
         for (const [options] of harness.signInEmail.mock.calls) {

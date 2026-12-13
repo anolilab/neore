@@ -8,7 +8,12 @@
  */
 export const RETURN_TO_HEADER = "x-return-to";
 
+// What the header may carry: a prompt link holds up to 8 KiB of encoded text, which is dropped below before the length that
+// the mailed link keeps.
+const MAX_HEADER_LENGTH = 16_384;
 const MAX_RETURN_TO_LENGTH = 2048;
+// A person's own text (`/chat?prompt=…`) and a bearer invitation token never go into a mail.
+const PRIVATE_PARAMETERS = ["invite", "prompt"] as const;
 // A control character, which a path never holds.
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTER = /[\u{0}-\u{1F}\u{7F}-\u{9F}]/u;
@@ -21,7 +26,7 @@ const LOCAL_ORIGIN = "https://local.invalid";
 export const parseReturnTo = (value: string | null | undefined): string | undefined => {
     if (
         !value ||
-        value.length > MAX_RETURN_TO_LENGTH ||
+        value.length > MAX_HEADER_LENGTH ||
         !value.startsWith("/") ||
         value.startsWith("//") ||
         value.includes("\\") ||
@@ -37,7 +42,22 @@ export const parseReturnTo = (value: string | null | undefined): string | undefi
     }
 
     try {
-        return new URL(value, LOCAL_ORIGIN).origin === LOCAL_ORIGIN ? value : undefined;
+        const url = new URL(value, LOCAL_ORIGIN);
+
+        if (url.origin !== LOCAL_ORIGIN) {
+            return undefined;
+        }
+
+        // Only a query that holds one is rewritten, so the rest keeps its bytes.
+        for (const name of PRIVATE_PARAMETERS) {
+            if (url.searchParams.has(name)) {
+                url.searchParams.delete(name);
+            }
+        }
+
+        const destination = `${url.pathname}${url.search}${url.hash}`;
+
+        return destination.length > MAX_RETURN_TO_LENGTH ? undefined : destination;
     } catch {
         return undefined;
     }

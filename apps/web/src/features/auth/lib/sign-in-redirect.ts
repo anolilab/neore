@@ -21,10 +21,22 @@ export const RETURN_TO_HEADER = "x-return-to";
 
 /**
  * The header for `destination`, as a path on this origin with anything outside ASCII percent-encoded (a header value
- * cannot carry it, and a fetch with one throws). The server accepts a path only, so another origin's address is kept to its path.
+ * cannot carry it, and a fetch with one throws), and without a prompt link's text or an invitation token: the server puts
+ * it in a mailed link. An address that does not parse sends no header: the sign-in goes ahead without the hint.
  */
 export const returnToHeader = (destination: string): Record<string, string> => {
-    const { hash, pathname, search } = new URL(destination, "https://local.invalid");
+    try {
+        const url = new URL(destination, "https://local.invalid");
 
-    return { [RETURN_TO_HEADER]: `${pathname}${search}${hash}` };
+        // Only a query that holds one is rewritten, so the rest keeps its bytes.
+        for (const name of ["invite", "prompt"]) {
+            if (url.searchParams.has(name)) {
+                url.searchParams.delete(name);
+            }
+        }
+
+        return { [RETURN_TO_HEADER]: `${url.pathname}${url.search}${url.hash}` };
+    } catch {
+        return {};
+    }
 };

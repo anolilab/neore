@@ -20,6 +20,16 @@ describe(returnToHeader, () => {
         expect(returnToHeader("/chat?q=café%20au")).toEqual({ "x-return-to": "/chat?q=caf%C3%A9%20au" });
     });
 
+    it("leaves out a prompt link's text and an invitation token", () => {
+        expect(returnToHeader("/chat?prompt=my+secret&model=gpt")).toEqual({ "x-return-to": "/chat?model=gpt" });
+        expect(returnToHeader("/auth/sign-up?invite=abc")).toEqual({ "x-return-to": "/auth/sign-up" });
+    });
+
+    it("sends no header for an address that does not parse, so the sign-in still goes ahead", () => {
+        expect(returnToHeader("//")).toEqual({});
+        expect(returnToHeader("https://")).toEqual({});
+    });
+
     it("keeps only the path of an address on another origin", () => {
         expect(returnToHeader("https://evil.test/steal?x=1")).toEqual({ "x-return-to": "/steal?x=1" });
     });
