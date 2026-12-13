@@ -72,7 +72,8 @@ const ReviewPanel = ({
     const userId = useDevelopUser();
     const grant = useDevelopGrant(userId);
     const mounted = useRef(true);
-    const underNow = useRef({ grant, userId });
+    // `null` once the panel is gone: a save or post that resumes after that must not run under whichever account is signed in then.
+    const underNow = useRef<{ grant: typeof grant; userId: typeof userId } | null>({ grant, userId });
 
     useLayoutEffect(() => {
         staleNow.current = stale;
@@ -86,15 +87,17 @@ const ReviewPanel = ({
         baseNow.current = { baseBranch, baseSha };
     }, [baseBranch, baseSha]);
 
+    // Set on every render, and cleared on unmount, so a queued save resuming after the panel is gone sees no account at all.
     useLayoutEffect(() => {
         underNow.current = { grant, userId };
-    }, [grant, userId]);
+    });
 
     useLayoutEffect(() => {
         mounted.current = true;
 
         return () => {
             mounted.current = false;
+            underNow.current = null;
         };
     }, []);
 
@@ -130,7 +133,7 @@ const ReviewPanel = ({
         const run = async (): Promise<boolean> => {
             // The save names only the pull request, so it lands in whichever account's draft authenticates it: one that waited in the queue
             // while the account or its grant changed must not overwrite the new account's draft.
-            if (underNow.current.userId !== calledUnder.userId || underNow.current.grant !== calledUnder.grant) {
+            if (underNow.current === null || underNow.current.userId !== calledUnder.userId || underNow.current.grant !== calledUnder.grant) {
                 return false;
             }
 
@@ -166,9 +169,9 @@ const ReviewPanel = ({
         }
     };
 
-    const post = async () => {
+    const post = async (expected: { baseBranch: string; baseSha: string; headSha: string }) => {
         try {
-            const outcome = await actions.submit.mutateAsync();
+            const outcome = await actions.submit.mutateAsync(expected);
 
             switch (outcome.status) {
                 case "in_progress": {
@@ -260,11 +263,16 @@ const ReviewPanel = ({
 
             // The panel left the screen, or the account or its grant changed, while those saves ran: the post names only the pull request,
             // so it would go out for whichever account authenticates it now.
-            if (!mounted.current || underNow.current.userId !== startedUnder.userId || underNow.current.grant !== startedUnder.grant) {
+            if (
+                !mounted.current ||
+                underNow.current === null ||
+                underNow.current.userId !== startedUnder.userId ||
+                underNow.current.grant !== startedUnder.grant
+            ) {
                 return;
             }
 
-            await post();
+            await post({ baseBranch, baseSha, headSha });
         } catch {
             setFeedback({ kind: "error", text: t`Could not save the summary, so nothing was submitted. Try again.` });
         } finally {

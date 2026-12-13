@@ -96,6 +96,26 @@ describe("a merge held to the comparison the reviewer confirmed", () => {
         expect(order).toEqual(["check", "merge"]);
     });
 
+    it("is refused, and no merge is sent, when the pull request is retargeted after the early check, in the driver's pre-write check", async () => {
+        // The early check sees the comparison the reviewer confirmed; the check the driver makes right before the merge sees a retarget.
+        vi.spyOn(DEVELOP_DRIVER, "readComparison")
+            .mockResolvedValueOnce(seen)
+            .mockResolvedValue({ ...seen, baseBranch: "release" });
+
+        let merged = false;
+
+        vi.spyOn(DEVELOP_DRIVER, "mergePullRequest").mockImplementation(async (_request, _ref, _merge, beforeWrite) => {
+            await beforeWrite?.();
+
+            merged = true;
+
+            return { sha: "merged" };
+        });
+
+        expect(await merge(seen)).toMatchObject({ status: "rejected" });
+        expect(merged).toBe(false);
+    });
+
     it("is a host error, not an unconfirmed merge, when the comparison read fails with a server error: nothing was sent", async () => {
         vi.spyOn(DEVELOP_DRIVER, "readComparison").mockRejectedValue(new HostApiError("bad gateway", 502));
 

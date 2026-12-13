@@ -150,12 +150,15 @@ export const mergePullRequest = authAction
         let mergeSent = false;
         const written = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
             mergeSent = false;
-            // The host's merge names only the head, so a retarget with the same head is caught here, right before the call.
+            // The host's merge names only the head, so a retarget with the same head is caught by the comparison. The early check
+            // refuses before the driver is called; the driver repeats it immediately before the merge call. Still a read followed by a write.
             await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
 
-            mergeSent = true;
+            return await DEVELOP_DRIVER.mergePullRequest(request, args, { headSha: args.headSha, method: args.method }, async () => {
+                await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
 
-            return await DEVELOP_DRIVER.mergePullRequest(request, args, { headSha: args.headSha, method: args.method });
+                mergeSent = true;
+            });
         });
         // A server error from the comparison read comes before anything was sent: a plain host error, not a merge to go and check.
         const outcome = !mergeSent && written.status === "unconfirmed" ? ({ status: "host_error" } as const) : written;

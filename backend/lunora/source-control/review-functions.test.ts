@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "../schema";
 import { DEVELOP_DRIVER } from "./develop-driver";
 import { HostApiError } from "./origin-fetch";
-import { getReviewThreads, setFileViewed } from "./review-functions";
+import { getReviewThreads, setFileViewed, submitReview } from "./review-functions";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -40,6 +40,18 @@ vi.mock("../connectors/lib/github-token", async (importOriginal) => {
         ...(await importOriginal<typeof import("../connectors/lib/github-token")>()),
         resolveGithubToken: async () => {
             return { accessToken: "token" };
+        },
+    };
+});
+
+// The claim and release are internal mutations the in-process harness cannot reach: the port wiring under test is the post, so the draft's
+// lifecycle (kept on any refusal, cleared on a confirmed review) is left to `submit-review.test.ts` and the draft is a fixed one here.
+vi.mock("./submit-review", () => {
+    return {
+        submitDraft: async (ports: { post: (submission: unknown) => Promise<{ review?: { url: string | null }; status: string }> }) => {
+            const outcome = await ports.post({ body: "Looks fine", comments: [], commitId: "a".repeat(40), verdict: "approve" });
+
+            return outcome.status === "ok" ? { reviewUrl: outcome.review?.url ?? null, status: "ok" } : outcome;
         },
     };
 });
@@ -186,6 +198,60 @@ describe("a viewed mark made against the comparison the reviewer saw", () => {
         ).rejects.toThrow();
 
         expect(setViewed).not.toHaveBeenCalled();
+        expect(comparison).not.toHaveBeenCalled();
+    });
+});
+
+describe("a review posted against the comparison the reviewer confirmed", () => {
+    const seen = { baseBranch: "main", baseSha: "base1", headSha: "a".repeat(40) };
+    const pull = { number: 7, repository: "octo/hello" };
+    const submit = async (expected: typeof seen) =>
+        (await harness.withIdentity({ userId: "user-a" }).action(submitReview as never, { ...pull, expected } as never)) as any;
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("is refused, and nothing is posted, after a retarget with the same head", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue({ ...seen, baseBranch: "release" });
+
+        const posting = vi.spyOn(DEVELOP_DRIVER, "submitReview");
+
+        expect(await submit(seen)).toMatchObject({ status: "rejected" });
+        expect(posting).not.toHaveBeenCalled();
+    });
+
+    it("posts once, after the comparison is checked, while the pull request is still at it", async () => {
+        const order: string[] = [];
+
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockImplementation(async () => {
+            order.push("check");
+
+            return seen;
+        });
+        vi.spyOn(DEVELOP_DRIVER, "submitReview").mockImplementation(async () => {
+            order.push("post");
+
+            return { id: "1", url: "https://example.test/r" };
+        });
+
+        expect(await submit(seen)).toMatchObject({ status: "ok" });
+        expect(order).toEqual(["check", "post"]);
+    });
+
+    it("is a host error, not an unconfirmed review, when the comparison read fails with a server error: nothing was sent", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockRejectedValue(new HostApiError("bad gateway", 502));
+
+        const posting = vi.spyOn(DEVELOP_DRIVER, "submitReview");
+
+        expect(await submit(seen)).toEqual({ status: "host_error" });
+        expect(posting).not.toHaveBeenCalled();
+    });
+
+    it("is refused before any host call when it carries no comparison, as a post queued by an earlier client does", async () => {
+        const comparison = vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
+
+        await expect(harness.withIdentity({ userId: "user-a" }).action(submitReview as never, pull as never)).rejects.toThrow();
         expect(comparison).not.toHaveBeenCalled();
     });
 });

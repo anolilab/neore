@@ -24,6 +24,13 @@ import { submitDraft } from "./submit-review";
 import { vDiffSide, vFailed, vWriteFailed } from "./validators";
 import { writeToHost } from "./write-host";
 
+/** The comparison the reviewer saw. Never an empty base commit: one the reviewer did not see cannot hold a write to a revision. */
+const vExpectedComparison = v.object({
+    baseBranch: v.string().max(MAX_LENGTH.short),
+    baseSha: v.string().min(1).max(MAX_LENGTH.short),
+    headSha: v.string().max(MAX_LENGTH.short),
+});
+
 const vThreadComment = v.object({ authorLogin: v.string(), body: v.string(), createdAt: v.number(), id: v.string(), url: v.optional(v.string()) });
 
 /** One review thread as the driver reads it: every key it sends is declared, since `.output()` refuses any other. */
@@ -105,12 +112,7 @@ export const setFileViewed = authAction
         ...vRef,
         // The comparison the reviewer saw the file at: when the pull request is no longer at it, the mark is refused, not applied to changes unseen.
         // Required: a mark queued by an earlier client without it is refused here, before any host call, instead of sent unchecked.
-        expected: v.object({
-            baseBranch: v.string().max(MAX_LENGTH.short),
-            // Never empty: a base commit the reviewer did not see cannot hold the mark to a revision.
-            baseSha: v.string().min(1).max(MAX_LENGTH.short),
-            headSha: v.string().max(MAX_LENGTH.short),
-        }),
+        expected: vExpectedComparison,
         path: v.string().max(MAX_LENGTH.key),
         viewed: v.boolean(),
     })
@@ -187,7 +189,8 @@ export const setReviewThreadResolved = authAction
  */
 export const submitReview = authAction
     .use(rateLimit("sourceControl/write"))
-    .input(vRef)
+    // The comparison the reviewer confirmed: required, so a post queued by an earlier client without it is refused before any claim.
+    .input({ ...vRef, expected: vExpectedComparison })
     .output(
         v.union(
             v.object({ reviewUrl: v.union(v.string(), v.null()), status: v.literal("ok") }),
@@ -199,6 +202,8 @@ export const submitReview = authAction
         const { userId } = ctx.user;
         const address = { number: args.number, repository: args.repository, userId };
         const token = await resolveGithubToken(ctx, userId);
+        // Whether the post got as far as the host's review call: only a failure from then on may have been taken by the host.
+        let postSent = false;
         const outcome = await submitDraft({
             claim: async () => await ctx.runMutation(internal.source_control.review_internal.claimDraftForSubmit, address),
             finish: async (revision, sent, lease) => {
@@ -211,10 +216,22 @@ export const submitReview = authAction
                         throw error;
                     });
             },
-            post: async (submission) =>
-                await writeToHost(DEVELOP_DRIVER, token, async (request) => {
+            post: async (submission) => {
+                postSent = false;
+
+                const written = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
+                    // The host's review call names only the commit its comments sit on, so a retarget with the same head is caught here, right
+                    // before the call, and the draft is kept. Still a read followed by a write: a retarget in between is not caught host-side.
+                    await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
+
+                    postSent = true;
+
                     return { review: await DEVELOP_DRIVER.submitReview(request, args, submission) };
-                }),
+                });
+
+                // A server error from the comparison read comes before anything was sent: a plain host error, not a review to go and check.
+                return !postSent && written.status === "unconfirmed" ? ({ status: "host_error" } as const) : written;
+            },
             release: async (lease) => {
                 await ctx.runMutation(internal.source_control.review_internal.releaseDraftSubmit, { ...address, lease });
             },

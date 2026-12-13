@@ -4,7 +4,7 @@
  * auto-merge), not live GitHub. The last block runs the driver through `writeToHost` to
  * show what a person is told when the host refuses.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { HostApiError } from "../origin-fetch";
 import type { HostRequest, HostRequestOptions } from "../origin-fetch";
@@ -331,6 +331,42 @@ describe("mergePullRequest", () => {
 
         expect(await githubDriver.mergePullRequest(request, REF, { headSha: SHA, method: "squash" })).toEqual({ sha: "b".repeat(40) });
         expect(sent).toEqual([{ json: { merge_method: "squash", sha: SHA }, method: "PUT", path: `${REPO}/pulls/7/merge` }]);
+    });
+
+    it("runs the caller's check immediately before the merge PUT, and sends nothing when it refuses", async () => {
+        const { request, sent } = host({ [`${REPO}/pulls/7/merge`]: { merged: true, sha: "b".repeat(40) } });
+        let seenAtCheck = -1;
+
+        await expect(
+            githubDriver.mergePullRequest(request, REF, { headSha: SHA, method: "merge" }, async () => {
+                seenAtCheck = sent.length;
+
+                throw new Error("retargeted");
+            }),
+        ).rejects.toThrow("retargeted");
+
+        expect(seenAtCheck).toBe(0);
+        expect(sent).toHaveLength(0);
+    });
+
+    it("runs the caller's check before the merge PUT, and then sends it", async () => {
+        const { request, sent } = host({ [`${REPO}/pulls/7/merge`]: { merged: true, sha: "b".repeat(40) } });
+        let seenAtCheck = -1;
+
+        await githubDriver.mergePullRequest(request, REF, { headSha: SHA, method: "merge" }, async () => {
+            seenAtCheck = sent.length;
+        });
+
+        expect(seenAtCheck).toBe(0);
+        expect(sent).toHaveLength(1);
+    });
+
+    it("does not run the caller's check for a head that is not a commit id", async () => {
+        const { request } = host({});
+        const check = vi.fn();
+
+        await expect(githubDriver.mergePullRequest(request, REF, { headSha: "nope", method: "merge" }, check)).rejects.toMatchObject({ status: 404 });
+        expect(check).not.toHaveBeenCalled();
     });
 
     it("counts a 2xx with a null sha as merged", async () => {

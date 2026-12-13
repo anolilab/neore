@@ -104,8 +104,11 @@ export interface HostDriver {
     listThreads: (request: HostRequest, ref: PullRequestRef, after: string | null) => Promise<CursorPage<ReviewThread>>;
     /** Which files the reviewer has marked viewed on the host. */
     listViewed: (request: HostRequest, ref: PullRequestRef, after: string | null) => Promise<CursorPage<ViewedFile>>;
-    /** Merges now, in ONE host call that names the head the person saw; the host's rules may refuse it. */
-    mergePullRequest: (request: HostRequest, ref: PullRequestRef, merge: MergeRequest) => Promise<MergedPullRequest>;
+    /**
+     * Merges now, in ONE host call that names the head the person saw; the host's rules may refuse it. The call checks only the head, so
+     * `beforeWrite` runs immediately before it (after the head is validated): the caller's base check, which narrows the window to the write.
+     */
+    mergePullRequest: (request: HostRequest, ref: PullRequestRef, merge: MergeRequest, beforeWrite?: () => Promise<void>) => Promise<MergedPullRequest>;
     /**
      * The repository address in the form the host's API takes (`owner/name`), or `null` when it is not one. Nothing
      * is checked against the host: whether the user can see the repository is the first poll's answer.

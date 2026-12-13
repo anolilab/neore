@@ -109,6 +109,9 @@ describe("ReviewPanel", () => {
         await waitFor(() => {
             expect(submit).toHaveBeenCalledTimes(1);
         });
+
+        // The post carries the comparison the reviewer confirmed, so the server can refuse it after a retarget with the same head.
+        expect(submit).toHaveBeenCalledWith({ baseBranch: "main", baseSha: "base1", headSha: HEAD_SHA });
     });
 
     it("posts nothing when the verdict could not be stored", async () => {
@@ -293,6 +296,49 @@ describe("ReviewPanel", () => {
         });
 
         expect(submit).not.toHaveBeenCalled();
+    });
+
+    it("does not write a save that was queued behind another one once the panel is gone", async () => {
+        let storeVerdict: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const stored = new Promise<{ status: string }>((resolve) => {
+            storeVerdict = resolve;
+        });
+
+        setReview.mockReset();
+        setReview.mockImplementation(async () => await stored);
+        submit.mockClear();
+
+        const { unmount } = render(
+            <ReviewPanel
+                address={{ number: 7, repository: "octo/hello" }}
+                baseBranch="main"
+                baseSha="base1"
+                capabilities={{ groups: [] } as never}
+                headSha={HEAD_SHA}
+                hostLabel="GitHub"
+                requestNoun="pull request"
+            />,
+        );
+
+        // A verdict save is in flight, and the summary typed after it queues a second save behind it (on blur).
+        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(1);
+        });
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed after the verdict" } });
+        fireEvent.blur(screen.getByRole("textbox"));
+
+        // The panel goes away, and the account may be another one by the time the queue resumes.
+        unmount();
+
+        await act(async () => {
+            storeVerdict({ status: "ok" });
+            await stored;
+        });
+
+        // The queued save would write the old account's summary under whichever account is signed in now.
+        expect(setReview).toHaveBeenCalledTimes(1);
     });
 
     it.each([

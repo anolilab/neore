@@ -104,10 +104,15 @@ export const useReviewActions = (address: PullRequestAddress) => {
             onSettled: refreshViewed,
         }),
         submit: useMutation({
-            mutationFn: async () => await submit(address),
+            // The comparison the reviewer confirmed goes with the post: the server holds it to that, so a paused or resumed post never
+            // lands on a base nobody confirmed.
+            mutationFn: async (expected: { baseBranch: string; baseSha: string; headSha: string }) => await submit({ ...address, expected }),
             onSuccess: async (outcome) => {
                 if (outcome.status === "ok") {
                     await refreshThreads();
+                } else if (outcome.status === "rejected") {
+                    // A post the host refused because the pull request moved leaves the header behind: read it again.
+                    void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
                 }
             },
         }),

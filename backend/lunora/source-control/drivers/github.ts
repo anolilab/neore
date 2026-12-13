@@ -1719,10 +1719,18 @@ const alreadyMerged = async (request: HostRequest, ref: PullRequestRef, headSha:
 };
 
 /** One `PUT .../merge` naming the head the person saw: the host merges that commit or refuses, with its reason. */
-const mergePullRequest = async (request: HostRequest, ref: PullRequestRef, merge: MergeRequest): Promise<MergedPullRequest> => {
+const mergePullRequest = async (
+    request: HostRequest,
+    ref: PullRequestRef,
+    merge: MergeRequest,
+    beforeWrite?: () => Promise<void>,
+): Promise<MergedPullRequest> => {
     if (!SHA.test(merge.headSha)) {
         throw new HostApiError("Not a commit id", 404);
     }
+
+    // The merge names only the head: the caller's base check runs here, immediately before the PUT.
+    await beforeWrite?.();
 
     let response: Response;
 
