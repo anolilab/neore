@@ -27,6 +27,8 @@ export interface SearchModeInfo {
 }
 
 interface ComposerSearchModeProps {
+    /** The id of a note that says why the control is disabled, so a screen reader reads it with the control. */
+    describedBy?: string;
     disabled?: boolean;
     mode: SearchMode;
     onModeChange: (mode: SearchMode) => void;
@@ -69,7 +71,7 @@ export const useSearchModeInfo = (mode: SearchMode): SearchModeInfo => {
     return modes.find((m) => m.id === mode) ?? (modes[0] as SearchModeInfo);
 };
 
-const ComposerSearchMode: FC<ComposerSearchModeProps> = ({ disabled, mode, onModeChange }) => {
+const ComposerSearchMode: FC<ComposerSearchModeProps> = ({ describedBy, disabled, mode, onModeChange }) => {
     const { t } = useLingui();
     const modes = useSearchModes();
     const enabledModes = modes.filter((m) => m.enabled);
@@ -83,6 +85,7 @@ const ComposerSearchMode: FC<ComposerSearchModeProps> = ({ disabled, mode, onMod
                 <TooltipTrigger
                     render={
                         <DropdownMenuTrigger
+                            aria-describedby={describedBy}
                             disabled={disabled}
                             render={
                                 <Button
@@ -106,13 +109,19 @@ const ComposerSearchMode: FC<ComposerSearchModeProps> = ({ disabled, mode, onMod
             <DropdownMenuContent align="start" className="max-h-[400px] min-w-[240px] overflow-y-auto" sideOffset={6}>
                 <div className="text-muted-foreground px-2 py-1.5 text-xs font-semibold">{t`Choose Search Mode`}</div>
                 {enabledModes.map(({ description, icon: Icon, id, label }) => (
-                    <DropdownMenuItem className="flex flex-row gap-2.5 py-2.5" key={id} onClick={() => onModeChange(id)}>
+                    <DropdownMenuItem
+                        aria-checked={mode === id}
+                        className="flex flex-row gap-2.5 py-2.5"
+                        key={id}
+                        onClick={() => onModeChange(id)}
+                        role="menuitemradio"
+                    >
                         <Icon className="mt-0.5 size-5 shrink-0" />
                         <div className="flex grow flex-col items-start gap-0.5">
                             <span className="font-medium">{label}</span>
                             <span className="text-muted-foreground text-xs">{description}</span>
                         </div>
-                        {mode === id && <Check className="text-primary-text size-4 shrink-0" />}
+                        {mode === id && <Check aria-hidden="true" className="text-primary-text size-4 shrink-0" />}
                     </DropdownMenuItem>
                 ))}
             </DropdownMenuContent>
