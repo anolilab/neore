@@ -715,6 +715,8 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
                     async () => {
                         await enqueueJob(internal.lib.account_merge.runGuestMerge, { from: guestId, to: userId }, { shardKey: userId });
                     },
+                    // Only when the record could not be written: the guest's marker alone, before the job is queued.
+                    async () => await shard.call(internal.lib.account_merge.markGuestHandedOver, { from: guestId }, { shardKey: guestId }),
                 );
             },
         }),

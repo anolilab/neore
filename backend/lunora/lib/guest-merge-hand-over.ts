@@ -8,8 +8,12 @@ export const HAND_OVER_RECORD_TRIES = 2;
  * hand the merge over again (`auth/guest-conversion.ts` keeps its pending hand-over for the next sign-in, and a repeat is
  * safe: the record keeps its progress, the lease runs one delivery at a time). A merge is never left with neither a record
  * nor a failure someone sees.
+ *
+ * When the record cannot be written, `markGuest` writes the guest's `merging` marker in a call of its own before the job is queued, so an
+ * admin cleanup cannot start on the guest before the merge marks it. If that write fails too, the hand-over throws before the job is
+ * queued: the caller retries the conversion, and no job runs unguarded.
  */
-export const handOverGuestMerge = async (record: () => Promise<unknown>, queue: () => Promise<void>): Promise<void> => {
+export const handOverGuestMerge = async (record: () => Promise<unknown>, queue: () => Promise<void>, markGuest?: () => Promise<unknown>): Promise<void> => {
     let failure: { error: unknown } | null = null;
 
     for (let attempt = 1; attempt <= HAND_OVER_RECORD_TRIES; attempt += 1) {
@@ -21,6 +25,10 @@ export const handOverGuestMerge = async (record: () => Promise<unknown>, queue: 
         } catch (error) {
             failure = { error };
         }
+    }
+
+    if (failure !== null && markGuest !== undefined) {
+        await markGuest();
     }
 
     await queue();

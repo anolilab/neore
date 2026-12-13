@@ -1265,6 +1265,19 @@ export const recordGuestMerge = internalMutation
     });
 
 /**
+ * The guest's `merging` marker alone, for a hand-over whose progress record could not be written (`lib/guest-merge-hand-over.ts`): the same
+ * marker, and so the same expiry, as {@link recordGuestMerge} writes, so a job that never runs lapses it all the same.
+ */
+export const markGuestHandedOver = internalMutation
+    .input({ from: v.string() })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        await beginAccountMove(ctx, args.from, "merging", ctx.now);
+
+        return null;
+    });
+
+/**
  * Housekeeping sweep (`shardSweeps()`), on the NEW account's shard: restarts each guest merge that no job carries on any
  * more. A merge is stalled when its record has not moved for {@link MERGE_STALL_MS} and no run holds its lease; it is
  * queued again from its saved progress, and the record's time moves first, so the next pass waits for that job. The time

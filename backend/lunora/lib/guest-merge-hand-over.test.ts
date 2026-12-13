@@ -50,4 +50,54 @@ describe("handOverGuestMerge", () => {
             ),
         ).rejects.toThrow("queue unavailable");
     });
+
+    it("writes the guest's marker before queueing when the record cannot be written, and still fails the hand-over", async () => {
+        const failure = new Error("shard unavailable");
+        const order: string[] = [];
+
+        await expect(
+            handOverGuestMerge(
+                async () => {
+                    throw failure;
+                },
+                async () => {
+                    order.push("queue");
+                },
+                async () => {
+                    order.push("mark");
+                },
+            ),
+        ).rejects.toBe(failure);
+        expect(order).toStrictEqual(["mark", "queue"]);
+    });
+
+    it("throws before queueing when neither the record nor the marker can be written", async () => {
+        const queue = vi.fn(async () => {});
+        const markFailure = new Error("marker unavailable");
+
+        await expect(
+            handOverGuestMerge(
+                async () => {
+                    throw new Error("shard unavailable");
+                },
+                queue,
+                async () => {
+                    throw markFailure;
+                },
+            ),
+        ).rejects.toBe(markFailure);
+        expect(queue).not.toHaveBeenCalled();
+    });
+
+    it("does not write the marker when the record is written", async () => {
+        const mark = vi.fn(async () => {});
+
+        await handOverGuestMerge(
+            async () => {},
+            async () => {},
+            mark,
+        );
+
+        expect(mark).not.toHaveBeenCalled();
+    });
 });

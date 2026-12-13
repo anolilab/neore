@@ -7,7 +7,7 @@ import { lunoraTest } from "@lunora/testing";
 import { describe, expect, it } from "vitest";
 
 import { beginCleanupErasure } from "../admin/cleanup";
-import { recordGuestMerge } from "./account-merge";
+import { markGuestHandedOver, recordGuestMerge } from "./account-merge";
 import { ORPHAN_MARKER_GRACE_MS, ORPHAN_MARKER_SWEEP_PAGE, sweepOrphanedEraseMarkers } from "./account-moves-sweep";
 import schema from "../schema";
 import {
@@ -588,6 +588,18 @@ describe("a guest whose merge is handed off", () => {
             await harness.run(async (context: any) => await context.runMutation(recordGuestMerge, { from: "guest-queued", to: "user-new" }));
 
             expect(await begin(harness, "guest-queued")).toStrictEqual({ started: false });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("is refused from the marker alone, written when the progress record could not be", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => await context.runMutation(markGuestHandedOver, { from: "guest-marked" }));
+
+            expect(await begin(harness, "guest-marked")).toStrictEqual({ started: false });
         } finally {
             harness.close();
         }
