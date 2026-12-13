@@ -254,8 +254,8 @@ describe("a paused reply that is abandoned", () => {
 
         // The answered request started the continuation; the pause's other request is still pending under the original key.
         await insertSnapshot("approved", original, continuation, "appr-answered");
-        await insertSnapshot("pending", original, original, "appr-own-pending", true);
-        await insertSnapshot("pending", sibling, sibling, "appr-sibling-pending", true);
+        await insertSnapshot("pending", original, undefined, "appr-own-pending", true);
+        await insertSnapshot("pending", sibling, undefined, "appr-sibling-pending", true);
 
         await run(async (ctx) => await ctx.runMutation(stopActiveForThread, { streamId: continuation, threadId }));
 

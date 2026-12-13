@@ -394,7 +394,18 @@ export const stopActiveForThread = internalMutation
         const streams = named.length > 0 ? named : live;
         const stoppedWholeThread = args.messageId !== undefined && named.length === 0 && live.length > 0;
 
-        const replyKeyOf = async (streamId: string): Promise<string> => await replyKeyOfStream(ctx, { streamId, threadId: args.threadId as Id<"threads"> });
+        // One lookup per stream for the whole stop, shared by the kept keys, the immediate disposal and the named-run cleanup.
+        const replyKeys = new Map<string, Promise<string>>();
+        const replyKeyOf = async (streamId: string): Promise<string> => {
+            let key = replyKeys.get(streamId);
+
+            if (key === undefined) {
+                key = replyKeyOfStream(ctx, { streamId, threadId: args.threadId as Id<"threads"> });
+                replyKeys.set(streamId, key);
+            }
+
+            return await key;
+        };
 
         // Replies that stay live share a reply key with a stopped continuation when one pause started several: its
         // references are theirs too, so they are not discarded under them.
