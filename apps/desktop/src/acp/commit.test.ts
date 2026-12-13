@@ -810,6 +810,16 @@ describe("what the repository can make the commit take", () => {
         expect(new Set(seen)).toStrictEqual(new Set(["/usr/bin:/opt/tools"]));
     });
 
+    it("is refused when a symbolic tracking ref only ends in HEAD, as a branch named so would", async () => {
+        const folder = await makeRepo();
+
+        git(folder, "branch", "other");
+        git(folder, "symbolic-ref", "refs/remotes/upstream/nested/HEAD", "refs/heads/other");
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        await expect(commitAndPush(request(folder), withPush({ calls: [] }))).rejects.toThrow(SETTINGS_REFUSED);
+    });
+
     it("is refused when a remote is named like the address the push goes to", async () => {
         const folder = await makeRepo();
 

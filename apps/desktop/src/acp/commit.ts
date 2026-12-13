@@ -442,11 +442,13 @@ const hasControl = (character: string): boolean => {
     return code < 0x20 || (code >= 0x7f && code <= 0x9f);
 };
 
+const REMOTE_HEAD = /^refs\/remotes\/[^/]+\/HEAD$/u;
+
 /** Whether a line of `for-each-ref` (`refname<TAB>symref`) is a symbolic tracking ref other than a remote's own `HEAD`. */
 const isSymbolicTrackingRef = (line: string): boolean => {
     const [name = "", target = ""] = line.split("\t", 2);
 
-    return target !== "" && !name.endsWith("/HEAD");
+    return target !== "" && !REMOTE_HEAD.test(name);
 };
 
 /** The branch the commit goes on: a real one, and not the repository's default. */
