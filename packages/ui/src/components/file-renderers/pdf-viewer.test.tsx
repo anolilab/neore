@@ -187,6 +187,17 @@ describe("pdf viewer save link", () => {
         expect(saveLink()?.getAttribute("href")).toBe(second);
     });
 
+    it("re-reads the save link's address before a modified keyboard activation uses it", () => {
+        render(<PdfViewer filename="report.pdf" url={PDF_URL} />);
+        rememberPdfUrl(`${ORIGIN}/report.pdf?sig=4`);
+
+        act(() => {
+            saveLink()?.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ctrlKey: true, key: "Enter" }));
+        });
+
+        expect(saveLink()?.getAttribute("href")).toBe(`${ORIGIN}/report.pdf?sig=4`);
+    });
+
     it("holds a slow save open past the one-second default, then saves the file under its name", async () => {
         vi.useFakeTimers();
         const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
