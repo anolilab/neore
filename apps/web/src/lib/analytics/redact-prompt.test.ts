@@ -49,6 +49,48 @@ describe(redactPromptFromEvent, () => {
         expect(redactPromptFromEvent(pageView({ q: "guest%231 issue" }))?.properties.q).toBe("guest%231 issue");
     });
 
+    it("drops the message anchor of the chat a sign-in page returns to, and keeps the siblings after it", () => {
+        const anchor = "message-8d3f1c0a:2";
+        const once = `https://app.test/auth/two-factor?redirectTo=%2Fchat%2Fthread-7%3Fa%3D1%23${anchor}&x=1`;
+        const bare = `/auth/sign-in?redirectTo=%2Fchat%2Fthread-7%23${anchor}`;
+        const twice = `https://app.test/a?next=%2Fauth%2Fsign-in%3FredirectTo%3D%252Fchat%252Fthread-7%2523${anchor}`;
+        const event = redactPromptFromEvent(pageView({ $current_url: once, $pathname: bare, $referrer: twice }));
+
+        expect(JSON.stringify(event)).not.toContain("8d3f1c0a");
+        expect(event?.properties.$current_url).toBe("https://app.test/auth/two-factor?redirectTo=%2Fchat%2Fthread-7%3Fa%3D1&x=1");
+        expect(event?.properties.$pathname).toBe("/auth/sign-in?redirectTo=%2Fchat%2Fthread-7");
+        expect(event?.properties.$referrer).toBe("https://app.test/a?next=%2Fauth%2Fsign-in%3FredirectTo%3D%252Fchat%252Fthread-7");
+    });
+
+    it("ends a nested return address at the sibling parameter of its own layer", () => {
+        const referrer = "https://app.test/a?next=%2Fauth%2Fsign-in%3FredirectTo%3D%252Fchat%252Ft%2523message-1%3A2%26x%3D1&y=2";
+        const event = redactPromptFromEvent(pageView({ $referrer: referrer }));
+
+        expect(event?.properties.$referrer).toBe("https://app.test/a?next=%2Fauth%2Fsign-in%3FredirectTo%3D%252Fchat%252Ft%26x%3D1&y=2");
+    });
+
+    it("reads a redirectTo key written with percent-encoded letters, in either case", () => {
+        const plain = "/auth/sign-in?%72edirect%54o=%2Fchat%2Ft%23message-1&x=1";
+        const nested = "https://app.test/a?next=%2Fauth%2Fsign-in%3F%2572edirect%2554o%3D%252Fchat%252Ft%2523message-1";
+        const event = redactPromptFromEvent(pageView({ $current_url: plain, $referrer: nested }));
+
+        expect(event?.properties.$current_url).toBe("/auth/sign-in?%72edirect%54o=%2Fchat%2Ft&x=1");
+        expect(event?.properties.$referrer).toBe("https://app.test/a?next=%2Fauth%2Fsign-in%3F%2572edirect%2554o%3D%252Fchat%252Ft");
+    });
+
+    it("leaves a return address without an anchor, a hash inside its own query, and other keys alone", () => {
+        const kept = [
+            "/auth/sign-in?redirectTo=%2Fchat%2Fthread-7&x=%23tag",
+            "/auth/sign-in?redirectTo=%2Fchat%3Ffilter%3D%2523tag&x=1",
+            "/a?notredirectTo=%2Fchat%23x",
+            "https://app.test/a?next=%2Fauth%2Fsign-in%3FredirectTo%3D%252Fchat%252Ft%26x%3D%2523tag",
+        ];
+
+        for (const value of kept) {
+            expect(redactPromptFromEvent(pageView({ q: value }))?.properties.q).toBe(value);
+        }
+    });
+
     it("drops the fragment of a guest link with a query before it, written relative or encoded", () => {
         const token = "ef".repeat(32);
         const event = redactPromptFromEvent(
