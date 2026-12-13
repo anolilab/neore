@@ -520,9 +520,10 @@ const repoSetupLines = (budgetSeconds: number): string[] => {
         // Not one sudo rule, of any command: `sudo -l` for the account must say it may run nothing.
         `{ sudo -n -l -U ${SETUP_USER} 2>/dev/null | grep -q 'is not allowed to run sudo'; }`,
     ].join(" && ");
-    // Runner-side commands resolve through PATH: a directory on it that setup could write, or one that is relative, would
-    // let it replace them.
-    const pathUnsafe = `path_unsafe() { local d IFS=:; for d in $PATH; do case "$d" in /*) case "$(realpath -m -- "$d")" in ${REPO_DIR}|${REPO_DIR}/*) return 0;; esac; sudo -n -u ${SETUP_USER} test -w "$d" && return 0;; *) return 0;; esac; done; return 1; }`;
+    // Runner-side commands resolve through PATH: an entry that setup could write, or any directory above it (it could rename
+    // the entry), above where a symlink entry lives (it could retarget it) or above where one points, or one that is
+    // relative or inside the checkout, would let it replace them. The typed path and the resolved one are both walked.
+    const pathUnsafe = `path_unsafe() { local d r p IFS=:; for d in $PATH; do case "$d" in /*) r=$(realpath -m -- "$d"); case "$r" in ${REPO_DIR}|${REPO_DIR}/*) return 0;; esac; for p in "$d" "$r"; do while :; do sudo -n -u ${SETUP_USER} test -w "$p" && return 0; [ "$p" = / ] && break; p=$(dirname -- "$p") || return 0; [ -n "$p" ] || return 0; done; done;; *) return 0;; esac; done; return 1; }`;
     // The process check must be usable before setup runs, not only after: it answers 42 (none) or 43 (some) for root.
     const scannerWorks = `{ timeout 10 sudo -n bash -c ${shellQuote(PGREP_NONE_SCRIPT)} _ root; [ "$?" -eq ${String(PGREP_SOME_EXIT)} ]; }`;
     /** Appends a note to the agent's prompt; each `%s` in `text` takes one of `args` (the exit code by default). */

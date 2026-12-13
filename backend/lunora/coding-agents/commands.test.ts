@@ -488,6 +488,37 @@ describe("buildRunScript", () => {
         expect(unsafe("/usr/bin:/home/user/repo/../repo/bin")).toBe("unsafe");
         expect(unsafe("/usr/bin:bin")).toBe("unsafe");
         expect(unsafe("/usr/bin", true)).toBe("unsafe");
+        // /bin is a link on a merged-usr image: that alone is not unsafe.
+        expect(unsafe("/bin")).toBe("safe");
+    });
+
+    it.skipIf(NO_BASH)("looks through symlinks and up the parents of every PATH entry, for the typed path and the resolved one", () => {
+        const root = mkdtempSync(join(tmpdir(), "neore-path-"));
+
+        try {
+            const definition = scriptLine("path_unsafe()");
+            // `writable` is the one directory the setup account can write; everything else answers "not writable".
+            const unsafe = (path: string, writable: string): string =>
+                bash(
+                    `sudo() { [ "$6" = ${shellQuote(writable)} ] && return 0; return 1; }; ${definition}; PATH=${shellQuote(`${path}:/usr/bin:/bin`)}; path_unsafe && echo unsafe || echo safe`,
+                );
+
+            bash(
+                `cd ${shellQuote(root)} && mkdir -p wd/real/bin parent/bin safe/bin && ln -s wd/real/bin link-into-writable && ln -s ${shellQuote(join(root, "safe/bin"))} wd/link-out`,
+            );
+
+            // A symlink entry whose target lies in a writable directory.
+            expect(unsafe(join(root, "link-into-writable"), join(root, "wd"))).toBe("unsafe");
+            // A real entry whose parent can be written: setup could rename the entry.
+            expect(unsafe(join(root, "parent/bin"), join(root, "parent"))).toBe("unsafe");
+            // A link that lives in a writable directory and points somewhere safe: setup could retarget it.
+            expect(unsafe(join(root, "wd/link-out"), join(root, "wd"))).toBe("unsafe");
+            // And with nothing writable on the way, the same entries are fine.
+            expect(unsafe(join(root, "link-into-writable"), "/nowhere")).toBe("safe");
+            expect(unsafe(join(root, "parent/bin"), "/nowhere")).toBe("safe");
+        } finally {
+            rmSync(root, { force: true, recursive: true });
+        }
     });
 
     it.skipIf(NO_BASH)("keeps only the last bytes of a noisy setup's output", () => {
@@ -755,7 +786,7 @@ describe("buildRunScript", () => {
     });
 
     it("skips setup when a directory on PATH could let it replace what the runner runs", () => {
-        expect(script).toContain(`sudo -n -u ${SETUP_USER} test -w "$d" && return 0;; *) return 0;; esac`);
+        expect(script).toContain(`sudo -n -u ${SETUP_USER} test -w "$p" && return 0; [ "$p" = / ] && break; p=$(dirname -- "$p") || return 0;`);
         expect(script).toContain("elif path_unsafe; then skip_reason='a directory on PATH can be written by the setup account'");
     });
 
