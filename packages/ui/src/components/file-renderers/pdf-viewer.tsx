@@ -15,6 +15,7 @@ import "react-pdf/dist/Page/TextLayer.css";
 import { useLingui } from "@lingui/react/macro";
 import { isFetchableUrl, useFetchableOrigins } from "@ui/hooks/use-fetchable-origins";
 import cn from "@ui/utils/cn";
+import { latestPdfUrl } from "@ui/utils/pdf-preview-event";
 import { safeImageDownloadUrl, saveOnClick } from "@ui/utils/save-from-url";
 import { ChevronLeft, ChevronRight, Download, Minus, Plus, ZoomIn } from "lucide-react";
 import type { FC } from "react";
@@ -68,9 +69,13 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
     // Like the panel's own links, the save link is offered only for a URL the page may fetch. The check runs on the
     // trimmed href the link actually navigates to, not the raw prop: whitespace the URL parser keeps can make the raw
     // string look same-origin while the link goes elsewhere.
-    const saveHref = pdfSaveHref(url);
-    // The link's destination and its click both use this one value, so an ordinary click saves what the link points at.
-    const saveTarget = !hideSave && !refused && saveHref !== undefined && isFetchableUrl(saveHref, origins) ? saveHref : undefined;
+    // Read again at each use: a signed URL can expire while the PDF stays open, and latestPdfUrl holds the newest one for the file.
+    const saveTargetNow = (): string | undefined => {
+        const href = pdfSaveHref(latestPdfUrl(url));
+
+        return !hideSave && !refused && href !== undefined && isFetchableUrl(href, origins) ? href : undefined;
+    };
+    const saveTarget = saveTargetNow();
     // The shared pdf.js worker, taken after commit and only for a document that will load: it renders once it is there.
     const pdfOptions = useSharedPdfOptions(loadState !== "failed" && !refused);
 
@@ -211,7 +216,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
                                 className="hover:bg-accent inline-flex shrink-0 items-center justify-center rounded p-1 pointer-coarse:size-11"
                                 download={filename}
                                 href={saveTarget}
-                                onClick={saveOnClick(saveTarget, filename, "document.pdf", { headersDeadlineMs: PDF_LOAD_TIMEOUT_MS })}
+                                onClick={(event) => saveOnClick(saveTargetNow(), filename, "document.pdf", { headersDeadlineMs: PDF_LOAD_TIMEOUT_MS })(event)}
                                 rel="noopener noreferrer"
                                 target="_blank"
                             >

@@ -2,6 +2,7 @@
 
 import { FetchableOriginsProvider } from "@ui/components/file-renderers/fetchable-origins-provider";
 import { originsOf } from "@ui/hooks/use-fetchable-origins";
+import { rememberPdfUrl } from "@ui/utils/pdf-preview-event";
 import type { ReactElement } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -129,6 +130,26 @@ describe("pdf viewer save link", () => {
         });
 
         expect(fetchMock).toHaveBeenCalledWith(PDF_URL, expect.anything());
+        await vi.waitFor(() => {
+            expect((clickSpy.mock.contexts as HTMLAnchorElement[]).map((anchor) => anchor.download)).toEqual(["report.pdf"]);
+        });
+    });
+
+    it("saves with the newest signed URL of the file when it was re-signed after the viewer opened", async () => {
+        // A signed URL expires while the PDF stays open: the save reads the newest one at click time, not the one it rendered with.
+        const fetchMock = vi.fn(async () => new Response("%PDF", { headers: { "content-type": "application/pdf" } }));
+        const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+        vi.stubGlobal("fetch", fetchMock);
+        Object.assign(URL, { createObjectURL: () => "blob:https://files.example/2", revokeObjectURL: () => {} });
+        render(<PdfViewer filename="report.pdf" url={PDF_URL} />);
+        rememberPdfUrl(`${ORIGIN}/report.pdf?sig=2`);
+
+        act(() => {
+            saveLink()?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+        });
+
+        expect(fetchMock).toHaveBeenCalledWith(`${ORIGIN}/report.pdf?sig=2`, expect.anything());
         await vi.waitFor(() => {
             expect((clickSpy.mock.contexts as HTMLAnchorElement[]).map((anchor) => anchor.download)).toEqual(["report.pdf"]);
         });
