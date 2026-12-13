@@ -696,11 +696,11 @@ describe("what the repository can make the commit take", () => {
         expect(git(folder, "rev-parse", "refs/heads/other").trim()).toBe(other);
     });
 
-    it("is refused when another remote has a symbolic tracking ref of the branch's name", async () => {
+    it("is refused when any tracking ref but a remote's HEAD is symbolic, whatever its name", async () => {
         const folder = await makeRepo();
 
         git(folder, "branch", "other");
-        git(folder, "symbolic-ref", "refs/remotes/upstream/feature", "refs/heads/other");
+        git(folder, "symbolic-ref", "refs/remotes/upstream/unrelated", "refs/heads/other");
         await writeFile(path.join(folder, "a.txt"), "changed\n");
 
         const pushes: Pushes = { calls: [] };

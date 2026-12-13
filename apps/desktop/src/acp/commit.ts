@@ -387,11 +387,11 @@ const hasControl = (character: string): boolean => {
     return code < 0x20 || (code >= 0x7f && code <= 0x9f);
 };
 
-/** Whether a line of `for-each-ref` (`refname<TAB>symref`) is a symbolic tracking ref of this branch, on any remote. */
-const isSymbolicTrackingRef = (line: string, branch: string): boolean => {
+/** Whether a line of `for-each-ref` (`refname<TAB>symref`) is a symbolic tracking ref other than a remote's own `HEAD`. */
+const isSymbolicTrackingRef = (line: string): boolean => {
     const [name = "", target = ""] = line.split("\t", 2);
 
-    return target !== "" && name.endsWith(`/${branch}`);
+    return target !== "" && !name.endsWith("/HEAD");
 };
 
 /** The branch the commit goes on: a real one, and not the repository's default. */
@@ -431,11 +431,11 @@ const requireBranch = async (run: Run): Promise<string> => {
         throw new Error(DEFAULT_UNKNOWN);
     }
 
-    // A push to the repository's address also writes the tracking ref of any remote that has that address, through a symbolic ref if it is
-    // one, and that could move a local branch: no remote may have a symbolic ref of this branch's name.
+    // A push to the repository's address also writes the tracking ref of any remote that has that address, wherever its fetch mapping puts it,
+    // through a symbolic ref if it is one, and that could move a local branch: no tracking ref but a remote's `HEAD` may be symbolic.
     const tracking = await run(["for-each-ref", "--format=%(refname)\t%(symref)", "refs/remotes/"]);
 
-    if (tracking.code !== 0 || tracking.stdout.split("\n").some((line) => isSymbolicTrackingRef(line, branch))) {
+    if (tracking.code !== 0 || tracking.stdout.split("\n").some((line) => isSymbolicTrackingRef(line))) {
         throw new Error(SETTINGS_REFUSED);
     }
 
