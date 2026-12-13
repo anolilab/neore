@@ -17,8 +17,9 @@ export const useComparisonModelSync = ({ active, branches }: { active: boolean; 
 
         const store = useModelStore.getState();
 
-        // A branch saved under a removed model's id is the model that now runs it, once: an id with no row could not be deselected.
-        store.setSelectedModelsForComparison([...new Set(branches.map((b) => resolveRetiredModelId(b.model)))]);
+        // One entry per branch, as the composer sends to every branch: a branch saved under a removed model's id is shown as the
+        // model that now runs it, because an id with no row could not be deselected. Two branches that now run one model stay two.
+        store.setSelectedModelsForComparison(branches.map((b) => resolveRetiredModelId(b.model)));
         store.setComparisonMode(true);
     }, [active, branches]);
 };

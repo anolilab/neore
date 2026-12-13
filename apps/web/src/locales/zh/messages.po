@@ -17079,10 +17079,6 @@ msgid "Google's Gemini Omni Flash 1.1 reference-to-video, guided by images and s
 msgstr "谷歌的 Gemini Omni Flash 1.1 参考生视频模型，由图片和简短参考视频引导"
 
 #: src/lib/model-descriptions.ts
-msgid "Google's Gemma 3 on Workers AI, without tools"
-msgstr "Workers AI 上的 Google Gemma 3（不支持工具）"
-
-#: src/lib/model-descriptions.ts
 msgid "Google's Gemma 4 reasoning and vision model on Workers AI"
 msgstr "Workers AI 上 Google 的 Gemma 4 推理与视觉模型"
 
@@ -22334,10 +22330,6 @@ msgstr "Moonshot AI 最新的视觉旗舰模型"
 msgid "MoonShot AI's latest vision-enabled LLM"
 msgstr "MoonShot AI 最新的支持视觉的 LLM"
 
-#: src/lib/model-descriptions.ts
-msgid "Moonshot's multimodal Kimi K2.5 on Workers AI"
-msgstr "Workers AI 上的 Moonshot 多模态 Kimi K2.5"
-
 #: ../../packages/ui/src/components/breadcrumb.tsx
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "More"
@@ -24561,10 +24553,6 @@ msgstr "消息数量"
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Numbered list"
 msgstr "编号列表"
-
-#: src/lib/model-descriptions.ts
-msgid "NVIDIA's Nemotron 3 on Workers AI"
-msgstr "Workers AI 上的 NVIDIA Nemotron 3"
 
 #: src/features/workflow/types/index.ts
 msgid "Object Editor"
@@ -28291,10 +28279,6 @@ msgstr "Qwen 的高级视觉 LLM"
 #: src/lib/model-descriptions.ts
 msgid "Qwen's advanced vision LLM with thinking"
 msgstr "Qwen 支持思考的高级视觉 LLM"
-
-#: src/lib/model-descriptions.ts
-msgid "Qwen's mixture-of-experts model on Workers AI"
-msgstr "Workers AI 上的 Qwen 混合专家模型"
 
 #: src/lib/model-descriptions.ts
 msgid "Qwen's most advanced instruct LLM"

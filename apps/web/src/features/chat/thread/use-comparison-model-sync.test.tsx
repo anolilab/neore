@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, renderHook } from "@testing-library/react";
 import { useEffect } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -87,5 +87,17 @@ describe("comparison mode on a split pane (#11)", () => {
 
         expect(useModelStore.getState().selectedModel).toBe("m2");
         expect(comparison()).toEqual({ comparisonMode: true, models: ["m1", "m2"] });
+    });
+});
+
+describe("a saved comparison on models Cloudflare removed", () => {
+    it("shows each branch as the model that now runs it, two branches staying two, as the composer sends to both", () => {
+        useModelStore.setState({ comparisonMode: false, selectedModelsForComparison: [] });
+
+        renderHook(() =>
+            useComparisonModelSync({ active: true, branches: [{ model: "cf-kimi-k2.5" }, { model: "cf-nemotron-3-120b" }, { model: "cf-gpt-oss-120b" }] }),
+        );
+
+        expect(comparison()).toStrictEqual({ comparisonMode: true, models: ["cf-qwen3.8-27b", "cf-qwen3.8-27b", "cf-gpt-oss-120b"] });
     });
 });

@@ -17079,10 +17079,6 @@ msgid "Google's Gemini Omni Flash 1.1 reference-to-video, guided by images and s
 msgstr "Referencia a vídeo con Gemini Omni Flash 1.1 de Google, guiado por imágenes y vídeos de referencia cortos"
 
 #: src/lib/model-descriptions.ts
-msgid "Google's Gemma 3 on Workers AI, without tools"
-msgstr "Gemma 3 de Google en Workers AI, sin herramientas"
-
-#: src/lib/model-descriptions.ts
 msgid "Google's Gemma 4 reasoning and vision model on Workers AI"
 msgstr "Modelo de razonamiento y visión Gemma 4 de Google en Workers AI"
 
@@ -22334,10 +22330,6 @@ msgstr "El modelo insignia más reciente de Moonshot AI, con visión"
 msgid "MoonShot AI's latest vision-enabled LLM"
 msgstr "El último LLM con visión de MoonShot AI"
 
-#: src/lib/model-descriptions.ts
-msgid "Moonshot's multimodal Kimi K2.5 on Workers AI"
-msgstr "Kimi K2.5 multimodal de Moonshot en Workers AI"
-
 #: ../../packages/ui/src/components/breadcrumb.tsx
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "More"
@@ -24561,10 +24553,6 @@ msgstr "Número de mensajes"
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Numbered list"
 msgstr "Lista numerada"
-
-#: src/lib/model-descriptions.ts
-msgid "NVIDIA's Nemotron 3 on Workers AI"
-msgstr "Nemotron 3 de NVIDIA en Workers AI"
 
 #: src/features/workflow/types/index.ts
 msgid "Object Editor"
@@ -28291,10 +28279,6 @@ msgstr "El LLM de visión avanzado de Qwen"
 #: src/lib/model-descriptions.ts
 msgid "Qwen's advanced vision LLM with thinking"
 msgstr "El LLM de visión avanzado de Qwen con pensamiento"
-
-#: src/lib/model-descriptions.ts
-msgid "Qwen's mixture-of-experts model on Workers AI"
-msgstr "El modelo de mezcla de expertos de Qwen en Workers AI"
 
 #: src/lib/model-descriptions.ts
 msgid "Qwen's most advanced instruct LLM"
