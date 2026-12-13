@@ -159,6 +159,10 @@ const ReviewPanel = ({
         return null;
     }
 
+    // An approval given on an earlier commit does not follow a push: a draft with no comments would otherwise be posted on the new head
+    // with it. It shows as unchosen until the reviewer approves again, and any save before then takes it back.
+    const approvalFromEarlier = stored?.verdict === "approve" && stored.comments.length === 0 && stored.commitId !== headSha;
+    const earlierApproval = t`Your approval was given on an earlier version of this change. Choose Approve again to approve the new version.`;
     const locked = stored?.submitting === true || submitting || actions.submit.isPending;
     const batched = hostCapabilityOf(capabilities, "review.batchedSubmit");
     const emulated = !batched.supported || batched.degradation !== "none";
@@ -196,7 +200,7 @@ const ReviewPanel = ({
                 ...address,
                 body,
                 commitId: headSha,
-                ...(next.verdict !== undefined && { verdict: next.verdict }),
+                ...(next.verdict === undefined ? approvalFromEarlier && { verdict: null } : { verdict: next.verdict }),
             });
 
             if (outcome.status === "ok") {
@@ -294,6 +298,12 @@ const ReviewPanel = ({
             return;
         }
 
+        if (approvalFromEarlier) {
+            setFeedback({ kind: "error", text: earlierApproval });
+
+            return;
+        }
+
         // The page did not name the base commit: the server holds a post to the comparison the reviewer confirmed, and none was.
         if (baseSha === "") {
             setFeedback({ kind: "error", text: baseUnconfirmed });
@@ -385,12 +395,17 @@ const ReviewPanel = ({
                     {t`Your comments were written on an earlier version of this change. They are posted against that version, and the lines shown below may have moved.`}
                 </p>
             )}
+            {approvalFromEarlier && (
+                <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="note">
+                    {earlierApproval}
+                </p>
+            )}
             <RadioGroup
                 aria-label={t`How you review this`}
                 className="flex flex-wrap gap-4"
                 disabled={locked}
                 onValueChange={async (value) => await saveReview({ verdict: value as ReviewVerdict })}
-                value={stored?.verdict ?? ""}
+                value={approvalFromEarlier ? "" : (stored?.verdict ?? "")}
             >
                 {verdicts.map((verdict) => (
                     <div className="flex items-center gap-2 text-sm" key={verdict}>

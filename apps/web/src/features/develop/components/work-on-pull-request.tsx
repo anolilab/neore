@@ -8,6 +8,15 @@ import { useId, useState } from "react";
 
 import type { PullRequestAddress } from "../lib/use-develop";
 import { usePullRequestThreads, useStartWorkOnPullRequest } from "../lib/use-develop";
+import { useReviewMessages } from "../lib/use-review-messages";
+
+/** The status the server names when the host refused the check of the pull request (`host_<status>`), or undefined for any other error. */
+const hostFailureStatus = (error: unknown): string | undefined => {
+    const { code, data } = (typeof error === "object" && error !== null ? error : {}) as { code?: unknown; data?: { code?: unknown } };
+    const named = [code, data?.code].find((value) => typeof value === "string" && value.startsWith("host_"));
+
+    return typeof named === "string" ? named.slice("host_".length) : undefined;
+};
 
 /**
  * Work on this PR: opens a thread with the pull request attached, as that thread's first turn — or, when one is
@@ -22,6 +31,7 @@ const WorkOnPullRequest = ({
     canStart,
     headBranch,
     headSha,
+    hostLabel = "the host",
     requestNoun,
     stale = false,
 }: {
@@ -32,11 +42,14 @@ const WorkOnPullRequest = ({
     canStart: boolean;
     headBranch: string;
     headSha: string;
+    /** Names the host in a refusal the host gave (access, sign-in, rate limit). */
+    hostLabel?: string;
     requestNoun: string;
     /** The page the branches come from is not confirmed current (a refresh was refused, failed or is under way): a thread started now could record the wrong base. The backend holds the start to the comparison sent with it. */
     stale?: boolean;
 }) => {
     const { t } = useLingui();
+    const messages = useReviewMessages(hostLabel);
     const navigate = useNavigate();
     const titleId = useId();
     const threads = usePullRequestThreads(address);
@@ -52,10 +65,18 @@ const WorkOnPullRequest = ({
 
         setError(null);
 
-        const result = await start.mutateAsync({ expected: { baseBranch, baseSha, headSha }, headBranch }).catch(() => undefined);
+        let failure: unknown;
+        const result = await start.mutateAsync({ expected: { baseBranch, baseSha, headSha }, headBranch }).catch((error_: unknown) => {
+            failure = error_;
+
+            return undefined;
+        });
 
         if (result === undefined) {
-            setError(t`Could not open a thread for this ${requestNoun}. Try again.`);
+            // A refusal the host gave says what to do (sign in again, wait); a moved pull request only asks for another try.
+            const status = hostFailureStatus(failure);
+
+            setError(status === undefined ? t`Could not open a thread for this ${requestNoun}. Try again.` : messages.write({ status }));
 
             return;
         }

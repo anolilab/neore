@@ -27,7 +27,7 @@ export const isValidationRefusal = (error: unknown): boolean => hasCode(error, V
 
 /** Only an answer that the host may have acted on (taken, or unconfirmed) and an error after a host call change what is cached. */
 const mayHaveChanged = (outcome: { status: string } | undefined, error: unknown): boolean =>
-    error === null ? outcome?.status === "ok" || outcome?.status === "unconfirmed" : !isPreHostRefusal(error);
+    error === null ? outcome?.status === "ok" || outcome?.status === "unconfirmed" || outcome?.status === "changed" : !isPreHostRefusal(error);
 
 /** The writes of the pull request actions panel. Each runs only from a confirmed form and refreshes what it changed. */
 export const usePullRequestActions = (address: PullRequestAddress) => {
@@ -53,7 +53,7 @@ export const usePullRequestActions = (address: PullRequestAddress) => {
         edit: useMutation({
             networkMode: "always",
             retry: 0,
-            mutationFn: async (input: { body?: string; title?: string }) => await edit({ ...address, ...input }),
+            mutationFn: async (input: { body?: string; original?: { body?: string; title?: string }; title?: string }) => await edit({ ...address, ...input }),
             onSettled: refreshIfChanged,
         }),
         requestReviewers: useMutation({

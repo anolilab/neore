@@ -34,11 +34,40 @@ const vTitle = v
 // GitHub's limit on a description (65,536 characters); the host refuses a longer one, so the check is here too.
 const vBody = v.string().max(65_536);
 
-/** Changes the title and/or description. A field left out keeps its value; an empty change is refused here. */
+const normalizeLineEndings = (text: string): string => text.replaceAll("\r\n", "\n");
+
+/**
+ * Whether a field the editor changed has been changed on the host since the editor read it. Each field is compared with the text the
+ * editor started from (a title trimmed, as the host keeps it); a field they did not change is never compared. A description the host
+ * cuts short is not compared here: the driver refuses to write over it.
+ */
+export const changedSinceRead = (
+    original: { body?: string; title?: string },
+    current: { body: string; bodyTruncated: boolean; title: string },
+    edit: { body?: string; title?: string },
+): boolean =>
+    (edit.title !== undefined && original.title !== undefined && current.title.trim() !== original.title.trim()) ||
+    (edit.body !== undefined &&
+        original.body !== undefined &&
+        !current.bodyTruncated &&
+        normalizeLineEndings(current.body) !== normalizeLineEndings(original.body));
+
+const vChanged = v.object({ status: v.literal("changed") });
+
+/**
+ * Changes the title and/or description. A field left out keeps its value; an empty change is refused here. `original` is the text the
+ * editor started from for each field they changed: the host's current text is read just before the write, and a field that differs is
+ * answered with `changed` and nothing is written.
+ */
 export const editPullRequest = authAction
     .use(rateLimit("sourceControl/write"))
-    .input({ ...vRef, body: v.optional(vBody), title: v.optional(vTitle) })
-    .output(v.union(vOk, vWriteFailed))
+    .input({
+        ...vRef,
+        body: v.optional(vBody),
+        original: v.optional(v.object({ body: v.optional(vBody), title: v.optional(v.string().max(MAX_LENGTH.short)) })),
+        title: v.optional(vTitle),
+    })
+    .output(v.union(vOk, vChanged, vWriteFailed))
     .action(async ({ args, ctx }) => {
         requireCapability("pullRequest.edit");
 
@@ -55,12 +84,26 @@ export const editPullRequest = authAction
 
         const token = await resolveGithubToken(ctx, ctx.user.userId);
         const outcome = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
+            // As close to the write as the host allows: a read, then the write (a change in between is the accepted residual).
+            if (args.original !== undefined) {
+                const current = await DEVELOP_DRIVER.getPullRequest(request, args);
+
+                if (changedSinceRead(args.original, current, { body: args.body, title })) {
+                    return { changed: true };
+                }
+            }
+
             await DEVELOP_DRIVER.editPullRequest(request, args, { body: args.body, title });
 
-            return {};
+            return { changed: false };
         });
+        const status = outcome.status === "ok" && outcome.changed ? "changed" : outcome.status;
 
-        ctx.log.event("source_control.edit_pull_request", { status: outcome.status });
+        ctx.log.event("source_control.edit_pull_request", { status });
+
+        if (outcome.status === "ok") {
+            return { status: outcome.changed ? ("changed" as const) : ("ok" as const) };
+        }
 
         return outcome;
     });

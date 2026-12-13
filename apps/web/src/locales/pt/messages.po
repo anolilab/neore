@@ -30288,6 +30288,7 @@ msgstr "Tentar novamente com observação"
 msgid "Retrying now"
 msgstr "Tentando agora"
 
+#: src/features/develop/components/pull-request-view.tsx
 #: src/features/home/components/home-page.tsx
 msgid "Retrying…"
 msgstr "Tentando novamente…"
@@ -42215,10 +42216,6 @@ msgstr "Você entrou com"
 msgid "You were signed in to another account when you confirmed this review. Nothing was posted."
 msgstr "Você estava conectado a outra conta quando confirmou esta revisão. Nada foi publicado."
 
-#: src/features/develop/components/review-panel.tsx
-msgid "Your connection ended before this review was posted. Nothing was posted."
-msgstr "Sua conexão terminou antes de esta revisão ser publicada. Nada foi publicado."
-
 #: src/features/auth/components/team/leave-team-dialog.tsx
 msgid "You will need to be added back by a team manager."
 msgstr "Você precisará ser adicionado novamente por um gerente da equipe."
@@ -42329,6 +42326,10 @@ msgstr "Sua resposta:"
 msgid "Your API key has been created successfully. Make sure to copy it now as you won't be able to see it again."
 msgstr "Sua chave de API foi criada com sucesso. Copie agora, porque você não poderá vê-la novamente."
 
+#: src/features/develop/components/review-panel.tsx
+msgid "Your approval was given on an earlier version of this change. Choose Approve again to approve the new version."
+msgstr "Sua aprovação foi dada em uma versão anterior desta alteração. Escolha Aprovar novamente para aprovar a nova versão."
+
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Your Azure OpenAI resource: endpoint, API version and deployment names."
 msgstr "Seu recurso do Azure OpenAI: ponto de extremidade, versão da API e nomes de implantação."
@@ -42430,6 +42431,10 @@ msgstr "Não foi possível carregar seus computadores."
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Your connected accounts could not be loaded."
 msgstr ""
+
+#: src/features/develop/components/review-panel.tsx
+msgid "Your connection ended before this review was posted. Nothing was posted."
+msgstr "Sua conexão terminou antes de esta revisão ser publicada. Nada foi publicado."
 
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Your connectors and MCP tools set to \"Auto\""

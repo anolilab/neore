@@ -147,22 +147,28 @@ const PullRequestView = ({
     // Reads the header again in place: the tabs stay mounted, so what is being typed in them is kept. A refusal notice carries it too, since
     // a denial replaces the page and nothing else is left to read the pull request again from (access can come back).
     const retryButton = (
-        <Button
-            disabled={pull.isFetching}
-            focusableWhenDisabled
-            onBlur={() => {
-                retryFocused.current = false;
-            }}
-            onClick={() => pull.refetch()}
-            onFocus={() => {
-                retryFocused.current = true;
-            }}
-            ref={denialRetry}
-            size="sm"
-            variant="outline"
-        >
-            {t`Try again`}
-        </Button>
+        <>
+            <Button
+                disabled={pull.isFetching}
+                focusableWhenDisabled
+                onBlur={() => {
+                    retryFocused.current = false;
+                }}
+                onClick={() => pull.refetch()}
+                onFocus={() => {
+                    retryFocused.current = true;
+                }}
+                ref={denialRetry}
+                size="sm"
+                variant="outline"
+            >
+                {t`Try again`}
+            </Button>
+            {/* The old notice stays on screen while the read runs: this says another request is under way, for a screen reader. */}
+            <span aria-live="polite" className="sr-only">
+                {pull.isFetching ? t`Retrying…` : ""}
+            </span>
+        </>
     );
     const noticeWithRetry = (status: ReadFailureStatus) => (
         <div className="space-y-2">
@@ -270,6 +276,7 @@ const PullRequestView = ({
                 canStart={detail.state === "open"}
                 headBranch={detail.headBranch}
                 headSha={detail.headSha}
+                hostLabel={host.label}
                 requestNoun={requestNoun}
                 // The branches it records come from this page: they wait for a comparison the host has just confirmed, as a merge does.
                 stale={comparisonUnconfirmed}

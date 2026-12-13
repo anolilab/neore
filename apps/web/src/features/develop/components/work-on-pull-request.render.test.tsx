@@ -130,6 +130,27 @@ describe("WorkOnPullRequest thread list", () => {
         expect(screen.queryByText(STARTING_WAITS)).toBeNull();
     });
 
+    it("says what the host refused when the check of the pull request was denied, not only to try again", async () => {
+        threads.current = { data: [], isError: false, isPending: false };
+        startThread.mockRejectedValue({ data: { code: "host_needs_reconnect" } });
+        render(
+            <WorkOnPullRequest
+                address={address}
+                baseBranch="main"
+                baseSha="base1"
+                canStart
+                headBranch="feature"
+                headSha="head1"
+                hostLabel="GitHub"
+                requestNoun="pull request"
+            />,
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "Work on this pull request" }));
+
+        expect(await screen.findByText("Your GitHub sign-in has expired. Connect it again.")).toBeTruthy();
+    });
+
     it("carries the comparison it was confirmed against, so a start that waited is held to it", async () => {
         threads.current = { data: [], isError: false, isPending: false };
         startThread.mockResolvedValue({ created: true, threadId: "t1" });

@@ -25,18 +25,17 @@ interface WriteJob {
 }
 
 /**
- * Which clipboard write was asked for last, across all copy controls (`latest`), whether one is under way (`busy`), and the newest one
- * waiting for it (`queued`). Only the latest reports, and writes never overlap: the clipboard ends up holding the latest address.
+ * Which clipboard write was asked for last, across all copy controls (`latest`), and whether one is under way (`busy`). Only the latest
+ * reports: the clipboard ends up holding the latest address.
  */
 const clipboardWrites: {
     busy: boolean;
     latest: number;
     /** Deferred writes (started inside their click, their text decided once the write before them settled) that are still wanted. */
     pending: WriteJob[];
-    queued: WriteJob | undefined;
     /** Settles when the write under way has ended. */
     settled: Promise<void>;
-} = { busy: false, latest: 0, pending: [], queued: undefined, settled: Promise.resolve() };
+} = { busy: false, latest: 0, pending: [], settled: Promise.resolve() };
 
 /** Whether a browser can start a write now and decide its text later (`ClipboardItem` takes a promise), which WebKit needs to write inside the click. */
 const canDeferWrite = (): boolean => typeof ClipboardItem !== "undefined" && typeof navigator.clipboard.write === "function";
@@ -116,27 +115,20 @@ const runWrite = async (job: WriteJob): Promise<void> => {
             job.resolve("superseded");
         }
     } finally {
-        const next = clipboardWrites.queued;
-
-        clipboardWrites.queued = undefined;
         finish();
 
         // A deferred write started meanwhile (it waits on this one) keeps the clipboard busy until it has ended.
         if (clipboardWrites.settled === own) {
             clipboardWrites.busy = false;
         }
-
-        if (next !== undefined) {
-            void runWrite(next);
-        }
     }
 };
 
 /**
  * Writes an address to the clipboard. An idle clipboard is written at once, inside the click that asked for it (a browser only allows a
- * write while that click is active). While a write is under way, a later copy is started inside its own click too where the browser takes a
- * promised text (`ClipboardItem`), and its text is decided once the write before it has ended; elsewhere it waits for it and then writes. Either
- * way an older write can never land after a newer one; of several waiting, the newest link is the one written. Only the latest copy is reported: an older one is answered as
+ * write while that click is active). While a write is under way, a later copy is started inside its own click too: where the browser takes a
+ * promised text (`ClipboardItem`) its text is decided once the write before it has ended, elsewhere it is written at once (a write queued behind a
+ * slow one could run after the click's permission has lapsed and be refused). Only the latest copy is reported: an older one is answered as
  * superseded (it neither copied nor failed, as far as its caller can tell). `ticket` names the copy, for {@link isLatestWrite}.
  */
 const writeLatest = (url: string): { result: Promise<WriteResult>; ticket: number } => {
@@ -146,13 +138,8 @@ const writeLatest = (url: string): { result: Promise<WriteResult>; ticket: numbe
     const result = new Promise<WriteResult>((resolve, reject) => {
         const job = { reject, resolve, ticket, url };
 
-        clipboardWrites.queued?.resolve("superseded");
-        clipboardWrites.queued = undefined;
-
         if (clipboardWrites.busy && canDeferWrite()) {
             runDeferredWrite(job);
-        } else if (clipboardWrites.busy) {
-            clipboardWrites.queued = job;
         } else {
             void runWrite(job);
         }
@@ -161,7 +148,7 @@ const writeLatest = (url: string): { result: Promise<WriteResult>; ticket: numbe
     return { result, ticket };
 };
 
-/** Drops the copy `ticket` names if it still waits for the clipboard, answering it as superseded: its view is gone, so it must not write. */
+/** Drops the copy `ticket` names if its deferred write still waits for the text, answering it as superseded: its view is gone, so it must not write. */
 const dropQueuedWrite = (ticket: number): void => {
     const deferred = clipboardWrites.pending.find((job) => job.ticket === ticket);
 
@@ -169,16 +156,7 @@ const dropQueuedWrite = (ticket: number): void => {
         // Its write is already under way and cannot be cancelled: its text is refused when it comes, so nothing is written.
         clipboardWrites.pending = clipboardWrites.pending.filter((job) => job !== deferred);
         deferred.resolve("superseded");
-
-        return;
     }
-
-    if (clipboardWrites.queued?.ticket !== ticket) {
-        return;
-    }
-
-    clipboardWrites.queued.resolve("superseded");
-    clipboardWrites.queued = undefined;
 };
 
 /** Whether no copy anywhere has been asked for since the one `ticket` names. */

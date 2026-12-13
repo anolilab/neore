@@ -30288,6 +30288,7 @@ msgstr "带备注重试"
 msgid "Retrying now"
 msgstr "正在重试"
 
+#: src/features/develop/components/pull-request-view.tsx
 #: src/features/home/components/home-page.tsx
 msgid "Retrying…"
 msgstr "正在重试…"
@@ -42215,10 +42216,6 @@ msgstr "你上次使用"
 msgid "You were signed in to another account when you confirmed this review. Nothing was posted."
 msgstr "确认此审查时，你登录的是另一个账号。没有发布任何内容。"
 
-#: src/features/develop/components/review-panel.tsx
-msgid "Your connection ended before this review was posted. Nothing was posted."
-msgstr "此审查发布之前，你的连接已结束。没有发布任何内容。"
-
 #: src/features/auth/components/team/leave-team-dialog.tsx
 msgid "You will need to be added back by a team manager."
 msgstr "你需要由团队管理员重新添加。"
@@ -42329,6 +42326,10 @@ msgstr "你的回答："
 msgid "Your API key has been created successfully. Make sure to copy it now as you won't be able to see it again."
 msgstr "你的 API 密钥已创建。请立即复制，之后将无法再次查看。"
 
+#: src/features/develop/components/review-panel.tsx
+msgid "Your approval was given on an earlier version of this change. Choose Approve again to approve the new version."
+msgstr "你的批准是针对此更改的早期版本给出的。请再次选择“批准”以批准新版本。"
+
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Your Azure OpenAI resource: endpoint, API version and deployment names."
 msgstr "你的 Azure OpenAI 资源：端点、API 版本和部署名称。"
@@ -42430,6 +42431,10 @@ msgstr "无法加载你的电脑。"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Your connected accounts could not be loaded."
 msgstr ""
+
+#: src/features/develop/components/review-panel.tsx
+msgid "Your connection ended before this review was posted. Nothing was posted."
+msgstr "此审查发布之前，你的连接已结束。没有发布任何内容。"
 
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Your connectors and MCP tools set to \"Auto\""

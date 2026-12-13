@@ -186,7 +186,21 @@ const EditPullRequestAction = ({
             return;
         }
 
-        const result = await attempt(actions.edit.mutateAsync(change));
+        // The text each changed field started from goes with the write: the server compares it with the host's text just before writing.
+        const original = {
+            ...(change.title !== undefined && { title: editing.original.title }),
+            ...(change.body !== undefined && { body: editing.original.body }),
+        };
+        const result = await attempt(actions.edit.mutateAsync({ ...change, original }));
+
+        // Someone changed a field on the host after this page read it, and nothing was written: the dialog keeps the typed text, and the
+        // refreshed page brings the host's text with the choice between the two.
+        if ("outcome" in result && result.outcome.status === "changed") {
+            setEditProblem(t`The title or description changed on ${hostLabel} while you were editing. Saving now would replace the newer text.`);
+
+            return;
+        }
+
         // The typed description is not part of this request when the host cut it short: the confirmation must not claim it was saved.
         const next = settled(result, {
             kind: "success",

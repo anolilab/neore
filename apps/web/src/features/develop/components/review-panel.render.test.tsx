@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import ReviewPanel from "./review-panel";
 
 const HEAD_SHA = "a".repeat(40);
+const CHOOSE_APPROVE_AGAIN = /Choose Approve again/;
 const BASE_NOTE = /The base of this pull request is not confirmed/;
 
 const { account, discard, draftState, setReview, submit } = vi.hoisted(() => {
@@ -130,6 +131,39 @@ describe("ReviewPanel", () => {
         // The post carries the comparison the reviewer confirmed, so the server can refuse it after a retarget with the same head, and the
         // account that confirmed it, so the server can refuse it if it resumes under another sign-in.
         expect(submit).toHaveBeenCalledWith({ confirmedBy: "user", expected: { baseBranch: "main", baseSha: "base1", headSha: HEAD_SHA }, grant: 0 });
+    });
+
+    it("does not carry an approval given on an earlier commit to the new head: it shows as unchosen and Submit posts nothing until approved again", async () => {
+        draftState.verdict = "approve";
+        draftState.commitId = "b".repeat(40);
+        submit.mockClear();
+
+        try {
+            render(
+                <ReviewPanel
+                    address={{ number: 7, repository: "octo/hello" }}
+                    baseBranch="main"
+                    baseSha="base1"
+                    capabilities={{ groups: [] } as never}
+                    headSha={HEAD_SHA}
+                    hostLabel="GitHub"
+                    requestNoun="pull request"
+                />,
+            );
+
+            expect((screen.getByRole("radio", { name: "Approve" }) as HTMLInputElement).getAttribute("aria-checked")).not.toBe("true");
+            expect(screen.getByRole("note").textContent).toContain("earlier version of this change");
+
+            fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+
+            const notices = await screen.findAllByText(CHOOSE_APPROVE_AGAIN);
+
+            expect(notices.length).toBeGreaterThan(1);
+            expect(submit).not.toHaveBeenCalled();
+        } finally {
+            draftState.verdict = "comment";
+            draftState.commitId = "a".repeat(40);
+        }
     });
 
     it("posts nothing when the verdict could not be stored", async () => {

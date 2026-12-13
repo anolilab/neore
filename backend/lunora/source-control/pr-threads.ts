@@ -31,6 +31,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { DEVELOP_DRIVER } from "./develop-driver";
 import { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./drivers/github";
 import { requireComparison } from "./files-read";
+import { HostApiError } from "./origin-fetch";
 import { readFromHost } from "./read-host";
 import { parsePullRequestReference } from "./pr-reference";
 import { isSearchEligible } from "../agent/thread-search-plan";
@@ -331,6 +332,15 @@ const callerRestrictsFullBy = async (
  * it: the host is asked for the current one, and a pull request retargeted or pushed meanwhile is refused (a conflict) before
  * any thread or link is written, so the link never records a base the pull request has left.
  */
+const HELD_FAILURE_CODE = {
+    forbidden: "FORBIDDEN",
+    host_error: "INTERNAL",
+    needs_reconnect: "FORBIDDEN",
+    not_connected: "FORBIDDEN",
+    not_found: "NOT_FOUND",
+    rate_limited: "TOO_MANY_REQUESTS",
+} as const;
+
 export const startWorkOnPullRequest = authAction
     .use(rateLimit("chat/create"))
     .input({
@@ -351,14 +361,30 @@ export const startWorkOnPullRequest = authAction
 
         const token = await resolveGithubToken(ctx, ctx.user.userId);
         const held = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
-            await requireComparison(DEVELOP_DRIVER, request, address, args.expected);
+            try {
+                await requireComparison(DEVELOP_DRIVER, request, address, args.expected);
+            } catch (error) {
+                // The one refusal that means the pull request moved (409): any other failure is the host's own answer, kept as it is.
+                if (error instanceof HostApiError && error.status === 409) {
+                    return { moved: true };
+                }
 
-            return {};
+                throw error;
+            }
+
+            return { moved: false };
         });
 
         ctx.log.event("source_control.start_work_on_pull_request_checked", { held: held.status });
 
+        // A read the host refused says why (access, sign-in, rate limit): the page words it, so it is not reported as a moved pull request.
         if (held.status !== "ok") {
+            throw new LunoraError(HELD_FAILURE_CODE[held.status], "The host did not answer the check of this pull request", {
+                data: { code: `host_${held.status}` },
+            });
+        }
+
+        if (held.moved) {
             throw new LunoraError("CONFLICT", "The pull request changed since it was shown. Refresh and try again.");
         }
 

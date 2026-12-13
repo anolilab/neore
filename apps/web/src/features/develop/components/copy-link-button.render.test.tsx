@@ -67,22 +67,6 @@ const Control = ({ name }: { name: string }) => {
     );
 };
 
-/** One copy control whose lines can stop being offered, as a diff's do when a refresh leaves its patch stale. */
-const Gated = ({ available }: { available: boolean }) => {
-    const { copy } = useCopyLink("scope", available);
-
-    return (
-        <button
-            onClick={() => {
-                copy("gated");
-            }}
-            type="button"
-        >
-            gated
-        </button>
-    );
-};
-
 /** The browser's `ClipboardItem`, which holds the promised text of one write. */
 class FakeClipboardItem {
     data: Record<string, Promise<Blob>>;
@@ -154,29 +138,25 @@ afterEach(() => {
 });
 
 describe("useCopyLink", () => {
-    it("leaves the newest link on the clipboard when the older write is the last to settle: the newer one is written after it", async () => {
+    it("starts a second copy's write inside its own click when the first is still pending and the browser cannot take a promised text", async () => {
         const first = deferred();
-        let clipboard = "";
         const writeText = vi
             .fn<(text: string) => Promise<void>>()
-            .mockImplementationOnce(async (text) => {
+            .mockImplementationOnce(async () => {
                 await first.promise;
-                clipboard = text;
             })
-            .mockImplementationOnce(async (text) => {
-                clipboard = text;
-            });
+            .mockResolvedValue(undefined);
 
+        vi.stubGlobal("ClipboardItem", undefined);
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
         render(<Harness />);
 
         fireEvent.click(screen.getByRole("button", { name: "a" }));
         fireEvent.click(screen.getByRole("button", { name: "b" }));
 
-        // The idle clipboard was written inside the first click; the second copy waits for that write instead of racing it.
-        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["line-a"]);
+        // Both writes were asked for inside their own clicks, while each click's permission was active: the second does not wait for the first.
+        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["line-a", "line-b"]);
 
-        // The earlier write settles last of all that were asked for: it is not reported, and the newer link is written after it.
         await act(async () => {
             first.resolve();
 
@@ -186,8 +166,6 @@ describe("useCopyLink", () => {
         });
         await passFrames();
 
-        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["line-a", "line-b"]);
-        expect(clipboard).toBe("line-b");
         expect(screen.getByRole("status").textContent).toBe("line-b");
     });
 
@@ -231,8 +209,8 @@ describe("useCopyLink", () => {
             fireEvent.click(screen.getByRole("button", { name }));
         }
 
-        // The first write started inside its click; of the two that waited for it, only the newest is written.
-        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["one"]);
+        // Each write started inside its own click.
+        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["one", "two", "three"]);
 
         await act(async () => {
             first.resolve();
@@ -243,7 +221,6 @@ describe("useCopyLink", () => {
         });
         await passFrames();
 
-        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["one", "three"]);
         expect(screen.getByLabelText("one").textContent).toBe("none");
         expect(screen.getByLabelText("two").textContent).toBe("none");
         expect(screen.getByLabelText("three").textContent).toBe("three");
@@ -314,69 +291,6 @@ describe("useCopyLink", () => {
 
         expect(screen.getByLabelText("one").textContent).toBe("none");
         expect(screen.getByLabelText("two").textContent).toBe("two");
-    });
-
-    it("does not write a copy that was waiting for the clipboard when its view goes", async () => {
-        const first = deferred();
-        const writeText = vi
-            .fn<(text: string) => Promise<void>>()
-            .mockImplementationOnce(async () => {
-                await first.promise;
-            })
-            .mockResolvedValue(undefined);
-
-        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-
-        const { unmount } = render(<Harness />);
-        const { unmount: leaveOther } = render(<Control name="other" />);
-
-        fireEvent.click(screen.getByRole("button", { name: "other" }));
-        fireEvent.click(screen.getByRole("button", { name: "a" }));
-
-        // The second copy waits for the first write; its view is removed before that write ends.
-        unmount();
-
-        await act(async () => {
-            first.resolve();
-
-            for (let tick = 0; tick < 10; tick += 1) {
-                await Promise.resolve();
-            }
-        });
-
-        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["other"]);
-        leaveOther();
-    });
-
-    it("does not write a copy that was waiting for the clipboard when the lines stop being offered (a refresh left the patch stale)", async () => {
-        const first = deferred();
-        const writeText = vi
-            .fn<(text: string) => Promise<void>>()
-            .mockImplementationOnce(async () => {
-                await first.promise;
-            })
-            .mockResolvedValue(undefined);
-
-        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-
-        const view = render(<Gated available />);
-        const { unmount: leaveOther } = render(<Control name="other" />);
-
-        fireEvent.click(screen.getByRole("button", { name: "other" }));
-        fireEvent.click(screen.getByRole("button", { name: "gated" }));
-        view.rerender(<Gated available={false} />);
-
-        await act(async () => {
-            first.resolve();
-
-            for (let tick = 0; tick < 10; tick += 1) {
-                await Promise.resolve();
-            }
-        });
-
-        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["other"]);
-        leaveOther();
-        view.unmount();
     });
 
     it("starts the second copy's write inside its own click while the first is still pending, and still leaves the newest link on the clipboard", async () => {

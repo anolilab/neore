@@ -155,6 +155,20 @@ describe("PullRequestActionsPanel edit dialog", () => {
         expect(edit).not.toHaveBeenCalled();
     });
 
+    it("sends the text a changed field started from, and keeps the typed title when the host reports it changed since", async () => {
+        renderPanel();
+
+        await typeNewTitle();
+        edit.mockResolvedValueOnce({ status: "changed" });
+        pressButton(screen.getByRole("button", { name: "Save" }));
+
+        await waitFor(() => {
+            expect(edit).toHaveBeenCalledWith({ original: { title: "Old title" }, title: "New title" });
+        });
+        expect(await screen.findByText(CHANGED_ON_HOST)).toBeTruthy();
+        expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("New title");
+    });
+
     it("says inside the dialog why Save waits, and describes Save by that line", async () => {
         const view = renderPanel();
 
@@ -195,7 +209,7 @@ describe("PullRequestActionsPanel edit dialog", () => {
         pressButton(screen.getByRole("button", { name: "Save" }));
 
         await waitFor(() => {
-            expect(edit).toHaveBeenCalledWith({ title: "New title" });
+            expect(edit).toHaveBeenCalledWith(expect.objectContaining({ title: "New title" }));
         });
     });
 
@@ -268,7 +282,7 @@ describe("PullRequestActionsPanel edit dialog", () => {
         pressButton(screen.getByRole("button", { name: "Save" }));
 
         await waitFor(() => {
-            expect(edit).toHaveBeenCalledWith({ body: "My description" });
+            expect(edit).toHaveBeenCalledWith(expect.objectContaining({ body: "My description" }));
         });
     });
 
@@ -290,7 +304,7 @@ describe("PullRequestActionsPanel edit dialog", () => {
         pressButton(screen.getByRole("button", { name: "Save" }));
 
         await waitFor(() => {
-            expect(edit).toHaveBeenCalledWith({ title: "New title" });
+            expect(edit).toHaveBeenCalledWith(expect.objectContaining({ title: "New title" }));
         });
     });
 
@@ -320,7 +334,7 @@ describe("PullRequestActionsPanel edit dialog", () => {
         await waitFor(() => {
             expect(edit).toHaveBeenCalledTimes(1);
         });
-        expect(edit).toHaveBeenCalledWith({ title: "New title" });
+        expect(edit).toHaveBeenCalledWith(expect.objectContaining({ title: "New title" }));
         expect(await screen.findByText("Saved the title on GitHub. The description was not saved.")).toBeTruthy();
         expect(screen.queryByText("Saved on GitHub.")).toBeNull();
     });
@@ -352,7 +366,7 @@ describe("PullRequestActionsPanel edit dialog", () => {
         pressButton(screen.getByRole("button", { name: "Save" }));
 
         expect(await screen.findByText(UNSENT_NOTE)).toBeTruthy();
-        expect(edit).toHaveBeenCalledWith({ title: "New title" });
+        expect(edit).toHaveBeenCalledWith(expect.objectContaining({ title: "New title" }));
         expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("My description");
 
         // The title is saved: a second Save has nothing to write and does not send it again.
@@ -379,7 +393,7 @@ describe("PullRequestActionsPanel edit dialog", () => {
         pressButton(screen.getByRole("button", { name: "Save" }));
 
         expect(await screen.findByText(UNSENT_NOTE)).toBeTruthy();
-        expect(edit).toHaveBeenCalledWith({ title: "New title" });
+        expect(edit).toHaveBeenCalledWith(expect.objectContaining({ title: "New title" }));
         expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("My description");
         expect(screen.getByText("Not confirmed")).toBeTruthy();
         // The warning about the title is in the dialog itself, beside the unsent-description notice: the panel behind it is covered while it stays open.
@@ -431,7 +445,7 @@ describe("PullRequestActionsPanel edit dialog", () => {
         pressButton(screen.getByRole("button", { name: "Save" }));
 
         await waitFor(() => {
-            expect(edit).toHaveBeenCalledWith({ title: "Final title" });
+            expect(edit).toHaveBeenCalledWith(expect.objectContaining({ title: "Final title" }));
         });
         expect(edit).toHaveBeenCalledTimes(1);
     });
@@ -487,7 +501,7 @@ describe("PullRequestActionsPanel edit dialog", () => {
             pressButton(screen.getByRole("button", { name: "Save" }));
 
             await waitFor(() => {
-                expect(edit).toHaveBeenCalledWith({ body: "My description", title: "New title" });
+                expect(edit).toHaveBeenCalledWith(expect.objectContaining({ body: "My description", title: "New title" }));
             });
         });
     });
@@ -504,7 +518,7 @@ describe("PullRequestActionsPanel edit dialog", () => {
         pressButton(screen.getByRole("button", { name: "Save" }));
 
         await waitFor(() => {
-            expect(edit).toHaveBeenCalledWith({ title: "New title" });
+            expect(edit).toHaveBeenCalledWith(expect.objectContaining({ title: "New title" }));
         });
     });
 
@@ -525,7 +539,7 @@ describe("PullRequestActionsPanel edit dialog", () => {
         pressButton(screen.getByRole("button", { name: "Save" }));
 
         await waitFor(() => {
-            expect(edit).toHaveBeenCalledWith({ title: "New title" });
+            expect(edit).toHaveBeenCalledWith(expect.objectContaining({ title: "New title" }));
         });
     });
 
@@ -615,7 +629,7 @@ describe("PullRequestActionsPanel late answers", () => {
         await typeNewTitle();
         pressButton(screen.getByRole("button", { name: "Save" }));
         await waitFor(() => {
-            expect(edit).toHaveBeenCalledWith({ title: "New title" });
+            expect(edit).toHaveBeenCalledWith(expect.objectContaining({ title: "New title" }));
         });
         // Text typed while the save waits is a newer draft than the one it sent.
         typeInto(screen.getByLabelText("Title"), "Newer title");
@@ -645,7 +659,7 @@ describe("PullRequestActionsPanel cut-short description", () => {
         await waitFor(() => {
             expect(edit).toHaveBeenCalledTimes(1);
         });
-        expect(edit).toHaveBeenCalledWith({ title: "New title" });
+        expect(edit).toHaveBeenCalledWith(expect.objectContaining({ title: "New title" }));
     });
 });
 
@@ -661,7 +675,7 @@ describe("PullRequestActionsPanel description comparison", () => {
         await waitFor(() => {
             expect(edit).toHaveBeenCalledTimes(1);
         });
-        expect(edit).toHaveBeenCalledWith({ title: "New title" });
+        expect(edit).toHaveBeenCalledWith(expect.objectContaining({ title: "New title" }));
     });
 });
 
@@ -746,7 +760,7 @@ describe("PullRequestActionsPanel title comparison", () => {
         await waitFor(() => {
             expect(edit).toHaveBeenCalledTimes(1);
         });
-        expect(edit).toHaveBeenCalledWith({ body: "New description" });
+        expect(edit).toHaveBeenCalledWith(expect.objectContaining({ body: "New description" }));
     });
 
     it("sends nothing when only a space was added to the title", async () => {

@@ -252,6 +252,22 @@ describe("PullRequestView: the text in progress in the Files tab", () => {
         expect(draft.value).toBe("unsaved text");
     });
 
+    it("says a retry is running while the header is read again, so the notice that stays on screen is not taken for the old failure", () => {
+        pull.current = { data: { detail, leftOut: [], status: "ok" }, isError: true, isFetching: true, refetch: vi.fn() };
+
+        render(
+            <PullRequestView
+                host={{ capabilities: {}, label: "GitHub", limits: { commits: 250, files: 3000, reviewers: 15 }, requestNoun: "pull request" } as never}
+                number={7}
+                onTabChange={() => {}}
+                repository="octo/hello"
+                tab="files"
+            />,
+        );
+
+        expect(screen.getByText("Retrying…").getAttribute("aria-live")).toBe("polite");
+    });
+
     it("moves focus to the header when a successful refresh takes the focused Try again button away, and leaves it where the reader put it", () => {
         const refetch = vi.fn();
         const element = () => (

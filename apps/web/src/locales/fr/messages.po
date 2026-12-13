@@ -30288,6 +30288,7 @@ msgstr "Réessayer avec une note"
 msgid "Retrying now"
 msgstr "Nouvelle tentative en cours"
 
+#: src/features/develop/components/pull-request-view.tsx
 #: src/features/home/components/home-page.tsx
 msgid "Retrying…"
 msgstr "Nouvelle tentative…"
@@ -42215,10 +42216,6 @@ msgstr "Vous vous êtes connecté avec"
 msgid "You were signed in to another account when you confirmed this review. Nothing was posted."
 msgstr "Vous étiez connecté à un autre compte lorsque vous avez confirmé cette revue. Rien n'a été publié."
 
-#: src/features/develop/components/review-panel.tsx
-msgid "Your connection ended before this review was posted. Nothing was posted."
-msgstr "Votre connexion s'est terminée avant la publication de cette revue. Rien n'a été publié."
-
 #: src/features/auth/components/team/leave-team-dialog.tsx
 msgid "You will need to be added back by a team manager."
 msgstr "Un responsable d’équipe devra vous ajouter à nouveau."
@@ -42329,6 +42326,10 @@ msgstr "Votre réponse :"
 msgid "Your API key has been created successfully. Make sure to copy it now as you won't be able to see it again."
 msgstr "Votre clé API a été créée avec succès. Copiez-la dès maintenant, car vous ne pourrez plus la voir."
 
+#: src/features/develop/components/review-panel.tsx
+msgid "Your approval was given on an earlier version of this change. Choose Approve again to approve the new version."
+msgstr "Votre approbation a été donnée sur une version antérieure de cette modification. Choisissez à nouveau Approuver pour approuver la nouvelle version."
+
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Your Azure OpenAI resource: endpoint, API version and deployment names."
 msgstr "Votre ressource Azure OpenAI : point de terminaison, version de l'API et noms de déploiement."
@@ -42430,6 +42431,10 @@ msgstr "Vos ordinateurs n’ont pas pu être chargés."
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Your connected accounts could not be loaded."
 msgstr ""
+
+#: src/features/develop/components/review-panel.tsx
+msgid "Your connection ended before this review was posted. Nothing was posted."
+msgstr "Votre connexion s'est terminée avant la publication de cette revue. Rien n'a été publié."
 
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Your connectors and MCP tools set to \"Auto\""

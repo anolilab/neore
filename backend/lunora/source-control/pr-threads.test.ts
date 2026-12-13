@@ -14,6 +14,7 @@ import { deleteAllForThreadIdAsync } from "../agent/threads";
 import { insertThread } from "../agent/table-writes";
 
 import schema from "../schema";
+import { HostApiError } from "./origin-fetch";
 import { DEVELOP_DRIVER } from "./develop-driver";
 import { GITHUB_WEB_ORIGIN } from "./drivers/github";
 import { getForThread, listForPullRequest, recordOpenedPullRequest, startWorkOnPullRequest } from "./pr-threads";
@@ -185,6 +186,13 @@ describe("starting work on a pull request", () => {
         expect(await links()).toHaveLength(0);
         expect(await harness.run(async (ctx: any) => await ctx.db.query("threads").collect())).toHaveLength(0);
         expect(await harness.run(async (ctx: any) => await ctx.db.query("messages").collect())).toHaveLength(0);
+    });
+
+    it("names a refused host read as that, not as a pull request that moved", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockRejectedValue(new HostApiError("no access", 403));
+
+        await expect(start(A)).rejects.toMatchObject({ data: { code: "host_forbidden" } });
+        expect(await links()).toHaveLength(0);
     });
 
     it("refuses a start that names no base commit", async () => {
