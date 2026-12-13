@@ -18,11 +18,10 @@ describe("retired model ids at the gateway", () => {
 
         expect(GATEWAY_MODEL_CATALOG.filter((row) => retired.has(row.id))).toHaveLength(0);
         expect(GATEWAY_MODELS.filter((candidate) => retired.has(candidate.modelId))).toHaveLength(0);
-        expect(
-            MODEL_MAP.keys()
-                .filter((id) => retired.has(id))
-                .toArray(),
-        ).toHaveLength(0);
+
+        for (const id of MODEL_MAP.keys()) {
+            expect(retired.has(id), id).toBe(false);
+        }
 
         for (const pool of Object.values(TIER_MODEL_POOLS)) {
             expect(pool.filter((id) => retired.has(id))).toHaveLength(0);
