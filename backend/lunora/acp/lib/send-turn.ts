@@ -6,7 +6,7 @@ import { addMessagesHandler } from "../../agent/messages";
 import { appWrittenTextPart } from "../../chat/lib/attached-text";
 import { createHostStream } from "../../chat/streaming/persistent/host";
 import { createAcpCall, type AcpCallResult } from "../../devices/lib/acp-call";
-import type { DeviceTaintSource } from "../../devices/lib/taint";
+import { type DeviceTaintSource, mergeTaint } from "../../devices/lib/taint";
 import { touchSession } from "./sessions";
 
 /**
@@ -35,14 +35,15 @@ export const queueHostTurn = async (
 ): Promise<{ error: Extract<AcpCallResult, { error: string }>["error"] } | { messageId: string; streamId: Id<"persistentStreams">; turnId: string }> => {
     const { appWritten, handoff, session, taintedBy, text, threadId, userId } = args;
     const turnId = crypto.randomUUID();
+    // What the agent took over from another thread, or was sent with an earlier turn, is in its context for as long as the session lasts.
+    const sessionTaint = mergeTaint(session.taintedBy, taintedBy);
     const call = await createAcpCall(
         ctx,
         {
             deviceId: session.deviceId,
             input: { sessionId: session.hostSessionId, text: handoff ? `${handoff}\n\n${text}` : text, turnId },
             kind: "acp_send",
-            // What the agent took over from another thread is in its context for as long as the session lasts.
-            taintedBy: [...(session.taintedBy ?? []), ...(taintedBy ?? [])],
+            taintedBy: sessionTaint,
             threadId,
             userId,
         },
@@ -51,6 +52,12 @@ export const queueHostTurn = async (
 
     if ("error" in call) {
         return { error: call.error };
+    }
+
+    // The session keeps it from here on (the computer does too, and refuses to let another device allow its requests): a later turn that
+    // carries no taint of its own is still sent under it, and the web is not offered an allow for it.
+    if (sessionTaint.length > (session.taintedBy?.length ?? 0)) {
+        await ctx.db.patch("acpSessions", session._id, { taintedBy: sessionTaint });
     }
 
     const { messages } = await addMessagesHandler(ctx, {

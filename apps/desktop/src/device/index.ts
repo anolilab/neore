@@ -633,6 +633,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 return "accepted";
             }
+            case "permissionDecline": {
+                core.acpPermissionDeclineRemote(command.sessionId, command.requestId);
+
+                return "accepted";
+            }
             case "send": {
                 // Sent now, or held until the session opens (`acp/early-sends.ts`).
                 return (server?.early ?? requireEarly()).submit(command, call);
@@ -961,7 +966,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     // accepted with (`acp/commands.ts#outcomeOf`).
                     await Promise.all([
                         view.acpContext === true ? undefined : state.early?.withdrawContext(CONTEXT_SWITCHED_OFF),
-                        ...view.hosts.map(async (server) => (server.acpContext === true ? undefined : await state.servers?.withdrawContext(server.deviceId, CONTEXT_SWITCHED_OFF))),
+                        ...view.hosts.map(async (server) =>
+                            server.acpContext === true ? undefined : await state.servers?.withdrawContext(server.deviceId, CONTEXT_SWITCHED_OFF),
+                        ),
                     ]);
                     await state.commands?.settleRevocations();
                 } finally {
@@ -993,9 +1000,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 await state.commands?.verifyLog();
                 await state.commands?.settleRevocations();
             } catch (error) {
-                throw new Error(`guidance stays off until the command log has been recovered and a message that was withdrawn is removed from it: ${(error as Error).message}`, {
-                    cause: error,
-                });
+                throw new Error(
+                    `guidance stays off until the command log has been recovered and a message that was withdrawn is removed from it: ${(error as Error).message}`,
+                    {
+                        cause: error,
+                    },
+                );
             }
 
             return await apply();

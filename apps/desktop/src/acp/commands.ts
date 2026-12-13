@@ -48,6 +48,7 @@ export type AcpCommand =
     | { directory: string; folderId: string; folderLabel: string; folderPath: string; kind: "clone"; url: string }
     | { folderId: string; folderLabel: string; folderPath: string; kind: "commit"; message: string; paths: string[] }
     | { kind: "permissionAnswer"; optionId: string; requestId: string; sessionId: string }
+    | { kind: "permissionDecline"; requestId: string; sessionId: string }
     | { context?: string; kind: "send"; sessionId: string; text: string; turnId: string }
     | { kind: "setConfig"; optionId?: string; sessionId: string; valueId: string }
     | {
@@ -220,7 +221,7 @@ const appliedOf = (prepared: Prepared, envelope: string): AppliedCall => {
         callId: prepared.callId,
         ...(prepared.server != null && prepared.deviceId !== undefined && { deviceId: prepared.deviceId, server: prepared.server }),
         expiresAt: prepared.expiresAt,
-        ...prepared.guidanceEpoch !== undefined && { guidanceEpoch: prepared.guidanceEpoch },
+        ...(prepared.guidanceEpoch !== undefined && { guidanceEpoch: prepared.guidanceEpoch }),
         threadId: threadOf(envelope),
     };
 };
@@ -431,10 +432,10 @@ export class HostCommands {
         // the receipt says it was cut off until `act` has the answer, and a redelivery is refused with that.
         const receipt: Receipt = {
             expiresAt: call.expiresAt,
-            ...isReplayable(command) && { held: signed },
-            ...command.kind === "setConfig" && { refusal: INTERRUPTED },
-            ...command.kind === "clone" && { refusal: CLONE_INTERRUPTED },
-            ...command.kind === "commit" && { refusal: COMMIT_INTERRUPTED },
+            ...(isReplayable(command) && { held: signed }),
+            ...(command.kind === "setConfig" && { refusal: INTERRUPTED }),
+            ...(command.kind === "clone" && { refusal: CLONE_INTERRUPTED }),
+            ...(command.kind === "commit" && { refusal: COMMIT_INTERRUPTED }),
         };
 
         this.receipts.set(callId, receipt);

@@ -3219,6 +3219,12 @@
             }
           }
         },
+        "restored": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "status": {
           "kind": "union",
           "nullable": false,

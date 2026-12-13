@@ -161,18 +161,18 @@ export interface Prompt {
         | { host: string; kind: "hostKeyChanged"; pinned: string[]; port: number; presented: string[] }
         | { host: string; kind: "passphrase"; prompt: string }
         | {
-            allowAlways: boolean;
-            detail: string;
-            /** The server the call runs on; absent for this computer. */
-            host?: string;
-            input: string;
-            kind: "call";
-            sandbox: { confined: boolean; note: string } | null;
-            taintedBy: string[];
-            threadTitle: string;
-            tool: string;
-            toolKind: string;
-        };
+              allowAlways: boolean;
+              detail: string;
+              /** The server the call runs on; absent for this computer. */
+              host?: string;
+              input: string;
+              kind: "call";
+              sandbox: { confined: boolean; note: string } | null;
+              taintedBy: string[];
+              threadTitle: string;
+              tool: string;
+              toolKind: string;
+          };
     expiresAt: number;
     id: number;
 }
@@ -225,14 +225,14 @@ export interface SettingsView {
 }
 
 /** What the engine emits, parsed from the addon's JSON event strings. */
-export type CoreEvent
-    = | { agent: string; tool: string; type: "acpPermission" }
-        | { callId: string; deviceId: string; payload: string; signature: string; type: "progress" }
-        | { prompt: Prompt; type: "prompt" }
-        | { type: "acpPermissionsChanged" }
-        | { code: number | null; error: string | null; handle: number; signal: number | null; type: "hostAgentEnded" }
-        | { data: string; handle: number; stream: "stderr" | "stdout"; type: "hostAgent" }
-        | { type: "changed" };
+export type CoreEvent =
+    | { agent: string; tool: string; type: "acpPermission" }
+    | { callId: string; deviceId: string; payload: string; signature: string; type: "progress" }
+    | { prompt: Prompt; type: "prompt" }
+    | { type: "acpPermissionsChanged" }
+    | { code: number | null; error: string | null; handle: number; signal: number | null; type: "hostAgentEnded" }
+    | { data: string; handle: number; stream: "stderr" | "stdout"; type: "hostAgent" }
+    | { type: "changed" };
 
 /** The surface of the native `DeviceCore` class. */
 export interface DeviceCore {
@@ -251,6 +251,7 @@ export interface DeviceCore {
     acpPermissionAsk: (request: string) => Promise<string>;
     acpPermissionCancelSession: (sessionId: string) => void;
     acpPermissionDecline: (id: number) => void;
+    acpPermissionDeclineRemote: (sessionId: string, requestId: string) => void;
     acpPermissions: () => string;
     /** A relayed coding-agent command, checked but not acted on (`acp/commands.ts`). */
     acpPrepare: (envelope: string, signature: string) => string;

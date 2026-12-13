@@ -230,6 +230,9 @@ export const schema = defineSchema({
         nativeSessionId: v.optional(v.string()),
         // How the agent answered the last change of one of its options made from the app (`acp_set_config`). Unset until one was made.
         optionResult: v.optional(vAcpOptionResult),
+        // The session was opened from an agent session saved earlier or forked from one (`acp_start` with a saved or forked id): the
+        // computer cannot know what that context holds, so it allows the session's requests only in its own window. Unset: a fresh one.
+        restored: v.optional(v.boolean()),
         status: vAcpSessionStatus,
         // The untrusted content the agent was handed when it took over (`agent/thread-summary-taint.ts`), signed onto every
         // prompt it is sent. Unset: it was handed none.

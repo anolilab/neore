@@ -1002,6 +1002,19 @@ impl DeviceCore {
             .map_err(Error::from_reason)
     }
 
+    /// Says no to the coding-agent request the backend named, as the device window's "no" does: the agent's reject-once
+    /// option, or a cancel when it offered none. Throws `already_answered` when it is no longer waiting.
+    #[napi]
+    pub fn acp_permission_decline_remote(
+        &self,
+        session_id: String,
+        request_id: String,
+    ) -> Result<()> {
+        self.state
+            .acp_permission_decline_remote(&session_id, &request_id)
+            .map_err(Error::from_reason)
+    }
+
     /// Starts a coding agent's terminal, which the person allowed (`terminal/create`; a `TerminalRequest`, JSON), in the
     /// shell sandbox. Resolves its handle at once; the command runs on. Rejects, with nothing started, for an agent not
     /// approved for the folder, a working folder outside it, too many terminals, or a computer with no sandbox.
