@@ -35,13 +35,19 @@ export const agentSwitchRowContent = (
 
 /**
  * The string that tells agents apart where a map or a comparison needs one: a model's id, or the host triple.
- * A model keeps its bare id, so callers that hold only a model id compare against it directly. A model Cloudflare removed
- * keeps the id of the model that now runs it, so naming that model again is not a switch.
+ * A model keeps its bare id, so callers that hold only a model id compare against it directly. The key is exact: the
+ * handoff context of an earlier departure is stored under it, and two removed models that now run the same model must
+ * not overwrite each other's. Whether a pick is a switch at all is {@link sameAgent}.
  */
 export const agentKeyOf = (agent: SwitchAgentRef): string =>
-    agent.kind === "model" ? resolveRetiredModelId(agent.model) : `host:${JSON.stringify([agent.hostId, agent.agentKey, agent.folderId])}`;
+    agent.kind === "model" ? agent.model : `host:${JSON.stringify([agent.hostId, agent.agentKey, agent.folderId])}`;
 
-export const sameAgent = (a: SwitchAgentRef, b: SwitchAgentRef): boolean => agentKeyOf(a) === agentKeyOf(b);
+/**
+ * Whether naming `b` on a thread that runs `a` is no switch. A model Cloudflare removed is the same agent as the model
+ * that now runs it, so naming that model again writes no divider.
+ */
+export const sameAgent = (a: SwitchAgentRef, b: SwitchAgentRef): boolean =>
+    a.kind === "model" && b.kind === "model" ? resolveRetiredModelId(a.model) === resolveRetiredModelId(b.model) : agentKeyOf(a) === agentKeyOf(b);
 
 /** The newest switch among `rows` (newest first, as a path walk returns them), if any. */
 export const lastAgentSwitch = (rows: ReadonlyArray<{ providerMetadata?: unknown }>): AgentSwitchPart | undefined =>

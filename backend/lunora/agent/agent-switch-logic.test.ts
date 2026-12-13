@@ -79,7 +79,13 @@ describe("a model Cloudflare removed", () => {
 
         expect(sameAgent(saved, shown)).toBe(true);
         expect(sameAgent(shown, saved)).toBe(true);
-        expect(agentKeyOf(saved)).toBe("cf-qwen3.8-27b");
+        expect(sameAgent(saved, { kind: "model", model: "cf-nemotron-3-120b" })).toBe(true);
         expect(sameAgent(saved, { kind: "model", model: "cf-gpt-oss-120b" })).toBe(false);
+    });
+
+    it("keeps its own key, so the handoff context saved at one removed model's departure is not another's", () => {
+        expect(agentKeyOf({ kind: "model", model: "cf-kimi-k2.5" })).toBe("cf-kimi-k2.5");
+        expect(agentKeyOf({ kind: "model", model: "cf-nemotron-3-120b" })).toBe("cf-nemotron-3-120b");
+        expect(agentKeyOf({ kind: "model", model: "cf-qwen3.8-27b" })).not.toBe(agentKeyOf({ kind: "model", model: "cf-kimi-k2.5" }));
     });
 });
