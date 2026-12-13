@@ -12,7 +12,7 @@ import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { requireCapability } from "./capability-gate";
 import { DEVELOP_DRIVER } from "./develop-driver";
-import { requireComparison } from "./files-read";
+import { requireComparison, requireSameComparison } from "./files-read";
 import { DESCRIPTION_CHANGED_REASON } from "./drivers/github";
 import { HostApiError } from "./origin-fetch";
 import { vWriteFailed } from "./validators";
@@ -100,15 +100,20 @@ export const editPullRequest = authAction
 
             // The comparison and the text the editor started from, read and checked together: true when the pull request has since moved on to a changed field.
             const checkNow = async (): Promise<{ body: string | undefined; changed: boolean }> => {
-                if (args.expected !== undefined) {
-                    await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
-                }
-
                 if (args.original === undefined) {
+                    if (args.expected !== undefined) {
+                        await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
+                    }
+
                     return { body: undefined, changed: false };
                 }
 
                 const current = await DEVELOP_DRIVER.getPullRequest(request, args);
+
+                // The comparison is held to the very response the text is checked against, so a retarget between two separate reads cannot slip through.
+                if (args.expected !== undefined) {
+                    requireSameComparison({ baseBranch: current.baseBranch, baseSha: current.baseSha ?? "", headSha: current.headSha }, args.expected);
+                }
 
                 return {
                     // The driver reads the description once more before it writes: held to the text seen here, it refuses a description changed in between.

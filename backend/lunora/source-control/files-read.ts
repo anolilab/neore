@@ -17,19 +17,21 @@ export const sameComparison = (left: PullComparison, right: PullComparison): boo
  * a mark never lands on changes the reviewer has not seen. A comparison without a base commit (the driver reports a host that omits it
  * as an empty one) names no base revision to hold the write to, so two empty ones are not a match: that is refused too.
  */
+export const requireSameComparison = (current: PullComparison, expected: PullComparison): void => {
+    if (expected.baseSha === "" || current.baseSha === "" || !sameComparison(expected, current)) {
+        throw new HostApiError("The pull request changed since this diff was shown", 409, false, {
+            detail: "The pull request changed since this diff was shown. Refresh and try again.",
+        });
+    }
+};
+
 export const requireComparison = async (
     driver: Pick<HostDriver, "readComparison">,
     request: HostRequest,
     ref: PullRequestRef,
     expected: PullComparison,
 ): Promise<void> => {
-    const current = await driver.readComparison(request, ref);
-
-    if (expected.baseSha === "" || current.baseSha === "" || !sameComparison(expected, current)) {
-        throw new HostApiError("The pull request changed since this diff was shown", 409, false, {
-            detail: "The pull request changed since this diff was shown. Refresh and try again.",
-        });
-    }
+    requireSameComparison(await driver.readComparison(request, ref), expected);
 };
 
 /**

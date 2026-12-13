@@ -453,9 +453,9 @@ const responseOf = (queryClient: QueryClient, queryKey: ReadonlyArray<unknown>):
     return { count: query?.state.dataUpdateCount ?? 0, query };
 };
 
-type PullDenial = "forbidden" | "not_found" | "signed_out";
+type PullDenial = "forbidden" | "needs_reconnect" | "not_connected" | "not_found" | "signed_out";
 
-const isPullDenial = (failure: string): failure is PullDenial => ["forbidden", "not_found", "signed_out"].includes(failure);
+const isPullDenial = (failure: string): failure is PullDenial => ["forbidden", "needs_reconnect", "not_connected", "not_found", "signed_out"].includes(failure);
 
 /**
  * A denied read leaves nothing of the pull request's files or commits behind, whichever comparison they were read at: the eviction
@@ -553,7 +553,14 @@ export const pullDenialOf = (owner: string, count: number, query?: object, autho
         return undefined;
     }
 
-    return count <= denial.at || !authorized ? denial.status : undefined;
+    if (count <= denial.at || !authorized) {
+        return denial.status;
+    }
+
+    // A read that authorized the pull request after the denial ends it for good: a later rate limit or host error must not bring it back.
+    deniedPulls.delete(owner);
+
+    return undefined;
 };
 
 /** The grant the Develop reads were made under: it changes when a connector that backs Develop is disconnected. */

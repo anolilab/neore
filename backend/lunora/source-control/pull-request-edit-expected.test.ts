@@ -101,7 +101,7 @@ describe("an edit held to the comparison the editor saw", () => {
     });
 
     describe("held to the host's state again right before the mutation", () => {
-        const page = (title: string) => ({ body: "", bodyTruncated: false, title }) as never;
+        const page = (title: string, over: object = {}) => ({ ...seen, body: "", bodyTruncated: false, title, ...over }) as never;
 
         /** A driver whose node lookup is done: it runs the caller's last check, then (only if that passed) the mutation. */
         const driverWrites = () => {
@@ -125,18 +125,33 @@ describe("an edit held to the comparison the editor saw", () => {
         });
 
         it("is refused, and writes nothing, when the pull request was pushed after the first read", async () => {
-            vi.spyOn(DEVELOP_DRIVER, "readComparison")
-                .mockResolvedValueOnce(seen)
-                .mockResolvedValueOnce({ ...seen, headSha: "head2" });
-            vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue(page("Old"));
+            vi.spyOn(DEVELOP_DRIVER, "getPullRequest")
+                .mockResolvedValueOnce(page("Old"))
+                .mockResolvedValueOnce(page("Old", { headSha: "head2" }));
             const wrote = driverWrites();
 
             expect(await edit({ expected: seen, original: { title: "Old" } })).toMatchObject({ status: "rejected" });
             expect(wrote).not.toHaveBeenCalled();
         });
 
+        it("is refused with the conflict message, and writes nothing, when the same response that shows the text unchanged names a new base", async () => {
+            // No text change: only the base branch moved between the two reads. The comparison read apart from the text would have missed it.
+            const comparison = vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
+
+            vi.spyOn(DEVELOP_DRIVER, "getPullRequest")
+                .mockResolvedValueOnce(page("Old"))
+                .mockResolvedValueOnce(page("Old", { baseBranch: "release" }));
+            const wrote = driverWrites();
+
+            expect(await edit({ expected: seen, original: { title: "Old" } })).toMatchObject({
+                reason: "The pull request changed since this diff was shown. Refresh and try again.",
+                status: "rejected",
+            });
+            expect(comparison).not.toHaveBeenCalled();
+            expect(wrote).not.toHaveBeenCalled();
+        });
+
         it("writes when both reads agree", async () => {
-            vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(seen);
             vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue(page("Old"));
             const wrote = driverWrites();
 

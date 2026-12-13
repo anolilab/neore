@@ -1667,6 +1667,8 @@ describe("usePullRequestFiles", () => {
         it.each([
             ["forbidden", "forbidden"],
             ["not_found", "not_found"],
+            ["needs_reconnect", "needs_reconnect"],
+            ["not_connected", "not_connected"],
         ])("remembers a %s refusal against the pull request, so a passing failure of the refetch cannot bring its details back", async (status, remembered) => {
             getFiles.mockReset();
             getFiles.mockResolvedValueOnce({ readAs: "user", status });
@@ -1899,6 +1901,19 @@ describe("usePullRequestFiles", () => {
 
         expect(pullDenialOf(owner, 3, undefined, false)).toBe("forbidden");
         expect(pullDenialOf(owner, 3, undefined, true)).toBeUndefined();
+    });
+
+    it("does not bring a denial back after a successful read ended it, when a later refresh is rate limited or fails", async () => {
+        const { rememberPullDenial, pullDenialOf } = await import("./use-develop");
+        const owner = "account-d|octo/hello#7|0";
+
+        rememberPullDenial(owner, 2, "needs_reconnect");
+
+        // Access is back and a read answered: the denial ends.
+        expect(pullDenialOf(owner, 3, undefined, true)).toBeUndefined();
+        // A later refresh that does not authorize the read says nothing about access: the old denial stays gone.
+        expect(pullDenialOf(owner, 4, undefined, false)).toBeUndefined();
+        expect(pullDenialOf(owner, 3, undefined, false)).toBeUndefined();
     });
 
     it("moves the grant of the accounts another tab names, when this tab holds reads of theirs, and no other", async () => {
