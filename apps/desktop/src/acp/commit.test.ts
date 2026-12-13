@@ -15,6 +15,7 @@ import {
     DEFAULT_UNKNOWN,
     DETACHED,
     detailOf,
+    findPosixGit,
     findWindowsGit,
     HOOK_CHANGED_COMMIT,
     isApprovedFolder,
@@ -134,6 +135,20 @@ const withPush = (pushes: Pushes, code = 0): Git => async (args, options): Promi
 const request = (folderPath: string, overrides: Partial<CommitRequest> = {}): CommitRequest => {
     return { expiresAt: Date.now() + 120_000, folderPath, message: "fix: change a", paths: ["a.txt"], ...overrides };
 };
+
+describe(findPosixGit, () => {
+    const present = new Set(["./git", "/home/a/repo/git", "/usr/bin/git", "git"]);
+    const isExecutable = (candidate: string) => present.has(candidate);
+
+    it("finds git on the first absolute PATH entry that has one", () => {
+        expect(findPosixGit("/opt/none:/usr/bin:/home/a/repo", isExecutable)).toBe("/usr/bin/git");
+    });
+
+    it("never looks in a relative or an empty entry, so a file of the folder git starts in is not taken", () => {
+        expect(findPosixGit(":.:bin:", isExecutable)).toBeUndefined();
+        expect(findPosixGit(undefined, isExecutable)).toBeUndefined();
+    });
+});
 
 describe(findWindowsGit, () => {
     const present = new Set([String.raw`C:\Git\cmd\git.exe`, String.raw`D:\Repo\git.exe`, String.raw`relative\git.exe`]);

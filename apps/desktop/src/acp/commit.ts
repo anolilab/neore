@@ -15,7 +15,7 @@
  * branch to the address that was checked. Never a force, never tags.
  */
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { accessSync, constants, existsSync } from "node:fs";
 import { access, lstat, realpath } from "node:fs/promises";
 import path from "node:path";
 
@@ -152,6 +152,34 @@ export const findWindowsGit = (pathValue: string | undefined, isFile: (candidate
 };
 
 /**
+ * The `git` on a POSIX PATH, as an absolute path, or `undefined`. Only absolute entries are looked in: an empty or relative one means the
+ * folder git starts in, which is a repository's own.
+ */
+export const findPosixGit = (pathValue: string | undefined, isExecutable: (candidate: string) => boolean): string | undefined => {
+    const entries = (pathValue ?? "").split(":");
+
+    for (const entry of entries) {
+        const candidate = path.posix.isAbsolute(entry) ? path.posix.join(entry, "git") : "";
+
+        if (candidate !== "" && isExecutable(candidate)) {
+            return candidate;
+        }
+    }
+
+    return undefined;
+};
+
+const isExecutableFile = (candidate: string): boolean => {
+    try {
+        accessSync(candidate, constants.X_OK);
+
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+/**
  * The certificate and redirect settings again for the owner's address and for the repository's own: git prefers the most specific
  * setting that matches, so one of the person's for this repository would otherwise outrank the generic ones.
  */
@@ -161,8 +189,8 @@ const urlScopedFlags = (remote: string): string[] =>
 /** The real git, run with `execFile` (no shell): the arguments are fixed flags and values this file checked. */
 export const runGitCommand: Git = async (args, { cwd, env, signal, timeoutMs }) =>
     await new Promise<GitResult>((resolve, reject) => {
-        // `git` is the person's own, found on their PATH like the agents they run; on Windows by its absolute path, never by a bare name.
-        const program = process.platform === "win32" ? findWindowsGit(env.PATH ?? env.Path, existsSync) : "git";
+        // `git` is the person's own, found on their PATH like the agents they run, and run by its absolute path, never by a bare name.
+        const program = process.platform === "win32" ? findWindowsGit(env.PATH ?? env.Path, existsSync) : findPosixGit(env.PATH, isExecutableFile);
 
         if (program === undefined) {
             reject(new Error(GIT_MISSING));
