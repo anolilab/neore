@@ -165,46 +165,6 @@ describe("ModelPicker starting tab", () => {
         expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
     });
 
-    it("moves to Starred when the favorites arrive after the picker opened, until the person has chosen a tab", () => {
-        const view = render(starting([]));
-
-        expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
-
-        view.rerender(starting([gpt.id]));
-
-        expect(screen.getByText("GPT-5")).toBeTruthy();
-        expect(screen.queryByText("Kimi K2.5 (Workers AI)")).toBeNull();
-    });
-
-    it("keeps a search of All models when a favorite arrives after the person started typing", () => {
-        const view = render(starting([]));
-
-        fireEvent.change(screen.getByPlaceholderText("Search models..."), { target: { value: "Kimi" } });
-        view.rerender(starting([gpt.id]));
-
-        expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
-        expect(screen.queryByText("GPT-5")).toBeNull();
-    });
-
-    it("returns to All models when the starred models stop being listable before the person has acted", () => {
-        const view = render(starting([gpt.id]));
-
-        expect(screen.queryByText("Kimi K2.5 (Workers AI)")).toBeNull();
-
-        view.rerender(starting([gpt.id], [kimi]));
-
-        expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
-    });
-
-    it("stays on All when the person picked All before the favorites arrived", () => {
-        const view = render(starting([]));
-
-        fireEvent.click(screen.getByRole("button", { name: "All models" }));
-        view.rerender(starting([gpt.id]));
-
-        expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
-    });
-
     it("opens on All models when every saved star is gone from the catalog, so the list is not empty", () => {
         render(starting(["a/model-removed-from-the-catalog"]));
 

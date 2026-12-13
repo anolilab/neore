@@ -764,6 +764,9 @@ const ModelPicker: FC<ModelPickerProps> = ({
 
         return sourceModels.filter((model) => saved.has(model.id) && (defaultModeFilter === null || getModelMode(model) === defaultModeFilter)).length;
     }, [defaultModeFilter, favorites, sourceModels]);
+    // With nothing the Starred tab can list, it would open empty, and a search there only looks through stars. The tab is chosen once, as the picker opens:
+    // favorites load with the settings, before the picker can be opened, and a person who beat them is one click from Starred.
+    const [activeTab, setActiveTab] = useState<ModelPickerTab>(() => (defaultTab === "starred" && showableFavoriteCount === 0 ? "all" : defaultTab));
     const [selectionMode, setSelectionMode] = useState<ModelPickerSelectionMode>(() => ((initialModelIds?.length ?? 0) > 0 ? "parallel" : "single"));
     const [infoModelId, setInfoModelId] = useState<string | undefined>();
     const [modeFilter, setModeFilter] = useState<ModelModeFilter>(defaultModeFilter);
@@ -789,26 +792,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
     const [chosenProvider, setChosenProvider] = useState<string | null | undefined>(undefined);
     const selectedProvider = chosenProvider === undefined ? initialCreatorSlug(sourceModels, initialModelId) : chosenProvider;
 
-    // The opening tab follows what the Starred tab can list (so an empty Starred list is never the start, and a search there
-    // would not look through stars only), in both directions, while favorites, the catalog or the saved filters are still
-    // arriving. Searching, narrowing by type or creator, starring a model or picking a tab pins the tab as it is.
-    const followedTab: ModelPickerTab = showableFavoriteCount > 0 ? "starred" : "all";
-    const [pinnedTab, setPinnedTab] = useState<ModelPickerTab | undefined>(defaultTab === "starred" ? undefined : defaultTab);
-    const [followingTab, setFollowingTab] = useState<ModelPickerTab>(followedTab);
-    const hasNarrowedList = searchQuery.trim().length > 0 || modeFilter !== defaultModeFilter || chosenProvider !== undefined;
-
-    if (!hasNarrowedList && followingTab !== followedTab) {
-        setFollowingTab(followedTab);
-    }
-
-    const activeTab = pinnedTab ?? followingTab;
-    const toggleFavorite = useCallback(
-        (id: string, setFavorite: boolean) => {
-            setPinnedTab(activeTab);
-            onToggleFavorite?.(id, setFavorite);
-        },
-        [activeTab, onToggleFavorite],
-    );
+    const toggleFavorite = useCallback((id: string, setFavorite: boolean) => onToggleFavorite?.(id, setFavorite), [onToggleFavorite]);
 
     const handleModelSelect = useCallback(
         (modelId: string) => {
@@ -895,7 +879,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
     );
 
     const handleTabChange = useCallback((tab: ModelPickerTab) => {
-        setPinnedTab(tab);
+        setActiveTab(tab);
         // Starred shows no scope, so leaving it keeps the opening scope; a creator the user picked is cleared.
         setChosenProvider((current) => (current === undefined ? undefined : null));
         setSearchQuery("");
