@@ -617,7 +617,8 @@ const recordPushed = async (git: Git, record: { branch: string; cwd: string; env
 export const commitAndPush = async (request: CommitRequest, git: Git = runGitCommand, now: () => number = Date.now): Promise<CommitResult> => {
     const deadline = Math.min(request.expiresAt - SIGN_MARGIN_MS, now() + COMMIT_TIMEOUT_MS);
     // A partial clone would fetch a missing object from its remote while the checks run, before the push address was judged: none is fetched.
-    const env = { ...gitEnvironment(process.env), GIT_NO_LAZY_FETCH: "1" };
+    // On Windows the folder git runs in is searched for `git.exe` first, and the shared folder is a repository's own: this setting leaves it out.
+    const env = { ...gitEnvironment(process.env), GIT_NO_LAZY_FETCH: "1", NoDefaultCurrentDirectoryInExePath: "1" };
     const folder = await realpathOrEmpty(request.folderPath);
 
     // The approval holds the folder's canonical path: one that now resolves elsewhere (swapped for a link) is not the folder that was approved.

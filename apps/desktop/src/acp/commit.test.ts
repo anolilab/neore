@@ -18,6 +18,7 @@ import {
     HOOK_CHANGED_COMMIT,
     isApprovedFolder,
     LOCAL_COMMITS,
+    NO_HISTORY,
     NO_REMOTE,
     NOT_A_REPOSITORY,
     NOTHING_TO_COMMIT,
@@ -608,16 +609,19 @@ describe("what the repository can make the commit take", () => {
         folders.push(real);
         git(real, "init", "-q", "-b", "feature");
         git(real, "remote", "add", "origin", REMOTE);
+        git(real, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
         await writeFile(path.join(real, "a.txt"), "one\n");
 
-        await expect(commitAndPush(request(real), withPush({ calls: [] }))).rejects.not.toThrow(SETTINGS_REFUSED);
+        await expect(commitAndPush(request(real), withPush({ calls: [] }))).rejects.toThrow(NO_HISTORY);
     });
 
     it("fetches no missing object while it checks: every git step runs with lazy fetching off", async () => {
         const folder = await makeRepo();
         const seen: (string | undefined)[] = [];
+        const seenSearch = new Set<string | undefined>();
         const spy: Git = async (args, options) => {
             seen.push(options.env.GIT_NO_LAZY_FETCH);
+            seenSearch.add(options.env.NoDefaultCurrentDirectoryInExePath);
 
             return args.includes("push") ? { code: 0, stdout: "" } : await runGitCommand(args, options);
         };
@@ -627,6 +631,8 @@ describe("what the repository can make the commit take", () => {
 
         expect(seen.length).toBeGreaterThan(5);
         expect(new Set(seen)).toStrictEqual(new Set(["1"]));
+        expect(seenSearch.size).toBe(1);
+        expect(seenSearch.has("1")).toBe(true);
     });
 
     it("does not record a push to a fork's address as the upstream's branch", async () => {
