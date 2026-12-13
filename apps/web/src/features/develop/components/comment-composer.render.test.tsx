@@ -102,7 +102,15 @@ describe("ComposerForm", () => {
         const alert = screen.getByRole("alert");
 
         expect(field.getAttribute("aria-describedby")).toBe(alert.id);
-        expect(field.getAttribute("aria-invalid")).toBe("true");
+    });
+
+    it("does not call the text invalid when the save failed for another reason, such as the network or a stale diff", () => {
+        render(form({ error: "The change has new commits since you started this review." }));
+
+        const field = screen.getByRole("textbox");
+
+        expect(field.hasAttribute("aria-invalid")).toBe(false);
+        expect(field.getAttribute("aria-describedby")).toBe(screen.getByRole("alert").id);
     });
 
     it("describes the field by no error while there is none", () => {

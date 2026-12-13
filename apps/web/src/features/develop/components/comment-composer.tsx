@@ -136,7 +136,6 @@ export const ComposerForm = ({
             </label>
             <Textarea
                 aria-describedby={fieldDescribedBy}
-                aria-invalid={error === null ? undefined : true}
                 disabled={pending}
                 id={id}
                 onChange={(event) => {

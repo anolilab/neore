@@ -29,9 +29,10 @@ type Feedback = { kind: "error"; text: string; unconfirmed?: boolean } | { kind:
 const saveQueues = new Map<string, Promise<boolean>>();
 
 /**
- * The summary the last save of each queue stored, while saves are still queued: a verdict save names no text of its own (the render it
- * was chosen in may hold a summary an earlier queued save has since replaced), so it takes this one, and the render's only when no summary
- * was saved ahead of it.
+ * The summary the last save of each queue stored: a verdict save names no text of its own (the render it was chosen in may hold a summary
+ * an earlier save, here or in another panel, has since replaced), so it takes this one, and the render's only when no summary was saved
+ * before it. It outlives the queue going idle; a panel drops it once the live draft shows a text that is not this one (another device
+ * edited), and a discard drops it with the draft.
  */
 const savedSummaries = new Map<string, string>();
 
@@ -52,7 +53,6 @@ const queueSave = (key: string, run: () => Promise<boolean>): Promise<boolean> =
         }
 
         saveQueues.delete(key);
-        savedSummaries.delete(key);
     });
 
     return saved;
@@ -130,6 +130,21 @@ const ReviewPanel = ({
     useLayoutEffect(() => {
         underNow.current = { grant, userId };
     });
+
+    // The stored summary the live draft showed last: when it changes to a text this browser did not save, another device edited the draft,
+    // and the summary kept for verdict saves is older than the draft.
+    const shownBody = useRef(draft.data?.body);
+    const storedBody = draft.data?.body;
+
+    useLayoutEffect(() => {
+        const before = shownBody.current;
+
+        shownBody.current = storedBody;
+
+        if (before !== storedBody && !saveQueues.has(queueKey) && savedSummaries.get(queueKey) !== storedBody) {
+            savedSummaries.delete(queueKey);
+        }
+    }, [queueKey, storedBody]);
 
     useLayoutEffect(() => {
         mounted.current = true;
@@ -437,6 +452,10 @@ const ReviewPanel = ({
 
                                         // The server refuses it if it resumes under another sign-in than the one that confirmed it.
                                         result.outcome = await mutations.discard.mutateAsync({ ...address, confirmedBy });
+
+                                        if (result.outcome.status === "ok") {
+                                            savedSummaries.delete(queueKey);
+                                        }
 
                                         return result.outcome.status === "ok";
                                     });

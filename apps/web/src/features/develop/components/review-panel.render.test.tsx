@@ -897,6 +897,36 @@ describe("ReviewPanel", () => {
         unmount();
     });
 
+    it("does not replace a newer summary saved in another panel when a verdict is chosen in a render that holds an older one", async () => {
+        account.userId = "user";
+        setReview.mockReset();
+        setReview.mockResolvedValue({ status: "ok" });
+
+        // One panel saves a newer summary, and the save finishes, so the queue is idle.
+        const { unmount: leaveFirst } = render(panelOf(33));
+
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Newer summary" } });
+        fireEvent.blur(screen.getByRole("textbox"));
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(1);
+        });
+        await act(async () => {
+            await Promise.resolve();
+        });
+        leaveFirst();
+
+        // Another panel still renders the older "Looks fine" and a verdict is chosen in it.
+        const { unmount } = render(panelOf(33));
+
+        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(2);
+        });
+
+        expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Newer summary", verdict: "approve" }));
+        unmount();
+    });
+
     it("keeps the summary typed while a discard waits for its answer, and clears only the text the discard was confirmed with", async () => {
         let finishDiscard: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
