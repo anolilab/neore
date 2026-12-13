@@ -516,7 +516,7 @@ const requireRemote = async (run: Run): Promise<{ remote: string; tracked: boole
 };
 
 /** Nothing but this commit goes with the push: no commit that is on no remote, and nothing else staged. */
-const requireOnlyThisChat = async (run: Run, paths: ReadonlyArray<string>): Promise<void> => {
+const requireOnlyThisChat = async (run: Run, paths: ReadonlyArray<string>): Promise<string> => {
     const unpushed = await run(["rev-list", "--count", "HEAD", "--not", "--remotes"]);
 
     if (unpushed.code !== 0) {
@@ -527,6 +527,9 @@ const requireOnlyThisChat = async (run: Run, paths: ReadonlyArray<string>): Prom
         throw new Error(LOCAL_COMMITS);
     }
 
+    // The tip this check judged: the commit is made on it, or not made.
+    const head = await run(["rev-parse", "--verify", "HEAD"]);
+
     const chosen = new Set(paths);
     // `--no-renames`: a rename's source is listed too, so a staged removal of a file that is not the chat's cannot hide behind its new name.
     const staged = await run(["diff", "--cached", "--name-only", "--no-renames", "-z"]);
@@ -534,6 +537,8 @@ const requireOnlyThisChat = async (run: Run, paths: ReadonlyArray<string>): Prom
     if (staged.code !== 0 || staged.stdout.split("\0").some((name) => name !== "" && !chosen.has(name))) {
         throw new Error(OTHER_STAGED);
     }
+
+    return head.stdout.trim();
 };
 
 interface Changes {
@@ -638,7 +643,12 @@ const changedAmong = async (run: Run, folder: string, paths: ReadonlyArray<strin
 };
 
 /** Stages the chat's files that changed and commits them, as the person's own git setup has hooks and signing; returns the new commit's id. */
-const stageAndCommit = async (run: Run, folder: string, request: CommitRequest, unstage: (paths: ReadonlyArray<string>) => Promise<void>): Promise<string> => {
+const stageAndCommit = async (
+    run: Run,
+    folder: string,
+    request: CommitRequest & { checkedHead: string },
+    unstage: (paths: ReadonlyArray<string>) => Promise<void>,
+): Promise<string> => {
     const changes = await changedAmong(run, folder, request.paths);
 
     if (changes.all.length === 0) {
@@ -653,6 +663,11 @@ const stageAndCommit = async (run: Run, folder: string, request: CommitRequest, 
         }
 
         const before = await run(["rev-parse", "HEAD"]);
+
+        // A commit that landed since the history was checked is one this chat did not make, and would go with the push.
+        if (before.stdout.trim() !== request.checkedHead) {
+            throw new Error(LOCAL_COMMITS);
+        }
 
         // `--only` commits these paths and leaves any other staged change; nothing is skipped (`--no-verify` is never passed).
         if ((await exitOf(run, ["commit", "--only", "-m", request.message, "--", ...changes.all], { untilDeadline: true })) !== 0) {
@@ -752,9 +767,9 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
     const branch = await requireBranch(run);
     const { remote, tracked } = await requireRemote(run);
 
-    await requireOnlyThisChat(run, request.paths);
+    const checkedHead = await requireOnlyThisChat(run, request.paths);
 
-    const sha = await stageAndCommit(run, folder, request, async (paths) => await unstagePaths(git, { cwd: folder, env }, paths));
+    const sha = await stageAndCommit(run, folder, { ...request, checkedHead }, async (paths) => await unstagePaths(git, { cwd: folder, env }, paths));
 
     const tracking = tracked ? await run(["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`]) : undefined;
 

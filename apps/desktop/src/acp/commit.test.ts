@@ -750,6 +750,26 @@ describe("what the repository can make the commit take", () => {
         expect(pushes.calls).toHaveLength(0);
     });
 
+    it("makes no commit when another one landed after the history was checked", async () => {
+        const folder = await makeRepo();
+        let moved = false;
+
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        const racing: Git = async (args, options) => {
+            // The first `add` is the first step after the history check: a commit lands just before it.
+            if (!moved && args.includes("add")) {
+                moved = true;
+                git(folder, "commit", "-q", "--allow-empty", "-m", "intervening");
+            }
+
+            return await runGitCommand(args, options);
+        };
+
+        await expect(commitAndPush(request(folder), racing)).rejects.toThrow(LOCAL_COMMITS);
+        expect(git(folder, "diff", "--cached", "--name-only")).toBe("");
+    });
+
     it("is refused when the branch's name is not valid UTF-8, since it would be named by another spelling", async () => {
         const folder = await makeRepo();
 
