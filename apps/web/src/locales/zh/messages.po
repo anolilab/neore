@@ -35236,6 +35236,10 @@ msgstr "那台电脑不在线。"
 msgid "That computer may only be used in some projects, and none of them lists this repository. Add the repository to one of them, or change where the computer is offered in its settings."
 msgstr "该计算机只能在部分项目中使用，而这些项目都不包含此仓库。请将仓库添加到其中一个项目，或在计算机设置中更改其提供范围。"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "That computer may only be used in some projects, and this chat is not in one of them. Change this in the computer's settings."
+msgstr "该电脑只能用于部分项目，而此对话不在其中任何一个项目里。请在该电脑的设置中更改。"
+
 #: src/features/auth/components/device-approval.tsx
 msgid "That did not go through. Try again."
 msgstr "未能成功，请重试。"

@@ -10,7 +10,7 @@ import { useAction, useCRPC } from "@/lib/lunora/crpc";
 import { notifyNative } from "@/lib/native/bridge";
 
 /** Why the backend did not send the commit (`acp.commit.commitAndPush`). */
-export type CommitRefusal = "busy" | "ended" | "invalid" | "locked" | "offline" | "outdated" | "rate_limited" | "running" | "unpaired";
+export type CommitRefusal = "busy" | "ended" | "invalid" | "locked" | "offline" | "out_of_scope" | "outdated" | "rate_limited" | "running" | "unpaired";
 
 /** How often a running commit is asked about, and how long the page waits: the computer ends it before its call expires (five minutes). */
 export const COMMIT_POLL_MS = 2000;
@@ -53,6 +53,11 @@ const refusalOf = (error: unknown): { reason?: CommitRefusal } | undefined => {
 
     if (codes.includes("TOO_MANY_REQUESTS")) {
         return { reason: "rate_limited" };
+    }
+
+    // The computer is limited to other projects than this chat's: not a fault in the message or the files.
+    if (codes.includes("HOST_START_OUT_OF_SCOPE")) {
+        return { reason: "out_of_scope" };
     }
 
     return codes.some((candidate) => candidate === "BAD_REQUEST" || candidate === "NOT_FOUND") ? { reason: "invalid" } : undefined;

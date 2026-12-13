@@ -35236,6 +35236,10 @@ msgstr "そのコンピュータはオンラインではありません。"
 msgid "That computer may only be used in some projects, and none of them lists this repository. Add the repository to one of them, or change where the computer is offered in its settings."
 msgstr "このコンピューターは一部のプロジェクトでのみ使用でき、そのいずれにもこのリポジトリが含まれていません。いずれかのプロジェクトにリポジトリを追加するか、コンピューターの設定で提供先を変更してください。"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "That computer may only be used in some projects, and this chat is not in one of them. Change this in the computer's settings."
+msgstr "そのコンピューターは一部のプロジェクトでしか使えず、このチャットはそのどれにも含まれていません。コンピューターの設定で変更してください。"
+
 #: src/features/auth/components/device-approval.tsx
 msgid "That did not go through. Try again."
 msgstr "送信できませんでした。もう一度お試しください。"

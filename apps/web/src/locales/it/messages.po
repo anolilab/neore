@@ -35236,6 +35236,10 @@ msgstr "Quel computer non è online."
 msgid "That computer may only be used in some projects, and none of them lists this repository. Add the repository to one of them, or change where the computer is offered in its settings."
 msgstr "Quel computer può essere usato solo in alcuni progetti e nessuno di essi include questo repository. Aggiungi il repository a uno di essi o cambia nelle sue impostazioni dove viene offerto il computer."
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "That computer may only be used in some projects, and this chat is not in one of them. Change this in the computer's settings."
+msgstr "Quel computer può essere usato solo in alcuni progetti, e questa chat non è in nessuno di essi. Cambialo nelle impostazioni del computer."
+
 #: src/features/auth/components/device-approval.tsx
 msgid "That did not go through. Try again."
 msgstr "Non è andata a buon fine. Riprova."

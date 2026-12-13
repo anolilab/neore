@@ -259,6 +259,19 @@ describe("useHostCommit", () => {
         await waitFor(() => expect(droppedResult.current.state).toStrictEqual({ kind: "unreachable" }));
     });
 
+    it("reads the out-of-project refusal as its own reason, not as an invalid message", async () => {
+        backend.send = async () => {
+            throw Object.assign(new Error("x"), { code: "BAD_REQUEST", data: { code: "HOST_START_OUT_OF_SCOPE" } });
+        };
+
+        const { result } = mount();
+
+        act(() => {
+            result.current.start(INPUT);
+        });
+        await waitFor(() => expect(result.current.state).toStrictEqual({ kind: "refused", reason: "out_of_scope" }));
+    });
+
     it("asks the computer to stop the commit by its call id", async () => {
         const { result } = mount();
 

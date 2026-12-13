@@ -40,6 +40,7 @@ const useRefusalTexts = (): Record<CommitRefusal, string> => {
         invalid: t`The message or the file names are not ones the computer will take.`,
         locked: send.locked,
         offline: send.offline,
+        out_of_scope: t`That computer may only be used in some projects, and this chat is not in one of them. Change this in the computer's settings.`,
         outdated: send.outdated,
         rate_limited: send.rate_limited,
         running: send.turn_running,

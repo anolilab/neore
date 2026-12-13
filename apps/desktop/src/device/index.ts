@@ -521,6 +521,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return signal;
     };
 
+    /** A commit under way for a folder this view no longer approves: its later git steps do not start. */
+    const stopUnapprovedCommits = (view: AcpView): void => {
+        cloneRuns.abortOutside(view.consents.map((consent) => consent.folderPath));
+    };
+
     /** Gives the posts the local poster has queued (the ends of withdrawn turns) a bounded time to reach the backend, before the pairing that signs them goes. */
     const flushHost = async (): Promise<void> => {
         const deadline = Date.now() + HOST_FLUSH_MS;
@@ -1075,8 +1080,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         const view = JSON.parse(requireCore().acpUpdate(update)) as AcpView;
 
-        // A commit under way for a folder this update no longer approves: its later git steps do not start.
-        cloneRuns.abortOutside(view.consents.map((consent) => consent.folderPath));
+        stopUnapprovedCommits(view);
 
         // A plan in flight holds the variables as they were.
         if (op === "setEnv" || op === "removeEnv") {
@@ -1133,6 +1137,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         if (view !== null) {
             state.acp?.forgetReport(key);
             // A reinstall drops the folder approvals of the old version; a running session was started under them.
+            stopUnapprovedCommits(view);
             await state.acp?.closeUnapproved(view);
             // Only now, with nothing running from it, does the old version's folder go.
             requireCore().acpInstallPrune(key);
