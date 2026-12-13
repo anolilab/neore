@@ -365,6 +365,37 @@ describe("PullRequestActionsPanel edit dialog", () => {
         expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("My description");
     });
 
+    it("replaces a draft kept only for copying with the host's description when the host shortens it and the editor takes the latest text", async () => {
+        const hostPage = (title: string, body: string, bodyTruncated: boolean) => (
+            <PullRequestActionsPanel
+                host={{ capabilities: {} as never, label: "GitHub", maxReviewers: 15, noun: "pull request" }}
+                pull={{ address: ADDRESS as never, body, bodyTruncated, stale: false, state: "open", title }}
+            />
+        );
+        const view = render(withTitle("Old title"));
+
+        await typeNewTitle();
+        typeInto(screen.getByLabelText("Description"), "My description");
+        // The host cut the description short: the editor keeps their text, which stays on screen for copying only.
+        view.rerender(hostPage("Their title", "Their cut preview", true));
+        pressButton(screen.getByRole("button", { name: "Keep my text" }));
+
+        // The host then shortens the description to something that fits, and changes the title again: the editor takes the host's text.
+        view.rerender(hostPage("Their newer title", "Their short description", false));
+        pressButton(screen.getByRole("button", { name: "Use the latest text" }));
+
+        expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("Their short description");
+
+        typeInto(screen.getByLabelText("Title"), "Final title");
+        edit.mockResolvedValueOnce({ status: "ok" });
+        pressButton(screen.getByRole("button", { name: "Save" }));
+
+        await waitFor(() => {
+            expect(edit).toHaveBeenCalledWith({ title: "Final title" });
+        });
+        expect(edit).toHaveBeenCalledTimes(1);
+    });
+
     it("sends the title alone, with no conflict, when the description becomes cut short and only the title was edited", async () => {
         const view = renderPanel();
 

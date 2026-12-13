@@ -44,7 +44,10 @@ export const useChecksAndMergeActions = (address: PullRequestAddress) => {
         autoMerge: useMutation({
             mutationFn: async (input: { enabled: boolean; expected: MergeComparison; headSha: string; method: "merge" | "rebase" | "squash" }) =>
                 await setAutoMerge({ ...address, ...input }),
-            onSettled: async () => await refresh("merge"),
+            // A refused write may be the host holding it to a comparison the page has left (a retarget keeps the head): the header is read
+            // again, not only the merge status, so the next confirmation names the base the host has now. A refresh under way holds
+            // confirmation back until the page names it.
+            onSettled: async (outcome) => await refresh(...(outcome?.status === "rejected" ? ["pull", "merge"] : ["merge"])),
         }),
         merge: useMutation({
             mutationFn: async (input: { expected: MergeComparison; headSha: string; method: "merge" | "rebase" | "squash" }) =>

@@ -203,13 +203,20 @@ export const setAutoMerge = authAction
         const written = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
             sent = false;
 
-            // Turning it off only stops a merge, whatever the base is now: only turning it on is held to the comparison.
+            // Turning it off only stops a merge, whatever the base is now: only turning it on is held to the comparison. The early check
+            // refuses before any host lookup; the driver repeats it after its node lookup, right before the mutation, which checks only the head.
             if (args.enabled) {
                 await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
             }
 
-            sent = true;
-            await DEVELOP_DRIVER.setAutoMerge(request, args, args.enabled, args.method, args.headSha);
+            // Turning it off has no pre-write check: the driver's call is the write.
+            sent = !args.enabled;
+
+            await DEVELOP_DRIVER.setAutoMerge(request, args, args.enabled, args.method, args.headSha, async () => {
+                await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
+
+                sent = true;
+            });
 
             return {};
         });

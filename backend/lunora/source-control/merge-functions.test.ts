@@ -137,6 +137,25 @@ describe("auto-merge held to the comparison the reviewer confirmed", () => {
         expect(setting).not.toHaveBeenCalled();
     });
 
+    it("is not enabled when the pull request is retargeted during the driver's node lookup, and no mutation is sent", async () => {
+        // The early check sees the comparison the reviewer confirmed; the check the driver makes after its lookup sees a retarget.
+        vi.spyOn(DEVELOP_DRIVER, "readComparison")
+            .mockResolvedValueOnce(seen)
+            .mockResolvedValue({ ...seen, baseBranch: "release" });
+
+        let mutated = false;
+
+        vi.spyOn(DEVELOP_DRIVER, "setAutoMerge").mockImplementation(async (_request, _ref, _enabled, _method, _headSha, beforeWrite) => {
+            // The node lookup, during which the retarget lands, then the pre-write check, then the mutation.
+            await beforeWrite?.();
+
+            mutated = true;
+        });
+
+        expect(await autoMerge(seen)).toMatchObject({ status: "rejected" });
+        expect(mutated).toBe(false);
+    });
+
     it("is still turned off after a retarget: that only stops a merge", async () => {
         vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue({ ...seen, baseBranch: "release" });
 

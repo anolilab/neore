@@ -695,6 +695,33 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         expect(document.activeElement?.contains(screen.getByRole("list"))).toBe(true);
     });
 
+    it("keeps keyboard focus in the Files panel when Try again for a rate limited second page removes the notice and its button", async () => {
+        getFiles
+            .mockResolvedValueOnce(read([file], true, 1))
+            .mockResolvedValueOnce({ status: "rate_limited" })
+            // The retry never answers.
+            .mockImplementationOnce(async () => await new Promise(() => {}));
+        render(<QueryClientProvider client={new QueryClient()}>{tab(HEAD_A, true)}</QueryClientProvider>);
+
+        const retry = await screen.findByRole("button", { name: "Try again" });
+
+        // The first page stays on screen: only the failed page's notice goes.
+        expect(screen.getByText("src/a.ts")).toBeTruthy();
+
+        retry.focus();
+        fireEvent.click(retry);
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
+
+        expect(screen.getByText("src/a.ts")).toBeTruthy();
+
+        // eslint-disable-next-line testing-library/no-node-access -- the panel is the list's own container
+        const panel = screen.getByRole("list").parentElement;
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(panel);
+        expect(panel?.getAttribute("tabindex")).toBe("-1");
+    });
+
     it("keeps the viewed mark off while the header refresh is running or paused", async () => {
         viewed.on = true;
         setViewed.mockResolvedValue({ status: "ok" });

@@ -98,7 +98,10 @@ const EditPullRequestAction = ({
             // A description conflict the editor already resolved by keeping their text (the host still cuts it short) is not asked again:
             // a later choice about the title alone must not take the typed description away.
             const bodyKept = current.truncated && bodyTruncated;
-            const keepBody = bodyTypedIn(current) && (keepMine || bodyKept || (!bodyTruncated && !bodyConflicts(current)));
+            // A draft kept only for copying (the dialog marked the description cut short) whose host description is no longer cut short
+            // was never part of a save: "Use the latest text" replaces it with what the host has now, so Save cannot send it over that text.
+            const copyOnlyDraftOutdated = current.truncated && !bodyTruncated;
+            const keepBody = bodyTypedIn(current) && (keepMine || bodyKept || (!bodyTruncated && !bodyConflicts(current) && !copyOnlyDraftOutdated));
 
             return {
                 ...current,

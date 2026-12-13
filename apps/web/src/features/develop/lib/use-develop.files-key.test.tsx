@@ -1516,6 +1516,49 @@ describe("usePullRequestFiles", () => {
             expect(invalidate).not.toHaveBeenCalledWith({ queryKey: headerKey });
         });
 
+        it.each([
+            ["Files", "files"],
+            ["Commits", "commits"],
+        ] as const)(
+            "does not cache %s a refusal answered under the outgoing account, nor evict the incoming account's other comparisons for it",
+            async (_name, kind) => {
+                getFiles.mockReset();
+                // The session already holds the incoming account, but Lunora still answers under the outgoing one.
+                getFiles.mockResolvedValueOnce({ readAs: "outgoing", status: "forbidden" });
+                session.id = "incoming";
+
+                const client = new QueryClient();
+                const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+                const otherKey = ["develop", "incoming", kind, address, "b".repeat(40), "main", "s"];
+                const otherPages = {
+                    pageParams: [1],
+                    pages: [kind === "files" ? page("valid.ts") : { commits: [{ sha: "c9" }], hasMore: false, page: 1, status: "ok" }],
+                };
+
+                client.setQueryData(otherKey, otherPages);
+
+                const { result } = renderHook(
+                    () =>
+                        kind === "files"
+                            ? usePullRequestFiles(address, "a".repeat(40), "main", true, "s")
+                            : usePullRequestCommits(address, "a".repeat(40), "main", true, "s"),
+                    { wrapper },
+                );
+
+                await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+                await waitFor(() => expect(result.current.isFetching).toBe(false));
+                await act(async () => {
+                    await Promise.resolve();
+                });
+
+                // The refusal is not this account's: it is not cached as its denial, and the valid read of another comparison stays.
+                expect(client.getQueryData(otherKey)).toStrictEqual(otherPages);
+                expect(client.getQueryData(["develop", "incoming", kind, address, "a".repeat(40), "main", "s"])).toBeUndefined();
+                expect(result.current.isError).toBe(true);
+                expect((result.current as { denied?: boolean }).denied).not.toBe(true);
+            },
+        );
+
         it("ignores a refusal that arrives after the session moved to another account", async () => {
             const slow = deferred<{ status: string }>();
 

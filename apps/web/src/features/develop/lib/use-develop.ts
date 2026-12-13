@@ -41,6 +41,14 @@ const refusalIsFor = (startedAs: string | undefined, cacheOf: string | undefined
     startedAs === cacheOf && sessionAccount.current === cacheOf && (readAs === undefined || readAs === cacheOf);
 
 /**
+ * Whether a refusal was answered for another account than the one whose query it came back to: the server names the account that
+ * answered (`readAs`), or, when it does not, the session moved since the request started. Such a refusal is no news about this account,
+ * so it is neither cached as its denial nor allowed to evict what it has cached.
+ */
+const refusalIsForeign = (startedAs: string | undefined, userId: string | undefined, readAs?: string): boolean =>
+    readAs === undefined ? startedAs !== userId || sessionAccount.current !== userId : readAs !== userId;
+
+/**
  * The signed-in user's id. Every read here is private to that account, so it is part of each
  * cache key and nothing is fetched before it is known: another account on the same browser
  * can never be handed the previous one's results.
@@ -216,6 +224,10 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
                     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
                     const thrown = codedDenial(error);
 
+                    if (thrown !== undefined && refusalIsForeign(startedAs, userId)) {
+                        throw new Error("The commits were refused under another account than the session's");
+                    }
+
                     if (thrown !== undefined && !grantEnded() && refusalIsFor(startedAs, userId)) {
                         // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
                         evictDeniedReads(queryClient, userId, address, keyText, thrown);
@@ -224,6 +236,12 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
                     throw error;
                 },
             );
+
+            // A refusal answered for another account is not cached as this account's denial: the observers would evict its caches for it.
+            // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module constant, read when the function runs
+            if (ACCESS_REFUSALS.has(page.status) && refusalIsForeign(startedAs, userId, page.readAs)) {
+                throw new Error("The commits were refused under another account than the session's");
+            }
 
             // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module constant, read when the function runs
             if (ACCESS_REFUSALS.has(page.status) && !grantEnded() && refusalIsFor(startedAs, userId, page.readAs)) {
@@ -283,8 +301,10 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
     const { dataUpdatedAt, errorUpdatedAt, isFetching } = query;
     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
     const response = responseOf(queryClient, queryKey);
-    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module constant, read when the effect runs
-    const refusedNow = query.data?.pages.flatMap((read) => (ACCESS_REFUSALS.has(read.status) ? [read.status] : []))[0] as FilesFailure | undefined;
+    const refusedNow = query.data?.pages.flatMap((read) =>
+        // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module constant, read when the effect runs
+        ACCESS_REFUSALS.has(read.status) && (read.readAs === undefined || read.readAs === userId) ? [read.status] : [],
+    )[0] as FilesFailure | undefined;
     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
     const thrownDenial = query.isError ? codedDenial(query.error) : undefined;
     const deniedNow = thrownDenial ?? refusedNow;
@@ -776,12 +796,21 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
             }).catch((error: unknown) => {
                 const thrown = codedDenial(error);
 
+                if (thrown !== undefined && refusalIsForeign(startedAs, userId)) {
+                    throw new Error("The files were refused under another account than the session's");
+                }
+
                 if (thrown !== undefined && !grantEnded() && refusalIsFor(startedAs, userId)) {
                     evictDeniedReads(queryClient, userId, address, keyText, thrown);
                 }
 
                 throw error;
             });
+
+            // A refusal answered for another account is not cached as this account's denial: the observer would record it and evict for it.
+            if (ACCESS_REFUSALS.has(page.status) && refusalIsForeign(startedAs, userId, page.readAs)) {
+                throw new Error("The files were refused under another account than the session's");
+            }
 
             if (ACCESS_REFUSALS.has(page.status) && !grantEnded() && refusalIsFor(startedAs, userId, page.readAs)) {
                 evictDeniedReads(queryClient, userId, address, keyText, page.status as FilesFailure);
@@ -942,7 +971,9 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
     const failedWithPages = query.isError && query.data !== undefined && !query.isPlaceholderData;
     // The host can also answer the current head's first page with a refusal (rate limited, say) instead of throwing. That is no list
     // to show, so the earlier head's list, with the comment being typed in it, stays and the refusal is reported beside it.
-    const refusals = query.isPlaceholderData ? [] : (query.data?.pages.flatMap((read) => (read.status === "ok" ? [] : [read.status])) ?? []);
+    const refusals = query.isPlaceholderData
+        ? []
+        : (query.data?.pages.flatMap((read) => (read.status === "ok" || (read.readAs !== undefined && read.readAs !== userId) ? [] : [read.status])) ?? []);
     const [refusal] = refusals;
     const deniedStatus = refusals.find((status) => ACCESS_REFUSALS.has(status));
     const refusedFirstPage = refusal !== undefined && query.data?.pages.every((read) => read.status !== "ok") === true;

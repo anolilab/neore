@@ -1768,13 +1768,26 @@ const DISABLE_AUTO_MERGE = `mutation ($pullRequestId: ID!) {
 
 const autoMergeResultSchema = z.object({ pullRequest: z.object({ autoMergeRequest: z.unknown().nullable() }) });
 
-const setAutoMerge = async (request: HostRequest, ref: PullRequestRef, enabled: boolean, method: MergeMethod, headSha: string): Promise<void> => {
+const setAutoMerge = async (
+    request: HostRequest,
+    ref: PullRequestRef,
+    enabled: boolean,
+    method: MergeMethod,
+    headSha: string,
+    beforeWrite?: () => Promise<void>,
+): Promise<void> => {
     // Turning it on names the head the person looked at, so a branch that moved since is not merged unseen.
     if (enabled && !SHA.test(headSha)) {
         throw new HostApiError("Not a commit id", 404);
     }
 
     const pullRequestId = await pullNodeId(request, ref);
+
+    // The enabling mutation checks only the head: the caller's comparison check runs after the node lookup, right before it.
+    if (enabled) {
+        await beforeWrite?.();
+    }
+
     const data = await graphqlRequest(
         request,
         enabled ? ENABLE_AUTO_MERGE : DISABLE_AUTO_MERGE,

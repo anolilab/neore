@@ -457,6 +457,24 @@ describe("setAutoMerge", () => {
         expect(String(sent.at(-1)?.json.query)).toContain("enablePullRequestAutoMerge");
     });
 
+    it("runs the caller's check after the node lookup and before the enabling mutation, and sends nothing when it refuses", async () => {
+        const { request, sent } = graphql(() => {
+            return { data: { enablePullRequestAutoMerge: { pullRequest: { autoMergeRequest: { enabledAt: "2026-10-30T10:00:00Z" } } } } };
+        });
+        let seenAtCheck = 0;
+
+        await expect(
+            githubDriver.setAutoMerge(request, REF, true, "merge", SHA, async () => {
+                seenAtCheck = sent.length;
+
+                throw new Error("retargeted");
+            }),
+        ).rejects.toThrow("retargeted");
+
+        expect(seenAtCheck).toBe(1);
+        expect(sent).toHaveLength(1);
+    });
+
     it("refuses a head that is not a commit id before any request when turning it on", async () => {
         const { request, sent } = graphql(() => {
             return {};

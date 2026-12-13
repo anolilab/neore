@@ -661,12 +661,10 @@ const FilesTabContent = ({
         <Button
             disabled={files.isFetching}
             onClick={() => {
-                // A retry that starts the list over (after a denial, a comparison mismatch or a failed refresh) replaces the panel's contents
-                // with the placeholder, and this button goes: the panel keeps focus. A failed later page leaves the list and the button
-                // on screen, and focus stays on the button.
-                if (deniedRead || files.retryRestarts) {
-                    focusList();
-                }
+                // Every retry takes this button off the screen with the notice it belongs to: one that starts the list over replaces the panel's
+                // contents with the placeholder, and one that asks for a refused later page removes that page's response before it reads again
+                // (the list stays, the notice and its button go). Either way the panel keeps focus, not the document.
+                focusList();
 
                 return files.retry();
             }}

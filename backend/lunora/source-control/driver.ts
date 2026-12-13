@@ -147,8 +147,18 @@ export interface HostDriver {
      * from a deleted one, and to order the listed reviews against it.
      */
     reviewSubmittedAt: (request: HostRequest, ref: PullRequestRef, reviewId: string) => Promise<number>;
-    /** Turns auto-merge on (merging `headSha` with `method` once the host's rules are met) or off. */
-    setAutoMerge: (request: HostRequest, ref: PullRequestRef, enabled: boolean, method: MergeMethod, headSha: string) => Promise<void>;
+    /**
+     * Turns auto-merge on (merging `headSha` with `method` once the host's rules are met) or off. The host's enabling mutation checks only
+     * the head, so `beforeWrite` runs after the lookup the mutation needs and immediately before it (only when turning it on).
+     */
+    setAutoMerge: (
+        request: HostRequest,
+        ref: PullRequestRef,
+        enabled: boolean,
+        method: MergeMethod,
+        headSha: string,
+        beforeWrite?: () => Promise<void>,
+    ) => Promise<void>;
     setThreadResolved: (request: HostRequest, threadId: string, resolved: boolean) => Promise<void>;
     /**
      * Marks a file viewed or not. The host's mutation names no revision, so it cannot be held to one host-side: `beforeWrite` runs after
