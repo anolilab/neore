@@ -30,12 +30,14 @@ interface WriteJob {
  */
 const clipboardWrites: {
     busy: boolean;
+    /** The newest write that has landed on the clipboard by `writeText` (its ticket and address), so an older write that lands after it can put it back. */
+    landed: { ticket: number; url: string };
     latest: number;
     /** Deferred writes (started inside their click, their text decided once the write before them settled) that are still wanted. */
     pending: WriteJob[];
     /** Settles when the write under way has ended. */
     settled: Promise<void>;
-} = { busy: false, latest: 0, pending: [], settled: Promise.resolve() };
+} = { busy: false, landed: { ticket: 0, url: "" }, latest: 0, pending: [], settled: Promise.resolve() };
 
 /** Whether a browser can start a write now and decide its text later (`ClipboardItem` takes a promise), which WebKit needs to write inside the click. */
 const canDeferWrite = (): boolean => typeof ClipboardItem !== "undefined" && typeof navigator.clipboard.write === "function";
@@ -107,6 +109,15 @@ const runWrite = async (job: WriteJob): Promise<void> => {
     try {
         // Asked for before the first await, so an idle clipboard is written inside the click that asked for it.
         await navigator.clipboard.writeText(job.url);
+
+        if (job.ticket > clipboardWrites.landed.ticket) {
+            clipboardWrites.landed = { ticket: job.ticket, url: job.url };
+        } else {
+            // Writes started side by side can land in either order, and this older one landed after a newer one: the clipboard now holds
+            // the older address. The newest address is written again, so the newest copy is the last one written.
+            await navigator.clipboard.writeText(clipboardWrites.landed.url).catch(() => {});
+        }
+
         job.resolve(job.ticket === clipboardWrites.latest ? "written" : "superseded");
     } catch (error) {
         if (job.ticket === clipboardWrites.latest) {
@@ -403,9 +414,26 @@ export const useRowReveal = (keep: boolean, action?: RowAction) => {
     }, []);
     const latestFocusLost = useRef(action?.onFocusLost);
 
+    const hadAction = useRef(action !== undefined);
+
+    // The last hand-off the row had: a row that lost its action has none now, but still owes one for the focus it held.
     useLayoutEffect(() => {
-        latestFocusLost.current = action?.onFocusLost;
+        if (action !== undefined) {
+            latestFocusLost.current = action.onFocusLost;
+        }
     });
+
+    // A row that stays rendered but loses its copy action (a refresh took the link away) is no longer a button or a tab stop, so focus moves on
+    // as it does when the row goes.
+    const hasAction = action !== undefined;
+
+    useLayoutEffect(() => {
+        if (hadAction.current && !hasAction && row.current !== null && document.activeElement === row.current) {
+            latestFocusLost.current?.();
+        }
+
+        hadAction.current = hasAction;
+    }, [hasAction]);
 
     // The row is the control that holds focus here (the gutter button is out of the tab order), so its own removal hands focus on.
     useLayoutEffect(

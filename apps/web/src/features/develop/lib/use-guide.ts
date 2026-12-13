@@ -128,7 +128,11 @@ export const useRefreshPullForOtherGuideHead = (
                     return state?.status === "error" && (state.errorUpdatedAt ?? 0) >= startedAt;
                 });
 
-                current.done = !failed && isPullHeadKnown(queryClient.getQueryData(pullKey));
+                // The header was answered by this read: a refetch that paused (offline) or never ran leaves the cached pull request as it was, and a
+                // head known from before is not the host's answer to this read, so the mismatched head is read again on a later visit.
+                const answered = (queryClient.getQueryState(pullKey)?.dataUpdatedAt ?? 0) >= startedAt;
+
+                current.done = !failed && answered && isPullHeadKnown(queryClient.getQueryData(pullKey));
 
                 // A retarget this read found: the page moves to the base the read confirms, and that comparison was just read, so it is not read again.
                 if (current.done && base !== pageBaseBranch && !refreshed.has(seenFor(base))) {

@@ -169,7 +169,7 @@ describe("PullRequestActionsPanel edit dialog", () => {
         expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("New title");
     });
 
-    it("sends the head, base branch and base commit the dialog opened on, not a later page's", async () => {
+    it("sends the head, base branch and base commit the page shows when Save is pressed, so a push during the edit does not strand it", async () => {
         const seen = { baseBranch: "main", baseSha: "base1", headSha: "head1" };
         const at = (expected: typeof seen) => (
             <PullRequestActionsPanel
@@ -185,7 +185,23 @@ describe("PullRequestActionsPanel edit dialog", () => {
         pressButton(screen.getByRole("button", { name: "Save" }));
 
         await waitFor(() => {
-            expect(edit).toHaveBeenCalledWith({ expected: seen, original: { title: "Old title" }, title: "New title" });
+            expect(edit).toHaveBeenCalledWith({ expected: { ...seen, headSha: "head2" }, original: { title: "Old title" }, title: "New title" });
+        });
+    });
+
+    it("sends only the field that still differs when the host already holds the typed title", async () => {
+        const view = render(withTitle("Old title"));
+
+        pressButton(screen.getByRole("button", { name: "Edit title and description" }));
+        typeInto(await screen.findByLabelText("Title"), "New title");
+        typeInto(await screen.findByLabelText("Description"), "My description");
+        // Another editor saved the same new title: the dialog treats the title as settled and offers no choice.
+        view.rerender(withTitle("New title"));
+        edit.mockResolvedValueOnce({ status: "ok" });
+        pressButton(screen.getByRole("button", { name: "Save" }));
+
+        await waitFor(() => {
+            expect(edit).toHaveBeenCalledWith({ body: "My description", original: { body: "The description" } });
         });
     });
 

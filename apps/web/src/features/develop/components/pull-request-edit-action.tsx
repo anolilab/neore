@@ -23,6 +23,9 @@ const MAX_BODY = 65_536;
 /** A textarea reports line breaks as \n; a description from the host may carry \r\n. Compared apart from that, a re-typed original is no change. */
 const normalizeLineEndings = (text: string): string => text.replaceAll("\r\n", "\n");
 
+/** Whether a typed field is still to be written: it is not what it started as, and the host does not already hold it. */
+const differs = (typed: string, original: string, host: string): boolean => typed !== original && typed !== host;
+
 export interface Expected {
     baseBranch: string;
     baseSha: string;
@@ -173,11 +176,17 @@ const EditPullRequestAction = ({
             return;
         }
 
-        // Compared trimmed, as the host keeps it: a stray space is no change, and must not overwrite a newer title.
+        // Compared trimmed, as the host keeps it: a stray space is no change, and must not overwrite a newer title. A field the host already
+        // holds as typed (another editor saved the same text) is settled, as the conflict check treats it: it is not sent, since the server would
+        // refuse the whole save against the text it started from.
         const change = {
-            ...(editing.title.trim() !== editing.original.title.trim() && { title: editing.title.trim() }),
-            ...(!editing.truncated && normalizeLineEndings(editing.body) !== normalizeLineEndings(editing.original.body) && { body: editing.body }),
+            ...(differs(editing.title.trim(), editing.original.title.trim(), title.trim()) && { title: editing.title.trim() }),
+            ...(!editing.truncated &&
+                differs(normalizeLineEndings(editing.body), normalizeLineEndings(editing.original.body), normalizeLineEndings(body)) && { body: editing.body }),
         };
+        // The comparison the page shows now: a push, retarget or base advance while the dialog was open is on screen (the save waits for the
+        // refresh), so the edit goes against it and not against the one the dialog opened on, which the host would refuse for good.
+        const sentAgainst = expected ?? editing.expected;
 
         const keptUnsent = bodyKeptUnsent(editing);
 
@@ -202,7 +211,7 @@ const EditPullRequestAction = ({
             ...(change.title !== undefined && { title: editing.original.title }),
             ...(change.body !== undefined && { body: editing.original.body }),
         };
-        const result = await attempt(actions.edit.mutateAsync({ ...change, ...(editing.expected !== undefined && { expected: editing.expected }), original }));
+        const result = await attempt(actions.edit.mutateAsync({ ...change, ...(sentAgainst !== undefined && { expected: sentAgainst }), original }));
 
         // Someone changed a field on the host after this page read it, and nothing was written: the dialog keeps the typed text, and the
         // refreshed page brings the host's text with the choice between the two.

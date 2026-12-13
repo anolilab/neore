@@ -169,6 +169,45 @@ describe("useCopyLink", () => {
         expect(screen.getByRole("status").textContent).toBe("line-b");
     });
 
+    it("leaves the newest link on the clipboard when, without a promised text, the older write lands after the newer one", async () => {
+        const first = deferred();
+        let clipboard = "";
+        const writeText = vi
+            .fn<(text: string) => Promise<void>>()
+            .mockImplementationOnce(async (text) => {
+                await first.promise;
+                clipboard = text;
+            })
+            .mockImplementation(async (text) => {
+                clipboard = text;
+            });
+
+        vi.stubGlobal("ClipboardItem", undefined);
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+        render(<Harness />);
+
+        fireEvent.click(screen.getByRole("button", { name: "a" }));
+        fireEvent.click(screen.getByRole("button", { name: "b" }));
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        // The newer write has landed; the older one is still pending and will land after it.
+        expect(clipboard).toBe("line-b");
+
+        await act(async () => {
+            first.resolve();
+
+            for (let tick = 0; tick < 10; tick += 1) {
+                await Promise.resolve();
+            }
+        });
+        await passFrames();
+
+        expect(clipboard).toBe("line-b");
+        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["line-a", "line-b", "line-b"]);
+    });
+
     it("writes an idle copy synchronously inside the click, while its permission is active", async () => {
         const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
 

@@ -208,6 +208,43 @@ describe("DiffView copy link", () => {
         expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
     });
 
+    it("hands focus on when a focused row stays rendered but loses its copy action", async () => {
+        const onLinkFocusLost = vi.fn();
+        const diff = (pullUrl: string) => (
+            <DiffView
+                baseBranch="main"
+                baseSha="s"
+                headSha={SHA}
+                onLinkFocusLost={onLinkFocusLost}
+                patch={PATCH}
+                patchBase="main"
+                patchBaseSha="s"
+                patchSha={SHA}
+                path="src/a.ts"
+                pullUrl={pullUrl}
+            />
+        );
+        const { rerender } = render(diff(PULL));
+
+        await screen.findByTitle("Copy link to the new file, line 2");
+
+        // eslint-disable-next-line testing-library/no-node-access -- the row is the focus holder
+        const row = screen.getByText("+new").closest(".group") as HTMLElement;
+
+        act(() => {
+            row.focus();
+        });
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).toBe(row);
+
+        // The address no longer names a pull request: the row is still there, as plain text, and focus must not be left on it.
+        rerender(diff("https://example.test/x"));
+
+        expect(row.isConnected).toBe(true);
+        expect(row.getAttribute("role")).toBeNull();
+        expect(onLinkFocusLost).toHaveBeenCalledTimes(1);
+    });
+
     it("does not carry a focused line copy button over to the same line of another base commit", async () => {
         const onLinkFocusLost = vi.fn();
         const view = (baseSha: string) => (

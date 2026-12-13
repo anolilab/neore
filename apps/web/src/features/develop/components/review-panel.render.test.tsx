@@ -16,7 +16,7 @@ const { account, discard, draftState, setReview, submit } = vi.hoisted(() => {
             return { status: "ok" };
         }),
         // The draft the panel reads: the commit it was last saved on.
-        draftState: { body: "Looks fine", commitId: "a".repeat(40), gone: false, verdict: "comment" },
+        draftState: { body: "Looks fine", comments: [] as { id: string }[], commitId: "a".repeat(40), gone: false, verdict: "comment" },
         setReview: vi.fn(),
         submit: vi.fn(async () => {
             return { reviewUrl: "https://example.com/review/1", status: "ok" };
@@ -63,7 +63,7 @@ vi.mock("../lib/use-review", () => {
             return {
                 data: draftState.gone
                     ? undefined
-                    : { body: draftState.body, comments: [], commitId: draftState.commitId, submitting: false, verdict: draftState.verdict },
+                    : { body: draftState.body, comments: draftState.comments, commitId: draftState.commitId, submitting: false, verdict: draftState.verdict },
             };
         },
     };
@@ -1210,7 +1210,26 @@ describe("ReviewPanel", () => {
             expect(discard).toHaveBeenCalledTimes(1);
         });
 
-        expect(discard).toHaveBeenCalledWith({ confirmedBy: "user", number: 33, repository: expect.any(String) });
+        expect(discard).toHaveBeenCalledWith({ commentIds: [], confirmedBy: "user", number: 33, repository: expect.any(String) });
+        unmount();
+    });
+
+    it("names the comments on screen when the discard is confirmed, so a comment saved after it survives", async () => {
+        account.userId = "user";
+        setReview.mockReset();
+        discard.mockClear();
+        draftState.comments = [{ id: "c1" }, { id: "c2" }];
+
+        const { unmount } = render(panelOf(35));
+
+        fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+        fireEvent.click(screen.getByRole("button", { name: "Discard the review" }));
+        await waitFor(() => {
+            expect(discard).toHaveBeenCalledTimes(1);
+        });
+
+        expect(discard).toHaveBeenCalledWith({ commentIds: ["c1", "c2"], confirmedBy: "user", number: 35, repository: expect.any(String) });
+        draftState.comments = [];
         unmount();
     });
 

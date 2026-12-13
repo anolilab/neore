@@ -369,7 +369,13 @@ export const startWorkOnPullRequest = authAction
                 if (args.headBranch !== undefined) {
                     const pull = await DEVELOP_DRIVER.getPullRequest(request, address);
 
-                    if (pull.headBranch !== args.headBranch) {
+                    // The same read names the current target too: a retarget between the two reads is as much a move as a new source branch.
+                    if (
+                        pull.headBranch !== args.headBranch ||
+                        pull.baseBranch !== args.expected.baseBranch ||
+                        (pull.baseSha !== undefined && pull.baseSha !== args.expected.baseSha) ||
+                        pull.headSha !== args.expected.headSha
+                    ) {
                         return { moved: true };
                     }
                 }

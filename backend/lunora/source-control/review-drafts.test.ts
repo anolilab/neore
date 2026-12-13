@@ -242,6 +242,21 @@ describe("a draft lives on the server", () => {
         expect(await read(A)).toBeNull();
     });
 
+    it("deletes nothing when a comment was saved after the discard was confirmed, and discards the draft it was confirmed on", async () => {
+        await save(A);
+        const seen = await idsOf(A);
+
+        await save(A, { line: 30 });
+
+        expect(await as(A).mutation(discardReviewDraft as never, { ...PULL, commentIds: seen, confirmedBy: A } as never)).toEqual({ status: "changed" });
+        expect(await commentsOf(A)).toHaveLength(2);
+
+        const now = await idsOf(A);
+
+        expect(await as(A).mutation(discardReviewDraft as never, { ...PULL, commentIds: now, confirmedBy: A } as never)).toEqual({ status: "ok" });
+        expect(await read(A)).toBeNull();
+    });
+
     it("deletes nothing when a discard confirmed by one account resumes under another", async () => {
         await save(A);
         await save(B);

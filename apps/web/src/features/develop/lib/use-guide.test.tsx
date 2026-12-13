@@ -8,6 +8,8 @@ const state = vi.hoisted(() => {
         data: undefined as unknown,
         invalidateQueries: vi.fn(),
         status: undefined as string | undefined,
+        // When the pull request header last got an answer.
+        updatedAt: Number.MAX_SAFE_INTEGER,
     };
 });
 
@@ -70,11 +72,12 @@ describe("useRefreshPullForOtherGuideHead", () => {
         state.invalidateQueries = vi.fn(async () => {});
         state.data = { detail: { headSha: "newer" }, status: "ok" };
         state.status = "success";
+        state.updatedAt = Number.MAX_SAFE_INTEGER;
         // A new client per test, as in a new session: the record of refreshed heads belongs to it.
         state.client = {
             getQueryData: () => state.data,
             getQueryState: () => {
-                return { errorUpdatedAt: Number.MAX_SAFE_INTEGER, status: state.status };
+                return { dataUpdatedAt: state.updatedAt, errorUpdatedAt: Number.MAX_SAFE_INTEGER, status: state.status };
             },
             invalidateQueries: state.invalidateQueries,
         };
@@ -216,7 +219,11 @@ describe("useRefreshPullForOtherGuideHead", () => {
         state.client.invalidateQueries = state.invalidateQueries;
         // Only the files of the first head failed; the page has moved on to another head by the time the read ends.
         state.client.getQueryState = (queryKey: unknown[]) => {
-            return { errorUpdatedAt: Number.MAX_SAFE_INTEGER, status: queryKey[2] === "files" && queryKey[4] === "page" ? "error" : "success" };
+            return {
+                dataUpdatedAt: Number.MAX_SAFE_INTEGER,
+                errorUpdatedAt: Number.MAX_SAFE_INTEGER,
+                status: queryKey[2] === "files" && queryKey[4] === "page" ? "error" : "success",
+            };
         };
 
         const view = renderHook(({ head }: { head: string }) => useRefreshPullForOtherGuideHead(address, "newer", head, "main"), {
@@ -239,6 +246,7 @@ describe("useRefreshPullForOtherGuideHead", () => {
         state.data = { detail: { baseBranch: "release", headSha: "newer" }, status: "ok" };
         state.client.getQueryState = (queryKey: unknown[]) => {
             return {
+                dataUpdatedAt: Number.MAX_SAFE_INTEGER,
                 errorUpdatedAt: Number.MAX_SAFE_INTEGER,
                 status: queryKey[2] === "files" && queryKey[4] === "newer" && queryKey[5] === "release" ? "error" : "success",
             };
@@ -257,7 +265,7 @@ describe("useRefreshPullForOtherGuideHead", () => {
     it("does not count an error left by an earlier visit to a tab this refresh did not read again as a failed refresh", async () => {
         // Inactive queries are not refetched by an invalidation, so the files error below is from long before this refresh started.
         state.client.getQueryState = (queryKey: unknown[]) => {
-            return { errorUpdatedAt: 1, status: queryKey[2] === "files" ? "error" : "success" };
+            return { dataUpdatedAt: Number.MAX_SAFE_INTEGER, errorUpdatedAt: 1, status: queryKey[2] === "files" ? "error" : "success" };
         };
 
         const view = renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
@@ -274,6 +282,19 @@ describe("useRefreshPullForOtherGuideHead", () => {
         state.client.getQueryState = (queryKey: unknown[]) => {
             return { errorUpdatedAt: Number.MAX_SAFE_INTEGER, status: queryKey[2] === "files" && queryKey[6] === "bs" ? "error" : "success" };
         };
+
+        const view = renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
+
+        await settle();
+        view.unmount();
+        renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
+
+        expect(state.invalidateQueries).toHaveBeenCalledTimes(6);
+    });
+
+    it("tries again on a later visit when the header read paused without an answer, though a cached pull request names a head", async () => {
+        // The cached pull request was answered long before this read began: the refetch paused (offline) and left it as it was.
+        state.updatedAt = 0;
 
         const view = renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
 

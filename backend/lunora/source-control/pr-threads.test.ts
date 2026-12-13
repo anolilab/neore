@@ -209,8 +209,20 @@ describe("starting work on a pull request", () => {
         expect(await links()).toHaveLength(0);
     });
 
+    it("refuses, and records nothing, when the pull request is retargeted between the two host reads", async () => {
+        vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue({
+            baseBranch: "release",
+            baseSha: "base1",
+            headBranch: "topic",
+            headSha: "head1",
+        } as never);
+
+        await expect(start(A, { headBranch: "topic" })).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await links()).toHaveLength(0);
+    });
+
     it("stores the source branch when the host reports the same one", async () => {
-        vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue({ headBranch: "topic" } as never);
+        vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue({ baseBranch: "main", baseSha: "base1", headBranch: "topic", headSha: "head1" } as never);
 
         await start(A, { headBranch: "topic" });
 

@@ -332,8 +332,20 @@ export const setDraftReview = authMutation
  */
 export const discardReviewDraft = authMutation
     .use(rateLimit("sourceControl/draft"))
-    .input({ confirmedBy: v.string().max(MAX_LENGTH.id), number: v.number(), repository: v.string().max(MAX_LENGTH.short) })
-    .output(v.union(v.object({ status: v.literal("ok") }), v.object({ status: v.union(v.literal("submitting"), v.literal("account_changed")) })))
+    // `commentIds` is the comments the reviewer saw when they confirmed: a comment saved after that (the save is not held behind the discard)
+    // is not among them, and the discard then deletes nothing. Absent, the discard takes the whole draft, as it did before.
+    .input({
+        commentIds: v.optional(v.array(v.string().max(MAX_LENGTH.id))),
+        confirmedBy: v.string().max(MAX_LENGTH.id),
+        number: v.number(),
+        repository: v.string().max(MAX_LENGTH.short),
+    })
+    .output(
+        v.union(
+            v.object({ status: v.literal("ok") }),
+            v.object({ status: v.union(v.literal("submitting"), v.literal("account_changed"), v.literal("changed")) }),
+        ),
+    )
     .mutation(async ({ args, ctx }) => {
         requireAddress(args.number);
 
@@ -347,6 +359,12 @@ export const discardReviewDraft = authMutation
 
         if (draft !== null && isSubmitting(draft, ctx.now)) {
             return { status: "submitting" as const };
+        }
+
+        const confirmed = args.commentIds === undefined ? undefined : new Set(args.commentIds);
+
+        if (draft !== null && confirmed !== undefined && draft.comments.some((comment) => !confirmed.has(comment.id))) {
+            return { status: "changed" as const };
         }
 
         if (draft !== null) {
