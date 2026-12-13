@@ -15,8 +15,11 @@ import { MAX_LENGTH } from "./validators";
  */
 export const ORPHAN_MARKER_GRACE_MS = 60 * 60 * 1000;
 
-/** Erasing markers one sweep run reads. */
-export const ORPHAN_MARKER_SWEEP_PAGE = 100;
+/**
+ * Erasing markers one sweep run reads, so at most this many user lookups and, for the orphans, their deletes: a run sends about three D1
+ * statements a marker, and a Worker invocation may send 50 on the Free plan.
+ */
+export const ORPHAN_MARKER_SWEEP_PAGE = 15;
 
 /**
  * Deletes the cleanup's erasing markers (those that name a run, `leaseId`) whose user record is gone. A marker whose user still exists, a

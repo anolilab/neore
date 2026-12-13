@@ -268,6 +268,23 @@ export const confirmCleanupMarker = async (context: Pick<MutationCtx, "db">, use
 };
 
 /**
+ * Refreshes the time of a cleanup run's own erasing marker, so the orphan sweep (`lib/account-moves-sweep.ts`) measures its grace from the
+ * run's last sign of life, not from the run's start. `false` when the run holds no marker.
+ */
+export const heartbeatCleanupMarker = async (context: Pick<MutationCtx, "db">, userId: string, runId: string, now: number): Promise<boolean> => {
+    const { page } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+    const own = page.find((row) => row.kind === "erasing" && row.leaseId === runId);
+
+    if (own === undefined) {
+        return false;
+    }
+
+    await context.db.patch("accountMoves", own._id, { createdAt: now });
+
+    return true;
+};
+
+/**
  * Removes the operation's marker once its move is finished. The leases go with the last marker: while another move is still running
  * its fence holds. Both name the account, so they must not outlive the moves.
  */
@@ -290,8 +307,9 @@ export const endAccountMove = async (
         }
     }
 
-    // An importing marker is the destination's: its leases are the destination's own pin writes, still in flight, so they stay.
-    if (kind === "importing") {
+    // An importing marker is the destination's: its leases are the destination's own pin writes, still in flight, so they stay. A cleanup
+    // run's release (it names its run) never waited for the leases, so the ones left may be live: admissions reclaim the expired ones.
+    if (kind === "importing" || leaseId !== undefined) {
         return;
     }
 

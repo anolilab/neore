@@ -352,14 +352,19 @@ describe("the owner's approved callback hosts", () => {
                 await context.db.insert("eventWebhookRevocations", { createdAt: 5, host: "hooks.example.com", userId: identity.userId });
                 await context.db.insert("eventWebhookHosts", { createdAt: 10, host: "hooks.example.com", userId: identity.userId });
             });
+            const before = Date.now();
+
             await as.mutation(removeEventWebhookHost as never, { host: "hooks.example.com", userId: identity.userId } as never);
 
+            const after = Date.now();
             const revoked = await harness.run(
                 async (context: any) => await context.db.eventWebhookRevocations.findMany({ where: { userId: identity.userId } }),
             );
 
+            // Renewed to the time of this removal, within the window the call ran in.
             expect(revoked.page).toHaveLength(1);
-            expect(revoked.page[0].createdAt).toBeGreaterThan(10);
+            expect(revoked.page[0].createdAt).toBeGreaterThanOrEqual(before);
+            expect(revoked.page[0].createdAt).toBeLessThanOrEqual(after);
         } finally {
             harness.close();
         }

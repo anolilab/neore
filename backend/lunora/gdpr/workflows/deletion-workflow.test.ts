@@ -14,6 +14,7 @@ import { SWEEP_STEP_MS } from "../owner-sweep";
 import { accountDeletionWorkflowConfig } from "./deletion-workflow";
 
 const USER = "user-1";
+const DELETION_INSTANCE_ID = /^deletion-request-1-[0-9a-f]{12}$/u;
 const PARAMS = { requestId: "request-1", userEmail: "user@example.com", userId: USER };
 
 type Entry = { args: Record<string, unknown>; dedupId?: string; kind: "run"; ref: string; shardKey?: string } | { kind: "step"; name: string };
@@ -272,10 +273,12 @@ describe("account deletion workflow: order", () => {
 
         expect(runs().filter((entry) => entry.ref === ref)).toHaveLength(100);
 
-        const successor = runs().filter((entry) => entry.ref === "gdpr_steps_deletion_steps:scheduleErasureContinuation");
+        const successor = runs().filter((entry) => entry.ref === "gdpr_workflow_actions:startDeletionWorkflow");
 
         expect(successor).toHaveLength(1);
-        expect(successor[0]?.args).toStrictEqual({ requestId: PARAMS.requestId, userEmail: PARAMS.userEmail, userId: PARAMS.userId });
+        expect(successor[0]?.args).toMatchObject({ requestId: PARAMS.requestId, userEmail: PARAMS.userEmail, userId: PARAMS.userId });
+        // A stable id of its own, so a redelivered start creates no second run.
+        expect(String(successor[0]?.args["instanceId"])).toMatch(DELETION_INSTANCE_ID);
         expect(stepNames()).toContain("continue-erasure-in-new-run");
         expect(stepNames()).not.toContain("delete-auth-records");
         expect(completionIndex()).toBe(-1);

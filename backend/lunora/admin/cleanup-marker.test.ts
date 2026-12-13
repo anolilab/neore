@@ -53,6 +53,8 @@ describe("clearCleanupMarker", () => {
             await context.db.insert("accountMoves", { createdAt: 1, kind: "erasing", leaseId: "run-crashed", userId: "user-a" });
             await context.db.insert("accountMoves", { createdAt: Date.now(), kind: "merging", userId: "user-a" });
             await context.db.insert("accountMoves", { createdAt: 1, kind: "erasing", leaseId: "run-other", userId: "user-b" });
+            // The account deletion's marker names no run: it is its workflow's to end, never this action's.
+            await context.db.insert("accountMoves", { createdAt: 1, kind: "erasing", userId: "user-c" });
         });
 
         expect(await harness.withIdentity({ userId: "admin-1" } as never).mutation(clearCleanupMarker as never, { userId: "user-a" } as never)).toStrictEqual({
@@ -60,6 +62,10 @@ describe("clearCleanupMarker", () => {
         });
         expect(await kindsOf("user-a")).toStrictEqual(["merging"]);
         expect(await kindsOf("user-b")).toStrictEqual(["erasing"]);
+        expect(await harness.withIdentity({ userId: "admin-1" } as never).mutation(clearCleanupMarker as never, { userId: "user-c" } as never)).toStrictEqual({
+            cleared: 0,
+        });
+        expect(await kindsOf("user-c")).toStrictEqual(["erasing"]);
     });
 
     it("refuses a caller who is not an admin", async () => {

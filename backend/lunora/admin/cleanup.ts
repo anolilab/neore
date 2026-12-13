@@ -11,10 +11,11 @@ import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
+import type { ActionCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { adminAction, adminMutation, adminQuery, rateLimit } from "../lib/crpc";
 import { withoutUndefined } from "../lib/patch";
-import { beginCleanupLease } from "../lib/account-moves";
+import { beginCleanupLease, heartbeatCleanupMarker } from "../lib/account-moves";
 import { callOnShard } from "../lib/cross-shard";
 import { decryptKey, encryptKey } from "../lib/encryption";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
@@ -162,98 +163,48 @@ export const executeCleanup = adminAction
         const start = Date.now();
 
         const config = await ctx.runQuery(internal.admin.cleanup.getCleanupConfigInternal, {});
-        const eligibleUsers = await ctx.runQuery(internal.admin.cleanup.getEligibleUsers, {
-            limit: config.batchSize,
-            now: start,
-            thresholdMs: config.thresholdDays * 24 * 60 * 60 * 1000,
-        });
-
-        const eligibleCount = eligibleUsers.length;
+        const budget = { hostCalls: MAX_HOST_CALLS_PER_ACTION };
+        let eligibleCount = 0;
         let deletedCount = 0;
+        let cursor: string | undefined;
 
-        if (!input.dryRun) {
-            const results = await Promise.allSettled(
-                eligibleUsers.map(async (user) => {
-                    const userId = user._id as string;
+        // A page of guests at a time. A guest the cleanup keeps (a merge is moving it, a marker is left, a budget ran out) does not count as
+        // progress: when a whole page is kept, the next page is read, so guests that are always refused do not block the ones behind them.
+        for (let page = 0; page < MAX_ELIGIBLE_PAGES; page += 1) {
+            const eligible = await ctx.runQuery(internal.admin.cleanup.getEligibleUsers, {
+                ...(cursor !== undefined && { cursor }),
+                limit: config.batchSize,
+                now: start,
+                thresholdMs: config.thresholdDays * 24 * 60 * 60 * 1000,
+            });
 
-                    // The user's threads and settings live on THEIR shard, not the
-                    // admin's this action runs on.
-                    const onUserShard = { shardKey: userId };
+            eligibleCount += eligible.users.length;
 
-                    // A guest that a merge is moving keeps its rows: the erasing marker would stop the merge and discard what it has not
-                    // copied. The guest is counted as failed and a later pass deletes it once the merge is over (or its marker has lapsed).
-                    // The check and the marker are one transaction, before anything of the guest is touched. The marker stays until the
-                    // record is gone: a bearer still valid meanwhile is refused when it adds or removes a callback host, so no row or
-                    // revocation is written after the erasure drained them.
-                    const runId = crypto.randomUUID();
-                    const { started } = await callOnShard(internal.admin.cleanup.beginCleanupErasure, { runId, userId }, onUserShard);
+            if (input.dryRun) {
+                break;
+            }
 
-                    if (!started) {
-                        throw new LunoraError("CONFLICT", "This account is being merged or erased, or a crashed cleanup left its marker, so it is kept");
-                    }
-
-                    try {
-                        const threads = await callOnShard(internal.admin.cleanup.getUserThreads, { userId }, onUserShard);
-
-                        const threadResults = await Promise.allSettled(
-                            threads.map(
-                                async (thread: { _id: string }) =>
-                                    await callOnShard(internal.agent.threads.deleteAllForThreadIdAsync, { threadId: thread._id as Id<"threads"> }, onUserShard),
-                            ),
-                        );
-
-                        // A thread refused (a suggestion is being sent to a model) keeps the account: deleting the user record now would leave
-                        // that thread and its messages with no owner. The account is counted as failed and a later pass deletes it.
-                        const refused = threadResults.find((result) => result.status === "rejected");
-
-                        if (refused?.status === "rejected") {
-                            throw new LunoraError("CONFLICT", "A thread of this account could not be deleted, so the account is kept", {
-                                cause: refused.reason,
-                            });
-                        }
-
-                        // The account's approved callback hosts and revocations go a batch per call, as the deletion workflow does, so
-                        // the user-record delete never shares one write budget with them. Rows a failed pass leaves are erased by the next.
-                        await eraseWebhookHosts(userId, onUserShard);
-
-                        // `auth_hooks.cascadeDeleteUser` already deletes the session and
-                        // account rows, by index, along with the other four user-owned tables — so
-                        // this is the same work through the one function that owns it.
-                        await callOnShard(internal.auth.hooks.cascadeDeleteUser, { userId: userId as Id<"user"> }, onUserShard);
-
-                        await ctx.runMutation(internal.auth.hooks.deleteUserRecord, { userDocId: user._id });
-                    } catch (error) {
-                        // The account stays: it must not be left locked as being deleted. Only this run's marker goes; a guest merge of the
-                        // account that is still running keeps its own.
-                        await callOnShard(internal.lib.account_moves.endAccountMoveFor, { kind: "erasing", ownOnly: true, runId, userId }, onUserShard);
-
-                        throw error;
-                    }
-
-                    // The record is gone, so the guest counts as deleted whatever follows. The marker is released in a call of its own (the
-                    // `user` and `accountMoves` tables share no transaction), retried a few times; a release that still fails is reported, and
-                    // does not change the count.
-                    for (let attempt = 1; attempt <= MARKER_RELEASE_ATTEMPTS; attempt += 1) {
-                        try {
-                            await callOnShard(internal.lib.account_moves.endAccountMoveFor, { kind: "erasing", ownOnly: true, runId, userId }, onUserShard);
-
-                            return;
-                        } catch (error) {
-                            if (attempt === MARKER_RELEASE_ATTEMPTS) {
-                                console.error(`Cleanup: user ${userId} is deleted but its erasing marker could not be released:`, error);
-                            }
-                        }
-                    }
-                }),
-            );
+            const results = await Promise.allSettled(eligible.users.map(async (user) => await eraseGuest(ctx, user._id as Id<"user">, budget)));
+            let progressed = false;
 
             for (const result of results) {
                 if (result.status === "fulfilled") {
-                    deletedCount += 1;
+                    if (result.value === "deleted") {
+                        deletedCount += 1;
+                    }
+
+                    progressed ||= result.value === "deleted";
                 } else {
+                    progressed = true;
                     console.error("Cleanup: failed to delete user:", result.reason);
                 }
             }
+
+            if (progressed || eligible.cursor === null) {
+                break;
+            }
+
+            cursor = eligible.cursor;
         }
 
         const durationMs = Date.now() - start;
@@ -358,11 +309,12 @@ export const getCleanupConfigInternal = internalQuery
 
 /** `now` comes from the action that calls this; a query must not read the clock. */
 export const getEligibleUsers = internalQuery
-    .input({ limit: v.number(), now: v.number(), thresholdMs: v.number() })
-    .query(async ({ args: { limit, now, thresholdMs }, ctx }) => {
+    .input({ cursor: v.optional(v.string()), limit: v.number(), now: v.number(), thresholdMs: v.number() })
+    .query(async ({ args: { cursor, limit, now, thresholdMs }, ctx }) => {
         const cutoff = now - thresholdMs;
+        const result = await ctx.db.user.findMany({ cursor: cursor ?? null, limit, where: { isAnonymous: true, updatedAt: { lt: cutoff } } });
 
-        return await ctx.db.user.findMany({ limit, where: { isAnonymous: true, updatedAt: { lt: cutoff } } }).then((result) => result.page);
+        return { cursor: result.isDone ? null : (result.continueCursor ?? null), users: result.page };
     });
 
 /**
@@ -376,8 +328,19 @@ export const beginCleanupErasure = internalMutation
         return { started: await beginCleanupLease(ctx, args.userId, args.runId, ctx.now) };
     });
 
+/** Refreshes this run's erasing marker (`lib/account-moves.ts#heartbeatCleanupMarker`), so the orphan sweep leaves a long run's marker alone. */
+export const heartbeatCleanupErasure = internalMutation
+    .input({ runId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        await heartbeatCleanupMarker(ctx, args.userId, args.runId, ctx.now);
+
+        return null;
+    });
+
 /**
- * Clears the erasing marker of one named account, and nothing else: another kind of marker, or another account's, stays. For a cleanup run
+ * Clears the cleanup run's erasing marker of one named account, and nothing else: another kind of marker, the account deletion's erasing
+ * marker, or another account's, stays. For a cleanup run
  * that crashed and left the account refused to every later run (`lib/account-moves.ts#beginCleanupLease`).
  */
 export const clearCleanupMarker = adminMutation
@@ -389,7 +352,8 @@ export const clearCleanupMarker = adminMutation
         let cleared = 0;
 
         for (const row of page) {
-            if (row.kind !== "erasing") {
+            // Only a cleanup run's marker (it names its run): the account deletion's marker has no `leaseId` and is its workflow's to end.
+            if (row.kind !== "erasing" || row.leaseId === undefined || row.leaseId === null) {
                 continue;
             }
 
@@ -402,15 +366,38 @@ export const clearCleanupMarker = adminMutation
         return { cleared };
     });
 
-/** Host-erasure calls one account's cleanup makes at most (a batch is 100 hosts and 100 revocations): 100,000 rows of each. */
-const MAX_HOST_ERASURE_CALLS = 1000;
+/** Pages of eligible guests one cleanup action reads at most, when every guest of a page is kept. */
+const MAX_ELIGIBLE_PAGES = 5;
+
+/**
+ * Host-erasure calls (each a Worker subrequest) one cleanup action makes in all, and one account at most (a call is a batch of 100 hosts
+ * and 100 revocations). An account with more rows, or a pass past the action's budget, keeps the account for the next pass: what was erased
+ * stays erased.
+ */
+const MAX_HOST_CALLS_PER_ACTION = 200;
+const MAX_HOST_CALLS_PER_ACCOUNT = 50;
 
 /** Tries to release the erasing marker of a guest whose record is already deleted. */
 const MARKER_RELEASE_ATTEMPTS = 3;
 
+/** An account the cleanup leaves for a later pass: not a failure. */
+class AccountKept extends Error {}
+
 /** Erases the account's approved callback hosts and revocations one batch per call, each its own transaction on the account's shard. */
-const eraseWebhookHosts = async (userId: string, onUserShard: { shardKey: string }): Promise<void> => {
-    for (let call = 0; call < MAX_HOST_ERASURE_CALLS; call += 1) {
+const eraseWebhookHosts = async (
+    userId: string,
+    onUserShard: { shardKey: string },
+    beat: () => Promise<void>,
+    budget: { hostCalls: number },
+): Promise<void> => {
+    for (let call = 0; call < MAX_HOST_CALLS_PER_ACCOUNT; call += 1) {
+        if (budget.hostCalls <= 0) {
+            throw new AccountKept("the action's host-erasure budget is spent");
+        }
+
+        budget.hostCalls -= 1;
+        await beat();
+
         const { hasMore } = await callOnShard(internal.gdpr.steps.deletion_steps.deleteUserEventWebhookHosts, { userId }, onUserShard);
 
         if (!hasMore) {
@@ -418,8 +405,97 @@ const eraseWebhookHosts = async (userId: string, onUserShard: { shardKey: string
         }
     }
 
-    // What this pass erased stays erased: the next pass starts where it stopped, and the account is kept until then.
-    throw new LunoraError("CONFLICT", "The account's callback hosts are not all erased yet, so it is kept");
+    throw new AccountKept("the account's callback hosts are not all erased yet");
+};
+
+/**
+ * One guest, start to end, on its own shard. `kept` when a live merge, another cleanup's marker or the budget leaves it for a later pass;
+ * throws when a step fails (the guest stays, and its marker goes).
+ */
+const eraseGuest = async (ctx: ActionCtx, id: Id<"user">, budget: { hostCalls: number }): Promise<"deleted" | "kept"> => {
+    const userId = id as string;
+    // The user's threads and settings live on THEIR shard, not the admin's this action runs on.
+    const onUserShard = { shardKey: userId };
+    const runId = crypto.randomUUID();
+    // Before every destructive step, and before the release: the sweep measures its grace from the last of these.
+    const beat = async (): Promise<void> => {
+        await callOnShard(internal.admin.cleanup.heartbeatCleanupErasure, { runId, userId }, onUserShard);
+    };
+
+    try {
+        // A guest that a merge is moving keeps its rows: the erasing marker would stop the merge and discard what it has not copied. The
+        // check and the marker are admitted together (`lib/account-moves.ts#beginCleanupLease`), before anything of the guest is touched. The
+        // marker stays until the record is gone: a bearer still valid meanwhile is refused when it adds or removes a callback host, so no row or
+        // revocation is written after the erasure drained them. Inside the try: a start that fails after its insert releases the marker.
+        const { started } = await callOnShard(internal.admin.cleanup.beginCleanupErasure, { runId, userId }, onUserShard);
+
+        if (!started) {
+            return "kept";
+        }
+
+        await beat();
+
+        const threads = await callOnShard(internal.admin.cleanup.getUserThreads, { userId }, onUserShard);
+
+        const threadResults = await Promise.allSettled(
+            threads.map(
+                async (thread: { _id: string }) =>
+                    await callOnShard(internal.agent.threads.deleteAllForThreadIdAsync, { threadId: thread._id as Id<"threads"> }, onUserShard),
+            ),
+        );
+
+        // A thread refused (a suggestion is being sent to a model) keeps the account: deleting the user record now would leave
+        // that thread and its messages with no owner. The account is counted as failed and a later pass deletes it.
+        const refused = threadResults.find((result) => result.status === "rejected");
+
+        if (refused?.status === "rejected") {
+            throw new LunoraError("CONFLICT", "A thread of this account could not be deleted, so the account is kept", { cause: refused.reason });
+        }
+
+        // The account's approved callback hosts and revocations go a batch per call, as the deletion workflow does, so
+        // the user-record delete never shares one write budget with them. Rows a failed pass leaves are erased by the next.
+        await eraseWebhookHosts(userId, onUserShard, beat, budget);
+        await beat();
+
+        // `auth_hooks.cascadeDeleteUser` already deletes the session and account rows, by index, along with the other four user-owned
+        // tables — so this is the same work through the one function that owns it.
+        await callOnShard(internal.auth.hooks.cascadeDeleteUser, { userId: id }, onUserShard);
+
+        await beat();
+        await ctx.runMutation(internal.auth.hooks.deleteUserRecord, { userDocId: id });
+    } catch (error) {
+        // The account stays: it must not be left locked as being deleted. Only this run's marker goes; a guest merge of the account that is
+        // still running keeps its own. A release that fails is logged, and the error that stopped the run is the one rethrown.
+        try {
+            await callOnShard(internal.lib.account_moves.endAccountMoveFor, { kind: "erasing", ownOnly: true, runId, userId }, onUserShard);
+        } catch (releaseError) {
+            console.error(`Cleanup: user ${userId} was kept but its erasing marker could not be released:`, releaseError);
+        }
+
+        if (error instanceof AccountKept) {
+            return "kept";
+        }
+
+        throw error;
+    }
+
+    // The record is gone, so the guest counts as deleted whatever follows. The marker is released in a call of its own (the `user` and
+    // `accountMoves` tables share no transaction), retried a few times; a release that still fails is reported, and does not change the
+    // count (the orphan sweep clears it, `lib/account-moves-sweep.ts`).
+    for (let attempt = 1; attempt <= MARKER_RELEASE_ATTEMPTS; attempt += 1) {
+        try {
+            await beat();
+            await callOnShard(internal.lib.account_moves.endAccountMoveFor, { kind: "erasing", ownOnly: true, runId, userId }, onUserShard);
+
+            break;
+        } catch (error) {
+            if (attempt === MARKER_RELEASE_ATTEMPTS) {
+                console.error(`Cleanup: user ${userId} is deleted but its erasing marker could not be released:`, error);
+            }
+        }
+    }
+
+    return "deleted";
 };
 
 export const getUserThreads = internalQuery.input({ userId: v.string() }).query(async ({ args: { userId }, ctx }) =>

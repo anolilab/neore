@@ -9708,6 +9708,14 @@
             "host"
           ],
           "unique": false
+        },
+        "by_userId_host_createdAt": {
+          "fields": [
+            "userId",
+            "host",
+            "createdAt"
+          ],
+          "unique": false
         }
       },
       "memory": false,

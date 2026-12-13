@@ -7,6 +7,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { hasEnoughTurns } from "../agent/thread-search-plan";
+import { beginCleanupErasure } from "../admin/cleanup";
 import { deleteMergedGuest } from "../auth/hooks";
 import { FOLLOW_MERGE_PAGE_SIZE } from "../chat/follows/follow-writes";
 import { requireOwnCollectionId } from "../knowledge/documents-shared";
@@ -3233,6 +3234,58 @@ describe("deleteMergedGuest", () => {
             const { page: cleaned } = await marks();
 
             expect(cleaned).toStrictEqual([]);
+        } finally {
+            harness.close();
+        }
+    });
+});
+
+describe("a guest merge against an admin cleanup of the same guest", () => {
+    const start = async (harness: ReturnType<typeof lunoraTest>) =>
+        await harness.run(async (context: any) => {
+            await context.db.insert(
+                "user",
+                { _id: "user", createdAt: 0, email: "u@example.com", emailVerified: true, name: "U", updatedAt: 0 },
+                { allowExplicitId: true },
+            );
+
+            const { generation } = await context.runMutation(acquireMergeLease, { from: "guest", to: "user" });
+
+            return await context.runMutation(beginMergeRun, { from: "guest", generation, to: "user" });
+        });
+    const kinds = async (harness: ReturnType<typeof lunoraTest>): Promise<string[]> => {
+        const { page } = await harness.run(
+            async (context: any) => await context.db.accountMoves.findMany({ consistency: "primary", where: { userId: "guest" } }),
+        );
+
+        return page.map((row: { kind: string }) => row.kind);
+    };
+
+    it("is refused by the cleanup once the merge has written its marker, which the merge writes before it reads for an erasing marker", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            expect(await start(harness)).toMatchObject({ stopped: false });
+            expect(
+                await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "guest" })),
+            ).toStrictEqual({
+                started: false,
+            });
+            expect(await kinds(harness)).toStrictEqual(["merging"]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("stops, removing only its own merging marker, when the cleanup's erasing marker is already there", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await harness.run(async (context: any) => await context.runMutation(beginCleanupErasure, { runId: "run-a", userId: "guest" }));
+
+            expect(await start(harness)).toMatchObject({ stopped: true });
+            // The merge's marker is gone and the cleanup's stays.
+            expect(await kinds(harness)).toStrictEqual(["erasing"]);
         } finally {
             harness.close();
         }

@@ -915,12 +915,22 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
         // the rest of the erasure and ends: the auth records are deleted only once every host row is gone, by the run that finishes it.
         for (let round = 0; ; round += 1) {
             if (round >= MAX_HOST_ERASURE_STEPS) {
+                // The successor is started by a step this run waits on, so the run ends only once the next one is accepted. Its id comes from
+                // this instance's, so a retried step or a redelivered start finds the same instance instead of making a second.
+                const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(context.event.instanceId));
+                const suffix = [...new Uint8Array(digest).slice(0, 6)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
                 await context.step.do(
                     "continue-erasure-in-new-run",
                     async () =>
                         await context.run(
-                            internal.gdpr.steps.deletion_steps.scheduleErasureContinuation,
-                            { requestId: args.requestId, userEmail: args.userEmail, userId: args.userId },
+                            internal.gdpr.workflow_actions.startDeletionWorkflow,
+                            {
+                                instanceId: `deletion-${String(args.requestId)}-${suffix}`.slice(0, 100),
+                                requestId: args.requestId,
+                                userEmail: args.userEmail,
+                                userId: args.userId,
+                            },
                             { dedupId: stepDedupId(scope, "continue-erasure-in-new-run") },
                         ),
                 );

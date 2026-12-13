@@ -1,6 +1,5 @@
 import { v } from "lunorash/server";
 
-import { internal } from "../../_generated/internal";
 import { internalMutation } from "../../_generated/server";
 import { endHostThread } from "../../acp/lib/thread-removed";
 import { deleteAccountsOf, deleteEventWebhookHostsOf, deleteSessionsOf, deleteUserSettingRows } from "../../auth/gdpr";
@@ -89,20 +88,6 @@ export const deleteUserEventWebhookHosts = internalMutation
     .input({ userId: v.string() })
     .output(vBatchResult)
     .mutation(async ({ args: { userId }, ctx: context }) => await deleteEventWebhookHostsOf(context, userId));
-
-/**
- * Starts a new run of the deletion workflow for the same request, after the host erasure reached its step ceiling in this one
- * (`gdpr/workflows/deletion-workflow.ts`). The batches already erased stay erased; the new run goes through every idempotent step again
- * and carries on with the rows that are left.
- */
-export const scheduleErasureContinuation = internalMutation
-    .input({ requestId: v.id("gdprRequests"), userEmail: v.string(), userId: v.string() })
-    .output(v.null())
-    .mutation(async ({ args, ctx: context }) => {
-        await context.scheduler.runAfter(0, internal.gdpr.workflow_actions.startDeletionWorkflow, args);
-
-        return null;
-    });
 
 // --- Thread-dependent deletions (MUST run before thread deletion) ---
 

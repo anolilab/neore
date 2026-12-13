@@ -1441,7 +1441,9 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_userId_createdAt", ["userId", "createdAt"])
-        .index("by_userId_host", ["userId", "host"]),
+        .index("by_userId_host", ["userId", "host"])
+        // The removal of a host reads its rows newest first (`auth/event-webhook-hosts.ts`).
+        .index("by_userId_host_createdAt", ["userId", "host", "createdAt"]),
 
     // A host the owner removed: a merge that resumes after the removal skips it rather than copy the approval back. Cleared when the owner
     // approves the host again (`auth/event-webhook-hosts.ts`).

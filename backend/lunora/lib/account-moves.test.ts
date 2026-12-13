@@ -16,6 +16,7 @@ import {
     admitPinWrite,
     admitPinWriteAs,
     beginAccountMove,
+    heartbeatCleanupMarker,
     confirmCleanupMarker,
     insertCleanupMarker,
     endAccountMove,
@@ -536,6 +537,29 @@ describe("the admin cleanup's erasing marker", () => {
         }
     });
 
+    it("leaves the account's pin leases alone when a cleanup run releases its marker", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await begin(harness, "user-leases", "run-a");
+            await harness.run(async (context: any) => {
+                await context.db.insert("pinWriteLeases", { expiresAt: Date.now() + 60_000, userId: "user-leases", writerId: "writer-live" });
+            });
+            await harness.run(
+                async (context: any) => await context.runMutation(endAccountMoveFor, { kind: "erasing", ownOnly: true, runId: "run-a", userId: "user-leases" }),
+            );
+
+            const leases = await harness.run(
+                async (context: any) => await context.db.pinWriteLeases.findMany({ consistency: "primary", where: { userId: "user-leases" } }),
+            );
+
+            expect(leases.page).toHaveLength(1);
+            expect(await markers(harness, "user-leases")).toStrictEqual([]);
+        } finally {
+            harness.close();
+        }
+    });
+
     it("refuses a new run while a lapsed marker is there, whoever left it", async () => {
         const harness = lunoraTest(schema as never);
 
@@ -660,6 +684,36 @@ describe("the orphan sweep of the cleanup's erasing markers", () => {
 
             expect(cleared.deleted).toBe(1);
             expect(await left(harness)).toHaveLength(0);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("keeps a marker that is older than the grace while its run's heartbeat is recent, and clears it once the heartbeat is older too", async () => {
+        const harness = lunoraTest(schema as never);
+        const gone = "k17gone0000000000000000000000000";
+
+        try {
+            await harness.run(async (context: any) => {
+                await context.db.insert("accountMoves", { createdAt: Date.now() - 3 * ORPHAN_MARKER_GRACE_MS, kind: "erasing", leaseId: "run", userId: gone });
+            });
+            // The run's heartbeat renews the marker's time.
+            expect(await harness.run(async (context: any) => await heartbeatCleanupMarker(context, gone, "run", Date.now()))).toBe(true);
+            expect(await harness.run(async (context: any) => await heartbeatCleanupMarker(context, gone, "other-run", Date.now()))).toBe(false);
+
+            const kept = await sweep(harness);
+
+            expect(kept.deleted).toBe(0);
+
+            await harness.run(async (context: any) => {
+                const { page } = await context.db.accountMoves.findMany({ consistency: "primary" });
+
+                await context.db.patch("accountMoves", page[0]._id, { createdAt: Date.now() - ORPHAN_MARKER_GRACE_MS - 1000 });
+            });
+
+            const cleared = await sweep(harness);
+
+            expect(cleared.deleted).toBe(1);
         } finally {
             harness.close();
         }
