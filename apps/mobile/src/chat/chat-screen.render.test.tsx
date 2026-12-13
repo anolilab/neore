@@ -428,6 +428,8 @@ describe("the chat screen's composer", () => {
         stable.offline.cache = undefined;
         stable.offline.refreshTick = 0;
         stable.router.setParams = () => {};
+        // What a test recorded as refused (a deleted chat stays refused) must not reach the next test.
+        returnedPrompts.clear();
     });
 
     it("types into the real composer without rendering the screen or its message list again", async () => {
@@ -813,8 +815,23 @@ describe("the chat screen's composer", () => {
 
     it("shows none of a chat's cached messages when it is already refused as the screen opens", async () => {
         const cached = { createdAt: 1, id: "c1", role: "user", shareText: "", status: "success", syncedAt: 1, text: "Cached secret", threadId: "t1", updatedAt: 1 };
+        let isCacheRead = false;
+        let releaseCache: (() => void) | undefined;
 
-        stable.offline.cache = { forgetThreads: async () => {}, loadMessages: async () => [cached], saveMessages: async () => {} } as never;
+        stable.offline.cache = {
+            forgetThreads: async () => {},
+            loadMessages: async () => {
+                isCacheRead = true;
+                // The saved copy is handed back only when the test says so.
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` needs Node 22.11; the package allows 22.0
+                await new Promise<void>((resolve) => {
+                    releaseCache = resolve;
+                });
+
+                return [cached];
+            },
+            saveMessages: async () => {},
+        } as never;
         // The live read stays out, so only the cached copy could be shown.
         harness.newestPageGate = async () => {
             await new Promise(() => {});
@@ -824,17 +841,41 @@ describe("the chat screen's composer", () => {
         act(() => {
             mounted.root?.render(createElement(ChatScreen));
         });
+        await vi.waitFor(() => {
+            expect(isCacheRead).toBe(true);
+        });
         await act(async () => {
-            await Promise.resolve();
-            await Promise.resolve();
-            await new Promise((resolve) => {
-                setTimeout(resolve, 0);
-            });
+            releaseCache?.();
+
+            for (let turn = 0; turn < 5; turn += 1) {
+                // eslint-disable-next-line no-await-in-loop -- each turn lets the next microtask of the cache read run
+                await Promise.resolve();
+            }
         });
 
         expect(mounted.container?.textContent).not.toContain("Cached secret");
-        harness.newestPageGate = undefined;
-        stable.offline.cache = undefined;
+    });
+
+    it("never shows a deleted chat's message page, though the server still answers the read", async () => {
+        // The thread list has seen the chat's delete start; the server still serves its messages until the purge ends.
+        returnedPrompts.forget("t1", undefined, { isGone: true });
+        harness.newestPageServed = false;
+
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await vi.waitFor(() => {
+            expect(harness.newestPageServed).toBe(true);
+        });
+        await act(async () => {
+            for (let turn = 0; turn < 5; turn += 1) {
+                // eslint-disable-next-line no-await-in-loop -- each turn lets the next microtask of the read run
+                await Promise.resolve();
+            }
+        });
+
+        expect(mounted.container?.textContent).not.toContain("An earlier answer");
+        expect(returnedPrompts.isRefused("t1")).toBe(true);
     });
 
     it("treats a start the server refuses for the chat like a refused read: no item is kept or given back", async () => {
@@ -984,6 +1025,8 @@ describe("the chat screen filling its history after the newest page", () => {
     const mounted: { container?: HTMLElement; root?: Root } = {};
 
     beforeEach(() => {
+        // A refusal an earlier test recorded for the chat must not reach this one.
+        returnedPrompts.clear();
         harness.hasOlder = true;
         // React reads this to allow `act` outside a testing library.
         Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);

@@ -40,7 +40,7 @@ export interface ReturnedPrompts {
      * seen (a list read's start): a read of the chat that began after it and succeeded has shown the chat open since, so a
      * stale answer forgets nothing.
      */
-    forget: (chat: string, observedAt?: number) => void;
+    forget: (chat: string, observedAt?: number, options?: { isGone?: boolean }) => void;
     /** Whether the server refused the chat and nothing has read it since: no item is kept for it. */
     isRefused: (chat: string) => boolean;
     /** The chat's items, oldest first. The same array until the chat's items change. */
@@ -84,6 +84,8 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
     const refused = new Map<string, number>();
     const allowedFrom = new Map<string, number>();
     const refusalCounts = new Map<string, number>();
+    // Chats the server deleted (or is deleting): no read of one reopens it, as a successful read reopens a chat that was only locked.
+    const gone = new Set<string>();
     let resendingIds: ReadonlySet<string> = new Set();
 
     const notify = (): void => {
@@ -122,6 +124,11 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
             return id;
         },
         allow: (chat, readStartedAt) => {
+            // A deleted chat stays refused: the server may still answer a read of it until its purge ends.
+            if (gone.has(chat)) {
+                return;
+            }
+
             allowedFrom.set(chat, Math.max(allowedFrom.get(chat) ?? -Infinity, readStartedAt));
 
             if ((refused.get(chat) ?? -Infinity) < readStartedAt) {
@@ -132,11 +139,14 @@ export const createReturnedPrompts = (): ReturnedPrompts => {
             chats.clear();
             refused.clear();
             allowedFrom.clear();
+            gone.clear();
             resendingIds = new Set();
             notify();
         },
-        forget: (chat, observedAt = Date.now()) => {
-            if ((allowedFrom.get(chat) ?? -Infinity) > observedAt) {
+        forget: (chat, observedAt = Date.now(), options = {}) => {
+            if (options.isGone === true) {
+                gone.add(chat);
+            } else if ((allowedFrom.get(chat) ?? -Infinity) > observedAt) {
                 return;
             }
 

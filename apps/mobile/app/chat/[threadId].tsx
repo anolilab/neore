@@ -456,8 +456,16 @@ const Chat = () => {
                     break;
                 }
                 case "rows": {
-                    isRefused.current = false;
                     returnedPrompts.allow(id, readBeganAt);
+
+                    // A chat the server deleted stays refused whatever a read of it answers: its page is never shown.
+                    if (returnedPrompts.isRefused(id)) {
+                        clearRefusedScreen();
+                        reportRead("succeeded");
+                        break;
+                    }
+
+                    isRefused.current = false;
                     hasLiveRows.current = true;
 
                     // Older rows on screen stay (loaded ones, and the saved ones the cache painted); a hole below the
@@ -499,7 +507,7 @@ const Chat = () => {
                 }
             }
         },
-        [accountId, cache, fillOlderRows, fillRunner, readHistory, reportRead, showRefused, stopWrites, writeHistory],
+        [accountId, cache, fillOlderRows, fillRunner, readHistory, clearRefusedScreen, reportRead, showRefused, stopWrites, writeHistory],
     );
 
     // One older page: the rest of a hole first, then below the run (`nextOlderCursor`).
@@ -747,7 +755,7 @@ const Chat = () => {
             return false;
         }
 
-        returnedPrompts.forget(saved.threadId, lookedUpAt);
+        returnedPrompts.forget(saved.threadId, lookedUpAt, { isGone: saved.outcome === "denied" });
 
         // A chat read successfully since the lookup began is open: the stale refusal stops nothing.
         if (!returnedPrompts.isRefused(saved.threadId)) {

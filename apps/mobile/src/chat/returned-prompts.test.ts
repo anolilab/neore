@@ -168,6 +168,21 @@ describe(createReturnedPrompts, () => {
         ]);
     });
 
+    it("keeps a deleted chat refused whatever a later read answers, and lets a read reopen one that was only locked", () => {
+        const store = createReturnedPrompts();
+
+        store.forget("locked");
+        store.forget("deleted", undefined, { isGone: true });
+
+        const later = Date.now() + 1000;
+
+        store.allow("locked", later);
+        store.allow("deleted", later);
+
+        expect(store.isRefused("locked")).toBe(false);
+        expect(store.isRefused("deleted")).toBe(true);
+    });
+
     it("counts every refusal of a chat, even one already refused", () => {
         const store = createReturnedPrompts();
 

@@ -39,14 +39,18 @@ const fetchThreadPage = async (cursor: string | null, startedAt: number): Promis
 
     return {
         continueCursor: data.threads.continueCursor,
-        isDone: data.threads.isDone,
         // A locked thread's title is its content: it is listed, never saved to the device.
-        lockedIds: new Set(
+        // A chat whose delete has started is refused for good (`deletedIds`); the server may answer a read of it until its purge ends.
+        deletedIds: new Set(
             data.threads.page
-                // A chat whose delete has started is refused from here on, as a locked one is.
-                .filter((thread) => (thread.lockedAt !== undefined && thread.lockedAt !== null) || (thread.deletingAt !== undefined && thread.deletingAt !== null))
+                .filter((thread) => thread.deletingAt !== undefined && thread.deletingAt !== null)
                 // eslint-disable-next-line no-underscore-dangle -- `_id` is the Lunora document id, not a private field
                 .map((thread) => thread._id as string),
+        ),
+        isDone: data.threads.isDone,
+        lockedIds: new Set(
+            // eslint-disable-next-line no-underscore-dangle -- `_id` is the Lunora document id, not a private field
+            data.threads.page.filter((thread) => thread.lockedAt !== undefined && thread.lockedAt !== null).map((thread) => thread._id as string),
         ),
         // A chat whose delete has started is still on the server until its purge ends: it is gone for the person already.
         rows: data.threads.page.filter((thread) => thread.deletingAt === undefined || thread.deletingAt === null).map((thread): ThreadRow => {
@@ -357,7 +361,7 @@ const ThreadList = () => {
                     async () => {
                         // Refused first: a cache write that fails must not leave the deleted chat's prompts to reopen.
                         for (const deletedId of result.done) {
-                            returnedPrompts.forget(deletedId);
+                            returnedPrompts.forget(deletedId, undefined, { isGone: true });
                         }
 
                         await cache?.forgetThreads(result.done);
