@@ -63,6 +63,17 @@ export const eligibleBackupModels = (backupModels: ReadonlyArray<string>, primar
 };
 
 /**
+ * Whether an entry being added to a backup list names a model another entry already stands for: a retired id and the
+ * model that now runs it are one backup. Entries already saved are not compared with each other, so a list that already
+ * holds two names of one model can still be reordered or shortened.
+ */
+export const addsBackupTwice = (backupModels: ReadonlyArray<string>, added: ReadonlyArray<string>): boolean => {
+    const canonical = backupModels.map((id) => resolveRetiredModelId(id));
+
+    return added.some((id) => canonical.filter((entry) => entry === resolveRetiredModelId(id)).length > 1);
+};
+
+/**
  * Why the user's model filters exclude `definition`, or `null`: the rule the gateway answers `MODEL_BLOCKED` with,
  * evaluated here so a backup the filters would refuse is not picked for a retry that could only fail.
  */

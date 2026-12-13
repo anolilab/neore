@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { isTaskModelAllowed } from "../../tasks/logic";
 import { type AutoGate, shouldRouteAuto } from "./auto-model";
-import { backupFilterRejection, eligibleBackupModel, eligibleBackupModels } from "./backup-model";
+import { addsBackupTwice, backupFilterRejection, eligibleBackupModel, eligibleBackupModels } from "./backup-model";
 
 vi.mock("./gateway-client", () => {
     return { routeViaGateway: vi.fn() };
@@ -54,5 +54,17 @@ describe.each(RETIRED)("retired model id %s", (retired, replacement) => {
         expect(shouldRouteAuto(gate(replacement, retired))).toBe(true);
         expect(shouldRouteAuto(gate(retired, retired))).toBe(true);
         expect(shouldRouteAuto(gate("cf-gpt-oss-120b", retired))).toBe(false);
+    });
+});
+
+describe("addsBackupTwice", () => {
+    it("refuses adding a model another entry already stands for, in either spelling", () => {
+        expect(addsBackupTwice(["cf-kimi-k2.5", "cf-qwen3.8-27b"], ["cf-qwen3.8-27b"])).toBe(true);
+        expect(addsBackupTwice(["cf-qwen3.8-27b", "cf-kimi-k2.5"], ["cf-kimi-k2.5"])).toBe(true);
+        expect(addsBackupTwice(["cf-kimi-k2.5", "cf-gpt-oss-120b"], ["cf-gpt-oss-120b"])).toBe(false);
+    });
+
+    it("leaves a saved list that already holds two names of one model free to be reordered or shortened", () => {
+        expect(addsBackupTwice(["cf-nemotron-3-120b", "cf-kimi-k2.5"], [])).toBe(false);
     });
 });
