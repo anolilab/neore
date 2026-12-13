@@ -8,7 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from "@neore/ui/components/alert"
 import { Button } from "@neore/ui/components/button";
 import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
 import { Textarea } from "@neore/ui/components/textarea";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { safeExternalUrl } from "../lib/format";
 import type { Held } from "../lib/held-state";
@@ -31,9 +31,9 @@ const saveQueues = new Map<string, Promise<boolean>>();
 /**
  * The summary the last save of each queue stored: a verdict save names no text of its own (the render it was chosen in may hold a summary
  * an earlier save, here or in another panel, has since replaced), so it takes this one, and the render's only when no summary was saved
- * before it. It outlives the queue going idle, but only while the live draft still shows a text this browser knows (`seen`: the stored
- * summaries the saves started from, which the live query may still show while it catches up, and the saved one). A draft that shows
- * another text, or none (another device posted, discarded or edited it), makes the next verdict save drop it, and a discard drops it too.
+ * before it. It outlives the queue going idle, but only while the live draft shows the saved text or is still catching up with it (`seen`:
+ * the stored summaries the saves started from, forgotten once the draft shows the saved one). A draft that shows another text, or none
+ * (another device posted, discarded, restored or edited it), makes the next verdict save drop it, and a discard drops it too.
  */
 const savedSummaries = new Map<string, { body: string; seen: Set<string | undefined> }>();
 
@@ -141,6 +141,16 @@ const ReviewPanel = ({
     }, []);
 
     const stored = draft.data;
+
+    // Once the live draft shows the saved summary it has caught up: the texts it showed before are then another device's choice, not lag.
+    useEffect(() => {
+        const kept = savedSummaries.get(queueKey);
+
+        if (kept && stored?.body === kept.body) {
+            kept.seen.clear();
+        }
+    }, [queueKey, stored?.body]);
+
     const verdicts = (Object.keys(VERDICT_CAPABILITIES) as ReviewVerdict[]).filter((verdict) =>
         isHostCapabilityAvailable(capabilities, VERDICT_CAPABILITIES[verdict]),
     );
@@ -177,7 +187,7 @@ const ReviewPanel = ({
             // discarded the draft (or replaced its summary) while this panel was closed must not get its old text back. Not judged while loading.
             const kept = savedSummaries.get(queueKey);
 
-            if (kept && !draft.isPending && !kept.seen.has(stored?.body)) {
+            if (kept && !draft.isPending && stored?.body !== kept.body && !kept.seen.has(stored?.body)) {
                 savedSummaries.delete(queueKey);
             }
 
@@ -192,7 +202,7 @@ const ReviewPanel = ({
             if (outcome.status === "ok") {
                 const seen = savedSummaries.get(queueKey)?.seen ?? new Set<string | undefined>();
 
-                savedSummaries.set(queueKey, { body, seen: seen.add(stored?.body).add(body) });
+                savedSummaries.set(queueKey, { body, seen: stored?.body === body ? new Set() : seen.add(stored?.body) });
                 // Text typed while this save ran stays, and is saved by its own blur.
                 setTyped((current) => (current === body ? null : current));
                 setFeedback(null);

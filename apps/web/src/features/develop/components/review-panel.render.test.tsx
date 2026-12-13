@@ -1008,6 +1008,44 @@ describe("ReviewPanel", () => {
         }
     });
 
+    it("keeps a summary another device restored when a verdict is chosen after a summary saved here", async () => {
+        account.userId = "user";
+        setReview.mockReset();
+        setReview.mockResolvedValue({ status: "ok" });
+
+        try {
+            // A summary is saved here, and the live draft catches up with it.
+            const { rerender, unmount: leaveFirst } = render(panelOf(36));
+
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: "Saved here" } });
+            fireEvent.blur(screen.getByRole("textbox"));
+            await waitFor(() => {
+                expect(setReview).toHaveBeenCalledTimes(1);
+            });
+            draftState.body = "Saved here";
+            rerender(panelOf(36));
+            await act(async () => {
+                await Promise.resolve();
+            });
+            leaveFirst();
+
+            // Another device restores the earlier summary, and a verdict is chosen in the reopened panel.
+            draftState.body = "Looks fine";
+
+            const { unmount } = render(panelOf(36));
+
+            fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+            await waitFor(() => {
+                expect(setReview).toHaveBeenCalledTimes(2);
+            });
+
+            expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Looks fine", verdict: "approve" }));
+            unmount();
+        } finally {
+            draftState.body = "Looks fine";
+        }
+    });
+
     it("keeps the summary typed while a discard waits for its answer, and clears only the text the discard was confirmed with", async () => {
         let finishDiscard: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
