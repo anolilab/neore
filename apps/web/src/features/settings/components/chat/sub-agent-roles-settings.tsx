@@ -18,6 +18,7 @@ import { Info } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { findModelById } from "@/components/model-picker/utilities";
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
@@ -127,10 +128,10 @@ const RoleCard: FC<RoleCardProps> = ({ inherited, isProject, models, modelsKnown
     const inFlight = useRef(0);
     const effortTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const effectiveModelId = own.model ?? inherited?.model;
-    const effectiveModel = models.find((model) => model.id === effectiveModelId);
+    const effectiveModel = findModelById(models, effectiveModelId);
     // A plan that lapsed, or a project owner's model this member cannot run: the role stays set, but no run will start.
     const isUnoffered = modelsKnown && effectiveModelId !== undefined && effectiveModel === undefined;
-    const pickerModels = own.model && models.every((model) => model.id !== own.model) ? [...models, unofferedModel(own.model)] : models;
+    const pickerModels = own.model && findModelById(models, own.model) === undefined ? [...models, unofferedModel(own.model)] : models;
     const effectiveMode = own.mode ?? inherited?.mode ?? "prefer";
     const [draft, setDraftState] = useState(own.instructions ?? "");
     const draftRef = useRef(draft);
@@ -228,7 +229,7 @@ const RoleCard: FC<RoleCardProps> = ({ inherited, isProject, models, modelsKnown
         effortTimer.current = setTimeout(flushEffort, EFFORT_SAVE_DELAY_MS);
     };
 
-    const inheritedModelName = inherited?.model ? (models.find((model) => model.id === inherited.model)?.name ?? inherited.model) : undefined;
+    const inheritedModelName = inherited?.model ? (findModelById(models, inherited.model)?.name ?? inherited.model) : undefined;
     const inheritLabel = inheritedModelName ? t`Your default (${inheritedModelName})` : t`Your default (off)`;
     let modelDescription = t`Off until you pick a model.`;
 

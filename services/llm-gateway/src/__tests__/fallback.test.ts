@@ -18,6 +18,7 @@ import { describe, expect, it, vi } from "vitest";
 import { GATEWAY_MODELS } from "../models.js";
 import type { ProviderHealthService } from "../providers/health.js";
 import {
+    candidatesForRequest,
     classifyFailure,
     classifyProviderFailure,
     CONTENT_POLICY_FALLBACK_MODELS,
@@ -184,6 +185,22 @@ describe("shouldPreflightContextFallback", () => {
 // ---------------------------------------------------------------------------
 // selectFallback
 // ---------------------------------------------------------------------------
+
+describe("candidatesForRequest", () => {
+    it("keeps the whole pool for a request without an image", () => {
+        expect(candidatesForRequest(GATEWAY_MODELS, false)).toBe(GATEWAY_MODELS);
+    });
+
+    it("keeps only the models that accept an image for one with an image", () => {
+        const pool = candidatesForRequest(GATEWAY_MODELS, true);
+
+        expect(pool.length).toBeGreaterThan(0);
+        expect(pool.length).toBeLessThan(GATEWAY_MODELS.length);
+        expect(pool.every((candidate) => candidate.supportsMultimodal)).toBe(true);
+        // The models the review named as text-only are out.
+        expect(pool.map((candidate) => candidate.modelId)).not.toContain("mistral-nemo");
+    });
+});
 
 describe("selectFallback", () => {
     describe("infra fallback", () => {
