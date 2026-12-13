@@ -8,7 +8,6 @@ import type { QueuedChatPrompt } from "@/features/chat/core/stores/prompt-queue-
 import { clearPromptQueues, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store";
 import { EMPTY_PROMPT_QUEUE, serializePromptQueue } from "@/features/chat/core/utils/prompt-queue";
-import { takeRecoveredPicks } from "@/features/chat/core/utils/recovered-queue-picks";
 import { clearSendStarting, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 
 import ComposerPromptQueue from "./composer-prompt-queue";
@@ -106,11 +105,20 @@ const toast = vi.hoisted(() => {
 vi.mock("@/lib/toast", () => toast);
 // Whether the thread takes a queued message's own picks now (false under Auto, a media mode, a bot or an agent).
 const choice = vi.hoisted(() => {
-    return { allowed: true };
+    return { allowed: true, pending: false };
 });
 
 vi.mock("./use-queued-model-choice", () => {
-    return { default: () => choice.allowed };
+    return {
+        default: () => choice.allowed,
+        useQueuedModelChoiceState: () => {
+            if (choice.pending) {
+                return "pending";
+            }
+
+            return choice.allowed ? "yes" : "no";
+        },
+    };
 });
 // The real pickers need the model list and the session; the chip only hands them the draft's picks and takes their changes.
 vi.mock("./queue-chip-options", () => {
@@ -179,6 +187,7 @@ describe("composer prompt queue", () => {
         chat.authenticated = true;
         chat.threadId = "thread-1";
         choice.allowed = true;
+        choice.pending = false;
         sessionStorage.clear();
         chat.error = new Error("the reply failed");
         chat.isStreaming = false;
@@ -870,20 +879,35 @@ describe("composer prompt queue", () => {
         chat.model = "chat/model";
     });
 
-    it("keeps a saved pick for the draft a send that did not start hands back, not for one that did", async () => {
+    it("keeps a message with saved picks queued while the custom endpoint list has not answered, and sends it with them once it has", async () => {
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
-        enqueue(chat.threadId, { attachments: [], text: "one" });
+        choice.pending = true;
+        enqueue(chat.threadId, { attachments: [], model: "other/model", searchMode: "academic", text: "one" });
         setPaused(chat.threadId, true);
-        render(<ComposerPromptQueue />);
 
-        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
-        fireEvent.click(screen.getByRole("button", { name: "Pick other" }));
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        const view = render(<ComposerPromptQueue />);
 
-        chat.sendMessage.mockResolvedValueOnce({ refused: false, started: false });
         fireEvent.click(screen.getByRole("button", { name: "Send next" }));
-        await vi.waitFor(() => expect(takeRecoveredPicks(chat.threadId, "one")).toEqual({ model: "other/model", searchMode: "academic" }));
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(chat.sendMessage).not.toHaveBeenCalled();
+        expect(usePromptQueueStore.getState().queues[chat.threadId]?.items).toHaveLength(1);
+
+        choice.pending = false;
+        view.rerender(<ComposerPromptQueue />);
+        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+
+        // The send is settled by draining what the click started, not by polling for it.
+        await act(async () => {
+            await new Promise<void>((resolve) => {
+                setTimeout(resolve, 0);
+            });
+        });
+
+        expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { draftFrom: undefined, model: "other/model", searchMode: "academic" });
     });
 
     it("returns focus to the message's Edit button when its editor closes, on Escape and after a save", () => {

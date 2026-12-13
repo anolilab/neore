@@ -3,7 +3,7 @@
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import useQueuedModelChoice from "./use-queued-model-choice";
+import useQueuedModelChoice, { useQueuedModelChoiceState } from "./use-queued-model-choice";
 
 const state = vi.hoisted(() => {
     return {
@@ -130,9 +130,12 @@ describe("whether a queued message may carry its own model", () => {
         state.providers = undefined;
 
         expect(eligible()).toBe(false);
+        // Not answered yet is not the same as no: a saved pick is held, not dropped.
+        expect(renderHook(() => useQueuedModelChoiceState()).result.current).toBe("pending");
 
         state.providers = [{ enabled: true, id: "other", type: "openai-compatible" }];
 
         expect(eligible()).toBe(false);
+        expect(renderHook(() => useQueuedModelChoiceState()).result.current).toBe("no");
     });
 });

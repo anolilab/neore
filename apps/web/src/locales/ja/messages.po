@@ -9634,6 +9634,10 @@ msgstr "インポートの進行状況を読み込めませんでした。"
 msgid "Could not read the pasted list"
 msgstr "貼り付けられた一覧を読み取れませんでした"
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Could not read this skill's settings."
+msgstr "このスキルの設定を読み込めませんでした。"
+
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Could not read what blocks {name}. Try again"
 msgstr "{name} をブロックしている内容を読み取れませんでした。再試行"
@@ -33665,6 +33669,10 @@ msgstr "ステップ"
 msgid "Steps"
 msgstr "ステップ数"
 
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Still checking your custom endpoint. Your message stays here; send it again in a moment."
+msgstr "カスタムエンドポイントを確認中です。メッセージはここに残ります。しばらくしてからもう一度送信してください。"
+
 #: src/features/chat/loading/chat-loading-skeleton.tsx
 msgid "Still connecting to the server..."
 msgstr "まだサーバーに接続中です..."
@@ -38413,6 +38421,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/thread/follow-up-details.tsx
+#: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
 #: src/features/develop/components/files-tab.tsx
 #: src/features/develop/components/thread-pull-requests.tsx

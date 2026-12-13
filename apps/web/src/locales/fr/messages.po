@@ -9634,6 +9634,10 @@ msgstr "Impossible de lire la progression de l'import."
 msgid "Could not read the pasted list"
 msgstr "Impossible de lire la liste collée"
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Could not read this skill's settings."
+msgstr "Impossible de lire les réglages de cette compétence."
+
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Could not read what blocks {name}. Try again"
 msgstr "Impossible de lire ce qui bloque {name}. Réessayer"
@@ -33665,6 +33669,10 @@ msgstr "étapes"
 msgid "Steps"
 msgstr "Étapes"
 
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Still checking your custom endpoint. Your message stays here; send it again in a moment."
+msgstr "Vérification de votre point d'accès personnalisé en cours. Votre message reste ici ; renvoyez-le dans un instant."
+
 #: src/features/chat/loading/chat-loading-skeleton.tsx
 msgid "Still connecting to the server..."
 msgstr "Connexion au serveur en cours..."
@@ -38413,6 +38421,7 @@ msgstr "Essayez d’ajuster vos termes de recherche."
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/thread/follow-up-details.tsx
+#: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
 #: src/features/develop/components/files-tab.tsx
 #: src/features/develop/components/thread-pull-requests.tsx

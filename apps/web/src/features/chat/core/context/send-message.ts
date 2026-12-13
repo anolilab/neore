@@ -10,7 +10,7 @@ import { openLoginPrompt } from "@/features/auth/stores/login-prompt-store";
 import { holdForSignIn } from "@/features/chat/core/hooks/use-pending-send";
 import type { PinnedGoal } from "@/features/chat/goal/goal-store";
 import { goalForMessage, pinOverrideFor, useGoalComposer } from "@/features/chat/goal/goal-store";
-import { draftGeneration } from "@/features/chat/split/composer-drafts";
+import { draftGeneration, peekComposerDraft } from "@/features/chat/split/composer-drafts";
 import {
     clearSentDraft,
     isOwnerLive,
@@ -36,9 +36,10 @@ import { useModelStore } from "../stores/model-store";
 import type { DraftOrigin } from "../utils/draft-origin";
 import { draftFromField } from "../utils/draft-origin";
 import { newChatTemporaryFields } from "../utils/new-chat-temporary";
+import type { QueuedOverrides } from "../utils/prompt-queue";
 import { threadTakesQueuedPicks } from "../utils/queued-picks-eligibility";
 import type { ReadinessGate } from "../utils/readiness-gate";
-import { takeRecoveredPicks } from "../utils/recovered-queue-picks";
+import { draftKeyOf, keepRecoveredPicks, takeRecoveredPicks } from "../utils/recovered-queue-picks";
 import { clearSendStarting, markSendStarting } from "../utils/send-in-flight";
 import type { ChangedSettings, ChatActionBase } from "./chat-action-shared";
 import { afterLastContextReset, localModelError, toAppError, withoutMessage } from "./chat-action-shared";
@@ -154,6 +155,8 @@ export interface SendOutcome {
 /** What the send body reports as it goes; `runSendMessage` gathers it into the `SendOutcome`. */
 interface SendReport {
     failed: (message: string) => void;
+    /** The send ran on picks recovered from a failed queued send: if it does not start, they are kept for the draft again. */
+    picks: (picks: QueuedOverrides) => void;
     refused: () => void;
     started: () => void;
 }
@@ -270,9 +273,14 @@ const runSendMessageBody = async (
     // A queued message's own choice, when it has one, or the picks of a failed queued send whose draft is submitted again, if
     // the chat still takes them (Auto, an agent or a media mode may have come on since). The local branch below runs on the
     // chat's model whatever they name.
-    const recoveredPicks = owner !== undefined && guestMessageId === undefined ? takeRecoveredPicks(owner, text) : {};
+    const recoveredPicks = owner !== undefined && guestMessageId === undefined ? takeRecoveredPicks(owner, draftKeyOf(text, attachments)) : {};
     const recovered = threadTakesQueuedPicks(threadDataRef.current, currentMode) ? recoveredPicks : {};
     const model = options.model ?? recovered.model ?? chatModel;
+
+    report.picks({
+        ...((options.model ?? recovered.model) !== undefined && { model: options.model ?? recovered.model }),
+        ...((options.searchMode ?? recovered.searchMode) !== undefined && { searchMode: options.searchMode ?? recovered.searchMode }),
+    });
     // The thread the composer showed when the settings were taken: a late failure must not hand them to another thread,
     // nor to another new-chat composer (which has no thread id either; this provider is gone by then).
     const consumedFromThread = modelAtStart.selectedModelThreadId;
@@ -575,6 +583,17 @@ const runSendMessageBody = async (
             Object.assign(requestBody, changedSettings);
         }
 
+        // Auto, an agent or a media mode may have come on while the session or the pinned goal was awaited: a pick that reached
+        // this point under the earlier state is dropped, and the request goes out on the chat's own model and the composer's mode.
+        if (
+            (options.model !== undefined || options.searchMode !== undefined || recovered.model !== undefined || recovered.searchMode !== undefined) &&
+            threadDataRef.current &&
+            !threadTakesQueuedPicks(threadDataRef.current, useModelStore.getState().getComposerMode(threadId || undefined))
+        ) {
+            requestBody.model = chatModel;
+            requestBody.searchMode = useModelStore.getState().searchMode;
+        }
+
         // Clear composer and show thinking state immediately — before the network round-trip
         // so the UI feels instant and non-frozen while the server processes the request
         if (guestMessageId === undefined) {
@@ -793,11 +812,15 @@ export const runSendMessage = async (
     markSendStarting(env.threadId);
 
     const outcome: SendOutcome = { refused: false, started: false };
+    let applied: QueuedOverrides = {};
 
     try {
         await runSendMessageBody(env, rawText, attachments, options, {
             failed: (message) => {
                 outcome.failure = message;
+            },
+            picks: (picks) => {
+                applied = picks;
             },
             refused: () => {
                 outcome.refused = true;
@@ -807,6 +830,17 @@ export const runSendMessage = async (
             },
         });
     } finally {
+        // A send that ended without starting hands its draft back to the composer: the picks it ran on wait for that draft.
+        if (!outcome.started && options.guestMessageId === undefined && env.threadId) {
+            const held = isOwnerLive(env.threadId) ? useChatUIStore.getState() : peekComposerDraft(env.threadId);
+            const stripped = stripHiddenText(rawText).text;
+
+            // Only a draft the composer now holds is the one that was handed back; a newer draft there keeps what it has.
+            if (draftKeyOf(held?.composerText ?? "", held?.composerAttachments) === draftKeyOf(stripped, attachments)) {
+                keepRecoveredPicks(env.threadId, draftKeyOf(stripped, attachments), applied);
+            }
+        }
+
         // A refused send holds what queued behind it, as an error does: the owner is fixing its text.
         clearSendStarting(env.threadId, { refused: outcome.refused });
     }

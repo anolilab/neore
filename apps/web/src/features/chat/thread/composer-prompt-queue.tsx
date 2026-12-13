@@ -62,7 +62,6 @@ import type { HeldSend } from "@/features/chat/core/stores/queue-edit-store";
 import { selectThreadEdit, useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store";
 import type { QueuedOverrides, QueuedSteer, SteerWithdrawal } from "@/features/chat/core/utils/prompt-queue";
 import { cleanPromptText, decideAutoSend, deliveredSteerItems, takeNextToSend } from "@/features/chat/core/utils/prompt-queue";
-import { keepRecoveredPicks, recoveredPicksGeneration } from "@/features/chat/core/utils/recovered-queue-picks";
 import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
@@ -70,7 +69,8 @@ import { showError, showInfo } from "@/lib/toast";
 
 import { permissionModeSaveKey, usePermissionModeSaving } from "./composer-permission-mode";
 import QueueChipOptions from "./queue-chip-options";
-import useQueuedModelChoice from "./use-queued-model-choice";
+import useQueuedModelChoice, { useQueuedModelChoiceState } from "./use-queued-model-choice";
+import { skillSlugOf } from "./use-queued-skill-controls";
 
 /**
  * Whether the thread's head is being edited in its chip. The drain holds its send then: the send would take the old
@@ -159,29 +159,17 @@ const useSendQueuedPrompt = () => {
 
             const overrides: QueuedOverrides = {
                 ...(picks && prompt.model !== undefined && { model: prompt.model }),
-                // A model that cannot call tools gets none of a search mode's tools: it runs in Chat, as the editor shows.
+                // A model that cannot call tools gets none of a search mode's tools: it runs in Chat, as the editor shows. Not for
+                // a message that invokes a skill: the model that runs is the skill's, which is settled when the run resolves it.
                 ...(picks &&
                     prompt.searchMode !== undefined && {
-                        searchMode: staticUnsupportedModels.has(prompt.model ?? chatModel) ? "chat" : prompt.searchMode,
+                        searchMode:
+                            skillSlugOf(prompt.text) === undefined && staticUnsupportedModels.has(prompt.model ?? chatModel) ? "chat" : prompt.searchMode,
                     }),
             };
 
-            // The session this send began under: its late failure writes nothing once the session has ended.
-            const startedIn = recoveredPicksGeneration();
-
-            // The call runs synchronously, before the composer's draft is put back below; only the outcome is awaited.
-            void (async () => {
-                try {
-                    const outcome = await sendMessage(prompt.text, prompt.attachments, { draftFrom: prompt.draftFrom, ...overrides });
-
-                    // A send that did not start hands its text back to the composer: the picks wait for that draft's next send.
-                    if (outcome && !outcome.started && threadId) {
-                        keepRecoveredPicks(threadId, prompt.text, overrides, startedIn);
-                    }
-                } catch {
-                    // `sendMessage` reports its own failures; there is nothing to keep for one that threw before it could.
-                }
-            })();
+            // Its failure is kept for the recovered draft by the send itself (`runSendMessage`).
+            void sendMessage(prompt.text, prompt.attachments, { draftFrom: prompt.draftFrom, ...overrides });
 
             useChatUIStore.setState({ attachedReferences, composerAttachments, composerDraftFrom, composerText });
         },
@@ -202,6 +190,9 @@ const useQueueActions = () => {
     const crpc = useCRPC();
     const sendQueuedPrompt = useSendQueuedPrompt();
     const { threadId: currentThreadId } = useChatThread();
+    // A hosted custom endpoint's list that has not answered: a message with saved picks waits for it, as it may take them.
+    const choice = useQueuedModelChoiceState();
+    const choiceRef = useRef(choice);
     const { isStreaming } = useChatIsStreaming();
     const { error } = useChatError();
     const queryClient = useQueryClient();
@@ -246,6 +237,17 @@ const useQueueActions = () => {
     useEffect(() => {
         latestRef.current = { hasError: Boolean(error), isStreaming, offline, threadId: currentThreadId };
     }, [currentThreadId, error, isStreaming, offline]);
+
+    // The endpoint list answered: the message that waited for it goes on, as it would have.
+    useEffect(() => {
+        const was = choiceRef.current;
+
+        choiceRef.current = choice;
+
+        if (was === "pending" && choice !== "pending" && currentThreadId && !latestRef.current.isStreaming && !latestRef.current.hasError) {
+            void sendNextPromptRef.current(currentThreadId);
+        }
+    }, [choice, currentThreadId]);
 
     // Only the thread whose send was held, and only when it was held: never a queue another thread's send never touched.
     useEffect(
@@ -380,6 +382,18 @@ const useQueueActions = () => {
                         }
 
                         const latest = latestRef.current;
+                        const head = usePromptQueueStore.getState().queues[threadId]?.items[0];
+
+                        // Sent now it would go without its picks, which the endpoint list may still allow: it stays queued.
+                        if (choiceRef.current === "pending" && (head?.model !== undefined || head?.searchMode !== undefined)) {
+                            if (explicit) {
+                                showInfo(t`Still checking your custom endpoint. Your message stays here; send it again in a moment.`, {
+                                    id: "queue-endpoint-pending",
+                                });
+                            }
+
+                            return false;
+                        }
 
                         return (
                             latest.threadId === threadId &&
@@ -444,7 +458,7 @@ const useQueueActions = () => {
                 }
             }
         },
-        [deferBehindStartingSend, holdOffline, queryClient, removeRequestedMeanwhile, replayOfflineHold, sendQueuedPrompt, sendRequestedMeanwhile, withdraw],
+        [deferBehindStartingSend, holdOffline, queryClient, removeRequestedMeanwhile, replayOfflineHold, sendQueuedPrompt, sendRequestedMeanwhile, t, withdraw],
     );
 
     useEffect(() => {

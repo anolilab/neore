@@ -9634,6 +9634,10 @@ msgstr "Nie udało się odczytać postępu importu."
 msgid "Could not read the pasted list"
 msgstr "Nie udało się odczytać wklejonej listy"
 
+#: src/features/chat/thread/queue-chip-options.tsx
+msgid "Could not read this skill's settings."
+msgstr "Nie udało się odczytać ustawień tej umiejętności."
+
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Could not read what blocks {name}. Try again"
 msgstr "Nie udało się odczytać, co blokuje {name}. Spróbuj ponownie"
@@ -33665,6 +33669,10 @@ msgstr "kroki"
 msgid "Steps"
 msgstr "Kroki"
 
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "Still checking your custom endpoint. Your message stays here; send it again in a moment."
+msgstr "Trwa sprawdzanie Twojego własnego punktu końcowego. Wiadomość pozostaje tutaj; wyślij ją ponownie za chwilę."
+
 #: src/features/chat/loading/chat-loading-skeleton.tsx
 msgid "Still connecting to the server..."
 msgstr "Nadal łączenie z serwerem..."
@@ -38413,6 +38421,7 @@ msgstr "Spróbuj zmienić wyszukiwane hasła."
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/thread/follow-up-details.tsx
+#: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
 #: src/features/develop/components/files-tab.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
