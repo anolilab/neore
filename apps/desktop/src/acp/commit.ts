@@ -460,6 +460,13 @@ const requireRemote = async (run: Run): Promise<{ remote: string; tracked: boole
         throw new Error(REMOTE_REFUSED);
     }
 
+    // Git takes an address that is also a remote's name as that remote, with its own mapping of where the push is recorded: none is named so.
+    const names = await run(["remote"]);
+
+    if (names.code !== 0 || names.stdout.split("\n").some((name) => name === remote || name === remote.replace(TRAILING_DOT_GIT, ""))) {
+        throw new Error(REMOTE_REFUSED);
+    }
+
     // The remote-tracking branches are for what is fetched from `origin`: a push to another address (a fork) is not recorded on them.
     const fetched = await run(["remote", "get-url", "origin"]);
 

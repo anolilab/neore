@@ -709,6 +709,19 @@ describe("what the repository can make the commit take", () => {
         expect(pushes.calls).toHaveLength(0);
     });
 
+    it("is refused when a remote is named like the address the push goes to", async () => {
+        const folder = await makeRepo();
+
+        git(folder, "config", `remote.${REMOTE}.url`, "https://github.com/other/place.git");
+        git(folder, "config", `remote.${REMOTE}.fetch`, "+refs/heads/*:refs/heads/*");
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        const pushes: Pushes = { calls: [] };
+
+        await expect(commitAndPush(request(folder), withPush(pushes))).rejects.toThrow(REMOTE_REFUSED);
+        expect(pushes.calls).toHaveLength(0);
+    });
+
     it("is refused when the branch's name is not valid UTF-8, since it would be named by another spelling", async () => {
         const folder = await makeRepo();
 
