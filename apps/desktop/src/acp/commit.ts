@@ -16,6 +16,7 @@
  */
 import { execFile } from "node:child_process";
 import { access, lstat, realpath } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { gitEnvironment, SIGN_MARGIN_MS } from "./clone";
@@ -128,12 +129,13 @@ const SAFE_FLAGS = [
 /** The real git, run with `execFile` (no shell): the arguments are fixed flags and values this file checked. */
 export const runGitCommand: Git = async (args, { cwd, env, signal, timeoutMs }) =>
     await new Promise<GitResult>((resolve, reject) => {
-        // `git` is the person's own, found on their PATH like the agents they run.
+        // `git` is the person's own, found on their PATH like the agents they run. It starts in a neutral folder and is pointed at the repository
+        // with `-C`: on Windows the folder a program starts in is searched for `git.exe` first, and the shared folder is a repository's own.
         execFile(
             // eslint-disable-next-line sonarjs/no-os-command-from-path -- see above
             "git",
-            [...args],
-            { cwd, env, killSignal: "SIGKILL", maxBuffer: MAX_OUTPUT_BYTES, signal, timeout: timeoutMs, windowsHide: true },
+            ["-C", cwd, ...args],
+            { cwd: tmpdir(), env, killSignal: "SIGKILL", maxBuffer: MAX_OUTPUT_BYTES, signal, timeout: timeoutMs, windowsHide: true },
             (error, stdout) => {
                 if (error === null) {
                     resolve({ code: 0, stdout });
@@ -617,8 +619,7 @@ const recordPushed = async (git: Git, record: { branch: string; cwd: string; env
 export const commitAndPush = async (request: CommitRequest, git: Git = runGitCommand, now: () => number = Date.now): Promise<CommitResult> => {
     const deadline = Math.min(request.expiresAt - SIGN_MARGIN_MS, now() + COMMIT_TIMEOUT_MS);
     // A partial clone would fetch a missing object from its remote while the checks run, before the push address was judged: none is fetched.
-    // On Windows the folder git runs in is searched for `git.exe` first, and the shared folder is a repository's own: this setting leaves it out.
-    const env = { ...gitEnvironment(process.env), GIT_NO_LAZY_FETCH: "1", NoDefaultCurrentDirectoryInExePath: "1" };
+    const env = { ...gitEnvironment(process.env), GIT_NO_LAZY_FETCH: "1" };
     const folder = await realpathOrEmpty(request.folderPath);
 
     // The approval holds the folder's canonical path: one that now resolves elsewhere (swapped for a link) is not the folder that was approved.

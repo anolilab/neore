@@ -618,10 +618,8 @@ describe("what the repository can make the commit take", () => {
     it("fetches no missing object while it checks: every git step runs with lazy fetching off", async () => {
         const folder = await makeRepo();
         const seen: (string | undefined)[] = [];
-        const seenSearch = new Set<string | undefined>();
         const spy: Git = async (args, options) => {
             seen.push(options.env.GIT_NO_LAZY_FETCH);
-            seenSearch.add(options.env.NoDefaultCurrentDirectoryInExePath);
 
             return args.includes("push") ? { code: 0, stdout: "" } : await runGitCommand(args, options);
         };
@@ -631,7 +629,6 @@ describe("what the repository can make the commit take", () => {
 
         expect(seen.length).toBeGreaterThan(5);
         expect(new Set(seen)).toStrictEqual(new Set(["1"]));
-        expect(seenSearch).toStrictEqual(new Set(["1"]));
     });
 
     it("does not record a push to a fork's address as the upstream's branch", async () => {
