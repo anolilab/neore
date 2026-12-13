@@ -510,6 +510,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** The clones running now, so a cancel can reach the one it names. */
     const cloneRuns = new CloneRuns();
 
+    // A clone or a commit that reaches here while an unpair is under way began after its sweep of the running ones: it is stopped at once.
+    const beginRun = (callId: string): AbortSignal => {
+        const signal = cloneRuns.begin(callId);
+
+        if (unpairing) {
+            cloneRuns.cancel(callId);
+        }
+
+        return signal;
+    };
+
     /** Gives the posts the local poster has queued (the ends of withdrawn turns) a bounded time to reach the backend, before the pairing that signs them goes. */
     const flushHost = async (): Promise<void> => {
         const deadline = Date.now() + HOST_FLUSH_MS;
@@ -589,7 +600,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             case "clone": {
                 // The call stays open until the clone ends (the receipt says it was cut off until then): the folder it made is the answer.
                 return (async () => {
-                    const signal = cloneRuns.begin(call.callId);
+                    const signal = beginRun(call.callId);
 
                     try {
                         await cloneRepo({
@@ -611,7 +622,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             case "commit": {
                 // Like a clone, the call stays open until git ends (the receipt says it was cut off until then): the signed detail is the answer.
                 return (async () => {
-                    const signal = cloneRuns.begin(call.callId);
+                    const signal = beginRun(call.callId);
 
                     try {
                         const result = await commitAndPush({
