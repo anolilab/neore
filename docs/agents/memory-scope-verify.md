@@ -6,9 +6,12 @@ Why: a vector the scope walk patched is upserted to the index after the commit, 
 
 How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`):
 
-- The walk's end arms an action. It pages through the user's memories by cursor, asks Vectorize `getByIds` for each vector id,
-  and upserts again (`upsertNow`) each vector the index lacks or holds with another key. After a page's upserts it asks again which
-  rows still exist and removes the others from the index, so a repair does not outlive a memory deleted meanwhile.
+- The walk's end arms an action. It pages through the user's vector rows by cursor, asks Vectorize `getByIds` for each vector id,
+  and for each one the index lacks or holds with another key calls an internal mutation on the user's shard
+  (`requeueMemoryVectorsStep`). The mutation re-reads the row and its memory in its own transaction and queues the index write
+  after that commit (`ctx.vectors.upsert`), the way a memory's own delete queues its index delete, so an index write cannot land
+  after the memory's delete. A vector whose memory is gone or unlinked, or of an account being erased, is not written. A queued
+  write that fails is not reported; the next read-back pass finds it.
 - The scan pages the user's vector rows (`embeddings_1024.by_userId`, ordered by the row's creation), not the memories: an edit
   of a memory's type, bot or project moves it in every memory index, and would move it behind the cursor.
 - Each scheduled run carries a token stored in the claim; only the run holding the current token advances the pass or records the
@@ -23,4 +26,4 @@ How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`)
 - A verified shard is read back again once a week (claim `memory-vector-scope-rechecked`, armed by the same sweep, one shard per
   sweep), for vectors linked since; the marker, and so the filter, stays on meanwhile.
 - Unconfirmed against a real index: that `getByIds` returns `metadata.memory_scope`, the 20-id chunk, and the shard namespace of
-  `getByIds`, `upsertNow` and `deleteByIds` inside an action.
+  `getByIds` inside an action and `upsert` inside a mutation; and that queued writes of one shard run in commit order.

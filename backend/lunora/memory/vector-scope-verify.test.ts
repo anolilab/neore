@@ -2,14 +2,16 @@
  * The read-back that gates the scope filter: a late walk whose index upsert failed is repaired and verified (never filtered out),
  * every page of memories is read, and the marker is recorded only for a clean run on a walk that was not restarted.
  */
+import { v } from "lunorash/server";
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { internalMutation } from "../_generated/server";
 import { registerModule, registeredApi } from "../../test/registered-api";
 import { runInShard } from "../lib/shard-context";
 import schema from "../schema";
 import { countOlderMemoryVectors, getMemoryRetrievalGate } from "./functions";
-import { memoryVectorEntriesPage, memoryVectorValues } from "./vector-scope-verify";
+import { memoryVectorEntriesPage, requeueMemoryVectors } from "./vector-scope-verify";
 import {
     isMemoryVectorScopeDone,
     RECHECK_CLAIM,
@@ -42,7 +44,23 @@ beforeAll(async () => {
     registerModule(registry, "memory_vector_scope", await import("./vector-scope"));
     registerModule(registry, "memory_vector_scope_verify", await import("./vector-scope-verify"));
     registerModule(registry, "memory_functions", await import("./functions"));
+
+    // The harness's `ctx.vectors` is a stub that throws: the repair mutation runs with the current fake index in its place.
+    registry.set(
+        "memory_vector_scope_verify:requeueMemoryVectorsStep",
+        internalMutation
+            .input({ ids: v.array(v.string()) })
+            .output(v.array(v.string()))
+            .mutation(async ({ args, ctx }) => {
+                await currentIndex?.beforeRequeue?.(ctx);
+
+                return await requeueMemoryVectors(Object.create(ctx, { vectors: { value: currentIndex?.vectors } }), OWNER, args.ids);
+            }),
+    );
 });
+
+/** The fake index the repair mutation writes to while a test runs (see `beforeAll`). */
+let currentIndex: ReturnType<typeof fakeIndex> | undefined;
 
 beforeEach(async () => {
     harness = lunoraTest(schema as never);
@@ -103,13 +121,14 @@ interface Upsert {
 }
 
 /** Vectorize with the ids it holds and the key each has; `upsertNow` stores, `getByIds` answers what it holds. */
-const fakeIndex = (held: Record<string, string | undefined>, options: { afterUpsert?: (ctx: any) => Promise<void>; failGet?: boolean } = {}) => {
+const fakeIndex = (held: Record<string, string | undefined>, options: { beforeRequeue?: (ctx: any) => Promise<void>; failGet?: boolean } = {}) => {
     const holder: { ctx?: any } = {};
     const deletes: string[] = [];
     const upserts: Upsert[] = [];
     const calls: string[][] = [];
 
     return {
+        beforeRequeue: options.beforeRequeue,
         calls,
         deletes,
         holder,
@@ -131,8 +150,7 @@ const fakeIndex = (held: Record<string, string | undefined>, options: { afterUps
 
                 return ids.flatMap((id) => (id in held ? [{ id, metadata: held[id] === undefined ? {} : { memory_scope: held[id] }, values: [] }] : []));
             },
-            upsertNow: async (_index: string, input: Upsert) => {
-                await options.afterUpsert?.(holder.ctx);
+            upsert: async (_index: string, input: Upsert) => {
                 upserts.push(input);
                 held[input.id] = input.metadata?.memory_scope as string | undefined;
             },
@@ -148,6 +166,7 @@ const verify = async (
     await run(async (ctx) => {
         vi.spyOn(ctx.log, "event").mockImplementation(() => undefined);
         index.holder.ctx = ctx;
+        currentIndex = index;
 
         // The job's token is the claim's current one, as the scheduler hands it over; a test of a stale job names its own.
         const row = await ctx.db
@@ -292,18 +311,18 @@ describe("a late walk whose index upsert failed", () => {
         expect(await filterOn()).toBe(true);
     });
 
-    it("removes a repaired vector again when its memory was deleted between the read and the upsert", async () => {
+    it("writes nothing for a memory deleted between the read and the repair: the repair is queued only from the row it re-reads", async () => {
         const { claimedAt, memoryId, vectorId } = await run(async (ctx) => {
             const seeded = await seedMemory(ctx);
             const memory = await ctx.db.query("memories").first();
 
             return { claimedAt: await claimWalkDone(ctx), memoryId: memory._id, vectorId: seeded };
         });
-        // The memory (and its vector row) goes while the upsert is in flight.
+        // The memory (and its vector row) is deleted after the scan read it and before the repair writes.
         const index = fakeIndex(
             {},
             {
-                afterUpsert: async (ctx) => {
+                beforeRequeue: async (ctx) => {
                     await ctx.db.delete("memories", memoryId);
                     await ctx.db.delete("embeddings_1024", vectorId);
                 },
@@ -312,8 +331,8 @@ describe("a late walk whose index upsert failed", () => {
 
         await verify(index, claimedAt);
 
-        expect(index.upserts.map((upsert) => upsert.id)).toEqual([vectorId]);
-        expect(index.deletes).toEqual([vectorId]);
+        expect(index.upserts).toEqual([]);
+        expect(index.deletes).toEqual([]);
     });
 
     it("repairs a vector the index holds with another key", async () => {
@@ -557,18 +576,20 @@ describe("the scan, the run token and the backfill", () => {
 });
 
 describe("which vectors a repair may write", () => {
-    it("skips a vector no memory points to any more", async () => {
-        const answer = await run(async (ctx) => {
+    it("skips a vector no memory points to any more, and one of an account being erased", async () => {
+        const written = await run(async (ctx) => {
             const linked = await seedMemory(ctx);
             const unlinked = await seedMemory(ctx);
             const memory = await ctx.db.query("memories").order("desc").first();
 
             await ctx.db.patch("memories", memory._id, { embeddingId: null });
 
-            return await ctx.runQuery(memoryVectorValues, { ids: [linked, unlinked], userId: OWNER });
+            const index = fakeIndex({});
+
+            return await requeueMemoryVectors(Object.create(ctx, { vectors: { value: index.vectors } }), OWNER, [linked, unlinked]);
         });
 
-        expect(answer.map((row: { id: string }) => row.id)).toHaveLength(1);
+        expect(written).toHaveLength(1);
     });
 });
 

@@ -3,7 +3,9 @@
  * after the commit, and a failed upsert is logged and not retried (`docs/agents/lunora-upstream.md`), so a finished walk
  * does not say the index holds the keys. This action reads the index itself: the user's memories page by page (a cursor, until the
  * last page), the vector ids asked of Vectorize `getByIds` in chunks, and each one the index lacks, or holds with another key,
- * is upserted again from its row (`upsertNow`, so a failure throws here and not after a commit nobody reads).
+ * is queued for the index again from its row by a mutation on the user's shard (`requeueMemoryVectors`): the row is re-read and
+ * the write queued after that commit, in the order of the memory's own deletes, so an index write cannot land after the memory's
+ * delete. A queued write that fails is not reported, which the next read-back pass finds.
  *
  * A run stays inside a worker's subrequest limit ({@link RUN_CALL_BUDGET} calls): when it is spent, the run saves its place and
  * schedules the next (`saveMemoryVectorVerifyProgress`), so a large shard is read over many short runs. The same passes run again
@@ -17,9 +19,9 @@
  */
 import { v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
-import type { ActionCtx } from "../_generated/server";
+import type { ActionCtx, MutationCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { getVectorIndexName, vVectorId } from "../agent/vector/tables";
 import { encodeVector } from "../embed";
@@ -123,37 +125,67 @@ export const memoryVectorEntriesPage = internalQuery
         return { blocked: false, entries, next: page.isDone ? null : page.continueCursor, unkeyed };
     });
 
-/** The stored vectors of `ids`, for the ones the index lacked (only the user's own memory vectors). */
-export const memoryVectorValues = internalQuery
-    .input({ ids: v.array(vVectorId), userId: v.string() })
-    .output(v.array(v.object({ id: v.string(), values: v.array(v.number()) })))
-    .query(async ({ args, ctx }) => {
-        // Nothing is re-upserted for an account being erased: the rows are going, and an upsert behind the erasure would outlive them.
-        if (await isAccountDeletionUnderway(ctx, args.userId)) {
-            return [];
+/** The columns the schema's `.vectorize(...)` on `embeddings_1024` lists, as its sync writes them. */
+const indexMetadata = (row: Doc<"embeddings_1024">, key: string): Record<string, unknown> => {
+    return {
+        ...(row.archived !== undefined && { archived: row.archived }),
+        memory_scope: key,
+        ...(row.model_table_threadId !== undefined && { model_table_threadId: row.model_table_threadId }),
+        ...(row.model_table_userId !== undefined && { model_table_userId: row.model_table_userId }),
+    };
+};
+
+/**
+ * Writes the index copy of each of `ids` again, in the shard's own transaction: the row is read, checked and queued for the index
+ * (`ctx.vectors.upsert`, which runs after this commit) in one step, so the write is ordered with a memory's own delete, whose
+ * index delete is queued the same way. A vector whose memory is gone, or no longer points to it, or is being erased, is not
+ * written. Whatever the queued write does is read back by the next pass, since a failed after-commit write is not reported here.
+ * The ids written.
+ */
+export const requeueMemoryVectors = async (ctx: MutationCtx, userId: string, ids: ReadonlyArray<string>): Promise<string[]> => {
+    if (await isAccountDeletionUnderway(ctx, userId)) {
+        return [];
+    }
+
+    const written: string[] = [];
+
+    for (const id of ids) {
+        const row = await readMemoryVectorRow(ctx.db, id);
+
+        if (row === null || row.table !== "memories" || row.userId !== userId) {
+            continue;
         }
 
-        const found: { id: string; values: number[] }[] = [];
+        const memory = await ctx.db
+            .query("memories")
+            .withIndex("embeddingId", (q) => q.eq("embeddingId", id))
+            .first();
+        const key = memory === null || memory.userId !== userId ? null : memoryScopeKey(rowScope(memory));
 
-        for (const id of args.ids) {
-            const row = await readMemoryVectorRow(ctx.db, id);
-
-            if (row === null || row.table !== "memories" || row.userId !== args.userId) {
-                continue;
-            }
-
-            // Only a vector some memory still points to: one a concurrent edit unlinked is not written back.
-            const owner = await ctx.db
-                .query("memories")
-                .withIndex("embeddingId", (q) => q.eq("embeddingId", id))
-                .first();
-
-            if (owner !== null && owner.userId === args.userId) {
-                found.push({ id: row._id as string, values: row.vector });
-            }
+        // A row without the memory's key is the walk's to patch, which writes it to the index itself.
+        if (key === null || row.memory_scope !== key) {
+            continue;
         }
 
-        return found;
+        await ctx.vectors.upsert(INDEX_NAME as Parameters<typeof ctx.vectors.upsert>[0], {
+            embed: () => row.vector,
+            id,
+            input: encodeVector(row.vector),
+            metadata: indexMetadata(row, key),
+        });
+        written.push(id);
+    }
+
+    return written;
+};
+
+export const requeueMemoryVectorsStep = internalMutation
+    .input({ ids: v.array(vVectorId) })
+    .output(v.array(v.string()))
+    .mutation(async ({ args, ctx }) => {
+        const userId = currentUserShard();
+
+        return userId === undefined ? [] : await requeueMemoryVectors(ctx, userId, args.ids);
     });
 
 /** Saves where the run stopped, or that its pass is over (verified, or a new pass), unless the walk was restarted or the account is being erased since it began. */
@@ -218,7 +250,7 @@ const spend = (budget: Budget, calls = 1): boolean => {
 };
 
 /** One page's repairs: the entries the index lacks or holds with another key are upserted again. How many, and whether the budget ran out first. */
-const repairPage = async (ctx: ActionCtx, userId: string, entries: Entry[], budget: Budget): Promise<{ exhausted: boolean; repaired: number }> => {
+const repairPage = async (ctx: ActionCtx, entries: Entry[], budget: Budget): Promise<{ exhausted: boolean; repaired: number }> => {
     // The forced ones are upserted whatever the index answers, so only the others are read back.
     const missing: Entry[] = entries.filter((entry) => entry.force);
     const toRead = chunks(
@@ -243,65 +275,16 @@ const repairPage = async (ctx: ActionCtx, userId: string, entries: Entry[], budg
         return { exhausted: false, repaired: 0 };
     }
 
-    spend(budget);
+    // One mutation for the page: the rows are re-read and queued for the index in the shard's own transaction.
+    if (!spend(budget)) {
+        return { exhausted: true, repaired: 0 };
+    }
 
-    const rows = await ctx.runQuery(internal.memory.vector_scope_verify.memoryVectorValues, {
+    const written = await ctx.runMutation(internal.memory.vector_scope_verify.requeueMemoryVectorsStep, {
         ids: missing.map((entry) => entry.vectorId as Id<"embeddings_1024">),
-        userId,
     });
-    const stored = new Map(rows.map((row) => [row.id, row.values]));
-    const upserted: string[] = [];
-    let exhausted = false;
 
-    for (const entry of missing) {
-        const values = stored.get(entry.vectorId);
-
-        if (values === undefined) {
-            continue;
-        }
-
-        // Out of calls, keeping two for the check below: the page is read again by the next run, which finds the rest.
-        if (budget.calls + 3 > RUN_CALL_BUDGET) {
-            exhausted = true;
-
-            break;
-        }
-
-        spend(budget);
-
-        await ctx.vectors.upsertNow(INDEX_NAME as Parameters<typeof ctx.vectors.upsertNow>[0], {
-            embed: () => values,
-            id: entry.vectorId,
-            input: encodeVector(values),
-            // The columns the schema's `.vectorize(...)` lists, as its sync writes them.
-            metadata: {
-                ...(entry.archived !== undefined && { archived: entry.archived }),
-                memory_scope: entry.key,
-                ...(entry.model_table_threadId !== undefined && { model_table_threadId: entry.model_table_threadId }),
-                ...(entry.model_table_userId !== undefined && { model_table_userId: entry.model_table_userId }),
-            },
-        });
-        upserted.push(entry.vectorId);
-    }
-
-    // A row deleted, retired, re-embedded or erased between the read and its upsert has its vector in the index again, after the
-    // delete that removed it: asked once more, the ones no longer there are removed again, so a repair never outlives its row.
-    if (upserted.length > 0) {
-        spend(budget, 2);
-
-        const remaining = await ctx.runQuery(internal.memory.vector_scope_verify.memoryVectorValues, {
-            ids: upserted as Id<"embeddings_1024">[],
-            userId,
-        });
-        const still = new Set(remaining.map((row) => row.id));
-        const gone = upserted.filter((id) => !still.has(id));
-
-        if (gone.length > 0) {
-            await ctx.vectors.deleteByIds(INDEX_NAME as Parameters<typeof ctx.vectors.deleteByIds>[0], gone);
-        }
-    }
-
-    return { exhausted, repaired: upserted.length };
+    return { exhausted: false, repaired: written.length };
 };
 
 /** A page: its read, its `getByIds` and, when something is missing, its stored vectors, before a repair is counted. */
@@ -344,7 +327,7 @@ export const verifyMemoryVectorScopeRun = async (ctx: ActionCtx, userId: string,
         read += result.entries.length;
         dirty ||= result.unkeyed > 0;
 
-        const page = await repairPage(ctx, userId, result.entries, budget);
+        const page = await repairPage(ctx, result.entries, budget);
 
         repaired += page.repaired;
         dirty ||= page.repaired > 0 || page.exhausted;
