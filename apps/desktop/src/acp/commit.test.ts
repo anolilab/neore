@@ -599,6 +599,22 @@ describe("what the repository can make the commit take", () => {
         await expect(commitAndPush(request(staged), withPush({ calls: [] }))).rejects.toThrow(SETTINGS_REFUSED);
     });
 
+    it("fetches no missing object while it checks: every git step runs with lazy fetching off", async () => {
+        const folder = await makeRepo();
+        const seen: (string | undefined)[] = [];
+        const spy: Git = async (args, options) => {
+            seen.push(options.env.GIT_NO_LAZY_FETCH);
+
+            return args.includes("push") ? { code: 0, stdout: "" } : await runGitCommand(args, options);
+        };
+
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+        await commitAndPush(request(folder), spy);
+
+        expect(seen.length).toBeGreaterThan(5);
+        expect(new Set(seen)).toStrictEqual(new Set(["1"]));
+    });
+
     it("does not record a push to a fork's address as the upstream's branch", async () => {
         const folder = await makeRepo();
 
