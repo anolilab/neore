@@ -271,6 +271,22 @@ const realpathOrEmpty = async (target: string): Promise<string> => {
     }
 };
 
+const EXTENDED_PREFIX = /^\\\\\?\\/u;
+
+/**
+ * Whether the folder the commit runs in is the one that was approved. Windows spells the approval's canonical path with the `\\?\` prefix
+ * that `realpath` drops, and its paths do not differ by case.
+ */
+export const isApprovedFolder = (resolved: string, approved: string, platform: NodeJS.Platform): boolean => {
+    if (platform !== "win32") {
+        return resolved === approved;
+    }
+
+    const plain = (value: string): string => value.replace(EXTENDED_PREFIX, "").toLowerCase();
+
+    return plain(resolved) === plain(approved);
+};
+
 /** The repository is the shared folder itself, and its own settings are plain. */
 const requireRepo = async (run: Run, folder: string): Promise<void> => {
     const top = await run(["rev-parse", "--show-toplevel"]);
@@ -579,8 +595,7 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
     const folder = await realpathOrEmpty(request.folderPath);
 
     // The approval holds the folder's canonical path: one that now resolves elsewhere (swapped for a link) is not the folder that was approved.
-    // Windows spells a canonical path with a prefix that `realpath` drops, so the comparison is for the other platforms.
-    if (folder === "" || (process.platform !== "win32" && folder !== request.folderPath)) {
+    if (folder === "" || !isApprovedFolder(folder, request.folderPath, process.platform)) {
         throw new Error(NOT_A_REPOSITORY);
     }
 

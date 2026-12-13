@@ -16,6 +16,7 @@ import {
     DETACHED,
     detailOf,
     HOOK_CHANGED_COMMIT,
+    isApprovedFolder,
     LOCAL_COMMITS,
     NO_REMOTE,
     NOT_A_REPOSITORY,
@@ -130,6 +131,19 @@ const withPush = (pushes: Pushes, code = 0): Git => async (args, options): Promi
 const request = (folderPath: string, overrides: Partial<CommitRequest> = {}): CommitRequest => {
     return { expiresAt: Date.now() + 120_000, folderPath, message: "fix: change a", paths: ["a.txt"], ...overrides };
 };
+
+describe(isApprovedFolder, () => {
+    it("is the same folder on a POSIX system only when the spelling is the same", () => {
+        expect(isApprovedFolder("/home/a/app", "/home/a/app", "linux")).toBe(true);
+        expect(isApprovedFolder("/home/a/other", "/home/a/app", "linux")).toBe(false);
+    });
+
+    it("reads the Windows extended prefix and case as the same folder, and another folder as another", () => {
+        expect(isApprovedFolder(String.raw`C:\Users\a\app`, String.raw`\\?\C:\Users\a\app`, "win32")).toBe(true);
+        expect(isApprovedFolder(String.raw`c:\users\a\App`, String.raw`\\?\C:\Users\a\app`, "win32")).toBe(true);
+        expect(isApprovedFolder(String.raw`C:\Users\a\elsewhere`, String.raw`\\?\C:\Users\a\app`, "win32")).toBe(false);
+    });
+});
 
 describe(commitAndPush, () => {
     it("commits the chat's files only and pushes that branch to the checked address, as a literal and with no force", async () => {
