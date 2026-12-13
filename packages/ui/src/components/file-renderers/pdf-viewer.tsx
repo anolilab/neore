@@ -18,7 +18,7 @@ import cn from "@ui/utils/cn";
 import { latestPdfUrl } from "@ui/utils/pdf-preview-event";
 import { safeImageDownloadUrl, saveOnClick } from "@ui/utils/save-from-url";
 import { ChevronLeft, ChevronRight, Download, Minus, Plus, ZoomIn } from "lucide-react";
-import type { FC } from "react";
+import type { FC, SyntheticEvent } from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Document, Page } from "react-pdf";
 
@@ -76,6 +76,13 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
         return !hideSave && !refused && href !== undefined && isFetchableUrl(href, origins) ? href : undefined;
     };
     const saveTarget = saveTargetNow();
+    const refreshSaveHref = (event: SyntheticEvent<HTMLAnchorElement>): void => {
+        const href = saveTargetNow();
+
+        if (href !== undefined) {
+            event.currentTarget.href = href;
+        }
+    };
     // The shared pdf.js worker, taken after commit and only for a document that will load: it renders once it is there.
     const pdfOptions = useSharedPdfOptions(loadState !== "failed" && !refused);
 
@@ -216,7 +223,12 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
                                 className="hover:bg-accent inline-flex shrink-0 items-center justify-center rounded p-1 pointer-coarse:size-11"
                                 download={filename}
                                 href={saveTarget}
+                                // A middle click, a context menu or a focus uses the link's href without a click: it is read again first.
+                                onAuxClick={refreshSaveHref}
                                 onClick={(event) => saveOnClick(saveTargetNow(), filename, "document.pdf", { headersDeadlineMs: PDF_LOAD_TIMEOUT_MS })(event)}
+                                onContextMenu={refreshSaveHref}
+                                onFocus={refreshSaveHref}
+                                onPointerDown={refreshSaveHref}
                                 rel="noopener noreferrer"
                                 target="_blank"
                             >

@@ -171,6 +171,17 @@ describe("pdf viewer save link", () => {
         });
     });
 
+    it("re-reads the save link's address when a native click or a context menu is about to use it", () => {
+        render(<PdfViewer filename="report.pdf" url={PDF_URL} />);
+        rememberPdfUrl(`${ORIGIN}/report.pdf?sig=3`);
+
+        act(() => {
+            saveLink()?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+        });
+
+        expect(saveLink()?.getAttribute("href")).toBe(`${ORIGIN}/report.pdf?sig=3`);
+    });
+
     it("holds a slow save open past the one-second default, then saves the file under its name", async () => {
         vi.useFakeTimers();
         const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
