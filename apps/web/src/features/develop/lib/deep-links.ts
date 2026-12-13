@@ -7,7 +7,7 @@ const PULL_PAGE = /^(https:\/\/[^/]+\/.+?)\/pull\/\d+\/?$/;
 const COMMIT_ID = /^[\da-f]{7,64}$/i;
 const TRAILING_SLASH = /\/$/;
 
-const pullPage = (pullUrl: string | null | undefined): { base: string; page: string } | undefined => {
+export const pullPage = (pullUrl: string | null | undefined): { base: string; page: string } | undefined => {
     const safe = safeExternalUrl(pullUrl);
 
     if (safe === undefined) {

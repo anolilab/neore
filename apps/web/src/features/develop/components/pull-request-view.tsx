@@ -380,7 +380,13 @@ const PullRequestView = ({
                     </TabsContent>
                     <TabsContent className="pt-3" value="checks">
                         {current === "checks" && (
-                            <ChecksTab address={address} capabilities={host.capabilities} headSha={detail.headSha} hostLabel={host.label} />
+                            <ChecksTab
+                                address={address}
+                                capabilities={host.capabilities}
+                                headSha={detail.headSha}
+                                hostLabel={host.label}
+                                pullUrl={detail.url}
+                            />
                         )}
                     </TabsContent>
                 </Tabs>

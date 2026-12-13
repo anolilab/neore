@@ -12,6 +12,7 @@ import { Skeleton } from "@neore/ui/components/skeleton";
 import cn from "@neore/ui/utils/cn";
 import { useRef, useState } from "react";
 
+import { pullPage } from "../lib/deep-links";
 import { safeExternalUrl } from "../lib/format";
 import type { PullRequestAddress } from "../lib/use-develop";
 import { usePullRequestChecks } from "../lib/use-develop";
@@ -42,6 +43,7 @@ const ChecksPanel = ({
     focusPanel,
     headSha,
     hostLabel,
+    pullUrl,
 }: {
     address: PullRequestAddress;
     capabilities: HostCapabilityReportInput;
@@ -49,6 +51,8 @@ const ChecksPanel = ({
     focusPanel: () => void;
     headSha: string;
     hostLabel: string;
+    /** The pull request's own address: a check's link is offered only where the commit and diff links can be built too. */
+    pullUrl: string | null | undefined;
 }) => {
     const { t } = useLingui();
     const checks = usePullRequestChecks(address, headSha, true);
@@ -175,7 +179,7 @@ const ChecksPanel = ({
                                 ) : (
                                     <span className="min-w-0 flex-1 truncate">{check.name}</span>
                                 )}
-                                {href && (
+                                {href && pullPage(pullUrl) !== undefined && (
                                     <CopyLinkButton
                                         key={href}
                                         label={checkId === null ? t`Copy link to ${check.name}` : t`Copy link to ${check.name} (run ${check.id})`}

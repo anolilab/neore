@@ -48,7 +48,8 @@ const useConnectorActions = () => {
             // Develop caches the host's pulls per account for minutes; they must not outlive the grant. Only the connector Develop reads
             // from owns them, which the backend says (the page does not tell hosts apart): another provider's disconnect leaves them, and
             // what a mounted view keeps on screen, alone.
-            if (backsDevelop) {
+            // An absent field (an older backend) may back Develop, the backend's own rule for an unknown slug: only an explicit false skips.
+            if (backsDevelop !== false) {
                 // Mounted lists keep their own copy of what they showed: ending the grant drops those too, at once, and tells the other
                 // tabs. The grant moves per account, only for the ones named, so another account on screen by now keeps its own unsaved
                 // text, and no read of which account that is (a ref a passive effect updates, so possibly behind) decides it.

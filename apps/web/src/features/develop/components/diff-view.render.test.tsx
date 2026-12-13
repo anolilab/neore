@@ -325,7 +325,7 @@ describe("DiffView with a pointer that can hover", () => {
         expect(rows()[6]?.getAttribute("aria-label")).toBe("Copy link to the new file, line 7: +line 7");
     });
 
-    it("lets a keyboard user reach a line, see its copy control, and copy its link with Enter, with no button mounted on the other lines", async () => {
+    it("lets a keyboard user reach a line, see its copy control, and copy its link with Enter or a click, with no button mounted on the other lines", async () => {
         const writeText = vi.fn(async () => {});
 
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -365,6 +365,17 @@ describe("DiffView with a pointer that can hover", () => {
 
         expect(writeText).toHaveBeenCalledTimes(1);
         expect(String((writeText.mock.calls as unknown[][])[0]?.[0])).toContain("R7");
+
+        // A press on the visible copy icon does not move focus onto it (it is hidden from a screen reader; the row is the control).
+        expect(fireEvent.mouseDown(within(row).getByTitle("Copy link to the new file, line 7"))).toBe(false);
+
+        // A click on the row (what a screen reader or voice control sends) copies too, once.
+        fireEvent.click(row);
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(writeText).toHaveBeenCalledTimes(2);
         vi.unstubAllGlobals();
     });
 });

@@ -66,7 +66,15 @@ vi.mock("../lib/use-review-messages", () => {
 const RUN_NULL = /null/;
 
 const renderTab = () =>
-    render(<ChecksTab address={{ number: 7, repository: "octo/hello" }} capabilities={{} as never} headSha={"a".repeat(40)} hostLabel="GitHub" />);
+    render(
+        <ChecksTab
+            address={{ number: 7, repository: "octo/hello" }}
+            capabilities={{} as never}
+            headSha={"a".repeat(40)}
+            hostLabel="GitHub"
+            pullUrl="https://github.com/octo/hello/pull/7"
+        />,
+    );
 
 describe("ChecksTab summary", () => {
     it("says all required checks passed when the listing is complete", () => {
@@ -91,7 +99,15 @@ describe("ChecksTab refresh", () => {
     const run = (id: string, name: string) => {
         return { conclusion: "success", id, name, required: true, state: "success", url: null };
     };
-    const tab = () => <ChecksTab address={{ number: 7, repository: "octo/hello" }} capabilities={{} as never} headSha={"a".repeat(40)} hostLabel="GitHub" />;
+    const tab = () => (
+        <ChecksTab
+            address={{ number: 7, repository: "octo/hello" }}
+            capabilities={{} as never}
+            headSha={"a".repeat(40)}
+            hostLabel="GitHub"
+            pullUrl="https://github.com/octo/hello/pull/7"
+        />
+    );
 
     it("lists only the checks of the refreshed listing", () => {
         checks.current = { complete: true, list: [run("1", "build"), run("2", "lint")] };
@@ -139,7 +155,15 @@ describe("ChecksTab copy link", () => {
 
         // The run that was copied moves to second place: its row, with its announcement, goes with it.
         checks.current = { complete: true, list: [run("2", "build"), run("1", "build")] };
-        view.rerender(<ChecksTab address={{ number: 7, repository: "octo/hello" }} capabilities={{} as never} headSha={"a".repeat(40)} hostLabel="GitHub" />);
+        view.rerender(
+            <ChecksTab
+                address={{ number: 7, repository: "octo/hello" }}
+                capabilities={{} as never}
+                headSha={"a".repeat(40)}
+                hostLabel="GitHub"
+                pullUrl="https://github.com/octo/hello/pull/7"
+            />,
+        );
 
         const [first, second] = screen.getAllByRole("listitem");
 
@@ -161,7 +185,15 @@ describe("ChecksTab copy link", () => {
 
         // The new head's checks are loading: a placeholder replaces the list, and the control that held focus goes with it.
         checks.current = { complete: true, list: [], pending: true } as never;
-        view.rerender(<ChecksTab address={{ number: 7, repository: "octo/hello" }} capabilities={{} as never} headSha={"b".repeat(40)} hostLabel="GitHub" />);
+        view.rerender(
+            <ChecksTab
+                address={{ number: 7, repository: "octo/hello" }}
+                capabilities={{} as never}
+                headSha={"b".repeat(40)}
+                hostLabel="GitHub"
+                pullUrl="https://github.com/octo/hello/pull/7"
+            />,
+        );
 
         expect(screen.queryByRole("button", { name: "Copy link to build (run 1)" })).toBeNull();
         // The panel around the list took focus: not the page.
@@ -186,5 +218,22 @@ describe("ChecksTab copy link", () => {
         });
 
         expect(writeText).toHaveBeenCalledWith("https://github.com/octo/hello/runs/9");
+    });
+
+    it("offers no copy button for a check when the pull request address is not a supported pull page", () => {
+        checks.current = { complete: true, list: [run("1", "build")] };
+
+        render(
+            <ChecksTab
+                address={{ number: 7, repository: "octo/hello" }}
+                capabilities={{} as never}
+                headSha={"a".repeat(40)}
+                hostLabel="GitHub"
+                pullUrl="https://github.com/octo/hello/pull/7?tab=files"
+            />,
+        );
+
+        expect(screen.getByText("build")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Copy link to build (run 1)" })).toBeNull();
     });
 });

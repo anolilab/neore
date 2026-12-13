@@ -849,6 +849,18 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
                 void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
             }
 
+            // A first page read at another comparison than the key names, landing after the view left: nothing observes the key to remove
+            // that entry later, so it is not stored (the list the key held before stays).
+            if (
+                page.status === "ok" &&
+                pageParam === 1 &&
+                read !== undefined &&
+                (read.headSha !== headSha || read.baseBranch !== baseBranch || (baseSha !== "" && read.baseSha !== baseSha)) &&
+                (queryClient.getQueryCache().find({ exact: true, queryKey })?.getObserversCount() ?? 0) === 0
+            ) {
+                throw new ComparisonChangedError();
+            }
+
             // Pages of different comparisons are never combined: a later page that is not the first page's comparison starts the read over.
             // The first page is the one of this read (not the cache's, which still holds the previous list while a refetch runs). Only a
             // successful page is held to this: a refusal names no comparison, and goes to the failure handling as it is.

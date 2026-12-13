@@ -2264,6 +2264,29 @@ describe("usePullRequestFiles", () => {
         expect(againResult.current.data).toBeUndefined();
     });
 
+    it("does not show a list read at another revision that landed after Files was left, when Files is reopened", async () => {
+        const own = { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) };
+        const late = deferred<ReturnType<typeof page> & { comparison: typeof own }>();
+
+        getFiles.mockReset();
+        getFiles.mockReturnValueOnce(late.promise).mockResolvedValueOnce(page("fresh.ts"));
+
+        const client = new QueryClient();
+        const { unmount: leave } = mountOnHeadA(client);
+
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+        leave();
+        await act(async () => {
+            late.resolve({ ...page("other.ts"), comparison: { ...own, headSha: "f".repeat(40) } });
+            await Promise.resolve();
+        });
+
+        const { result } = mountOnHeadA(client);
+
+        expect(result.current.data?.pages[0]).toBeUndefined();
+        await waitFor(() => expect(result.current.data?.pages[0]).toMatchObject({ files: [{ path: "fresh.ts" }] }));
+    });
+
     it("forgets a file denial of an account a disconnect names in another tab even when this tab holds no query of it, so reopening Files shows none", async () => {
         // An account no other test uses, so no client of an earlier test holds a query of it and the broadcast finds none here.
         session.id = "account-no-queries";

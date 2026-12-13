@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { DiffSide } from "@neore/backend/source-control/types";
 import { Button } from "@neore/ui/components/button";
 import { Check, Link as LinkIcon } from "lucide-react";
-import type { FocusEvent, KeyboardEvent, RefObject } from "react";
+import type { FocusEvent, KeyboardEvent, MouseEvent, RefObject } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { diffLineUrl } from "../lib/deep-links";
@@ -427,6 +427,16 @@ export const useRowReveal = (keep: boolean, action?: RowAction) => {
                     setFocused(false);
                 }
             },
+            // A click the row itself receives, from a pointer, a screen reader or voice control: the row is exposed as a button.
+            // The Enter and Space keys are handled below (a non-native button gets no click from them), so one press copies once.
+            onClick:
+                action === undefined
+                    ? undefined
+                    : (event: MouseEvent<HTMLElement>) => {
+                          if (event.target === event.currentTarget) {
+                              action.onActivate();
+                          }
+                      },
             onFocus: () => {
                 setFocused(true);
                 action?.onStop();
@@ -523,6 +533,8 @@ const LineCopyButton = ({
             aria-label={label}
             className="size-5 any-pointer-coarse:size-11"
             onClick={onCopy}
+            // The row is the control that takes focus: a press on this one (hidden from a screen reader) must not move focus onto it.
+            onMouseDown={rowActs ? (event) => event.preventDefault() : undefined}
             ref={button}
             size="icon"
             tabIndex={rowActs ? -1 : undefined}

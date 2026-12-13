@@ -189,7 +189,7 @@ describe("ReviewDiff: line controls", () => {
 });
 
 describe("ReviewDiff: a line without a comment button", () => {
-    it("is a tab stop that shows its copy control on focus and copies the line's link with Enter", async () => {
+    it("is a tab stop that shows its copy control on focus and copies the line's link with Enter or a click", async () => {
         const writeText = vi.fn(async () => {});
 
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -255,6 +255,14 @@ describe("ReviewDiff: a line without a comment button", () => {
 
             expect(writeText).toHaveBeenCalledTimes(1);
             expect(String((writeText.mock.calls as unknown[][])[0]?.[0])).toMatch(NEW_SIDE_LINE_2_LINK);
+
+            // A click on the row (what a screen reader or voice control sends) copies too, once.
+            fireEvent.click(row);
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            expect(writeText).toHaveBeenCalledTimes(2);
         } finally {
             vi.unstubAllGlobals();
         }

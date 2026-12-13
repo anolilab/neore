@@ -5,7 +5,7 @@ const { endDevelopGrant, order, removeQueries, state } = vi.hoisted(() => {
     const calls: string[] = [];
 
     return {
-        state: { backsDevelop: true, owner: undefined as string | undefined, user: "user" },
+        state: { backsDevelop: true as boolean | undefined, owner: undefined as string | undefined, user: "user" },
         endDevelopGrant: vi.fn(() => {
             calls.push("endDevelopGrant");
         }),
@@ -90,6 +90,17 @@ describe("useConnectorActions: disconnect", () => {
 
         expect(endDevelopGrant).not.toHaveBeenCalled();
         expect(removeQueries).not.toHaveBeenCalled();
+    });
+
+    it("purges Develop's cached reads when the response does not say whether the connector backs Develop", async () => {
+        state.backsDevelop = undefined;
+
+        const { result } = renderHook(() => useConnectorActions());
+
+        await result.current.disconnect("connector-3");
+
+        expect(endDevelopGrant).toHaveBeenCalledTimes(1);
+        expect(removeQueries).toHaveBeenCalled();
     });
 
     it("ends the grant for the account that asked, whoever the session names by the time the disconnect ends, and purges no other account", async () => {
