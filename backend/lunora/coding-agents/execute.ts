@@ -183,6 +183,11 @@ export const pollCodingAgentRun = internalAction
             await enqueueJob(internal.coding_agents.execute.pollCodingAgentRun, { runId, seq: seq + 1 }, { delayMs: POLL_INTERVAL_MS });
         };
 
+        // The next poll is queued before this one does any work: a worker that dies partway (after recording an offer of the
+        // key, say) leaves the chain alive, and the next poll's claim can recover what this one left open. A poll for a run
+        // that has ended finds it no longer running and stops.
+        await next();
+
         const provider = createE2BSandboxProvider(E2B_API_KEY);
 
         if (!run.sandboxId || Date.now() - run.startedAt > POLL_DEADLINE_MS) {
@@ -247,14 +252,22 @@ export const pollCodingAgentRun = internalAction
                 return null;
             }
 
-            // A transient read failure: try again next time; the deadline bounds it.
-            await next();
-
+            // A transient read failure: the next poll, already queued, tries again; the deadline bounds it.
             return null;
         }
 
         // The key was removed after the run started: waiting would only hold the sandbox, and the user's run slot, idle.
         if (polled.keyRequested && providerKey === undefined) {
+            // The key lookup answers "no key" for a failed read as well as for an absent key: only a stored key that could not
+            // be read is a reason to try again, and only a key confirmed absent ends the run.
+            const stored = await ctx
+                .runQuery(internal.coding_agents.functions.hasProviderKey, { provider: CODING_AGENTS[run.agent].providerKey, userId: run.userId })
+                .catch(() => true);
+
+            if (stored) {
+                return null;
+            }
+
             await sandbox.kill().catch(() => {});
             await failRun(ctx, runId, missingKeyMessage(run.agent));
 
@@ -289,8 +302,6 @@ export const pollCodingAgentRun = internalAction
         }
 
         if (!polled.status) {
-            await next();
-
             return null;
         }
 

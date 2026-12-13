@@ -25,8 +25,7 @@
   drops it. Offered only for steps the repository can break (`FIXABLE_SETUP_STEPS`:
   `repo-setup`). A fix run repeats every step before its agent, so it must skip the
   step it repairs: `claimRun` hands `fixesSetupStep` to `execute.ts`, which passes
-  `skipRepoSetup` to `buildRunScript`, which then leaves `.neore/setup` out.
-  `startSetupFix` takes the task the person edited, after the provider-key check. One fix at a time per failed
+  `skipRepoSetup` to `buildRunScript`, which then leaves `.neore/setup` out. `startSetupFix` takes the task the person edited, after the provider-key check. One fix at a time per failed
   run (`setupFixRunId`, the newest); a fix that ended `failed` or `cancelled` can be
   retried, and every attempt stays in `setupFixRunIds`, shown under the failed run.
   At most 10 attempts per failed run (`MAX_SETUP_FIX_ATTEMPTS`). A fix run carries
@@ -36,7 +35,9 @@
   as `SETUP_USER` (no sudo, `env -i`, never owning `.git`), then its processes are killed, the
   tree is taken back and `.git` must be the same inode. The key is never in the script's env or
   `startDetached` envs: `pollRun` hands it over once, when the script asks. A failed or timed-out
-  setup does not fail the run; the agent is told. Detail: `docs/agents/coding-agents-setup.md`.
+  setup does not fail the run, but only after a successful hand-back: if process cleanup cannot be
+  confirmed or the tree cannot be taken back safely, the run ends as `setup-failed:repo-setup`.
+  Detail: `docs/agents/coding-agents-setup.md`.
 - **Project repositories** — a project lists the repositories its runs pick
   from, one `projectRepositories` row each, added and edited only by the
   per-row procedures in `projects/functions.ts`; a project delete and the
@@ -52,7 +53,7 @@
   The task form's run picker (`project-repo-picker.tsx`) reads the picked
   project's list and preselects its default. A run still targets one repository.
 - **Setup approval** — `.neore/setup` runs only for a commit the account approved
-  (`approveRepoSetup`, `aiUserPreferences.codingAgentSetupApprovals`). The sandbox's files and
-  log are the agent's to forge once it runs: approval intake and the key hand-over are decided
-  by the backend (`claimKeyHandover`, `settleKeyHandover`), never by a file or a log line.
-  Protocol, hand-back and test rules: `docs/agents/coding-agents-setup.md`.
+  (`approveRepoSetup`, `aiUserPreferences.codingAgentSetupApprovals`). The sandbox's files and log
+  are the agent's to forge once it runs: approval intake and the key hand-over are decided by the
+  backend (`claimKeyHandover`, `settleKeyHandover`), never by a file or a log line; only a run
+  claimed with `keyProtocol` takes part. Detail: `docs/agents/coding-agents-setup.md`.

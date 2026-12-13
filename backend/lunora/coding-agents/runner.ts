@@ -93,7 +93,7 @@ export interface SandboxProvider {
 
 export interface RunSpec {
     agent: CodingAgentId;
-    /** Git object ids of the repository's `.neore/setup` scripts the user approved; setup runs only for one of them. */
+    /** Checkout commit ids the user approved to run the repository's `.neore/setup` for; setup runs only for one of them. */
     approvedSetupShas?: ReadonlyArray<string>;
     branch?: string;
     githubToken?: string;

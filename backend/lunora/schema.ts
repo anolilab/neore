@@ -286,8 +286,8 @@ export const schema = defineSchema({
         // Who a coding-agent pull request's commits are made as: the agent (absent, the default) or the person who
         // started the run, with the agent as co-author. Server-written only (`coding_agents.functions.setCodingAgentCommitIdentity`).
         codingAgentCommitIdentity: v.optional(v.union(v.literal("agent"), v.literal("user"))),
-        // The `.neore/setup` scripts the user approved to run in a coding-agent sandbox: the repository (clone form) and the
-        // git object id of the script, oldest first, capped (`coding_agents.functions.approveRepoSetup`). Server-written only.
+        // The `.neore/setup` runs the user approved in a coding-agent sandbox: the repository (clone form) and the checkout's
+        // commit id (`git rev-parse HEAD`, named `setupSha`), oldest first, capped (`coding_agents.functions.approveRepoSetup`). Server-written only.
         codingAgentSetupApprovals: v.optional(v.array(v.object({ approvedAt: v.number(), repoUrl: v.string(), setupSha: v.string() }))),
         customAIProviders: v.optional(v.any()),
         customization: v.optional(v.any()),
@@ -864,7 +864,7 @@ export const schema = defineSchema({
         sandboxId: v.optional(v.string()),
         // Set by the first poll that offers the provider key, and never cleared: the approval prompt is decided by then (`claimKeyHandover`).
         setupApprovalClosed: v.optional(v.boolean()),
-        // The script id of a `.neore/setup` this run skipped because it was not approved, until the person approves it (`approveRepoSetup`).
+        // The checkout commit id (`git rev-parse HEAD`) whose `.neore/setup` this run skipped for lack of approval, until it is approved (`approveRepoSetup`).
         setupApprovalSha: v.optional(v.string()),
         // The step a `setup-failed` run stopped at and the capped, redacted end of its log, kept for "Fix setup".
         setupFailure: v.optional(v.object({ logTail: v.string(), step: v.string() })),

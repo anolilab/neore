@@ -33,10 +33,16 @@ import {
 import { PR_BUDGET_MS } from "./runner";
 
 // The session comes off the harness identity; the rate limiter is not under test.
-const { sessionFrom } = vi.hoisted(() => {
+const { session, sessionFrom } = vi.hoisted(() => {
+    // A test sets `impersonatedBy` to act as an admin signed in as the account.
+    const state: { impersonatedBy: string | null } = { impersonatedBy: null };
+
     return {
+        session: state,
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
-            context.auth.userId ? { activeOrganization: null, id: context.auth.userId, isAdmin: false, userId: context.auth.userId } : null,
+            context.auth.userId
+                ? { activeOrganization: null, id: context.auth.userId, impersonatedBy: state.impersonatedBy, isAdmin: false, userId: context.auth.userId }
+                : null,
     };
 });
 
@@ -633,10 +639,30 @@ describe("setup approval", () => {
         ).rejects.toThrow();
     });
 
-    it("refuses to change approvals for an account the caller is only impersonating", () => {
+    it("refuses to add or remove an approval for an account the caller is only impersonating, through the procedures", async () => {
+        await as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never);
+
+        session.impersonatedBy = "admin-1";
+
+        try {
+            await expect(as(USER).mutation(approveRepoSetup as never, { repoUrl: "Acme/App", setupSha: "b".repeat(40) } as never)).rejects.toThrow(
+                "impersonating",
+            );
+            await expect(as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never)).rejects.toThrow("impersonating");
+        } finally {
+            session.impersonatedBy = null;
+        }
+
+        // Nothing changed while impersonating, and the owner still can.
+        expect(await approvals(USER, "https://github.com/acme/app")).toEqual([sha]);
+        await as(USER).mutation(revokeRepoSetup as never, { repoUrl: "Acme/App", setupSha: sha } as never);
+
+        expect(await approvals(USER, "https://github.com/acme/app")).toEqual([]);
+    });
+
+    it("keeps the guard itself: an impersonation id refuses, none does not", () => {
         expect(() => refuseImpersonatedApproval("admin-1")).toThrow("impersonating");
         expect(() => refuseImpersonatedApproval(null)).not.toThrow();
-        expect(() => refuseImpersonatedApproval(undefined)).not.toThrow();
     });
 
     it("lists and revokes the caller's own approvals", async () => {

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -361,6 +361,7 @@ describe("buildRunScript", () => {
         // survivors four times and only then none (the worst path), and nothing is left running or foreign.
         const prelude = [
             "LOG=$(mktemp)",
+            `trap 'command rm -f "$LOG"' EXIT`,
             "n=0",
             "collector=",
             "setup_snapshot() { :; }",
@@ -592,6 +593,15 @@ describe("buildRunScript", () => {
         expect(unsafe("/usr/bin:/bin")).toBe("safe");
     });
 
+    it("takes its snapshot again when the collector rotated segments while it was read", () => {
+        const snapshot = script.split("\n").find((line) => line.startsWith("setup_snapshot()")) ?? "";
+
+        // The segment counter is read before and after the copy, and the copy is repeated (a bounded number of times) if it moved.
+        expect(snapshot.match(/setup-out\.cur/gu)).toHaveLength(2);
+        expect(snapshot).toContain('[ "$c" = "$d" ] && break');
+        expect(snapshot).toContain('[ "$t" -lt 5 ]');
+    });
+
     it.skipIf(NO_BASH)("keeps only the last bytes of a noisy setup's output", () => {
         const directory = mkdtempSync(join(tmpdir(), "neore-collector-"));
 
@@ -654,10 +664,11 @@ describe("buildRunScript", () => {
                 [
                     "-c",
                     [
-                        `cd ${shellQuote(directory)}; mkfifo release; : > key-wanted; : > agent-key.stage`,
-                        "( flock 9; : > ready; read -r _ < release ) 9> key.lock & holder=$!",
-                        "for _ in $(seq 1 400); do [ -e ready ] && break; sleep 0.025; done",
-                        "[ -e ready ] || { echo NOT-READY; exit 1; }",
+                        `cd ${shellQuote(directory)}; mkfifo release ready; : > key-wanted; : > agent-key.stage`,
+                        // The holder tells us it holds the lock by writing to a pipe we block on; the harness's own timeout
+                        // bounds a stalled child. Nothing here waits on the clock.
+                        "( flock 9; echo up > ready; read -r _ < release ) 9> key.lock & holder=$!",
+                        "read -r _ < ready",
                         `( ${adapted.replaceAll("flock -w 10", "flock -n")} ) > /dev/null; echo "exit=$?"; ${seen}`,
                         'echo go > release; wait "$holder"; : > agent-key.stage',
                         `( ${adapted} ) > /dev/null; ${seen}`,
@@ -687,7 +698,11 @@ describe("buildRunScript", () => {
 
         expect(withdraw).toContain("flock -w 10 9");
         expect(withdraw.indexOf("flock")).toBeLessThan(withdraw.indexOf("rm -f"));
-        expect(script.indexOf("( flock -w 10 9 ) 9> /home/user/.neore-run/key.lock ||")).toBeLessThan(script.indexOf(`touch ${KEY_WANTED_PATH}`));
+        const preflight = script.indexOf("( flock -w 10 9 ) 9> /home/user/.neore-run/key.lock ||");
+
+        // Present first (an index of -1 would satisfy any "less than"), and before the key is requested.
+        expect(preflight).toBeGreaterThan(0);
+        expect(preflight).toBeLessThan(script.indexOf(`touch ${KEY_WANTED_PATH}`));
         expect(buildKeyPublishCommand()).toContain("flock -w 10 9 || { rm -f /home/user/.neore-run/agent-key.stage; exit 1; };");
     });
 
@@ -979,7 +994,11 @@ describe("buildRunScript", () => {
 
     /** Runs the two link checks in a fresh clone-like directory built by `build`, and says whether setup would be skipped. */
     const linkedOutside = (build: string): boolean => {
-        const directory = mkdtempSync(join(tmpdir(), "neore-links-"));
+        // The clone and the file it may link to out of it share one temporary parent, removed together.
+        const parent = mkdtempSync(join(tmpdir(), "neore-links-"));
+        const directory = join(parent, "clone");
+
+        mkdirSync(directory);
 
         try {
             const lines = script.split("\n").filter((line) => line.includes("setup_link=1"));
@@ -993,13 +1012,13 @@ describe("buildRunScript", () => {
 
             return out.trim() === "[1]";
         } finally {
-            rmSync(directory, { force: true, recursive: true });
+            rmSync(parent, { force: true, recursive: true });
         }
     };
 
     it.skipIf(NO_BASH)("detects links that lead outside the clone, and leaves its own files and inner links alone", () => {
         expect(linkedOutside("echo hi > .neore/setup && echo x > a.txt && ln -s a.txt inner-link")).toBe(false);
-        expect(linkedOutside("echo hi > /tmp/neore-outside-file && ln -s /tmp/neore-outside-file .neore/setup")).toBe(true);
+        expect(linkedOutside("echo hi > ../outside-file && ln -s ../outside-file .neore/setup")).toBe(true);
         expect(linkedOutside("echo hi > .neore/setup && ln -s /etc/passwd package.json")).toBe(true);
         expect(linkedOutside("mkdir real && echo hi > real/setup && rm -r .neore && ln -s real .neore")).toBe(true);
     });
