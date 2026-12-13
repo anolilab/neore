@@ -11,3 +11,32 @@ export const SIGN_IN_REDIRECT = "/chat";
  */
 export const resolveSignInRedirect = (explicit: string | undefined, query: string | undefined, provider: string): string =>
     explicit || query || (provider === "/" ? SIGN_IN_REDIRECT : provider);
+
+/**
+ * Sent with a password sign-in so the verification mail the server sends then (an address not yet verified) links back to
+ * where the person was going, not to `/`. A header, not `callbackURL`: that one turns a verified sign-in into a hard page
+ * load. The backend reads it in `auth/verification-return.ts` and takes only a path on its own origin.
+ */
+export const RETURN_TO_HEADER = "x-return-to";
+
+/**
+ * The header for `destination`, as a path on this origin with anything outside ASCII percent-encoded (a header value
+ * cannot carry it, and a fetch with one throws), and without a prompt link's text or an invitation token: the server puts
+ * it in a mailed link. An address that does not parse sends no header: the sign-in goes ahead without the hint.
+ */
+export const returnToHeader = (destination: string): Record<string, string> => {
+    try {
+        const url = new URL(destination, "https://local.invalid");
+
+        // Only a query that holds one is rewritten, so the rest keeps its bytes.
+        for (const name of ["invite", "prompt"]) {
+            if (url.searchParams.has(name)) {
+                url.searchParams.delete(name);
+            }
+        }
+
+        return { [RETURN_TO_HEADER]: `${url.pathname}${url.search}${url.hash}` };
+    } catch {
+        return {};
+    }
+};
