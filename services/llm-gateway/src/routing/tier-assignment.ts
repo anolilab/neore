@@ -10,6 +10,7 @@
  * pricing changes without a code deploy.
  */
 import type { AppEnv } from "../env.js";
+import { GATEWAY_MODELS } from "../models.js";
 import type { ModelPricing } from "../providers/pricing.js";
 import { PricingService } from "../providers/pricing.js";
 import type { ModelCandidate } from "./selector.js";
@@ -309,6 +310,9 @@ export const computeStaticTierPools = (candidates: ModelCandidate[]): Record<Que
     return pools;
 };
 
+/** Every model the gateway can route to: what a cached snapshot may still name. */
+const ROUTABLE_MODEL_IDS: ReadonlySet<string> = new Set(GATEWAY_MODELS.map((candidate) => candidate.modelId));
+
 /**
  * Read tier pools from KV. Falls back to pools derived from `candidates`
  * (cold start or KV unreachable), and only then to the static
@@ -321,14 +325,14 @@ export const loadTierPools = async (env: AppEnv, candidates?: ModelCandidate[]):
         if (stored && typeof stored === "object" && "pools" in stored) {
             const persisted = stored as PersistedPools;
             // A snapshot written before a deploy can name a model the catalogue no longer routes to (a removed one): drop
-            // those ids, and rebuild from the current candidates when a tier is left with none.
-            const live = candidates && candidates.length > 0 ? new Set(candidates.map((candidate) => candidate.modelId)) : undefined;
+            // those ids. Against the whole routable catalogue, not this request's candidates: a request narrowed by filters
+            // is narrowed again by the selector, and must not make a tier of the snapshot look empty.
             const pools = {} as Record<QueryTier, string[]>;
 
             for (const tier of Object.values(QueryTier)) {
                 const list = persisted.pools[tier as QueryTier];
 
-                pools[tier as QueryTier] = Array.isArray(list) ? list.filter((id) => live === undefined || live.has(id)) : [];
+                pools[tier as QueryTier] = Array.isArray(list) ? list.filter((id) => ROUTABLE_MODEL_IDS.has(id)) : [];
             }
 
             // Defence-in-depth: ensure every tier still has at least one model

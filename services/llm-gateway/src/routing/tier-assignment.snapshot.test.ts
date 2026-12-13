@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { GATEWAY_MODELS } from "../models";
 import type { AppEnv } from "../env.js";
+import { GATEWAY_MODELS } from "../models";
 import { loadTierPools } from "./tier-assignment";
 import { QueryTier } from "./tiers";
 
@@ -15,6 +15,15 @@ const snapshot = (poolOf: (tier: QueryTier) => string[]) => {
 describe("loadTierPools with a snapshot written before a model was removed", () => {
     it("drops the removed id from each tier and keeps the rest of the snapshot", async () => {
         const pools = await loadTierPools(envWith(snapshot(() => [RETIRED, ...live])), GATEWAY_MODELS);
+
+        for (const tier of Object.values(QueryTier)) {
+            expect(pools[tier], tier).toStrictEqual(live);
+        }
+    });
+
+    it("keeps the snapshot's own models for a request narrowed to a few candidates, and does not rebuild its tiers from them", async () => {
+        const [only] = GATEWAY_MODELS;
+        const pools = await loadTierPools(envWith(snapshot(() => live)), [only!]);
 
         for (const tier of Object.values(QueryTier)) {
             expect(pools[tier], tier).toStrictEqual(live);

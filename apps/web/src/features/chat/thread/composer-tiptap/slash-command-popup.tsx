@@ -23,7 +23,7 @@ import { useModelPickerPopupActions } from "@/components/model-picker/model-pick
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import useCompactThread from "@/features/chat/compaction/use-compact-thread";
 import useClearContext from "@/features/chat/context-reset/use-clear-context";
-import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { selectSelectedModel, useModelStore } from "@/features/chat/core/stores/model-store";
 import { noteSavedPrompt } from "@/features/chat/core/utils/draft-origin";
 import { useLunoraActionOptions } from "@/lib/lunora/crpc";
 
@@ -159,7 +159,7 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
     warm = false,
 }) => {
     const { i18n } = useLingui();
-    const selectedModel = useModelStore((state) => state.selectedModel);
+    const selectedModel = useModelStore(selectSelectedModel);
     const setSelectedModelStore = useModelStore((state) => state.setSelectedModel);
     const { open: openModelPickerPopup } = useModelPickerPopupActions();
     const { compact } = useCompactThread(currentThreadId);
