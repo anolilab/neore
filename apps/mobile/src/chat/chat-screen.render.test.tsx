@@ -795,6 +795,32 @@ describe("the chat screen's composer", () => {
         stable.offline.refreshTick = 0;
     });
 
+    it("shows none of a chat's cached messages when it is already refused as the screen opens", async () => {
+        const cached = { createdAt: 1, id: "c1", role: "user", shareText: "", status: "success", syncedAt: 1, text: "Cached secret", threadId: "t1", updatedAt: 1 };
+
+        stable.offline.cache = { forgetThreads: async () => {}, loadMessages: async () => [cached], saveMessages: async () => {} } as never;
+        // The live read stays out, so only the cached copy could be shown.
+        harness.newestPageGate = async () => {
+            await new Promise(() => {});
+        };
+        returnedPrompts.forget("t1");
+
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await act(async () => {
+            await Promise.resolve();
+            await Promise.resolve();
+            await new Promise((resolve) => {
+                setTimeout(resolve, 0);
+            });
+        });
+
+        expect(mounted.container?.textContent).not.toContain("Cached secret");
+        harness.newestPageGate = undefined;
+        stable.offline.cache = undefined;
+    });
+
     it("treats a start the server refuses for the chat like a refused read: no item is kept or given back", async () => {
         const { ChatError } = await import("@/chat/chat-api");
         const forgotten: string[][] = [];

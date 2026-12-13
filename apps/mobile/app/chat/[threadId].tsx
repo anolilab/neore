@@ -310,6 +310,11 @@ const Chat = () => {
 
         handledRefusals.current = returnedPrompts.refusalCount(threadId);
 
+        // A chat already refused when the screen opens shows none of its saved copy either, until a read of it succeeds.
+        if (returnedPrompts.isRefused(threadId)) {
+            stopWrites();
+        }
+
         return returnedPrompts.subscribe(() => {
             const count = returnedPrompts.refusalCount(threadId);
 
@@ -318,7 +323,7 @@ const Chat = () => {
                 clearRefusedScreen();
             }
         });
-    }, [clearRefusedScreen, threadId]);
+    }, [clearRefusedScreen, stopWrites, threadId]);
 
     // Locked, gone or no longer shared: the saved copy is dropped, and nothing of it stays on screen.
     const showRefused = useCallback(
