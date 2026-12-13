@@ -183,7 +183,7 @@ describe("ReviewDiff: line controls", () => {
         // Keyboard entry: focus on a line's comment control reveals that line's copy control beside it.
         fireEvent.focus(screen.getByRole("button", { name: "Comment on line 2" }));
 
-        expect(await screen.findByRole("button", { name: "Copy link to the new file, line 2" })).toBeTruthy();
+        expect(await screen.findByTitle("Copy link to the new file, line 2")).toBeTruthy();
         expect(screen.getAllByRole("button", { name: COPY_LINK })).toHaveLength(1);
     });
 });
@@ -233,15 +233,20 @@ describe("ReviewDiff: a line without a comment button", () => {
             // eslint-disable-next-line testing-library/no-node-access -- the row is the tab stop
             const row = screen.getByText("+two").closest(".group") as HTMLElement;
 
+            // The row is a button named for the copy; one row of the diff (the first line) is the tab stop, and this one is reached by focus.
             await waitFor(() => {
-                expect(row.tabIndex).toBe(0);
+                expect(row.getAttribute("role")).toBe("button");
             });
+            expect(row.getAttribute("aria-label")).toBe("Copy link to the new file, line 2: +two");
+            expect(row.tabIndex).toBe(-1);
             act(() => {
                 row.focus();
             });
 
-            expect(await screen.findByRole("button", { name: "Copy link to the new file, line 2" })).toBeTruthy();
-            expect(screen.getAllByRole("button", { name: COPY_LINK })).toHaveLength(1);
+            expect(row.tabIndex).toBe(0);
+            expect(await screen.findByTitle("Copy link to the new file, line 2")).toBeTruthy();
+            // eslint-disable-next-line testing-library/no-node-access -- counts the <button> elements, not the rows that act as buttons
+            expect(document.querySelectorAll("button")).toHaveLength(1);
 
             fireEvent.keyDown(row, { key: "Enter" });
             await act(async () => {
@@ -293,7 +298,7 @@ describe("ReviewDiff: copying a line link", () => {
             />,
         );
 
-        const second = await screen.findByRole("button", { name: "Copy link to the new file, line 2" });
+        const second = await screen.findByTitle("Copy link to the new file, line 2");
 
         fireEvent.click(second);
         await act(async () => {
@@ -582,7 +587,7 @@ describe("ReviewDiff: new comments on a retained diff", () => {
         const onLinkFocusLost = vi.fn();
         const { rerender } = render(<ReviewDiff {...props} {...start} onLinkFocusLost={onLinkFocusLost} />);
 
-        const copy = await screen.findByRole("button", { name: "Copy link to the new file, line 1" });
+        const copy = await screen.findByTitle("Copy link to the new file, line 1");
 
         copy.focus();
         rerender(<ReviewDiff {...props} {...next} onLinkFocusLost={onLinkFocusLost} />);
@@ -787,7 +792,7 @@ describe("ReviewDiff: line actions need a verified base commit", () => {
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
         render(<ReviewDiff {...props} />);
 
-        expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
+        expect(screen.queryByTitle("Copy link to the new file, line 1")).toBeNull();
         expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
 
         // Whatever control the rendering does offer, activating it writes no link.
@@ -812,7 +817,7 @@ describe("ReviewDiff: line actions need a verified base commit", () => {
             await Promise.resolve();
         });
 
-        expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
+        expect(screen.queryByTitle("Copy link to the new file, line 1")).toBeNull();
         expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
         expect(writeText).not.toHaveBeenCalled();
     });
@@ -824,12 +829,12 @@ describe("ReviewDiff: line actions need a verified base commit", () => {
 
         const { rerender } = render(<ReviewDiff {...props} baseSha="s" patchBaseSha="s" />);
 
-        expect(await screen.findByRole("button", { name: "Copy link to the new file, line 1" })).toBeTruthy();
+        expect(await screen.findByTitle("Copy link to the new file, line 1")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Comment on line 1" })).toBeTruthy();
 
         rerender(<ReviewDiff {...props} baseSha="t" patchBaseSha="s" />);
 
-        expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
+        expect(screen.queryByTitle("Copy link to the new file, line 1")).toBeNull();
         expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
 
         for (const control of screen.queryAllByRole("button")) {

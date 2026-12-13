@@ -241,7 +241,7 @@ export const deleteDraftComment = authMutation
     });
 
 /**
- * The review's summary and verdict. `verdict: null` takes the verdict back. Neither points at a line, so a new
+ * The review's summary and verdict. `verdict: null` takes the verdict back; leaving it out keeps the stored one. Neither points at a line, so a new
  * head never refuses them: the draft keeps the commit its comments were written against.
  */
 export const setDraftReview = authMutation
@@ -251,7 +251,7 @@ export const setDraftReview = authMutation
         commitId: v.string().max(MAX_LENGTH.short),
         number: v.number(),
         repository: v.string().max(MAX_LENGTH.short),
-        verdict: v.union(vReviewVerdict, v.null()),
+        verdict: v.optional(v.union(vReviewVerdict, v.null())),
     })
     .output(v.from(vEdit))
     .mutation(async ({ args, ctx }) => {
@@ -260,6 +260,8 @@ export const setDraftReview = authMutation
 
         const { now } = ctx;
         const draft = await draftFor(ctx, ctx.user.userId, args.repository, args.number);
+        // No verdict named: the stored one stays (a summary save must not put back a verdict that was changed meanwhile).
+        const verdict = args.verdict === undefined ? (draft?.verdict ?? null) : args.verdict;
 
         if (draft !== null && isSubmitting(draft, now)) {
             return { status: "submitting" as const };
@@ -270,8 +272,8 @@ export const setDraftReview = authMutation
         }
 
         if (draft === null) {
-            if (isEmpty({ body: args.body, comments: [], verdict: args.verdict })) {
-                ctx.log.event("source_control.set_draft_review", { outcome: "unchanged", verdict: args.verdict });
+            if (isEmpty({ body: args.body, comments: [], verdict })) {
+                ctx.log.event("source_control.set_draft_review", { outcome: "unchanged", verdict });
 
                 return { commentId: null, revision: 0, status: "ok" as const };
             }
@@ -288,18 +290,18 @@ export const setDraftReview = authMutation
                 submittingAt: 0,
                 updatedAt: now,
                 userId: ctx.user.userId,
-                verdict: args.verdict,
+                verdict,
             });
 
-            ctx.log.event("source_control.set_draft_review", { outcome: "created", verdict: args.verdict });
+            ctx.log.event("source_control.set_draft_review", { outcome: "created", verdict });
 
             return { commentId: null, revision: 1, status: "ok" as const };
         }
 
-        if (isEmpty({ body: args.body, comments: draft.comments, verdict: args.verdict })) {
+        if (isEmpty({ body: args.body, comments: draft.comments, verdict })) {
             await ctx.db.delete("reviewDrafts", draft._id);
 
-            ctx.log.event("source_control.set_draft_review", { outcome: "cleared", verdict: args.verdict });
+            ctx.log.event("source_control.set_draft_review", { outcome: "cleared", verdict });
 
             return { commentId: null, revision: draft.revision + 1, status: "ok" as const };
         }
@@ -312,10 +314,10 @@ export const setDraftReview = authMutation
             commitId: commitId === "head_moved" ? draft.commitId : commitId,
             revision: draft.revision + 1,
             updatedAt: now,
-            verdict: args.verdict,
+            verdict,
         });
 
-        ctx.log.event("source_control.set_draft_review", { headMoved: commitId === "head_moved", outcome: "updated", verdict: args.verdict });
+        ctx.log.event("source_control.set_draft_review", { headMoved: commitId === "head_moved", outcome: "updated", verdict });
 
         return { commentId: null, revision: draft.revision + 1, status: "ok" as const };
     });

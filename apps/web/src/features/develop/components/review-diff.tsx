@@ -17,7 +17,7 @@ import type { PullRequestAddress } from "../lib/use-develop";
 import { useDiffFileLink } from "../lib/use-path-anchor";
 import { useDraftMutations } from "../lib/use-review";
 import { useReviewMessages } from "../lib/use-review-messages";
-import { CopyLinkStatus, DiffLineLink, useCoarsePointer, useCopyLink, useRowReveal } from "./copy-link-button";
+import { CopyLinkStatus, DiffLineLink, useCoarsePointer, useCopyLink, useLineCopyLabel, useRowReveal, useRowStop } from "./copy-link-button";
 import DraftCommentCard from "./draft-comment-card";
 import { draftEditKey } from "./draft-edits";
 import NewCommentCard, { useNewCommentPlace } from "./new-comment-card";
@@ -176,11 +176,15 @@ interface DiffLineRowProps {
     drafts: DraftCommentEntry[] | undefined;
     fileLink: string | undefined;
     hostLabel: string;
+    /** The row's position in the patch: its identity as the diff's tab stop. */
+    index: number;
     line: NumberedDiffLine;
     locked: boolean;
     onCopy: (url: string) => Promise<void>;
     onLinkFocusLost: (() => void) | undefined;
     onOpenComposer: (target: { line: number; side: DiffSide }, lineText: string) => void;
+    /** Called with the row's index when it takes focus, so the diff knows its one tab stop. */
+    onStop: (index: number) => void;
     /** The base branch the patch was compared with. */
     patchBase: string;
     /** The base commit the patch was verified at. */
@@ -190,6 +194,8 @@ interface DiffLineRowProps {
     /** The pull request on screen is stale: nothing is saved from this page. */
     stale: boolean;
     store: NewCommentStore;
+    /** This row is the one tab stop of the diff's copy rows. */
+    tabStop: boolean;
     threads: Thread[] | undefined;
 }
 
@@ -209,6 +215,7 @@ const DiffLineRow = memo(
         stale,
         fileLink,
         hostLabel,
+        index,
         line,
         locked,
         currentBase,
@@ -217,20 +224,32 @@ const DiffLineRow = memo(
         onCopy,
         onLinkFocusLost,
         onOpenComposer,
+        onStop,
         patchBase,
         patchBaseSha,
         path,
         store,
+        tabStop,
         threads,
     }: DiffLineRowProps) => {
         const { t } = useLingui();
         const commentButton = useRef<HTMLButtonElement>(null);
         const target = diffLineTarget(line);
         const key = target === null ? null : lineKey(target.side, target.line);
-        // Without a comment button the row has no tab stop of its own: it becomes the stop, so Tab reaches the line's copy.
+        const copyLabel = useLineCopyLabel(target);
+        // Without a comment button the row has no tab stop of its own: it is the button that copies the line's link (named for it and the line it
+        // holds, since a button's content is not read apart from its name), and one row of the diff is the stop.
+        const rowActs = !canComment && fileLink !== undefined && target !== null && copyLabel !== undefined;
         const { handlers, revealed } = useRowReveal(
             alwaysRevealed || copiedUrl !== undefined,
-            !canComment && fileLink !== undefined && target !== null ? () => onCopy(diffLineUrl(fileLink, target.side, target.line)) : undefined,
+            rowActs
+                ? {
+                      label: `${copyLabel}: ${line.text}`,
+                      onActivate: () => onCopy(diffLineUrl(fileLink, target.side, target.line)),
+                      onStop: () => onStop(index),
+                      tabStop,
+                  }
+                : undefined,
         );
 
         return (
@@ -246,7 +265,15 @@ const DiffLineRow = memo(
                     ) : (
                         <span aria-hidden className="w-6 shrink-0" />
                     )}
-                    <DiffLineLink copiedUrl={copiedUrl} fileLink={fileLink} onCopy={onCopy} onFocusLost={onLinkFocusLost} revealed={revealed} target={target} />
+                    <DiffLineLink
+                        copiedUrl={copiedUrl}
+                        fileLink={fileLink}
+                        onCopy={onCopy}
+                        onFocusLost={onLinkFocusLost}
+                        revealed={revealed}
+                        rowActs={rowActs}
+                        target={target}
+                    />
                     <span className="block flex-1 px-1 whitespace-pre">{line.text === "" ? " " : line.text}</span>
                 </div>
                 {key !== null && target !== null && (
@@ -372,6 +399,10 @@ const ReviewDiff = ({
     // The copy result belongs to the comparison it was made in: the same line of a replacement patch is not shown as copied.
     const { copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`, fileLink !== undefined);
     const coarse = useCoarsePointer();
+    const { setStop, stop } = useRowStop(
+        lines.length,
+        (index) => fileLink !== undefined && lines[index] !== undefined && diffLineTarget(lines[index]) !== null,
+    );
 
     // A diff that is an earlier head's or another base branch's offers no new comment: its line numbers are not the current comparison's.
     const canComment =
@@ -490,6 +521,7 @@ const ReviewDiff = ({
                         drafts={key === null ? undefined : draftsByLine.get(key)}
                         fileLink={fileLink}
                         hostLabel={hostLabel}
+                        index={index}
                         key={rowKey(line, index, patchSha, patchBase, patchBaseSha)}
                         // A line's position within one comparison is its identity there; another comparison's row at the same position is another
                         // line, so it is a new row (a focused control on it is not carried over to mean something else).
@@ -499,12 +531,14 @@ const ReviewDiff = ({
                         onCopy={copy}
                         onLinkFocusLost={onLinkFocusLost}
                         onOpenComposer={openComposer}
+                        onStop={setStop}
                         patchBase={patchBase}
                         patchBaseSha={patchBaseSha}
                         path={path}
                         reviewCommitId={reviewCommitId}
                         stale={stale}
                         store={store}
+                        tabStop={index === stop}
                         threads={key === null ? undefined : threadsByLine.get(key)}
                     />
                 );

@@ -1,6 +1,6 @@
 /** The edit dialog keeps what was typed after a refusal, closes after an unconfirmed answer, and says what happened on the panel; the reviewer and revert actions follow the same rules. */
 
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import PullRequestActionsPanel from "./pull-request-actions-panel";
@@ -562,6 +562,34 @@ describe("PullRequestActionsPanel edit dialog", () => {
         await waitFor(() => {
             expect(screen.queryByLabelText("Title")).toBeNull();
         });
+    });
+});
+
+describe("PullRequestActionsPanel late answers", () => {
+    it("keeps the title typed while a save was pending, and closes only the text that save sent", async () => {
+        let answer: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const pendingSave = new Promise<{ status: string }>((resolve) => {
+            answer = resolve;
+        });
+
+        edit.mockImplementationOnce(async () => await pendingSave);
+        renderPanel();
+
+        await typeNewTitle();
+        pressButton(screen.getByRole("button", { name: "Save" }));
+        await waitFor(() => {
+            expect(edit).toHaveBeenCalledWith({ title: "New title" });
+        });
+        // Text typed while the save waits is a newer draft than the one it sent.
+        typeInto(screen.getByLabelText("Title"), "Newer title");
+
+        await act(async () => {
+            answer({ status: "ok" });
+            await pendingSave;
+        });
+
+        expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Newer title");
     });
 });
 

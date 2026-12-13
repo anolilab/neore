@@ -23,7 +23,6 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 const COPY_LINK = /Copy link/;
-const COPY_LINE_7 = /Copy link to the new file, line 7/;
 const PATCH = "@@ -1,2 +1,2 @@\n keep\n-old\n+new\n";
 const PULL = "https://github.com/octo/hello/pull/7";
 const SHA = "a".repeat(40);
@@ -84,8 +83,8 @@ describe("DiffView copy link", () => {
 
         // The removed line (old side) and the added line (new side) are both numbered 2; the side is in each name.
         // The buttons appear once the file's anchor is known.
-        const removed = await screen.findByRole("button", { name: "Copy link to the old file, line 2" });
-        const added = screen.getByRole("button", { name: "Copy link to the new file, line 2" });
+        const removed = await screen.findByTitle("Copy link to the old file, line 2");
+        const added = screen.getByTitle("Copy link to the new file, line 2");
 
         await click(removed);
 
@@ -188,7 +187,7 @@ describe("DiffView copy link", () => {
             />,
         );
 
-        const copy = await screen.findByRole("button", { name: "Copy link to the new file, line 2" });
+        const copy = await screen.findByTitle("Copy link to the new file, line 2");
 
         copy.focus();
         rerender(
@@ -227,7 +226,7 @@ describe("DiffView copy link", () => {
         );
         const { rerender } = render(view("s"));
 
-        const copy = await screen.findByRole("button", { name: "Copy link to the new file, line 2" });
+        const copy = await screen.findByTitle("Copy link to the new file, line 2");
 
         copy.focus();
         // The base moved and the patch with it: same branch, head, side, number and text, so only the base commit tells the rows apart.
@@ -255,7 +254,7 @@ describe("DiffView copy link", () => {
         );
         const { container, rerender } = render(view(SHA));
 
-        await click(await screen.findByRole("button", { name: "Copy link to the new file, line 2" }));
+        await click(await screen.findByTitle("Copy link to the new file, line 2"));
 
         // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access -- the check mark is an icon with no text
         expect(container.querySelectorAll("svg.lucide-check")).toHaveLength(1);
@@ -263,7 +262,7 @@ describe("DiffView copy link", () => {
 
         // The same line (path, side, number, text) in another comparison: it was never copied from this diff.
         rerender(view(B));
-        await screen.findByRole("button", { name: "Copy link to the new file, line 2" });
+        await screen.findByTitle("Copy link to the new file, line 2");
 
         // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access -- the check mark is an icon with no text
         expect(container.querySelectorAll("svg.lucide-check")).toHaveLength(0);
@@ -287,6 +286,10 @@ describe("DiffView with a pointer that can hover", () => {
         <DiffView baseBranch="main" baseSha="s" headSha={SHA} patch={LARGE} patchBase="main" patchBaseSha="s" patchSha={SHA} path="src/a.ts" pullUrl={PULL} />
     );
 
+    // The pointer's own buttons, which only a revealed line mounts (a row is a button for a keyboard and a screen reader, and is not one of these).
+    // eslint-disable-next-line testing-library/no-node-access -- counts the <button> elements, not the rows that act as buttons
+    const lineButtons = () => document.querySelectorAll("button");
+
     it("mounts no copy button and one live region for a large patch, and shows the control only for the line the pointer is on", async () => {
         render(large());
 
@@ -294,17 +297,32 @@ describe("DiffView with a pointer that can hover", () => {
         // eslint-disable-next-line testing-library/no-node-access -- the row is the element the pointer enters
         const row = screen.getByText("+line 7").closest(".group") as HTMLElement;
 
-        expect(screen.queryAllByRole("button")).toHaveLength(0);
+        expect(lineButtons()).toHaveLength(0);
         expect(screen.getAllByRole("status")).toHaveLength(1);
 
         fireEvent.mouseEnter(row);
 
-        expect(await within(row).findByRole("button", { name: COPY_LINE_7 })).toBeTruthy();
-        expect(screen.getAllByRole("button")).toHaveLength(1);
+        expect(await within(row).findByTitle("Copy link to the new file, line 7")).toBeTruthy();
+        expect(lineButtons()).toHaveLength(1);
 
         fireEvent.mouseLeave(row);
 
-        expect(screen.queryAllByRole("button")).toHaveLength(0);
+        expect(lineButtons()).toHaveLength(0);
+    });
+
+    it("makes one row of a large patch the tab stop, and names each row for the copy it does", async () => {
+        render(large());
+
+        // eslint-disable-next-line testing-library/no-node-access -- the rows are the tab stops
+        const rows = () => [...document.querySelectorAll<HTMLElement>("[data-copy-row]")];
+
+        await waitFor(() => {
+            expect(rows()).toHaveLength(400);
+        });
+
+        expect(rows().filter((row) => row.tabIndex === 0)).toHaveLength(1);
+        expect(rows()[0]?.getAttribute("role")).toBe("button");
+        expect(rows()[6]?.getAttribute("aria-label")).toBe("Copy link to the new file, line 7: +line 7");
     });
 
     it("lets a keyboard user reach a line, see its copy control, and copy its link with Enter, with no button mounted on the other lines", async () => {
@@ -322,16 +340,23 @@ describe("DiffView with a pointer that can hover", () => {
         const row = screen.getByText("+line 7").closest(".group") as HTMLElement;
 
         await waitFor(() => {
-            expect(row.tabIndex).toBe(0);
+            expect(row.getAttribute("role")).toBe("button");
         });
-        expect(screen.queryAllByRole("button")).toHaveLength(0);
+        // Not the stop yet: one row of the patch is, and the others are reached with the arrow keys.
+        expect(row.tabIndex).toBe(-1);
+        expect(lineButtons()).toHaveLength(0);
 
         act(() => {
             row.focus();
         });
 
-        expect(await within(row).findByRole("button", { name: COPY_LINE_7 })).toBeTruthy();
-        expect(screen.getAllByRole("button")).toHaveLength(1);
+        expect(row.tabIndex).toBe(0);
+        expect(await within(row).findByTitle("Copy link to the new file, line 7")).toBeTruthy();
+        expect(lineButtons()).toHaveLength(1);
+
+        fireEvent.keyDown(row, { key: "ArrowDown" });
+
+        expect(document.activeElement?.getAttribute("aria-label")).toContain("line 8");
 
         fireEvent.keyDown(row, { key: "Enter" });
         await act(async () => {

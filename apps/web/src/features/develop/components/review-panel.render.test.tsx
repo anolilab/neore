@@ -424,7 +424,8 @@ describe("ReviewPanel", () => {
 
         // The queued save goes to the draft of the pull request it was typed on, so the summary is there when the reviewer comes back.
         expect(setReview).toHaveBeenCalledTimes(2);
-        expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Typed after the verdict", number: 7, verdict: "approve" }));
+        expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Typed after the verdict", number: 7 }));
+        expect(setReview.mock.lastCall?.[0]).not.toHaveProperty("verdict");
         expect(submit).not.toHaveBeenCalled();
     });
 
@@ -717,7 +718,7 @@ describe("ReviewPanel", () => {
         leaveLater();
     });
 
-    it("saves typed text with the verdict stored after the queued saves, not the one the render the submit began in held", async () => {
+    it("saves typed text without a verdict, so the one stored after the queued saves stays, not the one the render the submit began in held", async () => {
         let answerEarlier: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const earlier = new Promise<{ status: string }>((resolve) => {
@@ -758,7 +759,8 @@ describe("ReviewPanel", () => {
                 expect(setReview).toHaveBeenCalledTimes(2);
             });
 
-            expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Typed after returning", verdict: "approve" }));
+            expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Typed after returning" }));
+            expect(setReview.mock.lastCall?.[0]).not.toHaveProperty("verdict");
 
             leaveLater();
         } finally {
@@ -766,7 +768,7 @@ describe("ReviewPanel", () => {
         }
     });
 
-    it("keeps the verdict stored when a summary-only save runs, not the one a reopened panel rendered with", async () => {
+    it("sends no verdict with a summary-only blur save, so a verdict stored by another panel is not undone by the one a reopened panel rendered with", async () => {
         let answerVerdict: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const verdictSave = new Promise<{ status: string }>((resolve) => {
@@ -803,11 +805,48 @@ describe("ReviewPanel", () => {
                 expect(setReview).toHaveBeenCalledTimes(2);
             });
 
-            expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Summary only", verdict: "approve" }));
+            expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Summary only" }));
+            expect(setReview.mock.lastCall?.[0]).not.toHaveProperty("verdict");
             unmount();
         } finally {
             draftState.verdict = "comment";
         }
+    });
+
+    it("keeps the summary typed while a discard waits for its answer, and clears only the text the discard was confirmed with", async () => {
+        let finishDiscard: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const discarding = new Promise<{ status: string }>((resolve) => {
+            finishDiscard = resolve;
+        });
+
+        account.userId = "user";
+        setReview.mockReset();
+        discard.mockReset();
+        discard.mockImplementationOnce(async () => await discarding);
+
+        const { unmount } = render(panelOf(34));
+
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Confirmed with this" } });
+        fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+        fireEvent.click(screen.getByRole("button", { name: "Discard the review" }));
+        await waitFor(() => {
+            expect(discard).toHaveBeenCalledTimes(1);
+        });
+        // Text typed while the deletion is still pending is a newer draft.
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed while it waited" } });
+
+        await act(async () => {
+            finishDiscard({ status: "ok" });
+            await discarding;
+        });
+
+        expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("Typed while it waited");
+        unmount();
+        discard.mockReset();
+        discard.mockImplementation(async () => {
+            return { status: "ok" };
+        });
     });
 
     it("sends the account that confirmed the discard with the deletion", async () => {
@@ -876,7 +915,8 @@ describe("ReviewPanel", () => {
             expect(setReview).toHaveBeenCalledTimes(2);
         });
 
-        expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Written during the discard", verdict: null }));
+        expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Written during the discard" }));
+        expect(setReview.mock.lastCall?.[0]).not.toHaveProperty("verdict");
         unmount();
         discard.mockReset();
         discard.mockImplementation(async () => {
@@ -884,7 +924,7 @@ describe("ReviewPanel", () => {
         });
     });
 
-    it("saves typed text with the verdict just chosen in this panel, even though the draft has not rendered it yet", async () => {
+    it("saves typed text without a verdict after the verdict just chosen in this panel, so the stored one stays", async () => {
         let answerVerdict: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const verdictSave = new Promise<{ status: string }>((resolve) => {
@@ -917,7 +957,8 @@ describe("ReviewPanel", () => {
             expect(setReview).toHaveBeenCalledTimes(2);
         });
 
-        expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Typed with the verdict", verdict: "approve" }));
+        expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Typed with the verdict" }));
+        expect(setReview.mock.lastCall?.[0]).not.toHaveProperty("verdict");
 
         unmount();
     });

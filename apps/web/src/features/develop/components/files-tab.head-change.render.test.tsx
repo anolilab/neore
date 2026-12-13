@@ -345,23 +345,23 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             );
 
             const { rerenderAt } = await openOnHeadA(reviewable);
-            const copy = { name: "Copy link to the new file, line 1" };
+            const copy = "Copy link to the new file, line 1";
 
-            await screen.findByRole("button", copy);
+            await screen.findByTitle(copy);
             rerenderAt(HEAD_B);
 
             expect(getFiles).toHaveBeenCalledTimes(2);
 
             // The patch on screen is head A's: its line numbers can name other lines on the host's page for the newest head.
             expect(screen.getByText("+new", { exact: true })).toBeTruthy();
-            expect(screen.queryByRole("button", copy)).toBeNull();
+            expect(screen.queryByTitle(copy)).toBeNull();
 
             await act(async () => {
                 second.resolve?.(read([{ ...file, patch: "@@ -1,1 +1,1 @@\n+newer\n" }]));
             });
 
             // The write starts inside the click.
-            fireEvent.click(await screen.findByRole("button", copy));
+            fireEvent.click(await screen.findByTitle(copy));
 
             expect(writeText).toHaveBeenCalledTimes(1);
             expect(writeText).toHaveBeenCalledWith(`${PULL}/files#${FILE_ANCHOR}R1`);
@@ -435,13 +435,13 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         const view = render(stale(false));
 
         fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
-        await screen.findByRole("button", { name: "Copy link to the new file, line 1" });
+        await screen.findByTitle("Copy link to the new file, line 1");
         expect(screen.getByRole("button", { name: "Comment on line 1" })).toBeTruthy();
 
         // A refresh of the pull request was refused: what is on screen is the last confirmed page.
         view.rerender(stale(true));
 
-        expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
+        expect(screen.queryByTitle("Copy link to the new file, line 1")).toBeNull();
         expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
     });
 
@@ -472,13 +472,13 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         const { rerender } = render(view(false));
 
         fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
-        await screen.findByRole("button", { name: "Copy link to the new file, line 1" });
+        await screen.findByTitle("Copy link to the new file, line 1");
         fireEvent.click(screen.getByRole("button", { name: "Comment on line 1" }));
         fireEvent.change(screen.getByRole("textbox"), { target: { value: "half a thought" } });
 
         rerender(view(true));
 
-        expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
+        expect(screen.queryByTitle("Copy link to the new file, line 1")).toBeNull();
         expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
         expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("half a thought");
     });
@@ -580,13 +580,13 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         fireEvent.click(await screen.findByRole("button", { name: FILE_ROW }));
         await screen.findByText("+new", { exact: true });
 
-        expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
+        expect(screen.queryByTitle("Copy link to the new file, line 1")).toBeNull();
         expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
 
         // The header refresh lands and names the comparison the files were read at: the actions are offered.
         rerender(tabFor(reported.baseBranch, reported.baseSha, reported.headSha));
 
-        expect(await screen.findByRole("button", { name: "Copy link to the new file, line 1" })).toBeTruthy();
+        expect(await screen.findByTitle("Copy link to the new file, line 1")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Comment on line 1" })).toBeTruthy();
     });
 
@@ -627,7 +627,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         expect(checkbox.getAttribute("aria-disabled")).toBe("true");
         fireEvent.click(checkbox);
         expect(setViewed).not.toHaveBeenCalled();
-        expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
+        expect(screen.queryByTitle("Copy link to the new file, line 1")).toBeNull();
         expect(screen.queryByRole("button", { name: "Comment on line 1" })).toBeNull();
     });
 
@@ -1053,7 +1053,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             getFiles.mockResolvedValueOnce(read([file])).mockImplementationOnce(async () => await new Promise(() => {}));
 
             const { rerenderAt } = await openOnHeadA(reviewable);
-            const copy = await screen.findByRole("button", { name: "Copy link to the new file, line 1" });
+            const copy = await screen.findByTitle("Copy link to the new file, line 1");
 
             copy.focus();
 
@@ -1062,7 +1062,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
 
             rerenderAt(HEAD_B);
 
-            expect(screen.queryByRole("button", { name: "Copy link to the new file, line 1" })).toBeNull();
+            expect(screen.queryByTitle("Copy link to the new file, line 1")).toBeNull();
             // eslint-disable-next-line testing-library/no-node-access -- see above
             expect(document.activeElement).toBe(screen.getByRole("button", { name: FILE_ROW }));
         },
@@ -1072,7 +1072,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         getFiles.mockResolvedValueOnce(read([file])).mockImplementationOnce(async () => await new Promise(() => {}));
 
         const { rerenderAt } = await openOnHeadA(true);
-        const copy = await screen.findByRole("button", { name: "Copy link to the new file, line 1" });
+        const copy = await screen.findByTitle("Copy link to the new file, line 1");
         const toggle = screen.getByRole("button", { name: FILE_ROW });
         const focus = vi.spyOn(toggle, "focus");
 
@@ -1087,7 +1087,7 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         getFiles.mockResolvedValueOnce(read([file]));
 
         const { rerenderAt } = await openOnHeadA(true);
-        const copy = await screen.findByRole("button", { name: "Copy link to the new file, line 1" });
+        const copy = await screen.findByTitle("Copy link to the new file, line 1");
 
         copy.focus();
         getFiles.mockResolvedValueOnce(read([{ ...file, path: "src/b.ts" }]));
@@ -1144,20 +1144,20 @@ describe("FilesTab: the head changes while the list is on screen", () => {
             );
 
             const { rerenderAt } = await openOnHeadA(reviewable);
-            const copy = { name: "Copy link to the new file, line 1" };
+            const copy = "Copy link to the new file, line 1";
 
-            await screen.findByRole("button", copy);
+            await screen.findByTitle(copy);
             // The pull request is retargeted: same head, another base.
             rerenderAt(HEAD_A, "release");
 
             expect(getFiles).toHaveBeenCalledTimes(2);
-            expect(screen.queryByRole("button", copy)).toBeNull();
+            expect(screen.queryByTitle(copy)).toBeNull();
 
             await act(async () => {
                 second.resolve?.(read([{ ...file, patch: "@@ -1,1 +1,1 @@\n+newer\n" }]));
             });
 
-            expect(await screen.findByRole("button", copy)).toBeTruthy();
+            expect(await screen.findByTitle(copy)).toBeTruthy();
         },
     );
 

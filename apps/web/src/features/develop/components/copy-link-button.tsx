@@ -396,62 +396,136 @@ export const useCoarsePointer = (): boolean => {
     return coarse;
 };
 
+/** What makes a diff row the control that copies its line's link, for a row with no other tab stop (no comment button). */
+interface RowAction {
+    /** What the row is called to assistive technology: it is a button that copies the link. */
+    label: string;
+    onActivate: () => void;
+    /** Called when the row takes focus, so the diff knows which row is its one tab stop. */
+    onStop: () => void;
+    /** Whether this row is the one tab stop of its diff; the others are reached with the arrow keys. */
+    tabStop: boolean;
+}
+
 /**
  * Whether one row shows its copy control: while the pointer is on it, focus is inside it, or `keep` holds (its link was just copied). Every other row
  * mounts none, so a long patch is not a button and an effect per line. The returned handlers go on the row.
  *
- * `onActivate` is for a row with no other tab stop (no comment button): the row itself is then the stop, focus reveals its control,
- * and Enter or Space on the row copies the line's link, so a keyboard user can copy without a hover.
+ * `action` is for a row with no other tab stop (no comment button): the row is then a button named for what it does, and one row of the diff
+ * is the tab stop (a long patch is one stop, not one per line); Up and Down move to the other rows, Enter or Space copies the line's link.
  */
-export const useRowReveal = (keep: boolean, onActivate?: () => void) => {
+export const useRowReveal = (keep: boolean, action?: RowAction) => {
     const [hovered, setHovered] = useState(false);
     const [focused, setFocused] = useState(false);
 
     return {
         handlers: {
+            "aria-label": action?.label,
+            "data-copy-row": action === undefined ? undefined : "",
             onBlur: (event: FocusEvent<HTMLElement>) => {
                 if (!event.currentTarget.contains(event.relatedTarget)) {
                     setFocused(false);
                 }
             },
-            onFocus: () => setFocused(true),
+            onFocus: () => {
+                setFocused(true);
+                action?.onStop();
+            },
             onKeyDown:
-                onActivate === undefined
+                action === undefined
                     ? undefined
                     : (event: KeyboardEvent<HTMLElement>) => {
                           // Only the row's own key press: a key pressed on the control inside it is that control's.
-                          const own = event.target === event.currentTarget;
-
-                          if (!own || (event.key !== "Enter" && event.key !== " ")) {
+                          if (event.target !== event.currentTarget) {
                               return;
                           }
 
-                          event.preventDefault();
-                          onActivate();
+                          if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              action.onActivate();
+
+                              return;
+                          }
+
+                          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                              const rows = [...(event.currentTarget.parentElement?.querySelectorAll<HTMLElement>("[data-copy-row]") ?? [])];
+                              const next = rows[rows.indexOf(event.currentTarget) + (event.key === "ArrowDown" ? 1 : -1)];
+
+                              if (next !== undefined) {
+                                  event.preventDefault();
+                                  next.focus();
+                              }
+                          }
                       },
             onMouseEnter: () => setHovered(true),
             onMouseLeave: () => setHovered(false),
-            tabIndex: onActivate === undefined ? undefined : 0,
+            role: action === undefined ? undefined : "button",
+            tabIndex: action?.tabStop === undefined ? undefined : Number(action.tabStop) - 1,
         },
         revealed: keep || hovered || focused,
     };
 };
 
+/** The label of the row that copies a line's link, the same words as the button it shows. */
+export const useLineCopyLabel = (target: { line: number; side: DiffSide } | null): string | undefined => {
+    const { t } = useLingui();
+
+    if (target === null) {
+        return undefined;
+    }
+
+    const { line } = target;
+
+    return target.side === "old" ? t`Copy link to the old file, line ${line}` : t`Copy link to the new file, line ${line}`;
+};
+
+/**
+ * The one tab stop of a diff's copy rows: the row that last held focus, else the first row that can be copied. `canCopy` says, per row index,
+ * whether the row is a copy row.
+ */
+export const useRowStop = (count: number, canCopy: (index: number) => boolean) => {
+    const [stop, setStop] = useState(-1);
+    let first = -1;
+
+    for (let index = 0; first === -1 && index < count; index += 1) {
+        if (canCopy(index)) {
+            first = index;
+        }
+    }
+
+    return { setStop, stop: stop >= 0 && stop < count && canCopy(stop) ? stop : first };
+};
+
 const GUTTER = "flex w-6 shrink-0 items-center justify-center any-pointer-coarse:w-11";
 
 /** The button of one line. When it goes while it holds keyboard focus, `onFocusLost` runs before the browser drops focus to the page. */
-const LineCopyButton = ({ copied, label, onCopy, onFocusLost }: { copied: boolean; label: string; onCopy: () => void; onFocusLost?: () => void }) => {
+const LineCopyButton = ({
+    copied,
+    label,
+    onCopy,
+    onFocusLost,
+    rowActs,
+}: {
+    copied: boolean;
+    label: string;
+    onCopy: () => void;
+    onFocusLost?: () => void;
+    rowActs: boolean;
+}) => {
     const button = useRef<HTMLButtonElement>(null);
 
     useFocusLost(button, onFocusLost);
 
     return (
         <Button
+            // The row is the button for a keyboard and a screen reader (same name, same action): this one is for a pointer.
+            aria-hidden={rowActs || undefined}
             aria-label={label}
             className="size-5 any-pointer-coarse:size-11"
             onClick={onCopy}
             ref={button}
             size="icon"
+            tabIndex={rowActs ? -1 : undefined}
             title={label}
             type="button"
             variant="ghost"
@@ -467,12 +541,14 @@ const RevealedLineLink = ({
     fileLink,
     onCopy,
     onFocusLost,
+    rowActs,
     target,
 }: {
     copiedUrl: string | undefined;
     fileLink: string;
     onCopy: (url: string) => void;
     onFocusLost?: () => void;
+    rowActs: boolean;
     target: { line: number; side: DiffSide };
 }) => {
     const { t } = useLingui();
@@ -482,7 +558,7 @@ const RevealedLineLink = ({
 
     return (
         <span className={GUTTER}>
-            <LineCopyButton copied={copiedUrl === url} label={label} onCopy={() => onCopy(url)} onFocusLost={onFocusLost} />
+            <LineCopyButton copied={copiedUrl === url} label={label} onCopy={() => onCopy(url)} onFocusLost={onFocusLost} rowActs={rowActs} />
         </span>
     );
 };
@@ -499,6 +575,7 @@ export const DiffLineLink = ({
     onCopy,
     onFocusLost,
     revealed,
+    rowActs = false,
     target,
 }: {
     /** The address copied last, so its line can show a check. */
@@ -510,6 +587,8 @@ export const DiffLineLink = ({
     onFocusLost?: () => void;
     /** Whether the row shows its control now (see {@link useRowReveal}); the gutter cell is there either way. */
     revealed: boolean;
+    /** The row itself is the keyboard and screen-reader control (see {@link useRowReveal}), so this button is for a pointer only. */
+    rowActs?: boolean;
     /** The line and side this row stands for; `null` for a row that is not a line of either file. */
     target: { line: number; side: DiffSide } | null;
 }) => {
@@ -517,7 +596,7 @@ export const DiffLineLink = ({
         return <span aria-hidden className={GUTTER} />;
     }
 
-    return <RevealedLineLink copiedUrl={copiedUrl} fileLink={fileLink} onCopy={onCopy} onFocusLost={onFocusLost} target={target} />;
+    return <RevealedLineLink copiedUrl={copiedUrl} fileLink={fileLink} onCopy={onCopy} onFocusLost={onFocusLost} rowActs={rowActs} target={target} />;
 };
 
 export default CopyLinkButton;

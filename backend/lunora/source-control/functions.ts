@@ -222,7 +222,7 @@ export const getPullRequestCommits = authAction
     .use(rateLimit("sourceControl/read"))
     .input({
         ...vRef,
-        // The comparison the first page of the read was read at, sent with the later pages: they are checked against it with one read.
+        // The comparison the first page of the read was read at, sent with the later pages. Not enforced here: the page names the comparison it was read at, and the client compares it.
         expected: v.optional(
             v.object({ baseBranch: v.string().max(MAX_LENGTH.short), baseSha: v.string().max(MAX_LENGTH.short), headSha: v.string().max(MAX_LENGTH.short) }),
         ),
@@ -245,11 +245,7 @@ export const getPullRequestCommits = authAction
     )
     .action(async ({ args, ctx }) => {
         const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await readFromHost(
-            DEVELOP_DRIVER,
-            token,
-            async (request) => await readCommitsPage(DEVELOP_DRIVER, request, args, args.page ?? 1, args.expected),
-        );
+        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => await readCommitsPage(DEVELOP_DRIVER, request, args, args.page ?? 1));
 
         ctx.log.event("source_control.get_commits", { status: outcome.status });
 
@@ -261,7 +257,7 @@ export const getPullRequestFiles = authAction
     .use(rateLimit("sourceControl/read"))
     .input({
         ...vRef,
-        // The comparison the first page of the read was read at, sent with the later pages: they are checked against it with one read.
+        // The comparison the first page of the read was read at, sent with the later pages. Not enforced here: the page names the comparison it was read at, and the client compares it.
         expected: v.optional(
             v.object({ baseBranch: v.string().max(MAX_LENGTH.short), baseSha: v.string().max(MAX_LENGTH.short), headSha: v.string().max(MAX_LENGTH.short) }),
         ),
@@ -284,11 +280,7 @@ export const getPullRequestFiles = authAction
     )
     .action(async ({ args, ctx }) => {
         const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await readFromHost(
-            DEVELOP_DRIVER,
-            token,
-            async (request) => await readFilesPage(DEVELOP_DRIVER, request, args, args.page ?? 1, args.expected),
-        );
+        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => await readFilesPage(DEVELOP_DRIVER, request, args, args.page ?? 1));
 
         ctx.log.event("source_control.get_files", { status: outcome.status });
 

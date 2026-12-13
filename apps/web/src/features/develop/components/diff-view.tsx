@@ -7,7 +7,7 @@ import { diffLineUrl } from "../lib/deep-links";
 import type { DiffLineKind } from "../lib/diff";
 import { diffLineTarget, numberDiffLines } from "../lib/diff";
 import { useDiffFileLink } from "../lib/use-path-anchor";
-import { CopyLinkStatus, DiffLineLink, useCoarsePointer, useCopyLink, useRowReveal } from "./copy-link-button";
+import { CopyLinkStatus, DiffLineLink, useCoarsePointer, useCopyLink, useLineCopyLabel, useRowReveal, useRowStop } from "./copy-link-button";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
     add: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
@@ -32,27 +32,53 @@ const DiffRow = memo(
         alwaysRevealed,
         copiedUrl,
         fileLink,
+        index,
         onCopy,
         onFocusLost,
+        onStop,
         row,
+        tabStop,
     }: {
         /** Every line shows its control (a touch screen has no hover to reveal it). */
         alwaysRevealed: boolean;
         copiedUrl: string | undefined;
         fileLink: string | undefined;
+        /** The row's position in the patch: its identity as the diff's tab stop. */
+        index: number;
         onCopy: (url: string) => void;
         onFocusLost: (() => void) | undefined;
+        /** Called with the row's index when it takes focus, so the diff knows its one tab stop. */
+        onStop: (index: number) => void;
         row: Row;
+        /** This row is the one tab stop of the diff's copy rows. */
+        tabStop: boolean;
     }) => {
         const { target } = row;
+        const copyLabel = useLineCopyLabel(target);
+        // The row is a button named for what it does and the line it holds (a button's content is not read apart from its name).
         const { handlers, revealed } = useRowReveal(
             alwaysRevealed || copiedUrl !== undefined,
-            fileLink !== undefined && target !== null ? () => onCopy(diffLineUrl(fileLink, target.side, target.line)) : undefined,
+            fileLink !== undefined && target !== null && copyLabel !== undefined
+                ? {
+                      label: `${copyLabel}: ${row.text}`,
+                      onActivate: () => onCopy(diffLineUrl(fileLink, target.side, target.line)),
+                      onStop: () => onStop(index),
+                      tabStop,
+                  }
+                : undefined,
         );
 
         return (
             <span className={cn("group flex min-w-full px-3", LINE_STYLE[row.kind])} {...handlers}>
-                <DiffLineLink copiedUrl={copiedUrl} fileLink={fileLink} onCopy={onCopy} onFocusLost={onFocusLost} revealed={revealed} target={row.target} />
+                <DiffLineLink
+                    copiedUrl={copiedUrl}
+                    fileLink={fileLink}
+                    onCopy={onCopy}
+                    onFocusLost={onFocusLost}
+                    revealed={revealed}
+                    rowActs
+                    target={row.target}
+                />
                 <span className="flex-1 pl-1 whitespace-pre">{row.text === "" ? " " : row.text}</span>
             </span>
         );
@@ -115,6 +141,7 @@ const DiffView = ({
             }),
         [patch],
     );
+    const { setStop, stop } = useRowStop(rows.length, (index) => fileLink !== undefined && (rows[index]?.target ?? null) !== null);
 
     return (
         <>
@@ -135,10 +162,13 @@ const DiffView = ({
                                 // A line's position within one comparison is its identity there; another comparison's row at the same position is
                                 // another line, so it is a new row (a focused control on it is not carried over to mean something else).
 
+                                index={index}
                                 key={`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}\u{0}${row.target === null ? `#${String(index)}` : `${row.target.side}:${String(row.target.line)}:${row.text}`}`}
                                 onCopy={copy}
                                 onFocusLost={onLinkFocusLost}
+                                onStop={setStop}
                                 row={row}
+                                tabStop={index === stop}
                             />
                         );
                     })}

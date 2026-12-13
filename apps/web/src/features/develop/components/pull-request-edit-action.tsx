@@ -210,7 +210,8 @@ const EditPullRequestAction = ({
             return;
         }
 
-        setEditing(null);
+        // Closes only the text this save sent: text typed (or reopened) while it was pending is a newer draft, and stays.
+        setEditing((current) => (current === editing ? null : current));
         onFeedback(next);
     };
 

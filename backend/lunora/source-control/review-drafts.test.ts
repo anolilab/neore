@@ -182,6 +182,21 @@ describe("a draft lives on the server", () => {
         expect(await read(A)).toMatchObject({ commitId: NEWER });
     });
 
+    it("keeps the stored verdict when a summary save names none, so a blur save cannot undo a verdict set from another panel", async () => {
+        await as(A).mutation(setDraftReview as never, { ...PULL, body: "", commitId: HEAD, verdict: "comment" } as never);
+        // Another panel (or device) changes the verdict.
+        await as(A).mutation(setDraftReview as never, { ...PULL, body: "", commitId: HEAD, verdict: "approve" } as never);
+        // A summary-only save, from a panel that last saw "comment".
+        await as(A).mutation(setDraftReview as never, { ...PULL, body: "Two nits", commitId: HEAD } as never);
+
+        expect(await read(A)).toMatchObject({ body: "Two nits", verdict: "approve" });
+
+        // An explicit null still takes the verdict back.
+        await as(A).mutation(setDraftReview as never, { ...PULL, body: "Two nits", commitId: HEAD, verdict: null } as never);
+
+        expect(await read(A)).toMatchObject({ body: "Two nits", verdict: null });
+    });
+
     it("counts bytes, not characters: CJK text past the row budget is refused as too long", async () => {
         // 10,000 characters (the cap on one comment) is 30,000 bytes in UTF-8: 100 of them would be 3 MB.
         const wide = "字".repeat(10_000);

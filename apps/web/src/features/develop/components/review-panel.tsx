@@ -86,8 +86,6 @@ const ReviewPanel = ({
     const [confirmingDiscard, setConfirmingDiscard] = useState(false);
     // Set before the summary is saved, so a second click cannot start another submit while the first is still saving.
     const [submitting, setSubmitting] = useState(false);
-    const pendingSaves = useRef(0);
-    const chosenVerdict = useRef<ReviewVerdict | null | undefined>(undefined);
     // What the page says now, for a submit that waited on saves: the `stale` it started with may be behind a refresh that began meanwhile.
     const staleNow = useRef(stale);
     // The head the page names now: a push whose refresh finished while saves ran changes it, and the verdict was given on the old one.
@@ -103,13 +101,6 @@ const ReviewPanel = ({
     const mounted = useRef(true);
     // What the panel's last render saw. Once the panel is gone it is stale, so a save that resumes then asks the session instead.
     const underNow = useRef<{ grant: typeof grant; userId: typeof userId }>({ grant, userId });
-
-    // The stored draft now, for a submit that waited on saves: the render it started in may hold an older summary and verdict.
-    const storedNow = useRef(draft.data);
-
-    useLayoutEffect(() => {
-        storedNow.current = draft.data;
-    });
 
     useLayoutEffect(() => {
         staleNow.current = stale;
@@ -155,14 +146,10 @@ const ReviewPanel = ({
 
     /**
      * Stores the summary and, when given, the verdict. Saves run one after another, and a save that names no verdict
-     * carries the one chosen last, so a blur save cannot put back the verdict a click just replaced.
-     * Resolves to whether they are stored now.
+     * leaves the stored one as it is (the server keeps it), so a summary save cannot put back a verdict that changed
+     * since this panel last drew, whether a click here or another device changed it. Resolves to whether they are stored now.
      */
     const saveReview = async (next: { body: string; verdict?: ReviewVerdict | null }): Promise<boolean> => {
-        if (next.verdict !== undefined) {
-            chosenVerdict.current = next.verdict;
-        }
-
         const calledUnder = { grant, userId };
         const run = async (): Promise<boolean> => {
             // The save names only the pull request, so it lands in whichever account's draft authenticates it: one that waited in the queue
@@ -172,9 +159,12 @@ const ReviewPanel = ({
                 return false;
             }
 
-            // A save that names no verdict keeps the one stored when it runs, not the one this render saw: a save queued ahead of it may have changed it.
-            const verdict = next.verdict ?? chosenVerdict.current ?? storedNow.current?.verdict ?? null;
-            const outcome = await mutations.setReview.mutateAsync({ ...address, body: next.body, commitId: headSha, verdict });
+            const outcome = await mutations.setReview.mutateAsync({
+                ...address,
+                body: next.body,
+                commitId: headSha,
+                ...(next.verdict !== undefined && { verdict: next.verdict }),
+            });
 
             if (outcome.status === "ok") {
                 // Text typed while this save ran stays, and is saved by its own blur.
@@ -189,19 +179,7 @@ const ReviewPanel = ({
             return false;
         };
 
-        pendingSaves.current += 1;
-
-        const saved = queueSave(queueKey, run);
-
-        try {
-            return await saved;
-        } finally {
-            pendingSaves.current -= 1;
-
-            if (pendingSaves.current === 0) {
-                chosenVerdict.current = undefined;
-            }
-        }
+        return await queueSave(queueKey, run);
     };
 
     const post = async (confirmedBy: string, confirmedGrant: number, expected: { baseBranch: string; baseSha: string; headSha: string }) => {
@@ -288,7 +266,6 @@ const ReviewPanel = ({
         }
 
         const startedUnder = { grant, userId };
-        const chosenAtStart = chosenVerdict.current;
 
         setSubmitting(true);
         setFeedback(null);
@@ -305,9 +282,8 @@ const ReviewPanel = ({
             // account or its grant changed while the earlier saves ran, `saveReview` does not write: it would overwrite the new account's draft.
             // A draft without comments is posted on the head the server verified (it has no line to pin it to an earlier commit), so nothing is
             // rewritten just to move it. A draft with comments is pinned to its commit and warns of it.
-            // Typed text goes with the verdict this panel chose (captured when the submit began: the saves clear it, and the stored draft may
-            // not have rendered yet), else the one stored after the earlier saves, which another panel's queued save may have changed.
-            if (dirty && !(await saveReview({ body: summary, verdict: chosenVerdict.current ?? chosenAtStart ?? storedNow.current?.verdict ?? null }))) {
+            // Typed text goes without a verdict: the one stored now stays, so a choice made since (here or on another device) is not undone.
+            if (dirty && !(await saveReview({ body: summary }))) {
                 return;
             }
 
@@ -444,12 +420,6 @@ const ReviewPanel = ({
                                         // The server refuses it if it resumes under another sign-in than the one that confirmed it.
                                         result.outcome = await mutations.discard.mutateAsync({ ...address, confirmedBy });
 
-                                        if (result.outcome.status === "ok") {
-                                            // A save queued behind the deletion starts from nothing: the verdict of the draft just thrown away must not come back with it.
-                                            chosenVerdict.current = undefined;
-                                            storedNow.current = null;
-                                        }
-
                                         return result.outcome.status === "ok";
                                     });
 
@@ -464,7 +434,8 @@ const ReviewPanel = ({
                                     }
 
                                     setConfirmingDiscard(false);
-                                    setTyped(null);
+                                    // Only the text that was there when the discard was confirmed goes: text typed since is a newer draft.
+                                    setTyped((current) => (current === typed ? null : current));
                                     setFeedback(null);
                                 } catch {
                                     setFeedback({ kind: "error", text: messages.edit("failed") });
