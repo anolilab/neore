@@ -758,15 +758,19 @@ const ModelPicker: FC<ModelPickerProps> = ({
     });
     // Read out after a starred move, so a screen-reader user hears the result and the model's new place.
     const [moveAnnouncement, setMoveAnnouncement] = useState("");
-    // The starred models the Starred tab can list at the start: a saved id the catalog no longer has, or the opening mode filter hides, shows nothing.
-    const showableFavoriteCount = useMemo(() => {
-        const saved = new Set(favorites);
+    // The tab is chosen once, as the picker opens. With no starred model the Starred tab can list (a saved id the catalog no longer has, or the
+    // opening mode filter hides, shows nothing) it would open empty, and a search there only looks through stars. Favorites load with the
+    // settings, before the picker can be opened, and a person who beat them is one click from Starred.
+    const [activeTab, setActiveTab] = useState<ModelPickerTab>(() => {
+        if (defaultTab !== "starred") {
+            return defaultTab;
+        }
 
-        return sourceModels.filter((model) => saved.has(model.id) && (defaultModeFilter === null || getModelMode(model) === defaultModeFilter)).length;
-    }, [defaultModeFilter, favorites, sourceModels]);
-    // With nothing the Starred tab can list, it would open empty, and a search there only looks through stars. The tab is chosen once, as the picker opens:
-    // favorites load with the settings, before the picker can be opened, and a person who beat them is one click from Starred.
-    const [activeTab, setActiveTab] = useState<ModelPickerTab>(() => (defaultTab === "starred" && showableFavoriteCount === 0 ? "all" : defaultTab));
+        const saved = new Set(favorites);
+        const canList = sourceModels.some((model) => saved.has(model.id) && (defaultModeFilter === null || getModelMode(model) === defaultModeFilter));
+
+        return canList ? "starred" : "all";
+    });
     const [selectionMode, setSelectionMode] = useState<ModelPickerSelectionMode>(() => ((initialModelIds?.length ?? 0) > 0 ? "parallel" : "single"));
     const [infoModelId, setInfoModelId] = useState<string | undefined>();
     const [modeFilter, setModeFilter] = useState<ModelModeFilter>(defaultModeFilter);
