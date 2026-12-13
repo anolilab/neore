@@ -60,6 +60,13 @@ const GUEST_FRAGMENT = /(\/guest(?:\?[^\s"#\\]*)?)#[^\s"\\]*/giu;
 /** A guest link encoded inside another address (a sign-in `redirectTo`): its `%23` fragment goes, after a query too, at any encoding depth. */
 const ENCODED_GUEST_FRAGMENT = /((?:\/|%(?:25)*2F)guest(?:%(?:25)*3F[^&\s"\\]*?)?)%(?:25)*23[^&\s"\\]*/giu;
 
+/**
+ * The fragment of the address a sign-in page returns to: `redirectTo` holds it encoded (a chat's message anchor,
+ * `/chat/<thread>#message-<id>`), so the `%23` and what follows it, up to the next `&`, go, at any encoding depth. Only inside a
+ * `redirectTo` value: an encoded `#` elsewhere is text.
+ */
+const REDIRECT_FRAGMENT = /(redirectTo(?:=|%(?:25)*3D)(?:[^&#"\\\s%]|%(?!(?:25)*23))*)%(?:25)*23[^&\s"\\]*/giu;
+
 /** Each prompt parameter keeps its name; its value is replaced. Every address loses its fragment. */
 const redactString = (value: string): string =>
     value
@@ -67,7 +74,8 @@ const redactString = (value: string): string =>
         .replaceAll(ENCODED_PROMPT, (_match: string, name: string) => `${name}${REDACTED}`)
         .replaceAll(URL_FRAGMENT, (_match: string, address: string) => address)
         .replaceAll(GUEST_FRAGMENT, (_match: string, path: string) => path)
-        .replaceAll(ENCODED_GUEST_FRAGMENT, (_match: string, path: string) => path);
+        .replaceAll(ENCODED_GUEST_FRAGMENT, (_match: string, path: string) => path)
+        .replaceAll(REDIRECT_FRAGMENT, (_match: string, address: string) => address);
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
     if (value === null || typeof value !== "object") {

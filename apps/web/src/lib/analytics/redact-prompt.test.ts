@@ -49,6 +49,22 @@ describe(redactPromptFromEvent, () => {
         expect(redactPromptFromEvent(pageView({ q: "guest%231 issue" }))?.properties.q).toBe("guest%231 issue");
     });
 
+    it("drops the message anchor of the chat a sign-in page returns to, at any depth", () => {
+        const anchor = "message-8d3f1c0a:2";
+        const once = `https://app.test/auth/two-factor?redirectTo=%2Fchat%2Fthread-7%3Fa%3D1%23${anchor}&x=1`;
+        const bare = `/auth/sign-in?redirectTo=%2Fchat%2Fthread-7%23${anchor}`;
+        const twice = `https://app.test/a?next=%2Fauth%2Fsign-in%3FredirectTo%3D%252Fchat%252Fthread-7%2523${anchor}`;
+        const event = redactPromptFromEvent(pageView({ $current_url: once, $pathname: bare, $referrer: twice }));
+
+        expect(JSON.stringify(event)).not.toContain("8d3f1c0a");
+        expect(event?.properties.$current_url).toBe("https://app.test/auth/two-factor?redirectTo=%2Fchat%2Fthread-7%3Fa%3D1&x=1");
+        expect(event?.properties.$pathname).toBe("/auth/sign-in?redirectTo=%2Fchat%2Fthread-7");
+        // The destination without an anchor, and an encoded `#` outside `redirectTo`, are left alone.
+        expect(redactPromptFromEvent(pageView({ q: "/auth/sign-in?redirectTo=%2Fchat%2Fthread-7&x=%23tag" }))?.properties.q).toBe(
+            "/auth/sign-in?redirectTo=%2Fchat%2Fthread-7&x=%23tag",
+        );
+    });
+
     it("drops the fragment of a guest link with a query before it, written relative or encoded", () => {
         const token = "ef".repeat(32);
         const event = redactPromptFromEvent(
