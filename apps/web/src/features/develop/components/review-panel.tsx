@@ -295,16 +295,10 @@ const ReviewPanel = ({
 
             // The summary typed last goes with the review even if the box never lost focus; if it is not stored, nothing is posted. When the
             // account or its grant changed while the earlier saves ran, `saveReview` does not write: it would overwrite the new account's draft.
-            // A draft without comments follows the head only when it is saved: one left on an earlier commit would be posted against it, so it
-            // is saved again (with the head the reviewer confirmed) even when nothing was typed. A draft with comments is pinned to its commit and warns of it.
-            const onEarlierCommit = stored !== undefined && stored !== null && stored.comments.length === 0 && stored.commitId !== headSha;
-
-            // Nothing typed: the write only moves the draft to the head, so it carries the summary and verdict as stored now. A queued save or
-            // another device may have changed them since this render, and the render's values would overwrite them.
-            const latest = storedNow.current;
-            const toSave = dirty || !latest ? { body: summary } : { body: latest.body, verdict: latest.verdict };
-
-            if ((dirty || onEarlierCommit) && !(await saveReview(toSave))) {
+            // A draft without comments is posted on the head the server verified (it has no line to pin it to an earlier commit), so nothing is
+            // rewritten just to move it. A draft with comments is pinned to its commit and warns of it.
+            // Typed text goes with the verdict as stored after the earlier saves, not the one this render started with: that could undo a save.
+            if (dirty && !(await saveReview({ body: summary, verdict: chosenVerdict.current ?? storedNow.current?.verdict ?? null }))) {
                 return;
             }
 

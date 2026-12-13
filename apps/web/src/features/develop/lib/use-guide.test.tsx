@@ -101,6 +101,19 @@ describe("useRefreshPullForOtherGuideHead", () => {
         expect(state.invalidateQueries).toHaveBeenCalledTimes(6);
     });
 
+    it("reads the pull request, files and commits again when it is retargeted with the guide's head and the page's head unchanged", async () => {
+        const { rerender } = renderHook(({ base }: { base: string }) => useRefreshPullForOtherGuideHead(address, "newer", "page", base), {
+            initialProps: { base: "main" },
+        });
+
+        await settle();
+        expect(state.invalidateQueries).toHaveBeenCalledTimes(3);
+
+        rerender({ base: "release" });
+
+        expect(state.invalidateQueries).toHaveBeenCalledTimes(6);
+    });
+
     it("reads the files and commits again with the pull request, so the diff shown is the head acted on", () => {
         renderHook(() => useRefreshPullForOtherGuideHead(address, "newer", "page", "main"));
 

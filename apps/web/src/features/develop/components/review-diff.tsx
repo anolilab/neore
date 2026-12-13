@@ -17,7 +17,7 @@ import type { PullRequestAddress } from "../lib/use-develop";
 import { useDiffFileLink } from "../lib/use-path-anchor";
 import { useDraftMutations } from "../lib/use-review";
 import { useReviewMessages } from "../lib/use-review-messages";
-import { CopyLinkStatus, DiffLineLink, useCopyLink } from "./copy-link-button";
+import { CopyLinkStatus, DiffLineLink, useCoarsePointer, useCopyLink, useRowReveal } from "./copy-link-button";
 import DraftCommentCard from "./draft-comment-card";
 import { draftEditKey } from "./draft-edits";
 import NewCommentCard, { useNewCommentPlace } from "./new-comment-card";
@@ -134,7 +134,7 @@ const LineCommentButton = ({
     return (
         <button
             aria-label={label}
-            className="focus-visible:ring-ring flex w-6 shrink-0 items-center justify-center opacity-0 outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 any-pointer-coarse:w-11 any-pointer-coarse:opacity-100"
+            className="focus-visible:ring-ring flex w-6 shrink-0 items-center justify-center opacity-0 outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 any-pointer-coarse:min-h-11 any-pointer-coarse:w-11 any-pointer-coarse:opacity-100"
             onClick={onClick}
             ref={buttonRef}
             type="button"
@@ -156,6 +156,8 @@ const NONE_DRAFTS: DraftCommentEntry[] = [];
 
 interface DiffLineRowProps {
     address: PullRequestAddress;
+    /** Every line shows its copy control (a touch screen has no hover to reveal it). */
+    alwaysRevealed: boolean;
     canComment: boolean;
     capabilities: HostCapabilityReportInput;
     /** The head commit the patch was requested for: a new comment on this line is saved against it. */
@@ -195,6 +197,7 @@ interface DiffLineRowProps {
 const DiffLineRow = memo(
     ({
         address,
+        alwaysRevealed,
         canComment,
         capabilities,
         commitId,
@@ -224,10 +227,11 @@ const DiffLineRow = memo(
         const commentButton = useRef<HTMLButtonElement>(null);
         const target = diffLineTarget(line);
         const key = target === null ? null : lineKey(target.side, target.line);
+        const { handlers, revealed } = useRowReveal(alwaysRevealed || copiedUrl !== undefined);
 
         return (
             <>
-                <div className={cn("group flex min-w-full", LINE_STYLE[line.kind])}>
+                <div className={cn("group flex min-w-full", LINE_STYLE[line.kind])} {...handlers}>
                     {canComment && target !== null && key !== null ? (
                         <LineCommentButton
                             buttonRef={commentButton}
@@ -238,7 +242,7 @@ const DiffLineRow = memo(
                     ) : (
                         <span aria-hidden className="w-6 shrink-0" />
                     )}
-                    <DiffLineLink copiedUrl={copiedUrl} fileLink={fileLink} onCopy={onCopy} onFocusLost={onLinkFocusLost} target={target} />
+                    <DiffLineLink copiedUrl={copiedUrl} fileLink={fileLink} onCopy={onCopy} onFocusLost={onLinkFocusLost} revealed={revealed} target={target} />
                     <span className="block flex-1 px-1 whitespace-pre">{line.text === "" ? " " : line.text}</span>
                 </div>
                 {key !== null && target !== null && (
@@ -363,6 +367,7 @@ const ReviewDiff = ({
     );
     // The copy result belongs to the comparison it was made in: the same line of a replacement patch is not shown as copied.
     const { copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`, fileLink !== undefined);
+    const coarse = useCoarsePointer();
 
     // A diff that is an earlier head's or another base branch's offers no new comment: its line numbers are not the current comparison's.
     const canComment =
@@ -468,6 +473,7 @@ const ReviewDiff = ({
                     // The patch is static text, so the line's position is its stable key.
                     <DiffLineRow
                         address={address}
+                        alwaysRevealed={coarse}
                         canComment={canComment}
                         capabilities={capabilities}
                         commitId={patchSha}

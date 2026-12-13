@@ -253,7 +253,11 @@ export const submitReview = authAction
 
                     postSent = true;
 
-                    return { review: await DEVELOP_DRIVER.submitReview(request, args, submission) };
+                    // A review with no inline comments has no line to pin it to an earlier commit: it is posted on the head just verified, not
+                    // on the one the draft happened to be stored at. One with comments stays on the commit its coordinates were written against.
+                    const onHead = submission.comments.length === 0 ? { ...submission, commitId: args.expected.headSha } : submission;
+
+                    return { review: await DEVELOP_DRIVER.submitReview(request, args, onHead) };
                 });
 
                 // A server error from the comparison read comes before anything was sent: a plain host error, not a review to go and check.

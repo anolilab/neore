@@ -1,7 +1,7 @@
 /** Editing a pending comment saves its text and keeps the line range it was written for. */
 
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ReviewDiff, { DraftComment } from "./review-diff";
 
@@ -47,6 +47,17 @@ vi.mock("../lib/use-review-messages", () => {
     };
 });
 
+// A touch screen shows every line's copy control; the tests that look for one do not hover first. Hover and focus reveal have their own tests.
+beforeEach(() => {
+    Object.defineProperty(globalThis, "matchMedia", {
+        configurable: true,
+        value: (query: string) => {
+            return { addEventListener: () => {}, matches: true, media: query, removeEventListener: () => {} };
+        },
+        writable: true,
+    });
+});
+
 describe("DraftComment", () => {
     it("sends the stored start line when only the text changed", async () => {
         render(
@@ -75,6 +86,7 @@ const CHANGED_TEXT = /changed/;
 const SAVE_OR_DISCARD = /Save or discard your earlier comment/;
 const OFFLINE_NOTE = /You are offline\. This comment is kept only until you reload/;
 const OTHER_BASE = /another base branch/;
+const COPY_LINK = /Copy link/;
 const UNVERIFIED = /could not be verified/;
 const NO_LONGER_SHOWN = /no longer shows that line/;
 const NEW_SIDE_LINE_2_LINK = /^https:\/\/github\.com\/octo\/hello\/pull\/7\/files#diff-[0-9a-f]+R2$/;
@@ -121,6 +133,58 @@ describe("ReviewDiff: where a saved draft comment goes", () => {
         expect(section.textContent).toContain("(aaaaaaa)");
         expect(within(section).getByText("pending note")).toBeTruthy();
         expect(screen.getAllByText("pending note")).toHaveLength(1);
+    });
+});
+
+describe("ReviewDiff: line controls", () => {
+    const reviewDiff = () => (
+        <ReviewDiff
+            address={{ number: 7, repository: "octo/hello" }}
+            baseBranch="main"
+            baseSha="s"
+            capabilities={{ groups: { review: { lineComments: { degradation: "none", supported: true } } } } as never}
+            draftComments={[]}
+            draftCommitId={"a".repeat(40)}
+            headSha={"a".repeat(40)}
+            hostLabel="GitHub"
+            locked={false}
+            patch={"@@ -0,0 +1,3 @@\n+one\n+two\n+three\n"}
+            patchBase="main"
+            patchBaseSha="s"
+            patchSha={"a".repeat(40)}
+            path="src/a.ts"
+            pullUrl="https://github.com/octo/hello/pull/7"
+            threads={[]}
+        />
+    );
+
+    it("gives the comment control a full 44-point touch target in height as well as width where a pointer is coarse", () => {
+        render(reviewDiff());
+
+        const classes = screen.getByRole("button", { name: "Comment on line 2" }).className;
+
+        expect(classes).toContain("any-pointer-coarse:min-h-11");
+        expect(classes).toContain("any-pointer-coarse:w-11");
+    });
+
+    it("mounts the copy control only for the line the pointer is on or whose comment control holds focus, and no live region per line", async () => {
+        Object.defineProperty(globalThis, "matchMedia", {
+            configurable: true,
+            value: (query: string) => {
+                return { addEventListener: () => {}, matches: false, media: query, removeEventListener: () => {} };
+            },
+            writable: true,
+        });
+        render(reviewDiff());
+
+        expect(screen.queryAllByRole("button", { name: COPY_LINK })).toHaveLength(0);
+        expect(screen.getAllByRole("status")).toHaveLength(1);
+
+        // Keyboard entry: focus on a line's comment control reveals that line's copy control beside it.
+        fireEvent.focus(screen.getByRole("button", { name: "Comment on line 2" }));
+
+        expect(await screen.findByRole("button", { name: "Copy link to the new file, line 2" })).toBeTruthy();
+        expect(screen.getAllByRole("button", { name: COPY_LINK })).toHaveLength(1);
     });
 });
 

@@ -23,6 +23,7 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 const COPY_LINK = /Copy link/;
+const COPY_LINE_7 = /Copy link to the new file, line 7/;
 const PATCH = "@@ -1,2 +1,2 @@\n keep\n-old\n+new\n";
 const PULL = "https://github.com/octo/hello/pull/7";
 const SHA = "a".repeat(40);
@@ -34,6 +35,17 @@ const click = async (element: HTMLElement) => {
         await Promise.resolve();
     });
 };
+
+// A touch screen shows every line's copy control; the tests that look for one do not hover first. Hover and focus reveal have their own tests.
+beforeEach(() => {
+    Object.defineProperty(globalThis, "matchMedia", {
+        configurable: true,
+        value: (query: string) => {
+            return { addEventListener: () => {}, matches: true, media: query, removeEventListener: () => {} };
+        },
+        writable: true,
+    });
+});
 
 describe("DiffView copy link", () => {
     beforeEach(() => {
@@ -256,5 +268,42 @@ describe("DiffView copy link", () => {
         // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access -- the check mark is an icon with no text
         expect(container.querySelectorAll("svg.lucide-check")).toHaveLength(0);
         expect(screen.getByRole("status").textContent).toBe("");
+    });
+});
+
+describe("DiffView with a pointer that can hover", () => {
+    beforeEach(() => {
+        Object.defineProperty(globalThis, "matchMedia", {
+            configurable: true,
+            value: (query: string) => {
+                return { addEventListener: () => {}, matches: false, media: query, removeEventListener: () => {} };
+            },
+            writable: true,
+        });
+    });
+
+    const LARGE = `@@ -1,400 +1,400 @@\n${Array.from({ length: 400 }, (_unused, index) => `+line ${String(index + 1)}`).join("\n")}\n`;
+    const large = () => (
+        <DiffView baseBranch="main" baseSha="s" headSha={SHA} patch={LARGE} patchBase="main" patchBaseSha="s" patchSha={SHA} path="src/a.ts" pullUrl={PULL} />
+    );
+
+    it("mounts no copy button and one live region for a large patch, and shows the control only for the line the pointer is on", async () => {
+        render(large());
+
+        // The file's anchor is worked out asynchronously; hovering a line is what makes its control appear once it is.
+        // eslint-disable-next-line testing-library/no-node-access -- the row is the element the pointer enters
+        const row = screen.getByText("+line 7").closest(".group") as HTMLElement;
+
+        expect(screen.queryAllByRole("button")).toHaveLength(0);
+        expect(screen.getAllByRole("status")).toHaveLength(1);
+
+        fireEvent.mouseEnter(row);
+
+        expect(await within(row).findByRole("button", { name: COPY_LINE_7 })).toBeTruthy();
+        expect(screen.getAllByRole("button")).toHaveLength(1);
+
+        fireEvent.mouseLeave(row);
+
+        expect(screen.queryAllByRole("button")).toHaveLength(0);
     });
 });

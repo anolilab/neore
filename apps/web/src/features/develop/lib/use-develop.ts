@@ -257,8 +257,13 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
             // A page the host refused (it also answers a comparison that changed that way, on the first page too) means the header may be behind: read it again.
             // Not when the header on screen has since moved to another comparison than this read's: its answer is no news about the page
             // now shown, and the refresh would disable merging there for nothing.
-            if (page.status === "host_error" && !supersededBy(queryClient.getQueryData(headerKey))) {
+            if (page.status === "host_error" && !grantEnded() && !supersededBy(queryClient.getQueryData(headerKey))) {
                 void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
+            }
+
+            // A later page of a verified list that names no comparison (an older server) cannot be told from another revision's: it is not appended.
+            if (page.status === "ok" && page.comparison === undefined && baseline !== undefined) {
+                throw new ComparisonChangedError();
             }
 
             if (page.status === "ok" && page.comparison !== undefined) {
@@ -269,15 +274,18 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
                         page.comparison.baseBranch !== baseBranch ||
                         (baseSha !== "" && page.comparison.baseSha !== baseSha))
                 ) {
-                    if (!supersededBy(queryClient.getQueryData(headerKey))) {
+                    // A read made under a grant that has ended says nothing about the header or the rows of the grant now in use.
+                    if (!grantEnded() && !supersededBy(queryClient.getQueryData(headerKey))) {
                         void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
                     }
 
-                    // The rows the key holds now stay hidden until a read brings a response after them, whatever fails in between.
-                    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
-                    const held = responseOf(queryClient, queryKey);
+                    if (!grantEnded()) {
+                        // The rows the key holds now stay hidden until a read brings a response after them, whatever fails in between.
+                        // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
+                        const held = responseOf(queryClient, queryKey);
 
-                    supersededCommits.set(keyText, { count: held.count, query: held.query === undefined ? undefined : new WeakRef(held.query) });
+                        supersededCommits.set(keyText, { count: held.count, query: held.query === undefined ? undefined : new WeakRef(held.query) });
+                    }
 
                     throw supersededError();
                 }
@@ -817,7 +825,7 @@ export const usePullRequestFiles = (address: PullRequestAddress | undefined, hea
             // now shown, and the refresh would disable the review actions there for nothing.
             const obsolete = headerMovedOn(queryClient.getQueryData([DEVELOP_QUERY_ROOT, userId, "pull", address]), { baseBranch, baseSha, headSha });
 
-            if (page.status === "host_error" && !obsolete) {
+            if (page.status === "host_error" && !obsolete && !grantEnded()) {
                 void queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, "pull", address] });
             }
 

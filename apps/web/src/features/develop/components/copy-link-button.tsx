@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { DiffSide } from "@neore/backend/source-control/types";
 import { Button } from "@neore/ui/components/button";
 import { Check, Link as LinkIcon } from "lucide-react";
-import type { RefObject } from "react";
+import type { FocusEvent, RefObject } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { diffLineUrl } from "../lib/deep-links";
@@ -67,12 +67,17 @@ const runDeferredWrite = (job: WriteJob): void => {
             await write;
             job.resolve(job.ticket === clipboardWrites.latest ? "written" : "superseded");
         } catch (error) {
+            clipboardWrites.pending = clipboardWrites.pending.filter((other) => other !== job);
+
             if (job.ticket === clipboardWrites.latest) {
                 job.reject(error);
             } else {
                 job.resolve("superseded");
             }
         }
+
+        // A write that failed early must not release the queue while the write before it is still running: it could land after the next one.
+        await previous;
     })();
 
     clipboardWrites.settled = settled;
@@ -225,8 +230,15 @@ export const useCopyLink = (
 
     // Only the most recent copy writes the outcome: an older write that settles later must not move the mark to its line.
     const latestAttempt = useRef(0);
-    // The clipboard ticket of this hook's last copy, so a copy still waiting for the clipboard can be dropped when the view goes.
-    const lastTicket = useRef(0);
+    // The clipboard tickets of this hook's copies that have not ended, so every copy still waiting for the clipboard can be dropped when the view goes.
+    const tickets = useRef(new Set<number>());
+    const dropAll = () => {
+        for (const ticket of tickets.current) {
+            dropQueuedWrite(ticket);
+        }
+
+        tickets.current.clear();
+    };
     // Cancels the result of the last copy while it waits for its frames; `undefined` when nothing waits.
     const cancelPending = useRef<(() => void) | undefined>(undefined);
 
@@ -241,7 +253,7 @@ export const useCopyLink = (
             latestAttempt.current += 1;
             cancelPending.current?.();
             cancelPending.current = undefined;
-            dropQueuedWrite(lastTicket.current);
+            dropAll();
             setOutcome(undefined);
         }
     }, [scope]);
@@ -255,7 +267,7 @@ export const useCopyLink = (
         latestAttempt.current += 1;
         cancelPending.current?.();
         cancelPending.current = undefined;
-        dropQueuedWrite(lastTicket.current);
+        dropAll();
     }, [available]);
 
     // A layout effect: its cleanup runs in the commit that removes the view.
@@ -264,7 +276,7 @@ export const useCopyLink = (
             // A copy still writing when the view goes is not the latest any more, so its result is never scheduled.
             latestAttempt.current += 1;
             cancelPending.current?.();
-            dropQueuedWrite(lastTicket.current);
+            dropAll();
         },
         [],
     );
@@ -281,7 +293,8 @@ export const useCopyLink = (
         const made = scopeNow.current;
         const { result, ticket } = writeLatest(url);
 
-        lastTicket.current = ticket;
+        tickets.current.add(ticket);
+        void result.then(() => tickets.current.delete(ticket)).catch(() => tickets.current.delete(ticket));
         const settle = (next: CopyOutcome) => {
             if (attempt === latestAttempt.current) {
                 cancelPending.current = afterTwoFrames(() => {
@@ -373,6 +386,36 @@ const CopyLinkButton = ({ label, onFocusLost, url }: { label: string; onFocusLos
     );
 };
 
+/** Whether any pointer cannot hover (a touch screen): nothing would reveal a line's control there, so every line shows it. */
+export const useCoarsePointer = (): boolean => {
+    const [coarse] = useState(() => typeof matchMedia === "function" && matchMedia("(any-pointer: coarse)").matches);
+
+    return coarse;
+};
+
+/**
+ * Whether one row shows its copy control: while the pointer is on it, focus is inside it, or `keep` holds (its link was just copied). Every other row
+ * mounts none, so a long patch is not a button, a tab stop and an effect per line. The returned handlers go on the row.
+ */
+export const useRowReveal = (keep: boolean) => {
+    const [hovered, setHovered] = useState(false);
+    const [focused, setFocused] = useState(false);
+
+    return {
+        handlers: {
+            onBlur: (event: FocusEvent<HTMLElement>) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) {
+                    setFocused(false);
+                }
+            },
+            onFocus: () => setFocused(true),
+            onMouseEnter: () => setHovered(true),
+            onMouseLeave: () => setHovered(false),
+        },
+        revealed: keep || hovered || focused,
+    };
+};
+
 const GUTTER = "flex w-6 shrink-0 items-center justify-center any-pointer-coarse:w-11";
 
 /** The button of one line. When it goes while it holds keyboard focus, `onFocusLost` runs before the browser drops focus to the page. */
@@ -384,7 +427,7 @@ const LineCopyButton = ({ copied, label, onCopy, onFocusLost }: { copied: boolea
     return (
         <Button
             aria-label={label}
-            className="size-5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 any-pointer-coarse:size-11 any-pointer-coarse:opacity-100"
+            className="size-5 any-pointer-coarse:size-11"
             onClick={onCopy}
             ref={button}
             size="icon"
@@ -394,6 +437,32 @@ const LineCopyButton = ({ copied, label, onCopy, onFocusLost }: { copied: boolea
         >
             {copied ? <Check aria-hidden className="size-3.5" /> : <LinkIcon aria-hidden className="size-3.5" />}
         </Button>
+    );
+};
+
+/** The control of one revealed line: only a row that shows it pays for its translation and its button. */
+const RevealedLineLink = ({
+    copiedUrl,
+    fileLink,
+    onCopy,
+    onFocusLost,
+    target,
+}: {
+    copiedUrl: string | undefined;
+    fileLink: string;
+    onCopy: (url: string) => void;
+    onFocusLost?: () => void;
+    target: { line: number; side: DiffSide };
+}) => {
+    const { t } = useLingui();
+    const url = diffLineUrl(fileLink, target.side, target.line);
+    const { line } = target;
+    const label = target.side === "old" ? t`Copy link to the old file, line ${line}` : t`Copy link to the new file, line ${line}`;
+
+    return (
+        <span className={GUTTER}>
+            <LineCopyButton copied={copiedUrl === url} label={label} onCopy={() => onCopy(url)} onFocusLost={onFocusLost} />
+        </span>
     );
 };
 
@@ -408,6 +477,7 @@ export const DiffLineLink = ({
     fileLink,
     onCopy,
     onFocusLost,
+    revealed,
     target,
 }: {
     /** The address copied last, so its line can show a check. */
@@ -417,24 +487,16 @@ export const DiffLineLink = ({
     onCopy: (url: string) => void;
     /** Called when the link goes (the file's link became unavailable) while this line's button held keyboard focus. */
     onFocusLost?: () => void;
+    /** Whether the row shows its control now (see {@link useRowReveal}); the gutter cell is there either way. */
+    revealed: boolean;
     /** The line and side this row stands for; `null` for a row that is not a line of either file. */
     target: { line: number; side: DiffSide } | null;
 }) => {
-    const { t } = useLingui();
-
-    if (target === null || fileLink === undefined) {
+    if (target === null || fileLink === undefined || !revealed) {
         return <span aria-hidden className={GUTTER} />;
     }
 
-    const url = diffLineUrl(fileLink, target.side, target.line);
-    const { line } = target;
-    const label = target.side === "old" ? t`Copy link to the old file, line ${line}` : t`Copy link to the new file, line ${line}`;
-
-    return (
-        <span className={GUTTER}>
-            <LineCopyButton copied={copiedUrl === url} label={label} onCopy={() => onCopy(url)} onFocusLost={onFocusLost} />
-        </span>
-    );
+    return <RevealedLineLink copiedUrl={copiedUrl} fileLink={fileLink} onCopy={onCopy} onFocusLost={onFocusLost} target={target} />;
 };
 
 export default CopyLinkButton;

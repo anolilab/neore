@@ -655,7 +655,7 @@ describe("ReviewPanel", () => {
         leaveLater();
     });
 
-    it("moves a draft left on an earlier commit with the summary and verdict stored now, not those of the render the submit began in", async () => {
+    it("saves typed text with the verdict stored after the queued saves, not the one the render the submit began in held", async () => {
         let answerEarlier: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const earlier = new Promise<{ status: string }>((resolve) => {
@@ -666,7 +666,6 @@ describe("ReviewPanel", () => {
         setReview.mockReset();
         setReview.mockImplementationOnce(async () => await earlier).mockResolvedValue({ status: "ok" });
         submit.mockClear();
-        draftState.commitId = "b".repeat(40);
 
         try {
             const { unmount: leaveEarlier } = render(panelOf(26));
@@ -680,13 +679,13 @@ describe("ReviewPanel", () => {
 
             const { rerender: rerenderLater, unmount: leaveLater } = render(panelOf(26));
 
+            fireEvent.change(screen.getByRole("textbox"), { target: { value: "Typed after returning" } });
             fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
             await act(async () => {
                 await Promise.resolve();
             });
 
-            // The queued save lands and the draft now holds a newer summary and verdict than the render the submit began in.
-            draftState.body = "Newer summary";
+            // The queued save lands: the draft now holds a verdict newer than the render the submit began in.
             draftState.verdict = "approve";
             rerenderLater(panelOf(26));
             await act(async () => {
@@ -697,17 +696,15 @@ describe("ReviewPanel", () => {
                 expect(setReview).toHaveBeenCalledTimes(2);
             });
 
-            expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Newer summary", commitId: HEAD_SHA, verdict: "approve" }));
+            expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Typed after returning", verdict: "approve" }));
 
             leaveLater();
         } finally {
-            draftState.body = "Looks fine";
-            draftState.commitId = "a".repeat(40);
             draftState.verdict = "comment";
         }
     });
 
-    it("saves a draft without comments on the head the reviewer confirmed before posting it, when it was left on an earlier commit", async () => {
+    it("posts a draft without comments that sits on an earlier commit as it is stored, on the head the reviewer confirmed, without saving it again", async () => {
         setReview.mockReset();
         setReview.mockResolvedValue({ status: "ok" });
         submit.mockClear();
@@ -722,8 +719,9 @@ describe("ReviewPanel", () => {
                 expect(submit).toHaveBeenCalledTimes(1);
             });
 
-            // Nothing was typed, yet the draft is saved again on the head, so the host is not sent the old commit.
-            expect(setReview).toHaveBeenCalledWith(expect.objectContaining({ commitId: HEAD_SHA, number: 23 }));
+            // Nothing was typed: no write could pair a stale summary or verdict with the stored draft, and the server posts it on the confirmed head.
+            expect(setReview).not.toHaveBeenCalled();
+            expect(submit).toHaveBeenCalledWith(expect.objectContaining({ expected: expect.objectContaining({ headSha: HEAD_SHA }) }));
 
             view.unmount();
         } finally {

@@ -199,6 +199,17 @@ const viewedTab = (client: QueryClient, isStale: boolean) => (
     </QueryClientProvider>
 );
 
+// A touch screen shows every line's copy control; the tests that look for one do not hover first. Hover and focus reveal have their own tests.
+beforeEach(() => {
+    Object.defineProperty(globalThis, "matchMedia", {
+        configurable: true,
+        value: (query: string) => {
+            return { addEventListener: () => {}, matches: true, media: query, removeEventListener: () => {} };
+        },
+        writable: true,
+    });
+});
+
 describe("FilesTab: the head changes while the list is on screen", () => {
     beforeEach(() => {
         // A denial outlives a tab: one test's must not stand for the next one's.
@@ -1079,6 +1090,23 @@ describe("FilesTab: the head changes while the list is on screen", () => {
         const copy = await screen.findByRole("button", { name: "Copy link to the new file, line 1" });
 
         copy.focus();
+        getFiles.mockResolvedValueOnce(read([{ ...file, path: "src/b.ts" }]));
+        rerenderAt(HEAD_B);
+        await screen.findByRole("button", { name: FILE_B });
+
+        expect(screen.queryByRole("button", { name: FILE_ROW })).toBeNull();
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this test asserts
+        expect(document.activeElement).not.toBe(document.body);
+    });
+
+    it("hands focus to the list when the file is removed by a refresh while its Viewed mark held focus", async () => {
+        viewed.on = true;
+        getFiles.mockResolvedValueOnce(read([file]));
+
+        const { rerenderAt } = await openOnHeadA(true);
+        const checkbox = await screen.findByRole("checkbox", { name: "Viewed" });
+
+        checkbox.focus();
         getFiles.mockResolvedValueOnce(read([{ ...file, path: "src/b.ts" }]));
         rerenderAt(HEAD_B);
         await screen.findByRole("button", { name: FILE_B });

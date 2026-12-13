@@ -7,7 +7,7 @@ import { diffLineUrl } from "../lib/deep-links";
 import type { DiffLineKind } from "../lib/diff";
 import { diffLineTarget, numberDiffLines } from "../lib/diff";
 import { useDiffFileLink } from "../lib/use-path-anchor";
-import { CopyLinkStatus, DiffLineLink, useCopyLink } from "./copy-link-button";
+import { CopyLinkStatus, DiffLineLink, useCoarsePointer, useCopyLink, useRowReveal } from "./copy-link-button";
 
 const LINE_STYLE: Record<DiffLineKind, string> = {
     add: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
@@ -29,23 +29,30 @@ interface Row {
  */
 const DiffRow = memo(
     ({
+        alwaysRevealed,
         copiedUrl,
         fileLink,
         onCopy,
         onFocusLost,
         row,
     }: {
+        /** Every line shows its control (a touch screen has no hover to reveal it). */
+        alwaysRevealed: boolean;
         copiedUrl: string | undefined;
         fileLink: string | undefined;
         onCopy: (url: string) => void;
         onFocusLost: (() => void) | undefined;
         row: Row;
-    }) => (
-        <span className={cn("group flex min-w-full px-3", LINE_STYLE[row.kind])}>
-            <DiffLineLink copiedUrl={copiedUrl} fileLink={fileLink} onCopy={onCopy} onFocusLost={onFocusLost} target={row.target} />
-            <span className="flex-1 pl-1 whitespace-pre">{row.text === "" ? " " : row.text}</span>
-        </span>
-    ),
+    }) => {
+        const { handlers, revealed } = useRowReveal(alwaysRevealed || copiedUrl !== undefined);
+
+        return (
+            <span className={cn("group flex min-w-full px-3", LINE_STYLE[row.kind])} {...handlers}>
+                <DiffLineLink copiedUrl={copiedUrl} fileLink={fileLink} onCopy={onCopy} onFocusLost={onFocusLost} revealed={revealed} target={row.target} />
+                <span className="flex-1 pl-1 whitespace-pre">{row.text === "" ? " " : row.text}</span>
+            </span>
+        );
+    },
 );
 
 /**
@@ -96,6 +103,7 @@ const DiffView = ({
     );
     // The copy result belongs to the comparison it was made in: the same line of a replacement patch is not shown as copied.
     const { copiedUrl, copy, outcome } = useCopyLink(`${patchSha}\u{0}${patchBase}\u{0}${patchBaseSha ?? ""}`, fileLink !== undefined);
+    const coarse = useCoarsePointer();
     const rows = useMemo(
         () =>
             numberDiffLines(patch).map((line) => {
@@ -117,6 +125,7 @@ const DiffView = ({
 
                         return (
                             <DiffRow
+                                alwaysRevealed={coarse}
                                 copiedUrl={own ? copiedUrl : undefined}
                                 fileLink={fileLink}
                                 // A line's position within one comparison is its identity there; another comparison's row at the same position is

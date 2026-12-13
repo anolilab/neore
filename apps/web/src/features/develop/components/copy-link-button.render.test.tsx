@@ -83,6 +83,15 @@ const Gated = ({ available }: { available: boolean }) => {
     );
 };
 
+/** The browser's `ClipboardItem`, which holds the promised text of one write. */
+class FakeClipboardItem {
+    data: Record<string, Promise<Blob>>;
+
+    constructor(data: Record<string, Promise<Blob>>) {
+        this.data = data;
+    }
+}
+
 // `Promise.withResolvers` is not in this project's `lib` target.
 const deferred = () => {
     let finish: () => void = () => {};
@@ -383,14 +392,6 @@ describe("useCopyLink", () => {
             clipboard = (await blob?.text()) ?? "";
         });
 
-        class FakeClipboardItem {
-            data: Record<string, Promise<Blob>>;
-
-            constructor(data: Record<string, Promise<Blob>>) {
-                this.data = data;
-            }
-        }
-
         vi.stubGlobal("ClipboardItem", FakeClipboardItem);
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write, writeText } });
         render(<Harness />);
@@ -419,6 +420,85 @@ describe("useCopyLink", () => {
         // It still ends in order: the first write landed first, the newest link last.
         expect(clipboard).toBe("line-b");
         expect(screen.getByRole("status").textContent).toBe("line-b");
+    });
+
+    /** A clipboard that takes a promised text (as Safari's does) after an earlier plain write; `clipboard` is what it holds at the end. */
+    const promisedClipboard = (first: { promise: Promise<void> }, rejectNext = false) => {
+        const state = { clipboard: "" };
+        const writeText = vi.fn<(text: string) => Promise<void>>().mockImplementationOnce(async (text) => {
+            await first.promise;
+            state.clipboard = text;
+        });
+        const write = vi.fn(async (items: { data: Record<string, Promise<Blob>> }[]) => {
+            if (rejectNext && write.mock.calls.length === 1) {
+                throw new Error("not allowed");
+            }
+
+            const blob = await items[0]?.data["text/plain"];
+
+            state.clipboard = (await blob?.text()) ?? "";
+        });
+
+        vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write, writeText } });
+
+        return { state, write, writeText };
+    };
+
+    const settleAll = async () => {
+        await act(async () => {
+            for (let tick = 0; tick < 20; tick += 1) {
+                await Promise.resolve();
+            }
+
+            await new Promise((resolve) => {
+                setTimeout(resolve, 20);
+            });
+        });
+    };
+
+    it("drops every copy of a view that was waiting for the clipboard when the view goes, not only its last one", async () => {
+        const first = deferred();
+        const { state, write } = promisedClipboard(first);
+        const { unmount: leaveOther } = render(<Control name="other" />);
+
+        fireEvent.click(screen.getByRole("button", { name: "other" }));
+
+        const view = render(<Harness />);
+
+        fireEvent.click(screen.getByRole("button", { name: "a" }));
+        fireEvent.click(screen.getByRole("button", { name: "b" }));
+        expect(write).toHaveBeenCalledTimes(2);
+        view.unmount();
+
+        first.resolve();
+        await settleAll();
+
+        // Neither line of the gone view is written: the clipboard keeps the link that was on its way when they were asked for.
+        expect(state.clipboard).toBe("other");
+        leaveOther();
+    });
+
+    it("keeps a later copy behind the write before it when a deferred write fails early, so the older write cannot land after the newer one", async () => {
+        const first = deferred();
+        const { state, write, writeText } = promisedClipboard(first, true);
+
+        render(<Harness />);
+        fireEvent.click(screen.getByRole("button", { name: "a" }));
+        fireEvent.click(screen.getByRole("button", { name: "b" }));
+        await act(async () => {
+            await Promise.resolve();
+        });
+        fireEvent.click(screen.getByRole("button", { name: "c" }));
+
+        // The failed second write did not free the clipboard: the third waits behind the first, in its own click, and nothing is written plainly.
+        expect(write).toHaveBeenCalledTimes(2);
+        expect(writeText.mock.calls.map(([text]) => text)).toEqual(["line-a"]);
+
+        first.resolve();
+        await settleAll();
+
+        expect(state.clipboard).toBe("line-c");
     });
 
     it("clears the result while a repeated copy is written, so the same result is announced again", async () => {

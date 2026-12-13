@@ -60,6 +60,8 @@ const EditPullRequestAction = ({
     const [editProblem, setEditProblem] = useState<string | null>(null);
     // A typed description the host will not take stays on screen, so closing the dialog is the editor's own choice, never a side effect of Save.
     const [descriptionUnsent, setDescriptionUnsent] = useState(false);
+    // The answer to a title write that was lost, shown in the dialog too: the panel behind it is covered while the dialog stays open.
+    const [titleUnconfirmed, setTitleUnconfirmed] = useState<string | null>(null);
 
     // A field being edited that the host's page has since changed under the dialog (a refresh brought someone else's text): saving would
     // replace their text with the dialog's, so it waits until the editor has chosen which one stays.
@@ -144,6 +146,7 @@ const EditPullRequestAction = ({
         onFeedback(null);
         setEditProblem(null);
         setDescriptionUnsent(false);
+        setTitleUnconfirmed(null);
 
         if (Object.keys(change).length === 0) {
             // Nothing is written, and closing would drop the typed description without a word: the dialog stays and says so.
@@ -177,6 +180,7 @@ const EditPullRequestAction = ({
             // The answer to the title write is unknown (its reply was lost): the typed description was never in the request, so it stays on
             // screen with the notice, and the editor closes the dialog once the title is known to be saved.
             setDescriptionUnsent(true);
+            setTitleUnconfirmed(next.text);
             onFeedback(next);
 
             return;
@@ -209,6 +213,7 @@ const EditPullRequestAction = ({
                     setEditing({ body, original: { body, title }, title, truncated: bodyTruncated });
                     setEditProblem(null);
                     setDescriptionUnsent(false);
+                    setTitleUnconfirmed(null);
                 }}
                 variant="outline"
             >
@@ -294,6 +299,11 @@ const EditPullRequestAction = ({
                             <AlertDescription>
                                 {t`The description was not saved: ${hostLabel} shortened it, so it cannot be sent from here. Copy your text if you need it, then select Cancel to close.`}
                             </AlertDescription>
+                        </Alert>
+                    )}
+                    {titleUnconfirmed !== null && (
+                        <Alert className="mx-6" role="alert" variant="destructive">
+                            <AlertDescription>{titleUnconfirmed}</AlertDescription>
                         </Alert>
                     )}
                     {editProblem !== null && (

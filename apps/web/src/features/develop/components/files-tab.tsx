@@ -243,13 +243,13 @@ const FileRowView = ({ context, file, focus, showDiff, ...review }: FileRowProps
     useLayoutEffect(() => {
         going.current = false;
 
-        const button = toggle.current;
+        const element = row.current;
 
         return () => {
             going.current = true;
 
-            // The row's own button holds focus as the row goes: the list is what is left.
-            if (button !== null && document.activeElement === button) {
+            // Focus is anywhere in the row as it goes (its button, the Viewed checkbox, a conversation control): the list is what is left.
+            if (element !== null && element.contains(document.activeElement)) {
                 latestFocusList.current();
             }
         };

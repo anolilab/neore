@@ -82,7 +82,8 @@ export const useRefreshPullForOtherGuideHead = (
             return;
         }
 
-        const seen = `${String(userId)}|${address.repository}#${String(address.number)}|${guideHeadSha}`;
+        // The base branch is part of what was refreshed: a retarget with the same head is another comparison to read.
+        const seen = `${String(userId)}|${address.repository}#${String(address.number)}|${guideHeadSha}|${pageBaseBranch}`;
 
         let refreshed = refreshedGuideHeads.get(queryClient);
 
@@ -136,7 +137,7 @@ export const useRefreshPullForOtherGuideHead = (
             .finally(() => {
                 current.running = false;
             });
-    }, [address, guideHeadSha, pageHeadSha, queryClient, userId]);
+    }, [address, guideHeadSha, pageBaseBranch, pageHeadSha, queryClient, userId]);
 };
 
 /** The computers the user paired and what each offers. Read only once the Guide tab is open. */

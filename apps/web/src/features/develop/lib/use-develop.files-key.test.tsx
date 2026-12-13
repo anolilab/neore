@@ -762,6 +762,69 @@ describe("usePullRequestFiles", () => {
         expect(getFiles).toHaveBeenCalledTimes(5);
     });
 
+    it("starts the commit list over, and appends nothing, when a later page names no comparison at all (an older server) after a verified first page", async () => {
+        getFiles.mockReset();
+        getFiles
+            .mockResolvedValueOnce({
+                commits: [{ sha: "c1" }],
+                comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) },
+                hasMore: true,
+                page: 1,
+                status: "ok",
+            })
+            .mockResolvedValueOnce({ commits: [{ sha: "c2" }], hasMore: false, page: 2, status: "ok" })
+            .mockImplementation(async () => await new Promise(() => {}));
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const { result } = renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+
+        await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(3));
+
+        expect(getFiles).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
+        expect((result.current.data?.pages ?? []).flatMap((entry) => ("commits" in entry ? entry.commits : []))).not.toContainEqual({ sha: "c2" });
+    });
+
+    it.each(["files", "commits"] as const)(
+        "does not read the header again for a %s host error or comparison mismatch that lands after the grant it was read under ended",
+        async (hook) => {
+            const late = deferred<unknown>();
+
+            getFiles.mockReset();
+            getFiles.mockReturnValueOnce(late.promise);
+
+            const client = new QueryClient();
+            const invalidate = vi.spyOn(client, "invalidateQueries");
+            const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+            const { unmount } = renderHook(
+                () =>
+                    hook === "files"
+                        ? usePullRequestFiles(address, "a".repeat(40), "main", true, "s")
+                        : usePullRequestCommits(address, "a".repeat(40), "main", true, "s"),
+                { wrapper },
+            );
+
+            await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+            unmount();
+            act(() => {
+                endDevelopGrant(["user"]);
+            });
+            invalidate.mockClear();
+
+            await act(async () => {
+                late.resolve({ status: "host_error" });
+                await late.promise;
+                await Promise.resolve();
+            });
+
+            expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["develop", "user", "pull", address] });
+        },
+    );
+
     it("starts the commit list over, and appends nothing, when the commit set changes between page reads", async () => {
         getFiles.mockReset();
         getFiles
@@ -1468,6 +1531,28 @@ describe("usePullRequestFiles", () => {
             renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
 
             await waitFor(() => expect(client.getQueryData(headerKey)).toStrictEqual({ status: "forbidden" }));
+        });
+
+        it("clears a remembered denial when a refetch returns a response equal to the one held before it, though the data keeps its reference", async () => {
+            const { rememberPullDenial } = await import("./use-develop");
+            const client = new QueryClient();
+            const pullKey = ["develop", "user", "pull", address];
+            const response = { detail: { baseBranch: "main", title: "kept" }, status: "ok" };
+            const owner = "user|octo/hello#7|0";
+
+            await client.fetchQuery({ queryFn: async () => structuredClone(response), queryKey: pullKey, staleTime: 0 });
+
+            const held = client.getQueryCache().find({ exact: true, queryKey: pullKey });
+            const before = client.getQueryData(pullKey);
+
+            rememberPullDenial(owner, held?.state.dataUpdateCount ?? 0, "forbidden", held);
+            expect(deniedPullOf(owner, held?.state.dataUpdateCount ?? 0, held)).toBe("forbidden");
+
+            // Access is back and the pull request is unchanged: the refetch is equal, and structural sharing hands back the same data object.
+            await client.fetchQuery({ queryFn: async () => structuredClone(response), queryKey: pullKey, staleTime: 0 });
+
+            expect(client.getQueryData(pullKey)).toBe(before);
+            expect(deniedPullOf(owner, held?.state.dataUpdateCount ?? 0, held)).toBeUndefined();
         });
 
         it("remembers a session that ended against the pull request, so the header cannot show its details again", async () => {

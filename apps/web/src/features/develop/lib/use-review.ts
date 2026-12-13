@@ -27,7 +27,9 @@ export const useDraftMutations = () => {
     return {
         deleteComment: useMutation(crpc.source_control.review_drafts.deleteDraftComment.mutationOptions()),
         discard: useMutation(crpc.source_control.review_drafts.discardReviewDraft.mutationOptions()),
-        saveComment: useMutation(crpc.source_control.review_drafts.saveDraftComment.mutationOptions()),
+        // Not paused while offline: a queued save would replay on reconnect against a comparison the reviewer never confirmed (the base can move
+        // with the head unchanged), and the save carries no base to check. Offline it fails at once, and the typed text stays.
+        saveComment: useMutation({ ...crpc.source_control.review_drafts.saveDraftComment.mutationOptions(), networkMode: "always" }),
         setReview: useMutation(crpc.source_control.review_drafts.setDraftReview.mutationOptions()),
     };
 };

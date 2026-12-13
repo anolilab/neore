@@ -241,6 +241,17 @@ describe("a review posted against the comparison the reviewer confirmed", () => 
         expect(order).toEqual(["check", "post"]);
     });
 
+    it("posts a draft without comments on the head it verified, not on the commit the draft was stored at", async () => {
+        const moved = { ...seen, headSha: "c".repeat(40) };
+
+        vi.spyOn(DEVELOP_DRIVER, "readComparison").mockResolvedValue(moved);
+
+        const posting = vi.spyOn(DEVELOP_DRIVER, "submitReview").mockResolvedValue({ id: "1", url: "https://example.test/r" });
+
+        expect(await submit(moved)).toMatchObject({ status: "ok" });
+        expect(posting).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ commitId: "c".repeat(40) }));
+    });
+
     it("is a host error, not an unconfirmed review, when the comparison read fails with a server error: nothing was sent", async () => {
         vi.spyOn(DEVELOP_DRIVER, "readComparison").mockRejectedValue(new HostApiError("bad gateway", 502));
 

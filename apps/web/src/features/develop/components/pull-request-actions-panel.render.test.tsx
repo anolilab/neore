@@ -1,6 +1,6 @@
 /** The edit dialog keeps what was typed after a refusal, closes after an unconfirmed answer, and says what happened on the panel; the reviewer and revert actions follow the same rules. */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import PullRequestActionsPanel from "./pull-request-actions-panel";
@@ -346,6 +346,8 @@ describe("PullRequestActionsPanel edit dialog", () => {
         expect(edit).toHaveBeenCalledWith({ title: "New title" });
         expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("My description");
         expect(screen.getByText("Not confirmed")).toBeTruthy();
+        // The warning about the title is in the dialog itself, beside the unsent-description notice: the panel behind it is covered while it stays open.
+        expect(within(screen.getByRole("dialog")).getAllByRole("alert").length).toBeGreaterThanOrEqual(2);
     });
 
     it("keeps the typed description when the editor takes the host's newer title after keeping the description of a cut-short one", async () => {
