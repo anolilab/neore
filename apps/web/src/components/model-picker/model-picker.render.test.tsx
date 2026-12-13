@@ -141,8 +141,10 @@ describe("ModelPicker opening scope", () => {
     });
 
     it("keeps the opening scope when leaving Starred for All models", () => {
-        render(<ModelPicker defaultModeFilter="text" footer={null} initialModelId={kimi.id} models={[kimi, gpt]} />);
+        // A star on the other creator's model, so the picker opens on Starred and the click below is the Starred-to-All move.
+        render(<ModelPicker defaultModeFilter="text" favorites={[gpt.id]} footer={null} initialModelId={kimi.id} models={[kimi, gpt]} />);
 
+        expect(screen.getByText("GPT-5")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "All models" }));
 
         expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
@@ -178,6 +180,13 @@ describe("ModelPicker starting tab", () => {
         fireEvent.click(screen.getByRole("button", { name: "All models" }));
         view.rerender(starting([gpt.id]));
 
+        expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
+    });
+
+    it("opens on All models when every saved star is gone from the catalog, so the list is not empty", () => {
+        render(starting(["a/model-removed-from-the-catalog"]));
+
+        expect(screen.getByText("GPT-5")).toBeTruthy();
         expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
     });
 

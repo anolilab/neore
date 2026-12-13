@@ -17,7 +17,7 @@ import {
 } from "@neore/ui/components/command";
 import { CheckIcon, CheckSquare2, Image, Layers2, Lock, Mic, Square, Star, Type, Video } from "lucide-react";
 import type { ReactNode } from "react";
-import React, { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import cn from "../utils/cn";
 import {
@@ -437,7 +437,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
     models,
     onSelect,
     onSelectMultiple,
-    onToggleFavorite,
+    onToggleFavorite: onToggleFavoriteProp,
     panelClassName,
 }) => {
     const { i18n, t } = useLingui();
@@ -447,8 +447,35 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
     const [parallelSelectedIds, setParallelSelectedIds] = useState<Set<string>>(() => new Set(initialModelIds));
     const [searchQuery, setSearchQuery] = useState("");
     const [groupCache] = useState((): GroupCache => new WeakMap());
-    // A person with no starred model would open on an empty list, and a search there only looks through stars.
-    const [activeTab, setActiveTab] = useState<ModelPickerTab>(() => (defaultTab === "starred" && favoriteSet.size === 0 ? "all" : defaultTab));
+    // The starred models the Starred tab can list at the start: a saved id the list no longer has, or the opening mode filter hides, shows nothing.
+    const showableFavoriteCount = useMemo(
+        () => models.filter((model) => favoriteSet.has(model.id) && (defaultModeFilter === null || getModelMode(model) === defaultModeFilter)).length,
+        [defaultModeFilter, favoriteSet, models],
+    );
+    // With nothing to show, Starred would open empty, and a search there only looks through stars.
+    const [activeTab, setActiveTab] = useState<ModelPickerTab>(() => (defaultTab === "starred" && showableFavoriteCount === 0 ? "all" : defaultTab));
+    // The opening tab follows what can be shown until the person picks a tab or stars a model: favorites and the list can arrive after the picker opens.
+    const openingTabSettledRef = useRef(defaultTab !== "starred" || showableFavoriteCount > 0);
+
+    useEffect(() => {
+        if (openingTabSettledRef.current || showableFavoriteCount === 0) {
+            return;
+        }
+
+        openingTabSettledRef.current = true;
+        setActiveTab("starred");
+    }, [showableFavoriteCount]);
+
+    const onToggleFavorite = useMemo(() => {
+        if (!onToggleFavoriteProp) {
+            return undefined;
+        }
+
+        return (modelId: string): void => {
+            openingTabSettledRef.current = true;
+            onToggleFavoriteProp(modelId);
+        };
+    }, [onToggleFavoriteProp]);
     const [selectionMode, setSelectionMode] = useState<"parallel" | "single">(() => ((initialModelIds?.length ?? 0) > 0 ? "parallel" : "single"));
     const [modeFilter, setModeFilter] = useState<ModelModeFilter>(defaultModeFilter);
     // `undefined` until the user picks a creator or "All": the scope then follows the selected model's creator, so it
@@ -512,6 +539,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
     const handleProviderSelectAll = useCallback(() => handleProviderSelect(null), [handleProviderSelect]);
 
     const handleTabChange = useCallback((tab: ModelPickerTab) => {
+        openingTabSettledRef.current = true;
         setActiveTab(tab);
         // Starred shows no scope, so leaving it keeps the opening scope; a creator the user picked is cleared.
         setChosenProvider((current) => (current === undefined ? undefined : null));
