@@ -792,6 +792,24 @@ describe("what the repository can make the commit take", () => {
         expect(git(folder, "show", ":a.txt")).toBe("newer\n");
     });
 
+    it("hands git a search path of absolute entries only, whichever way the variable is spelled", async () => {
+        const folder = await makeRepo();
+        const seen: (string | undefined)[] = [];
+
+        vi.stubEnv("Path", "/usr/bin::.:bin:/opt/tools");
+        await writeFile(path.join(folder, "a.txt"), "changed\n");
+
+        const spy: Git = async (args, options) => {
+            seen.push(options.env.Path);
+
+            return args.includes("push") ? { code: 0, stdout: "" } : await runGitCommand(args, options);
+        };
+
+        await commitAndPush(request(folder), spy);
+
+        expect(new Set(seen)).toStrictEqual(new Set(["/usr/bin:/opt/tools"]));
+    });
+
     it("is refused when a remote is named like the address the push goes to", async () => {
         const folder = await makeRepo();
 

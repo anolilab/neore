@@ -795,7 +795,11 @@ export const commitAndPush = async (request: CommitRequest, git: Git = runGitCom
     const deadline = Math.min(request.expiresAt - SIGN_MARGIN_MS, now() + COMMIT_TIMEOUT_MS);
     // A partial clone would fetch a missing object from its remote while the checks run, before the push address was judged: none is fetched.
     const inherited = gitEnvironment(process.env);
-    const env = { ...inherited, GIT_NO_LAZY_FETCH: "1", ...(inherited.PATH !== undefined && { PATH: absolutePathOnly(inherited.PATH, process.platform) }) };
+    // The search path is spelled `Path` on Windows: whichever spelling is there is cleaned, and the one `runGitCommand` reads is the one git gets.
+    const cleaned = Object.fromEntries(
+        (["PATH", "Path"] as const).flatMap((name) => (inherited[name] === undefined ? [] : [[name, absolutePathOnly(inherited[name], process.platform)]])),
+    );
+    const env = { ...inherited, GIT_NO_LAZY_FETCH: "1", ...cleaned };
     const folder = await realpathOrEmpty(request.folderPath);
 
     // The approval holds the folder's canonical path: one that now resolves elsewhere (swapped for a link) is not the folder that was approved.
