@@ -176,8 +176,9 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                         <Trans>Ask the agent to write the text</Trans>
                     </Button>
                     <Button
-                        disabled={agentDraft === undefined || pullRequest.kind === "opening" || pullRequest.kind === "opened"}
-                        onClick={() => agentDraft && onDraft(agentDraft)}
+                        disabled={agentDraft === undefined || busy || pullRequest.kind === "opening" || pullRequest.kind === "opened"}
+                        // After the commit its message is made and shown as it was: only the pull request's fields are filled.
+                        onClick={() => agentDraft && onDraft(made ? { ...agentDraft, commit: draft.commit } : agentDraft)}
                         size="sm"
                         variant="outline"
                     >

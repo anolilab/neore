@@ -314,6 +314,28 @@ describe("the direct commit dialog", () => {
         expect(closes).toContain(document.activeElement);
     });
 
+    it("fills only the pull request's fields from the agent's text once the commit is made, and not at all while it runs", () => {
+        setState({
+            commit: { branch: "feature", canOpenPullRequest: true, repository: "https://github.com/a/b.git", sha: "0123456789abcdef0123456789abcdef01234567" },
+            kind: "done",
+        });
+        messages.current = [...CHANGED, DRAFT_REPLY];
+        openDialog();
+        fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "my own message" } });
+        fireEvent.click(screen.getByRole("button", { name: "Use the agent's text" }));
+
+        expect((screen.getByLabelText("Commit message") as HTMLTextAreaElement).value).toBe("my own message");
+        expect((screen.getByLabelText("Pull request title") as HTMLInputElement).value).toBe("Fix a thing");
+    });
+
+    it("does not take the agent's text while the commit is running", () => {
+        setState({ callId: "c1", kind: "running" });
+        messages.current = [...CHANGED, DRAFT_REPLY];
+        openDialog();
+
+        expect((screen.getByRole("button", { name: "Use the agent's text" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
     it("locks the title and the description while the pull request is being opened, so what is shown is what was sent", () => {
         setState(
             {
