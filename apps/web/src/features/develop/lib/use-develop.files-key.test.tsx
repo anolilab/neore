@@ -946,6 +946,50 @@ describe("usePullRequestFiles", () => {
         expect(result.current.data).toBeUndefined();
     });
 
+    it("shows no commit rows after Load more was denied while the tab was closed, a header refresh succeeded and the reopened read fails on the network", async () => {
+        const late = deferred<unknown>();
+        const first = {
+            commits: [{ sha: "c1" }],
+            comparison: { baseBranch: "main", baseSha: "s", headSha: "a".repeat(40) },
+            hasMore: true,
+            page: 1,
+            status: "ok",
+        };
+
+        getFiles.mockReset();
+        getFiles.mockResolvedValueOnce(first).mockReturnValueOnce(late.promise);
+
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+        const mount = () => renderHook(() => usePullRequestCommits(address, "a".repeat(40), "main", true, "s"), { wrapper });
+        const view = mount();
+
+        await waitFor(() => expect(view.result.current.hasNextPage).toBe(true));
+        act(() => {
+            void view.result.current.fetchNextPage();
+        });
+        await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(2));
+        view.unmount();
+
+        await act(async () => {
+            late.reject(Object.assign(new Error("forbidden"), { code: "FORBIDDEN" }));
+            await late.promise.catch(() => {});
+        });
+        // The header read again afterwards succeeds.
+        client.setQueryData(["develop", "user", "pull", address], { status: "ok" });
+        getFiles.mockRejectedValueOnce(new Error("network"));
+
+        const { result: reopenedResult } = mount();
+
+        await act(async () => {
+            await reopenedResult.current.retry();
+        });
+        await waitFor(() => expect(reopenedResult.current.isFetching).toBe(false));
+
+        expect(reopenedResult.current.denial).toBe("forbidden");
+        expect((reopenedResult.current.data?.pages ?? []).flatMap((entry) => ("commits" in entry ? entry.commits : []))).toEqual([]);
+    });
+
     it("keeps reporting an unresolved access denial through a later notice", async () => {
         getFiles.mockReset();
         getFiles.mockResolvedValueOnce({ status: "forbidden" }).mockResolvedValueOnce({ status: "rate_limited" });

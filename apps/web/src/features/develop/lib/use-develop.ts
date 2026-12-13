@@ -232,6 +232,15 @@ export const usePullRequestCommits = (address: PullRequestAddress | undefined, h
                     if (thrown !== undefined && !grantEnded() && refusalIsFor(startedAs, userId)) {
                         // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
                         evictDeniedReads(queryClient, userId, address, keyText, thrown);
+                        // Recorded now, not by an effect that needs the tab mounted: the pages read before the denial go, so a reopened tab
+                        // cannot show them beside a later failure of another kind. Empty pages (not a removed query) keep the response order.
+                        queryClient.setQueryData(queryKey, { pageParams: [], pages: [] });
+
+                        // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a function declaration below, hoisted
+                        const held = responseOf(queryClient, queryKey);
+
+                        // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a module function, read when the function runs
+                        rememberPullDenial(`${String(userId)}|commits|${keyText}`, held.count, thrown, held.query);
                     }
 
                     throw error;
