@@ -17099,8 +17099,8 @@ msgid "Google's Gemini Omni Flash 1.1 reference-to-video, guided by images and s
 msgstr "Da riferimento a video con Gemini Omni Flash 1.1 di Google, guidato da immagini e brevi video di riferimento"
 
 #: src/lib/model-descriptions.ts
-msgid "Google's Gemma 3 on Workers AI, without tools"
-msgstr "Gemma 3 di Google su Workers AI, senza strumenti"
+msgid "Google's Gemma 4 reasoning and vision model on Workers AI"
+msgstr "Il modello di ragionamento e visione Gemma 4 di Google su Workers AI"
 
 #: src/lib/model-descriptions.ts
 msgid "Google's highest quality image model"
@@ -22350,10 +22350,6 @@ msgstr "L’ultimo modello di punta di Moonshot AI con visione"
 msgid "MoonShot AI's latest vision-enabled LLM"
 msgstr "L'ultimo LLM di MoonShot AI con visione"
 
-#: src/lib/model-descriptions.ts
-msgid "Moonshot's multimodal Kimi K2.5 on Workers AI"
-msgstr "Kimi K2.5 multimodale di Moonshot su Workers AI"
-
 #: ../../packages/ui/src/components/breadcrumb.tsx
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "More"
@@ -24577,10 +24573,6 @@ msgstr "Numero di messaggi"
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Numbered list"
 msgstr "Elenco numerato"
-
-#: src/lib/model-descriptions.ts
-msgid "NVIDIA's Nemotron 3 on Workers AI"
-msgstr "Nemotron 3 di NVIDIA su Workers AI"
 
 #: src/features/workflow/types/index.ts
 msgid "Object Editor"
@@ -28313,10 +28305,6 @@ msgid "Qwen's advanced vision LLM with thinking"
 msgstr "Il LLM avanzato di Qwen per la visione, con ragionamento"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's mixture-of-experts model on Workers AI"
-msgstr "Il modello mixture-of-experts di Qwen su Workers AI"
-
-#: src/lib/model-descriptions.ts
 msgid "Qwen's most advanced instruct LLM"
 msgstr "Il LLM instruct più avanzato di Qwen"
 
@@ -28327,6 +28315,10 @@ msgstr "La capacità di ragionamento più avanzata di Qwen"
 #: src/lib/model-descriptions.ts
 msgid "Qwen's most advanced reasoning LLM"
 msgstr "Il LLM di ragionamento più avanzato di Qwen"
+
+#: src/lib/model-descriptions.ts
+msgid "Qwen's reasoning and vision model on Workers AI"
+msgstr "Il modello di ragionamento e visione di Qwen su Workers AI"
 
 #: src/features/marketing/data/models-data.ts
 msgid "R1 reasoning distilled into a compact 32B model"
@@ -36295,6 +36287,7 @@ msgstr "L'abbinamento è cambiato prima che il commit iniziasse, quindi non è s
 msgid "The pasted text could not be attached and was not inserted."
 msgstr "Impossibile allegare il testo incollato, quindi non è stato inserito."
 
+#: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: src/features/canvas/pdf-preview-panel.tsx
 #: src/features/canvas/use-pdf-download.ts
 msgid "The PDF could not be downloaded."

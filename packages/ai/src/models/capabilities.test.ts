@@ -69,7 +69,7 @@ describe("INGEST_SUPPORTED_MIME", () => {
 
 describe("staticUnsupportedModels", () => {
     it("names a model without tools by registry id as well as API id, since chat passes the registry id", () => {
-        const gemma = MODEL_LOOKUP.get("cf-gemma-3-12b")!;
+        const gemma = MODEL_LOOKUP.get("kimi-k2-instruct")!;
 
         expect(staticUnsupportedModels.has(gemma.id)).toBe(true);
         expect(staticUnsupportedModels.has(gemma.modelApiId)).toBe(true);

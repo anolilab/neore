@@ -1,3 +1,4 @@
+import { resolveRetiredModelId } from "@neore/ai/models";
 import { hashKey, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
 
@@ -29,7 +30,8 @@ const useCachedModelName = (modelId: string | undefined): string | undefined => 
     // The server renders from the same cache, so it reads the same snapshot.
     const catalog = useSyncExternalStore(subscribe, read, read);
 
-    return modelId === undefined ? undefined : catalog?.data.find((model) => model.id === modelId)?.name;
+    // A saved id of a model Cloudflare removed is labelled as the model that now runs it.
+    return modelId === undefined ? undefined : catalog?.data.find((model) => model.id === resolveRetiredModelId(modelId))?.name;
 };
 
 export default useCachedModelName;

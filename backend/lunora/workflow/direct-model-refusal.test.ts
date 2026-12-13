@@ -22,6 +22,14 @@ describe(directModelRefusal, () => {
         await expect(directModelRefusal(withRules({ blockedRegions: ["US"] }), "user-1", "openai/gpt-5")).resolves.toBeDefined();
     });
 
+    it("refuses a retired model id when the rules block the model that now runs it, and when they block the id itself", async () => {
+        await expect(directModelRefusal(withRules({ blockedModels: ["cf-qwen3.8-27b"] }), "user-1", "cf-kimi-k2.5")).resolves.toContain(
+            "Your model settings exclude this node's model.",
+        );
+        await expect(directModelRefusal(withRules({ blockedModels: ["cf-gemma-4-26b"] }), "user-1", "cf-gemma-3-12b")).resolves.toBeDefined();
+        await expect(directModelRefusal(withRules({ blockedModels: ["cf-gpt-oss-120b"] }), "user-1", "cf-kimi-k2.5")).resolves.toBeUndefined();
+    });
+
     it("allows a model the rules allow, and a user with no rules", async () => {
         await expect(directModelRefusal(withRules({ blockedModels: ["openai/o3"] }), "user-1", "openai/gpt-5")).resolves.toBeUndefined();
         await expect(directModelRefusal(withRules({}), "user-1", "openai/gpt-5")).resolves.toBeUndefined();

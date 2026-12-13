@@ -6,7 +6,7 @@
  * that model like any other: `/internal/model/proxy` runs exactly it, so usage and billing stay per concrete model.
  * Auto never writes a switch divider and never touches `threads.model` or `threads.activeAgent`.
  */
-import { enabledModelOf, MODEL_REGISTRY, type ModelDefinition, type ModelFilterRules, parseCustomModelId } from "@neore/ai/models";
+import { enabledModelOf, MODEL_REGISTRY, type ModelDefinition, type ModelFilterRules, parseCustomModelId, resolveRetiredModelId } from "@neore/ai/models";
 
 import type { ActionCtx } from "../../_generated/server";
 import { streamLogger } from "../../lib/logger";
@@ -41,7 +41,7 @@ export interface AutoGate {
  */
 export const shouldRouteAuto = ({ currentModel, isAnonymous, pinnedByBotOrSkill, prompt, requestedModel, thread, userId }: AutoGate): boolean =>
     thread.autoModel === true &&
-    (requestedModel === undefined || requestedModel === thread.model) &&
+    (requestedModel === undefined || (thread.model !== undefined && resolveRetiredModelId(requestedModel) === resolveRetiredModelId(thread.model))) &&
     !thread.activeAgent &&
     !thread.botId &&
     !thread.groupChat &&

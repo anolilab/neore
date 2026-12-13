@@ -17099,8 +17099,8 @@ msgid "Google's Gemini Omni Flash 1.1 reference-to-video, guided by images and s
 msgstr "画像と短い参照動画で誘導する Google の Gemini Omni Flash 1.1 リファレンストゥビデオ"
 
 #: src/lib/model-descriptions.ts
-msgid "Google's Gemma 3 on Workers AI, without tools"
-msgstr "Workers AI 上で動く Google の Gemma 3（ツールなし）"
+msgid "Google's Gemma 4 reasoning and vision model on Workers AI"
+msgstr "Workers AI 上の Google の推論・ビジョンモデル Gemma 4"
 
 #: src/lib/model-descriptions.ts
 msgid "Google's highest quality image model"
@@ -22350,10 +22350,6 @@ msgstr "Moonshot AI のビジョン対応の最新フラッグシップ"
 msgid "MoonShot AI's latest vision-enabled LLM"
 msgstr "MoonShot AI の最新ビジョン対応 LLM"
 
-#: src/lib/model-descriptions.ts
-msgid "Moonshot's multimodal Kimi K2.5 on Workers AI"
-msgstr "Workers AI 上で動く Moonshot のマルチモーダル Kimi K2.5"
-
 #: ../../packages/ui/src/components/breadcrumb.tsx
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "More"
@@ -24577,10 +24573,6 @@ msgstr "メッセージ数"
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Numbered list"
 msgstr "番号付きリスト"
-
-#: src/lib/model-descriptions.ts
-msgid "NVIDIA's Nemotron 3 on Workers AI"
-msgstr "Workers AI 上で動く NVIDIA の Nemotron 3"
 
 #: src/features/workflow/types/index.ts
 msgid "Object Editor"
@@ -28313,10 +28305,6 @@ msgid "Qwen's advanced vision LLM with thinking"
 msgstr "Qwen の思考機能付き高度なビジョン LLM"
 
 #: src/lib/model-descriptions.ts
-msgid "Qwen's mixture-of-experts model on Workers AI"
-msgstr "Workers AI 上で動く Qwen の Mixture-of-Experts モデル"
-
-#: src/lib/model-descriptions.ts
 msgid "Qwen's most advanced instruct LLM"
 msgstr "Qwen の最先端インストラクト LLM"
 
@@ -28327,6 +28315,10 @@ msgstr "Qwen の最も高度な推論能力"
 #: src/lib/model-descriptions.ts
 msgid "Qwen's most advanced reasoning LLM"
 msgstr "Qwen の最先端推論 LLM"
+
+#: src/lib/model-descriptions.ts
+msgid "Qwen's reasoning and vision model on Workers AI"
+msgstr "Workers AI 上の Qwen の推論・ビジョンモデル"
 
 #: src/features/marketing/data/models-data.ts
 msgid "R1 reasoning distilled into a compact 32B model"
@@ -36295,6 +36287,7 @@ msgstr "コミットが始まる前にペアリングが変わったため、コ
 msgid "The pasted text could not be attached and was not inserted."
 msgstr "貼り付けたテキストを添付できず、挿入もされませんでした。"
 
+#: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: src/features/canvas/pdf-preview-panel.tsx
 #: src/features/canvas/use-pdf-download.ts
 msgid "The PDF could not be downloaded."

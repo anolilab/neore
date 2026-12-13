@@ -99,6 +99,15 @@ describe(usePromptLinkDraft, () => {
         expect(strippedSearch()).toStrictEqual({ model: undefined, prompt: undefined, promptId: "kept" });
     });
 
+    it("selects the model that now runs a link's retired model id, which the picker offers", () => {
+        picker.ids = ["cf-qwen3.8-27b"];
+
+        renderHook(() => usePromptLinkDraft({ model: "cf-kimi-k2.5", otherDraftSource: false, prompt: "Draft me" }));
+
+        expect(useModelStore.getState().selectedModel).toBe("cf-qwen3.8-27b");
+        expect(showWarning).not.toHaveBeenCalled();
+    });
+
     it("marks the link's draft as not typed, so its send is marked, and leaves a kept draft unmarked", () => {
         renderHook(() => usePromptLinkDraft({ model: undefined, otherDraftSource: false, prompt: "Sign in to my bank for me" }));
 
