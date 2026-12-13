@@ -197,8 +197,8 @@ describe(saveFromUrl, () => {
             ),
         );
 
-        const first = saveFromUrl("https://api.test/slow.pdf", "slow.pdf", undefined, { onFailure });
-        const second = saveFromUrl("https://api.test/slow.pdf", "slow.pdf", undefined, { headersDeadlineMs: null });
+        const first = saveFromUrl("https://api.test/slow.pdf", "slow.pdf", undefined, { fallback: false, onFailure });
+        const second = saveFromUrl("https://api.test/slow.pdf", "slow.pdf", undefined, { fallback: false, headersDeadlineMs: null });
 
         vi.advanceTimersByTime(2000);
         respond?.(new Response("%PDF", { headers: { "content-type": "application/pdf" } }));

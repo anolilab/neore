@@ -277,13 +277,19 @@ export const saveFromUrl = async (url: string, filename?: string, fallbackName?:
             joined.failures.push(options.onFailure);
         }
 
-        joined.fallback ||= options.fallback !== false;
-
-        // The shared fetch keeps the most generous wait of its callers: a joiner that waits longer moves the deadline later.
-        if (joined.deadlineAt !== null && (headersDeadlineAt === null || headersDeadlineAt > joined.deadlineAt)) {
+        // A longer wait moves the shared deadline only when no caller wants a new tab on failure: a tab opened after a long wait
+        // can be blocked, because the click's activation has expired by then. A caller that wants one keeps its own timing.
+        if (
+            !joined.fallback &&
+            options.fallback === false &&
+            joined.deadlineAt !== null &&
+            (headersDeadlineAt === null || headersDeadlineAt > joined.deadlineAt)
+        ) {
             joined.deadlineAt = headersDeadlineAt;
             joined.rearm?.();
         }
+
+        joined.fallback ||= options.fallback !== false;
 
         return;
     }
