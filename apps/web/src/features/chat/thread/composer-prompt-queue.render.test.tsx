@@ -102,6 +102,14 @@ const toast = vi.hoisted(() => {
 });
 
 vi.mock("@/lib/toast", () => toast);
+// Whether the thread takes a queued message's own picks now (false under Auto, a media mode, a bot or an agent).
+const choice = vi.hoisted(() => {
+    return { allowed: true };
+});
+
+vi.mock("./use-queued-model-choice", () => {
+    return { default: () => choice.allowed };
+});
 // The real pickers need the model list and the session; the chip only hands them the draft's picks and takes their changes.
 vi.mock("./queue-chip-options", () => {
     return {
@@ -168,6 +176,7 @@ describe("composer prompt queue", () => {
         );
         chat.authenticated = true;
         chat.threadId = "thread-1";
+        choice.allowed = true;
         sessionStorage.clear();
         chat.error = new Error("the reply failed");
         chat.isStreaming = false;
@@ -812,6 +821,25 @@ describe("composer prompt queue", () => {
         await vi.waitFor(() =>
             expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { draftFrom: undefined, model: "other/model", searchMode: "academic" }),
         );
+    });
+
+    it("sends a saved model and search mode under the composer's own rules once Auto or a media mode is on", async () => {
+        const { enqueue, setPaused } = usePromptQueueStore.getState();
+
+        enqueue(chat.threadId, { attachments: [], text: "one" });
+        setPaused(chat.threadId, true);
+        render(<ComposerPromptQueue />);
+
+        // Saved while the thread still took picks.
+        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
+        fireEvent.click(screen.getByRole("button", { name: "Pick other" }));
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        expect(usePromptQueueStore.getState().queues[chat.threadId]?.items[0]).toMatchObject({ model: "other/model", searchMode: "academic" });
+
+        // Auto (or image mode) came on while the queue was paused: the pick is not sent, and the message still goes.
+        choice.allowed = false;
+        fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+        await vi.waitFor(() => expect(chat.sendMessage).toHaveBeenCalledWith("one", [], { draftFrom: undefined }));
     });
 
     it("returns focus to the message's Edit button when its editor closes, on Escape and after a save", () => {

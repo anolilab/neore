@@ -67,6 +67,7 @@ import { showError, showInfo } from "@/lib/toast";
 
 import { permissionModeSaveKey, usePermissionModeSaving } from "./composer-permission-mode";
 import QueueChipOptions from "./queue-chip-options";
+import useQueuedModelChoice from "./use-queued-model-choice";
 
 /**
  * Whether the thread's head is being edited in its chip. The drain holds its send then: the send would take the old
@@ -131,6 +132,13 @@ const releasableHeldSend = (threadId: string, hasError: boolean): HeldSend | und
  */
 const useSendQueuedPrompt = () => {
     const { sendMessage } = useChatActions();
+    const canChoose = useQueuedModelChoice();
+    // Read at send time, not closed over: the send may run after an await, and Auto or a media mode may have come on since the pick was saved.
+    const canChooseRef = useRef(canChoose);
+
+    useEffect(() => {
+        canChooseRef.current = canChoose;
+    }, [canChoose]);
 
     return useCallback(
         (prompt: QueuedChatPrompt) => {
@@ -141,10 +149,13 @@ const useSendQueuedPrompt = () => {
             }
 
             // The model and search mode picked while editing it ride on this send only: the composer's own choice is not changed.
+            // A thread that no longer takes them (Auto on, a media mode, a bot or an agent) sends under its own rules instead.
+            const picks = canChooseRef.current;
+
             void sendMessage(prompt.text, prompt.attachments, {
                 draftFrom: prompt.draftFrom,
-                ...(prompt.model !== undefined && { model: prompt.model }),
-                ...(prompt.searchMode !== undefined && { searchMode: prompt.searchMode }),
+                ...(picks && prompt.model !== undefined && { model: prompt.model }),
+                ...(picks && prompt.searchMode !== undefined && { searchMode: prompt.searchMode }),
             });
 
             useChatUIStore.setState({ attachedReferences, composerAttachments, composerDraftFrom, composerText });

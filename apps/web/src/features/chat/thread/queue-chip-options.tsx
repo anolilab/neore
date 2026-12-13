@@ -9,46 +9,22 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
-import { enabledModelOf, isCustomModelId } from "@neore/ai/models";
+import { enabledModelOf } from "@neore/ai/models";
 import type { FC } from "react";
 
 import { ModelPickerButton } from "@/components/model-picker";
-import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
 import { selectSearchMode, useModelStore } from "@/features/chat/core/stores/model-store";
 import type { QueuedOverrides } from "@/features/chat/core/utils/prompt-queue";
 import { showError } from "@/lib/toast";
 
-import { useBotThread } from "./composer-model-selector";
 import ComposerSearchMode from "./composer-search-mode";
+import useQueuedModelChoice from "./use-queued-model-choice";
 
 interface QueueChipOptionsProps extends QueuedOverrides {
     /** Both picks replace what the edit had, so each change names the other as it stands. */
     onChange: (overrides: QueuedOverrides) => void;
 }
-
-/** What a chip's editor may change: a hosted text chat that runs on the model a send names. */
-const useQueuedModelChoice = (): boolean => {
-    const { model, thread } = useChatThread();
-    const { isAnonymous } = useIsAnonymous();
-    const { isBotThread } = useBotThread();
-
-    // Each of these runs on a model the send does not name: a bot's, a switched thread's agent, Auto's route, the paired
-    // computer's agent; a local model's turn never reaches the gateway; a media or group chat is not a plain text send.
-    return (
-        thread !== undefined &&
-        thread !== null &&
-        !isAnonymous &&
-        !isBotThread &&
-        !thread.activeAgent &&
-        thread.autoModel !== true &&
-        thread.runner !== "host" &&
-        !thread.groupChat &&
-        !thread.multiChat &&
-        (thread.mode === undefined || thread.mode === "text") &&
-        !isCustomModelId(model)
-    );
-};
 
 const QueueChipOptions: FC<QueueChipOptionsProps> = ({ model, onChange, searchMode }) => {
     const { t } = useLingui();
