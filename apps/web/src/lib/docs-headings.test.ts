@@ -5,11 +5,15 @@ import { describe, expect, it } from "vitest";
 
 const DOCS = join(import.meta.dirname, "../../../../docs");
 
-// A heading that holds a link, in each of its forms: Markdown inline `[text](url)` or reference `[text][label]`, and HTML,
-// an autolink `<https://…>` or an `<a>` tag.
-const LINKED_HEADING = [/^#{1,6} [^\n[]*\[[^\n\]]+\](?:\([^\n)]+\)|\[[^\n\]]*\])/gm, /^#{1,6} [^\n<]*<(?:a\s|https?:)[^\n>]*>/gm];
+const HEADING = /^#{1,6} /;
+const HTML_LINK = /<(?:a\s|https?:)[^>]*>/;
 
-const linkedHeadings = (text: string): string[] => LINKED_HEADING.flatMap((pattern) => [...text.matchAll(pattern)].map(([heading]) => heading));
+// A Markdown link has a `[` before a `](` (inline `[text](url)`) or a `][` (reference `[text][label]`); checked with string
+// searches on the heading's own line, so an earlier bracket (`Arrays [0] and [Chat](/docs/chat)`) does not hide it.
+const hasMarkdownLink = (line: string): boolean => ["](", "]["].some((marker) => line.lastIndexOf("[", line.indexOf(marker)) !== -1 && line.includes(marker));
+
+// A heading line holds a link in Markdown (above) or HTML: an autolink `<https://…>` or an `<a>` tag.
+const linkedHeadings = (text: string): string[] => text.split("\n").filter((line) => HEADING.test(line) && (hasMarkdownLink(line) || HTML_LINK.test(line)));
 
 /**
  * The page's table of contents wraps each heading's text in its own link, so a heading that is a link makes a link inside a
@@ -23,6 +27,8 @@ describe("docs headings", () => {
         expect(linkedHeadings("### [Chat][]")).toHaveLength(1);
         expect(linkedHeadings("### <https://example.com>")).toHaveLength(1);
         expect(linkedHeadings('### <a href="/docs/chat">Chat</a>')).toHaveLength(1);
+        expect(linkedHeadings("### Arrays [0] and [Chat](/docs/chat)")).toHaveLength(1);
+        expect(linkedHeadings("### [0] then [Chat][chat]")).toHaveLength(1);
         expect(linkedHeadings("### Chat")).toHaveLength(0);
         expect(linkedHeadings("### Arrays [0] and <b>bold</b>")).toHaveLength(0);
         expect(linkedHeadings("Not a heading [Chat](/docs/chat)")).toHaveLength(0);
