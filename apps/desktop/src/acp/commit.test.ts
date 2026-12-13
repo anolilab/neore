@@ -631,8 +631,7 @@ describe("what the repository can make the commit take", () => {
 
         expect(seen.length).toBeGreaterThan(5);
         expect(new Set(seen)).toStrictEqual(new Set(["1"]));
-        expect(seenSearch.size).toBe(1);
-        expect(seenSearch.has("1")).toBe(true);
+        expect(seenSearch).toStrictEqual(new Set(["1"]));
     });
 
     it("does not record a push to a fork's address as the upstream's branch", async () => {
