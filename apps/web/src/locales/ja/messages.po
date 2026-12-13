@@ -17083,6 +17083,10 @@ msgid "Google's Gemma 3 on Workers AI, without tools"
 msgstr "Workers AI 上で動く Google の Gemma 3（ツールなし）"
 
 #: src/lib/model-descriptions.ts
+msgid "Google's Gemma 4 reasoning and vision model on Workers AI"
+msgstr "Workers AI 上の Google の推論・ビジョンモデル Gemma 4"
+
+#: src/lib/model-descriptions.ts
 msgid "Google's highest quality image model"
 msgstr "Google の最高品質の画像モデル"
 
@@ -28304,6 +28308,10 @@ msgstr "Qwen の最も高度な推論能力"
 msgid "Qwen's most advanced reasoning LLM"
 msgstr "Qwen の最先端推論 LLM"
 
+#: src/lib/model-descriptions.ts
+msgid "Qwen's reasoning and vision model on Workers AI"
+msgstr "Workers AI 上の Qwen の推論・ビジョンモデル"
+
 #: src/features/marketing/data/models-data.ts
 msgid "R1 reasoning distilled into a compact 32B model"
 msgstr "R1 の推論をコンパクトな 32B モデルに蒸留"
@@ -36267,6 +36275,7 @@ msgstr "コミットが始まる前にペアリングが変わったため、コ
 msgid "The pasted text could not be attached and was not inserted."
 msgstr "貼り付けたテキストを添付できず、挿入もされませんでした。"
 
+#: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: src/features/canvas/pdf-preview-panel.tsx
 #: src/features/canvas/use-pdf-download.ts
 msgid "The PDF could not be downloaded."
@@ -42053,6 +42062,10 @@ msgstr "YouTube サムネイル"
 #: src/features/marketing/data/models-data.ts
 msgid "Z.AI"
 msgstr "Z.AI"
+
+#: src/lib/model-descriptions.ts
+msgid "Z.ai's agentic coding model with a 1M-token context on Workers AI"
+msgstr "Workers AI 上の Z.ai のエージェント型コーディングモデル(100万トークンのコンテキスト)"
 
 #: src/lib/model-descriptions.ts
 msgid "Z.ai's fast GLM model on Workers AI"

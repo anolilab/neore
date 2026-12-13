@@ -17083,6 +17083,10 @@ msgid "Google's Gemma 3 on Workers AI, without tools"
 msgstr "Gemma 3 de Google sur Workers AI, sans outils"
 
 #: src/lib/model-descriptions.ts
+msgid "Google's Gemma 4 reasoning and vision model on Workers AI"
+msgstr "Le modèle de raisonnement et de vision Gemma 4 de Google sur Workers AI"
+
+#: src/lib/model-descriptions.ts
 msgid "Google's highest quality image model"
 msgstr "Le modèle d’image de plus haute qualité de Google"
 
@@ -28304,6 +28308,10 @@ msgstr "La capacité de raisonnement la plus avancée de Qwen"
 msgid "Qwen's most advanced reasoning LLM"
 msgstr "Le LLM de raisonnement le plus avancé de Qwen"
 
+#: src/lib/model-descriptions.ts
+msgid "Qwen's reasoning and vision model on Workers AI"
+msgstr "Le modèle de raisonnement et de vision de Qwen sur Workers AI"
+
 #: src/features/marketing/data/models-data.ts
 msgid "R1 reasoning distilled into a compact 32B model"
 msgstr "Le raisonnement de R1 distillé dans un modèle compact de 32B"
@@ -36267,6 +36275,7 @@ msgstr "L'appairage a changé avant le début du commit, qui n'a donc pas été 
 msgid "The pasted text could not be attached and was not inserted."
 msgstr "Le texte collé n’a pas pu être joint et n’a pas été inséré."
 
+#: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: src/features/canvas/pdf-preview-panel.tsx
 #: src/features/canvas/use-pdf-download.ts
 msgid "The PDF could not be downloaded."
@@ -42053,6 +42062,10 @@ msgstr "Miniature YouTube"
 #: src/features/marketing/data/models-data.ts
 msgid "Z.AI"
 msgstr "Z.AI"
+
+#: src/lib/model-descriptions.ts
+msgid "Z.ai's agentic coding model with a 1M-token context on Workers AI"
+msgstr "Le modèle de code agentique de Z.ai avec un contexte de 1 M de tokens sur Workers AI"
 
 #: src/lib/model-descriptions.ts
 msgid "Z.ai's fast GLM model on Workers AI"

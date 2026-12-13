@@ -2,6 +2,7 @@
 
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
 import type { ImageSize, ModelFilterCapability } from "@neore/ai/models";
+import { resolveRetiredModelId } from "@neore/ai/models";
 import type { CinemaSettings } from "@neore/ai/types/cinema";
 import { create } from "zustand";
 import { devtools, subscribeWithSelector } from "zustand/middleware";
@@ -683,7 +684,7 @@ export const useModelStore = create<ModelStore>()(
 // ============================================================================
 
 // State selectors
-export const selectSelectedModel = (state: ModelStore) => state.selectedModel;
+export const selectSelectedModel = (state: ModelStore) => resolveRetiredModelId(state.selectedModel);
 export const selectSelectedModelThreadId = (state: ModelStore) => state.selectedModelThreadId;
 export const selectUserChangedModel = (state: ModelStore) => state.userChangedModel;
 export const selectActualDefaultModel = (state: ModelStore) => state.actualDefaultModel;

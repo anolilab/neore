@@ -2,7 +2,7 @@
 // provider key to chat. OpenRouter and the other providers stay selectable.
 export const ANONYMOUS_FREE_MODEL = "cf-gpt-oss-20b";
 
-export const DEFAULT_CHAT_MODEL = "cf-kimi-k2.5";
+export const DEFAULT_CHAT_MODEL = "cf-qwen3.8-27b";
 export const DEFAULT_PROMPT_IMPROVEMENT_MODEL = "cf-gpt-oss-120b";
 /** Model used for user-prompt optimization (the composer Sparkles button). */
 export const DEFAULT_USER_PROMPT_OPTIMIZATION_MODEL = "cf-gpt-oss-120b";

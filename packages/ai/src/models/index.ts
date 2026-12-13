@@ -42,7 +42,7 @@ export {
     type VideoOptions,
     videoOptionsOf,
 } from "./fal-video-inputs";
-export { FREE_TIER_TEXT_MODELS, requiresPaidPlan } from "./free-tier";
+export { FREE_TIER_TEXT_MODELS, requiresPaidPlan, resolveRetiredModelId } from "./free-tier";
 export {
     DEFAULT_SPEECH_MODEL,
     deriveImageModels,

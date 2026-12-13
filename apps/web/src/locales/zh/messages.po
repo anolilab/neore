@@ -17083,6 +17083,10 @@ msgid "Google's Gemma 3 on Workers AI, without tools"
 msgstr "Workers AI 上的 Google Gemma 3（不支持工具）"
 
 #: src/lib/model-descriptions.ts
+msgid "Google's Gemma 4 reasoning and vision model on Workers AI"
+msgstr "Workers AI 上 Google 的 Gemma 4 推理与视觉模型"
+
+#: src/lib/model-descriptions.ts
 msgid "Google's highest quality image model"
 msgstr "Google 最高质量的图像模型"
 
@@ -28304,6 +28308,10 @@ msgstr "Qwen 最先进的推理能力"
 msgid "Qwen's most advanced reasoning LLM"
 msgstr "Qwen 最先进的推理 LLM"
 
+#: src/lib/model-descriptions.ts
+msgid "Qwen's reasoning and vision model on Workers AI"
+msgstr "Workers AI 上通义千问的推理与视觉模型"
+
 #: src/features/marketing/data/models-data.ts
 msgid "R1 reasoning distilled into a compact 32B model"
 msgstr "将 R1 推理蒸馏到紧凑的 32B 模型中"
@@ -36267,6 +36275,7 @@ msgstr "在提交开始之前配对发生了变化，因此未进行提交。"
 msgid "The pasted text could not be attached and was not inserted."
 msgstr "粘贴的文本无法附加，也未被插入。"
 
+#: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: src/features/canvas/pdf-preview-panel.tsx
 #: src/features/canvas/use-pdf-download.ts
 msgid "The PDF could not be downloaded."
@@ -42053,6 +42062,10 @@ msgstr "YouTube 缩略图"
 #: src/features/marketing/data/models-data.ts
 msgid "Z.AI"
 msgstr "Z.AI"
+
+#: src/lib/model-descriptions.ts
+msgid "Z.ai's agentic coding model with a 1M-token context on Workers AI"
+msgstr "Workers AI 上 Z.ai 的智能体编码模型,支持 100 万 token 上下文"
 
 #: src/lib/model-descriptions.ts
 msgid "Z.ai's fast GLM model on Workers AI"
