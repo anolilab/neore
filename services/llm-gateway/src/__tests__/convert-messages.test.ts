@@ -8,7 +8,7 @@ import { generateText } from "ai";
 import { describe, expect, it } from "vitest";
 
 import { createMockLanguageModel } from "../providers/mock-model.js";
-import { convertMessages } from "../routes/v1/completions.js";
+import { convertMessages, findImageError, imageUrlError } from "../routes/v1/completions.js";
 
 const CALL = { function: { arguments: '{"city":"Oslo"}', name: "get_weather" }, id: "call_1", type: "function" as const };
 
@@ -131,5 +131,93 @@ describe("convertMessages — tool round trip", () => {
 
     it("treats a null content on a plain assistant message as empty text", () => {
         expect(convertMessages([{ content: null, role: "assistant" }])).toEqual([{ content: "", role: "assistant" }]);
+    });
+});
+
+const PNG = "data:image/png;base64,iVBORw0KGgo=";
+
+describe("convertMessages — images", () => {
+    it("gives the model an inline image as a file with its type, beside the text", async () => {
+        const prompt = await promptFor([
+            {
+                content: [
+                    { text: "What is this?", type: "text" },
+                    { image_url: { url: PNG }, type: "image_url" },
+                ],
+                role: "user",
+            },
+        ]);
+
+        const user = prompt.find((message) => message.role === "user");
+
+        expect(user?.content).toEqual([
+            expect.objectContaining({ text: "What is this?", type: "text" }),
+            expect.objectContaining({ mediaType: "image/png", type: "file" }),
+        ]);
+    });
+
+    it("keeps an https address as a URL for the provider, and takes the bare-string form some clients send", () => {
+        const [message] = convertMessages([
+            {
+                content: [
+                    { image_url: "https://cdn.example.com/a.png", type: "image_url" },
+                    { image_url: { url: PNG }, type: "image_url" },
+                ],
+                role: "user",
+            },
+        ]);
+        const parts = message?.content as { image: unknown; type: string }[];
+
+        expect(parts[0]).toEqual({ image: new URL("https://cdn.example.com/a.png"), type: "image" });
+        expect(parts[1]).toEqual({ image: PNG, type: "image" });
+    });
+
+    it("leaves a message with only text, and text parts, as they were", () => {
+        expect(convertMessages([{ content: "hi", role: "user" }])).toEqual([{ content: "hi", role: "user" }]);
+        expect(convertMessages([{ content: [{ text: "hi", type: "text" }], role: "user" }])).toEqual([
+            { content: [{ text: "hi", type: "text" }], role: "user" },
+        ]);
+    });
+});
+
+describe("image_url validation", () => {
+    it.each([PNG, "data:image/jpeg;base64,/9j/4AAQ", "data:image/webp;base64,UklGRg==", "https://cdn.example.com/a.png?x=1"])("accepts %s", (url) => {
+        expect(imageUrlError(url)).toBeUndefined();
+    });
+
+    it.each([
+        undefined,
+        "",
+        // eslint-disable-next-line unicorn/prefer-https -- the case under test: a plain http address
+        "http://cdn.example.com/a.png",
+        "https://localhost/a.png",
+        "https://127.0.0.1/a.png",
+        "https://10.0.0.5/a.png",
+        "https://169.254.169.254/latest/meta-data",
+        "https://[::1]/a.png",
+        "https://metadata.google.internal/x",
+        "file:///etc/passwd",
+        "ftp://example.com/a.png",
+        "data:text/html;base64,PGgxPg==",
+        "data:image/svg+xml;base64,PHN2Zz4=",
+        "data:image/png,not-base64",
+        "not a url",
+    ])("refuses %j", (url) => {
+        expect(imageUrlError(url)).toEqual(expect.any(String));
+    });
+
+    it("refuses an inline image over the size limit", () => {
+        expect(imageUrlError(`data:image/png;base64,${"A".repeat(20_000_000)}`)).toBe("An inline image is too large");
+    });
+
+    it("finds the first bad image in a request, and none in one without images", () => {
+        expect(findImageError([{ content: "hi", role: "user" }])).toBeUndefined();
+        expect(findImageError([{ content: [{ image_url: { url: PNG }, type: "image_url" }], role: "user" }])).toBeUndefined();
+        expect(
+            findImageError([
+                { content: [{ image_url: { url: PNG }, type: "image_url" }], role: "user" },
+                { content: [{ image_url: { url: "https://10.0.0.5/a.png" }, type: "image_url" }], role: "user" },
+            ]),
+        ).toContain("Private/reserved IP");
     });
 });

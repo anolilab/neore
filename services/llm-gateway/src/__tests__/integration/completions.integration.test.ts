@@ -111,6 +111,46 @@ describe("POST /v1/chat/completions (non-streaming)", () => {
         expect(body.error.type).toBe("invalid_request_error");
     });
 
+    it("returns 400, before any model call, for an image the gateway will not hand on, and sends a good one as an image", async () => {
+        const post = (url: string) =>
+            fetchApp(
+                new Request("http://localhost/v1/chat/completions", {
+                    body: JSON.stringify({
+                        messages: [
+                            {
+                                content: [
+                                    { text: "What is this?", type: "text" },
+                                    { image_url: { url }, type: "image_url" },
+                                ],
+                                role: "user",
+                            },
+                        ],
+                        model: "gpt-4o-mini",
+                    }),
+                    headers: authHeaders(),
+                    method: "POST",
+                }),
+                env,
+            );
+        const calls = vi.mocked(generateText).mock.calls.length;
+        const refused = await post("https://169.254.169.254/latest/meta-data");
+
+        expect(refused.status).toBe(400);
+        expect(await refused.json()).toMatchObject({ error: { param: "messages", type: "invalid_request_error" } });
+        expect(vi.mocked(generateText).mock.calls).toHaveLength(calls);
+
+        const accepted = await post("data:image/png;base64,iVBORw0KGgo=");
+
+        expect(accepted.status).toBe(200);
+
+        const { messages } = vi.mocked(generateText).mock.calls.at(-1)![0] as { messages: { content: unknown; role: string }[] };
+
+        expect(messages.at(-1)?.content).toEqual([
+            { text: "What is this?", type: "text" },
+            { image: "data:image/png;base64,iVBORw0KGgo=", type: "image" },
+        ]);
+    });
+
     it("returns 400 for unknown model", async () => {
         const request = new Request("http://localhost/v1/chat/completions", {
             body: JSON.stringify({

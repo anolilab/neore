@@ -32,3 +32,4 @@
   `extractAudioPart` (gateway) and `backend/lunora/chat/lib/fal-media-parsing.ts`
   (`extractFalAudioUrl`, `resolveFalVideoUrl`). Video content-type resolution
   deliberately ignores `output.content_type` and falls back to `video/mp4`.
+- `/v1/chat/completions` takes an `image_url` part only as a base64 `data:` image (gif, jpeg, png, webp; about 15 MB) or an `https:` address that `validateWebhookUrl` accepts; anything else is a 400 before any model call (`findImageError`). Never hand on an address of the caller's choosing that the webhook guard would refuse.

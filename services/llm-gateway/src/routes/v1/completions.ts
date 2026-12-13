@@ -18,7 +18,7 @@ import { healJsonResponse, repairWithModel, validateJsonResponse } from "../../l
 import { extractTokenCounts } from "../../lib/token-counter.js";
 import { estimateMessageTokens } from "../../lib/token-estimator.js";
 import { openAIToolsToToolSet } from "../../lib/tool-set.js";
-import { buildEvent, deliverEvent } from "../../lib/webhook-delivery.js";
+import { buildEvent, deliverEvent, validateWebhookUrl } from "../../lib/webhook-delivery.js";
 import { bearerAuth } from "../../middleware/auth.js";
 import { dailyLimitMiddleware } from "../../middleware/daily-limit.js";
 import { idempotencyMiddleware } from "../../middleware/idempotency.js";
@@ -157,6 +157,88 @@ const parseArguments = (raw: string): unknown => {
     }
 };
 
+/** The largest image a request may carry inline, as the characters of its `data:` URL (about 15 MB of picture). */
+const MAX_INLINE_IMAGE_LENGTH = 20_000_000;
+const INLINE_IMAGE_RE = /^data:image\/(?:gif|jpe?g|png|webp);base64,[\d+/A-Za-z]+={0,2}$/u;
+
+/** The address of an OpenAI `image_url` part: `{ image_url: { url } }`, or the bare string some clients send. */
+const imageUrlOf = (part: Record<string, unknown>): string | undefined => {
+    const value = part.image_url;
+
+    if (typeof value === "string") {
+        return value;
+    }
+
+    const url = (value as { url?: unknown } | null | undefined)?.url;
+
+    return typeof url === "string" ? url : undefined;
+};
+
+/**
+ * Why an `image_url` part cannot be sent, or `undefined` when it can. Only a base64 `data:` image of a common type, or an
+ * `https:` address the webhook guard accepts (no private, loopback, link-local or metadata host): the model's provider, or the
+ * AI SDK for one that takes no addresses, downloads it, so the gateway never hands on an address of the caller's choosing
+ * that it would refuse for an outbound webhook.
+ */
+export const imageUrlError = (url: string | undefined): string | undefined => {
+    if (url === undefined || url === "") {
+        return "An image_url part needs a url";
+    }
+
+    if (url.startsWith("data:")) {
+        if (url.length > MAX_INLINE_IMAGE_LENGTH) {
+            return "An inline image is too large";
+        }
+
+        return INLINE_IMAGE_RE.test(url) ? undefined : "An inline image must be a base64 data: URL of a gif, jpeg, png or webp";
+    }
+
+    const reason = validateWebhookUrl(url);
+
+    return reason === null ? undefined : `image_url rejected: ${reason}`;
+};
+
+/** The first image in `messages` that cannot be sent, as a message for the caller, or `undefined`. */
+export const findImageError = (messages: RequestMessage[]): string | undefined => {
+    for (const message of messages) {
+        if (!Array.isArray(message.content)) {
+            continue;
+        }
+
+        for (const part of message.content) {
+            if (part.type !== "image_url") {
+                continue;
+            }
+
+            const error = imageUrlError(imageUrlOf(part));
+
+            if (error !== undefined) {
+                return error;
+            }
+        }
+    }
+
+    return undefined;
+};
+
+/** A user message's parts in the AI SDK's shape: an `image_url` part becomes an image, a text part its text, anything else is passed as sent. */
+const userContent = (parts: Record<string, unknown>[]) =>
+    parts.map((part) => {
+        if (part.type === "image_url") {
+            const url = imageUrlOf(part);
+            const error = imageUrlError(url);
+
+            if (error !== undefined || url === undefined) {
+                // The handler refuses such a request first (`findImageError`); this keeps a direct caller from sending one.
+                throw new Error(error ?? "An image_url part needs a url");
+            }
+
+            return { image: url.startsWith("data:") ? url : new URL(url), type: "image" as const };
+        }
+
+        return part;
+    });
+
 /**
  * Convert OpenAI-format messages to AI SDK ModelMessage format. An assistant's
  * `tool_calls` become tool-call parts, and each tool result takes its tool's name
@@ -208,6 +290,10 @@ export const convertMessages = (messages: RequestMessage[]): ModelMessage[] => {
                 ],
                 role: "assistant",
             };
+        }
+
+        if (message.role === "user" && Array.isArray(message.content)) {
+            return { content: userContent(message.content), role: "user" } as ModelMessage;
         }
 
         return {
@@ -273,6 +359,12 @@ completionsRouter.post("/v1/chat/completions", async (c) => {
     // Without tools (none, or an empty array) there is nothing to require or name, and a silent drop would hand back a plain reply the caller asked us not to give.
     if ((body.tools === undefined || body.tools.length === 0) && body.tool_choice !== undefined && body.tool_choice !== "auto" && body.tool_choice !== "none") {
         return c.json({ error: { message: "tool_choice requires a tools array", param: "tool_choice", type: "invalid_request_error" } }, 400);
+    }
+
+    const imageError = findImageError(body.messages);
+
+    if (imageError !== undefined) {
+        return c.json({ error: { message: imageError, param: "messages", type: "invalid_request_error" } }, 400);
     }
 
     const userId = c.get("userId");
