@@ -10,7 +10,7 @@ const config: LinguiConfig = {
             path: "<rootDir>/src/locales/{locale}/messages",
         },
     ],
-    // Without line numbers an edit that only moves a string leaves the catalogs alone, so a rebase no longer conflicts on them.
+    // Entries name only their source file, so moving a string within its file leaves those references unchanged.
     format: formatter({ lineNumbers: false }),
     locales: ["de", "en", "es", "fr", "it", "ja", "pl", "pt", "zh"],
     sourceLocale: "en",

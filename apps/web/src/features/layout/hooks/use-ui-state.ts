@@ -11,7 +11,7 @@ import { useUpdateUserSettings, useUserSettings } from "@/features/auth/hooks/us
 import { readChatOpenPlace } from "@/features/chat/split/chat-open-place";
 
 import type { AppearanceSettings, KeyboardShortcuts, LayoutState, SearchState, SidebarStateValue, UserPreferences } from "../stores/ui-state-store";
-import { useUIStateStore } from "../stores/ui-state-store";
+import { acceptsSuggestionWithTab, useUIStateStore } from "../stores/ui-state-store";
 
 /**
  * The argument shape `updateUserSettings` actually accepts, taken from the
@@ -286,6 +286,7 @@ export const useUserPreferences = (): UserPreferencesHookReturn => {
         return {
             // Client-side preferences (from UI state)
             // Lunora-backed preferences (from userSettings query, fallback to UI state defaults)
+            acceptSuggestionWithTab: acceptsSuggestionWithTab(uiPreferences),
             hidePersonalInfo: userSettings?.hidePersonalInfo ?? uiPreferences.hidePersonalInfo,
             lastChatId: userSettings?.lastChatId ?? uiPreferences.lastChatId,
             onboardingCompleted: userSettings?.onboardingCompleted ?? uiPreferences.onboardingCompleted,
@@ -338,6 +339,10 @@ export const useUserPreferences = (): UserPreferencesHookReturn => {
             // Split into client-side and Lunora-backed
             const clientSide: Partial<UserPreferences> = {};
             const serverBacked: UserSettingsUpdate = {};
+
+            if ("acceptSuggestionWithTab" in prefs) {
+                clientSide.acceptSuggestionWithTab = prefs.acceptSuggestionWithTab;
+            }
 
             if ("showTimestamps" in prefs) {
                 clientSide.showTimestamps = prefs.showTimestamps;

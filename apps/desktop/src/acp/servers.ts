@@ -12,7 +12,7 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 
-import { EarlySends } from "./early-sends";
+import { EarlySends, SERVER_REMOVED } from "./early-sends";
 import type { RunningTurn } from "./ingest";
 import { HostPoster } from "./ingest";
 import type { SleepLock } from "./keep-awake";
@@ -32,17 +32,23 @@ export interface ServerRecord {
 export interface ServerAgentsOptions {
     appVersion: string;
     backendOrigin: () => URL;
+    /** Whether the person's switch for account guidance is on right now for this server. */
+    contextAllowed: (deviceId: string) => boolean;
     /** The server's agents, as the core lists them; the plan is the core's `acpHostSpawnPlan`. */
     core: { acpHostSpawnPlan: (deviceId: string, agentKey: string, folder: string) => string; signTurn: (payload: string) => string };
     fetch?: typeof fetch;
-    /** A command's receipt can leave the log (`commands.ts`). */
-    finished: (callId: string) => void;
+    /** A command's receipt can leave the log (`commands.ts`); `strict` throws a failed write. */
+    finished: (callId: string, strict?: boolean) => Promise<void> | void;
     gate: PermissionGate;
+    /** The epoch of the consent for account guidance of a server, as it stands now (what a held message is judged against as its session opens). */
+    guidanceEpoch?: (deviceId: string) => number;
     log?: (message: string) => void;
     onChange: () => void;
     remote: RemoteAgents;
     /** The paired servers. */
     servers: () => ServerRecord[];
+    /** Resolves once every withdrawn send's receipt is out of the command log, and rejects while one still is not (`commands.ts`). */
+    settleRevocations?: () => Promise<void>;
     /** The one sleep lock the computer's managers share (`keep-awake.ts`): a server's turn keeps the computer awake too. */
     sleepLock?: SleepLock;
     /** Where the posters keep the turns that are running. */
@@ -120,6 +126,16 @@ export class ServerAgents {
         }
 
         return this.get(deviceId).poster;
+    }
+
+    /** Fails the messages held with account guidance for a server whose switch went off; a server with no runtime holds none, and none is built. */
+    public async withdrawContext(deviceId: string, reason: string): Promise<void> {
+        await this.runtimes.get(deviceId)?.early.withdrawContext(reason);
+    }
+
+    /** Fails the messages held with account guidance on every server that has a runtime (a pairing resets each server's switch). */
+    public async withdrawAllContext(reason: string): Promise<void> {
+        await Promise.all(Array.from(this.runtimes.values(), async (runtime) => await runtime.early.withdrawContext(reason)));
     }
 
     /** Ends the sessions the person's approvals for a server no longer cover. */
@@ -252,6 +268,10 @@ export class ServerAgents {
         this.removing.add(deviceId);
 
         try {
+            // A held send's signed envelope carries the guidance: it leaves the command log (and its turn fails once) before the
+            // runtime is dropped, and a log that cannot be written keeps the server, so nothing is left on disk for a server that is gone.
+            await runtime.early.withdrawContext(SERVER_REMOVED);
+            await this.options.settleRevocations?.();
             await runtime.acp.closeUnapproved({ agents: [], consents: [] });
 
             const deadline = Date.now() + REMOVAL_FLUSH_MS;
@@ -330,12 +350,15 @@ export class ServerAgents {
             sleepLock: options.sleepLock,
             spawn: options.remote.spawner(deviceId),
         });
+        const { guidanceEpoch } = options;
         const early = new EarlySends({
+            contextAllowed: () => options.contextAllowed(deviceId),
             finished: options.finished,
+            ...guidanceEpoch !== undefined && { guidanceEpoch: () => guidanceEpoch(deviceId) },
             log: options.log,
             observer: poster,
-            send: (sessionId, text, turnId) => {
-                acp.send(sessionId, text, turnId);
+            send: (sessionId, text, turnId, context) => {
+                acp.send(sessionId, text, turnId, context);
             },
             statusOf: (sessionId) => acp.statusOf(sessionId),
         });

@@ -9,7 +9,7 @@ import { LunoraError, v } from "lunorash/server";
 import { syncActiveAgent } from "../../../agent/agent-switch";
 import { addMessagesHandler, deleteMessage } from "../../../agent/messages";
 import { parentOf } from "../../../agent/branch-rows";
-import { patchThread } from "../../../agent/table-writes";
+import { patchThread, takeThreadRunSeq } from "../../../agent/table-writes";
 import { internal } from "../../../_generated/internal";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../../../_generated/server";
@@ -50,20 +50,34 @@ const LIVE_STREAM_PAGE = 50;
 export const insertPersistentStream = async (
     ctx: MutationCtx,
     {
+        continuesStreamId,
         messageId,
         streamingConfig,
         threadId,
         userId,
     }: {
+        /**
+         * The reply this stream continues (a tool-approval continuation): one run to a stop by id, so it keeps that run's number.
+         * A key that names no stream (the reply's first stream was purged, or a headless reply's own key) takes no new number: the
+         * continuation reads the thread's current one, so it never marks an earlier run replaced.
+         */
+        continuesStreamId?: string;
         messageId: string;
         streamingConfig: Omit<Doc<"persistentStreams">["streamingConfig"], "researchDepth"> & { researchDepth?: string };
         threadId: string;
         userId: string;
     },
 ): Promise<Id<"persistentStreams">> => {
+    const continued =
+        continuesStreamId === undefined
+            ? null
+            : await ctx.db.persistentStreams.findFirst({ where: { _id: continuesStreamId as Id<"persistentStreams">, threadId } });
+    const thread = continuesStreamId === undefined || continued?.runSeq !== undefined ? null : await ctx.db.get("threads", threadId as Id<"threads">);
+    const runSeq = continuesStreamId === undefined ? await takeThreadRunSeq(ctx.db, threadId as Id<"threads">) : (continued?.runSeq ?? thread?.runSeq ?? 0);
     const streamId = (await ctx.db.insert("persistentStreams", {
         expiresAt: ctx.now + STREAM_TTL_MS,
         messageId,
+        runSeq,
         status: "pending",
         streamingConfig,
         threadId,
@@ -101,6 +115,7 @@ const endSupersededManualWaits = async (ctx: MutationCtx, threadId: string, newS
 
 export const createStream = internalMutation
     .input({
+        continuesStreamId: v.optional(v.string().max(MAX_LENGTH.id)),
         messageId: v.string(),
         streamingConfig: v.object({
             contentType: v.string(),
@@ -232,8 +247,10 @@ export const addChunk = internalMutation
         if (status !== stream.status) {
             // The run is over: a steer it never took keeps no text on the row (`withoutQueuedText`).
             const steers = args.final ? withoutQueuedText(stream.steers as SteerEntry[] | undefined) : undefined;
+            // A failed run's last chunk closes the stream as `done` all the same; the row keeps that it failed for a stop by id.
+            const failed = args.final && args.runEnd === "failed";
 
-            await ctx.db.patch("persistentStreams", args.streamId, { status, ...(steers && { steers }) });
+            await ctx.db.patch("persistentStreams", args.streamId, { status, ...(steers && { steers }), ...(failed && { runFailed: true as const }) });
         }
 
         // The run's end: one event per reply, keyed by its stream. A redelivered end finds the event and writes nothing more.
@@ -283,6 +300,13 @@ export const setStreamStatus = internalMutation
         }
     });
 
+/** Whether any reply of the thread is still live. */
+export const hasLiveStream = async (ctx: QueryCtx | MutationCtx, threadId: string): Promise<boolean> => {
+    const { page } = await ctx.db.persistentStreams.findMany({ limit: 1, where: { status: { in: ["pending", "streaming"] }, threadId } });
+
+    return page.length > 0;
+};
+
 /** Every live stream of a thread, read in pages (a thread has one or two; the bound is for a runaway one). */
 const liveStreamsOf = async (ctx: MutationCtx, threadId: string): Promise<Doc<"persistentStreams">[]> => {
     const live: Doc<"persistentStreams">[] = [];
@@ -318,12 +342,42 @@ export const stopActiveForThread = internalMutation
         messageId: v.optional(v.string().max(MAX_LENGTH.id)),
         /** With `messageId`: stop that reply only, and nothing when it is no longer live (a sub-agent's own continuation). */
         onlyNamed: v.optional(v.boolean()),
+        /**
+         * Stop this run only, and nothing when it is no longer live: a late retry of a stop never reaches a newer run.
+         * Paused requests of other replies are left as they are.
+         */
+        streamId: v.optional(v.string().max(MAX_LENGTH.id)),
         threadId: v.string().max(MAX_LENGTH.id),
     })
     .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
         // Read the live streams in pages (a thread has one or two; the bound is for a runaway one), then stop them.
         const live = await liveStreamsOf(ctx, args.threadId);
+        const byRun = args.streamId !== undefined;
+        const namedRun = byRun ? live.find((stream) => stream._id === args.streamId) : undefined;
+
+        if (byRun && namedRun === undefined) {
+            return false;
+        }
+
+        // Settling a stopped run finds its pending row by turn order (`finishStoppedReply`), and a steered run moves to another
+        // message's order: with a second live run it could take that run's row, so a stop by run id is refused while one is.
+        // Checked here, in the stop's own transaction.
+        // An app edit generates through `streamingMessages` at its prompt's order, so it counts as another reply too.
+        if (namedRun !== undefined && (live.some((stream) => stream._id !== namedRun._id) || (await hasLiveEdit(ctx, args.threadId as Id<"threads">)))) {
+            throw new LunoraError("CONFLICT", "Another reply is running in this thread. Stop them from the app.");
+        }
+
+        // A group chat's turn runs its speakers one after another, each a run of its own: stopping one would leave the turn to
+        // start the next. Its turn is stopped as a whole, from the app (`stopGroupTurn`). A chat whose participants are all gone
+        // runs as an ordinary one again (`steering.ts`).
+        if (namedRun !== undefined) {
+            const thread = await ctx.db.get("threads", args.threadId as Id<"threads">);
+
+            if (thread?.groupChat && thread.groupChat.participants.length > 0) {
+                throw new LunoraError("CONFLICT", "This is a group chat. Stop its turn from the app.");
+            }
+        }
 
         if (args.onlyNamed === true && live.every((stream) => stream.messageId !== args.messageId)) {
             return false;
@@ -331,7 +385,12 @@ export const stopActiveForThread = internalMutation
 
         // A stop that names a prompt ends that prompt's reply only. When no live stream carries the id (a
         // placeholder key, or a reply started from another row), it falls back to the whole thread.
-        const named = args.messageId === undefined ? [] : live.filter((stream) => stream.messageId === args.messageId);
+        let named = namedRun === undefined ? [] : [namedRun];
+
+        if (!byRun && args.messageId !== undefined) {
+            named = live.filter((stream) => stream.messageId === args.messageId);
+        }
+
         const streams = named.length > 0 ? named : live;
         const stoppedWholeThread = args.messageId !== undefined && named.length === 0 && live.length > 0;
 
@@ -402,18 +461,20 @@ export const stopActiveForThread = internalMutation
 
         // The person is stopping a reply that paused on a request (its stream is already closed), whether or not another reply
         // is live: it is abandoned here, and the secret it kept through the pause goes with it. A reply that was live keeps its
-        // own (a stopped run drops them when it ends; one still running needs them).
+        // own (a stopped run drops them when it ends; one still running needs them). A stop by run id cleans up as a stop of its
+        // prompt does: it is the thread's only live run, and the other prompts' replies are left alone.
         const threadId = args.threadId as Id<"threads">;
         const settling = live.filter((stream) => stream.runClaimedAt !== undefined);
         const keep = new Set(await Promise.all(settling.map(async (stream) => await replyKeyOfStream(ctx, { streamId: stream._id, threadId }))));
-
         // A stale id that fell back to the whole thread must not narrow the cleanup to some older reply.
-        await discardPausedThreadSecrets(ctx, { keep, messageId: stoppedWholeThread ? undefined : args.messageId, threadId });
+        const cleanupMessageId = namedRun?.messageId ?? (stoppedWholeThread ? undefined : args.messageId);
+
+        await discardPausedThreadSecrets(ctx, { keep, messageId: cleanupMessageId, threadId });
 
         // A goal ends with the stop, whether or not a reply is live: between its rounds there is none to stop. A stop of one
-        // named stream (`onlyNamed`, a sub-agent's continuation ended by its run) ends only that stream's goal, if any.
+        // named stream (`onlyNamed`, a sub-agent's continuation ended by its run, or a stop by run id) ends only that stream's goal, if any.
         const goalEnded =
-            args.onlyNamed === true
+            args.onlyNamed === true || byRun
                 ? await endGoalsOfStreams(
                       ctx,
                       threadId,
@@ -551,7 +612,10 @@ export const finishStoppedReply = internalMutation
             messageId = saved.messages[0]?._id as Id<"messages"> | undefined;
         }
 
-        await patchThread(ctx.db, threadId, { status: "active", updatedAt: ctx.now });
+        // Another reply still running keeps the thread running: a stop by run id can leave one.
+        if (!(await hasLiveStream(ctx, threadId))) {
+            await patchThread(ctx.db, threadId, { status: "active", updatedAt: ctx.now });
+        }
 
         return { stopped: true, ...(messageId !== undefined && { messageId }) };
     });

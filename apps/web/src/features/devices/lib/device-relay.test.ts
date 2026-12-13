@@ -11,6 +11,7 @@ const ports = (overrides: Partial<DeviceRelayPorts> = {}): DeviceRelayPorts => {
         claim: vi.fn(async () => true),
         complete: vi.fn(async () => {}),
         execute: vi.fn(async () => RESULT),
+        payload: vi.fn(async () => undefined),
         release: vi.fn(async () => {}),
         ...overrides,
     };
@@ -23,6 +24,33 @@ describe("relayDeviceCall", () => {
         await expect(relayDeviceCall(CALL, relay)).resolves.toBe("completed");
         expect(relay.execute).toHaveBeenCalledWith(CALL);
         expect(relay.complete).toHaveBeenCalledWith(CALL, RESULT);
+    });
+
+    it("runs what the payload query gives for a call listed blank, once its claim approved it, never the blank", async () => {
+        const listed = { ...CALL, envelope: "", signature: "" };
+        const payload = { envelope: '{"kind":"call"}', signature: "signed" };
+        const relay = ports({ payload: vi.fn(async () => payload) });
+
+        await expect(relayDeviceCall(listed, relay)).resolves.toBe("completed");
+        expect(relay.payload).toHaveBeenCalledWith(listed);
+        expect(relay.execute).toHaveBeenCalledWith({ ...listed, ...payload });
+        expect(relay.complete).toHaveBeenCalledWith(listed, RESULT);
+    });
+
+    it("runs nothing when a blank call has no payload now, and leaves it claimed for its lease to lapse", async () => {
+        const relay = ports();
+
+        await expect(relayDeviceCall({ ...CALL, envelope: "", signature: "" }, relay)).resolves.toBe("not-claimed");
+        expect(relay.execute).not.toHaveBeenCalled();
+        expect(relay.release).not.toHaveBeenCalled();
+    });
+
+    it("reads no payload for a call that was listed with its envelope", async () => {
+        const relay = ports();
+
+        await relayDeviceCall(CALL, relay);
+
+        expect(relay.payload).not.toHaveBeenCalled();
     });
 
     it("never runs a call another window claimed", async () => {

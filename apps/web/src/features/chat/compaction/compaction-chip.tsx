@@ -9,7 +9,7 @@ import { Shrink } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useState } from "react";
 
-import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatIsStreaming, useChatThread } from "@/features/chat/core/context/chat-context";
 import { getValidThreadId } from "@/features/chat/core/utils/thread-id";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
@@ -39,11 +39,15 @@ const CompactionChip: FC = () => {
     const [replied, setReplied] = useState(false);
     const [openedAt] = useState(() => Date.now());
     // Not kept between visits: a status from before the last reply would offer a compaction nobody needs.
+    // The estimate follows the active organization's policy for a chat with none of its own: keyed by it, a switch asks again.
+    const { data: organization } = useAuthActiveOrganization();
+    const statusOptions = crpc.chat.compaction.getCompactionStatus.queryOptions(
+        validThreadId && afterFirstPaint && isOwner ? { threadId: validThreadId as Id<"threads"> } : skipToken,
+    );
     const { data: status } = useQuery({
-        ...crpc.chat.compaction.getCompactionStatus.queryOptions(
-            validThreadId && afterFirstPaint && isOwner ? { threadId: validThreadId as Id<"threads"> } : skipToken,
-        ),
+        ...statusOptions,
         gcTime: 0,
+        queryKey: [...statusOptions.queryKey, organization?.id ?? null],
     });
 
     useEffect(() => {

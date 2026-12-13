@@ -44,6 +44,10 @@ pub struct Host {
     /// The (agent, folder) pairs approved for this server. The folder is one of its shared folders.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub acp_consents: Vec<AcpConsent>,
+    /// The person lets the backend hand THIS server's agents a block of account guidance with a prompt. Off unless
+    /// switched on in the local window.
+    #[serde(default)]
+    pub acp_context: bool,
     pub address: String,
     /// "Allow network for shell commands" turned ON for this server.
     #[serde(default)]
@@ -76,6 +80,10 @@ pub struct Settings {
     /// The (agent, folder) pairs the user approved in the local window. An agent starts in nothing else.
     #[serde(default)]
     pub acp_consents: Vec<AcpConsent>,
+    /// The person lets the backend hand this computer's agents a block of account guidance with a prompt. Off unless
+    /// switched on in the local window; a signed call cannot change it.
+    #[serde(default)]
+    pub acp_context: bool,
     /// Environment variables every agent gets, on top of the built environment. Values are secrets.
     #[serde(default)]
     pub acp_env: EnvVars,
@@ -494,6 +502,30 @@ mod tests {
     }
 
     #[test]
+    fn a_file_from_before_the_context_switch_keeps_its_pairing_and_server_with_the_switch_off() {
+        test_keychain::install();
+        let (_dir, path) = temp_file("legacy-context");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        // Written by a build that had no `acpContext`, at either level.
+        fs::write(
+            &path,
+            r#"{"pairing":{"accountLabel":"me","deviceId":"lc-desktop","secret":"lc-secret"},"hosts":[{"address":"example.test","deviceId":"lc-host","name":"box","port":22,"user":"me","secret":"lc-host-secret"}],"roots":[]}"#,
+        )
+        .unwrap();
+
+        let loaded = load(&path);
+
+        assert_eq!(loaded.pairing.as_ref().unwrap().device_id, "lc-desktop");
+        assert_eq!(loaded.hosts.len(), 1);
+        assert_eq!(loaded.hosts[0].device_id, "lc-host");
+        // Their secrets came through too (moved to the keychain and read back): an upgrade must not leave either unpaired.
+        assert_eq!(loaded.pairing.as_ref().unwrap().secret, "lc-secret");
+        assert_eq!(loaded.hosts[0].secret, "lc-host-secret");
+        assert!(!loaded.acp_context);
+        assert!(!loaded.hosts[0].acp_context);
+    }
+
+    #[test]
     fn migrates_an_inline_secret_into_the_keychain() {
         test_keychain::install();
         let (_dir, path) = temp_file("migrate");
@@ -549,6 +581,7 @@ mod tests {
         Host {
             acp_agents: Vec::new(),
             acp_consents: Vec::new(),
+            acp_context: false,
             address: "build.example.com".into(),
             allow_shell_network: false,
             allow_unsandboxed_shell: false,

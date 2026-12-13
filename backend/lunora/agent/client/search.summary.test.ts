@@ -33,6 +33,8 @@ const contextFor = async (
         branched?: boolean;
         contextHandler?: never;
         fromOrder?: number;
+        /** What `setRunOrganizationId` left on the run's context. */
+        organizationId?: string | null;
         promptMessageId?: string | null;
         recentMessages?: number;
         statelessMode?: boolean;
@@ -58,9 +60,9 @@ const contextFor = async (
 
         return { page: [...RECENT].toReversed() };
     });
-    const { boundary, branched, contextHandler, promptMessageId, statelessMode, ...contextOptions } = options;
+    const { boundary, branched, contextHandler, organizationId, promptMessageId, statelessMode, ...contextOptions } = options;
     const { messages, threadNotes } = await fetchContextWithPrompt(
-        { runQuery, storage: {} } as never,
+        { organizationId, runQuery, storage: {} } as never,
         {} as never,
         {
             contextHandler,
@@ -81,6 +83,25 @@ const texts = (messages: { content: unknown }[]) =>
     messages.map((message) => (typeof message.content === "string" ? message.content : JSON.stringify(message.content)));
 
 describe("fetchContextWithPrompt with a thread summary", () => {
+    it("reads the summary in the space the run started in, the one `setRunOrganizationId` left on its context", async () => {
+        expect.assertions(2);
+
+        const { runQuery } = await contextFor("A summary", { organizationId: "org-x" });
+
+        expect(runQuery).toHaveBeenCalledWith(internal.agent.thread_summaries.getThreadSummaryForContext, {
+            organizationId: "org-x",
+            promptMessageId: "m3",
+            threadId: "thread-1",
+        });
+
+        const personal = await contextFor("A summary", { organizationId: null });
+
+        expect(personal.runQuery).toHaveBeenCalledWith(internal.agent.thread_summaries.getThreadSummaryForContext, {
+            promptMessageId: "m3",
+            threadId: "thread-1",
+        });
+    });
+
     it("hands the summary over as reference notes for the system prompt, and leaves the messages as they were", async () => {
         expect.assertions(5);
 

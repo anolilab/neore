@@ -18,6 +18,7 @@ import { vAgentRef } from "./agent/agent-switch-validators";
 import { shareCardTriggers } from "./agent/share-card-triggers";
 import { threadSearchMessageTriggers, threadSearchTriggers } from "./agent/thread-search-triggers";
 import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoalVerdict, vPinnedGoal } from "./chat/goals/validators";
+import { groupSkillIndexTriggers } from "./chat/group/skill-index";
 import { vGroupChat } from "./chat/group/validators";
 import { runStreamingAgentFields } from "./chat/lib/streaming-run-args";
 import { vToolRunConfig } from "./chat/lib/tool-run-config";
@@ -50,6 +51,7 @@ import { vNotTypedMarks } from "./lib/not-typed-text-validator";
 import { vMemoryEvidence } from "./memory/evidence";
 import { vCapabilityReport } from "./lib/capability-report";
 import { notificationInputFields } from "./notifications/validators";
+import { vPluginInstallStatus, vPluginItemKind, vPluginItemState } from "./plugins/validators";
 import {
     vCachedRequest,
     vDraftComment,
@@ -204,6 +206,15 @@ export const schema = defineSchema({
         // arrives, so the fallback summary of a fork that did not fork lands before the first prompt. Cleared by that open.
         awaitingForkResult: v.optional(v.boolean()),
         capabilities: v.optional(vCapabilityReport),
+        // The account guidance the agent holds (`acp/lib/host-context-send.ts`): a stamp and a digest, never text. `contextDigest` is the SHA-256 of
+        // what the agent was last handed and is set only at the first agent event of a turn that carried it (`ingest.ts`), never at `turn_start`,
+        // so a send that failed before the agent saw it records nothing. `contextStamp` is what the set was read under, `contextSentAt` when it
+        // was handed over, `contextCheckedAt` when the stamp was last confirmed, also by a compose that found nothing new to send.
+        // Unset on a new session. Left out of the export, as `availableCommands` is.
+        contextCheckedAt: v.optional(v.number()),
+        contextDigest: v.optional(v.string()),
+        contextSentAt: v.optional(v.number()),
+        contextStamp: v.optional(v.string()),
         createdAt: v.number(),
         deviceId: v.id("devices"),
         folderId: v.string(),
@@ -228,6 +239,9 @@ export const schema = defineSchema({
         nativeSessionId: v.optional(v.string()),
         // How the agent answered the last change of one of its options made from the app (`acp_set_config`). Unset until one was made.
         optionResult: v.optional(vAcpOptionResult),
+        // The session was opened from an agent session saved earlier or forked from one (`acp_start` with a saved or forked id): the
+        // computer cannot know what that context holds, so it allows the session's requests only in its own window. Unset: a fresh one.
+        restored: v.optional(v.boolean()),
         status: vAcpSessionStatus,
         // The untrusted content the agent was handed when it took over (`agent/thread-summary-taint.ts`), signed onto every
         // prompt it is sent. Unset: it was handed none.
@@ -935,6 +949,9 @@ export const schema = defineSchema({
         error: v.optional(v.string()),
         exitCode: v.optional(v.number()),
         input: v.string(),
+        // A send that carries the account's guidance: the computer's `manifestIssuedAt` when it was queued. A refusal that says the computer
+        // switched sharing off clears the switch only while the row still holds this value, so an opt-in renewed since is left alone.
+        manifestIssuedAt: v.optional(v.number()),
         output: v.optional(v.string()),
         // Where a `claimed` call is on the device, from its SIGNED progress
         // reports (`reportDeviceCallProgress`): the approval window shows it,
@@ -1014,6 +1031,9 @@ export const schema = defineSchema({
         alertPending: v.optional(v.boolean()),
         // The desktop app's version, as the page relayed it beside the last manifest. Unsigned and display-only.
         appVersion: v.optional(v.string()),
+        // The computer's own switch for sharing account guidance with its agents, from the signed manifest (`acpContext`);
+        // unset until a build that reports it has sent one. Read through `isContextCapable`, never on its own.
+        contextPush: v.optional(v.boolean()),
         createdAt: v.number(),
         encryptedSecret: v.optional(v.string()),
         // The wire protocol the computer's signed manifest reported (`MIN_DEVICE_PROTOCOL`); unset until a build that reports it has sent one.
@@ -1372,6 +1392,38 @@ export const schema = defineSchema({
         .index("by_user_and_status", ["userId", "status"])
         .index("by_dataset_and_createdAt", ["datasetId", "createdAt"]),
 
+    // One queued Events webhook delivery (`public-api/event-webhook-deliveries.ts`): a matched log position (`kind` "event") or a
+    // gap ("gap"). `status` is "pending", "delivered" or "abandoned"; `webhookId` is stable across its attempts.
+    eventWebhookDeliveries: defineTable({
+        attempts: v.number(),
+        createdAt: v.number(),
+        eventId: v.string(),
+        firstAttemptAt: v.number(),
+        // The attempt in flight: a claim is refused until it lapses. Optional, so rows written before it read as none in flight.
+        inFlightUntil: v.optional(v.number()),
+        keyHash: v.string(),
+        kind: v.string(),
+        lastError: v.string(),
+        leaseUntil: v.number(),
+        name: v.string(),
+        nextAttemptAt: v.number(),
+        seq: v.number(),
+        status: v.string(),
+        // The lifetime of the subscription that queued the row (`subscriptionLifetime` there). A row whose lifetime no live
+        // subscription holds is an orphan: it is never claimed and is drained (`dispatchOn`).
+        subscriptionLifetime: v.string(),
+        timestamp: v.number(),
+        updatedAt: v.number(),
+        userId: v.string(),
+        webhookId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_status_nextAttemptAt", ["status", "nextAttemptAt"])
+        // Settled rows by when they settled, for the retention purge.
+        .index("by_status_updatedAt", ["status", "updatedAt"])
+        .index("by_userId_keyHash", ["userId", "keyHash"])
+        .index("by_userId_keyHash_lifetime_status_seq", ["userId", "keyHash", "subscriptionLifetime", "status", "seq"]),
+
     // The owner's approved callback hosts for Events webhooks (`auth/event-webhook-hosts.ts`). Written only from the owner's session.
     eventWebhookHosts: defineTable({
         createdAt: v.number(),
@@ -1394,6 +1446,10 @@ export const schema = defineSchema({
         principal: v.string(),
         scanSeq: v.number(),
         secretCiphertext: v.string(),
+        // A fresh random id for each lifetime of the subscription: set when a subscribe creates the row or renews an expired one, and
+        // kept by a refresh of a live one. Its queued deliveries carry it, so a re-subscribe under the same key never claims the old ones.
+        // Optional for the same reason: every subscribe that writes the row sets it, and the sweep neither scans nor sends a row that has none.
+        subscriptionLifetime: v.optional(v.string()),
         updatedAt: v.number(),
         url: v.string(),
         userId: v.string(),
@@ -1401,6 +1457,17 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId_keyHash", ["userId", "keyHash"])
         .index("by_expiresAt", ["expiresAt"]),
+
+    // The verification handshake's cache (SEP-3415): one row per (principal, callback URL), valid until `verifiedUntil`.
+    eventWebhookVerifications: defineTable({
+        createdAt: v.number(),
+        principal: v.string(),
+        url: v.string(),
+        userId: v.string(),
+        verifiedUntil: v.number(),
+    })
+        .shardBy("userId")
+        .index("by_userId_principal_url", ["userId", "principal", "url"]),
 
     /**
      * What a user sent through "Send feedback": a kind, their text, up to
@@ -1593,6 +1660,27 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_user_and_status", ["userId", "status"]),
+
+    // One per user: the backfill's position over the owner's threads, and `completedAt` once every thread is indexed
+    // (`chat/group/skill-index-backfill.ts`). Unset, readers scan as before.
+    groupChatSkillIndex: defineTable({
+        completedAt: v.optional(v.number()),
+        cursor: v.optional(v.string()),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_userId", ["userId"]),
+
+    // One row per (group chat, skill it names), kept by the `threads` triggers (`chat/group/skill-index.ts`): which of an owner's
+    // group chats use a skill, without scanning their chats. Read only when the owner's `groupChatSkillIndex` row is complete.
+    groupChatSkills: defineTable({
+        skillId: v.string(),
+        threadId: v.string(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_user_and_skill", ["userId", "skillId"])
+        .index("by_thread", ["threadId"]),
 
     /**
      * Claim-once rows (`lib/claim-once.ts`): one per messenger event, trigger
@@ -2516,6 +2604,10 @@ export const schema = defineSchema({
         beatAt: v.optional(v.number()),
         // The turn's prompt carried a handoff; `turn_start` is the proof the agent received it (`acpSessions.handoffSentAt`).
         carriesHandoff: v.optional(v.boolean()),
+        // The turn's prompt carried account guidance for the agent: its digest and the stamp it was read under. The session records both at the
+        // turn's first agent event (`ingest.ts`), the proof the agent received it; a turn that ends before that records nothing.
+        contextDigest: v.optional(v.string()),
+        contextStamp: v.optional(v.string()),
         // The steps whose pause "Retry now" cut short (`retryPausedRunsNow`): the provider's limit may not have lifted, so
         // such a step may pause once more. It still counts toward the cap on pauses.
         earlySteps: v.optional(v.array(v.string())),
@@ -2596,6 +2688,11 @@ export const schema = defineSchema({
         // Which run holds this stream: absent for the first claim, one more for each resume claim (`claimRunResume`). A run
         // carries its number on every write that matters and is refused once a newer run holds the stream (`run-epoch.ts`).
         runEpoch: v.optional(v.number()),
+        // Set when the run ended as a failure, though its last chunk closed the stream as `done` (`addChunk`): a stop by id reads it.
+        runFailed: v.optional(v.literal(true)),
+        // The thread's `runSeq` this run took when it started (`agent/table-writes.ts#takeThreadRunSeq`): a higher one on the thread
+        // means a newer run or edit replaced it, which a stop by id reads.
+        runSeq: v.optional(v.number()),
         status: v.string(),
         // Messages the run's user sent into it while it streams (`chat/steering.ts`).
         // `queued` until the run takes them at a step boundary; a delivered entry
@@ -2674,6 +2771,56 @@ export const schema = defineSchema({
     playgroundApiKeys: defineTable({
         name: v.optional(v.string()),
     }).index("name", ["name"]),
+
+    // A plugin install and the children it created. Global: install state must be readable without a user's shard.
+    pluginInstalls: defineTable({
+        contentHash: v.string(),
+        generation: v.number(),
+        installedAt: v.number(),
+        leaseUntil: v.optional(v.number()),
+        // Set while some child holds content that is not the installed version's (an update skipped or kept a child, or stopped after
+        // rewriting some). Export refuses such an install as a plugin file; a later complete update clears it.
+        partial: v.optional(v.boolean()),
+        pluginSlug: v.string(),
+        status: vPluginInstallStatus,
+        targetVersion: v.optional(v.string()),
+        updatedAt: v.number(),
+        userId: v.string(),
+        version: v.string(),
+    })
+        .global()
+        .index("by_user_and_slug", ["userId", "pluginSlug"]),
+
+    // One row per person and plugin, held for as long as the install row exists: its unique index is what refuses a second install of
+    // a plugin. A table of its own because a unique index cannot be added to the existing `pluginInstalls` table (`lunora prepare`
+    // blocks it, and a migration never reaches a `.global()` table).
+    pluginInstallSlots: defineTable({
+        createdAt: v.number(),
+        // Set once the install row exists; a slot without one is a create that stopped between its two inserts.
+        installId: v.optional(v.string()),
+        pluginSlug: v.string(),
+        userId: v.string(),
+    })
+        .global()
+        .index("by_install", ["installId"])
+        .index("by_user_and_plugin_slug", ["userId", "pluginSlug"], { unique: true }),
+
+    pluginItems: defineTable({
+        contentHash: v.string(),
+        createdAt: v.number(),
+        entryKey: v.string(),
+        installId: v.string(),
+        itemId: v.optional(v.string()),
+        kind: vPluginItemKind,
+        pendingHash: v.optional(v.string()),
+        /** The id a skill link held before repair found its skill gone: a group naming it is pointed at the new `itemId`. "" once done. */
+        replacedItemId: v.optional(v.string()),
+        state: vPluginItemState,
+        userId: v.string(),
+    })
+        .global()
+        .index("by_install", ["installId"])
+        .index("by_user", ["userId"]),
 
     presentations: defineTable({
         createdAt: v.number(),
@@ -3092,6 +3239,8 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_user_and_repository_number", ["userId", "repository", "number"])
         .index("by_user_and_repository_number_threadId", ["userId", "repository", "number", "threadId"])
+        // Search by a bare pull request number (`pr-threads.ts#threadsLinkedToReference`), whatever the repository.
+        .index("by_user_and_number", ["userId", "number"])
         .index("by_user_and_threadId", ["userId", "threadId"])
         // The links of a thread that hold a wake lease (`source-control/pr-watch-wake-lease.ts`): read by lease time, so the check is bounded by
         // the live leases and not by how many links the thread has.
@@ -3459,6 +3608,7 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_skill_version", ["skillId", "version"])
+        .index("by_user", ["userId"])
         .relations((r) => {
             return {
                 skill: r.one("skills", { field: "skillId" }),
@@ -3506,9 +3656,16 @@ export const schema = defineSchema({
         instructions: v.string(),
         name: v.string(),
         organizationId: v.optional(v.string()),
+        pluginInstallId: v.optional(v.string()),
+        pluginMarker: v.optional(v.string()),
+        // Set while a plugin update holds the skill aside (its slug moved, not counted toward the free limit) until its removal or restore.
+        pluginSetAsideAt: v.optional(v.number()),
+        // The slug the skill held before it was set aside; it goes back when that slug is still free.
+        pluginSetAsideSlug: v.optional(v.string()),
         slug: v.string(),
         source: v.union(
             v.object({ type: v.literal("editor") }),
+            v.object({ type: v.literal("plugin"), version: v.string() }),
             v.object({ commitSha: v.optional(v.string()), path: v.optional(v.string()), repoUrl: v.string(), type: v.literal("github") }),
             v.object({ originalSkillId: v.string(), type: v.literal("official") }),
             v.object({ filename: v.string(), type: v.literal("upload"), uploadedAt: v.number() }),
@@ -3529,6 +3686,8 @@ export const schema = defineSchema({
         .index("by_organization", ["organizationId"])
         .index("by_category", ["category"])
         .index("by_visibility", ["visibility"])
+        .index("by_plugin_install", ["pluginInstallId"])
+        .index("by_plugin_marker", ["pluginMarker"])
         .searchIndex("search_skills_name", { field: "name", filterFields: ["userId"] })
         .searchIndex("search_skills_description", { field: "description", filterFields: ["userId"] })
         .relations((r) => {
@@ -4295,12 +4454,18 @@ export const schema = defineSchema({
         pinnedAt: v.optional(v.number()),
         // The goal every following message in this chat runs with, until it is cleared (`chat/goals/functions.ts`).
         pinnedGoal: v.optional(vPinnedGoal),
+        // A plugin install's child. Written only by internal wrappers.
+        pluginInstallId: v.optional(v.string()),
+        pluginMarker: v.optional(v.string()),
         projectId: v.optional(v.id("projects")),
         publicAccessToken: v.optional(v.string()),
         reasoningEffort: v.optional(v.number()),
         // Where this thread's turns run (`acp/lib/host-thread.ts`): "host" = a coding agent on a paired
         // device. Unset = the cloud. Set at creation, never changed.
         runner: v.optional(v.literal("host")),
+        // Moves up by one each time a run or an edit starts in the thread (`agent/table-writes.ts#takeThreadRunSeq`). It outlives the
+        // streams it was handed to, so a stop by id can tell a replaced run after its replacement has been purged.
+        runSeq: v.optional(v.number()),
         // The sync's claim on embedding this thread's texts (`thread-search.ts`): one job at a time, and it expires.
         searchClaim: v.optional(
             v.object({
@@ -4363,6 +4528,8 @@ export const schema = defineSchema({
         .index("by_user_and_order", ["userId", "order"])
         // Home's "recent threads" and the Daily Brief's "threads touched since".
         .index("by_user_and_updatedAt", ["userId", "updatedAt"])
+        .index("by_plugin_install", ["pluginInstallId"])
+        .index("by_plugin_marker", ["pluginMarker"])
         .index("by_user_and_organization_and_updatedAt", ["userId", "organizationId", "updatedAt"])
         // The chats that name an organization share (`agent/org-share-jobs.ts#sweepOrgSharedFields`): the sweep finds a field its row has left.
         .index("by_user_and_orgSharedWith", ["userId", "orgSharedWith"])
@@ -4371,7 +4538,7 @@ export const schema = defineSchema({
         .searchIndex("title", { field: "title", filterFields: ["userId"] })
         .searchIndex("summary", { field: "summary", filterFields: ["userId"] })
         .triggers((t) => {
-            return { ...threadSearchTriggers(t), ...shareCardTriggers(t) };
+            return { ...threadSearchTriggers(t), ...groupSkillIndexTriggers(t), ...shareCardTriggers(t) };
         })
         .relations((r) => {
             return {
@@ -4604,6 +4771,8 @@ export const schema = defineSchema({
         nextTriggerAt: v.optional(v.number()),
         organizationId: v.optional(v.string()),
         payloadTemplate: v.optional(v.string()),
+        pluginInstallId: v.optional(v.string()),
+        pluginMarker: v.optional(v.string()),
         // Scheduled routines: look at these sources first and run the agent only when something changed (`triggers/precheck.ts`). Absent = off.
         precheck: v.optional(vPrecheck),
         // Where the check last looked, per source, and the run that holds the cursors. Never sent to a client.
@@ -4646,7 +4815,9 @@ export const schema = defineSchema({
         .index("by_userId_checksFirst_enabled", ["userId", "checksFirst", "enabled"])
         .index("by_type_enabled_nextTriggerAt", ["type", "enabled", "nextTriggerAt"])
         // Finds every routine announcing to one connection when it is unpaired or deleted (`triggers/delivery.ts`).
-        .index("by_deliverTo", ["deliverTo"]),
+        .index("by_deliverTo", ["deliverTo"])
+        .index("by_plugin_install", ["pluginInstallId"])
+        .index("by_plugin_marker", ["pluginMarker"]),
 
     twoFactor: defineTable({
         backupCodes: v.string(),

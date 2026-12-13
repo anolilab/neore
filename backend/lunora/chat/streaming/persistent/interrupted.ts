@@ -248,6 +248,8 @@ const vVerdict = v.union(
         kind: v.literal("finished"),
         labels: v.optional(v.record(v.string(), v.object({ serverName: v.string(), toolName: v.string() }))),
         messageId: v.string(),
+        /** The organization the run started in, for the settings the recovery reads (`policyOrganizationOf`). */
+        organizationId: v.optional(v.string()),
         origin: v.optional(v.union(v.literal("lead"), v.literal("outside_agent"))),
         replyRowIds: v.array(v.string()),
         skill: v.optional(v.object({ id: v.optional(v.string()), name: v.string() })),
@@ -401,6 +403,7 @@ export const inspectRun = internalMutation
                 kind: "finished" as const,
                 ...(stream.toolLabels && { labels: stream.toolLabels }),
                 messageId: stream.messageId,
+                ...(stream.runArgs.organizationId && { organizationId: stream.runArgs.organizationId }),
                 ...(stream.runArgs.origin && { origin: stream.runArgs.origin }),
                 replyRowIds: pausedRun.replyRowIds,
                 ...(pausedRun.skill && { skill: pausedRun.skill }),

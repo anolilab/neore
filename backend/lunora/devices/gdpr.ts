@@ -7,14 +7,23 @@
  */
 import { v } from "lunorash/server";
 
+import type { Doc } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { deleteShardRoute } from "../lib/shard-routes";
 import { MAX_DEVICES_PER_USER } from "./lib/constants";
+import { inputWithoutContext } from "./lib/state";
 
 const BATCH = 200;
 
 /** Calls are pruned after 30 days (`sweepDeviceCalls`); this bounds the read anyway. */
 const EXPORT_CALLS_MAX = 5000;
+
+/**
+ * A guidance-bearing send waits with up to 96 KiB of the account's own skills and rule files, composed for one turn and
+ * cleared when the call ends. Those are exported where they live, so the call keeps its prompt and ids and leaves the copy out:
+ * a few queued sends must not push the one step that carries the export past its size limit.
+ */
+const exportedInput = (call: Pick<Doc<"deviceCalls">, "input" | "toolName">): string => inputWithoutContext(call) ?? "";
 
 export const collectDevicesForExport = internalQuery
     .input({ userId: v.string() })
@@ -27,13 +36,29 @@ export const collectDevicesForExport = internalQuery
 
         return {
             // The secret is a credential for that install, not data about the user.
-            calls: calls.page.map(({ completedAt, createdAt, decision, deviceName, error, exitCode, input, output, status, taintedBy, threadId, toolName }) => {
-                return { completedAt, createdAt, decision, deviceName, error, exitCode, input, output, status, taintedBy, threadId, toolName };
+            calls: calls.page.map((call) => {
+                const { completedAt, createdAt, decision, deviceName, error, exitCode, output, status, taintedBy, threadId, toolName } = call;
+
+                return {
+                    completedAt,
+                    createdAt,
+                    decision,
+                    deviceName,
+                    error,
+                    exitCode,
+                    input: exportedInput(call),
+                    output,
+                    status,
+                    taintedBy,
+                    threadId,
+                    toolName,
+                };
             }),
-            devices: devices.page.map(({ acpOffers, appVersion, createdAt, lastSeenAt, manifest, name, platform, projectIds, transport }) => {
+            devices: devices.page.map(({ acpOffers, appVersion, contextPush, createdAt, lastSeenAt, manifest, name, platform, projectIds, transport }) => {
                 return {
                     acpOffers,
                     appVersion,
+                    contextPush,
                     createdAt,
                     lastSeenAt,
                     name,

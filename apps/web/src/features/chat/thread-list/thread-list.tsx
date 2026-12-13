@@ -128,6 +128,7 @@ const ThreadList: FC = () => {
         crpc.chat.functions.searchThreads.queryOptions(
             askedQuery !== "" && searchType === "threads" && !isSharedView
                 ? {
+                      includeLinkedPullRequests: true,
                       organizationId,
                       paginationOpts: THREAD_LIST_PAGINATION_OPTS,
                       searchQuery: askedQuery,

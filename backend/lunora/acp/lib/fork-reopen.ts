@@ -3,9 +3,8 @@ import type { MutationCtx } from "../../_generated/server";
 import { isTeamMember } from "../../auth/lib/team-helpers";
 import { isDeviceInScope } from "../../devices/lib/scope";
 import { isDeviceOnline } from "../../devices/lib/state";
-import { patchRow } from "../../lib/patch";
 import { writableProject } from "../../projects/functions";
-import { settleForkFallback } from "./fork-fallback";
+import { forkFallbackTaint, planForkFallback, settleForkFallback } from "./fork-fallback";
 import { forkDeviceOf, forkDeviceUsable } from "./sessions";
 import { offerOf, webSessionId } from "./start";
 import { openHostSession } from "./start-session";
@@ -16,7 +15,8 @@ type Refusal = "busy" | "not_allowed" | "offline" | "outdated" | "session_ended"
  * A fork whose `acp_start` was refused or expired before its agent opened ended with its session still waiting on the agent's report
  * (`endStartingSession`): it holds none of the source's conversation, and its chat is as fresh as a fork that fell back. A message sent to
  * it opens a new, fresh session in the same chat, as a switch of agent does (`switch.ts#startOn`), and the copied history goes with the
- * first prompt as it does for any fork that fell back (`settleForkFallback`: divider, handoff, taint).
+ * first prompt as it does for any fork that fell back (`settleForkFallback`: divider, handoff, taint). The taint is known before the start is
+ * signed (`planForkFallback`), so the row and the signed `acp_start` carry it from the first moment.
  *
  * Everything a start refuses on is judged first and writes nothing: the computer and the (agent, folder) pair it still offers, its project
  * scope, the project's writability, the team, a chat being deleted. The organization cap, the lock and the trash are the caller's, ahead of
@@ -63,7 +63,10 @@ export const reopenFailedFork = async (
         return { outcome: "session_starting" };
     }
 
-    const call = await openHostSession(ctx, { device, hostSessionId, offer, taintedBy: session.taintedBy, threadId: thread._id, userId }, now);
+    // Read only, and before the start is signed: the new session is warned about what the copied history carries as the old one now is, and the
+    // computer marks it from this start, so a prompt typed there before any send is judged by it. The writes wait for the start to be accepted.
+    const plan = await planForkFallback(ctx, session);
+    const call = await openHostSession(ctx, { device, hostSessionId, offer, taintedBy: forkFallbackTaint(session, plan), threadId: thread._id, userId }, now);
 
     if ("error" in call) {
         // The refusal leaves the row `openHostSession` wrote: taken back, or the newest session would be one with no mark to reopen from.
@@ -73,23 +76,20 @@ export const reopenFailedFork = async (
             await ctx.db.delete("acpSessions", opened._id);
         }
 
-        const outcomes = { busy: "busy", ineligible: "session_ended", input_too_large: "session_ended", offline: "offline", outdated: "outdated" } as const;
+        const outcomes = {
+            busy: "busy",
+            // A start names no context, so this cannot come back; an agent that cannot be reopened is an ended session.
+            context_unsupported: "session_ended",
+            ineligible: "session_ended",
+            input_too_large: "session_ended",
+            offline: "offline",
+            outdated: "outdated",
+        } as const;
 
         return { outcome: outcomes[call.error] };
     }
 
-    await settleForkFallback(ctx, session, now);
+    await settleForkFallback(ctx, session, now, plan);
 
-    // The new session is warned about as the old one now is: what the source carried, and the handoff the copied history gives it.
-    const settled = await ctx.db.acpSessions.findFirst({ where: { _id: session._id } });
-    const opened = await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } });
-
-    if (opened && settled?.taintedBy !== undefined) {
-        await patchRow(ctx.db, "acpSessions", opened, { taintedBy: settled.taintedBy });
-
-        // Read again: the first turn is signed with the row as it stands, taint included.
-        return { session: await ctx.db.acpSessions.findFirst({ where: { _id: opened._id } }) };
-    }
-
-    return { session: opened };
+    return { session: await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } }) };
 };

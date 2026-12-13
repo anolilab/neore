@@ -65,6 +65,8 @@ export const vDeviceView = v.object({
     acpOffers: v.optional(v.array(vAcpOffer)),
     /** The desktop app version last reported with the manifest; unset when never reported. */
     appVersion: v.optional(v.string()),
+    /** The computer's own switch for sharing account guidance with its agents, as its signed manifest reported it; unset when never reported. */
+    contextPush: v.optional(v.boolean()),
     createdAt: v.number(),
     lastSeenAt: v.optional(v.number()),
     name: v.string(),

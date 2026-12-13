@@ -70,6 +70,7 @@ const searchPastChatsTool = createTool<{ limit?: number; query: string }, PastCh
         const search = context.runQuery(internal.chat.past_chats.searchPastChats, {
             limit,
             now: Date.now(),
+            ...(context.organizationId && { organizationId: context.organizationId }),
             query,
             threadId: context.threadId as Id<"threads">,
             userId: context.userId,

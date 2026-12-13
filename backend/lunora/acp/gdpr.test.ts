@@ -490,6 +490,34 @@ describe("the export of coding-agent sessions and events", () => {
     });
 });
 
+describe("the guidance a session was handed", () => {
+    it("is left out of the export, as the agent's command list is, and goes with the session on erasure", async () => {
+        const device = await insertDevice(A);
+        const threadId = await insertSession(A, device, 0);
+
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db.acpSessions.findFirst({ where: { threadId } });
+
+            await ctx.db.patch("acpSessions", row._id, { contextCheckedAt: 1, contextDigest: "digest", contextSentAt: 1, contextStamp: "stamp" });
+        });
+
+        const page = await collectPage(A);
+        const exported = page.sessions.find((session) => session.threadId === threadId);
+
+        expect(exported).toBeDefined();
+
+        for (const field of ["contextCheckedAt", "contextDigest", "contextSentAt", "contextStamp"]) {
+            expect(exported).not.toHaveProperty(field);
+        }
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(deleteUserAcpSessions, { userId: A }));
+
+        const remaining = (await harness.run(async (ctx: any) => await ctx.db.acpSessions.findMany({ where: { userId: A } }))) as { page: unknown[] };
+
+        expect(remaining.page).toHaveLength(0);
+    });
+});
+
 describe("erasing a user's coding-agent data", () => {
     it("removes their host streams, every event chunk and their sessions, and no one else's", async () => {
         const device = await insertDevice(A);

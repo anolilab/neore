@@ -3,6 +3,7 @@
  * enforces its own copies of the size caps; the backend re-applies them and
  * never trusts the device's own count.
  */
+import { HOST_CONTEXT_MAX_BYTES } from "../../acp/lib/constants";
 
 /** A device is online while its last heartbeat is younger than this (the page beats every 30 s). */
 export const DEVICE_ONLINE_WINDOW_MS = 75_000;
@@ -25,9 +26,11 @@ export const MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE = 3;
  * answers nor wait behind them. One at a time per computer.
  */
 export const MAX_OPEN_ACP_CLONES_PER_DEVICE = 1;
+/** `acp_commit` runs hooks and a push, so like a clone it can hold its slot for minutes: its own budget, one at a time per computer. */
+export const MAX_OPEN_ACP_COMMITS_PER_DEVICE = 1;
 
 /** The coding-agent call kinds, and the only names `isAcpTool` takes for one. A device cannot advertise any of them as a tool. */
-export const ACP_TOOLS: ReadonlyArray<string> = ["acp_start", "acp_send", "acp_cancel", "acp_permission_answer", "acp_set_config", "acp_clone"];
+export const ACP_TOOLS: ReadonlyArray<string> = ["acp_start", "acp_send", "acp_cancel", "acp_permission_answer", "acp_set_config", "acp_clone", "acp_commit"];
 
 export const GLOBAL_INSTRUCTIONS_LIST_TOOL = "instructions_list";
 export const GLOBAL_INSTRUCTIONS_READ_TOOL = "instructions_read";
@@ -42,7 +45,7 @@ export const isGlobalInstructionsTool = (toolName: string): boolean => toolName 
  * A claimed `acp_*` call is a lease: not completed within this, it goes back to `pending` and can be claimed
  * again until its deadline (acp-agent-host.md §4.1). The desktop writes its receipt within a second or two
  * of the claim, so this covers a relay or main process that died in between. An `acp_clone` answers when git ends, so its first window's
- * result is still taken after the lease lapsed, until another window claims it (`completeDeviceCall`). A guess, not a measurement: the latency it should be set from is the S4 throttling
+ * result is still taken after the lease lapsed, until another window claims it (`completeDeviceCall`); so is an `acp_commit`'s. A guess, not a measurement: the latency it should be set from is the S4 throttling
  * record (`acp-s4-throttling.md`).
  */
 export const ACP_CLAIM_LEASE_MS = 30_000;
@@ -68,6 +71,13 @@ export const MAX_DEVICE_OUTPUT_BYTES = 64 * 1024;
 /** A call's JSON input. */
 export const MAX_DEVICE_INPUT_BYTES = 32 * 1024;
 
+/**
+ * The whole JSON input of an `acp_send` that carries a `context` (the account's guidance for the agent): the person's
+ * prompt and handoff keep the base cap's room, the context adds its own. Any other call and a send without a context stay at
+ * {@link MAX_DEVICE_INPUT_BYTES}; a send with a context to a computer that cannot take one is refused outright.
+ */
+export const MAX_ACP_SEND_INPUT_BYTES = MAX_DEVICE_INPUT_BYTES + HOST_CONTEXT_MAX_BYTES;
+
 /** Manifest caps. */
 export const MAX_MANIFEST_TOOLS = 64;
 export const MAX_MANIFEST_DESCRIPTION_CHARS = 2000;
@@ -81,6 +91,20 @@ export const MAX_MANIFEST_BYTES = 256 * 1024;
  * `constants.test.ts` pins it at or below the Rust constant.
  */
 export const MIN_DEVICE_PROTOCOL = 3;
+
+/**
+ * The first protocol whose `acp_send` takes a `context`. Unlike {@link MIN_DEVICE_PROTOCOL}, a manifest that reports none is
+ * NOT capable: an older build accepts the call and drops the unknown key silently. `constants.test.ts` pins it at or below the
+ * Rust constant.
+ */
+export const MIN_CONTEXT_PROTOCOL = 4;
+
+/**
+ * The first protocol that knows `acp_commit`. An older build refuses an unknown `acp_*` name without signing a result, so the call
+ * would run to its deadline: a manifest that reports none is NOT capable (as for {@link MIN_CONTEXT_PROTOCOL}). `constants.test.ts`
+ * pins it at or below the Rust constant.
+ */
+export const MIN_COMMIT_PROTOCOL = 5;
 
 /** A signed manifest or result older (or further ahead) than this is refused. */
 export const DEVICE_SIGNATURE_WINDOW_MS = 10 * 60_000;

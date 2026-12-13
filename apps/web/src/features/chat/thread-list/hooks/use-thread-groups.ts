@@ -173,14 +173,23 @@ const useThreadGroups = (
         const threadOrdersArray = threadOrders || [];
         const threadOrderMap = new Map<string, number>(threadOrdersArray.map((order: any) => [order._id, order.order]));
 
+        // A search hit linked to the pull request the query names is a row of its own, even a branch or side chat whose parent
+        // the search did not find; it is not listed again under a parent that it did.
+        const linkedRootIds = new Set<string>(
+            isSearching ? threadsToUse.filter((thread: any) => thread.linkedPullRequest).map((thread: any) => thread._id) : [],
+        );
+
         // Find root threads (threads without parent relationships; a side chat is a child, so it is never one)
-        const rootThreads = threadsToUse.filter((thread: any) => !relationshipMap.has(thread._id));
+        const rootThreads = threadsToUse.filter((thread: any) => !relationshipMap.has(thread._id) || linkedRootIds.has(thread._id));
 
         // Build temporary root threads
         const temporaryRootThreads = temporaryThreadsPage.filter((thread: any) => !relationshipMap.has(thread._id));
 
         return {
             childrenMap,
+            // The linked hits shown as rows that are branches or side chats: not roots for root-only controls (snooze, idle).
+            linkedChildIds: new Set<string>([...linkedRootIds].filter((threadId) => relationshipMap.has(threadId))),
+            linkedRootIds,
             pinnedThreadsSet,
             relationshipMap,
             rootThreads,
@@ -206,7 +215,7 @@ const useThreadGroups = (
             return null;
         }
 
-        const { childrenMap, pinnedThreadsSet, rootThreads, temporaryRootThreads, threadMap, threadOrderMap } = lookupMaps;
+        const { childrenMap, linkedChildIds, linkedRootIds, pinnedThreadsSet, rootThreads, temporaryRootThreads, threadMap, threadOrderMap } = lookupMaps;
         const userTags = compositeData?.tags;
         // Absent from the stored placeholder copy and from search results: those rows simply show no people.
         const participantsById = new Map((compositeData?.participants ?? []).map((entry) => [entry.threadId, entry]));
@@ -226,6 +235,7 @@ const useThreadGroups = (
             // Find direct children using pre-built map
             const childRelationships = childrenMap.get(threadId) || [];
             const children = childRelationships
+                .filter((rel: MinimalThreadRelationship) => !linkedRootIds.has(rel.threadId))
                 .map((rel: MinimalThreadRelationship) => {
                     const child = buildHierarchy(rel.threadId, depth + 1);
 
@@ -268,6 +278,8 @@ const useThreadGroups = (
                 lastReplyAt: thread.lastReplyAt,
                 lastUserMessageAt: thread.lastUserMessageAt,
                 lastViewedAt: thread.lastViewedAt,
+                ...(linkedChildIds.has(threadId) && { linkedChild: true }),
+                linkedPullRequest: thread.linkedPullRequest,
                 model: thread.model,
                 order: threadOrderMap.get(threadId),
                 participants: participantsById.get(threadId),
@@ -373,6 +385,16 @@ const useThreadGroups = (
     // --- Stage 3: Sort callback for search results (stable reference) ---
     const sortThreadsByPriority = useCallback(
         (a: BranchNode, b: BranchNode): number => {
+            // A thread linked to the pull request the query names comes first, and those keep the order the search gave them:
+            // newest link first (`searchThreads`). The sort is stable, so equal keeps it.
+            if (a.linkedPullRequest !== undefined || b.linkedPullRequest !== undefined) {
+                if (a.linkedPullRequest !== undefined && b.linkedPullRequest !== undefined) {
+                    return 0;
+                }
+
+                return a.linkedPullRequest ? -1 : 1;
+            }
+
             // Message search relevance (only for message search)
             if (searchType === "messages" && messageSearchResults?.page) {
                 const aRelevance = a.relevantMessages?.length || 0;

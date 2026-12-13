@@ -4,6 +4,7 @@ import type { StepResult, StreamTextResult, ToolSet, UIMessage as AIUIMessage } 
 import { streamText as streamTextAi } from "ai";
 
 import { compressContextMessages, getModelContextWindow, isContextExceededError } from "../../chat/lib/auto-continue";
+import { guardMemoryReplay } from "../../chat/lib/memory-replay-guard";
 import { userTextContent } from "../../lib/not-typed-text";
 import { getModelName, getProviderName } from "../shared";
 import type { Agent } from "./index";
@@ -208,7 +209,8 @@ const _doStreamText = async <TOOLS extends ToolSet, OUTPUT extends Output<any, a
             // Compress the messages that were too large
             const modelId = getModelName(args.model);
             const contextWindow = getModelContextWindow(modelId);
-            const compressed = compressContextMessages(args.messages, contextWindow);
+            // A resumed run's guard sees the messages first: compression would copy a memory result it withholds into text.
+            const compressed = compressContextMessages(await guardMemoryReplay(context, args.messages), contextWindow);
 
             // Override the prompt with compressed messages for the retry
             const retryArgs = {

@@ -13,6 +13,9 @@ const prefill = vi.hoisted(() => vi.fn());
 
 const hook = vi.hoisted(() => {
     return {
+        cancel: vi.fn(),
+        cancelFailed: false,
+        cancelling: false,
         reset: vi.fn(),
         start: vi.fn(),
         state: { kind: "idle" } as HostCloneState,
@@ -49,6 +52,9 @@ const open = async () => {
 beforeEach(() => {
     hook.reset.mockClear();
     hook.start.mockClear();
+    hook.cancel.mockClear();
+    hook.cancelFailed = false;
+    hook.cancelling = false;
     prefill.mockClear();
     hook.state = { kind: "idle" };
     // The popover is a drawer below the mobile breakpoint; these tests use the desktop one.
@@ -226,5 +232,59 @@ describe("clone a repository", () => {
         render(<HostClone ended folderLabel="neore" sessionId="session-1" threadId="thread-1" />);
 
         expect(screen.queryByRole("button", { name: "Clone a repository" })).toBeNull();
+    });
+});
+
+describe("cancel a running clone", () => {
+    it("offers Cancel the clone while the clone runs, and asks to stop it when pressed", async () => {
+        hook.state = { callId: "call-1", kind: "running" };
+        render(<HostClone ended={false} folderLabel="neore" sessionId="session-1" threadId="thread-1" />);
+
+        const user = await open();
+
+        await user.click(screen.getByRole("button", { name: "Cancel the clone" }));
+
+        expect(hook.cancel).toHaveBeenCalledTimes(1);
+    });
+
+    it("offers no cancel before the backend has the call, or when the clone is not running", async () => {
+        const states: HostCloneState[] = [{ kind: "idle" }, { kind: "sending" }, { kind: "done" }, { kind: "failed" }, { kind: "unknown" }];
+
+        for (const state of states) {
+            hook.state = state;
+
+            const { unmount } = render(<HostClone ended={false} folderLabel="neore" sessionId="session-1" threadId="thread-1" />);
+
+            await open();
+
+            expect(screen.queryByRole("button", { name: "Cancel the clone" })).toBeNull();
+            unmount();
+        }
+    });
+
+    it("turns the button off and says the computer is being asked once a cancel is on its way", async () => {
+        hook.state = { callId: "call-1", kind: "running" };
+        hook.cancelling = true;
+        render(<HostClone ended={false} folderLabel="neore" sessionId="session-1" threadId="thread-1" />);
+
+        await open();
+
+        const button = screen.getByRole("button", { name: "Cancel the clone" }) as HTMLButtonElement;
+
+        // Not natively disabled: focus stays on it for a keyboard user, and a press while it is on its way does nothing (the hook ignores it).
+        expect(button.getAttribute("aria-disabled")).toBe("true");
+        expect(button.disabled).toBe(false);
+        expect(screen.getByRole("status").textContent).toContain("Asking your computer to stop the clone");
+    });
+
+    it("says the cancel could not be sent, and keeps the button for another try", async () => {
+        hook.state = { callId: "call-1", kind: "running" };
+        hook.cancelFailed = true;
+        render(<HostClone ended={false} folderLabel="neore" sessionId="session-1" threadId="thread-1" />);
+
+        await open();
+
+        expect(screen.getByRole("status").textContent).toContain("The cancel could not be sent. The clone is still running.");
+        expect(screen.getByRole("button", { name: "Cancel the clone" }).hasAttribute("aria-disabled")).toBe(false);
     });
 });

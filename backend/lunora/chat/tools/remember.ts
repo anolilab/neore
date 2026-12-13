@@ -92,6 +92,7 @@ const rememberTool = createTool<Record<string, never>, RememberResult, ToolConte
 
         try {
             return await context.runAction(internal.memory.remember.rememberFact, {
+                ...(context.organizationId && { organizationId: context.organizationId }),
                 promptMessageId,
                 replyKey: context.replyKey,
                 threadId: context.threadId as Id<"threads">,

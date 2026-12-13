@@ -48,6 +48,20 @@ describe("the approval bar", () => {
         expect(before).not.toBe(after);
     });
 
+    it("takes Approve all away when the same requests turn non-batchable, and draws the bar again for it", () => {
+        const waiting = [view(1, "a"), view(2, "a")];
+        // The core marked the session while both waited: same ids, no longer approvable together.
+        const marked = waiting.map((request) => {
+            return { ...request, batchable: false };
+        });
+
+        expect(approveAllIds(groupBySession(waiting)[0])).toEqual([1, 2]);
+        expect(approveAllIds(groupBySession(marked)[0])).toBeUndefined();
+        // The window redraws only when the signature moves, so it has to move for this change alone.
+        expect(barSignature(marked)).not.toBe(barSignature(waiting));
+        expect(barSignature(waiting)).toBe(barSignature([view(1, "a"), view(2, "a")]));
+    });
+
     it("does not offer it for a single request", () => {
         const [group] = groupBySession([view(1, "a")]);
 

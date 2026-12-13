@@ -5,7 +5,7 @@ repo-relative. Project-wide rules stay in the root `AGENTS.md`.
 
 ## Build and deploy
 
-- **Vite is 8.3.x, pinned in the `build` catalog.** Bump it with the Vite plugins that peer-depend on it, and run `pnpm lint` plus a web build.
+- **Vite is 8.4.x, pinned in the `build` catalog.** Bump it with the Vite plugins that peer-depend on it, and run `pnpm lint` plus a web build.
 - **Perf report:** `ROLLDOWN_REPORT=1 pnpm --filter @neore/web run build` writes Rolldown's report to `apps/web/node_modules/.rolldown/report/dist/{client,server}/` (start at `entry.md`). It stays out of `dist/` and off by default. On Rolldown 1.2 there is no `chunk-graph.json` and no no-op hook list.
 - **Alchemy is 2.0 (beta), pinned EXACTLY** in the `iac` catalog. The beta ships about
   weekly and each release can move APIs; `minimumReleaseAge` also holds back the newest
@@ -239,7 +239,7 @@ scripts/profile-worker-startup.ts <dir> <main>`. Local profiles swing ~100 ms (m
   gzip cap, and smaller still starts faster. Minify drops esbuild's `keepNames`,
   but the classes `wrangler.jsonc` binds by `class_name` still export under
   their exact names — only internal identifiers mangle. The largest Worker is
-  the Rust document-parser at 14.4 MiB.
+  the Rust document-parser at 20.0 MiB (xberg 1.5.5, measured 2026-12-11; it was 14.4 MiB on xberg 1.3.10).
 - **What deploys is NOT `lunora build`'s bundle.** Alchemy bundles every Worker
   itself (rolldown) from its `main`, ignores `wrangler.jsonc`, and defaults to an
   unminified build (React's development builds). The deploy's options live in `scripts/worker-bundle.ts` (minify,

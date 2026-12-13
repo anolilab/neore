@@ -131,6 +131,7 @@ const PdfPreviewPanel: FC<PdfPreviewPanelProps> = ({ className, file }) => {
                                 className="my-0 min-h-0 max-w-none flex-1 rounded-none border-0"
                                 filename={file.filename}
                                 fill
+                                hideSave
                                 key={file.url}
                                 url={file.url}
                             />
