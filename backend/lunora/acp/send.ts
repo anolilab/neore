@@ -31,6 +31,7 @@ import { isWorkerThread } from "../sub-agents/worker-thread";
 import { readCappedBody } from "./http";
 import { liveHostStream } from "./remote";
 import { isHostRunThread } from "./lib/host-thread";
+import { hostContextForTurn } from "./lib/host-context-send";
 import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { awaitingReattach, pendingHandoffOf } from "./lib/pending-handoff";
 import { queueHostTurn } from "./lib/send-turn";
@@ -75,6 +76,8 @@ const vSendResult = v.union(
 export interface SendToHostInput {
     /** The app built the text (the pull-request guide's prompt): saved as no typing of the person's (`queueHostTurn`). */
     appWritten?: boolean;
+    /** The person's own send (`/hosts/send`): the turn may carry their account guidance (`lib/host-context-send.ts`). The guide's send and a worker's brief do not yet. */
+    hostContext?: boolean;
     /** The caller's verified active organization, unset in the personal space. A thread filed under one is capped by that one. */
     organizationId?: string;
     plan: "free" | "premium";
@@ -226,7 +229,17 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     // The handoff is earlier conversation, sent ahead of the prompt: it is cleaned the same way.
     const pendingHandoff = await pendingHandoffOf(ctx, thread);
     const handoff = pendingHandoff === undefined ? undefined : stripHiddenText(pendingHandoff).text;
-    const queued = await queueHostTurn(ctx, { appWritten: args.appWritten, handoff, session, taintedBy: args.taintedBy, text, threadId, userId }, now);
+    // After every check above, and only now: the read is skipped for any computer that does not take guidance. A turn the guard refuses
+    // below wrote nothing, so the session's stamp is not moved by it.
+    const context =
+        args.hostContext === true
+            ? await hostContextForTurn(
+                  ctx,
+                  { device: await ctx.db.devices.findFirst({ where: { _id: session.deviceId, userId } }), session, thread, userId },
+                  now,
+              )
+            : undefined;
+    const queued = await queueHostTurn(ctx, { appWritten: args.appWritten, context, handoff, session, taintedBy: args.taintedBy, text, threadId, userId }, now);
 
     if ("error" in queued) {
         const outcomes = {
@@ -260,7 +273,8 @@ export const sendToHost = internalMutation
         userId: v.string().max(MAX_LENGTH.id),
     })
     .output(vSendResult)
-    .mutation(async ({ args, ctx }) => await sendToHostFor(ctx, args));
+    // This is the person's own send, from `/hosts/send`: the one send that carries their account guidance.
+    .mutation(async ({ args, ctx }) => await sendToHostFor(ctx, { ...args, hostContext: true }));
 
 const json = (body: unknown, status: number): Response => Response.json(body, { status });
 

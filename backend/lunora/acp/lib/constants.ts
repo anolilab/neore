@@ -125,3 +125,17 @@ export const FORK_RESERVATION_TTL_MS = 30_000;
  * (`HOST_CONTEXT_MAX_BYTES` in `packages/device-core/src/acp_call.rs`), so the two must stay equal.
  */
 export const HOST_CONTEXT_MAX_BYTES = 64 * 1024;
+
+/**
+ * What the composer may fill of {@link HOST_CONTEXT_MAX_BYTES}, counted in JSON-escaped UTF-8 bytes (a newline or a quote costs two). The
+ * block rides inside the call's JSON input, which is capped as a whole (`MAX_ACP_SEND_INPUT_BYTES`), so it is the escaped size that has to
+ * fit beside a prompt at the base cap. The budget does not depend on the prompt: the prompt and handoff keep their own base cap, and the
+ * margin covers the `context` key, its quotes and the other keys.
+ */
+export const HOST_CONTEXT_BUDGET_BYTES = HOST_CONTEXT_MAX_BYTES - 1024;
+
+/**
+ * After this long the composer reads the account's guidance again even when its stamp is unchanged: an agent that compacted its own history
+ * has lost the block, and a skills-cache bump that failed (logged, not thrown) never changed the stamp. A digest that did not change sends nothing.
+ */
+export const HOST_CONTEXT_RECHECK_MS = 6 * 60 * 60 * 1000;

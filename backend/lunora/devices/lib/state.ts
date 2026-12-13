@@ -18,6 +18,14 @@ export const isDeviceOutdated = (device: Pick<Doc<"devices">, "hostProtocol">): 
 export const isContextCapable = (device: Pick<Doc<"devices">, "contextPush" | "hostProtocol">): boolean =>
     device.hostProtocol !== undefined && device.hostProtocol >= MIN_CONTEXT_PROTOCOL && device.contextPush === true;
 
+/**
+ * The computer refused guidance because its owner switched sharing off after the backend last heard (`context_off`): the row says so now,
+ * so the next send carries none. The computer's next manifest sets it again when the switch comes back on.
+ */
+export const clearContextPush = async (ctx: Pick<MutationCtx, "db">, deviceId: Id<"devices">): Promise<void> => {
+    await ctx.db.patch("devices", deviceId, { contextPush: false });
+};
+
 /** Whether a queued call is an `acp_send` that names a `context`: the one call whose delivery needs the computer's consent as it stands then. */
 export const carriesContext = (call: Pick<Doc<"deviceCalls">, "input" | "toolName">): boolean => {
     if (call.toolName !== "acp_send" || !call.input.includes('"context"')) {

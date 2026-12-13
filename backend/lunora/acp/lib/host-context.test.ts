@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { RuleFile } from "../../projects/rule-files";
 import { sha256Hex } from "../../lib/crypto";
-import { HOST_CONTEXT_MAX_BYTES } from "./constants";
+import { HOST_CONTEXT_BUDGET_BYTES, HOST_CONTEXT_MAX_BYTES } from "./constants";
 import {
     composeHostContext,
     HOST_CONTEXT_REPLACEMENT,
@@ -47,6 +47,7 @@ const taintOf = async (source: HostContextSkill["source"]["type"], overrides: Pa
 };
 
 const encoded = (text: string): number => new TextEncoder().encode(text).length;
+const UNPAIRED_SURROGATE = /[\u{D800}-\u{DBFF}](?![\u{DC00}-\u{DFFF}])|(?<![\u{D800}-\u{DBFF}])[\u{DC00}-\u{DFFF}]/u;
 
 describe("which skills are sent", () => {
     it("sends the caller's own enabled skill with its slug, name, description and instructions", async () => {
@@ -483,6 +484,25 @@ describe("the size budget", () => {
         expect(result.text.startsWith(HOST_CONTEXT_REPLACEMENT)).toBe(true);
         expect(result.text).toContain("1 more is in the app, not sent: size.");
         expect(result.bytes).toBeLessThanOrEqual(HOST_CONTEXT_MAX_BYTES);
+    });
+
+    it("counts the block as the call's JSON carries it: a newline or a quote costs two bytes, and the whole stays under the budget", async () => {
+        // Lines of quotes and newlines: 5,000 bytes raw, near 10,000 escaped. Raw counting would send them all; the call's cap would refuse.
+        const dense = `${'"a"\n'.repeat(1000)}`.slice(0, 3000);
+        const files = Array.from({ length: 30 }, (_, index) => rule({ content: dense, id: `d${index}`, title: `Dense ${index}` }));
+        const result = await compose({ previousDigest: "older", ruleFiles: files });
+        const escaped = encoded(JSON.stringify(result.text)) - 2;
+
+        expect(result.omitted.length).toBeGreaterThan(0);
+        expect(result.bytes).toBeLessThan(escaped);
+        expect(escaped).toBeLessThanOrEqual(HOST_CONTEXT_BUDGET_BYTES);
+    });
+
+    it("takes an unpaired surrogate out of the text, since the computer's JSON cannot carry one", async () => {
+        const result = await compose({ skills: [skill({ instructions: "cut emoji \u{D83D} here, and \u{DE00} here" })] });
+
+        expect(result.text).not.toMatch(UNPAIRED_SURROGATE);
+        expect(result.text).toContain("cut emoji");
     });
 
     it("gives the header of the auto list to the first line that fits", async () => {

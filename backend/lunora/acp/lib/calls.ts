@@ -20,12 +20,13 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
 import { isForwardHostState, updateHostStream } from "../../chat/streaming/persistent/host";
-import { isAcpTool, OPEN_CALL_PAGE, OPEN_CALL_STATUSES } from "../../devices/lib/state";
+import { carriesContext, clearContextPush, isAcpTool, OPEN_CALL_PAGE, OPEN_CALL_STATUSES } from "../../devices/lib/state";
 import { START_GRACE_MS } from "./constants";
 import { finishHostTurn } from "./finish";
 import { dropBranchLinks } from "./fork-fallback";
 import { markReattachFailed } from "./reattach";
 import { endSessionRow } from "./sessions";
+import { CONTEXT_OFF_NOTICE } from "./start";
 
 type Call = Doc<"deviceCalls">;
 
@@ -42,6 +43,9 @@ const inputOf = (call: Call): Record<string, unknown> => {
         return {};
     }
 };
+
+/** What the computer's Rust core signs when it refuses guidance because its owner switched sharing off (`CONTEXT_OFF` in `device-core/src/acp_call.rs`). */
+export const CONTEXT_OFF_REASON = "context_off";
 
 export const REFUSAL_PREFIX = /^(The device refused the request|refused): ?/u;
 
@@ -190,6 +194,16 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
     }
 
     if (call.toolName === "acp_send" && typeof input.turnId === "string") {
+        // The computer's own owner switched guidance off since its last manifest: it refused the block, and with it the whole send. The row
+        // says so now, so the next send carries none (whether or not the turn is still there to end). Matched exactly, and only for a send
+        // that carried guidance: any other refusal keeps its own wording.
+        const refusedGuidance =
+            end.status !== "completed" && (end.error ?? "").replace(REFUSAL_PREFIX, "").trim() === CONTEXT_OFF_REASON && carriesContext(call);
+
+        if (refusedGuidance) {
+            await clearContextPush(ctx, call.deviceId);
+        }
+
         const stream = await ctx.db.persistentStreams.findFirst({ where: { hostTurnId: input.turnId } });
 
         if (!stream) {
@@ -201,7 +215,11 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
                 await updateHostStream(ctx, stream, { hostState: "received", streaming: false });
             }
         } else if (stream.hostState === "accepted") {
-            await finishHostTurn(ctx, stream, { error: reasonOf(end), reason: "failed" }, now);
+            // The person is told to send again: their text is the saved message. A claim that was refused for the same reason
+            // (`refuseClaim`) already carries the notice, which is shown as it is.
+            const notice = refusedGuidance || end.error === CONTEXT_OFF_NOTICE;
+
+            await finishHostTurn(ctx, stream, { error: notice ? CONTEXT_OFF_NOTICE : reasonOf(end), reason: "failed" }, now);
         }
 
         return;

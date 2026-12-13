@@ -1,0 +1,843 @@
+/* eslint-disable unicorn/no-await-expression-member -- reads a field off a row just awaited */
+/**
+ * The account guidance `/hosts/send` carries to a coding agent on a paired computer (`docs/agents/acp-context.md`), driven against the
+ * real schema through the send mutation, the skill and project procedures that change what is sent, and the ingest that proves it was
+ * handed over. The first send carries the block, later ones carry it only when it changed, and the session records the digest only at the
+ * agent's first event.
+ */
+import { lunoraTest } from "@lunora/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const registry = vi.hoisted(() => new Map<string, unknown>());
+
+vi.mock("../_generated/internal", async (importOriginal) => {
+    const { registeredApi } = await import("../../test/registered-api");
+
+    return registeredApi(await importOriginal(), registry);
+});
+
+const keyBytes = new Uint8Array(32);
+
+crypto.getRandomValues(keyBytes);
+vi.stubEnv("ENCRYPTION_KEY", btoa(String.fromCodePoint(...keyBytes)));
+
+const { registerModule } = await import("../../test/registered-api");
+const { default: schema } = await import("../schema");
+const devices = await import("../devices/functions");
+const { signDevicePayload } = await import("../devices/lib/signing");
+const { MAX_ACP_SEND_INPUT_BYTES, MAX_DEVICE_INPUT_BYTES } = await import("../devices/lib/constants");
+const { utf8Length } = await import("../devices/lib/signing");
+const { applyHostEvents } = await import("./ingest");
+const { onAcpCallEnded } = await import("./lib/calls");
+const { hasRefusedCharacter } = await import("../devices/lib/acp-call");
+const { queueHostTurn } = await import("./lib/send-turn");
+const { sessionOfThread } = await import("./lib/sessions");
+const { HOST_CONTEXT_RECHECK_MS } = await import("./lib/constants");
+const { HOST_CONTEXT_REPLACEMENT, HOST_CONTEXT_WITHDRAWAL } = await import("./lib/host-context");
+const { CONTEXT_OFF_NOTICE } = await import("./lib/start");
+const { stopHostTurn } = await import("./lib/finish");
+const { runAgentSwitch } = await import("../chat/agent-switch");
+const actionCache = await import("../lib/action-cache");
+const { readGeneration } = actionCache;
+const { SKILLS_CACHE_NAME } = await import("../skills/cache");
+const { ruleFilesRevision } = await import("../projects/rule-files");
+const calls = await import("./calls");
+const send = await import("./send");
+const switchModule = await import("./switch");
+const skillFunctions = await import("../skills/functions");
+const projectFunctions = await import("../projects/functions");
+
+registerModule(registry, "acp_calls", calls);
+registerModule(registry, "acp_ingest", await import("./ingest"));
+registerModule(registry, "agent_projects", await import("../agent/projects"));
+registerModule(registry, "agent_streams", await import("../agent/streams"));
+registerModule(registry, "chat_streaming_persistent_library", await import("../chat/streaming/persistent/library"));
+registerModule(registry, "lib_action_cache", await import("../lib/action-cache"));
+registerModule(registry, "lib_shard_routes", await import("../lib/shard-routes"));
+registerModule(registry, "lib_shard_housekeeping", await import("../lib/shard-housekeeping"));
+
+type Row = Record<string, any>;
+
+let harness: ReturnType<typeof lunoraTest>;
+let ownerId: string;
+
+const CLAUDE = { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore" };
+const CODEX = { agentKey: "codex", agentLabel: "Codex", folderId: "f1", folderLabel: "neore" };
+const ORG = "org-1";
+
+const as = (userId: string) => harness.withIdentity({ userId } as never);
+const run = async <T>(read: (ctx: any) => Promise<T>): Promise<T> => (await harness.run(read)) as T;
+
+const rows = async (table: string, where: Row = {}): Promise<Row[]> =>
+    await run(async (ctx) => {
+        const { page } = await ctx.db[table].findMany({ where });
+
+        return page as Row[];
+    });
+
+const insertUser = async () =>
+    (await run(
+        async (ctx) =>
+            await ctx.db.insert("user", { createdAt: 0, email: `u${String(Math.random())}@example.com`, emailVerified: true, name: "U", updatedAt: 0 }),
+    )) as string;
+
+interface Device {
+    deviceId: string;
+    secret: string;
+}
+
+let manifestAt = 0;
+
+/** A paired, online computer. `protocol` and `acpContext` are what its signed manifest reports; `undefined` leaves the key out. */
+const ON: { acpContext?: boolean; protocol?: number } = { acpContext: true, protocol: 4 };
+
+const pairedDevice = async (userId: string, reported: { acpContext?: boolean; protocol?: number } = ON): Promise<Device> => {
+    const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+
+    manifestAt += 1;
+
+    const payload = JSON.stringify({
+        acpOffers: [CLAUDE, CODEX],
+        deviceId,
+        issuedAt: Date.now() + manifestAt,
+        kind: "manifest",
+        tools: [],
+        v: 1,
+        ...(reported.protocol !== undefined && { protocol: reported.protocol }),
+        ...(reported.acpContext !== undefined && { acpContext: reported.acpContext }),
+    });
+
+    await as(userId).mutation(
+        devices.updateDeviceManifest as never,
+        { deviceId, payload, signature: await signDevicePayload(secret, "manifest", payload) } as never,
+    );
+
+    return { deviceId, secret };
+};
+
+/** A host thread of `userId` whose agent is open and idle. */
+const hostThread = async (device: Device, hostSessionId = "host-s1", offer = CLAUDE): Promise<string> => {
+    const result = await run(
+        async (ctx) =>
+            await ctx.runMutation(applyHostEvents, { deviceId: device.deviceId, events: [{ ...offer, kind: "session_open" }], sessionId: hostSessionId }),
+    );
+
+    return result.threadId as string;
+};
+
+const sendAs = async (userId: string, threadId: string, text: string) =>
+    await run(async (ctx) => await ctx.runMutation(send.sendToHost, { plan: "free", requestId: crypto.randomUUID(), text, threadId, userId }));
+
+const sendText = async (threadId: string, text = "fix the failing test") => await sendAs(ownerId, threadId, text);
+
+const sentCalls = async (): Promise<Row[]> =>
+    (await rows("deviceCalls", { toolName: "acp_send" })).toSorted((a, b) => a.createdAt - b.createdAt || a._creationTime - b._creationTime);
+
+const lastCall = async (): Promise<Row> => {
+    const all = await sentCalls();
+
+    return all.at(-1) as Row;
+};
+
+const inputOf = (call: Row): Row => JSON.parse(call.input) as Row;
+
+/** What the newest `acp_send` carried as account guidance, or `undefined` for a send without the key. */
+const lastContext = async (): Promise<string | undefined> => inputOf(await lastCall()).context as string | undefined;
+
+const sessionOf = async (threadId: string): Promise<Row> => (await run(async (ctx) => await sessionOfThread(ctx, threadId as never))) as Row;
+
+/** The computer reports the newest turn: `turn_start` first, then each of `after`, and `turn_end` unless `after` ends it already. */
+const report = async (device: Device, threadId: string, events: Row[]) => {
+    const call = await lastCall();
+    const { sessionId, turnId } = inputOf(call) as { sessionId: string; turnId: string };
+
+    await run(async (ctx) => await ctx.runMutation(applyHostEvents, { deviceId: device.deviceId, events, firstSeq: 0, sessionId, threadId, turnId }));
+};
+
+/** The newest `acp_send` ends as the computer's signed result says (`onAcpCallEnded`, the one place every ending goes through). */
+const endLastCall = async (error: string) => {
+    const call = await lastCall();
+
+    await run(async (ctx) => await onAcpCallEnded(ctx, call as never, { error, status: "failed" }, Date.now()));
+};
+
+const TURN_START = { kind: "turn_start", text: "x" };
+const AGENT_TEXT = { kind: "text", text: "on it" };
+const TURN_END = { kind: "turn_end", reason: "finished" };
+
+/** The agent starts, answers and finishes: the turn's guidance (if it carried any) is recorded and the thread is free for the next prompt. */
+const deliverTurn = async (device: Device, threadId: string) => await report(device, threadId, [TURN_START, AGENT_TEXT, TURN_END]);
+
+const newSkill = async (fields: Row = {}): Promise<string> =>
+    (await run(
+        async (ctx) =>
+            await ctx.db.insert("skills", {
+                category: "general",
+                description: "Reviews a diff",
+                instructions: "Read the diff and list the risks.",
+                name: "Review",
+                slug: "review",
+                source: { type: "editor" },
+                tags: [],
+                userId: ownerId,
+                visibility: "private",
+                ...fields,
+            }),
+    )) as string;
+
+/** Switches a skill on through the procedure the app uses, which bumps the skills token as every skill write does. */
+const enableSkill = async (skillId: string, enabled = true) =>
+    await as(ownerId).mutation(skillFunctions.setSkillEnabled as never, { enabled, skillId } as never);
+
+const ownSkill = async (fields: Row = {}): Promise<string> => {
+    const skillId = await newSkill(fields);
+
+    await enableSkill(skillId);
+
+    return skillId;
+};
+
+const newProject = async (fields: Row = {}): Promise<string> =>
+    (await run(async (ctx) => await ctx.db.insert("projects", { createdAt: 0, title: "App", userId: ownerId, ...fields }))) as string;
+
+const fileUnder = async (threadId: string, fields: Row) => await run(async (ctx) => await ctx.db.patch("threads", threadId as never, fields as never));
+
+const saveRules = async (projectId: string, ruleFiles: Row[], revision: string, userId = ownerId): Promise<string> => {
+    const saved = (await as(userId).mutation(projectFunctions.setProjectRuleFiles as never, { projectId, revision, ruleFiles } as never)) as {
+        revision: string;
+    };
+
+    return saved.revision;
+};
+
+const EMPTY_REVISION = ruleFilesRevision([]);
+const ALWAYS = (content: string, id = "r1", title = "Tooling"): Row => {
+    return { content, id, mode: "always", title };
+};
+
+beforeEach(async () => {
+    harness = lunoraTest(schema as never);
+    ownerId = await insertUser();
+});
+
+afterEach(() => {
+    harness.close();
+});
+
+describe("the first send and the ones after", () => {
+    it("carries the block on the first send, leaves it off the second, and saves only what was typed", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill();
+
+        expect((await sendText(threadId, "fix the failing test")).outcome).toBe("sent");
+
+        const context = await lastContext();
+
+        expect(context).toContain("## Skill: /review");
+        expect(context).toContain("Read the diff and list the risks.");
+        expect(inputOf(await lastCall()).text).toBe("fix the failing test");
+
+        // The saved message is the typed text alone.
+        const saved = (await rows("messages", { threadId })).filter((message) => message.message?.role === "user");
+
+        expect(saved.map((message) => message.text)).toEqual(["fix the failing test"]);
+
+        await deliverTurn(device, threadId);
+
+        expect((await sendText(threadId, "and the other one")).outcome).toBe("sent");
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
+    });
+
+    it("sends a replacement when a skill's instructions are edited, because the skills token moved with the edit", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const skillId = await ownSkill();
+
+        await sendText(threadId);
+        await deliverTurn(device, threadId);
+
+        const before = await run(async (ctx) => await readGeneration(ctx, SKILLS_CACHE_NAME, ownerId, Date.now()));
+
+        await as(ownerId).mutation(skillFunctions.updateSkill as never, { instructions: "Check the tests first.", skillId } as never);
+
+        const after = await run(async (ctx) => await readGeneration(ctx, SKILLS_CACHE_NAME, ownerId, Date.now()));
+
+        expect(after).not.toBe(before);
+
+        await sendText(threadId, "again");
+
+        const context = await lastContext();
+
+        expect(context?.startsWith(HOST_CONTEXT_REPLACEMENT)).toBe(true);
+        expect(context).toContain("Check the tests first.");
+        expect(context).not.toContain("Read the diff and list the risks.");
+    });
+
+    it("sends a replacement without a skill that was switched off, and again without one that was deleted", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill({ name: "Keep", slug: "keep" });
+        const off = await ownSkill({ name: "Off", slug: "off" });
+        const gone = await ownSkill({ name: "Gone", slug: "gone" });
+
+        await sendText(threadId);
+        expect(await lastContext()).toContain("/off");
+        await deliverTurn(device, threadId);
+
+        await enableSkill(off, false);
+        await sendText(threadId);
+
+        const switchedOff = await lastContext();
+
+        expect(switchedOff?.startsWith(HOST_CONTEXT_REPLACEMENT)).toBe(true);
+        expect(switchedOff).toContain("/keep");
+        expect(switchedOff).toContain("/gone");
+        expect(switchedOff).not.toContain("/off");
+        await deliverTurn(device, threadId);
+
+        await as(ownerId).mutation(skillFunctions.deleteSkill as never, { skillId: gone } as never);
+        await sendText(threadId);
+
+        const deleted = await lastContext();
+
+        expect(deleted?.startsWith(HOST_CONTEXT_REPLACEMENT)).toBe(true);
+        expect(deleted).toContain("/keep");
+        expect(deleted).not.toContain("/gone");
+    });
+
+    it("sends the withdrawal once when the last skill goes off, and nothing after that", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const skillId = await ownSkill();
+
+        await sendText(threadId);
+        await deliverTurn(device, threadId);
+
+        await enableSkill(skillId, false);
+        await sendText(threadId);
+        expect(await lastContext()).toBe(HOST_CONTEXT_WITHDRAWAL);
+        await deliverTurn(device, threadId);
+
+        await sendText(threadId);
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
+    });
+
+    it("sends nothing at all for an account that has nothing configured, and does not read it again on the next send", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await sendText(threadId);
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
+
+        const session = await sessionOf(threadId);
+
+        // The stamp is recorded though there was nothing to send, so later sends do not read the account again.
+        expect(session.contextStamp).toBeDefined();
+        expect(session.contextCheckedAt).toBeDefined();
+        expect(session.contextDigest).toBeUndefined();
+    });
+
+    it("sends a replacement when a rule file is saved, and when the thread moves to another project", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const first = await newProject({ title: "First" });
+        const second = await newProject({ title: "Second" });
+
+        await fileUnder(threadId, { projectId: first });
+        const revision = await saveRules(first, [ALWAYS("Use pnpm.")], EMPTY_REVISION);
+
+        await sendText(threadId);
+        expect(await lastContext()).toContain("Use pnpm.");
+        await deliverTurn(device, threadId);
+
+        await saveRules(first, [ALWAYS("Use bun instead.")], revision);
+        await sendText(threadId);
+
+        const edited = await lastContext();
+
+        expect(edited?.startsWith(HOST_CONTEXT_REPLACEMENT)).toBe(true);
+        expect(edited).toContain("Use bun instead.");
+        await deliverTurn(device, threadId);
+
+        // Another project's files replace this one's.
+        await saveRules(second, [ALWAYS("Tabs, never spaces.", "r2", "Style")], EMPTY_REVISION);
+        await fileUnder(threadId, { projectId: second });
+        await sendText(threadId);
+
+        const moved = await lastContext();
+
+        expect(moved?.startsWith(HOST_CONTEXT_REPLACEMENT)).toBe(true);
+        expect(moved).toContain("Tabs, never spaces.");
+        expect(moved).not.toContain("Use bun instead.");
+    });
+
+    it("composes again after a project update that changed no rule, and sends nothing when the guidance is the same", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const projectId = await newProject();
+
+        await fileUnder(threadId, { projectId });
+        await saveRules(projectId, [ALWAYS("Use pnpm.")], EMPTY_REVISION);
+        await sendText(threadId);
+        await deliverTurn(device, threadId);
+
+        const before = (await sessionOf(threadId)).contextStamp;
+
+        await as(ownerId).mutation(projectFunctions.updateProject as never, { patch: { title: "Renamed" }, projectId } as never);
+        await sendText(threadId);
+
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
+        expect((await sessionOf(threadId)).contextStamp).not.toBe(before);
+    });
+
+    it("recomposes after the recheck interval even when the stamp did not move, and sends only what differs", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill();
+        await sendText(threadId);
+        await deliverTurn(device, threadId);
+
+        // A skill written with no cache bump (a bump that failed is logged, not thrown): the stamp is unchanged, so the next send reads nothing.
+        const late = await newSkill({ name: "Late", slug: "late" });
+
+        await run(async (ctx) => await ctx.db.insert("userSkills", { addedAt: 0, autoRun: false, enabled: true, skillId: late, userId: ownerId } as never));
+        await sendText(threadId);
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
+        await deliverTurn(device, threadId);
+
+        // Six hours on, the same stamp is read again and the difference is found.
+        const session = await sessionOf(threadId);
+
+        await run(
+            async (ctx) =>
+                await ctx.db.patch("acpSessions", session._id, { contextCheckedAt: Date.now() - HOST_CONTEXT_RECHECK_MS - 1000, contextSentAt: 1 } as never),
+        );
+        await sendText(threadId);
+
+        const context = await lastContext();
+
+        expect(context?.startsWith(HOST_CONTEXT_REPLACEMENT)).toBe(true);
+        expect(context).toContain("/late");
+    });
+});
+
+describe("which computers are sent guidance", () => {
+    it("sends the typed text alone to a computer that reports protocol 3, or none", async () => {
+        for (const reported of [{ acpContext: true, protocol: 3 }, { acpContext: true }]) {
+            const device = await pairedDevice(ownerId, reported);
+            const threadId = await hostThread(device, `host-${JSON.stringify(reported)}`);
+
+            await ownSkill({ slug: `s${String(manifestAt)}` });
+
+            expect((await sendText(threadId)).outcome).toBe("sent");
+            expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
+            // Nothing was read for it: the session holds no stamp.
+            expect((await sessionOf(threadId)).contextStamp).toBeUndefined();
+        }
+    });
+
+    it("sends none to a computer whose owner has the switch off", async () => {
+        const device = await pairedDevice(ownerId, { acpContext: false, protocol: 4 });
+        const threadId = await hostThread(device);
+
+        await ownSkill();
+
+        expect((await sendText(threadId)).outcome).toBe("sent");
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
+        expect((await sessionOf(threadId)).contextStamp).toBeUndefined();
+    });
+
+    it("refuses a send to an offline computer outright, with no call made", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill();
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId as never, { lastSeenAt: 1 } as never));
+
+        expect((await sendText(threadId)).outcome).toBe("offline");
+        expect(await sentCalls()).toHaveLength(0);
+    });
+});
+
+describe("whose text is sent", () => {
+    it("sends no skill that is someone else's, or shared with an organization, or switched off", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const stranger = await insertUser();
+
+        await ownSkill({ name: "Mine", slug: "mine" });
+        await ownSkill({ name: "Shared", slug: "shared", visibility: "organization" });
+
+        const theirs = await newSkill({ name: "Theirs", slug: "theirs", userId: stranger });
+
+        // A marketplace install: the caller's `userSkills` row points at a skill written by someone else.
+        await run(async (ctx) => await ctx.db.insert("userSkills", { addedAt: 0, autoRun: false, enabled: true, skillId: theirs, userId: ownerId } as never));
+        await newSkill({ name: "Idle", slug: "idle" });
+        await enableSkill(await ownSkill({ name: "Off", slug: "off" }), false);
+
+        await sendText(threadId);
+
+        const context = (await lastContext()) as string;
+
+        expect(context).toContain("/mine");
+        expect(context).not.toContain("/shared");
+        expect(context).not.toContain("/theirs");
+        expect(context).not.toContain("/idle");
+        expect(context).not.toContain("/off");
+    });
+
+    it("signs the call tainted exactly when an imported skill was sent", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill({ name: "Mine", slug: "mine" });
+        await sendText(threadId);
+        expect((await lastCall()).taintedBy).toEqual([]);
+        await deliverTurn(device, threadId);
+
+        // An imported one changes the set; the replacement that carries it is signed with the mark, in the envelope too.
+        await ownSkill({ name: "Imported", slug: "imported", source: { path: "skills/x", repoUrl: "https://example.com/x.git", type: "github" } });
+        await sendText(threadId);
+
+        const call = await lastCall();
+
+        expect(await lastContext()).toContain("/imported");
+        expect(call.taintedBy).toEqual(["files"]);
+        expect((JSON.parse(call.envelope) as { taintedBy: string[] }).taintedBy).toEqual(["files"]);
+        expect((await sessionOf(threadId)).taintedBy).toEqual(["files"]);
+        await deliverTurn(device, threadId);
+
+        // A later send with nothing new keeps the session marked, as the session carries it.
+        await sendText(threadId);
+        expect((await lastCall()).taintedBy).toEqual(["files"]);
+    });
+
+    it("gives a thread filed under an organization the owner's rule files and no personal skills", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const projectId = await newProject({ organizationId: ORG });
+
+        await run(async (ctx) => {
+            await ctx.db.insert("organizationPolicies", {
+                document: JSON.stringify({ permissionCap: "auto", schemaVersion: 1 }),
+                organizationId: ORG,
+                revision: 1,
+                schemaVersion: 1,
+                updatedAt: Date.now(),
+            });
+            await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "owner", userId: ownerId });
+        });
+        await fileUnder(threadId, { organizationId: ORG, projectId });
+        await saveRules(projectId, [ALWAYS("Org rule: sign commits.")], EMPTY_REVISION);
+        await ownSkill();
+
+        expect((await sendText(threadId)).outcome).toBe("sent");
+
+        const context = (await lastContext()) as string;
+
+        expect(context).toContain("Org rule: sign commits.");
+        expect(context).not.toContain("## Skill");
+    });
+
+    it("sends an organization project's rule files to its owner and not to another member", async () => {
+        const member = await insertUser();
+        const ownerDevice = await pairedDevice(ownerId);
+        const memberDevice = await pairedDevice(member);
+        const ownerThread = await hostThread(ownerDevice, "host-owner");
+        const memberThread = await hostThread(memberDevice, "host-member");
+        const projectId = await newProject({ organizationId: ORG });
+
+        await run(async (ctx) => {
+            await ctx.db.insert("organizationPolicies", {
+                document: JSON.stringify({ permissionCap: "auto", schemaVersion: 1 }),
+                organizationId: ORG,
+                revision: 1,
+                schemaVersion: 1,
+                updatedAt: Date.now(),
+            });
+            await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "owner", userId: ownerId });
+            await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId: member });
+        });
+        await saveRules(projectId, [ALWAYS("Owner's rule.")], EMPTY_REVISION);
+
+        for (const threadId of [ownerThread, memberThread]) {
+            await fileUnder(threadId, { organizationId: ORG, projectId });
+        }
+
+        expect((await sendAs(member, memberThread, "hello")).outcome).toBe("sent");
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
+
+        expect((await sendAs(ownerId, ownerThread, "hello")).outcome).toBe("sent");
+        expect(await lastContext()).toContain("Owner's rule.");
+    });
+});
+
+describe("when the agent is known to hold the guidance", () => {
+    it("records the digest at the agent's first event and never at turn_start", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill();
+        await sendText(threadId);
+
+        const stream = (await rows("persistentStreams", { threadId }))[0] as Row;
+
+        expect(stream.contextDigest).toBeDefined();
+        expect(stream.contextStamp).toBeDefined();
+        expect((await sessionOf(threadId)).contextDigest).toBeUndefined();
+
+        await report(device, threadId, [TURN_START]);
+        expect((await sessionOf(threadId)).contextDigest).toBeUndefined();
+
+        await report(device, threadId, [TURN_START, AGENT_TEXT]);
+
+        const session = await sessionOf(threadId);
+
+        expect(session.contextDigest).toBe(stream.contextDigest);
+        expect(session.contextStamp).toBe(stream.contextStamp);
+        expect(session.contextSentAt).toBeDefined();
+    });
+
+    it("leaves the digest unset when the turn is stopped after turn_start, so the next send carries the block again", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill();
+        await sendText(threadId);
+        await report(device, threadId, [TURN_START]);
+        const stream = (await rows("persistentStreams", { threadId }))[0] as Row;
+
+        await run(async (ctx) => await stopHostTurn(ctx, stream as never, Date.now()));
+
+        expect((await sessionOf(threadId)).contextDigest).toBeUndefined();
+
+        await sendText(threadId, "once more");
+
+        const context = await lastContext();
+
+        // No replacement line: the agent was never given the first block.
+        expect(context).toContain("## Skill: /review");
+        expect(context?.startsWith(HOST_CONTEXT_REPLACEMENT)).toBe(false);
+    });
+
+    it("leaves the digest unset when the computer fails the call, so the next send carries the block again", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill();
+        await sendText(threadId);
+
+        await endLastCall("refused: no such session");
+
+        expect((await sessionOf(threadId)).contextDigest).toBeUndefined();
+        expect((await sessionOf(threadId)).contextStamp).toBeUndefined();
+
+        await sendText(threadId, "once more");
+        expect(await lastContext()).toContain("## Skill: /review");
+    });
+
+    it("starts a session made by a switch with no digest, so its first send carries the whole block", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill();
+        await sendText(threadId);
+        await deliverTurn(device, threadId);
+        expect((await sessionOf(threadId)).contextDigest).toBeDefined();
+
+        const summary = vi.fn(async () => {
+            throw new Error("a coding-agent switch must not summarise");
+        });
+        const runner = {
+            runMutation: async (_reference: unknown, args: any) => await run(async (ctx) => await ctx.runMutation(switchModule.commitHostSwitch, args)),
+            runQuery: async (_reference: unknown, args: any) => await run(async (ctx) => await ctx.runQuery(switchModule.isHostSwitchSource, args)),
+        };
+
+        await runAgentSwitch(
+            runner,
+            {
+                clientId: "click-1",
+                target: { agentKey: "codex", folderId: "f1", hostId: device.deviceId, kind: "host" } as never,
+                threadId: threadId as never,
+                userId: ownerId,
+            },
+            summary,
+        );
+
+        const fresh = await sessionOf(threadId);
+
+        expect(fresh.agentKey).toBe("codex");
+        expect(fresh.contextDigest).toBeUndefined();
+        expect(fresh.contextStamp).toBeUndefined();
+
+        await run(
+            async (ctx) =>
+                await ctx.runMutation(applyHostEvents, {
+                    deviceId: device.deviceId,
+                    events: [{ ...CODEX, kind: "session_open" }],
+                    sessionId: fresh.hostSessionId,
+                }),
+        );
+        await sendText(threadId, "continue");
+
+        const context = (await lastContext()) as string;
+
+        expect(context).toContain("## Skill: /review");
+        expect(context.startsWith(HOST_CONTEXT_REPLACEMENT)).toBe(false);
+    });
+});
+
+describe("a computer that turned sharing off since its last manifest", () => {
+    it("clears the switch on its row, ends the turn with the notice, and sends the next one without the block", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill();
+        await sendText(threadId, "fix it");
+
+        await endLastCall("refused: context_off");
+
+        const [row] = await rows("devices", { _id: device.deviceId });
+
+        expect(row?.contextPush).toBe(false);
+
+        const stream = (await rows("persistentStreams", { threadId }))[0] as Row;
+
+        expect(stream.status).not.toBe("pending");
+        expect(stream.hostEndReason).toBe("failed");
+
+        // The turn's reply carries the notice as its error, and the saved prompt is what the person typed.
+        const failed = (await rows("messages", { threadId })).find((message) => message.error !== undefined);
+
+        expect(String(failed?.error)).toContain(CONTEXT_OFF_NOTICE);
+        expect(String(failed?.error)).not.toContain("context_off");
+        expect((await sessionOf(threadId)).contextDigest).toBeUndefined();
+
+        expect((await sendText(threadId, "fix it")).outcome).toBe("sent");
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
+    });
+
+    it("shows a claim refused for the same reason as the notice itself, not wrapped as a host failure", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill();
+        await sendText(threadId);
+        await endLastCall(CONTEXT_OFF_NOTICE);
+
+        const failed = (await rows("messages", { threadId })).find((message) => message.error !== undefined);
+
+        expect(failed?.error).toBe(CONTEXT_OFF_NOTICE);
+    });
+
+    it("keeps the switch for a refusal that only starts with the reason", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill();
+        await sendText(threadId);
+        await endLastCall("refused: context_off and something else");
+
+        expect(((await rows("devices", { _id: device.deviceId }))[0] as Row).contextPush).toBe(true);
+    });
+
+    it("keeps the switch when the refused send carried no guidance, whatever it says", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        // Nothing is configured, so the send has no `context` key.
+        expect((await sendText(threadId)).outcome).toBe("sent");
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
+        await endLastCall("refused: context_off");
+
+        expect(((await rows("devices", { _id: device.deviceId }))[0] as Row).contextPush).toBe(true);
+    });
+});
+
+describe("size and well-formedness", () => {
+    it("fits a full block beside a prompt at the base cap, escaped bytes counted", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        // Quotes and newlines cost two bytes each in the call's JSON; 50 such skills overfill the block, so some are left out whole.
+        const dense = `${'"quoted" line\n'.repeat(400)}`;
+
+        // Written directly, then one bump as every skill write makes: fifty procedure calls would spend the per-user limit.
+        for (let index = 0; index < 50; index += 1) {
+            const skillId = await newSkill({ instructions: dense, name: `Skill ${index}`, slug: `s${String(index).padStart(2, "0")}` });
+
+            await run(async (ctx) => await ctx.db.insert("userSkills", { addedAt: 0, autoRun: false, enabled: true, skillId, userId: ownerId } as never));
+        }
+
+        await run(async (ctx) => await ctx.runMutation(actionCache.bumpGeneration, { name: SKILLS_CACHE_NAME, scope: ownerId }));
+
+        // A prompt that leaves the base cap's room for the keys: the rest of the input is at most 32 KiB.
+        const prompt = "p".repeat(MAX_DEVICE_INPUT_BYTES - 300);
+
+        expect((await sendText(threadId, prompt)).outcome).toBe("sent");
+
+        const call = await lastCall();
+        const context = (await lastContext()) as string;
+
+        expect(context.length).toBeGreaterThan(40_000);
+        expect(context).toContain("not sent: size");
+        expect(utf8Length(call.input)).toBeLessThanOrEqual(MAX_ACP_SEND_INPUT_BYTES);
+        expect(inputOf(call).text).toBe(prompt);
+    });
+
+    it("sends a skill's text well-formed: an unpaired surrogate and a control character never reach the call", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await ownSkill({ instructions: "cut emoji \u{D83D} and a bell \u{7} here" });
+
+        expect((await sendText(threadId)).outcome).toBe("sent");
+
+        const context = (await lastContext()) as string;
+
+        expect(context).toContain("cut emoji");
+        expect(hasRefusedCharacter(context)).toBe(false);
+        expect(context).not.toContain("\u{7}");
+    });
+
+    it("sends the prompt again without the block when the call refuses it, nothing having been written by the refusal", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        // Two refusals the composer's own output never meets: text past the cap, and a character the computer would refuse.
+        for (const text of ["x".repeat(70 * 1024), "bad \u{1} text"]) {
+            const session = await sessionOf(threadId);
+            const queued = await run(
+                async (ctx) =>
+                    await queueHostTurn(
+                        ctx,
+                        {
+                            context: { digest: "d", stamp: "s", tainted: true, text },
+                            session: session as never,
+                            text: "fix it",
+                            threadId: threadId as never,
+                            userId: ownerId,
+                        },
+                        Date.now(),
+                    ),
+            );
+
+            expect("error" in queued).toBe(false);
+
+            const call = await lastCall();
+
+            expect(Object.hasOwn(inputOf(call), "context")).toBe(false);
+            // The retry is signed without the taint the block would have carried.
+            expect(call.taintedBy).toEqual([]);
+
+            const stream = (await rows("persistentStreams", { threadId })).toSorted((a, b) => b._creationTime - a._creationTime)[0] as Row;
+
+            expect(stream.contextDigest).toBeUndefined();
+
+            await run(async (ctx) => await stopHostTurn(ctx, stream as never, Date.now()));
+        }
+    });
+});

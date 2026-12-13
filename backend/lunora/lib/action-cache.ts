@@ -28,7 +28,7 @@
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
-import type { ActionCtx } from "../_generated/server";
+import type { ActionCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { logger } from "./logger";
 import { withoutUndefined } from "./patch";
@@ -188,12 +188,25 @@ const generationRowName = (name: string): string => `${name}#generation`;
 export const getGeneration = internalQuery
     .input({ name: v.string(), now: v.number(), scope: v.string() })
     .output(v.string())
-    .query(async ({ args, ctx }) => {
-        const key = await cacheKeyFor(generationRowName(args.name), args.scope);
-        const row = await ctx.db.actionCache.findFirst({ where: { key } });
+    .query(async ({ args, ctx }) => await readGeneration(ctx, args.name, args.scope, args.now));
 
-        return row && row.expiresAt > args.now && typeof row.value === "string" ? row.value : "0";
-    });
+/**
+ * The read behind {@link getGeneration}, over `ctx.db`, so a mutation can read a scope's token in its own transaction
+ * (`acp/send.ts` stamps the guidance it sent with the skills token). One `actionCache` row, never the data the token covers.
+ */
+export const readGeneration = async (
+    ctx: Pick<QueryCtx, "db">,
+    name: string,
+    scope: string,
+    now: number,
+    { primary = false }: { primary?: boolean } = {},
+): Promise<string> => {
+    const key = await cacheKeyFor(generationRowName(name), scope);
+    // `primary` for a caller that decides on it: a replica that has not seen the last bump would read the old token as the current one.
+    const row = await ctx.db.actionCache.findFirst({ where: { key }, ...(primary && { consistency: "primary" as const }) });
+
+    return row && row.expiresAt > now && typeof row.value === "string" ? row.value : "0";
+};
 
 /**
  * Invalidate every entry of one scope by giving it a fresh generation token.

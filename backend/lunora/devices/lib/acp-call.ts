@@ -60,6 +60,9 @@ const openBudgetOf = (kind: AcpCallKind): number => {
  */
 const REFUSED_CHARACTER = /(?![\t\n\r])[\p{Cc}\p{Cs}]/u;
 
+/** Whether the computer would refuse `text` as guidance for its content: the composer checks its own output with the call's own rule before it signs. */
+export const hasRefusedCharacter = (text: string): boolean => REFUSED_CHARACTER.test(text);
+
 /**
  * Why a call's input is refused before anything is written, if it is. A send that names a `context` goes only to a computer
  * that takes one ({@link isContextCapable}): an older build would accept it and drop the key silently, and a computer whose
@@ -95,7 +98,7 @@ const inputRefusal = (
     }
 
     // A context the computer would refuse for its content fails the whole turn there, the person's prompt with it: never signed.
-    return REFUSED_CHARACTER.test(context) ? "context_unsupported" : undefined;
+    return hasRefusedCharacter(context) ? "context_unsupported" : undefined;
 };
 
 export const createAcpCall = async (
