@@ -73,7 +73,8 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
     // Set when a save fails: a long-open PDF's link may have expired, and the alert says the save did not happen.
     const [saveFailed, setSaveFailed] = useState(false);
     const saveTargetNow = (): string | undefined => {
-        const href = pdfSaveHref(latestPdfUrl(url));
+        // A data URL is its own file: the remembered-URL key drops everything after a `?`, which can be part of its payload.
+        const href = pdfSaveHref(url.startsWith("data:") ? url : latestPdfUrl(url));
 
         return !hideSave && !refused && href !== undefined && isFetchableUrl(href, origins) ? href : undefined;
     };
@@ -227,7 +228,7 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
                         {saveTarget !== undefined && (
                             <a
                                 aria-label={filename ? t`Download ${filename}` : t`Download`}
-                                className="hover:bg-accent inline-flex shrink-0 items-center justify-center rounded p-1 pointer-coarse:size-11"
+                                className="hover:bg-accent inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded p-1"
                                 download={filename}
                                 href={saveTarget}
                                 // A middle click, a context menu or a focus uses the link's href without a click: it is read again first.
