@@ -28,6 +28,13 @@ type Feedback = { kind: "error"; text: string; unconfirmed?: boolean } | { kind:
  */
 const saveQueues = new Map<string, Promise<boolean>>();
 
+/**
+ * The summary the last save of each queue stored, while saves are still queued: a verdict save names no text of its own (the render it
+ * was chosen in may hold a summary an earlier queued save has since replaced), so it takes this one, and the render's only when no summary
+ * was saved ahead of it.
+ */
+const savedSummaries = new Map<string, string>();
+
 const savesOf = (key: string): Promise<boolean> => saveQueues.get(key) ?? Promise.resolve(true);
 
 const queueSave = (key: string, run: () => Promise<boolean>): Promise<boolean> => {
@@ -40,9 +47,12 @@ const queueSave = (key: string, run: () => Promise<boolean>): Promise<boolean> =
     saveQueues.set(key, tail);
     // Forgets the key once nothing is waiting behind this save, so the map does not grow with every pull request opened.
     void tail.finally(() => {
-        if (saveQueues.get(key) === tail) {
-            saveQueues.delete(key);
+        if (saveQueues.get(key) !== tail) {
+            return;
         }
+
+        saveQueues.delete(key);
+        savedSummaries.delete(key);
     });
 
     return saved;
@@ -152,7 +162,7 @@ const ReviewPanel = ({
      * leaves the stored one as it is (the server keeps it), so a summary save cannot put back a verdict that changed
      * since this panel last drew, whether a click here or another device changed it. Resolves to whether they are stored now.
      */
-    const saveReview = async (next: { body: string; verdict?: ReviewVerdict | null }): Promise<boolean> => {
+    const saveReview = async (next: { body?: string; verdict?: ReviewVerdict | null }): Promise<boolean> => {
         const calledUnder = { grant, userId };
         const run = async (): Promise<boolean> => {
             // The save names only the pull request, so it lands in whichever account's draft authenticates it: one that waited in the queue
@@ -162,16 +172,18 @@ const ReviewPanel = ({
                 return false;
             }
 
+            const body = next.body ?? savedSummaries.get(queueKey) ?? summary;
             const outcome = await mutations.setReview.mutateAsync({
                 ...address,
-                body: next.body,
+                body,
                 commitId: headSha,
                 ...(next.verdict !== undefined && { verdict: next.verdict }),
             });
 
             if (outcome.status === "ok") {
+                savedSummaries.set(queueKey, body);
                 // Text typed while this save ran stays, and is saved by its own blur.
-                setTyped((current) => (current === next.body ? null : current));
+                setTyped((current) => (current === body ? null : current));
                 setFeedback(null);
 
                 return true;
@@ -350,7 +362,7 @@ const ReviewPanel = ({
                 aria-label={t`How you review this`}
                 className="flex flex-wrap gap-4"
                 disabled={locked}
-                onValueChange={async (value) => await saveReview({ body: summary, verdict: value as ReviewVerdict })}
+                onValueChange={async (value) => await saveReview({ verdict: value as ReviewVerdict })}
                 value={stored?.verdict ?? ""}
             >
                 {verdicts.map((verdict) => (

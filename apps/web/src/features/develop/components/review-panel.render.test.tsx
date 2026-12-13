@@ -861,6 +861,42 @@ describe("ReviewPanel", () => {
         }
     });
 
+    it("saves a verdict chosen in a reopened panel with the summary an earlier queued save stored, not the text its own render holds", async () => {
+        let answerSummary: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const summarySave = new Promise<{ status: string }>((resolve) => {
+            answerSummary = resolve;
+        });
+
+        account.userId = "user";
+        setReview.mockReset();
+        setReview.mockImplementationOnce(async () => await summarySave).mockResolvedValue({ status: "ok" });
+
+        // The reviewer saves a new summary, leaves while it is out, and comes back: the live draft still holds "Looks fine".
+        const { unmount: leaveFirst } = render(panelOf(32));
+
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "New summary" } });
+        fireEvent.blur(screen.getByRole("textbox"));
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(1);
+        });
+        leaveFirst();
+
+        const { unmount } = render(panelOf(32));
+
+        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+        await act(async () => {
+            answerSummary({ status: "ok" });
+            await summarySave;
+        });
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(2);
+        });
+
+        expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "New summary", verdict: "approve" }));
+        unmount();
+    });
+
     it("keeps the summary typed while a discard waits for its answer, and clears only the text the discard was confirmed with", async () => {
         let finishDiscard: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
