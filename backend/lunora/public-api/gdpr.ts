@@ -243,6 +243,8 @@ export const collectEventWebhooksForExport = internalQuery
             deliveriesTruncated: v.boolean(),
             hosts: v.array(v.object({ createdAt: v.number(), host: v.string() })),
             hostsTruncated: v.boolean(),
+            revocations: v.array(v.object({ host: v.string(), revokedAt: v.number() })),
+            revocationsTruncated: v.boolean(),
             subscriptions: v.array(v.object({ argumentsKey: v.string(), createdAt: v.number(), expiresAt: v.number(), name: v.string(), url: v.string() })),
             verifications: v.array(v.object({ createdAt: v.number(), principal: v.string(), url: v.string(), verifiedUntil: v.number() })),
             verificationsTruncated: v.boolean(),
@@ -276,6 +278,11 @@ export const collectEventWebhooksForExport = internalQuery
             cursor = result.continueCursor ?? null;
         }
 
+        // A removed host stays on the server as its hostname and removal time, so the export carries them too.
+        const revocations = await exportPages(
+            async (next) => await ctx.db.eventWebhookRevocations.findMany({ consistency: "primary", cursor: next, limit: EXPORT_HOST_PAGE, where: { userId } }),
+            MAX_EXPORT_HOSTS,
+        );
         const { page: subscriptions } = await ctx.db.eventWebhookSubscriptions.findMany({
             consistency: "primary",
             limit: MAX_SUBSCRIPTIONS,
@@ -311,6 +318,10 @@ export const collectEventWebhooksForExport = internalQuery
                 return { createdAt: row.createdAt, host: row.host };
             }),
             hostsTruncated,
+            revocations: revocations.rows.map((row) => {
+                return { host: row.host, revokedAt: row.createdAt };
+            }),
+            revocationsTruncated: revocations.truncated,
             subscriptions: subscriptions.map((row) => {
                 return { argumentsKey: row.argumentsKey, createdAt: row.createdAt, expiresAt: row.expiresAt, name: row.name, url: row.url };
             }),

@@ -66,6 +66,32 @@ describe("the account move marker", () => {
         }
     });
 
+    it("keeps a live merge's marker when a failed cleanup releases only its own erasing marker", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                await beginAccountMove(context, "user-cleanup", "merging", Date.now());
+                await beginAccountMove(context, "user-cleanup", "erasing", Date.now());
+            });
+            await harness.run(async (context: any) => await endAccountMove(context, "user-cleanup", "erasing", true));
+
+            const rows = await harness.run(async (context: any) => await context.db.accountMoves.findMany({ where: { userId: "user-cleanup" } }));
+
+            expect(rows.page.map((row: { kind: string }) => row.kind)).toStrictEqual(["merging"]);
+
+            // The success path still clears every marker, once the account record is gone.
+            await harness.run(async (context: any) => await beginAccountMove(context, "user-cleanup", "erasing", Date.now()));
+            await harness.run(async (context: any) => await endAccountMove(context, "user-cleanup", "erasing"));
+
+            const after = await harness.run(async (context: any) => await context.db.accountMoves.findMany({ where: { userId: "user-cleanup" } }));
+
+            expect(after.page).toHaveLength(0);
+        } finally {
+            harness.close();
+        }
+    });
+
     it("does not add a second marker for a retry of the same operation", async () => {
         const harness = lunoraTest(schema as never);
 

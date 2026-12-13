@@ -142,7 +142,7 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
         }
     });
 
-    // A removed row takes its focus with it: the host field takes it back only if focus was lost, not if the owner has moved on.
+    // A removed row, or a closed prompt, takes its focus with it: the host field takes it back only if focus was lost, not if the owner has moved on.
     useEffect(() => {
         if (!focusInputAfterRemoval.current) {
             return;
@@ -166,8 +166,15 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
         }
     }, [cursors, firstPageCursor, firstPageReadAt]);
     // A confirmed change must not wait for connectivity: a queued removal could run after the owner approved the host again elsewhere.
-    const addHost = useMutation({ ...crpc.auth.event_webhook_hosts.addEventWebhookHost.mutationOptions(), networkMode: "always" });
-    const removeHost = useMutation({ ...crpc.auth.event_webhook_hosts.removeEventWebhookHost.mutationOptions(), networkMode: "always" });
+    // `onlineOnly` refuses the write while offline instead of queuing it; `networkMode: "always"` keeps TanStack from pausing it first.
+    const addHost = useMutation({
+        ...crpc.auth.event_webhook_hosts.addEventWebhookHost.mutationOptions(undefined, { onlineOnly: true }),
+        networkMode: "always",
+    });
+    const removeHost = useMutation({
+        ...crpc.auth.event_webhook_hosts.removeEventWebhookHost.mutationOptions(undefined, { onlineOnly: true }),
+        networkMode: "always",
+    });
 
     const inputId = useId();
     const hintId = useId();
@@ -302,7 +309,7 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
         try {
             const result = await removeHost.mutateAsync({ approvedAt, host, userId: requestUserId });
 
-            // The host was approved again after the approval the owner saw: nothing was removed, so the list is read again to show it.
+            // Nothing was removed: the list is read again to show why.
             if (!result.removed) {
                 // The server reports the newest approval it holds: the prompt stays open on that time, so one more confirm answers for it.
                 if (result.approvedAt !== undefined) {
@@ -312,8 +319,10 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
                     return;
                 }
 
+                // The host is already absent. The prompt closes with the focused Confirm button, so focus is handed to the host field.
+                focusInputAfterRemoval.current = true;
                 setPendingRemoval(null);
-                setRemoveError(t`This host was approved again, so it was not removed. The list is now up to date.`);
+                setRemoveError(t`This host was already absent, so nothing was removed.`);
                 await refresh();
 
                 return;
@@ -541,7 +550,7 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
                             aria-invalid={hostError !== null && hostInvalid ? true : undefined}
                             aria-required
                             autoComplete="off"
-                            className="min-w-0 flex-1"
+                            className="min-w-0 flex-1 any-pointer-coarse:[&_input]:min-h-11"
                             disabled={locked}
                             id={inputId}
                             onChange={(event) => {

@@ -208,8 +208,9 @@ export const executeCleanup = adminAction
                         // Delete the user record itself
                         await ctx.runMutation(internal.auth.hooks.deleteUserRecord, { userDocId: user._id });
                     } catch (error) {
-                        // The account stays: it must not be left locked as being deleted.
-                        await callOnShard(internal.lib.account_moves.endAccountMoveFor, { kind: "erasing", userId }, onUserShard);
+                        // The account stays: it must not be left locked as being deleted. Only this erasure's marker goes; a guest merge
+                        // of the account that is still running keeps its own.
+                        await callOnShard(internal.lib.account_moves.endAccountMoveFor, { kind: "erasing", ownOnly: true, userId }, onUserShard);
 
                         throw error;
                     }

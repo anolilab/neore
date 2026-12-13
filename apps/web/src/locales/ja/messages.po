@@ -36969,8 +36969,8 @@ msgid "This host was approved again since you opened this prompt. Confirm to rem
 msgstr "このプロンプトを開いた後に、このホストが再度承認されました。その承認を削除するには、確認してください。"
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-msgid "This host was approved again, so it was not removed. The list is now up to date."
-msgstr "このホストは再度承認されたため、削除されませんでした。一覧は最新の状態です。"
+msgid "This host was already absent, so nothing was removed."
+msgstr "このホストはすでに存在しなかったため、何も削除されませんでした。"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "This image has been flagged for review"

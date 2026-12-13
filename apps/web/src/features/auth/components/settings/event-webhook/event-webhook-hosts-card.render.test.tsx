@@ -20,6 +20,7 @@ const state = vi.hoisted(() => {
         failList: false,
         failPageTwo: 0,
         failPageTwoWith: undefined as unknown,
+        listArguments: [] as { cursor?: string; userId?: string }[],
         requests: [] as (string | null)[],
         unbindOnFailure: false,
         hostsByUser: {} as Record<string, Row[]>,
@@ -103,9 +104,11 @@ vi.mock("@/lib/lunora/crpc", () => {
                         },
                         listEventWebhookHosts: {
                             queryKey: () => listKey,
-                            queryOptions: () => {
+                            queryOptions: (arguments_: { cursor?: string; userId?: string }) => {
+                                // The arguments the card sends to the list RPC: the server reads the account from these, not from the cache key.
+                                state.listArguments.push(arguments_);
+
                                 return {
-                                    // The key ends with the page's cursor and holds the account before it: a list is only fetched for its own account.
                                     queryFn: async ({ queryKey }: { queryKey: ReadonlyArray<unknown> }) => {
                                         state.requests.push(queryKey.at(-1) as string | null);
 
@@ -124,7 +127,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                                             throw state.failPageTwoWith ?? new Error("offline");
                                         }
 
-                                        const rows = state.hostsByUser[String(queryKey.at(-2))] ?? [];
+                                        const rows = state.hostsByUser[String(arguments_.userId)] ?? [];
 
                                         if (!state.paged) {
                                             return { continueCursor: null, hosts: rows, isDone: true };
@@ -173,6 +176,7 @@ describe("EventWebhookHostsCard", () => {
         state.failList = false;
         state.failPageTwo = 0;
         state.failPageTwoWith = undefined;
+        state.listArguments = [];
         state.requests = [];
         state.unbindOnFailure = false;
         state.paged = false;
@@ -514,6 +518,10 @@ describe("EventWebhookHostsCard", () => {
 
         await screen.findByText("a.example.com");
 
+        // The list RPC is told the account in its arguments, which is where the server reads it; the fake serves rows from them.
+        expect(state.listArguments.length).toBeGreaterThan(0);
+        expect(state.listArguments.every((arguments_) => arguments_.userId === "user-a")).toBe(true);
+
         fireEvent.change(hostInput(), { target: { value: "hooks.example.com" } });
         fireEvent.click(approveButton());
         await waitFor(() => expect(mocks.add).toHaveBeenCalledWith({ host: "hooks.example.com", userId: "user-a" }));
@@ -523,7 +531,7 @@ describe("EventWebhookHostsCard", () => {
         await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith({ approvedAt: 1, host: "a.example.com", userId: "user-a" }));
     });
 
-    it("closes the confirmation and says the host was approved again when the server removes nothing", async () => {
+    it("closes the confirmation, says the host was already absent and keeps focus in the card when the server removes nothing", async () => {
         mocks.remove.mockResolvedValue({ removed: false });
         render(<Harness client={newClient()} />);
 
@@ -531,8 +539,9 @@ describe("EventWebhookHostsCard", () => {
         fireEvent.click(screen.getByRole("button", { name: "Remove a.example.com" }));
         fireEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
 
-        expect(await screen.findByText("This host was approved again, so it was not removed. The list is now up to date.")).toBeTruthy();
+        expect(await screen.findByText("This host was already absent, so nothing was removed.")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Confirm removal" })).toBeNull();
+        await waitFor(() => expect(document.activeElement).toBe(hostInput()));
         expect(screen.getByRole("button", { name: "Remove a.example.com" })).toBeTruthy();
     });
 

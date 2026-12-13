@@ -1085,6 +1085,8 @@ export const generateExportFile = internalAction
                 deliveries: [],
                 deliveriesTruncated: false,
                 hosts: [],
+                revocations: [],
+                revocationsTruncated: false,
                 subscriptions: [],
                 verifications: [],
                 verificationsTruncated: false,

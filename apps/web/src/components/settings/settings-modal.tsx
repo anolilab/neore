@@ -140,6 +140,19 @@ const SettingsTabError: FC<{ error: Error; onRetry: () => void }> = ({ error, on
     );
 };
 
+// Its own boundary and Suspense: a failed load of this card must leave the API keys card beside it usable.
+const EventWebhookHostsSection: FC = () => {
+    const [retryKey, setRetryKey] = useState(0);
+
+    return (
+        <ErrorBoundary fallback={(error) => <SettingsTabError error={error} onRetry={() => setRetryKey((k) => k + 1)} />} key={retryKey} showToast={false}>
+            <Suspense fallback={<SettingsLoadingFallback />}>
+                <EventWebhookHostsCard />
+            </Suspense>
+        </ErrorBoundary>
+    );
+};
+
 const AnonymousUpgradeGate: FC<{ label: string }> = ({ label }) => {
     const { t } = useLingui();
     // Under invite-only an account comes from an invitation, so a visitor without one is sent to sign in instead.
@@ -528,7 +541,7 @@ export const SettingsModal: FC = () => {
                 return (
                     <div className="space-y-6">
                         <APIKeysCard />
-                        <EventWebhookHostsCard />
+                        <EventWebhookHostsSection />
                     </div>
                 );
             }

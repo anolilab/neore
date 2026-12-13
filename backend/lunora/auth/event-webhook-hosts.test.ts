@@ -437,31 +437,6 @@ describe("the owner's approved callback hosts", () => {
         }
     });
 
-    it("refuses a removal when a newer approval of the host sits past the first page of rows", async () => {
-        const harness = lunoraTest(schema as never);
-
-        try {
-            const identity = await signedIn(harness);
-            const as = harness.withIdentity(identity as never);
-
-            await harness.run(async (context: any) => {
-                for (let index = 0; index <= MAX_LISTED_APPROVED_HOSTS; index += 1) {
-                    await context.db.insert("eventWebhookHosts", {
-                        createdAt: index === MAX_LISTED_APPROVED_HOSTS ? 500 : 100,
-                        host: "hooks.example.com",
-                        userId: identity.userId,
-                    });
-                }
-            });
-
-            expect(
-                await as.mutation(removeEventWebhookHost as never, { approvedAt: 100, host: "hooks.example.com", userId: identity.userId } as never),
-            ).toStrictEqual({ approvedAt: 500, removed: false });
-        } finally {
-            harness.close();
-        }
-    });
-
     it("reports the newest approval of a host held on a page the owner has not loaded, so confirming with it removes the host", async () => {
         const harness = lunoraTest(schema as never);
 

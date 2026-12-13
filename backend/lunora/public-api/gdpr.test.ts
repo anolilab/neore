@@ -77,10 +77,35 @@ describe("collectEventWebhooksForExport", () => {
                 deliveriesTruncated: false,
                 hosts: [{ createdAt: 1, host: "hooks.example.com" }],
                 hostsTruncated: false,
+                revocations: [],
+                revocationsTruncated: false,
                 subscriptions: [{ argumentsKey: "{}", createdAt: 2, expiresAt: 3, name: "run.completed", url: "https://hooks.example.com/neore" }],
                 verifications: [{ createdAt: 6, principal: "key-1", url: "https://hooks.example.com/neore", verifiedUntil: 9 }],
                 verificationsTruncated: false,
             });
+        } finally {
+            harness.close();
+        }
+    });
+});
+
+describe("collectEventWebhooksForExport revocations", () => {
+    it("exports a removed host's name and removal time, and only the owner's", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                await context.db.insert("eventWebhookRevocations", { createdAt: 42, host: "gone.example.com", userId: "user" });
+                await context.db.insert("eventWebhookRevocations", { createdAt: 43, host: "other.example.com", userId: "someone-else" });
+            });
+
+            const exported = (await harness.run(async (context: any) => await context.runQuery(collectEventWebhooksForExport, { userId: "user" }))) as {
+                revocations: unknown[];
+                revocationsTruncated: boolean;
+            };
+
+            expect(exported.revocations).toStrictEqual([{ host: "gone.example.com", revokedAt: 42 }]);
+            expect(exported.revocationsTruncated).toBe(false);
         } finally {
             harness.close();
         }

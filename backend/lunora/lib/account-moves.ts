@@ -214,12 +214,14 @@ export const pinWritesInFlightUntil = async (context: Pick<QueryCtx, "db">, user
  * Removes the operation's marker once its move is finished. The leases go with the last marker: while another move is still running
  * its fence holds. Both name the account, so they must not outlive the moves.
  */
-export const endAccountMove = async (context: Pick<MutationCtx, "db">, userId: string, kind: AccountMoveKind): Promise<void> => {
+export const endAccountMove = async (context: Pick<MutationCtx, "db">, userId: string, kind: AccountMoveKind, ownOnly = false): Promise<void> => {
     const { page: moves } = await context.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+    const endsAccount = kind === "erasing" && !ownOnly;
 
     for (const row of moves) {
-        // An erasure ends the account, so every marker of it goes, a stale merge's too. A merge ends only its own.
-        if (kind === "erasing" || row.kind === kind) {
+        // An erasure that finished ends the account, so every marker of it goes, a stale merge's too. A merge, or an erasure that is
+        // given up on (`ownOnly`, the account stays), ends only its own.
+        if (endsAccount || row.kind === kind) {
             await context.db.delete("accountMoves", row._id);
         }
     }
@@ -229,7 +231,7 @@ export const endAccountMove = async (context: Pick<MutationCtx, "db">, userId: s
         return;
     }
 
-    if (kind !== "erasing" && moves.some((row) => row.kind !== kind)) {
+    if (!endsAccount && moves.some((row) => row.kind !== kind)) {
         return;
     }
 
@@ -266,10 +268,15 @@ export const reclaimPinWriteLeasesFor = internalMutation
 
 /** Removes the operation's marker, from a workflow or a job once its pins are moved or erased. Idempotent. */
 export const endAccountMoveFor = internalMutation
-    .input({ kind: v.union(v.literal("erasing"), v.literal("importing"), v.literal("merging")), userId: v.string().max(MAX_LENGTH.id) })
+    .input({
+        kind: v.union(v.literal("erasing"), v.literal("importing"), v.literal("merging")),
+        // An erasure given up on releases only its own marker: the account stays, so another move's marker must too.
+        ownOnly: v.optional(v.boolean()),
+        userId: v.string().max(MAX_LENGTH.id),
+    })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        await endAccountMove(ctx, args.userId, args.kind);
+        await endAccountMove(ctx, args.userId, args.kind, args.ownOnly === true);
 
         // An erasure also lifts the fence on the account's own shard. The owner shards' fences are lifted by the erasure's release step
         // (`gdpr/steps.ts#releasePinFences`), once both owner sweeps have run.
