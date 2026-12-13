@@ -157,6 +157,54 @@ describe("ReviewPanel", () => {
         expect(submit).not.toHaveBeenCalled();
     });
 
+    it("posts nothing when an earlier queued save failed, though a later one behind it stored", async () => {
+        const answers: ((outcome: { status: string }) => void)[] = [];
+
+        setReview.mockReset();
+        setReview.mockImplementation(
+            async () =>
+                await new Promise<{ status: string }>((resolve) => {
+                    answers.push(resolve);
+                }),
+        );
+        submit.mockClear();
+
+        render(
+            <ReviewPanel
+                address={{ number: 8, repository: "octo/hello" }}
+                baseBranch="main"
+                baseSha="base1"
+                capabilities={{ groups: [] } as never}
+                headSha={HEAD_SHA}
+                hostLabel="GitHub"
+                requestNoun="pull request"
+            />,
+        );
+
+        // A verdict save that has not answered, a summary save queued behind it by the blur, and the review submitted while both wait.
+        fireEvent.click(screen.getByRole("radio", { name: "Request changes" }));
+        fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "New summary" } });
+        fireEvent.blur(screen.getByLabelText("Summary"));
+        fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+
+        await waitFor(() => {
+            expect(answers).toHaveLength(1);
+        });
+        await act(async () => {
+            answers[0]?.({ status: "failed" });
+        });
+        await waitFor(() => {
+            expect(answers).toHaveLength(2);
+        });
+        await act(async () => {
+            answers[1]?.({ status: "ok" });
+        });
+
+        // The summary stored, but the verdict chosen first did not: what is stored is not what the reviewer confirmed, and they are told.
+        await screen.findByRole("alert");
+        expect(submit).not.toHaveBeenCalled();
+    });
+
     it("refuses locally, and calls no action, when the page names no base commit", async () => {
         setReview.mockReset();
         submit.mockClear();

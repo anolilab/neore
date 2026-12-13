@@ -31,8 +31,11 @@ const saveQueues = new Map<string, Promise<boolean>>();
 const savesOf = (key: string): Promise<boolean> => saveQueues.get(key) ?? Promise.resolve(true);
 
 const queueSave = (key: string, run: () => Promise<boolean>): Promise<boolean> => {
-    const saved = savesOf(key).then(run);
-    const tail = saved.catch(() => false);
+    const earlier = savesOf(key);
+    const saved = earlier.then(run);
+    // The queue answers for every save since it was last idle, not only the last one: a verdict save that failed is not made good by a
+    // summary save queued behind it, and a review submitted then would post the verdict that was stored before.
+    const tail = Promise.all([earlier, saved.catch(() => false)]).then(([before, now]) => before && now);
 
     saveQueues.set(key, tail);
     // Forgets the key once nothing is waiting behind this save, so the map does not grow with every pull request opened.
@@ -275,6 +278,9 @@ const ReviewPanel = ({
             // not store, nothing is posted. The shared queue is asked, not this panel's count: a panel that was left and opened again for the
             // same pull request has saves of the earlier one still queued, and the server would post the draft before they ran.
             if (!(await savesOf(queueKey))) {
+                // A failed save may have shown its own reason already, or this panel was not the one that asked for it: say so either way.
+                setFeedback((current) => current ?? { kind: "error", text: messages.edit("failed") });
+
                 return;
             }
 

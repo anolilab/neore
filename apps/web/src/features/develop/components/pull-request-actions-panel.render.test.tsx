@@ -199,6 +199,42 @@ describe("PullRequestActionsPanel edit dialog", () => {
         });
     });
 
+    it("moves focus to the title when a refresh settles the conflict while a choice holds focus, and leaves focus alone elsewhere", async () => {
+        const view = render(withTitle("Old title"));
+
+        await typeNewTitle();
+        view.rerender(withTitle("Their title"));
+
+        const choice = screen.getByRole("button", { name: "Keep my text" });
+
+        act(() => {
+            choice.focus();
+        });
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement (document.activeElement) is what this test asserts
+        expect(document.activeElement).toBe(choice);
+
+        // The host's text now equals the draft: the conflict is gone and the choice with it.
+        view.rerender(withTitle("New title"));
+
+        expect(screen.queryByText(CHANGED_ON_HOST)).toBeNull();
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement (document.activeElement) is what this test asserts
+        expect(document.activeElement).toBe(screen.getByLabelText("Title"));
+
+        // Focus the editor placed elsewhere is not taken.
+        view.rerender(withTitle("Their title again"));
+        expect(screen.getByText(CHANGED_ON_HOST)).toBeTruthy();
+
+        const description = screen.getByLabelText("Description");
+
+        act(() => {
+            description.focus();
+        });
+        view.rerender(withTitle("New title"));
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement (document.activeElement) is what this test asserts
+        expect(document.activeElement).toBe(description);
+    });
+
     it("loads the host's newer text into the field when the editor chooses it, and then has nothing to save", async () => {
         const view = render(withTitle("Old title"));
 

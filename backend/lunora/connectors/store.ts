@@ -311,7 +311,9 @@ export const getOwnedConnectorGrant = internalQuery
         try {
             definition = await ctx.db.connectorDefinitions.findFirst({ where: { _id: row.connectorDefinitionId } });
         } catch {
-            // The slug stays unknown.
+            // The slug stays unknown, but a catalog that keeps failing must leave a trace: every disconnect over it treats the grant as
+            // possibly backing Develop.
+            ctx.log.event("connectors.grant_definition_read_failed", { connectorId, userId });
         }
 
         return {

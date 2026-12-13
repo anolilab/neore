@@ -5,8 +5,10 @@ import type { ReactNode } from "react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { mutationFn, saveOptions } = vi.hoisted(() => {
+const { discardOptions, mutationFn, saveOptions } = vi.hoisted(() => {
     return {
+        // Records the options the discard asks Lunora for.
+        discardOptions: vi.fn(),
         mutationFn: vi.fn(async () => {
             return { commentId: "c1", revision: 1, status: "ok" };
         }),
@@ -27,7 +29,13 @@ vi.mock("@/lib/lunora/crpc", () => {
                 source_control: {
                     review_drafts: {
                         deleteDraftComment: { mutationOptions: options },
-                        discardReviewDraft: { mutationOptions: options },
+                        discardReviewDraft: {
+                            mutationOptions: (...args: unknown[]) => {
+                                discardOptions(...args);
+
+                                return options();
+                            },
+                        },
                         getReviewDraft: { queryOptions: vi.fn() },
                         saveDraftComment: {
                             mutationOptions: (...args: unknown[]) => {
@@ -91,5 +99,14 @@ describe("a line comment save while the browser is offline", () => {
         renderHook(() => useDraftMutations(), { wrapper });
 
         expect(saveOptions).toHaveBeenCalledWith(undefined, { onlineOnly: true });
+    });
+
+    it("asks Lunora not to queue a discard either, so it cannot replay after a comment saved once back online and delete it", () => {
+        const client = new QueryClient();
+        const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
+        renderHook(() => useDraftMutations(), { wrapper });
+
+        expect(discardOptions).toHaveBeenCalledWith(undefined, { onlineOnly: true });
     });
 });

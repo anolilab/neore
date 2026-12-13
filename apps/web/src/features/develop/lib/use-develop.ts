@@ -34,11 +34,12 @@ export interface PullRequestAddress {
 const sessionAccount: { current: string | undefined } = { current: undefined };
 
 /**
- * Whether a refused read speaks for the account whose cache it would evict: the session held that account when the request started and
- * still does, and the server, when it says whose sign-in answered, names the same one.
+ * Whether a refused read speaks for the account whose cache it would evict. When the server says whose sign-in answered (`readAs`), that
+ * proves whose access was denied, even if the session has moved to another account since. Without it, the session held that account when
+ * the request started and still does.
  */
 const refusalIsFor = (startedAs: string | undefined, cacheOf: string | undefined, readAs?: string): boolean =>
-    startedAs === cacheOf && sessionAccount.current === cacheOf && (readAs === undefined || readAs === cacheOf);
+    readAs === undefined ? startedAs === cacheOf && sessionAccount.current === cacheOf : readAs === cacheOf;
 
 /**
  * Whether a refusal was answered for another account than the one whose query it came back to: the server names the account that

@@ -1734,6 +1734,31 @@ describe("usePullRequestFiles", () => {
             expect(client.getQueryData(headerKey)).toStrictEqual(header);
             expect(invalidate).not.toHaveBeenCalledWith({ queryKey: headerKey });
         });
+
+        it("evicts the original account's header for a refusal that names it, though the session moved to another account meanwhile", async () => {
+            const named = deferred<{ readAs: string; status: string }>();
+
+            getFiles.mockReset();
+            getFiles.mockReturnValueOnce(named.promise).mockResolvedValue(page("incoming.ts"));
+
+            const own = new QueryClient();
+            const wrapped = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: own }, children);
+
+            own.setQueryData(headerKey, { detail: { baseBranch: "main", title: "kept" }, leftOut: { commits: 0, files: 0 }, status: "ok" });
+
+            const { rerender: again } = renderHook(() => usePullRequestFiles(address, "a".repeat(40), "main", true, "s"), { wrapper: wrapped });
+
+            await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(1));
+            session.id = "incoming";
+            again();
+            await waitFor(() => expect(getFiles).toHaveBeenCalledTimes(2));
+            await act(async () => {
+                named.resolve({ readAs: "user", status: "forbidden" });
+            });
+
+            // The denial is the original account's: its cached header no longer shows the details, and the incoming account's cache is untouched.
+            await waitFor(() => expect(own.getQueryData(headerKey)).toStrictEqual({ status: "forbidden" }));
+        });
     });
 
     it("hides the commits again when access is restored and then denied the same way on the same comparison, and a retry then fails another way", async () => {

@@ -7,7 +7,7 @@ import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, Dia
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Textarea } from "@neore/ui/components/textarea";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import type { Held } from "../lib/held-state";
 import { useHeldState } from "../lib/held-state";
@@ -100,6 +100,20 @@ const EditPullRequestAction = ({
     const changedOnHost = editing !== null && (titleConflicts(editing) || bodyConflicts(editing));
 
     const titleField = useRef<HTMLInputElement>(null);
+    // Whether a conflict choice holds focus: the choices go away when a refresh settles the conflict on its own, and focus must not fall to the page.
+    const choiceFocused = useRef(false);
+
+    useEffect(() => {
+        if (changedOnHost || !choiceFocused.current) {
+            return;
+        }
+
+        choiceFocused.current = false;
+
+        if (document.activeElement === null || document.activeElement === document.body) {
+            titleField.current?.focus();
+        }
+    }, [changedOnHost]);
 
     /**
      * Starts the dialog's base over from the page as it is now. Only a field the host changed under the editor's own change is a
@@ -297,7 +311,15 @@ const EditPullRequestAction = ({
                                         ? t`${hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved.`
                                         : t`The title or description changed on ${hostLabel} while you were editing. Saving now would replace the newer text.`}
                                 </p>
-                                <div className="mt-2 flex flex-wrap gap-2">
+                                <div
+                                    className="mt-2 flex flex-wrap gap-2"
+                                    onBlur={() => {
+                                        choiceFocused.current = false;
+                                    }}
+                                    onFocus={() => {
+                                        choiceFocused.current = true;
+                                    }}
+                                >
                                     <Button onClick={() => rebase(true)} size="sm" variant="outline">
                                         {t`Keep my text`}
                                     </Button>

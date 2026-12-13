@@ -171,7 +171,10 @@ describe("grant lifecycle", () => {
 
     it("still hands over the verified grant, without a slug, when the catalog cannot be read, so a disconnect revokes and clears it", async () => {
         const connectorId = await seedGrant();
+        const event = vi.fn();
         const grant = await harness.run(async (context: any) => {
+            context.log.event = event;
+
             const lookup = vi.spyOn(context.db.connectorDefinitions, "findFirst").mockRejectedValue(new Error("catalog down"));
             const found = await context.runQuery(getOwnedConnectorGrant, { connectorId, userId: "alice" });
 
@@ -182,6 +185,8 @@ describe("grant lifecycle", () => {
 
         expect(grant).toMatchObject({ encryptedTokens: "c1:first" });
         expect(grant.connectorSlug).toBeUndefined();
+        // The failure is logged with the account and connector, not swallowed.
+        expect(event).toHaveBeenCalledExactlyOnceWith("connectors.grant_definition_read_failed", { connectorId, userId: "alice" });
         await expect(mutate(harness, clearConnectorGrant, { connectorId, userId: "alice" })).resolves.toBe(true);
         await expect(rowOf(connectorId)).resolves.toMatchObject({ status: "disconnected" });
     });
