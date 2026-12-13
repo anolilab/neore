@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 
@@ -190,12 +190,16 @@ describe("Storybook quarantine", () => {
         }
     });
 
-    it("reads the three folders the config lists today and refuses a glob it cannot read", () => {
-        expect(rootsOf(storybookConfig.stories as unknown[], CONFIG_DIR).map((root) => root.split("/").slice(-3).join("/"))).toEqual([
-            "apps/web/src",
-            "packages/ui/src",
-            "packages/chat-ui/src",
-        ]);
+    it("derives the folders from the config: the three required ones are in it and every one exists", () => {
+        const roots = rootsOf(storybookConfig.stories as unknown[], CONFIG_DIR);
+        const relativeRoots = roots.map((root) => relative(REPO_ROOT, root).split(sep).join("/"));
+
+        // A folder added to the config is fine; one of these going missing would leave real stories unscanned.
+        expect(relativeRoots).toEqual(expect.arrayContaining(["apps/web/src", "packages/ui/src", "packages/chat-ui/src"]));
+        expect(roots.every((root) => statSync(root).isDirectory())).toBe(true);
+    });
+
+    it("refuses a stories glob it cannot read", () => {
         expect(() => rootsOf(["../src/*.stories.tsx"], CONFIG_DIR)).toThrow(/Unreadable stories glob/);
     });
 });
