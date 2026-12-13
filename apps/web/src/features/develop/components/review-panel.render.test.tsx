@@ -632,6 +632,47 @@ describe("ReviewPanel", () => {
         account.userId = "user";
     });
 
+    it("deletes nothing when a discard is confirmed while a save is paused and the browser is offline, and a later reconnect does not delete the draft", async () => {
+        let storeVerdict: (outcome: { status: string }) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const stored = new Promise<{ status: string }>((resolve) => {
+            storeVerdict = resolve;
+        });
+
+        account.userId = "user";
+        setReview.mockReset();
+        setReview.mockImplementation(async () => await stored);
+        discard.mockClear();
+
+        render(panelOf(8));
+
+        // A verdict save is paused (offline), and the reviewer confirms the discard behind it.
+        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
+        await waitFor(() => {
+            expect(setReview).toHaveBeenCalledTimes(1);
+        });
+
+        const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+
+        try {
+            fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+            fireEvent.click(screen.getByRole("button", { name: "Discard the review" }));
+
+            expect(discard).not.toHaveBeenCalled();
+
+            // The connection returns and the paused save resumes: the refused discard is not run with it.
+            online.mockReturnValue(true);
+            await act(async () => {
+                storeVerdict({ status: "ok" });
+                await stored;
+            });
+
+            expect(discard).not.toHaveBeenCalled();
+        } finally {
+            online.mockRestore();
+        }
+    });
+
     it("runs the saves of one pull request in order across panels, so the newer text is the one left when the older save answers last", async () => {
         let answerOlder: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
@@ -981,11 +1022,6 @@ describe("ReviewPanel", () => {
     });
 
     it("runs a discard in the save queue, so a save asked for while it waits runs after it and is not deleted by it", async () => {
-        let answerVerdict: (outcome: { status: string }) => void = () => {};
-        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
-        const verdictSave = new Promise<{ status: string }>((resolve) => {
-            answerVerdict = resolve;
-        });
         let finishDiscard: (outcome: { status: string }) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
         const discarding = new Promise<{ status: string }>((resolve) => {
@@ -994,39 +1030,31 @@ describe("ReviewPanel", () => {
 
         account.userId = "user";
         setReview.mockReset();
-        setReview.mockImplementationOnce(async () => await verdictSave).mockResolvedValue({ status: "ok" });
+        setReview.mockResolvedValue({ status: "ok" });
         discard.mockReset();
         discard.mockImplementationOnce(async () => await discarding);
 
         const { unmount } = render(panelOf(32));
 
-        fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
-        await waitFor(() => {
-            expect(setReview).toHaveBeenCalledTimes(1);
-        });
+        // No save is pending, so the discard is sent at once.
         fireEvent.click(screen.getByRole("button", { name: "Discard" }));
         fireEvent.click(screen.getByRole("button", { name: "Discard the review" }));
+        await waitFor(() => {
+            expect(discard).toHaveBeenCalledTimes(1);
+        });
         // A summary is typed and saved while the discard waits.
         fireEvent.change(screen.getByRole("textbox"), { target: { value: "Written during the discard" } });
         fireEvent.blur(screen.getByRole("textbox"));
 
-        await act(async () => {
-            answerVerdict({ status: "ok" });
-            await verdictSave;
-        });
-        await waitFor(() => {
-            expect(discard).toHaveBeenCalledTimes(1);
-        });
-
         // The deletion is under way: the newer save is not sent beside it.
-        expect(setReview).toHaveBeenCalledTimes(1);
+        expect(setReview).not.toHaveBeenCalled();
 
         await act(async () => {
             finishDiscard({ status: "ok" });
             await discarding;
         });
         await waitFor(() => {
-            expect(setReview).toHaveBeenCalledTimes(2);
+            expect(setReview).toHaveBeenCalledTimes(1);
         });
 
         expect(setReview).toHaveBeenLastCalledWith(expect.objectContaining({ body: "Written during the discard" }));

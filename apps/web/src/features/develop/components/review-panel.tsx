@@ -439,9 +439,17 @@ const ReviewPanel = ({
 
                                 const { userId: confirmedBy } = confirmedUnder;
 
+                                // A deletion queued behind a paused save (offline) would run on reconnect and take comments added meanwhile with it,
+                                // and `onlineOnly` does not apply until it is sent. So it is refused, and nothing is deleted, while a save is still
+                                // pending or the browser is offline; the reviewer confirms again once the saves are done.
+                                if (saveQueues.has(queueKey) || !navigator.onLine) {
+                                    setFeedback({ kind: "error", text: messages.edit("failed") });
+
+                                    return;
+                                }
+
                                 try {
-                                    // The deletion waits in the same queue as the saves, so a summary or verdict still being saved cannot put the draft
-                                    // back after it is gone, and a save asked for meanwhile runs after it instead of beside it.
+                                    // With no save ahead of it the deletion is sent at once; a save asked for meanwhile queues behind it, not beside it.
                                     const result: { outcome?: Awaited<ReturnType<typeof mutations.discard.mutateAsync>> } = {};
 
                                     await queueSave(queueKey, async () => {
