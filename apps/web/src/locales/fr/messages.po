@@ -4440,12 +4440,12 @@ msgid "Approved"
 msgstr "Approuvé"
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-msgid "Approved {savedHost}."
-msgstr "{savedHost} approuvé."
+msgid "Approved {0}."
+msgstr "{0} approuvé."
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-msgid "Approved {savedHost}. Load more hosts to see it in the list."
-msgstr "{savedHost} approuvé. Chargez d'autres hôtes pour le voir dans la liste."
+msgid "Load more hosts to see it in the list."
+msgstr "Chargez d'autres hôtes pour le voir dans la liste."
 
 #: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
@@ -20617,6 +20617,10 @@ msgstr "Chargement des déclencheurs..."
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Loading usage…"
 msgstr "Chargement de l'utilisation…"
+
+#: src/components/settings/settings-modal.tsx
+msgid "Loading webhook hosts…"
+msgstr "Chargement des hôtes de webhook…"
 
 #: src/routes/(chat)/workflow/$workflowId.tsx
 #: src/routes/(chat)/workflow/shared/$token.tsx

@@ -4440,12 +4440,12 @@ msgid "Approved"
 msgstr "已批准"
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-msgid "Approved {savedHost}."
-msgstr "已批准 {savedHost}。"
+msgid "Approved {0}."
+msgstr "已批准 {0}。"
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-msgid "Approved {savedHost}. Load more hosts to see it in the list."
-msgstr "已批准 {savedHost}。加载更多主机即可在列表中看到它。"
+msgid "Load more hosts to see it in the list."
+msgstr "加载更多主机即可在列表中看到它。"
 
 #: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
@@ -20617,6 +20617,10 @@ msgstr "正在加载触发器..."
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Loading usage…"
 msgstr "正在加载用量…"
+
+#: src/components/settings/settings-modal.tsx
+msgid "Loading webhook hosts…"
+msgstr "正在加载 Webhook 主机…"
 
 #: src/routes/(chat)/workflow/$workflowId.tsx
 #: src/routes/(chat)/workflow/shared/$token.tsx

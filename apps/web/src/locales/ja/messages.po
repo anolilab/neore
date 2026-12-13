@@ -4440,12 +4440,12 @@ msgid "Approved"
 msgstr "承認済み"
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-msgid "Approved {savedHost}."
-msgstr "{savedHost} を承認しました。"
+msgid "Approved {0}."
+msgstr "{0} を承認しました。"
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-msgid "Approved {savedHost}. Load more hosts to see it in the list."
-msgstr "{savedHost} を承認しました。一覧に表示するには、さらにホストを読み込んでください。"
+msgid "Load more hosts to see it in the list."
+msgstr "一覧に表示するには、さらにホストを読み込んでください。"
 
 #: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
@@ -20617,6 +20617,10 @@ msgstr "トリガーを読み込んでいます..."
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Loading usage…"
 msgstr "使用状況を読み込み中…"
+
+#: src/components/settings/settings-modal.tsx
+msgid "Loading webhook hosts…"
+msgstr "Webhook ホストを読み込み中…"
 
 #: src/routes/(chat)/workflow/$workflowId.tsx
 #: src/routes/(chat)/workflow/shared/$token.tsx

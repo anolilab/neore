@@ -142,6 +142,7 @@ const SettingsTabError: FC<{ error: Error; onRetry: () => void }> = ({ error, on
 
 // Its own boundary and Suspense: a failed load of this card must leave the API keys card beside it usable.
 const EventWebhookHostsSection: FC = () => {
+    const { t } = useLingui();
     const [retryKey, setRetryKey] = useState(0);
 
     return (
@@ -149,6 +150,7 @@ const EventWebhookHostsSection: FC = () => {
             <Suspense
                 fallback={
                     <div role="status">
+                        <span className="sr-only">{t`Loading webhook hosts…`}</span>
                         <SettingsLoadingFallback />
                     </div>
                 }
