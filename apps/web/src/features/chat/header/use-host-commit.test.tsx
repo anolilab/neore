@@ -25,6 +25,27 @@ const backend = vi.hoisted(() => {
     };
 });
 
+const notified = vi.hoisted(() => [] as unknown[]);
+
+vi.mock("@lingui/react/macro", () => {
+    const t = (strings: TemplateStringsArray | string, ...values: unknown[]) =>
+        typeof strings === "string" ? strings : String.raw({ raw: strings }, ...values);
+
+    return {
+        useLingui: () => {
+            return { t };
+        },
+    };
+});
+
+vi.mock("@/lib/native/bridge", () => {
+    return {
+        notifyNative: async (notice: unknown) => {
+            notified.push(notice);
+        },
+    };
+});
+
 vi.mock("@neore/backend/api", () => {
     return { api: { acp: { commit: { openCommitPullRequest: "openCommitPullRequest" } } } };
 });
@@ -98,6 +119,7 @@ const DONE = { branch: "feature", canOpenPullRequest: true, repository: "https:/
 const INPUT = { message: "fix: a", paths: ["a.ts"] };
 
 beforeEach(() => {
+    notified.length = 0;
     backend.cancelFails = false;
     backend.cancelRefused = false;
     backend.cancels = [];
@@ -142,6 +164,20 @@ describe("useHostCommit", () => {
             commit: { branch: "feature", canOpenPullRequest: true, repository: "https://github.com/a/b.git", sha: "a".repeat(40) },
             kind: "done",
         });
+    });
+
+    it("tells the desktop shell once when a commit it watched run has ended", async () => {
+        backend.statuses = [{ state: "running" }, DONE];
+
+        const { result } = mount();
+
+        act(() => {
+            result.current.start(INPUT);
+        });
+        await waitFor(() => expect(result.current.state.kind).toBe("running"));
+        await waitFor(() => expect(result.current.state.kind).toBe("done"), { timeout: COMMIT_POLL_MS * 3 });
+
+        expect(notified).toStrictEqual([{ title: "Commit finished" }]);
     });
 
     it("shows the computer's phrase when the commit failed", async () => {

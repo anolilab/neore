@@ -7923,6 +7923,14 @@ msgstr "Committen und pushen"
 msgid "Commit as me"
 msgstr "In meinem Namen committen"
 
+#: src/features/chat/header/use-host-commit.ts
+msgid "Commit did not finish"
+msgstr "Commit nicht abgeschlossen"
+
+#: src/features/chat/header/use-host-commit.ts
+msgid "Commit finished"
+msgstr "Commit abgeschlossen"
+
 #: src/features/chat/header/direct-commit.tsx
 msgid "Commit message"
 msgstr "Commit-Nachricht"

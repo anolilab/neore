@@ -175,7 +175,12 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     >
                         <Trans>Ask the agent to write the text</Trans>
                     </Button>
-                    <Button disabled={agentDraft === undefined} onClick={() => agentDraft && onDraft(agentDraft)} size="sm" variant="outline">
+                    <Button
+                        disabled={agentDraft === undefined || pullRequest.kind === "opening" || pullRequest.kind === "opened"}
+                        onClick={() => agentDraft && onDraft(agentDraft)}
+                        size="sm"
+                        variant="outline"
+                    >
                         <Trans>Use the agent&apos;s text</Trans>
                     </Button>
                 </div>

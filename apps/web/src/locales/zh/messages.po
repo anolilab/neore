@@ -7923,6 +7923,14 @@ msgstr "提交并推送"
 msgid "Commit as me"
 msgstr "以我的身份提交"
 
+#: src/features/chat/header/use-host-commit.ts
+msgid "Commit did not finish"
+msgstr "提交未完成"
+
+#: src/features/chat/header/use-host-commit.ts
+msgid "Commit finished"
+msgstr "提交已完成"
+
 #: src/features/chat/header/direct-commit.tsx
 msgid "Commit message"
 msgstr "提交信息"

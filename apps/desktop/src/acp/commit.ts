@@ -308,6 +308,7 @@ const realpathOrEmpty = async (target: string): Promise<string> => {
     }
 };
 
+const EXTENDED_UNC_PREFIX = /^\\\\\?\\UNC\\/iu;
 const EXTENDED_PREFIX = /^\\\\\?\\/u;
 
 /**
@@ -319,7 +320,7 @@ export const isApprovedFolder = (resolved: string, approved: string, platform: N
         return resolved === approved;
     }
 
-    const plain = (value: string): string => value.replace(EXTENDED_PREFIX, "").toLowerCase();
+    const plain = (value: string): string => value.replace(EXTENDED_UNC_PREFIX, "\\\\").replace(EXTENDED_PREFIX, "").toLowerCase();
 
     return plain(resolved) === plain(approved);
 };

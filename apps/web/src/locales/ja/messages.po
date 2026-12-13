@@ -7923,6 +7923,14 @@ msgstr "コミットしてプッシュ"
 msgid "Commit as me"
 msgstr "自分としてコミットする"
 
+#: src/features/chat/header/use-host-commit.ts
+msgid "Commit did not finish"
+msgstr "コミットは完了しませんでした"
+
+#: src/features/chat/header/use-host-commit.ts
+msgid "Commit finished"
+msgstr "コミットが完了しました"
+
 #: src/features/chat/header/direct-commit.tsx
 msgid "Commit message"
 msgstr "コミットメッセージ"

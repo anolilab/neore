@@ -1,11 +1,13 @@
 "use client";
 
+import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
+import { notifyNative } from "@/lib/native/bridge";
 
 /** Why the backend did not send the commit (`acp.commit.commitAndPush`). */
 export type CommitRefusal = "busy" | "ended" | "invalid" | "locked" | "offline" | "outdated" | "rate_limited" | "running" | "unpaired";
@@ -211,6 +213,29 @@ const useHostCommit = (threadId: string) => {
             state = { callId, kind: "running" };
         }
     }
+
+    // The desktop shell tells the person when a commit they watched run has ended, once per call; it drops the notice while its window is
+    // focused, and the web build has no shell.
+    const { t } = useLingui();
+    const announceable = useRef<string | undefined>(undefined);
+    const { kind } = state;
+
+    useEffect(() => {
+        if (callId === undefined) {
+            return;
+        }
+
+        if (kind === "running") {
+            announceable.current = callId;
+
+            return;
+        }
+
+        if (announceable.current === callId && ["done", "failed", "unknown"].includes(kind)) {
+            announceable.current = undefined;
+            void notifyNative({ title: kind === "done" ? t`Commit finished` : t`Commit did not finish` });
+        }
+    }, [callId, kind, t]);
 
     return { cancel, open, pullRequest, reset, start, state, stopFailed };
 };

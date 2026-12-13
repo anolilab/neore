@@ -63,11 +63,12 @@ afterEach(async () => {
     await Promise.all(made.map(async (folder) => await rm(folder, { force: true, recursive: true })));
 });
 
+const isCommandScopeConfig = (name: string): boolean => name === "GIT_CONFIG_COUNT" || name.startsWith("GIT_CONFIG_KEY_") || name.startsWith("GIT_CONFIG_VALUE_");
 const LOCATION_VARIABLES = new Set(["GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_WORK_TREE"]);
 
 /** The environment of a fixture step: the temp repository only, and no config of the developer's. */
 const fixtureEnvironment = (): NodeJS.ProcessEnv => {
-    const kept = Object.entries(process.env).filter(([name]) => !LOCATION_VARIABLES.has(name));
+    const kept = Object.entries(process.env).filter(([name]) => !LOCATION_VARIABLES.has(name) && !isCommandScopeConfig(name));
 
     return { ...Object.fromEntries(kept), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 };
@@ -155,6 +156,11 @@ describe(isApprovedFolder, () => {
     it("is the same folder on a POSIX system only when the spelling is the same", () => {
         expect(isApprovedFolder("/home/a/app", "/home/a/app", "linux")).toBe(true);
         expect(isApprovedFolder("/home/a/other", "/home/a/app", "linux")).toBe(false);
+    });
+
+    it("reads the extended form of a network share as the share", () => {
+        expect(isApprovedFolder(String.raw`\\server\share\app`, String.raw`\\?\UNC\server\share\app`, "win32")).toBe(true);
+        expect(isApprovedFolder(String.raw`\\server\share\other`, String.raw`\\?\UNC\server\share\app`, "win32")).toBe(false);
     });
 
     it("reads the Windows extended prefix and case as the same folder, and another folder as another", () => {
