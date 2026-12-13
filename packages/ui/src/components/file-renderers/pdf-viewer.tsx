@@ -72,6 +72,8 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
     // Read again at each use: a signed URL can expire while the PDF stays open, and latestPdfUrl holds the newest one for the file.
     // Set when a save fails: a long-open PDF's link may have expired, and the alert says the save did not happen.
     const [saveFailed, setSaveFailed] = useState(false);
+    // Each click is an attempt: only a failure of the latest one may show the alert.
+    const latestAttempt = useRef(0);
     const saveTargetNow = (): string | undefined => {
         // A data URL is its own file: the remembered-URL key drops everything after a `?`, which can be part of its payload.
         const href = pdfSaveHref(DATA_URL.test(url) ? url : latestPdfUrl(url));
@@ -229,16 +231,23 @@ const PdfViewer: FC<PdfViewerProps> = memo(({ className, filename, fill, hideSav
                                 // A middle click, a context menu or a focus uses the link's href without a click: it is read again first.
                                 onAuxClick={refreshSaveHref}
                                 onClick={(event) => {
+                                    const attempt = ++latestAttempt.current;
+
                                     setSaveFailed(false);
                                     saveOnClick(saveTargetNow(), filename, "document.pdf", {
                                         // The alert says the save did not happen: the browser's error tab for the expired link is not opened as well.
                                         fallback: false,
                                         headersDeadlineMs: PDF_LOAD_TIMEOUT_MS,
-                                        onFailure: () => setSaveFailed(true),
+                                        onFailure: () => {
+                                            if (attempt === latestAttempt.current) {
+                                                setSaveFailed(true);
+                                            }
+                                        },
                                     })(event);
                                 }}
                                 onContextMenu={refreshSaveHref}
                                 onFocus={refreshSaveHref}
+                                onKeyDown={refreshSaveHref}
                                 onPointerDown={refreshSaveHref}
                                 rel="noopener noreferrer"
                                 target="_blank"
