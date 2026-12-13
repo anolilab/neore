@@ -109,6 +109,12 @@ describe(parseDraft, () => {
         expect(parseDraft(reply(json))).toBeUndefined();
     });
 
+    it("makes an agent's multi-line pull request title one line, as the field shows it", () => {
+        const json = JSON.stringify({ body: "", commit: "fix: a", title: "Fix a\nthing\r\nnow" });
+
+        expect(parseDraft(reply(json))?.title).toBe("Fix a thing now");
+    });
+
     it("ignores an agent's commit message that holds the characters the backend refuses, such as a next-line control", () => {
         const json = JSON.stringify({ body: "", commit: "fix: a\u{85}b", title: "t" });
 

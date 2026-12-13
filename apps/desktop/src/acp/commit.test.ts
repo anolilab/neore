@@ -165,6 +165,7 @@ describe(commitAndPush, () => {
 
         expect(push).toContain("push.pushOption=");
         expect(push).toContain("http.sslVerify=true");
+        expect(push).toContain("http.https://github.com/.followRedirects=false");
         expect(push?.slice(push.indexOf("push"))).toStrictEqual(["push", "--no-follow-tags", "--recurse-submodules=no", "--", REMOTE, `${result.sha}:refs/heads/feature`]);
         expect(push?.join(" ")).not.toMatch(FORCE_OR_TAGS);
         expect(detailOf(result)).toBe(`feature\t${result.sha}\t${REMOTE}`);
@@ -597,6 +598,18 @@ describe("what the repository can make the commit take", () => {
         await writeFile(path.join(staged, "a.txt"), "changed\n");
 
         await expect(commitAndPush(request(staged), withPush({ calls: [] }))).rejects.toThrow(SETTINGS_REFUSED);
+    });
+
+    it("tells a repository with no commits yet as that, not as a settings refusal", async () => {
+        const folder = await mkdtemp(path.join(tmpdir(), "commit-empty-"));
+        const real = await realpath(folder);
+
+        folders.push(real);
+        git(real, "init", "-q", "-b", "feature");
+        git(real, "remote", "add", "origin", REMOTE);
+        await writeFile(path.join(real, "a.txt"), "one\n");
+
+        await expect(commitAndPush(request(real), withPush({ calls: [] }))).rejects.not.toThrow(SETTINGS_REFUSED);
     });
 
     it("fetches no missing object while it checks: every git step runs with lazy fetching off", async () => {

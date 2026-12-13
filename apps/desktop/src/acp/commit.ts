@@ -110,6 +110,8 @@ const SAFE_FLAGS = [
     "protocol.https.allow=always",
     "-c",
     "http.followRedirects=false",
+    // A setting of the person's for one host's address outranks the generic key above, so each host a push may go to is named too.
+    ...[...REMOTE_HOSTS].flatMap((host) => ["-c", `http.https://${host}/.followRedirects=false`]),
     "-c",
     "advice.detachedHead=false",
     // An empty value clears the push options the person's config names: one can ask a host to open a merge request.
@@ -323,7 +325,14 @@ const tracksLfsConfig = async (run: Run): Promise<boolean> => {
     const indexed = await run(["ls-files", "--cached", "-z", "--", ".lfsconfig"]);
     const committed = await run(["ls-tree", "-z", "HEAD", "--", ".lfsconfig"]);
 
-    return indexed.code !== 0 || committed.code !== 0 || indexed.stdout !== "" || committed.stdout !== "";
+    if (indexed.code !== 0 || indexed.stdout !== "" || committed.stdout !== "") {
+        return true;
+    }
+
+    // No commit yet: there is nothing to read there, and the missing history is told on its own later.
+    const head = await run(["rev-parse", "--verify", "-q", "HEAD"]);
+
+    return committed.code !== 0 && head.code === 0;
 };
 
 const hasControl = (character: string): boolean => {
