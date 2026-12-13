@@ -84,6 +84,7 @@ export const parseCommitDetail = (output: string | undefined): CommitDetail | un
 /** The reasons the backend itself ends a queued commit with, when the computer is about to take it (`claimDeviceCall`). */
 export const COMMIT_OUTDATED_REASON = "the app on that computer is out of date; update it, then try again";
 export const COMMIT_LOCKED_REASON = "this chat was locked or removed before the computer took the commit";
+export const COMMIT_CANCELLED_REASON = "the commit was cancelled";
 
 /**
  * The only phrases a failed commit shows: the computer signs one of these (`apps/desktop/src/acp/commit.ts`, `acp_commit.rs`). What else a
@@ -99,6 +100,7 @@ export const COMMIT_REASONS: ReadonlySet<string> = new Set([
     "a commit stages plain paths inside the repository",
     "a file of this chat is staged in part, and staging it again would replace what was staged",
     "a hook changed what the commit holds, so it was not pushed; the commit stays on this computer",
+    COMMIT_CANCELLED_REASON,
     COMMIT_LOCKED_REASON,
     COMMIT_OUTDATED_REASON,
     "git could not make the commit (a hook or signing may have refused it)",
@@ -112,7 +114,6 @@ export const COMMIT_REASONS: ReadonlySet<string> = new Set([
     "that folder is not the top of a git repository",
     "the app restarted before the commit finished, so the commit or the push may or may not have been made",
     "the branch name is not one this app can report",
-    "the commit was cancelled",
     "the commit was made here, but the push was refused or failed, and nothing was forced",
     "the repository's origin is not an https address this app will push to",
     "the repository does not say which branch is its default, so this app cannot tell",

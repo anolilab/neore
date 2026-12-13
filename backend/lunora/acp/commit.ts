@@ -29,7 +29,9 @@ import { createBoundRequester } from "../source-control/origin-fetch";
 import { recordOpenedPullRequestWithRetry } from "../source-control/pr-link-retry";
 import { readJson } from "../source-control/response";
 import { openPullRequestForCommit } from "./lib/commit-pr";
-import { commitReasonOf, checkCommitInput, COMMIT_PATHS_MAX, COMMIT_PATH_MAX_BYTES, parseCommitDetail } from "./lib/commit-input";
+import { ACP_CLEARED } from "./lib/constants";
+import { onAcpCallEnded } from "./lib/calls";
+import { commitReasonOf, checkCommitInput, COMMIT_CANCELLED_REASON, COMMIT_PATHS_MAX, COMMIT_PATH_MAX_BYTES, parseCommitDetail } from "./lib/commit-input";
 import { hasOpenCommit } from "./lib/open-commit";
 import { sessionOfThread } from "./lib/sessions";
 import { liveHostStream, ownHostThread } from "./remote";
@@ -233,6 +235,14 @@ export const cancelHostCommit = authMutation
 
         if (!call || (call.status !== "claimed" && call.status !== "pending") || ctx.now >= call.deadline || lapsed) {
             return { reason: "done" as const, sent: false };
+        }
+
+        // Not taken by the computer yet: it is ended here, so a computer that restarts before it learns of a stop cannot take it afterwards.
+        if (call.status === "pending" && call.claimedAt === undefined) {
+            await ctx.db.patch("deviceCalls", call._id, { completedAt: ctx.now, error: COMMIT_CANCELLED_REASON, status: "failed", ...ACP_CLEARED });
+            await onAcpCallEnded(ctx, call, { error: COMMIT_CANCELLED_REASON, status: "failed" }, ctx.now);
+
+            return { sent: true };
         }
 
         const session = await ctx.db.acpSessions.findFirst({ where: { deviceId: call.deviceId, threadId: args.threadId } });

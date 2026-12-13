@@ -517,10 +517,23 @@ describe("a commit that runs longer than the claim lease", () => {
 describe("cancelHostCommit", () => {
     const cancelCalls = async () => await rows("deviceCalls", { toolName: "acp_cancel" });
 
-    it("queues a stop naming the commit by its call id, and a second press queues none", async () => {
-        const { threadId } = await readySession();
+    it("ends a commit the computer has not taken yet, so no stop is queued and it cannot be taken afterwards", async () => {
+        const { device, threadId } = await readySession();
         const { callId } = (await start(threadId)) as { callId: string };
 
+        await expect(cancel(threadId, callId)).resolves.toEqual({ sent: true });
+        await expect(status(threadId, callId)).resolves.toMatchObject({ reason: "The commit was cancelled.", state: "failed" });
+        expect(await cancelCalls()).toHaveLength(0);
+        await expect(
+            as(ownerId).mutation(devices.claimDeviceCall as never, { callId, claimId: "window-1", deviceId: device.deviceId } as never),
+        ).resolves.toEqual({ claimed: false });
+    });
+
+    it("queues a stop naming the commit by its call id once the computer has taken it, and a second press queues none", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await start(threadId)) as { callId: string };
+
+        await as(ownerId).mutation(devices.claimDeviceCall as never, { callId, claimId: "window-1", deviceId: device.deviceId } as never);
         await expect(cancel(threadId, callId)).resolves.toEqual({ sent: true });
         await expect(cancel(threadId, callId)).resolves.toEqual({ sent: true });
 

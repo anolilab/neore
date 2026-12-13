@@ -294,6 +294,15 @@ describe("the direct commit dialog", () => {
         expect(screen.queryByRole("alert")).toBeNull();
     });
 
+    it("moves focus to Close when Try again is pressed, so it is not lost when the button goes away", () => {
+        setState({ kind: "unreachable" });
+        openDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+        // eslint-disable-next-line testing-library/no-node-access -- focus is a document property, not a node of the dialog
+        expect(screen.getAllByRole("button", { name: "Close" })).toContain(document.activeElement);
+    });
+
     it("moves focus to Close when Stop is pressed, so it is not lost when the Stop button goes away", () => {
         setState({ callId: "c1", kind: "running" });
         openDialog();

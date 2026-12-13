@@ -116,6 +116,11 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
     const paths = useMemo(() => changedPathsOf(messages), [messages]);
     const agentDraft = useMemo(() => lastDraftOf(messages), [messages]);
     const closeButton = useRef<HTMLButtonElement>(null);
+    // These buttons go away when the state is reset: focus moves to a button that stays.
+    const startAgain = () => {
+        reset();
+        closeButton.current?.focus();
+    };
     const ids = { body: useId(), commit: useId(), commitHint: useId(), title: useId(), titleHint: useId() };
     const busy = state.kind === "sending" || state.kind === "running";
     const made = state.kind === "done";
@@ -269,7 +274,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     </Button>
                 )}
                 {RETRYABLE.has(state.kind) && (
-                    <Button onClick={reset} variant="outline">
+                    <Button onClick={startAgain} variant="outline">
                         <Trans>Try again</Trans>
                     </Button>
                 )}
@@ -277,7 +282,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     <Trans>Close</Trans>
                 </Button>
                 {made && (
-                    <Button onClick={reset} variant="outline">
+                    <Button onClick={startAgain} variant="outline">
                         <Trans>Commit more changes</Trans>
                     </Button>
                 )}
