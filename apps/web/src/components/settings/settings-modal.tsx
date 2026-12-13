@@ -11,9 +11,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft, Lock, RefreshCw, Settings } from "lucide-react";
 import type { FC, ReactNode } from "react";
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { createElement, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { ErrorBoundary } from "@/components/error-boundary";
+import retryableLazy from "@/components/settings/retryable-lazy";
 import { SettingsSearchField, SettingsSearchResults, useSettingsSearch } from "@/components/settings/settings-search";
 import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import useInviteOnly from "@/features/auth/hooks/use-invite-only";
@@ -33,7 +34,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 const AccountSettingsCards = lazy(() => import("@/features/auth/components/settings/account-settings-cards"));
 const SecuritySettingsCards = lazy(() => import("@/features/auth/components/settings/security-settings-cards"));
 const APIKeysCard = lazy(() => import("@/features/auth/components/settings/api-key/api-keys-card"));
-const EventWebhookHostsCard = lazy(() => import("@/features/auth/components/settings/event-webhook/event-webhook-hosts-card"));
+const eventWebhookHostsCardFor = retryableLazy(() => import("@/features/auth/components/settings/event-webhook/event-webhook-hosts-card"));
 const OrganizationsCard = lazy(() => import("@/features/auth/components/organization/organizations-card"));
 const OrganizationSettingsCards = lazy(() => import("@/features/auth/components/organization/organization-settings-cards"));
 const OrganizationMembersCard = lazy(() => import("@/features/auth/components/organization/organization-members-card"));
@@ -144,6 +145,7 @@ const SettingsTabError: FC<{ error: Error; onRetry: () => void }> = ({ error, on
 const EventWebhookHostsSection: FC = () => {
     const { t } = useLingui();
     const [retryKey, setRetryKey] = useState(0);
+    // React keeps a rejected lazy component rejected: each retry gets a new one, so its import runs again.
 
     return (
         <ErrorBoundary fallback={(error) => <SettingsTabError error={error} onRetry={() => setRetryKey((k) => k + 1)} />} key={retryKey} showToast={false}>
@@ -155,7 +157,7 @@ const EventWebhookHostsSection: FC = () => {
                     </div>
                 }
             >
-                <EventWebhookHostsCard />
+                {createElement(eventWebhookHostsCardFor(retryKey))}
             </Suspense>
         </ErrorBoundary>
     );

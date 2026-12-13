@@ -174,14 +174,18 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
 
     // A successful read of the first page starts the list again only if its boundary moved: the later pages still hang off the boundary
     // they were read from. A failed read keeps what is on screen.
-    const firstPageReadAt = pages[0]?.dataUpdatedAt;
-    const firstPageCursor = pages[0]?.data?.continueCursor;
+    // Every loaded page is read again on window focus, so a later page can move its boundary too: the list starts over when any page's
+    // continuation is no longer the one the next page was asked with.
+    const continuations = pages.map((page) => page.data?.continueCursor ?? null).join("|");
+    const readAts = pages.map((page) => page.dataUpdatedAt).join("|");
 
     useEffect(() => {
-        if (cursors.length > 0 && firstPageCursor !== cursors[0]) {
+        if (cursors.some((cursor, index) => pages[index]?.data !== undefined && pages[index].data.continueCursor !== cursor)) {
             setCursors([]);
         }
-    }, [cursors, firstPageCursor, firstPageReadAt]);
+        // `pages` itself is a new array on every render; its continuations and read times are what matter.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [cursors, continuations, readAts]);
     // A confirmed change must not wait for connectivity: a queued removal could run after the owner approved the host again elsewhere.
     // `onlineOnly` refuses the write while offline instead of queuing it; `networkMode: "always"` keeps TanStack from pausing it first.
     const addHost = useMutation({
@@ -273,6 +277,11 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
 
+        // The Approve button stays focusable while a request runs, so a second press is answered by the first.
+        if (addHost.isPending) {
+            return;
+        }
+
         const problem = hostProblemOf(draft);
 
         if (problem !== null) {
@@ -328,6 +337,8 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
         }
 
         setRemoveError(null);
+        // The approval notice is about a list that is changing: it does not outlive a removal.
+        setApprovalSaved(null);
 
         try {
             const result = await removeHost.mutateAsync({ approvedAt, host, userId: requestUserId });
@@ -609,7 +620,12 @@ const EventWebhookHostsForAccount = ({ userId, ...properties }: EventWebhookHost
                             spellCheck={false}
                             value={draft}
                         />
-                        <Button className="any-pointer-coarse:min-h-11" disabled={addHost.isPending || removeHost.isPending || locked} type="submit">
+                        <Button
+                            className="any-pointer-coarse:min-h-11"
+                            disabled={addHost.isPending || removeHost.isPending || locked}
+                            focusableWhenDisabled
+                            type="submit"
+                        >
                             {addHost.isPending ? t`Approving…` : t`Approve host`}
                         </Button>
                     </div>

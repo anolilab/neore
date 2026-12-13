@@ -25,6 +25,7 @@ const state = vi.hoisted(() => {
         unbindOnFailure: false,
         hostsByUser: {} as Record<string, Row[]>,
         paged: false,
+        pageTwoNext: null as string | null,
         rpcSubject: "user-a" as string,
         impersonation: "self" as "impersonating" | "self" | "unknown",
         userId: "user-a" as string | undefined,
@@ -134,9 +135,20 @@ vi.mock("@/lib/lunora/crpc", () => {
                                         }
 
                                         // Paged: the first page holds one row and asks for the rest.
-                                        return queryKey.at(-1) === null
-                                            ? { continueCursor: "page-2", hosts: rows.slice(0, 1), isDone: false }
-                                            : { continueCursor: null, hosts: rows.slice(1), isDone: true };
+                                        const cursor = queryKey.at(-1);
+
+                                        if (cursor === null) {
+                                            return { continueCursor: "page-2", hosts: rows.slice(0, 1), isDone: false };
+                                        }
+
+                                        // With `pageTwoNext` set, the list has a third page: rows 1 to 2, then the rest.
+                                        if (state.pageTwoNext !== null) {
+                                            return cursor === "page-2"
+                                                ? { continueCursor: state.pageTwoNext, hosts: rows.slice(1, 2), isDone: false }
+                                                : { continueCursor: null, hosts: rows.slice(2), isDone: true };
+                                        }
+
+                                        return { continueCursor: null, hosts: rows.slice(1), isDone: true };
                                     },
                                     queryKey: listKey,
                                 };
@@ -166,6 +178,11 @@ const Harness = ({ client }: { client: QueryClient }) => (
 
 const SAVED_X = /Approved x\.example\.com\./;
 const LOAD_MORE_GUIDANCE = /Load more hosts to see it in the list\./;
+// The window leaves and comes back, so every loaded page is read again.
+const returnToWindow = () => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+};
 const approveButton = () => screen.getByRole("button", { name: "Approve host" });
 const hostInput = () => screen.getByRole("textbox", { name: "Approve a callback host" }) as HTMLInputElement;
 
@@ -182,6 +199,7 @@ describe("EventWebhookHostsCard", () => {
         state.requests = [];
         state.unbindOnFailure = false;
         state.paged = false;
+        state.pageTwoNext = null;
         state.rpcSubject = "user-a";
         state.impersonation = "self";
         state.userId = "user-a";
@@ -264,7 +282,7 @@ describe("EventWebhookHostsCard", () => {
 
         expect(screen.getByText("Callback hosts can't be changed while impersonating.")).toBeTruthy();
         expect((screen.getByRole("button", { name: "Remove a.example.com" }) as HTMLButtonElement).disabled).toBe(true);
-        expect((approveButton() as HTMLButtonElement).disabled).toBe(true);
+        expect(approveButton().getAttribute("aria-disabled")).toBe("true");
         expect(hostInput().disabled).toBe(true);
     });
 
@@ -420,6 +438,67 @@ describe("EventWebhookHostsCard", () => {
         expect(screen.queryByRole("button", { name: "Load more hosts" })).toBeNull();
     });
 
+    it("starts the list over when a later page's continuation moves on a window refocus", async () => {
+        state.hostsByUser["user-a"] = [
+            { createdAt: 1, host: "a.example.com" },
+            { createdAt: 2, host: "b.example.com" },
+            { createdAt: 3, host: "c.example.com" },
+        ];
+        state.paged = true;
+        state.pageTwoNext = "page-3";
+
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+        fireEvent.click(screen.getByRole("button", { name: "Load more hosts" }));
+        await screen.findByText("b.example.com");
+        fireEvent.click(screen.getByRole("button", { name: "Load more hosts" }));
+        await screen.findByText("c.example.com");
+
+        // Page two now ends somewhere else: the third page no longer hangs off it.
+        state.pageTwoNext = "page-3-moved";
+        act(() => {
+            returnToWindow();
+        });
+
+        await waitFor(() => {
+            expect(screen.queryByText("c.example.com")).toBeNull();
+        });
+        expect(screen.queryByText("b.example.com")).toBeNull();
+        expect(screen.getByRole("button", { name: "Load more hosts" })).toBeTruthy();
+    });
+
+    it("keeps focus on the Approve button while the approval runs and after it is saved", async () => {
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+        fireEvent.change(hostInput(), { target: { value: "x.example.com" } });
+
+        const approve = approveButton();
+
+        approve.focus();
+        fireEvent.click(approve);
+
+        expect(await screen.findByText(SAVED_X)).toBeTruthy();
+        expect(document.activeElement).toBe(approveButton());
+    });
+
+    it("drops the approval notice once a removal is confirmed", async () => {
+        render(<Harness client={newClient()} />);
+
+        await screen.findByText("a.example.com");
+        fireEvent.change(hostInput(), { target: { value: "x.example.com" } });
+        fireEvent.click(approveButton());
+        await screen.findByText(SAVED_X);
+
+        fireEvent.click(screen.getByRole("button", { name: "Remove a.example.com" }));
+        fireEvent.click(screen.getByRole("button", { name: "Confirm removal of a.example.com" }));
+
+        await waitFor(() => {
+            expect(screen.queryByText(SAVED_X)).toBeNull();
+        });
+    });
+
     it("moves focus from Load more to Try again when a background refresh fails and removes the button", async () => {
         state.hostsByUser["user-a"] = [
             { createdAt: 1, host: "a.example.com" },
@@ -434,7 +513,7 @@ describe("EventWebhookHostsCard", () => {
 
         state.failList = true;
         act(() => {
-            focusManager.setFocused(true);
+            returnToWindow();
         });
 
         const tryAgain = await screen.findByRole("button", { name: "Try again" });
