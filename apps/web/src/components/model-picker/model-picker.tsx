@@ -20,7 +20,7 @@ import {
 import cn from "@neore/ui/utils/cn";
 import { ArrowDown, ArrowUp, CheckIcon, CheckSquare2, EyeOff, Image, Info, Layers2, Lock, Mic, Square, Star, Type, Video } from "lucide-react";
 import type { FC, ReactNode } from "react";
-import React, { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import SettingsLink from "@/components/settings/settings-link";
@@ -760,6 +760,17 @@ const ModelPicker: FC<ModelPickerProps> = ({
     const [moveAnnouncement, setMoveAnnouncement] = useState("");
     // A person with no starred model would open on an empty list, and a search there only looks through stars.
     const [activeTab, setActiveTab] = useState<ModelPickerTab>(() => (defaultTab === "starred" && favorites.length === 0 ? "all" : defaultTab));
+    // The opening tab follows the favorites until the person picks a tab or stars a model: settings can arrive after the picker opens.
+    const openingTabSettledRef = useRef(defaultTab !== "starred" || favorites.length > 0);
+
+    useEffect(() => {
+        if (openingTabSettledRef.current || favorites.length === 0) {
+            return;
+        }
+
+        openingTabSettledRef.current = true;
+        setActiveTab("starred");
+    }, [favorites.length]);
     const [selectionMode, setSelectionMode] = useState<ModelPickerSelectionMode>(() => ((initialModelIds?.length ?? 0) > 0 ? "parallel" : "single"));
     const [infoModelId, setInfoModelId] = useState<string | undefined>();
     const [modeFilter, setModeFilter] = useState<ModelModeFilter>(defaultModeFilter);
@@ -779,7 +790,13 @@ const ModelPicker: FC<ModelPickerProps> = ({
 
     const favoriteModelIds = favorites;
     const isFavorite = useCallback((id: string) => favorites.includes(id), [favorites]);
-    const toggleFavorite = useCallback((id: string, setFavorite: boolean) => onToggleFavorite?.(id, setFavorite), [onToggleFavorite]);
+    const toggleFavorite = useCallback(
+        (id: string, setFavorite: boolean) => {
+            openingTabSettledRef.current = true;
+            onToggleFavorite?.(id, setFavorite);
+        },
+        [onToggleFavorite],
+    );
 
     // `undefined` until the user picks a creator or "All": the scope then follows the selected model's creator, so it
     // waits for the model to arrive in the list and clears itself when that creator is hidden.
@@ -871,6 +888,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
     );
 
     const handleTabChange = useCallback((tab: ModelPickerTab) => {
+        openingTabSettledRef.current = true;
         setActiveTab(tab);
         // Starred shows no scope, so leaving it keeps the opening scope; a creator the user picked is cleared.
         setChosenProvider((current) => (current === undefined ? undefined : null));

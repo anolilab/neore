@@ -161,6 +161,26 @@ describe("ModelPicker starting tab", () => {
         expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
     });
 
+    it("moves to Starred when the favorites arrive after the picker opened, until the person has chosen a tab", () => {
+        const view = render(starting([]));
+
+        expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
+
+        view.rerender(starting([gpt.id]));
+
+        expect(screen.getByText("GPT-5")).toBeTruthy();
+        expect(screen.queryByText("Kimi K2.5 (Workers AI)")).toBeNull();
+    });
+
+    it("stays on All when the person picked All before the favorites arrived", () => {
+        const view = render(starting([]));
+
+        fireEvent.click(screen.getByRole("button", { name: "All models" }));
+        view.rerender(starting([gpt.id]));
+
+        expect(screen.getByText("Kimi K2.5 (Workers AI)")).toBeTruthy();
+    });
+
     it("opens on Starred when something is starred, and lists only the starred models", () => {
         render(starting([gpt.id]));
 
