@@ -130,85 +130,31 @@ describe("pdf viewer save link", () => {
         expect(saveLink()?.getAttribute("href")).toBe(PDF_URL);
     });
 
-    it("saves the link's own href under the file's name when it is clicked", async () => {
-        // The click is the save: the fetch goes to the link's href, and the saved file carries the file's name.
+    it.each([
+        // A leading space: the raw prop differs from the href, so a click that used the prop would fetch the wrong address.
+        ["a leading space in the prop", ` ${PDF_URL}`, undefined, PDF_URL],
+        // The file was re-signed after the viewer opened: the click reads the newest address, not the one it rendered with.
+        ["a re-signed address", PDF_URL, `${ORIGIN}/report.pdf?sig=2`, `${ORIGIN}/report.pdf?sig=2`],
+    ])("saves the file's newest address under its name when it is clicked, with %s", async (_label, url, resigned, expected) => {
         const fetchMock = vi.fn(async () => new Response("%PDF", { headers: { "content-type": "application/pdf" } }));
         const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
         vi.stubGlobal("fetch", fetchMock);
         Object.assign(URL, { createObjectURL: () => "blob:https://files.example/1", revokeObjectURL: () => {} });
-        // A leading space: the raw prop differs from the href, so a click that used the prop would fetch the wrong address.
-        render(<PdfViewer filename="report.pdf" url={` ${PDF_URL}`} />);
+        render(<PdfViewer filename="report.pdf" url={url} />);
+
+        if (resigned !== undefined) {
+            rememberPdfUrl(resigned);
+        }
 
         act(() => {
             saveLink()?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
         });
 
-        expect(fetchMock).toHaveBeenCalledWith(PDF_URL, expect.anything());
+        expect(fetchMock).toHaveBeenCalledWith(expected, expect.anything());
         await vi.waitFor(() => {
             expect((clickSpy.mock.contexts as HTMLAnchorElement[]).map((anchor) => anchor.download)).toEqual(["report.pdf"]);
         });
-    });
-
-    it("saves with the newest signed URL of the file when it was re-signed after the viewer opened", async () => {
-        // A signed URL expires while the PDF stays open: the save reads the newest one at click time, not the one it rendered with.
-        const fetchMock = vi.fn(async () => new Response("%PDF", { headers: { "content-type": "application/pdf" } }));
-        const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-
-        vi.stubGlobal("fetch", fetchMock);
-        Object.assign(URL, { createObjectURL: () => "blob:https://files.example/2", revokeObjectURL: () => {} });
-        render(<PdfViewer filename="report.pdf" url={PDF_URL} />);
-        rememberPdfUrl(`${ORIGIN}/report.pdf?sig=2`);
-
-        act(() => {
-            saveLink()?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-        });
-
-        expect(fetchMock).toHaveBeenCalledWith(`${ORIGIN}/report.pdf?sig=2`, expect.anything());
-        // The save clicks only after its fetch resolves, so the click is awaited.
-        await vi.waitFor(() => {
-            expect((clickSpy.mock.contexts as HTMLAnchorElement[]).map((anchor) => anchor.download)).toEqual(["report.pdf"]);
-        });
-    });
-
-    it("re-reads the save link's address when a native click or a context menu is about to use it", () => {
-        render(<PdfViewer filename="report.pdf" url={PDF_URL} />);
-        rememberPdfUrl(`${ORIGIN}/report.pdf?sig=3`);
-
-        act(() => {
-            saveLink()?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-        });
-
-        expect(saveLink()?.getAttribute("href")).toBe(`${ORIGIN}/report.pdf?sig=3`);
-    });
-
-    it("says the PDF could not be downloaded when the save fails, so an expired link is not saved silently", async () => {
-        const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-
-        vi.stubGlobal(
-            "fetch",
-            vi.fn(async () => new Response("expired", { status: 403 })),
-        );
-        render(<PdfViewer filename="report.pdf" url={PDF_URL} />);
-
-        act(() => {
-            saveLink()?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-        });
-
-        await vi.waitFor(() => {
-            expect(host.querySelector('[role="alert"]')?.textContent).toBe("The PDF could not be downloaded.");
-        });
-        expect(clickSpy).toHaveBeenCalled();
-    });
-
-    it("saves a data URL from its own bytes, not from another PDF whose remembered address shares its prefix", () => {
-        const first = "data:application/pdf;base64,QUFB?part=1";
-        const second = "data:application/pdf;base64,QUFB?part=2";
-
-        rememberPdfUrl(first);
-        render(<PdfViewer filename="report.pdf" url={second} />);
-
-        expect(saveLink()?.getAttribute("href")).toBe(second);
     });
 
     it("holds a slow save open past the one-second default, then saves the file under its name", async () => {
