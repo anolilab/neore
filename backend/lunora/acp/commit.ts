@@ -19,6 +19,7 @@ import { internalQuery } from "../_generated/server";
 import { pullRequestApiFromDriver } from "../coding-agents/runner";
 import { resolveGithubToken } from "../connectors/lib/github-token";
 import { createAcpCall, createAcpCancelCall } from "../devices/lib/acp-call";
+import { patchDeviceCall } from "../devices/lib/call-writes";
 import { ACP_CLAIM_WINDOW_MS } from "../devices/lib/constants";
 import { countOpenCalls } from "../devices/lib/state";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
@@ -239,7 +240,7 @@ export const cancelHostCommit = authMutation
 
         // Not taken by the computer yet: it is ended here, so a computer that restarts before it learns of a stop cannot take it afterwards.
         if (call.status === "pending" && call.claimedAt === undefined) {
-            await ctx.db.patch("deviceCalls", call._id, { completedAt: ctx.now, error: COMMIT_CANCELLED_REASON, status: "failed", ...ACP_CLEARED });
+            await patchDeviceCall(ctx, call._id, { completedAt: ctx.now, error: COMMIT_CANCELLED_REASON, status: "failed", ...ACP_CLEARED });
             await onAcpCallEnded(ctx, call, { error: COMMIT_CANCELLED_REASON, status: "failed" }, ctx.now);
 
             return { sent: true };
