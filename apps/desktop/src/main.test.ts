@@ -1781,6 +1781,12 @@ describe("main window reveal and saved state", () => {
         });
     });
 
+    it("advertises the thread and page windows its handlers open, so the site offers the buttons", async () => {
+        const { win } = await restart("linux");
+
+        expect(capabilitiesOf(win)).toStrictEqual(expect.arrayContaining(["thread-windows", "page-windows"]));
+    });
+
     it("on macOS draws the sidebar material through a transparent window and advertises it", async () => {
         const { win } = await restart("darwin");
 

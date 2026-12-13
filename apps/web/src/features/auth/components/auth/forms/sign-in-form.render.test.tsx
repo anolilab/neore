@@ -252,6 +252,19 @@ describe("SignInForm", () => {
         expect(harness.onSuccess).not.toHaveBeenCalled();
     });
 
+    it("carries the form's own destination to the second step, so a sign-in from a thread's prompt still comes back to it", async () => {
+        harness.signInEmail.mockResolvedValue({ twoFactorRedirect: true });
+        render(<SignInForm redirectTo="/chat/thread-7" />);
+        fill("ada@example.com", "correct horse battery");
+        submit();
+
+        await waitFor(() => {
+            expect(harness.navigate).toHaveBeenCalledTimes(1);
+        });
+
+        expect(String(harness.navigate.mock.calls[0]?.[0])).toContain("/auth/two-factor?redirectTo=%2Fchat%2Fthread-7");
+    });
+
     /** A sign-in left unanswered, with the function that answers it. */
     const deferred = () => {
         let settle: (outcome: { reject?: unknown; resolve?: unknown }) => void = () => undefined;
